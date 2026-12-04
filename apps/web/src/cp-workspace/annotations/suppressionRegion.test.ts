@@ -269,18 +269,14 @@ describe('.osf persistence', () => {
         opacity: 0.4,
       }),
     ];
-    const parsed = parseNativeProjectFile(
-      serializeNativeProjectFile(projectFileWith(regions))
-    );
+    const parsed = parseNativeProjectFile(serializeNativeProjectFile(projectFileWith(regions)));
     expect(parsed.workspace.creasePattern?.creasePattern.suppressionRegions).toEqual(regions);
   });
 
   it('is additive: the schema version does not move for it', () => {
     // The whole point of the fourth per-kind array. If this ever fails, the
     // reason had better be a genuinely breaking change, not this one.
-    expect(projectFileWith([region()]).schemaVersion).toBe(
-      projectFileWith([]).schemaVersion
-    );
+    expect(projectFileWith([region()]).schemaVersion).toBe(projectFileWith([]).schemaVersion);
     expect(projectFileWith([region()]).minimumReaderSchemaVersion).toBe(1);
   });
 
@@ -292,9 +288,9 @@ describe('.osf persistence', () => {
     const parsed = parseNativeProjectFile(
       serializeNativeProjectFile(projectFileWith([region({ id: 'r', imageId: 'image-7' })]))
     );
-    expect(
-      parsed.workspace.creasePattern?.creasePattern.suppressionRegions[0]?.imageId
-    ).toBe('image-7');
+    expect(parsed.workspace.creasePattern?.creasePattern.suppressionRegions[0]?.imageId).toBe(
+      'image-7'
+    );
   });
 
   it('drops a link that is not a usable id, rather than carrying it', () => {

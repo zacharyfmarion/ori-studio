@@ -32,7 +32,8 @@ afterEach(() => {
 });
 
 /** The References view's letter, on screen: what the folded pane's must match. */
-const REFERENCES_LETTER_PX = REFERENCES_VIEW_MARKS.labelSize * canvasDiagramInk(DEFAULT_ORISTUDIO_CP_LINE_WIDTH);
+const REFERENCES_LETTER_PX =
+  REFERENCES_VIEW_MARKS.labelSize * canvasDiagramInk(DEFAULT_ORISTUDIO_CP_LINE_WIDTH);
 
 const SQUARE = [
   { x: 0, y: 0 },
@@ -94,7 +95,13 @@ describe('FoldActionLayer', () => {
     const { push: _push, ...plain } = action;
     act(() =>
       root.render(
-        <FoldActionLayer action={plain} view={VIEW as never} style={DEFAULT_PAPER_STYLE} outline={SQUARE} ground="#ffffff" />
+        <FoldActionLayer
+          action={plain}
+          view={VIEW as never}
+          style={DEFAULT_PAPER_STYLE}
+          outline={SQUARE}
+          ground="#ffffff"
+        />
       )
     );
     expect(withPush - host.querySelectorAll('path').length).toBeGreaterThanOrEqual(2);
@@ -113,10 +120,20 @@ describe('FoldActionLayer', () => {
     const render = (placed: FoldPlacedArrowPicture | null | undefined) =>
       act(() =>
         root.render(
-          <FoldActionLayer action={action} placed={placed} view={VIEW as never} style={DEFAULT_PAPER_STYLE} outline={SQUARE} ground="#ffffff" />
+          <FoldActionLayer
+            action={action}
+            placed={placed}
+            view={VIEW as never}
+            style={DEFAULT_PAPER_STYLE}
+            outline={SQUARE}
+            ground="#ffffff"
+          />
         )
       );
-    const starts = () => [...host.querySelectorAll('path')].map((path) => path.getAttribute('d') ?? '').filter((d) => d.includes(' A '));
+    const starts = () =>
+      [...host.querySelectorAll('path')]
+        .map((path) => path.getAttribute('d') ?? '')
+        .filter((d) => d.includes(' A '));
     // Flat: the grip's arc, from (0.8, 0.3): (420, 380) on the canvas.
     render(undefined);
     expect(starts().some((d) => d.startsWith('M 420 380'))).toBe(true);
@@ -146,13 +163,21 @@ describe('FoldActionLayer', () => {
     const render = (shown: FoldActionGeometry) =>
       act(() =>
         root.render(
-          <FoldActionLayer action={shown} view={VIEW as never} style={DEFAULT_PAPER_STYLE} outline={SQUARE} ground="#ffffff" />
+          <FoldActionLayer
+            action={shown}
+            view={VIEW as never}
+            style={DEFAULT_PAPER_STYLE}
+            outline={SQUARE}
+            ground="#ffffff"
+          />
         )
       );
     render(action);
     // Nothing else to draw, and still drawn: its shaft and its head.
     expect(host.querySelector('[data-fold-action]')).not.toBeNull();
-    const shafts = [...host.querySelectorAll('path')].filter((path) => path.getAttribute('stroke-linejoin') === 'miter');
+    const shafts = [...host.querySelectorAll('path')].filter(
+      (path) => path.getAttribute('stroke-linejoin') === 'miter'
+    );
     expect(shafts.length).toBeGreaterThan(0);
     const { pleat: _pleat, ...without } = action;
     render(without);

@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
-import init, { solve_layer_spread } from '../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm';
+import init, {
+  solve_layer_spread,
+} from '../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm';
 import type { SpreadInput, SpreadSolution } from '@oristudio/layer-spread';
 import { answerSolve, validSolution, type SpreadRequest, type SpreadSolver } from './protocol';
 

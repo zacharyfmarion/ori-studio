@@ -23,10 +23,19 @@ export function CpDetectModelLine({ model, progress, updating, onUpdate }: CpDet
   const device = detectorDeviceClass();
   const expectation =
     device === 'gpu'
-      ? t('dialogs:cpDetectImport.model.deviceGpu', 'This device has a GPU, so detection takes seconds.')
+      ? t(
+          'dialogs:cpDetectImport.model.deviceGpu',
+          'This device has a GPU, so detection takes seconds.'
+        )
       : device === 'threads'
-        ? t('dialogs:cpDetectImport.model.deviceThreads', 'No GPU here; detection runs on the CPU and can take a while.')
-        : t('dialogs:cpDetectImport.model.deviceSingle', 'No GPU and a single thread here; expect about a minute.');
+        ? t(
+            'dialogs:cpDetectImport.model.deviceThreads',
+            'No GPU here; detection runs on the CPU and can take a while.'
+          )
+        : t(
+            'dialogs:cpDetectImport.model.deviceSingle',
+            'No GPU and a single thread here; expect about a minute.'
+          );
   // A published version has a number; a dev checkout's local model (version 0)
   // has none worth showing.
   const installedLine = model.installed
@@ -48,10 +57,14 @@ export function CpDetectModelLine({ model, progress, updating, onUpdate }: CpDet
       </span>
       {model.update && !updating && (
         <span className="cp-detect-modal__model-update">
-          {t('dialogs:cpDetectImport.model.updateAvailable', 'A newer detector is available (v{{version}}, {{size}}).', {
-            version: model.update.version,
-            size: formatModelSize(model.update.size_bytes),
-          })}
+          {t(
+            'dialogs:cpDetectImport.model.updateAvailable',
+            'A newer detector is available (v{{version}}, {{size}}).',
+            {
+              version: model.update.version,
+              size: formatModelSize(model.update.size_bytes),
+            }
+          )}
           <Button size="sm" variant="secondary" onClick={onUpdate}>
             <Download size={13} />
             {t('dialogs:cpDetectImport.model.update', 'Download')}
@@ -61,10 +74,14 @@ export function CpDetectModelLine({ model, progress, updating, onUpdate }: CpDet
       {updating && (
         <span>
           {progress && progress.total > 0
-            ? t('dialogs:cpDetectImport.model.updating', 'Downloading the newer detector — {{loaded}} of {{total}}', {
-                loaded: formatModelSize(progress.loaded),
-                total: formatModelSize(progress.total),
-              })
+            ? t(
+                'dialogs:cpDetectImport.model.updating',
+                'Downloading the newer detector — {{loaded}} of {{total}}',
+                {
+                  loaded: formatModelSize(progress.loaded),
+                  total: formatModelSize(progress.total),
+                }
+              )
             : t('dialogs:cpDetectImport.model.updatingStart', 'Downloading the newer detector…')}
         </span>
       )}

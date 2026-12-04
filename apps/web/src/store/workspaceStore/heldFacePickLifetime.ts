@@ -44,7 +44,8 @@ export function installHeldFacePickLifetime(store: StoreApi<WorkspaceState>): ()
     const pick = state.oristudioCpHeldFacePick;
     if (pick === null) return;
     const toolArmed =
-      previous.oristudioCpHeldFacePick !== null && state.oristudioCpActiveToolId !== previous.oristudioCpActiveToolId;
+      previous.oristudioCpHeldFacePick !== null &&
+      state.oristudioCpActiveToolId !== previous.oristudioCpActiveToolId;
     if (toolArmed || !heldFacePickHolds(state, pick)) state.disarmOristudioCpHeldFacePick();
   });
 }

@@ -16,7 +16,12 @@ import type { IndexedSegment } from '../../cp-workspace/picking/lineHitIndex';
 import type { DiagramAsset, DiagramStep, DiagramStyle } from '../document/diagramDocument';
 import type { PickedLine } from './angleBisector';
 import type { PicturePoint } from './annotationModel';
-import { alongLine, distanceTo, PICTURE_POINT_EPSILON, type PictureGeometry } from './pictureGeometry';
+import {
+  alongLine,
+  distanceTo,
+  PICTURE_POINT_EPSILON,
+  type PictureGeometry,
+} from './pictureGeometry';
 import { markGeometry } from '../zoom/stepView';
 import { annotationsOf, drawnLines } from './pictureSnap';
 
@@ -53,12 +58,17 @@ export function nearestLine(
  * as a flat fold's faces lay their edges one over another — to its furthest
  * ends: the picture's pieces of one line, and the lines drawn on it.
  */
-export function wholeLine(seed: IndexedSegment, geometry: PictureGeometry, drawn: readonly IndexedSegment[]): PickedLine {
+export function wholeLine(
+  seed: IndexedSegment,
+  geometry: PictureGeometry,
+  drawn: readonly IndexedSegment[]
+): PickedLine {
   const dx = seed.b.x - seed.a.x;
   const dy = seed.b.y - seed.a.y;
   const length = Math.hypot(dx, dy);
   if (!(length > 0)) return { a: [seed.a.x, seed.a.y], b: [seed.b.x, seed.b.y] };
-  const along = (point: { x: number; y: number }) => ((point.x - seed.a.x) * dx + (point.y - seed.a.y) * dy) / length;
+  const along = (point: { x: number; y: number }) =>
+    ((point.x - seed.a.x) * dx + (point.y - seed.a.y) * dy) / length;
   const near = (point: PicturePoint) => [
     ...geometry.segmentIndex.segmentsNear(point[0], point[1], PICTURE_POINT_EPSILON),
     ...drawn.filter((segment) => distanceTo(point, segment) <= PICTURE_POINT_EPSILON),

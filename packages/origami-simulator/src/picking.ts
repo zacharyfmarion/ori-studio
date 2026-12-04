@@ -60,7 +60,8 @@ export function facesWithCentreIn(
   for (let i = 0; i < centres.faces.length; i += 1) {
     const x = projected.screen[i * 2]!;
     const y = projected.screen[i * 2 + 1]!;
-    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) picked.push(centres.faces[i]!);
+    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom)
+      picked.push(centres.faces[i]!);
   }
   return picked;
 }
@@ -177,9 +178,14 @@ function rayWeights(
   const a = [at(nodes[0], 0), at(nodes[0], 1), at(nodes[0], 2)] as const;
   const u = [at(nodes[1], 0) - a[0], at(nodes[1], 1) - a[1], at(nodes[1], 2) - a[2]] as const;
   const v = [at(nodes[2], 0) - a[0], at(nodes[2], 1) - a[1], at(nodes[2], 2) - a[2]] as const;
-  const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as const;
+  const normal = [
+    u[1] * v[2] - u[2] * v[1],
+    u[2] * v[0] - u[0] * v[2],
+    u[0] * v[1] - u[1] * v[0],
+  ] as const;
   const area2 = normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2];
-  const facing = normal[0] * ray.direction[0] + normal[1] * ray.direction[1] + normal[2] * ray.direction[2];
+  const facing =
+    normal[0] * ray.direction[0] + normal[1] * ray.direction[1] + normal[2] * ray.direction[2];
   if (area2 <= 0 || Math.abs(facing) <= 1e-9 * Math.sqrt(area2)) return null;
   const toA = [a[0] - ray.origin[0], a[1] - ray.origin[1], a[2] - ray.origin[2]];
   const t = (normal[0] * toA[0]! + normal[1] * toA[1]! + normal[2] * toA[2]!) / facing;
@@ -189,8 +195,16 @@ function rayWeights(
     ray.origin[2] + ray.direction[2] * t - a[2],
   ];
   // p = s·u + r·v, solved through the normal: the weights of nodes 1 and 2.
-  const pv = [p[1]! * v[2] - p[2]! * v[1], p[2]! * v[0] - p[0]! * v[2], p[0]! * v[1] - p[1]! * v[0]];
-  const up = [u[1] * p[2]! - u[2] * p[1]!, u[2] * p[0]! - u[0] * p[2]!, u[0] * p[1]! - u[1] * p[0]!];
+  const pv = [
+    p[1]! * v[2] - p[2]! * v[1],
+    p[2]! * v[0] - p[0]! * v[2],
+    p[0]! * v[1] - p[1]! * v[0],
+  ];
+  const up = [
+    u[1] * p[2]! - u[2] * p[1]!,
+    u[2] * p[0]! - u[0] * p[2]!,
+    u[0] * p[1]! - u[1] * p[0]!,
+  ];
   const s1 = (pv[0]! * normal[0] + pv[1]! * normal[1] + pv[2]! * normal[2]) / area2;
   const s2 = (up[0]! * normal[0] + up[1]! * normal[1] + up[2]! * normal[2]) / area2;
   const weights = [1 - s1 - s2, s1, s2].map((weight) => Math.max(0, weight));
@@ -271,7 +285,10 @@ function rasterizeFrontmost(
     const zc = view[c * 3 + 2]!;
 
     const firstColumn = Math.max(0, Math.floor((minX - grid.originX) / grid.step - 0.5));
-    const lastColumn = Math.min(grid.columns - 1, Math.ceil((maxX - grid.originX) / grid.step - 0.5));
+    const lastColumn = Math.min(
+      grid.columns - 1,
+      Math.ceil((maxX - grid.originX) / grid.step - 0.5)
+    );
     const firstRow = Math.max(0, Math.floor((minY - grid.originY) / grid.step - 0.5));
     const lastRow = Math.min(grid.rows - 1, Math.ceil((maxY - grid.originY) / grid.step - 0.5));
     for (let row = firstRow; row <= lastRow; row += 1) {
@@ -314,7 +331,10 @@ function faceCentroids(
     const vz = positions[c + 2]! - positions[a + 2]!;
     // A degenerate triangle still has a position; weigh it by a sliver so a
     // face made only of slivers keeps one.
-    const area = Math.max(Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2, 1e-12);
+    const area = Math.max(
+      Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2,
+      1e-12
+    );
     const sum = sums.get(faceGroups[t]!) ?? [0, 0, 0, 0];
     sum[0] += ((positions[a]! + positions[b]! + positions[c]!) / 3) * area;
     sum[1] += ((positions[a + 1]! + positions[b + 1]! + positions[c + 1]!) / 3) * area;

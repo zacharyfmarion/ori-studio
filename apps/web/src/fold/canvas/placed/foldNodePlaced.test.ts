@@ -27,7 +27,12 @@ describe('foldNodePlaced', () => {
 
   it('reads the step on screen: the sheet is flat, a landing step after a raise is 3D', () => {
     const sequence = sequenceOf([step('a', null, RAISE), step('b', 'a', valleyAt(0.25))]);
-    const snapshot = { sequence, cursor: 'b' as string | null, sheet: landed(false), nodes: new Map<string, FoldSessionNode>() };
+    const snapshot = {
+      sequence,
+      cursor: 'b' as string | null,
+      sheet: landed(false),
+      nodes: new Map<string, FoldSessionNode>(),
+    };
     expect(foldCursorPlaced(snapshot)).toBe(true);
     snapshot.nodes.set('b', landed(false));
     expect(foldCursorPlaced(snapshot)).toBe(false);

@@ -27,12 +27,26 @@ vi.mock('../../store/workspaceStore', () => ({
 }));
 vi.mock('./foldedFigureVerbs', () => ({ foldCreasesWithGivenOrder: mocks.fold }));
 
-import { openSentFoldedFigure, placedSentOrder, sentLineIds, type SentFoldedFigure } from './openSentFoldedFigure';
+import {
+  openSentFoldedFigure,
+  placedSentOrder,
+  sentLineIds,
+  type SentFoldedFigure,
+} from './openSentFoldedFigure';
 
 const t = ((_key: string, english: string) => english) as unknown as TFunction;
 
 const SENT: SentFoldedFigure = {
-  order: { faces: [[-100, 50], [100, -50]], orders: [[0, 1, 1], [1, 0, -1]] },
+  order: {
+    faces: [
+      [-100, 50],
+      [100, -50],
+    ],
+    orders: [
+      [0, 1, 1],
+      [1, 0, -1],
+    ],
+  },
   bounds: [-200, -200, 200, 200],
 };
 
@@ -44,15 +58,49 @@ beforeEach(() => {
 
 describe('placedSentOrder', () => {
   it('moves every witness as the merge moved the lines, and keeps the pairs', () => {
-    const placed = placedSentOrder(SENT.order, SENT.bounds, { minX: 300, minY: -150, maxX: 700, maxY: 250 });
-    expect(placed).toEqual({ faces: [[400, 100], [600, 0]], orders: SENT.order.orders });
+    const placed = placedSentOrder(SENT.order, SENT.bounds, {
+      minX: 300,
+      minY: -150,
+      maxX: 700,
+      maxY: 250,
+    });
+    expect(placed).toEqual({
+      faces: [
+        [400, 100],
+        [600, 0],
+      ],
+      orders: SENT.order.orders,
+    });
     expect(placed.orders).not.toBe(SENT.order.orders);
   });
 
   it('moves every cell’s outline with the witnesses, and keeps its faces', () => {
-    const cells: [number[], [number, number][]][] = [[[0, 1], [[-150, 0], [-50, 0], [-100, 80]]]];
-    const placed = placedSentOrder({ ...SENT.order, cells }, SENT.bounds, { minX: 300, minY: -150, maxX: 700, maxY: 250 });
-    expect(placed.cells).toEqual([[[0, 1], [[350, 50], [450, 50], [400, 130]]]]);
+    const cells: [number[], [number, number][]][] = [
+      [
+        [0, 1],
+        [
+          [-150, 0],
+          [-50, 0],
+          [-100, 80],
+        ],
+      ],
+    ];
+    const placed = placedSentOrder({ ...SENT.order, cells }, SENT.bounds, {
+      minX: 300,
+      minY: -150,
+      maxX: 700,
+      maxY: 250,
+    });
+    expect(placed.cells).toEqual([
+      [
+        [0, 1],
+        [
+          [350, 50],
+          [450, 50],
+          [400, 130],
+        ],
+      ],
+    ]);
     expect(placed.cells![0]![0]).not.toBe(cells[0]![0]);
     expect(cells[0]![1][0]).toEqual([-150, 0]);
   });
@@ -77,7 +125,13 @@ describe('openSentFoldedFigure', () => {
     await expect(openSentFoldedFigure(SENT, t)).resolves.toBe(true);
     expect(mocks.fold).toHaveBeenCalledExactlyOnceWith(
       [6, 7, 8, 9],
-      { faces: [[400, 50], [600, -50]], orders: SENT.order.orders },
+      {
+        faces: [
+          [400, 50],
+          [600, -50],
+        ],
+        orders: SENT.order.orders,
+      },
       t
     );
   });
@@ -100,7 +154,11 @@ describe('openSentFoldedFigure', () => {
     mocks.placement.mockReturnValue({ bounds: null, centered: true, addedFrom: 0 });
     await expect(openSentFoldedFigure(SENT, t)).resolves.toBe(false);
     expect(mocks.fold).not.toHaveBeenCalled();
-    mocks.placement.mockReturnValue({ bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 }, centered: false, addedFrom: 0 });
+    mocks.placement.mockReturnValue({
+      bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 },
+      centered: false,
+      addedFrom: 0,
+    });
     mocks.fold.mockResolvedValueOnce(undefined);
     await expect(openSentFoldedFigure(SENT, t)).resolves.toBe(false);
   });

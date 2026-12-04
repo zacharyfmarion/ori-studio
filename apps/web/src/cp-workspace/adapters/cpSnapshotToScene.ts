@@ -142,7 +142,6 @@ export interface CpTransformPreview {
  */
 export type CpReplacedLines = ReadonlySet<number>;
 
-
 /**
  * Convert crease-pattern line segments into GPU-ready stroke geometry. Pure: the
  * per-colour resolution is injected so this stays testable without the DOM/theme.

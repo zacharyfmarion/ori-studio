@@ -36,7 +36,11 @@ import type { PaperScene } from '../lib/paper/paperScene';
 import type { PaperStyle } from '../lib/paper/paperStyle';
 import type { PaperSurface } from '../lib/paper/paperStyleResolve';
 import { captureConnected } from './captureConnected';
-import { hasConnectedDrawing, type ConnectedPaperScene, type PreparedConnectedSpread } from './connectedScene';
+import {
+  hasConnectedDrawing,
+  type ConnectedPaperScene,
+  type PreparedConnectedSpread,
+} from './connectedScene';
 import { prepareConnected } from './prepareConnected';
 import { rasterConnected, type SpreadRaster } from './rasterConnected';
 
@@ -109,9 +113,14 @@ function flat(cause: unknown): SettledSpreadPicture {
  * nothing to clip comes back as it is. One the worker could not clip within
  * its budget or its time comes back unresolved, as `over-budget`.
  */
-export async function captureSpreadScene(live: PaperScene, signal?: AbortSignal): Promise<SpreadCapture> {
+export async function captureSpreadScene(
+  live: PaperScene,
+  signal?: AbortSignal
+): Promise<SpreadCapture> {
   const resolved = hasConnectedDrawing(live) ? await captureConnected(live, signal) : live;
-  return hasConnectedDrawing(resolved) ? { kind: 'over-budget', scene: resolved } : { kind: 'scene', scene: resolved };
+  return hasConnectedDrawing(resolved)
+    ? { kind: 'over-budget', scene: resolved }
+    : { kind: 'scene', scene: resolved };
 }
 
 /** Stage 4: a 300 dpi bitmap of an unresolved scene, drawn with the live renderer's visibility in `pens`. */
@@ -140,7 +149,9 @@ export async function settledSpreadPicture(
       return flat(cause);
     }
   }
-  const lease = options.prepared ? null : prepareConnected(kernel, options.yUp ?? false, options.priority ?? 1);
+  const lease = options.prepared
+    ? null
+    : prepareConnected(kernel, options.yUp ?? false, options.priority ?? 1);
   const release = () => lease?.release();
   signal?.addEventListener('abort', release, { once: true });
   // A failure once the signal has aborted is the abort's, whatever it says.

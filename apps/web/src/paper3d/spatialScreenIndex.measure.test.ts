@@ -50,7 +50,8 @@ function readRecords(path: string): MeasureRecord[] {
     .split('\n')
     .flatMap((line) => {
       const at = line.indexOf('MEASURE {');
-      const json = at >= 0 ? line.slice(at + 'MEASURE '.length) : line.startsWith('{') ? line : null;
+      const json =
+        at >= 0 ? line.slice(at + 'MEASURE '.length) : line.startsWith('{') ? line : null;
       return json ? [JSON.parse(json) as MeasureRecord] : [];
     });
 }
@@ -79,7 +80,10 @@ function singleFaceLayers(model: OristudioCpFolded3dRenderModel): OristudioCpFol
   };
 }
 
-function admitted(model: OristudioCpFolded3dRenderModel): { material: SpatialMaterial | null; verdict: string } {
+function admitted(model: OristudioCpFolded3dRenderModel): {
+  material: SpatialMaterial | null;
+  verdict: string;
+} {
   try {
     return { material: prepareSpatialMaterial(model), verdict: 'admitted' };
   } catch (error) {
@@ -98,7 +102,8 @@ function random(seed: number): () => number {
   };
 }
 
-const fmt = (ms: number) => (ms < 0.1 ? `${(ms * 1000).toFixed(1)}µs` : ms < 10 ? `${ms.toFixed(2)}ms` : `${ms.toFixed(1)}ms`);
+const fmt = (ms: number) =>
+  ms < 0.1 ? `${(ms * 1000).toFixed(1)}µs` : ms < 10 ? `${ms.toFixed(2)}ms` : `${ms.toFixed(1)}ms`;
 
 interface Run {
   label: string;
@@ -186,7 +191,12 @@ describe.skipIf(!RECORDS)('the 3D paper core’s queries at the face cap', () =>
     for (const { label, render } of records) {
       const real = admitted(render);
       if (real.material) {
-        runs.push({ label, layers: 'as the core joins them', model: render, material: real.material });
+        runs.push({
+          label,
+          layers: 'as the core joins them',
+          model: render,
+          material: real.material,
+        });
         continue;
       }
       rows.push(`# ${label}: refused (${real.verdict}); timed with single-face layers`);

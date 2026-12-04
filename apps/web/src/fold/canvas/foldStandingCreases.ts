@@ -28,12 +28,22 @@
  * Pure: no React, no store, no engine.
  */
 import type { Point } from '../../lib/geometry';
-import { FOLDED_3D_EDGE_ATTR_STRIDE, FOLDED_3D_FACE_ATTR_STRIDE } from '../../engine/oristudioCpTypes';
+import {
+  FOLDED_3D_EDGE_ATTR_STRIDE,
+  FOLDED_3D_FACE_ATTR_STRIDE,
+} from '../../engine/oristudioCpTypes';
 import type { FoldDirection, FoldModelLine, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldPlacedScene } from '../engine/foldEngineWire';
 import { toPair, sideOf } from './foldCanvasGeometry';
 import { foldOpenCreaseAngles } from './foldCreasePatternLines';
-import { sheetFaceAt, sheetToScene, type FoldPaneId, type FoldPick, type FoldPickIndex, type FoldSegmentPick } from './foldPicking';
+import {
+  sheetFaceAt,
+  sheetToScene,
+  type FoldPaneId,
+  type FoldPick,
+  type FoldPickIndex,
+  type FoldSegmentPick,
+} from './foldPicking';
 import type { FoldPlacedPicking } from './placed/foldPlacedPicking';
 import { frontRelativeLetter } from '../tools/foldStepBuilder';
 import { hingeFaces } from '../tools/needsUpRetry';
@@ -48,10 +58,18 @@ const ON_LINE = 1e-6;
  * index offers it; null off the plane's paper, and where no one crease that
  * stands bounds that flap.
  */
-export function foldFlapHinge(scene: FoldPlacedScene, index: FoldPickIndex, pane: FoldPaneId, at: Point): FoldSegmentPick | null {
+export function foldFlapHinge(
+  scene: FoldPlacedScene,
+  index: FoldPickIndex,
+  pane: FoldPaneId,
+  at: Point
+): FoldSegmentPick | null {
   const plane = index.placed?.plane;
   if (plane === undefined) return null;
-  const face = pane === 'folded' ? (index.spread?.under(at)?.face ?? null) : sheetFaceAt(index.scene, toPair(at));
+  const face =
+    pane === 'folded'
+      ? (index.spread?.under(at)?.face ?? null)
+      : sheetFaceAt(index.scene, toPair(at));
   if (face === null || planeOfFace(scene, face) !== plane) return null;
   const { hinges } = planeFlap(scene, face);
   if (hinges.size !== 1) return null;
@@ -89,7 +107,8 @@ export function foldCreaseFlapSide(
   const mine = a.faces.has(clicked) ? a : b.faces.has(clicked) ? b : null;
   if (!mine) return null;
   const other = mine === a ? b : a;
-  const alone = (side: { hinges: ReadonlySet<number> }) => [...side.hinges].every((hinge) => hinge === crease);
+  const alone = (side: { hinges: ReadonlySet<number> }) =>
+    [...side.hinges].every((hinge) => hinge === crease);
   return !alone(mine) && alone(other) ? { face: other.face, faces: other.faces } : null;
 }
 
@@ -127,7 +146,8 @@ export function foldCreaseOtherSidePick(
   pane: FoldPaneId,
   pick: FoldPick
 ): FoldSegmentPick | null {
-  if (pick.kind !== 'segment' || pick.creaseMark || !pick.placed || pick.placed.face === undefined) return null;
+  if (pick.kind !== 'segment' || pick.creaseMark || !pick.placed || pick.placed.face === undefined)
+    return null;
   if (!foldOpenCreaseAngles(scene.spatial).has(pick.edge)) return null;
   const ends = hingeFaces(scene, pick.edge);
   if (!ends) return null;
@@ -161,9 +181,14 @@ function pickOnSide(
   const segment =
     plane === placed.plane
       ? pick
-      : (pane === 'folded' ? index?.folded : index?.creasePattern)?.segments.find((each) => each.edge === pick.edge && !each.creaseMark);
+      : (pane === 'folded' ? index?.folded : index?.creasePattern)?.segments.find(
+          (each) => each.edge === pick.edge && !each.creaseMark
+        );
   if (!segment) return null;
-  return { ...segment, placed: { ...placed, plane, on: map.inside(face, near), seen: map.seen(face), face } };
+  return {
+    ...segment,
+    placed: { ...placed, plane, on: map.inside(face, near), seen: map.seen(face), face },
+  };
 }
 
 /** The plane of a face of the render model. */
@@ -176,13 +201,20 @@ function planeOfFace(scene: FoldPlacedScene, face: number): number {
  * crease that stands nor the crease `cut`; and the creases that stand along
  * its edge.
  */
-function planeFlap(scene: FoldPlacedScene, face: number, cut: number | null = null): { faces: ReadonlySet<number>; hinges: ReadonlySet<number> } {
+function planeFlap(
+  scene: FoldPlacedScene,
+  face: number,
+  cut: number | null = null
+): { faces: ReadonlySet<number>; hinges: ReadonlySet<number> } {
   const render = scene.spatial.render;
   const plane = planeOfFace(scene, face);
   const open = foldOpenCreaseAngles(scene.spatial);
   const edges = scene.spatial.edge_ids;
   const endsOf = (edge: number) =>
-    [render.edge_attr[edge * FOLDED_3D_EDGE_ATTR_STRIDE] ?? -1, render.edge_attr[edge * FOLDED_3D_EDGE_ATTR_STRIDE + 1] ?? -1] as const;
+    [
+      render.edge_attr[edge * FOLDED_3D_EDGE_ATTR_STRIDE] ?? -1,
+      render.edge_attr[edge * FOLDED_3D_EDGE_ATTR_STRIDE + 1] ?? -1,
+    ] as const;
   const joined = new Map<number, number[]>();
   const join = (a: number, b: number) => joined.set(a, [...(joined.get(a) ?? []), b]);
   for (let edge = 0; edge < edges.length; edge += 1) {
@@ -194,7 +226,7 @@ function planeFlap(scene: FoldPlacedScene, face: number, cut: number | null = nu
     join(b, a);
   }
   const flap = new Set([face]);
-  for (const queue = [face]; queue.length > 0; ) {
+  for (const queue = [face]; queue.length > 0;) {
     for (const next of joined.get(queue.pop()!) ?? []) {
       if (flap.has(next)) continue;
       flap.add(next);
@@ -226,7 +258,10 @@ function alongSegment([p, q]: readonly [SheetPoint, SheetPoint], x: SheetPoint):
  * front-relative, read on that face's front. Null for a pick on a flat
  * state, of no crease, or of a crease lying flat or folded flat.
  */
-export function foldStandingLetter(scene: FoldPlacedScene | null | undefined, pick: FoldPick): FoldDirection | null {
+export function foldStandingLetter(
+  scene: FoldPlacedScene | null | undefined,
+  pick: FoldPick
+): FoldDirection | null {
   if (!scene || pick.kind !== 'segment' || pick.creaseMark || !pick.placed) return null;
   if (!foldOpenCreaseAngles(scene.spatial).has(pick.edge)) return null;
   const letter = scene.creases.find((crease) => crease.id === pick.edge)?.letter ?? null;
@@ -238,13 +273,18 @@ export function foldStandingLetter(scene: FoldPlacedScene | null | undefined, pi
  * `index` (a plane of the 3D state `scene`, in its frame), runs along: both
  * its ends on the line where the plane's paper places them. Null for none.
  */
-export function foldHingeAlong(scene: FoldPlacedScene, index: FoldPickIndex, line: FoldModelLine): number | null {
+export function foldHingeAlong(
+  scene: FoldPlacedScene,
+  index: FoldPickIndex,
+  line: FoldModelLine
+): number | null {
   const open = foldOpenCreaseAngles(scene.spatial);
   for (const crease of index.scene.creases) {
     if (!open.has(crease.id)) continue;
     const a = sheetToScene(index.scene, toPair(crease.from));
     const b = sheetToScene(index.scene, toPair(crease.to));
-    if (a && b && Math.abs(sideOf(line, a)) <= ON_LINE && Math.abs(sideOf(line, b)) <= ON_LINE) return crease.id;
+    if (a && b && Math.abs(sideOf(line, a)) <= ON_LINE && Math.abs(sideOf(line, b)) <= ON_LINE)
+      return crease.id;
   }
   return null;
 }

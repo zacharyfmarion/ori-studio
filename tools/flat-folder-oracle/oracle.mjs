@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { basename, extname, join } from "node:path";
-import { IO } from "../../third_party/flat-folder/src/io.js";
-import { M } from "../../third_party/flat-folder/src/math.js";
-import { X } from "../../third_party/flat-folder/src/conversion.js";
-import { CON } from "../../third_party/flat-folder/src/constraints.js";
-import { SOLVER } from "../../third_party/flat-folder/src/solver.js";
-import { NOTE } from "../../third_party/flat-folder/src/note.js";
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { basename, extname, join } from 'node:path';
+import { IO } from '../../third_party/flat-folder/src/io.js';
+import { M } from '../../third_party/flat-folder/src/math.js';
+import { X } from '../../third_party/flat-folder/src/conversion.js';
+import { CON } from '../../third_party/flat-folder/src/constraints.js';
+import { SOLVER } from '../../third_party/flat-folder/src/solver.js';
+import { NOTE } from '../../third_party/flat-folder/src/note.js';
 
 NOTE.show = false;
 CON.build();
@@ -31,13 +31,13 @@ if (!command || !file) {
 }
 
 try {
-  if (command === "run-corpus") {
+  if (command === 'run-corpus') {
     const limit = parseLimit(args);
     const result = runCorpus(file, limit);
     process.stdout.write(`${stableStringify(result)}\n`);
     process.exit(0);
   }
-  if (command === "verify") {
+  if (command === 'verify') {
     if (!args[0]) {
       usage();
       process.exit(2);
@@ -46,7 +46,7 @@ try {
     process.stdout.write(`${stableStringify(result)}\n`);
     process.exit(0);
   }
-  const doc = readFileSync(file, "utf8");
+  const doc = readFileSync(file, 'utf8');
   const limit = parseLimit(args);
   const result = run(command, file, doc, limit);
   process.stdout.write(`${stableStringify(result)}\n`);
@@ -57,22 +57,22 @@ try {
 
 function usage() {
   process.stderr.write(
-    "usage: oracle.mjs <normalize|project|overlap|constraints|solve|run-corpus> <file-or-dir> [--limit <n|all>]\n" +
-      "       oracle.mjs verify <fold> <order.json>\n",
+    'usage: oracle.mjs <normalize|project|overlap|constraints|solve|run-corpus> <file-or-dir> [--limit <n|all>]\n' +
+      '       oracle.mjs verify <fold> <order.json>\n'
   );
 }
 
 function parseLimit(args) {
   let limit = 10;
   for (let i = 0; i < args.length; i += 1) {
-    if (args[i] === "--limit" && i + 1 < args.length) {
+    if (args[i] === '--limit' && i + 1 < args.length) {
       const raw = args[i + 1];
-      limit = raw === "all" ? Infinity : Number(raw);
+      limit = raw === 'all' ? Infinity : Number(raw);
       i += 1;
     }
   }
   if (!(limit === Infinity || (Number.isInteger(limit) && limit > 0))) {
-    throw new Error("limit must be a positive integer or all");
+    throw new Error('limit must be a positive integer or all');
   }
   return limit;
 }
@@ -85,17 +85,17 @@ function runCorpus(root, limit) {
   let duplicates = 0;
   for (const file of entries) {
     const bytes = readFileSync(file);
-    const hash = createHash("sha256").update(bytes).digest("hex");
+    const hash = createHash('sha256').update(bytes).digest('hex');
     if (byHash.has(hash)) {
       duplicates += 1;
       continue;
     }
-    byHash.set(hash, { file, doc: bytes.toString("utf8") });
+    byHash.set(hash, { file, doc: bytes.toString('utf8') });
   }
   const statuses = {};
   const cases = [];
   for (const { file, doc } of byHash.values()) {
-    const result = run("solve", file, doc, limit);
+    const result = run('solve', file, doc, limit);
     statuses[result.status] = (statuses[result.status] ?? 0) + 1;
     cases.push({
       file,
@@ -106,9 +106,9 @@ function runCorpus(root, limit) {
     });
   }
   return {
-    command: "run-corpus",
+    command: 'run-corpus',
     file: root,
-    limit: limit === Infinity ? "all" : limit,
+    limit: limit === Infinity ? 'all' : limit,
     total: entries.length,
     unique: byHash.size,
     duplicates,
@@ -128,37 +128,59 @@ function scanFoldFiles(root, entries, seenDirs) {
     for (const entry of readdirSync(root, { withFileTypes: true })) {
       scanFoldFiles(join(root, entry.name), entries, seenDirs);
     }
-  } else if (stat.isFile() && extname(root).toLowerCase() === ".fold") {
+  } else if (stat.isFile() && extname(root).toLowerCase() === '.fold') {
     entries.push(root);
   }
 }
 
 function run(command, file, doc, limit) {
   const type = extname(file).slice(1).toLowerCase();
-  if (type !== "fold" && type !== "cp" && type !== "svg" && type !== "opx") {
+  if (type !== 'fold' && type !== 'cp' && type !== 'svg' && type !== 'opx') {
     throw new Error(`unsupported extension .${type}`);
   }
   const pipeline = buildPipeline(doc, type, true, limit, command);
   const common = {
     file: basename(file),
     command,
-    limit: limit === Infinity ? "all" : limit,
+    limit: limit === Infinity ? 'all' : limit,
     status: pipeline.status,
   };
-  if (pipeline.status !== "ok") {
+  if (pipeline.status !== 'ok') {
     return { ...common, error: pipeline.error };
   }
   switch (command) {
-    case "normalize":
+    case 'normalize':
       return { ...common, normalize: normalizeRecord(pipeline) };
-    case "project":
-      return { ...common, normalize: normalizeRecord(pipeline), project: projectRecord(pipeline, true) };
-    case "overlap":
-      return { ...common, normalize: normalizeRecord(pipeline), project: projectRecord(pipeline, true), overlap: overlapRecord(pipeline, true) };
-    case "constraints":
-      return { ...common, normalize: normalizeRecord(pipeline), project: projectRecord(pipeline), overlap: overlapRecord(pipeline), constraints: constraintsRecord(pipeline) };
-    case "solve":
-      return { ...common, normalize: normalizeRecord(pipeline), project: projectRecord(pipeline), overlap: overlapRecord(pipeline), constraints: constraintsRecord(pipeline), solve: solveRecord(pipeline) };
+    case 'project':
+      return {
+        ...common,
+        normalize: normalizeRecord(pipeline),
+        project: projectRecord(pipeline, true),
+      };
+    case 'overlap':
+      return {
+        ...common,
+        normalize: normalizeRecord(pipeline),
+        project: projectRecord(pipeline, true),
+        overlap: overlapRecord(pipeline, true),
+      };
+    case 'constraints':
+      return {
+        ...common,
+        normalize: normalizeRecord(pipeline),
+        project: projectRecord(pipeline),
+        overlap: overlapRecord(pipeline),
+        constraints: constraintsRecord(pipeline),
+      };
+    case 'solve':
+      return {
+        ...common,
+        normalize: normalizeRecord(pipeline),
+        project: projectRecord(pipeline),
+        overlap: overlapRecord(pipeline),
+        constraints: constraintsRecord(pipeline),
+        solve: solveRecord(pipeline),
+      };
     default:
       throw new Error(`unknown command ${command}`);
   }
@@ -166,32 +188,48 @@ function run(command, file, doc, limit) {
 
 function buildPipeline(doc, type, side, limit, command) {
   try {
-    const [V, VV, EV, EA, EF, FV, FE] =
-      IO.doc_type_side_2_V_VV_EV_EA_EF_FV_FE(doc, type, side);
+    const [V, VV, EV, EA, EF, FV, FE] = IO.doc_type_side_2_V_VV_EV_EA_EF_FV_FE(doc, type, side);
     if (V === undefined) {
-      return { status: "invalid-input", error: "Flat-Folder import returned no vertices" };
+      return { status: 'invalid-input', error: 'Flat-Folder import returned no vertices' };
     }
     const VK = X.V_VV_EV_EA_2_VK(V, VV, EV, EA);
-    if (command === "normalize") {
-      return { status: "ok", V, VV, EV, EA, EF, FV, FE, VK };
+    if (command === 'normalize') {
+      return { status: 'ok', V, VV, EV, EA, EF, FV, FE, VK };
     }
     const [Vf, Ff] = X.V_FV_EV_EA_2_Vf_Ff(V, FV, EV, EA);
-    if (command === "project") {
-      return { status: "ok", V, VV, EV, EA, EF, FV, FE, VK, Vf, Ff };
+    if (command === 'project') {
+      return { status: 'ok', V, VV, EV, EA, EF, FV, FE, VK, Vf, Ff };
     }
     const L = EV.map((edge) => M.expand(edge, Vf));
     const [P, SP, SE, eps_i] = X.L_2_V_EV_EL(L);
     if (P.length === 0) {
-      return { status: "precision-failure", error: "could not find stable folded edge graph" };
+      return { status: 'precision-failure', error: 'could not find stable folded edge graph' };
     }
     const [, CP] = X.V_EV_2_VV_FV(P, SP);
     const [SC, CS] = X.EV_FV_2_EF_FE(SP, CP);
     const [CF, FC] = X.EF_FV_P_SP_SE_CP_SC_2_CF_FC(EF, FV, P, SP, SE, CP, SC);
-    if (command === "overlap") {
+    if (command === 'overlap') {
       return {
-        status: "ok",
-        V, VV, EV, EA, EF, FV, FE, VK, Vf, Ff,
-        P, SP, SE, eps_i, CP, SC, CS, CF, FC,
+        status: 'ok',
+        V,
+        VV,
+        EV,
+        EA,
+        EF,
+        FV,
+        FE,
+        VK,
+        Vf,
+        Ff,
+        P,
+        SP,
+        SE,
+        eps_i,
+        CP,
+        SC,
+        CS,
+        CF,
+        FC,
       };
     }
     const BF = X.EF_SP_SE_CP_CF_2_BF(EF, SP, SE, CP, CF);
@@ -206,26 +244,21 @@ function buildPipeline(doc, type, side, limit, command) {
         BTn[i] += bT[i].length;
       }
     }
-    for (const [i, d] of [[0, 6], [1, 2], [2, 2]]) {
+    for (const [i, d] of [
+      [0, 6],
+      [1, 2],
+      [2, 2],
+    ]) {
       BTn[i] /= d;
     }
     const CC = X.FC_BF_BI_BT_2_CC(FC, BF, BI, BT);
     const BA0 = SOLVER.EF_EA_Ff_BF_BI_2_BA0(EF, EA, Ff, BF, BI);
     const trans_count = { all: 0, reduced: 0 };
-    const assigned = SOLVER.initial_assignment(
-      BA0,
-      BF,
-      BT,
-      BI,
-      FC,
-      CF,
-      CC,
-      trans_count,
-    );
-    if ((assigned.length === 3) && (assigned[0].length === undefined)) {
+    const assigned = SOLVER.initial_assignment(BA0, BF, BT, BI, FC, CF, CC, trans_count);
+    if (assigned.length === 3 && assigned[0].length === undefined) {
       const [constraintType, faces, conflictFaces] = assigned;
       return {
-        status: "assignment-conflict",
+        status: 'assignment-conflict',
         error: {
           constraint_type: CON.names[constraintType],
           faces,
@@ -235,28 +268,81 @@ function buildPipeline(doc, type, side, limit, command) {
     }
     const BA = assigned;
     const GB = SOLVER.get_components(BI, BF, BT, BA, FC, CF, CC, trans_count);
-    if (command === "constraints") {
+    if (command === 'constraints') {
       return {
-        status: "ok",
-        V, VV, EV, EA, EF, FV, FE, VK, Vf, Ff,
-        P, SP, SE, eps_i, CP, SC, CS, CF, FC,
-        BF, BT, BTn, CC, BA, GB, trans_count,
+        status: 'ok',
+        V,
+        VV,
+        EV,
+        EA,
+        EF,
+        FV,
+        FE,
+        VK,
+        Vf,
+        Ff,
+        P,
+        SP,
+        SE,
+        eps_i,
+        CP,
+        SC,
+        CS,
+        CF,
+        FC,
+        BF,
+        BT,
+        BTn,
+        CC,
+        BA,
+        GB,
+        trans_count,
       };
     }
     const GA = SOLVER.solve(BI, BF, BT, BA, GB, FC, CF, CC, limit);
     if (GA.length === undefined) {
-      return { status: "unsatisfied-component", error: { component: GA } };
+      return { status: 'unsatisfied-component', error: { component: GA } };
     }
-    const edges = X.BF_GB_GA_GI_2_edges(BF, GB, GA, GA.map(() => 0));
+    const edges = X.BF_GB_GA_GI_2_edges(
+      BF,
+      GB,
+      GA,
+      GA.map(() => 0)
+    );
     const FO = X.edges_Ff_2_FO(edges, Ff);
     return {
-      status: "ok",
-      V, VV, EV, EA, EF, FV, FE, VK, Vf, Ff,
-      P, SP, SE, eps_i, CP, SC, CS, CF, FC,
-      BF, BT, BTn, CC, BA, GB, GA, trans_count, FO,
+      status: 'ok',
+      V,
+      VV,
+      EV,
+      EA,
+      EF,
+      FV,
+      FE,
+      VK,
+      Vf,
+      Ff,
+      P,
+      SP,
+      SE,
+      eps_i,
+      CP,
+      SC,
+      CS,
+      CF,
+      FC,
+      BF,
+      BT,
+      BTn,
+      CC,
+      BA,
+      GB,
+      GA,
+      trans_count,
+      FO,
     };
   } catch (error) {
-    return { status: "oracle-error", error: String(error?.message ?? error) };
+    return { status: 'oracle-error', error: String(error?.message ?? error) };
   }
 }
 
@@ -270,14 +356,14 @@ function buildPipeline(doc, type, side, limit, command) {
 // arrangement, so a candidate is checked and, when rejected, rebuilt at
 // halved ε until ε would drop below VERIFY_MIN_EPS.
 function verify(file, orderFile) {
-  const common = { command: "verify", file: basename(file), order: basename(orderFile) };
-  const input = verifyInput(JSON.parse(readFileSync(file, "utf8")));
+  const common = { command: 'verify', file: basename(file), order: basename(orderFile) };
+  const input = verifyInput(JSON.parse(readFileSync(file, 'utf8')));
   if (input.error) {
-    return { ...common, status: "invalid-input", error: input.error };
+    return { ...common, status: 'invalid-input', error: input.error };
   }
-  const order = readOrder(JSON.parse(readFileSync(orderFile, "utf8")), input.FV.length);
+  const order = readOrder(JSON.parse(readFileSync(orderFile, 'utf8')), input.FV.length);
   if (order.error) {
-    return { ...common, status: "invalid-input", error: order.error };
+    return { ...common, status: 'invalid-input', error: order.error };
   }
   const built = validatedArrangement(input);
   const arrangement = {
@@ -286,26 +372,24 @@ function verify(file, orderFile) {
     rejected: built.rejected,
   };
   if (!built.ok) {
-    return { ...common, status: "precision-error", arrangement };
+    return { ...common, status: 'precision-error', arrangement };
   }
   const seeded = seedOrder(input, built, order.triples);
   if (seeded.error) {
-    return { ...common, status: "invalid-input", arrangement, error: seeded.error };
+    return { ...common, status: 'invalid-input', arrangement, error: seeded.error };
   }
-  return { ...common, status: "ok", arrangement, verify: seeded };
+  return { ...common, status: 'ok', arrangement, verify: seeded };
 }
 
 function verifyInput(doc) {
-  for (const key of ["vertices_coords", "edges_vertices", "faces_vertices"]) {
+  for (const key of ['vertices_coords', 'edges_vertices', 'faces_vertices']) {
     if (!Array.isArray(doc[key]) || doc[key].length === 0) {
       return { error: `verify needs ${key}` };
     }
   }
   const V = doc.vertices_coords.map(([x, y]) => [x, y]);
   const EV = doc.edges_vertices.map(([a, b]) => (a < b ? [a, b] : [b, a]));
-  const EA = Array.isArray(doc.edges_assignment)
-    ? doc.edges_assignment.slice()
-    : EV.map(() => "U");
+  const EA = Array.isArray(doc.edges_assignment) ? doc.edges_assignment.slice() : EV.map(() => 'U');
   const FV = doc.faces_vertices.map((F) => F.slice());
   for (const [f, F] of FV.entries()) {
     // FOLD face orders are relative to each face's normal, which its winding
@@ -318,11 +402,11 @@ function verifyInput(doc) {
   try {
     [EF] = X.EV_FV_2_EF_FE(EV, FV);
   } catch {
-    return { error: "faces_vertices uses an edge that edges_vertices does not list" };
+    return { error: 'faces_vertices uses an edge that edges_vertices does not list' };
   }
   for (const [e, F] of EF.entries()) {
     if (F.length === 1) {
-      EA[e] = "B"; // io.js's boundary rule
+      EA[e] = 'B'; // io.js's boundary rule
     }
   }
   return { V, EV, EA, FV, EF };
@@ -331,7 +415,9 @@ function verifyInput(doc) {
 function readOrder(json, faceCount) {
   const triples = Array.isArray(json) ? json : json?.faceOrders;
   if (!Array.isArray(triples)) {
-    return { error: "the order must be an array of [f, g, s] face orders, or an object with faceOrders" };
+    return {
+      error: 'the order must be an array of [f, g, s] face orders, or an object with faceOrders',
+    };
   }
   for (const triple of triples) {
     const valid =
@@ -356,7 +442,7 @@ function validatedArrangement(input) {
     try {
       const [P, SP, SE] = build();
       return P.length === 0
-        ? { bad: "no folded edge graph" }
+        ? { bad: 'no folded edge graph' }
         : checkArrangement(input, Vf, L, P, SP, SE, measures);
     } catch (error) {
       return { bad: `exception: ${error?.message ?? error}` };
@@ -371,7 +457,7 @@ function validatedArrangement(input) {
   const rejected = [];
   let retries = 0;
   while (result.bad) {
-    rejected.push(`${eps_i ?? "heuristic"}: ${result.bad}`);
+    rejected.push(`${eps_i ?? 'heuristic'}: ${result.bad}`);
     if (eps_i === undefined || d / 2 ** (eps_i + 1) < VERIFY_MIN_EPS) {
       return { ok: false, retries, rejected };
     }
@@ -386,7 +472,12 @@ function validatedArrangement(input) {
 function arrangementMeasures(input, Vf) {
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x, y] of Vf) {
-    [minX, minY, maxX, maxY] = [Math.min(minX, x), Math.min(minY, y), Math.max(maxX, x), Math.max(maxY, y)];
+    [minX, minY, maxX, maxY] = [
+      Math.min(minX, x),
+      Math.min(minY, y),
+      Math.max(maxX, x),
+      Math.max(maxY, y),
+    ];
   }
   const faceAreas = input.FV.map((F) => Math.abs(M.polygon_area2(M.expand(F, input.V))) / 2);
   return {
@@ -488,7 +579,7 @@ function seedOrder({ EA, EF }, { Ff, CF, FC, BF, BI, BT, CC }, triples) {
     }
     // The inverse of edges_Ff_2_FO: [f, g, Ff[g] ? 1 : -1] puts f over g.
     const fOverG = s === (Ff[g] ? 1 : -1);
-    const a = (f < g) === fOverG ? 1 : 2;
+    const a = f < g === fOverG ? 1 : 2;
     if (BA[i] !== 0 && BA[i] !== a) {
       return { error: `the order puts faces ${f} and ${g} both ways` };
     }
@@ -497,7 +588,7 @@ function seedOrder({ EA, EF }, { Ff, CF, FC, BF, BI, BT, CC }, triples) {
   let letterDisagreements = 0;
   let lettersWithoutVariable = 0;
   for (const [e, assignment] of EA.entries()) {
-    if ((assignment !== "M" && assignment !== "V") || EF[e].length !== 2) {
+    if ((assignment !== 'M' && assignment !== 'V') || EF[e].length !== 2) {
       continue;
     }
     const k = M.encode_order_pair(EF[e]);
@@ -508,7 +599,7 @@ function seedOrder({ EA, EF }, { Ff, CF, FC, BF, BI, BT, CC }, triples) {
     }
     // SOLVER.EF_EA_Ff_BF_BI_2_BA0's rule.
     const [f1] = M.decode(k);
-    const o = (!Ff[f1] && assignment === "M") || (Ff[f1] && assignment === "V") ? 2 : 1;
+    const o = (!Ff[f1] && assignment === 'M') || (Ff[f1] && assignment === 'V') ? 2 : 1;
     if (BA[i] !== 0 && BA[i] !== o) {
       letterDisagreements += 1;
     }
@@ -526,7 +617,7 @@ function seedOrder({ EA, EF }, { Ff, CF, FC, BF, BI, BT, CC }, triples) {
     const [type, faces, conflictFaces] = out;
     return {
       ...record,
-      verdict: "conflict",
+      verdict: 'conflict',
       conflict: { constraint_type: CON.names[type], faces, conflict_faces: conflictFaces },
     };
   }
@@ -534,7 +625,7 @@ function seedOrder({ EA, EF }, { Ff, CF, FC, BF, BI, BT, CC }, triples) {
   return {
     ...record,
     unassigned,
-    verdict: letterDisagreements > 0 ? "letter-conflict" : unassigned > 0 ? "incomplete" : "valid",
+    verdict: letterDisagreements > 0 ? 'letter-conflict' : unassigned > 0 ? 'incomplete' : 'valid',
   };
 }
 
@@ -608,11 +699,14 @@ function solveRecord(p) {
     components: p.GB.length,
     component_sizes: p.GB.map((B) => B.length),
     solution_counts: solutionCounts,
-    states: solutionCounts.map(BigInt).reduce((a, b) => a * b, 1n).toString(),
+    states: solutionCounts
+      .map(BigInt)
+      .reduce((a, b) => a * b, 1n)
+      .toString(),
     face_orders: p.FO.length,
     face_orders_hash: hashJson(p.FO),
   };
-  if (process.env.FLATFOLDER_ORACLE_INCLUDE_DATA === "1") {
+  if (process.env.FLATFOLDER_ORACLE_INCLUDE_DATA === '1') {
     record.face_orders_data = p.FO;
   }
   return record;
@@ -627,7 +721,7 @@ function countValues(values) {
 }
 
 function hashJson(value) {
-  return createHash("sha256").update(stableStringify(value)).digest("hex");
+  return createHash('sha256').update(stableStringify(value)).digest('hex');
 }
 
 function stableStringify(value) {
@@ -635,13 +729,13 @@ function stableStringify(value) {
 }
 
 function stabilize(value) {
-  if (typeof value === "bigint") {
+  if (typeof value === 'bigint') {
     return value.toString();
   }
   if (Array.isArray(value)) {
     return value.map(stabilize);
   }
-  if (value && typeof value === "object") {
+  if (value && typeof value === 'object') {
     const out = {};
     for (const key of Object.keys(value).sort()) {
       out[key] = stabilize(value[key]);

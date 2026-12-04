@@ -26,7 +26,10 @@ import type { FoldAdjustOrderOpening } from '../engine/foldEngineIoWire';
 import { foldLayerOrderLook, type FoldImportView } from '../io/foldImportLayerOrder';
 
 /** What the dialog opens on for the step on screen (see the module docs). */
-export function foldAdjustOrderRequest(opening: FoldAdjustOrderOpening, view: FoldImportView): LayerOrderRequest {
+export function foldAdjustOrderRequest(
+  opening: FoldAdjustOrderOpening,
+  view: FoldImportView
+): LayerOrderRequest {
   return {
     surface: 'fold_adjust_order',
     source: layerOrderSourceOf(opening.source, DEFAULT_FOLDED_MODEL),

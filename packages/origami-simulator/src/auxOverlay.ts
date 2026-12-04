@@ -279,7 +279,8 @@ function triangleGrid(mesh: AuxCutMesh, sheet: FlatSheet) {
   const height = Math.max(sheet.maxV - sheet.minV, Number.MIN_VALUE);
   const cellU = width / side;
   const cellV = height / side;
-  const column = (u: number) => Math.min(side - 1, Math.max(0, Math.floor((u - sheet.minU) / cellU)));
+  const column = (u: number) =>
+    Math.min(side - 1, Math.max(0, Math.floor((u - sheet.minU) / cellU)));
   const row = (v: number) => Math.min(side - 1, Math.max(0, Math.floor((v - sheet.minV) / cellV)));
   const cells: number[][] = Array.from({ length: side * side }, () => []);
   mesh.faces_vertices.forEach((face, triangle) => {
@@ -407,11 +408,22 @@ function placeIn(
   weights[0] = raw[0]!;
   weights[1] = raw[1]!;
   weights[2] = raw[2]!;
-  return { nodes, weights, on: [...nodes], key: `t${triangle}_${scaled(raw[0]!)}_${scaled(raw[1]!)}` };
+  return {
+    nodes,
+    weights,
+    on: [...nodes],
+    key: `t${triangle}_${scaled(raw[0]!)}_${scaled(raw[1]!)}`,
+  };
 }
 
 /** How far `(u, v)` lies from corner `from` toward corner `to`, 0 to 1, projected onto that side. */
-function alongSide(corners: readonly number[], from: number, to: number, u: number, v: number): number {
+function alongSide(
+  corners: readonly number[],
+  from: number,
+  to: number,
+  u: number,
+  v: number
+): number {
   const fu = corners[from * 2]!;
   const fv = corners[from * 2 + 1]!;
   const su = corners[to * 2]! - fu;

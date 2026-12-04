@@ -10,7 +10,9 @@ import type { KnownDiagramAnnotation } from '../document/diagramDocument';
  *
  * Pure: no DOM, no store.
  */
-export function perAnnotation<T>(compute: (annotation: KnownDiagramAnnotation) => T): (annotation: KnownDiagramAnnotation) => T {
+export function perAnnotation<T>(
+  compute: (annotation: KnownDiagramAnnotation) => T
+): (annotation: KnownDiagramAnnotation) => T {
   const cache = new WeakMap<KnownDiagramAnnotation, { value: T }>();
   return (annotation) => {
     const cached = cache.get(annotation);

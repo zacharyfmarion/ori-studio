@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
 import type { FoldSessionSurface } from '../../session/useFoldSession';
 import { isFoldKind } from '../../tools/foldToolCatalog';
-import { locatesLineAfterFirst, retakesLastPick, type FoldToolState } from '../../tools/foldToolState';
+import {
+  locatesLineAfterFirst,
+  retakesLastPick,
+  type FoldToolState,
+} from '../../tools/foldToolState';
 import type { FoldStateView } from '../useFoldStateView';
 import type { FoldPlacedPicking } from './foldPlacedPicking';
 import type { FoldPlacedSettled } from './useFoldPlacedPane';
@@ -31,7 +35,11 @@ export interface FoldPlacedTools {
  * they light, and the view the tools build the step from. On a flat state the
  * view is the state's own and nothing is hit-tested here.
  */
-export function useFoldPlacedTools(input: { session: FoldSessionSurface; view: FoldStateView; toolState: FoldToolState }): FoldPlacedTools {
+export function useFoldPlacedTools(input: {
+  session: FoldSessionSurface;
+  view: FoldStateView;
+  toolState: FoldToolState;
+}): FoldPlacedTools {
   const { session, view, toolState } = input;
   const [settled, onSettled] = useState<FoldPlacedSettled | null>(null);
   const { tool, lineMode, seed, picks: toolPicks } = toolState;
@@ -43,8 +51,19 @@ export function useFoldPlacedTools(input: { session: FoldSessionSurface; view: F
   const opens = locatesLineAfterFirst(toolState);
   // Once the line is located, a refusal lets its last pick be made again: the planes it could have been made on stay asked.
   const retakes = retakesLastPick(toolState);
-  const picks = useFoldPlacedPicking({ session, view, settled, picks: toolPicks, opens, retakes, judge });
+  const picks = useFoldPlacedPicking({
+    session,
+    view,
+    settled,
+    picks: toolPicks,
+    opens,
+    retakes,
+    judge,
+  });
   const placedMap = picks.picking?.map ?? null;
-  const toolView = useMemo(() => (view.placed ? { ...view, index: picks.index, placedMap } : view), [view, picks.index, placedMap]);
+  const toolView = useMemo(
+    () => (view.placed ? { ...view, index: picks.index, placedMap } : view),
+    [view, picks.index, placedMap]
+  );
   return { onSettled, picks, toolView, picking: view.placed ? picks.picking : null };
 }

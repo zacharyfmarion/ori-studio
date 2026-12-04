@@ -45,7 +45,6 @@ import { useSettingsNestedDialog } from './settingsNestedDialog';
  */
 export type PaperPresetChoice = 'applied' | 'save' | 'cancelled';
 
-
 export interface PaperSettingsBinding {
   slot: PaperStyleSlot;
   setSlot: (slot: PaperStyleSlot) => void;
@@ -204,7 +203,11 @@ export function usePaperSettings({ fileService }: PaperSettingsDeps = {}): Paper
     if (!file) return null;
     const result = importPaperPreset(file.text);
     if (!result.ok) {
-      track(ANALYTICS_EVENTS.paperPresetImported, { slot, succeeded: false, reason: result.reason });
+      track(ANALYTICS_EVENTS.paperPresetImported, {
+        slot,
+        succeeded: false,
+        reason: result.reason,
+      });
       toast.error(importFailureMessage(t, result.reason));
       return null;
     }
@@ -259,7 +262,8 @@ export function usePaperSettings({ fileService }: PaperSettingsDeps = {}): Paper
   }, [appliedPreset, applyPreset, editable]);
 
   // A preset of the user's own, edited: saving under its name replaces it.
-  const updatable = editable && modified && appliedPreset !== null && appliedPreset.builtIn === null;
+  const updatable =
+    editable && modified && appliedPreset !== null && appliedPreset.builtIn === null;
   const update = useMemo(
     () =>
       updatable && appliedPreset

@@ -60,5 +60,8 @@ export function useFoldSwivelReach(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [withCursor, key, answer?.key]);
   const reach = answer && answer.key === key ? answer.reach : null;
-  return useMemo(() => (key === null ? null : reach ? swivelReachView(reach) : SWIVEL_REACH_ASKING), [key, reach]);
+  return useMemo(
+    () => (key === null ? null : reach ? swivelReachView(reach) : SWIVEL_REACH_ASKING),
+    [key, reach]
+  );
 }

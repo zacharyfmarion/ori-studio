@@ -1,5 +1,9 @@
 import type { TFunction } from 'i18next';
-import { FOLD_WITH_LAYER_ORDER_SHORTCUT_ID, type ShortcutDefinition, type ShortcutScope } from '../keyboard/shortcuts';
+import {
+  FOLD_WITH_LAYER_ORDER_SHORTCUT_ID,
+  type ShortcutDefinition,
+  type ShortcutScope,
+} from '../keyboard/shortcuts';
 import { foldModelVerbLabel, foldToolLabel, lineModeLabel } from '../fold/tools/foldToolCatalog';
 import { foldWithLayerOrderLabel } from '../cp-workspace/folded/selectionFoldActions';
 import { cpActionLabelById } from './cpVocab';

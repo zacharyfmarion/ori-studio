@@ -379,17 +379,15 @@ export function faceOutlineLines(face: PaperFaceItem): PaperLineItem[] {
   return face.rings
     .filter((ring) => ring.length >= 3)
     .flatMap((ring) =>
-      ring.map(
-        (a, i): PaperLineItem => ({
-          kind: 'line',
-          role,
-          a,
-          b: ring[(i + 1) % ring.length]!,
-          onBoundary: [false, false],
-          face: face.face,
-          hidden: face.hidden,
-        })
-      )
+      ring.map((a, i): PaperLineItem => ({
+        kind: 'line',
+        role,
+        a,
+        b: ring[(i + 1) % ring.length]!,
+        onBoundary: [false, false],
+        face: face.face,
+        hidden: face.hidden,
+      }))
     );
 }
 
@@ -451,10 +449,7 @@ function joints(
 ): [boolean, boolean] {
   if (!line.joined || pen.cap !== 'butt' || dashed) return [false, false];
   const stays = (end: ScenePoint, at: ScenePoint) => end[0] === at[0] && end[1] === at[1];
-  return [
-    line.joined[0] && stays(eroded[0], line.a),
-    line.joined[1] && stays(eroded[1], line.b),
-  ];
+  return [line.joined[0] && stays(eroded[0], line.a), line.joined[1] && stays(eroded[1], line.b)];
 }
 
 /** A pen's dash as pt runs: its multiples times its pt width. */
@@ -547,10 +542,7 @@ export function erodeSegment(
   if (distance >= length / 2) return null;
   const ux = (dx / length) * distance;
   const uy = (dy / length) * distance;
-  return [
-    onBoundary[0] ? [a[0] + ux, a[1] + uy] : a,
-    onBoundary[1] ? [b[0] - ux, b[1] - uy] : b,
-  ];
+  return [onBoundary[0] ? [a[0] + ux, a[1] + uy] : a, onBoundary[1] ? [b[0] - ux, b[1] - uy] : b];
 }
 
 function pointText([x, y]: ScenePoint): string {

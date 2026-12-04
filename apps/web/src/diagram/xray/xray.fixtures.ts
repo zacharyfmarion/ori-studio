@@ -93,7 +93,13 @@ export function knotStep(): DiagramStep {
     });
   const faces: DiagramPaperFaces = {
     points,
-    rings: [ring(rings.beside), ring(rings.back), ring(rings.apart), ring(rings.cover), ring(rings.buried)],
+    rings: [
+      ring(rings.beside),
+      ring(rings.back),
+      ring(rings.apart),
+      ring(rings.cover),
+      ring(rings.buried),
+    ],
     levels: [0, 2, 0, 0, 1],
   };
   const sceneJson = storedSceneJson(scene);
@@ -124,7 +130,9 @@ export interface HandFace {
  */
 export function handFold(key: string, faces: readonly HandFace[]): DiagramStep {
   const scene = sceneOf(
-    faces.flatMap(({ ring, shows = true }, index) => (shows ? [face([ring], { face: index, side: 'front', outline: 'edge' })] : []))
+    faces.flatMap(({ ring, shows = true }, index) =>
+      shows ? [face([ring], { face: index, side: 'front', outline: 'edge' })] : []
+    )
   );
   const points: [number, number, number, number][] = [];
   const rings = faces.map(({ ring }) =>
@@ -141,7 +149,11 @@ export function handFold(key: string, faces: readonly HandFace[]): DiagramStep {
     paperScale: 1,
     styleKey: null,
     key: `scene-${key}`,
-    paperFaces: JSON.stringify({ points, rings, levels: faces.map(({ level }) => level) } satisfies DiagramPaperFaces),
+    paperFaces: JSON.stringify({
+      points,
+      rings,
+      levels: faces.map(({ level }) => level),
+    } satisfies DiagramPaperFaces),
   });
 }
 

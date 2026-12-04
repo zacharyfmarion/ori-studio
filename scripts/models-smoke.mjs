@@ -25,7 +25,9 @@ async function probe(registryKey) {
   const results = [];
   const check = (name, ok, detail) => results.push({ name, ok: Boolean(ok), detail });
 
-  const registryResponse = await fetch(`${base}/models/${registryKey}`, { signal: AbortSignal.timeout(10000) });
+  const registryResponse = await fetch(`${base}/models/${registryKey}`, {
+    signal: AbortSignal.timeout(10000),
+  });
   const registry = registryResponse.ok ? await registryResponse.json().catch(() => null) : null;
   check(
     `${registryKey} is served`,
@@ -37,10 +39,17 @@ async function probe(registryKey) {
 
   const family = registry?.families?.['cp-detector'];
   const current = family?.versions?.find((version) => version.id === family.current);
-  check(`${registryKey} names a current cp-detector`, Boolean(current), `current=${family?.current ?? 'none'}`);
+  check(
+    `${registryKey} names a current cp-detector`,
+    Boolean(current),
+    `current=${family?.current ?? 'none'}`
+  );
 
   if (current) {
-    const manifestResponse = await fetch(new URL(current.manifest_url, `${base}/models/${registryKey}`), { signal: AbortSignal.timeout(10000) });
+    const manifestResponse = await fetch(
+      new URL(current.manifest_url, `${base}/models/${registryKey}`),
+      { signal: AbortSignal.timeout(10000) }
+    );
     const manifest = manifestResponse.ok ? await manifestResponse.json().catch(() => null) : null;
     check(
       'the current manifest is served and matches',
@@ -49,11 +58,17 @@ async function probe(registryKey) {
     );
 
     if (registryKey === 'registry.json') {
-      check('legacy clients retain a compatible model', manifest?.outputs && !('pixel_evidence' in manifest.outputs));
+      check(
+        'legacy clients retain a compatible model',
+        manifest?.outputs && !('pixel_evidence' in manifest.outputs)
+      );
     }
 
     const modelUrl = new URL(current.model_url, `${base}/models/${registryKey}`);
-    const probe = await fetch(modelUrl, { headers: { Range: 'bytes=0-0' }, signal: AbortSignal.timeout(10000) });
+    const probe = await fetch(modelUrl, {
+      headers: { Range: 'bytes=0-0' },
+      signal: AbortSignal.timeout(10000),
+    });
     const total = Number(/\/(\d+)$/.exec(probe.headers.get('content-range') ?? '')?.[1] ?? 0);
     check(
       'the model answers a first-byte probe with its size and the isolation headers',
@@ -73,18 +88,20 @@ async function probe(registryKey) {
 let results = [];
 for (let attempt = 0; attempt < 5; attempt++) {
   try {
-    results = [...await probe('registry.json'), ...await probe('registry-pixel-v1.json')];
+    results = [...(await probe('registry.json')), ...(await probe('registry-pixel-v1.json'))];
   } catch (error) {
     results = [{ name: 'model store responds', ok: false, detail: String(error) }];
   }
-  if (results.every(result => result.ok) || attempt === 4) break;
+  if (results.every((result) => result.ok) || attempt === 4) break;
   console.log(`Model store not ready, retrying (${attempt + 1}/4)…`);
-  await new Promise(resolve => setTimeout(resolve, 3000));
+  await new Promise((resolve) => setTimeout(resolve, 3000));
 }
 
 let failed = 0;
 for (const result of results) {
-  console.log(`${result.ok ? 'ok  ' : 'FAIL'} ${result.name}${result.ok ? '' : `\n     ${result.detail}`}`);
+  console.log(
+    `${result.ok ? 'ok  ' : 'FAIL'} ${result.name}${result.ok ? '' : `\n     ${result.detail}`}`
+  );
   if (!result.ok) failed += 1;
 }
 process.exit(failed === 0 ? 0 : 1);

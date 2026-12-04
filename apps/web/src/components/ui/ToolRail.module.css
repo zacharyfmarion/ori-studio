@@ -129,8 +129,7 @@
 }
 
 .button[data-active] {
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--accent-primary) 55%, var(--border-default));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-primary) 55%, var(--border-default));
   border-color: color-mix(in srgb, var(--accent-primary) 55%, var(--border-default));
   background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-tertiary));
   color: var(--text-primary);

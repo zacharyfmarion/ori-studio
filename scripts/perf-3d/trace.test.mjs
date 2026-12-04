@@ -8,15 +8,53 @@ import { coveredLength, traceBusy, traceSummary } from './trace.mjs';
 test('covered length counts overlapping and nested intervals once', () => {
   assert.equal(coveredLength([]), 0);
   assert.equal(coveredLength([[0, 10]]), 10);
-  assert.equal(coveredLength([[0, 10], [5, 15]]), 15);
-  assert.equal(coveredLength([[0, 10], [2, 4]]), 10);
-  assert.equal(coveredLength([[20, 30], [0, 10]]), 20);
-  assert.equal(coveredLength([[0, 10], [10, 12]]), 12);
-  assert.equal(coveredLength([[5, 5], [7, 6]]), 0);
+  assert.equal(
+    coveredLength([
+      [0, 10],
+      [5, 15],
+    ]),
+    15
+  );
+  assert.equal(
+    coveredLength([
+      [0, 10],
+      [2, 4],
+    ]),
+    10
+  );
+  assert.equal(
+    coveredLength([
+      [20, 30],
+      [0, 10],
+    ]),
+    20
+  );
+  assert.equal(
+    coveredLength([
+      [0, 10],
+      [10, 12],
+    ]),
+    12
+  );
+  assert.equal(
+    coveredLength([
+      [5, 5],
+      [7, 6],
+    ]),
+    0
+  );
 });
 
 const meta = (pid, tid, kind, name) => ({ ph: 'M', pid, tid, name: kind, args: { name } });
-const task = (pid, tid, ts, dur, cat = 'toplevel') => ({ ph: 'X', pid, tid, ts, dur, cat, name: 'ThreadControllerImpl::RunTask' });
+const task = (pid, tid, ts, dur, cat = 'toplevel') => ({
+  ph: 'X',
+  pid,
+  tid,
+  ts,
+  dur,
+  cat,
+  name: 'ThreadControllerImpl::RunTask',
+});
 
 test('busy time is per thread, named from the metadata, clipped to the window', () => {
   const trace = {

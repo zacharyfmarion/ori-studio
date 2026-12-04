@@ -1,9 +1,5 @@
 import { connectEngine } from '../../engines/engineHost';
-import {
-  acquireDesignHandle,
-  adoptDesignHandle,
-  forgetDesign,
-} from '../../engines/designHandles';
+import { acquireDesignHandle, adoptDesignHandle, forgetDesign } from '../../engines/designHandles';
 import { readActiveDesign, type ActiveDesignRef } from './activeDesignSource';
 import { proxy, wrap, type Remote } from 'comlink';
 import {
@@ -94,9 +90,10 @@ export async function getOristudioBpPortDescriptors(): Promise<OristudioBpPortDe
  * has to keep the Abort button responsive. Nothing is lost: progress is a
  * snapshot, not a stream, so only the most recent value ever matters.
  */
-function coalesceProgress(
-  onProgress: (progress: OristudioBpOptimizerProgress) => void
-): { deliver: (progress: OristudioBpOptimizerProgress) => void; stop: () => void } {
+function coalesceProgress(onProgress: (progress: OristudioBpOptimizerProgress) => void): {
+  deliver: (progress: OristudioBpOptimizerProgress) => void;
+  stop: () => void;
+} {
   let pending: OristudioBpOptimizerProgress | null = null;
   let frame: number | null = null;
   const schedule =
@@ -138,9 +135,12 @@ async function solveOptimizerRequestWithProgress(
 ): Promise<unknown> {
   optimizerCancelRequested = false;
   optimizerWorker?.terminate();
-  optimizerWorker = new Worker(new URL('../../workers/oristudioBpOptimizerWorker.ts', import.meta.url), {
-    type: 'module',
-  });
+  optimizerWorker = new Worker(
+    new URL('../../workers/oristudioBpOptimizerWorker.ts', import.meta.url),
+    {
+      type: 'module',
+    }
+  );
   attachWorkerDiagnostics(optimizerWorker, 'oristudio-bp-optimizer');
   optimizerClient = wrap<OristudioBpOptimizerWorkerApi>(optimizerWorker);
   const activeWorker = optimizerWorker;
@@ -436,9 +436,7 @@ export async function joinOristudioBpTreeVertex(
   id: number,
   options: OristudioBpMutationOptions = {}
 ): Promise<OristudioBpDocumentState> {
-  return mutateActiveOristudioBpProject(options, (api, handle) =>
-    api.joinTreeVertex(handle, id)
-  );
+  return mutateActiveOristudioBpProject(options, (api, handle) => api.joinTreeVertex(handle, id));
 }
 
 export async function splitOristudioBpTreeEdge(
@@ -518,9 +516,7 @@ export async function reshapeOristudioBpLayoutFlap(
 export async function subdivideOristudioBpLayoutSheet(
   options: OristudioBpMutationOptions = {}
 ): Promise<OristudioBpDocumentState> {
-  return mutateActiveOristudioBpProject(options, (api, handle) =>
-    api.subdivideLayoutSheet(handle)
-  );
+  return mutateActiveOristudioBpProject(options, (api, handle) => api.subdivideLayoutSheet(handle));
 }
 
 export async function unsubdivideOristudioBpLayoutSheet(
@@ -565,9 +561,7 @@ export async function completeOristudioBpStretch(
   id: string,
   options: OristudioBpMutationOptions = {}
 ): Promise<OristudioBpDocumentState> {
-  return mutateActiveOristudioBpProject(options, (api, handle) =>
-    api.completeStretch(handle, id)
-  );
+  return mutateActiveOristudioBpProject(options, (api, handle) => api.completeStretch(handle, id));
 }
 
 export async function switchOristudioBpStretchConfig(
@@ -681,10 +675,18 @@ export async function notifyOristudioBpProjectSaved(): Promise<void> {
   await api.notifyProjectSaved(handle);
 }
 
-function optimizerProgressFromEvent(event: OristudioBpOptimizerEvent): OristudioBpOptimizerProgress {
+function optimizerProgressFromEvent(
+  event: OristudioBpOptimizerEvent
+): OristudioBpOptimizerProgress {
   switch (event.event) {
     case 'loading':
-      return optimizerProgress('initializing', 'Initializing', event.data, null, 'Loading optimizer');
+      return optimizerProgress(
+        'initializing',
+        'Initializing',
+        event.data,
+        null,
+        'Loading optimizer'
+      );
     case 'start':
       return optimizerProgress('start', 'Starting', null, null, 'Starting BP optimizer');
     case 'candidate':
@@ -1023,8 +1025,7 @@ function selectionFromHistoryTag(
         (candidate) =>
           (candidate.vertices[0] === edgeVertices[0] &&
             candidate.vertices[1] === edgeVertices[1]) ||
-          (candidate.vertices[0] === edgeVertices[1] &&
-            candidate.vertices[1] === edgeVertices[0])
+          (candidate.vertices[0] === edgeVertices[1] && candidate.vertices[1] === edgeVertices[0])
       );
       if (edge) return { kind: 'bp-edge', id: edge.id };
     }
@@ -1049,4 +1050,3 @@ function prefixedNumericTag(tag: string, prefix: string): number | null {
   if (!/^\d+$/u.test(value)) return null;
   return Number(value);
 }
-

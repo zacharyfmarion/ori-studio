@@ -193,7 +193,10 @@ function isTooLarge(refused: FoldEngineRefused): boolean {
  * the active path, each its crease pattern with the step's creases the
  * instruction, opened on the step on screen (`this`) or on all of them.
  */
-export async function openFoldStepsExport(deps: FoldHandOffDeps, scope: PaperExportScope): Promise<boolean> {
+export async function openFoldStepsExport(
+  deps: FoldHandOffDeps,
+  scope: PaperExportScope
+): Promise<boolean> {
   const cursor = deps.session.store.getState().cursor;
   return withLandedPath(deps, async (path) => {
     const pages: FoldStepPage[] = [];
@@ -204,7 +207,12 @@ export async function openFoldStepsExport(deps: FoldHandOffDeps, scope: PaperExp
         const drawn = await ask(deps, step.state, async (engine, id) => {
           const [scene, summary] = await Promise.all([engine.scene(id), engine.summary(id)]);
           // Every crease the step made: a Repeat's every operation's.
-          return foldStepCreaseDiagram(scene.creases, summary.sheet, summary.step, summary.step - foldOpSteps(step.op));
+          return foldStepCreaseDiagram(
+            scene.creases,
+            summary.sheet,
+            summary.step,
+            summary.step - foldOpSteps(step.op)
+          );
         });
         if (drawn === null) return false;
         pages.push({ number: pages.length + 1, diagram: drawn });

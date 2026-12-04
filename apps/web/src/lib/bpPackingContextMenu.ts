@@ -31,9 +31,7 @@ export type BpPackingNudgeDirection = 'up' | 'down' | 'left' | 'right';
 
 /** What the right-click landed on, once the pane has resolved it. */
 export type BpPackingContextTarget =
-  | { kind: 'flap'; count: number }
-  | { kind: 'river' }
-  | { kind: 'sheet' };
+  { kind: 'flap'; count: number } | { kind: 'river' } | { kind: 'sheet' };
 
 export interface BpPackingContextMenuDeps {
   t: TFunction;
@@ -116,8 +114,8 @@ export function bpFlapMenuItems(deps: BpPackingContextMenuDeps): ContextMenuItem
           }
         : null,
     { kind: 'separator' },
-    ...contextMenuActionItems(['edit.delete'], action, labels).map(
-      (item): ContextMenuItem => (item.kind === 'action' ? { ...item, danger: true } : item)
+    ...contextMenuActionItems(['edit.delete'], action, labels).map((item): ContextMenuItem =>
+      item.kind === 'action' ? { ...item, danger: true } : item
     ),
   ]);
 }
@@ -126,8 +124,8 @@ export function bpFlapMenuItems(deps: BpPackingContextMenuDeps): ContextMenuItem
 export function bpRiverMenuItems(deps: BpPackingContextMenuDeps): ContextMenuItem[] {
   const labels = menuActionLabelIndex(deps.action.t);
   return pruneContextMenuItems(
-    contextMenuActionItems(['edit.delete'], deps.action, labels).map(
-      (item): ContextMenuItem => (item.kind === 'action' ? { ...item, danger: true } : item)
+    contextMenuActionItems(['edit.delete'], deps.action, labels).map((item): ContextMenuItem =>
+      item.kind === 'action' ? { ...item, danger: true } : item
     )
   );
 }

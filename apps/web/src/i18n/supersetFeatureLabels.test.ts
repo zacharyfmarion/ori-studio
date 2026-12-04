@@ -56,9 +56,9 @@ describe('supersetFeatureLabel', () => {
 describe('describeExportLoss', () => {
   it('reads as it did before the names were localized', () => {
     expect(describeExportLoss(i18n.t, [warning('images', 3)])).toBe('Images (3)');
-    expect(
-      describeExportLoss(i18n.t, [warning('images', 3), warning('foldAngles', 1)])
-    ).toBe('Images (3), Non-flat fold angles (1)');
+    expect(describeExportLoss(i18n.t, [warning('images', 3), warning('foldAngles', 1)])).toBe(
+      'Images (3), Non-flat fold angles (1)'
+    );
   });
 
   it('is empty for a lossless export', () => {

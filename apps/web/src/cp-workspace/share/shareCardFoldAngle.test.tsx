@@ -83,7 +83,9 @@ describe('fold angles on the share card', () => {
 
   function preview(): string {
     return decodeURIComponent(
-      document.querySelector('img[alt="Preview of the shared crease pattern"]')?.getAttribute('src') ?? ''
+      document
+        .querySelector('img[alt="Preview of the shared crease pattern"]')
+        ?.getAttribute('src') ?? ''
     );
   }
 

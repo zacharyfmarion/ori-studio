@@ -56,7 +56,8 @@ const kernel = vi.hoisted(() => ({
   snapshot: vi.fn(async (_handle: number): Promise<unknown> => null),
 }));
 vi.mock('../../store/workspaceStore/oristudioCpRuntime', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../store/workspaceStore/oristudioCpRuntime')>();
+  const actual =
+    await importOriginal<typeof import('../../store/workspaceStore/oristudioCpRuntime')>();
   return {
     ...actual,
     getOristudioCpFoldedFigurePaperScene: kernel.paperScene,
@@ -68,7 +69,8 @@ const auxSync = vi.hoisted(() => ({
   settled: vi.fn<(store: unknown, handle: number | null | undefined) => Promise<void>>(),
 }));
 vi.mock('../../store/workspaceStore/folded3dAuxLinesSync', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../store/workspaceStore/folded3dAuxLinesSync')>();
+  const actual =
+    await importOriginal<typeof import('../../store/workspaceStore/folded3dAuxLinesSync')>();
   auxSync.settled.mockImplementation(actual.folded3dAuxLinesSettled as typeof auxSync.settled);
   return { ...actual, folded3dAuxLinesSettled: auxSync.settled };
 });
@@ -76,7 +78,9 @@ vi.mock('../../store/workspaceStore/folded3dAuxLinesSync', async (importOriginal
 type Entry = OristudioCpFoldedFigureEntry;
 
 const t = ((_key: string, fallback: string, options?: Record<string, unknown>) =>
-  fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options?.[name]))) as unknown as TFunction;
+  fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
+    String(options?.[name])
+  )) as unknown as TFunction;
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../paper3d/__fixtures__');
 const RENDER_MODEL: OristudioCpFolded3dRenderModel = JSON.parse(
@@ -111,9 +115,10 @@ const UNLIT = { ...DEFAULT_PAPER_STYLE.light, enabled: false };
 
 /** A 3D figure as the fold leaves it: the window's scene stored, the frame recorded. */
 function spatial(overrides: Partial<Entry> = {}): Entry {
-  const folded3d = { model: MODEL, diagnostics: { tolerances: TOLERANCES } } as unknown as NonNullable<
-    Entry['folded3d']
-  >;
+  const folded3d = {
+    model: MODEL,
+    diagnostics: { tolerances: TOLERANCES },
+  } as unknown as NonNullable<Entry['folded3d']>;
   const base = {
     id: 'spatial-1',
     title: 'Folded model 1',
@@ -133,7 +138,10 @@ function spatial(overrides: Partial<Entry> = {}): Entry {
   } as Entry;
   return {
     ...base,
-    scene: folded3dFigureScene(base, RENDER_MODEL, { style: DEFAULT_PAPER_STYLE, space: 'document' }),
+    scene: folded3dFigureScene(base, RENDER_MODEL, {
+      style: DEFAULT_PAPER_STYLE,
+      space: 'document',
+    }),
     ...overrides,
   };
 }
@@ -188,8 +196,18 @@ function kernelScene(): OristudioCpFoldedPaperScene {
     flipped: false,
     sheet: 400,
     faces: [
-      { outline: square, points: [0, 1, 2, 3], front_up: false, edges: edges(['border', 'fold', 'border', 'border']) },
-      { outline: square, points: [4, 1, 2, 5], front_up: true, edges: edges(['border', 'fold', 'border', 'border']) },
+      {
+        outline: square,
+        points: [0, 1, 2, 3],
+        front_up: false,
+        edges: edges(['border', 'fold', 'border', 'border']),
+      },
+      {
+        outline: square,
+        points: [4, 1, 2, 5],
+        front_up: true,
+        edges: edges(['border', 'fold', 'border', 'border']),
+      },
     ],
     subfaces: [{ polygon: square, faces_top_to_bottom: [0, 1] }],
     aux_lines: [],
@@ -289,7 +307,9 @@ const rows = paperPresetRows([]);
 
 /** The scene the dialog builds first: the export style, on the default page. */
 function firstScene(target: PaperExportTarget) {
-  return target.buildScene(paperExportSceneInput(target, target.exportStyle, DEFAULT_PAPER_EXPORT_SETTINGS));
+  return target.buildScene(
+    paperExportSceneInput(target, target.exportStyle, DEFAULT_PAPER_EXPORT_SETTINGS)
+  );
 }
 
 /** The page the dialog paints for these options: its style, its scene, its page. */
@@ -326,10 +346,14 @@ beforeEach(() => {
   kernel.paperScene.mockClear();
   kernel.paperScene.mockImplementation(async () => kernelScene());
   // The kernel shows what the figure on that handle says, unless a test says otherwise.
-  kernel.snapshot.mockReset().mockImplementation(
-    async (handle: number) =>
-      useWorkspaceStore.getState().oristudioCpFoldedFigures.find((figure) => figure.handle === handle)?.snapshot ?? null
-  );
+  kernel.snapshot
+    .mockReset()
+    .mockImplementation(
+      async (handle: number) =>
+        useWorkspaceStore
+          .getState()
+          .oristudioCpFoldedFigures.find((figure) => figure.handle === handle)?.snapshot ?? null
+    );
   auxSync.settled.mockClear();
   resetFoldedModelWriteQueueForTests();
   resetFolded3dRenderModels();
@@ -374,7 +398,9 @@ describe('opening the export of a 3D folded figure with a live kernel', () => {
     expect(target.fileStem).toBe('Crane Folded model 1');
     expect(target.pages).toBeNull();
     expect(target.pins).toEqual(appearance);
-    expect(target.exportStyle).toEqual(exportPaperStyle(useSettingsStore.getState().paperStyle, appearance));
+    expect(target.exportStyle).toEqual(
+      exportPaperStyle(useSettingsStore.getState().paperStyle, appearance)
+    );
     expect(target.buriesFaces).toBe(true);
     expect(target.fixedPicture ?? null).toBeNull();
     expect(target.hint ?? null).toBeNull();
@@ -483,7 +509,8 @@ describe('opening the export of a 3D folded figure with a live kernel', () => {
 });
 
 describe('opening the export of a 3D folded figure without a kernel', () => {
-  const STORED_HINT = 'Shaded as it was when it was folded: fold it again to light it in another style.';
+  const STORED_HINT =
+    'Shaded as it was when it was folded: fold it again to light it in another style.';
 
   it('repaints the stored scene, carried into the canvas’s px, and says it cannot be re-lit', async () => {
     // Reopened from a file: no handle, so no render model and no fresh scene.
@@ -638,18 +665,21 @@ describe('opening the export of a flat folded figure', () => {
     // A fold the kernel could not order has no `Paper5` picture, and asking
     // would repeat the failed search.
     ['with no layer ordering', unsolved],
-  ])('opens the stored picture, without asking the kernel, for a figure %s', async (_label, figure) => {
-    setFigures(figure);
-    kernel.paperScene.mockRejectedValue(new Error('fold_contradiction'));
+  ])(
+    'opens the stored picture, without asking the kernel, for a figure %s',
+    async (_label, figure) => {
+      setFigures(figure);
+      kernel.paperScene.mockRejectedValue(new Error('fold_contradiction'));
 
-    const target = await openTarget('flat-1');
+      const target = await openTarget('flat-1');
 
-    expect(kernel.paperScene).not.toHaveBeenCalled();
-    expect(target.surface).toBe('folded-flat');
-    expect(target.fixedPicture?.svg).toContain('aria-label="Folded figure"');
-    expect(target.buriesFaces).toBe(false);
-    expect(toast.error).not.toHaveBeenCalled();
-  });
+      expect(kernel.paperScene).not.toHaveBeenCalled();
+      expect(target.surface).toBe('folded-flat');
+      expect(target.fixedPicture?.svg).toContain('aria-label="Folded figure"');
+      expect(target.buriesFaces).toBe(false);
+      expect(toast.error).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     ['no paper picture', null],
@@ -673,15 +703,18 @@ describe('opening the export of a folded figure that cannot give a picture', () 
   it.each([
     ['3D', spatial({ id: 'empty', handle: null, scene: null, renderSnapshot: null })],
     ['flat', flat({ id: 'empty', handle: null, renderSnapshot: null })],
-  ])('says a %s figure with no picture has nothing to export, and opens nothing', async (_label, figure) => {
-    setFigures(figure);
+  ])(
+    'says a %s figure with no picture has nothing to export, and opens nothing',
+    async (_label, figure) => {
+      setFigures(figure);
 
-    await openFoldedFigureExport('empty', t);
+      await openFoldedFigureExport('empty', t);
 
-    expect(toast.error).toHaveBeenCalledTimes(1);
-    expect(toast.error).toHaveBeenCalledWith('This folded model has nothing to export yet');
-    expect(usePaperExportUiStore.getState().request).toBeNull();
-  });
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith('This folded model has nothing to export yet');
+      expect(usePaperExportUiStore.getState().request).toBeNull();
+    }
+  );
 
   it('does nothing for a figure that is not there', async () => {
     await openFoldedFigureExport('missing', t);
@@ -738,11 +771,19 @@ describe('opening the export of a flat folded figure whose layers are spread', (
   /** The canvas's picture of a figure's spread (`useFoldedFlatSpread`), at its size on a 100% canvas. */
   function canvasPicture(figure: Entry, scene: OristudioCpFoldedPaperScene) {
     const frame = foldedFigureSpreadFrame(foldedFigurePivot(figure), figure.placement.rotation);
-    return foldedFlatPaperScene(scene, { markHidden: false, spread: DEPTH, toScenePx: frame.toScenePx, scale: frame.scale });
+    return foldedFlatPaperScene(scene, {
+      markHidden: false,
+      spread: DEPTH,
+      toScenePx: frame.toScenePx,
+      scale: frame.scale,
+    });
   }
 
   it('exports the spread the canvas draws, from the live fold’s scene, turned as the figure is', async () => {
-    const figure = flat({ spread, placement: { ...IDENTITY_FOLDED_PLACEMENT, rotation: Math.PI / 3 } });
+    const figure = flat({
+      spread,
+      placement: { ...IDENTITY_FOLDED_PLACEMENT, rotation: Math.PI / 3 },
+    });
     setFigures(figure);
     useWorkspaceStore.setState({ oristudioCpDocument: { handle: 3 } as never });
 

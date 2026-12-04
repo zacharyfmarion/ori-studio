@@ -2,13 +2,26 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Point } from '../../../lib/geometry';
-import { foldPickIndex, resolveFoldPick, type FoldPick, type FoldPickIndex } from '../../canvas/foldPicking';
+import {
+  foldPickIndex,
+  resolveFoldPick,
+  type FoldPick,
+  type FoldPickIndex,
+} from '../../canvas/foldPicking';
 import { createFoldReplayer } from '../../document/foldReplay';
 import { sequenceOf, step } from '../../document/foldSequence.fixtures';
-import type { FoldChoices, FoldOp, FoldReverseKind, FoldStep } from '../../document/foldSequenceDocument';
+import type {
+  FoldChoices,
+  FoldOp,
+  FoldReverseKind,
+  FoldStep,
+} from '../../document/foldSequenceDocument';
 import { readFoldSequence, writeFoldSequence } from '../../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../../engine/foldEngineCompoundCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from '../../engine/foldEngineCompoundCalls';
 import type { FoldCompoundAnalysisOf } from '../../engine/foldEngineCompoundWire';
 import { createFoldEngineIoCalls, type FoldEngineIoCalls } from '../../engine/foldEngineIoCalls';
 import { createFoldEnginePort, type FoldEngineSource } from '../../engine/foldEnginePort';
@@ -16,7 +29,13 @@ import type { FoldEngineOp, FoldEngineOutcome } from '../../engine/foldEngineWir
 import { flatScene } from '../../engine/foldFlatScenes.fixtures';
 import { buildFoldStep } from '../foldStepBuilder';
 import { lineModeInput, nextStep } from '../foldToolRegistry';
-import { buildReverseStep, chosenAt, reverseKindToFold, reverseOpenWays, reverseOrdersOf } from './reverseStep';
+import {
+  buildReverseStep,
+  chosenAt,
+  reverseKindToFold,
+  reverseOpenWays,
+  reverseOrdersOf,
+} from './reverseStep';
 
 /**
  * The reverse fold over the real bridge, in-process, as the tools fold it:
@@ -70,7 +89,13 @@ function freeLine(index: FoldPickIndex, from: Point, to: Point): FoldPick[] {
   const model = lineModeInput('free');
   return [from, to].map((point, k) => {
     const click = nextStep(model, k);
-    const pick = click && resolveFoldPick(index, 'folded', point, RADII, { snap: click.snap, edges: click.edges, free: false });
+    const pick =
+      click &&
+      resolveFoldPick(index, 'folded', point, RADII, {
+        snap: click.snap,
+        edges: click.edges,
+        free: false,
+      });
     if (!pick) throw new Error(`nothing to pick at ${point.x}, ${point.y}`);
     return pick;
   });
@@ -89,8 +114,17 @@ function reverseAlong(
   { chosen = null, swapped = false }: { chosen?: FoldReverseKind | null; swapped?: boolean } = {}
 ): { op: FoldOp; choices?: FoldChoices; kinds: FoldReverseKind[] } {
   const index = indexOf(calls, state);
-  const intent = { lineMode: 'free' as const, picks: freeLine(index, from, to), candidate: null, swapped, seed: { scope: 'all' as const } };
-  const tip = buildReverseStep({ ...intent, kind: 'inside', openings: [], completion: null }, index);
+  const intent = {
+    lineMode: 'free' as const,
+    picks: freeLine(index, from, to),
+    candidate: null,
+    swapped,
+    seed: { scope: 'all' as const },
+  };
+  const tip = buildReverseStep(
+    { ...intent, kind: 'inside', openings: [], completion: null },
+    index
+  );
   if (tip.status !== 'built') throw new Error(`no tip: ${JSON.stringify(tip)}`);
   const op = tip.op as FoldEngineOp & { kind: 'inside-reverse' };
   // The compound question, which a reverse op's family answers.
@@ -104,7 +138,12 @@ function reverseAlong(
   if (way) asked = ask({ opening: way.stored });
   const kind = reverseKindToFold(chosen, asked.kinds);
   const built = buildReverseStep(
-    { ...intent, kind, openings: way?.stored ?? [], completion: chosenAt(reverseOrdersOf(asked, kind), 0) },
+    {
+      ...intent,
+      kind,
+      openings: way?.stored ?? [],
+      completion: chosenAt(reverseOrdersOf(asked, kind), 0),
+    },
     index
   );
   if (built.status !== 'built') throw new Error(`not built: ${JSON.stringify(built)}`);
@@ -148,7 +187,11 @@ describe.skipIf(!available)('the reverse fold over the real bridge', () => {
     // The corner b below y = ½: only the inside reverse lands, and it is taken.
     const first = reverseAlong(engined, tri.state, p(0.55, 0.5), p(0.95, 0.5));
     expect(first.kinds).toEqual(['inside']);
-    expect(first.op).toMatchObject({ kind: 'inside-reverse', line: { via: 'free' }, seed: { scope: 'all' } });
+    expect(first.op).toMatchObject({
+      kind: 'inside-reverse',
+      line: { via: 'free' },
+      seed: { scope: 'all' },
+    });
     const one = landed(calls.step(tri.state, first.op, first.choices));
     expect(one.compound).toMatchObject({ family: 'reverse', kind: 'inside' });
     expect(one.summary.faces).toBe(4);
@@ -172,7 +215,11 @@ describe.skipIf(!available)('the reverse fold over the real bridge', () => {
       step('fstep-2', 'fstep-1', first.op, first.choices ? { choices: first.choices } : {}),
       step('fstep-3', 'fstep-2', second.op, second.choices ? { choices: second.choices } : {}),
     ];
-    const held = readFoldSequence(JSON.parse(JSON.stringify(writeFoldSequence({ document: sequenceOf(steps), readOnlyRaw: null }))));
+    const held = readFoldSequence(
+      JSON.parse(
+        JSON.stringify(writeFoldSequence({ document: sequenceOf(steps), readOnlyRaw: null }))
+      )
+    );
     if (!held) throw new Error('not read back');
     const source: FoldEngineSource = {
       generation: () => 0,
@@ -180,7 +227,10 @@ describe.skipIf(!available)('the reverse fold over the real bridge', () => {
       step: async (state, op, choices) => calls.step(state, op, choices),
       release: async (states) => calls.release(states),
     };
-    const done = await createFoldReplayer(createFoldEnginePort(source, version)).run({ loadId: 1, sequence: held.document });
+    const done = await createFoldReplayer(createFoldEnginePort(source, version)).run({
+      loadId: 1,
+      sequence: held.document,
+    });
     const replayed = done?.steps.get('fstep-3');
     expect(replayed?.status).toBe('ok');
     expect(replayed?.fingerprint).toBe(calls.fingerprint(base.state));
@@ -214,7 +264,9 @@ describe.skipIf(!available)('the reverse fold over the real bridge', () => {
 
   it('reverses the crane’s neck, tail and head on a bird base imported from Beloch’s crease pattern', async () => {
     const { calls, io } = await engine();
-    const crane = JSON.parse(readFileSync(resolve(FIXTURES, 'fold-crane/crane-on-bird-base.json'), 'utf8')) as {
+    const crane = JSON.parse(
+      readFileSync(resolve(FIXTURES, 'fold-crane/crane-on-bird-base.json'), 'utf8')
+    ) as {
       import: { fixture: string; choice: number[] };
       steps: { name: string; op: FoldEngineOp; choices: FoldChoices; faces: number }[];
     };
@@ -222,9 +274,16 @@ describe.skipIf(!available)('the reverse fold over the real bridge', () => {
     // y-down ones, so Import CP lands a file mirrored top to bottom; the
     // fixture's steps are in Beloch's own frame, so the file is mirrored
     // first and lands there.
-    const file = JSON.parse(new TextDecoder().decode(fixture(crane.import.fixture))) as { vertices_coords: [number, number][] };
-    const text = JSON.stringify({ ...file, vertices_coords: file.vertices_coords.map(([x, y]) => [x, 1 - y]) });
-    const opened = landed(io.importCp({ format: 'fold', text }, { kind: 'empty', startSide: 'front' }));
+    const file = JSON.parse(new TextDecoder().decode(fixture(crane.import.fixture))) as {
+      vertices_coords: [number, number][];
+    };
+    const text = JSON.stringify({
+      ...file,
+      vertices_coords: file.vertices_coords.map(([x, y]) => [x, 1 - y]),
+    });
+    const opened = landed(
+      io.importCp({ format: 'fold', text }, { kind: 'empty', startSide: 'front' })
+    );
     // The bird base's letters decide its order; its flat creases are guides
     // to the CP kernel's reader, so it lands without its precreases.
     expect(opened.count).toEqual({ orders: 1, exact: true });

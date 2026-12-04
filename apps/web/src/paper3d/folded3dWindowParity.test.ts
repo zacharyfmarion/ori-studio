@@ -24,7 +24,9 @@ import {
  * creases the window loses.
  */
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
-const model = JSON.parse(readFileSync(join(FIXTURES, 'box_90.rendermodel.json'), 'utf8')) as OristudioCpFolded3dRenderModel;
+const model = JSON.parse(
+  readFileSync(join(FIXTURES, 'box_90.rendermodel.json'), 'utf8')
+) as OristudioCpFolded3dRenderModel;
 
 function setup() {
   const built = folded3dMesh(model);
@@ -34,7 +36,12 @@ function setup() {
     style: DEFAULT_PAPER_STYLE,
     markHidden: true,
     // The kernel's shipped `Fold3dTolerances::DEFAULT`, as folded3dScene.test.ts uses.
-    tolerances: { angle_radians: 1e-7, distance_relative: 1e-6, flat_snap_degrees: 1e-6, overlap_area_relative: 1e-9 },
+    tolerances: {
+      angle_radians: 1e-7,
+      distance_relative: 1e-6,
+      flat_snap_degrees: 1e-6,
+      overlap_area_relative: 1e-9,
+    },
   });
   return { mesh: built.mesh, camera, scene };
 }

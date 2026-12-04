@@ -94,8 +94,7 @@ export function alternateDashRuns(pattern: readonly number[]): readonly number[]
 }
 
 /** The coloured half of a hinted crease's dash. See {@link alternateDashRuns}. */
-export const ORISTUDIO_DASH_HINT: readonly number[] =
-  alternateDashRuns(ORISTUDIO_DASH_UNASSIGNED);
+export const ORISTUDIO_DASH_HINT: readonly number[] = alternateDashRuns(ORISTUDIO_DASH_UNASSIGNED);
 
 /** Dash slots addressed by {@link cpLineStyleDashSlot}; 0 is always solid. */
 export const SOLID_DASH_SLOT = 0;

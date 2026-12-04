@@ -34,7 +34,12 @@ export interface StatusInputs {
 }
 
 /** Every step's status, by step id. */
-export function statusRecords({ diagram, document, sheets, sequences }: StatusInputs): Map<string, StatusRecord> {
+export function statusRecords({
+  diagram,
+  document,
+  sheets,
+  sequences,
+}: StatusInputs): Map<string, StatusRecord> {
   const records = new Map<string, StatusRecord>();
   const written = writeDiagram(diagram).steps as Record<string, unknown>[];
   const style = diagram.style;
@@ -48,10 +53,19 @@ export function statusRecords({ diagram, document, sheets, sequences }: StatusIn
         ? foldStepLinkStatus(source, { sequences: [...sequences], replay: null })
         : // A corpus project's sheets hold no picked spot: it was saved before held faces.
           linkStatus(source, document, sheets, CORPUS_HELD_SPOTS);
-    const kept = written[index] as { picture?: { kind?: string; paperFaces?: unknown }; annotations?: unknown; annotatedPictureKey?: unknown; zoom?: unknown };
+    const kept = written[index] as {
+      picture?: { kind?: string; paperFaces?: unknown };
+      annotations?: unknown;
+      annotatedPictureKey?: unknown;
+      zoom?: unknown;
+    };
     records.set(step.id, {
       link,
-      refresh: refreshKind(step, source ? (link as Parameters<typeof refreshKind>[1]) : undefined, style),
+      refresh: refreshKind(
+        step,
+        source ? (link as Parameters<typeof refreshKind>[1]) : undefined,
+        style
+      ),
       lightingChanged: lightingChanged(step, style),
       readSha256: sha256(
         JSON.stringify({

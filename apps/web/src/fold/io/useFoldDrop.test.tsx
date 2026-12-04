@@ -68,7 +68,9 @@ describe('the Fold workspace’s drop policy', () => {
     expect(opening).toMatchObject({ mode: 'step', request: null });
     // The queue keeps the crease patterns, each read when its turn comes.
     expect(opening?.files.map((file) => file.name)).toEqual(['notes.txt', 'crane.cp']);
-    expect(Array.from((await opening?.files[1]?.read(64)) ?? [])).toEqual(Array.from(new TextEncoder().encode('1 0 0 1 1')));
+    expect(Array.from((await opening?.files[1]?.read(64)) ?? [])).toEqual(
+      Array.from(new TextEncoder().encode('1 0 0 1 1'))
+    );
     expect(target().dataset.active).toBeUndefined();
   });
 
@@ -83,7 +85,11 @@ describe('the Fold workspace’s drop policy', () => {
     });
     unsubscribe();
     expect(opened).toHaveBeenCalledOnce();
-    expect(useFoldImportUiStore.getState().opening?.files.map((file) => file.name)).toEqual(['10.cp', '9.cp', '8.fold']);
+    expect(useFoldImportUiStore.getState().opening?.files.map((file) => file.name)).toEqual([
+      '10.cp',
+      '9.cp',
+      '8.fold',
+    ]);
     expect(workspace.drop).not.toHaveBeenCalled();
   });
 

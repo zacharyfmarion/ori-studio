@@ -331,15 +331,15 @@ const DEFAULT_CREASE_SHRINK_EXPONENT = 1;
  * export writes its pens in pt as the style states them, so a frame-shrunk
  * inline window exports at the style's full widths.
  */
-export function creaseFrameScale(
-  settings: RenderSettings,
-  width: number,
-  height: number
-): number {
+export function creaseFrameScale(settings: RenderSettings, width: number, height: number): number {
   const reference = settings.creaseWidthReferenceEdge ?? 0;
   const edge = Math.min(width, height);
-  if (!(reference > 0) || !(edge > 0) || (edge >= reference && !settings.creaseWidthGrows)) return 1;
-  return Math.pow(edge / reference, settings.creaseWidthShrinkExponent ?? DEFAULT_CREASE_SHRINK_EXPONENT);
+  if (!(reference > 0) || !(edge > 0) || (edge >= reference && !settings.creaseWidthGrows))
+    return 1;
+  return Math.pow(
+    edge / reference,
+    settings.creaseWidthShrinkExponent ?? DEFAULT_CREASE_SHRINK_EXPONENT
+  );
 }
 
 /**
@@ -484,7 +484,8 @@ function withAuxPieces(topology: MeshTopology, overlay: AuxOverlay, start: numbe
   const pieces = overlay.triangles.length;
   const edgeIndices = new Uint32Array((meshEdges + pieces) * 2);
   edgeIndices.set(topology.edgeIndices);
-  for (let i = 0; i < pieces * 2; i += 1) edgeIndices[meshEdges * 2 + i] = start + overlay.pieces[i]!;
+  for (let i = 0; i < pieces * 2; i += 1)
+    edgeIndices[meshEdges * 2 + i] = start + overlay.pieces[i]!;
   const edgeAssignments = new Uint8Array(meshEdges + pieces);
   edgeAssignments.set(topology.edgeAssignments);
   edgeAssignments.fill(EDGE_CODE.aux, meshEdges);
@@ -1090,7 +1091,11 @@ export class MeshRenderer {
   private readonly faceVao: WebGLVertexArrayObject;
   private readonly edgeVao: WebGLVertexArrayObject;
   /** `MeshTopology.maskIndices` on the GPU, behind a VAO of its own, or null for none. */
-  private readonly masks: { elements: WebGLBuffer; vao: WebGLVertexArrayObject; count: number } | null;
+  private readonly masks: {
+    elements: WebGLBuffer;
+    vao: WebGLVertexArrayObject;
+    count: number;
+  } | null;
   private readonly faceCount: number;
   private readonly edgeVertexCount: number;
   /** Ribbon vertex offset per source edge — see {@link buildEdgeQuads}. */
@@ -1194,7 +1199,11 @@ export class MeshRenderer {
     if (topology.maskIndices?.length) {
       const vao = createVao(gl);
       gl.bindVertexArray(vao);
-      this.masks = { vao, elements: uploadElements(gl, topology.maskIndices), count: topology.maskIndices.length };
+      this.masks = {
+        vao,
+        elements: uploadElements(gl, topology.maskIndices),
+        count: topology.maskIndices.length,
+      };
     }
 
     // Edge pass: each drawn crease becomes a 2-triangle screen-space ribbon (6
@@ -1343,7 +1352,12 @@ export class MeshRenderer {
       this.bind(this.faceProgram, masked && this.masks ? this.masks.vao : this.faceVao);
       if (batch?.face?.camera !== camera || batch.face.settings !== settings) {
         this.bindCommon(this.faceProgram, this.faceUniforms, camera);
-        this.setFloat(this.faceProgram, this.faceUniforms, 'u_displacementScale', settings.displacementScale ?? 1);
+        this.setFloat(
+          this.faceProgram,
+          this.faceUniforms,
+          'u_displacementScale',
+          settings.displacementScale ?? 1
+        );
         this.setVec3(this.faceProgram, this.faceUniforms, 'u_frontColor', settings.frontColor);
         this.setVec3(this.faceProgram, this.faceUniforms, 'u_backColor', settings.backColor);
         this.setVec3(this.faceProgram, this.faceUniforms, 'u_lightDir', settings.lightDir);
@@ -1417,9 +1431,11 @@ export class MeshRenderer {
       // thins all four alike. camera.width is device px.
       const cached = batch?.edge;
       const reuse = cached?.camera === camera && cached.settings === settings;
-      const inks = reuse ? cached.inks : creaseWidthsPx(settings).map((widthPx) =>
-        rasterCreaseInk(widthPx, settings, camera.width, camera.height)
-      );
+      const inks = reuse
+        ? cached.inks
+        : creaseWidthsPx(settings).map((widthPx) =>
+            rasterCreaseInk(widthPx, settings, camera.width, camera.height)
+          );
       const showAux = settings.showAux ?? false;
       // A hidden aux ribbon is clipped before it reaches a fragment, so its
       // alpha has nothing to blend.
@@ -1442,8 +1458,18 @@ export class MeshRenderer {
       if (!reuse) {
         this.bindCommon(this.edgeProgram, this.edgeUniforms, camera);
         this.bindVirtual();
-        this.setFloat(this.edgeProgram, this.edgeUniforms, 'u_displacementScale', settings.displacementScale ?? 1);
-        this.setVec3(this.edgeProgram, this.edgeUniforms, 'u_mountainColor', settings.mountainColor);
+        this.setFloat(
+          this.edgeProgram,
+          this.edgeUniforms,
+          'u_displacementScale',
+          settings.displacementScale ?? 1
+        );
+        this.setVec3(
+          this.edgeProgram,
+          this.edgeUniforms,
+          'u_mountainColor',
+          settings.mountainColor
+        );
         this.setVec3(this.edgeProgram, this.edgeUniforms, 'u_valleyColor', settings.valleyColor);
         this.setVec3(this.edgeProgram, this.edgeUniforms, 'u_borderColor', settings.borderColor);
         this.setVec3(
@@ -1485,7 +1511,10 @@ export class MeshRenderer {
 
       const edges = this.edgeVertexStart.length - 1;
       const firstEdge = clampRange(options.edgeRange?.start ?? 0, edges);
-      const edgeCount = clampRange(options.edgeRange?.count ?? edges - firstEdge, edges - firstEdge);
+      const edgeCount = clampRange(
+        options.edgeRange?.count ?? edges - firstEdge,
+        edges - firstEdge
+      );
       const firstVertex = this.edgeVertexStart[firstEdge]!;
       const vertexCount = this.edgeVertexStart[firstEdge + edgeCount]! - firstVertex;
       options.configureDrawState?.(s);
@@ -1566,7 +1595,12 @@ export class MeshRenderer {
       gl.bindTexture(gl.TEXTURE_2D, this.virtual.texture);
     }
     this.setInt(this.edgeProgram, this.edgeUniforms, 'u_virtual', this.virtual ? 3 : 0);
-    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_virtualStart', this.virtual?.start ?? NO_VIRTUAL_VERTICES);
+    this.setInt(
+      this.edgeProgram,
+      this.edgeUniforms,
+      'u_virtualStart',
+      this.virtual?.start ?? NO_VIRTUAL_VERTICES
+    );
     this.setInt(this.edgeProgram, this.edgeUniforms, 'u_virtualDim', this.virtual?.width ?? 1);
   }
 
@@ -1596,7 +1630,12 @@ export class MeshRenderer {
     this.setVec2(program, cache, 'u_viewport', [camera.width, camera.height]);
     // Always uploaded: a uniform keeps its value, so a centred camera after a
     // shifted one has to put the zero back.
-    this.setVec2(program, cache, 'u_principal', camera.principal ? [camera.principal[0], camera.principal[1]] : [0, 0]);
+    this.setVec2(
+      program,
+      cache,
+      'u_principal',
+      camera.principal ? [camera.principal[0], camera.principal[1]] : [0, 0]
+    );
     this.setFloat(program, cache, 'u_depthRange', camera.depthRange);
     this.setFloat(program, cache, 'u_camDist', camera.camDist);
     this.setFloat(program, cache, 'u_perspectiveDepth', this.perspectiveDepth ? 1 : 0);
@@ -1607,7 +1646,8 @@ export class MeshRenderer {
     const loaded = this.loadedTint;
     if (!tint && !loaded) return;
     if (tint && loaded && tint.every((value, i) => value === loaded[i])) return;
-    if (tint) this.setVec3(this.faceProgram, this.faceUniforms, 'u_tintColor', [tint[0], tint[1], tint[2]]);
+    if (tint)
+      this.setVec3(this.faceProgram, this.faceUniforms, 'u_tintColor', [tint[0], tint[1], tint[2]]);
     this.setFloat(this.faceProgram, this.faceUniforms, 'u_tintMix', tint ? tint[3] : 0);
     // A copy, so a caller reusing its array cannot make a stale upload look current.
     this.loadedTint = tint ? [tint[0], tint[1], tint[2], tint[3]] : null;
@@ -1627,12 +1667,29 @@ export class MeshRenderer {
     }
     const gl = this.gl;
     if (clip) {
-      gl.uniform4f(this.location(this.faceProgram, this.faceUniforms, 'u_clipPlane'), clip.plane[0], clip.plane[1], clip.plane[2], clip.plane[3]);
-      gl.uniform4f(this.location(this.faceProgram, this.faceUniforms, 'u_clipTint'), clip.tint[0], clip.tint[1], clip.tint[2], clip.tint[3]);
+      gl.uniform4f(
+        this.location(this.faceProgram, this.faceUniforms, 'u_clipPlane'),
+        clip.plane[0],
+        clip.plane[1],
+        clip.plane[2],
+        clip.plane[3]
+      );
+      gl.uniform4f(
+        this.location(this.faceProgram, this.faceUniforms, 'u_clipTint'),
+        clip.tint[0],
+        clip.tint[1],
+        clip.tint[2],
+        clip.tint[3]
+      );
     }
     this.setFloat(this.faceProgram, this.faceUniforms, 'u_clipOn', clip ? 1 : 0);
     // A copy, as the tint's is.
-    this.loadedClip = clip ? { plane: [...clip.plane] as [number, number, number, number], tint: [...clip.tint] as [number, number, number, number] } : null;
+    this.loadedClip = clip
+      ? {
+          plane: [...clip.plane] as [number, number, number, number],
+          tint: [...clip.tint] as [number, number, number, number],
+        }
+      : null;
   }
 
   private setDash(dash: CreaseDash | undefined, scale: number): void {
@@ -1658,13 +1715,28 @@ export class MeshRenderer {
     return location;
   }
 
-  private setInt(p: WebGLProgram, c: Map<string, WebGLUniformLocation | null>, n: string, v: number): void {
+  private setInt(
+    p: WebGLProgram,
+    c: Map<string, WebGLUniformLocation | null>,
+    n: string,
+    v: number
+  ): void {
     this.gl.uniform1i(this.location(p, c, n), v);
   }
-  private setFloat(p: WebGLProgram, c: Map<string, WebGLUniformLocation | null>, n: string, v: number): void {
+  private setFloat(
+    p: WebGLProgram,
+    c: Map<string, WebGLUniformLocation | null>,
+    n: string,
+    v: number
+  ): void {
     this.gl.uniform1f(this.location(p, c, n), v);
   }
-  private setVec2(p: WebGLProgram, c: Map<string, WebGLUniformLocation | null>, n: string, v: [number, number]): void {
+  private setVec2(
+    p: WebGLProgram,
+    c: Map<string, WebGLUniformLocation | null>,
+    n: string,
+    v: [number, number]
+  ): void {
     this.gl.uniform2f(this.location(p, c, n), v[0], v[1]);
   }
   private setVec3(
@@ -1690,7 +1762,11 @@ export class MeshRenderer {
   }
 }
 
-function compile(gl: WebGL2RenderingContext, vertexSource: string, fragmentSource: string): WebGLProgram {
+function compile(
+  gl: WebGL2RenderingContext,
+  vertexSource: string,
+  fragmentSource: string
+): WebGLProgram {
   const vertex = compileShader(gl, gl.VERTEX_SHADER, vertexSource);
   const fragment = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
   const program = gl.createProgram();
@@ -1752,7 +1828,8 @@ function uploadVirtualVertices(
   gl: WebGL2RenderingContext,
   virtual: VirtualVertices | undefined
 ): { texture: WebGLTexture; start: number; width: number } | null {
-  const table = virtual && virtualVertexTexels(virtual, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+  const table =
+    virtual && virtualVertexTexels(virtual, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
   if (!virtual || !table) return null;
   const texture = gl.createTexture();
   if (!texture) throw new Error('Unable to create the aux line texture');
@@ -1763,7 +1840,17 @@ function uploadVirtualVertices(
   // texelFetch reads zeros from it.
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, table.width, table.height, 0, gl.RGBA, gl.FLOAT, table.data);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA32F,
+    table.width,
+    table.height,
+    0,
+    gl.RGBA,
+    gl.FLOAT,
+    table.data
+  );
   gl.bindTexture(gl.TEXTURE_2D, null);
   return { texture, start: virtual.start, width: table.width };
 }

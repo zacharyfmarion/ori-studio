@@ -24,7 +24,11 @@ function flapSide(index: FoldPickIndex, analysis: FoldSquashAnalysis): FoldModel
 }
 
 /** The flap's layers on the folded pane; about a drawn hinge (`drawn`), cut to its side of it. */
-export function squashRegionOnFolded(index: FoldPickIndex, analysis: FoldSquashAnalysis, drawn: boolean): Point[][] {
+export function squashRegionOnFolded(
+  index: FoldPickIndex,
+  analysis: FoldSquashAnalysis,
+  drawn: boolean
+): Point[][] {
   const side = drawn ? flapSide(index, analysis) : null;
   if (drawn && !side) return [];
   return facesRegionOnFolded(index, [...analysis.upper, ...analysis.lower], side ? [side] : []);
@@ -32,7 +36,8 @@ export function squashRegionOnFolded(index: FoldPickIndex, analysis: FoldSquashA
 
 /** Two answers naming one flap: the same layers about the same vertex. */
 export function sameSquashFlap(a: FoldSquashAnalysis, b: FoldSquashAnalysis): boolean {
-  const same = (x: readonly number[], y: readonly number[]) => x.length === y.length && x.every((f, k) => f === y[k]);
+  const same = (x: readonly number[], y: readonly number[]) =>
+    x.length === y.length && x.every((f, k) => f === y[k]);
   return (
     same(a.upper, b.upper) &&
     same(a.lower, b.lower) &&

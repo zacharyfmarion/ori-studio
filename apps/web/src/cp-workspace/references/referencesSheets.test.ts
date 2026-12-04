@@ -114,8 +114,7 @@ describe('sheetThumbnail', () => {
       ...[3, 0, 0, 0, 0],
     ]),
   } as unknown as CpGeometryTransport;
-  const sheet = () =>
-    component({ segment_indices: [4, 5, 6, 7], aux_segment_indices: [8] });
+  const sheet = () => component({ segment_indices: [4, 5, 6, 7], aux_segment_indices: [8] });
 
   it('fits the sheet into the box and gives each crease its role', () => {
     const thumbnail = sheetThumbnail(geometry, sheet(), 100);
@@ -152,7 +151,9 @@ describe('sheetThumbnail', () => {
     const partial = thumbnail?.strokes.filter((stroke) => stroke.foldDegrees !== undefined) ?? [];
     expect(partial).toEqual([expect.objectContaining({ role: 'mountain', foldDegrees: 90 })]);
     // A transport with no magnitudes at all is a flat pattern, drawn as before.
-    expect(sheetThumbnail(geometry, sheet(), 100)?.strokes.some((stroke) => 'foldDegrees' in stroke)).toBe(false);
+    expect(
+      sheetThumbnail(geometry, sheet(), 100)?.strokes.some((stroke) => 'foldDegrees' in stroke)
+    ).toBe(false);
   });
 
   it('refuses a degenerate sheet rather than dividing by zero', () => {

@@ -85,7 +85,11 @@ export function foldedFigureSpreadPlacement(
   pivot: Point
 ): FoldedFigureSpreadPlacement {
   const { scale, offset } = placement;
-  return { scale, x: pivot.x + offset.x - scale * pivot.x, y: pivot.y + offset.y - scale * pivot.y };
+  return {
+    scale,
+    x: pivot.x + offset.x - scale * pivot.x,
+    y: pivot.y + offset.y - scale * pivot.y,
+  };
 }
 
 /**

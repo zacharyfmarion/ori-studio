@@ -42,9 +42,19 @@ import type { FoldInputModel, FoldLocateStep } from '../foldToolRegistry';
 const FREE: FoldLocateStep = { snap: 'free', slot: null, edges: false };
 const POINT: FoldLocateStep = { snap: 'point', slot: null, edges: true };
 /** A petal fold's hinge as a crease already there: a precrease, the only kind the fold refolds as its hinge. */
-const HINGE: FoldLocateStep = { snap: 'crease-required', slot: null, edges: false, kinds: ['crease'] };
+const HINGE: FoldLocateStep = {
+  snap: 'crease-required',
+  slot: null,
+  edges: false,
+  kinds: ['crease'],
+};
 /** A swivel's edge: the paper's raw edge or a folded edge. A flat crease is no edge. */
-const EDGE: FoldLocateStep = { snap: 'crease-required', slot: null, edges: true, kinds: ['raw_edge', 'bend'] };
+const EDGE: FoldLocateStep = {
+  snap: 'crease-required',
+  slot: null,
+  edges: true,
+  kinds: ['raw_edge', 'bend'],
+};
 /** The line a swivel lays its edge on: any crease or edge. */
 const LINE: FoldLocateStep = { snap: 'crease-required', slot: null, edges: true };
 
@@ -77,14 +87,20 @@ export interface FoldVertexLines {
 }
 
 /** Whether a construction locates a line with the line modes now: a swivel by its valley and mountain, or a squash's drawn hinge before it is taken. */
-export function locatesWithLineModes(tool: FoldVertexToolId, lines: Partial<FoldVertexLines>): boolean {
+export function locatesWithLineModes(
+  tool: FoldVertexToolId,
+  lines: Partial<FoldVertexLines>
+): boolean {
   return (
     (tool === 'swivel' && lines.swivelInput === 'valley-mountain') ||
     (tool === 'squash' && lines.squashHinge === 'line' && lines.lineTaken !== true)
   );
 }
 
-export const FOLD_VERTEX_LINES_DEFAULT: FoldVertexLines = { petalHinge: 'crease', swivelTarget: 'crease' };
+export const FOLD_VERTEX_LINES_DEFAULT: FoldVertexLines = {
+  petalHinge: 'crease',
+  swivelTarget: 'crease',
+};
 
 /** One model per tool and way of naming its line, made once: a model's identity is what a click counter is kept for. */
 const SQUASH: FoldInputModel = { steps: [FREE] };
@@ -99,7 +115,10 @@ const SWIVEL: Readonly<Record<FoldLineBy, FoldInputModel>> = {
 };
 
 /** The clicks a vertex fold collects. */
-export function vertexToolInput(tool: FoldVertexToolId, lines: FoldVertexLines = FOLD_VERTEX_LINES_DEFAULT): FoldInputModel {
+export function vertexToolInput(
+  tool: FoldVertexToolId,
+  lines: FoldVertexLines = FOLD_VERTEX_LINES_DEFAULT
+): FoldInputModel {
   switch (tool) {
     case 'squash':
       return SQUASH;
@@ -133,17 +152,35 @@ function petalSteps(t: TFunction, hinge: FoldLineBy, coarse: boolean): string[] 
     hinge === 'crease'
       ? [
           coarse
-            ? t('tools:fold.vertex.steps.petalHingeTouch', 'Tap the hinge: a precrease across the flap.')
-            : t('tools:fold.vertex.steps.petalHinge', 'Click the hinge: a precrease across the flap.'),
+            ? t(
+                'tools:fold.vertex.steps.petalHingeTouch',
+                'Tap the hinge: a precrease across the flap.'
+              )
+            : t(
+                'tools:fold.vertex.steps.petalHinge',
+                'Click the hinge: a precrease across the flap.'
+              ),
         ]
       : coarse
         ? [
-            t('tools:fold.vertex.steps.petalHingeFirstEndTouch', 'Tap one end of the hinge, where a kite crease meets the flap’s edge.'),
-            t('tools:fold.vertex.steps.petalHingeSecondEndTouch', 'Tap its other end, where the other kite crease meets the edge.'),
+            t(
+              'tools:fold.vertex.steps.petalHingeFirstEndTouch',
+              'Tap one end of the hinge, where a kite crease meets the flap’s edge.'
+            ),
+            t(
+              'tools:fold.vertex.steps.petalHingeSecondEndTouch',
+              'Tap its other end, where the other kite crease meets the edge.'
+            ),
           ]
         : [
-            t('tools:fold.vertex.steps.petalHingeFirstEnd', 'Click one end of the hinge, where a kite crease meets the flap’s edge.'),
-            t('tools:fold.vertex.steps.petalHingeSecondEnd', 'Click its other end, where the other kite crease meets the edge.'),
+            t(
+              'tools:fold.vertex.steps.petalHingeFirstEnd',
+              'Click one end of the hinge, where a kite crease meets the flap’s edge.'
+            ),
+            t(
+              'tools:fold.vertex.steps.petalHingeSecondEnd',
+              'Click its other end, where the other kite crease meets the edge.'
+            ),
           ];
   return [
     ...ends,
@@ -161,7 +198,12 @@ function petalSteps(t: TFunction, hinge: FoldLineBy, coarse: boolean): string[] 
  * nothing can swing from, the second click says so and takes another point
  * (`nothingSwings`).
  */
-function swivelSteps(t: TFunction, target: FoldLineBy, host: FoldVertexStepsHost, nothingSwings: boolean): string[] {
+function swivelSteps(
+  t: TFunction,
+  target: FoldLineBy,
+  host: FoldVertexStepsHost,
+  nothingSwings: boolean
+): string[] {
   const { coarse } = host;
   const onto =
     target === 'crease'
@@ -172,7 +214,10 @@ function swivelSteps(t: TFunction, target: FoldLineBy, host: FoldVertexStepsHost
         ]
       : coarse
         ? [
-            t('tools:fold.vertex.steps.swivelLandsFirstTouch', 'Tap a point on the line it lands on.'),
+            t(
+              'tools:fold.vertex.steps.swivelLandsFirstTouch',
+              'Tap a point on the line it lands on.'
+            ),
             t('tools:fold.vertex.steps.swivelOntoSecondTouch', 'Tap a second point on that line.'),
           ]
         : [
@@ -181,8 +226,14 @@ function swivelSteps(t: TFunction, target: FoldLineBy, host: FoldVertexStepsHost
           ];
   const swing = nothingSwings
     ? coarse
-      ? t('tools:fold.vertex.steps.swivelNothingSwingsTouch', 'Nothing can swing from there: tap another point.')
-      : t('tools:fold.vertex.steps.swivelNothingSwings', 'Nothing can swing from there: click another point.')
+      ? t(
+          'tools:fold.vertex.steps.swivelNothingSwingsTouch',
+          'Nothing can swing from there: tap another point.'
+        )
+      : t(
+          'tools:fold.vertex.steps.swivelNothingSwings',
+          'Nothing can swing from there: click another point.'
+        )
     : coarse
       ? t('tools:fold.vertex.steps.swivelSwingTouch', 'Tap the edge to swing onto a line.')
       : t('tools:fold.vertex.steps.swivelSwing', 'Click the edge to swing onto a line.');
@@ -220,8 +271,14 @@ export function vertexToolSteps(
       if (lines.squashHinge === 'line') {
         return [
           host.coarse
-            ? t('tools:fold.vertex.steps.squashEndTouch', 'Tap the end of the flap to squash, on one side of the line.')
-            : t('tools:fold.vertex.steps.squashEnd', 'Click the end of the flap to squash, on one side of the line.'),
+            ? t(
+                'tools:fold.vertex.steps.squashEndTouch',
+                'Tap the end of the flap to squash, on one side of the line.'
+              )
+            : t(
+                'tools:fold.vertex.steps.squashEnd',
+                'Click the end of the flap to squash, on one side of the line.'
+              ),
         ];
       }
       return [
@@ -238,13 +295,19 @@ export function vertexToolSteps(
             t('tools:fold.vertex.steps.earFirstCornerTouch', 'Tap the triangle’s first corner.'),
             t('tools:fold.vertex.steps.earSecondCornerTouch', 'Tap its second corner.'),
             t('tools:fold.vertex.steps.earThirdCornerTouch', 'Tap its third corner.'),
-            t('tools:fold.vertex.steps.earHingeRegionTouch', 'Tap the region where the hinge crease goes.'),
+            t(
+              'tools:fold.vertex.steps.earHingeRegionTouch',
+              'Tap the region where the hinge crease goes.'
+            ),
           ]
         : [
             t('tools:fold.vertex.steps.earFirstCorner', 'Click the triangle’s first corner.'),
             t('tools:fold.vertex.steps.earSecondCorner', 'Click its second corner.'),
             t('tools:fold.vertex.steps.earThirdCorner', 'Click its third corner.'),
-            t('tools:fold.vertex.steps.earHingeRegion', 'Click the region where the hinge crease goes.'),
+            t(
+              'tools:fold.vertex.steps.earHingeRegion',
+              'Click the region where the hinge crease goes.'
+            ),
           ];
     case 'swivel':
       return swivelSteps(t, lines.swivelTarget, host, nothingSwings);

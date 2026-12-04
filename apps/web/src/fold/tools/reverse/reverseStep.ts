@@ -61,7 +61,11 @@ export function buildReverseStep(intent: FoldReverseIntent, index: FoldPickIndex
   const located = locateAlongLine(intent, index, false);
   if ('status' in located) return located;
   const { line, choices: rooted, along, sceneLine, movingSign, acrossLayers } = located;
-  const op: FoldReverseOp = { kind: intent.kind === 'inside' ? 'inside-reverse' : 'outside-reverse', line, ...along };
+  const op: FoldReverseOp = {
+    kind: intent.kind === 'inside' ? 'inside-reverse' : 'outside-reverse',
+    line,
+    ...along,
+  };
   const choices: FoldChoices = {
     ...rooted,
     ...(intent.completion ? { completion: intent.completion } : {}),
@@ -80,7 +84,10 @@ export function buildReverseStep(intent: FoldReverseIntent, index: FoldPickIndex
 }
 
 /** Explicit intent wins; automatic mode takes the only feasible kind, else Inside. */
-export function reverseKindToFold(chosen: FoldReverseKind | null, landing: readonly FoldReverseKind[]): FoldReverseKind {
+export function reverseKindToFold(
+  chosen: FoldReverseKind | null,
+  landing: readonly FoldReverseKind[]
+): FoldReverseKind {
   if (chosen !== null) return chosen;
   return landing.length === 1 ? landing[0]! : 'inside';
 }
@@ -158,7 +165,10 @@ function landsAs(way: FoldReverseWay, kind: FoldReverseKind): boolean | null {
  * Without the engine's landings — an engine that does not say, or a tip
  * whose flaps open one way each — the ways are `reverseOpenWays`' own.
  */
-export function reverseLandingWays(tip: FoldReverseTip, requested: FoldReverseKind | null): FoldReverseWays {
+export function reverseLandingWays(
+  tip: FoldReverseTip,
+  requested: FoldReverseKind | null
+): FoldReverseWays {
   const product = reverseOpenWays(tip.analysis);
   const decided = tip.landings?.ways ?? [];
   if (product.length <= 1 || decided.length === 0) return product;
@@ -174,7 +184,9 @@ export function reverseLandingWays(tip: FoldReverseTip, requested: FoldReverseKi
     decided.filter((way) => kinds.some((kind) => landsAs(way, kind) === true));
   const undecidedAs = (kinds: readonly FoldReverseKind[]) =>
     decided.filter(
-      (way) => !kinds.some((kind) => landsAs(way, kind) === true) && kinds.some((kind) => landsAs(way, kind) === null)
+      (way) =>
+        !kinds.some((kind) => landsAs(way, kind) === true) &&
+        kinds.some((kind) => landsAs(way, kind) === null)
     );
   // Every way past those the engine decided is undecided too.
   const tail = Math.max(0, product.length - decided.length);
@@ -186,7 +198,9 @@ export function reverseLandingWays(tip: FoldReverseTip, requested: FoldReverseKi
   }
   const landing = landingAs(kinds)
     .map((way) => ({ at: indexOf(way), unevenness: unevenness(way), inside: way.inside === true }))
-    .sort((a, b) => a.unevenness - b.unevenness || Number(b.inside) - Number(a.inside) || a.at - b.at)
+    .sort(
+      (a, b) => a.unevenness - b.unevenness || Number(b.inside) - Number(a.inside) || a.at - b.at
+    )
     .map(({ at }) => at);
   const undecided = undecidedAs(kinds)
     .map(indexOf)
@@ -199,14 +213,19 @@ export function reverseLandingWays(tip: FoldReverseTip, requested: FoldReverseKi
     truncated: (product.truncated ?? false) || undecided.length > 0 || tail > 0,
     at(index) {
       if (!Number.isSafeInteger(index) || index < 0 || index >= length) return undefined;
-      return product.at(index < head.length ? head[index]! : decided.length + (index - head.length));
+      return product.at(
+        index < head.length ? head[index]! : decided.length + (index - head.length)
+      );
     },
   };
 }
 
 /** The same way: each choosing flap's opening the same one the engine listed. */
 function sameWay(a: FoldReverseOpenWay, b: FoldReverseOpenWay): boolean {
-  return a.openings.length === b.openings.length && a.openings.every((opening, f) => opening === b.openings[f]);
+  return (
+    a.openings.length === b.openings.length &&
+    a.openings.every((opening, f) => opening === b.openings[f])
+  );
 }
 
 /**
@@ -214,7 +233,11 @@ function sameWay(a: FoldReverseOpenWay, b: FoldReverseOpenWay): boolean {
  * choosing a kind keeps the opening shown; 0, the first, when it is not
  * listed there.
  */
-export function openingForKind(tip: FoldReverseTip, way: FoldReverseOpenWay, kind: FoldReverseKind | null): number {
+export function openingForKind(
+  tip: FoldReverseTip,
+  way: FoldReverseOpenWay,
+  kind: FoldReverseKind | null
+): number {
   const ways = reverseLandingWays(tip, kind);
   // A way that lands is listed before every undecided one: the engine decides at most 256.
   const searched = Math.min(ways.length, 2 * 256 + 1);
@@ -233,11 +256,16 @@ export function lockedFlaps(tip: FoldReverseTip | null): readonly FoldFlap[] {
 }
 
 /** The orders the engine lists for a kind; none when it lands with one. */
-export function reverseOrdersOf(asked: FoldReverseAsked | null, kind: FoldReverseKind): readonly FoldCompletionChoice[] {
+export function reverseOrdersOf(
+  asked: FoldReverseAsked | null,
+  kind: FoldReverseKind
+): readonly FoldCompletionChoice[] {
   return asked?.orders.find((listed) => listed.kind === kind)?.orders ?? [];
 }
 
 /** The listed choice at a stepped index, kept in range: the first while the list is empty or the index stale. */
 export function chosenAt<T>(list: { at(index: number): T | undefined }, index: number): T | null {
-  return (index >= 0 && Number.isSafeInteger(index) ? list.at(index) : undefined) ?? list.at(0) ?? null;
+  return (
+    (index >= 0 && Number.isSafeInteger(index) ? list.at(index) : undefined) ?? list.at(0) ?? null
+  );
 }

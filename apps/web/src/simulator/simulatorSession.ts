@@ -1,6 +1,10 @@
 import { transfer } from 'comlink';
 import type { PaperStyle } from '../lib/paper/paperStyle';
-import { PAPER_STYLE_POLICIES, lightVector, surfacePaperStyle } from '../lib/paper/paperStyleResolve';
+import {
+  PAPER_STYLE_POLICIES,
+  lightVector,
+  surfacePaperStyle,
+} from '../lib/paper/paperStyleResolve';
 import type { PaperScene } from '../lib/paper/paperScene';
 import { widestPenCssPx } from '../lib/paper/paperSvg';
 import { PreparedModelCache } from '../lib/preparedModelCache';
@@ -544,7 +548,10 @@ export interface SimulatorSessionCapture {
  * when it draws nothing. One body for an export dialog's frozen frame and a
  * session-free flat one, so the two cannot drift.
  */
-function sceneOfFrame(frame: SceneFrame, { style, markHidden }: SimulatorExportSceneOptions): PaperScene | null {
+function sceneOfFrame(
+  frame: SceneFrame,
+  { style, markHidden }: SimulatorExportSceneOptions
+): PaperScene | null {
   // As the simulator draws the style: the fields its policy applies, the
   // rest at their defaults. The inline-simulation policy applies the same
   // fields, so one policy serves both surfaces here.
@@ -755,7 +762,10 @@ function auxLinesWhereHeld(
   });
   const ends = new Float32Array(overlay.pieces.length * 3);
   overlay.pieces.forEach((end, i) => {
-    ends.set(placed.subarray((prepared.vertexCount + end) * 3, (prepared.vertexCount + end) * 3 + 3), i * 3);
+    ends.set(
+      placed.subarray((prepared.vertexCount + end) * 3, (prepared.vertexCount + end) * 3 + 3),
+      i * 3
+    );
   });
   return ends;
 }
@@ -1125,7 +1135,7 @@ function requireSession(): Session {
  */
 function sessionFor(token: SimulatorSessionToken | undefined): Session | null {
   if (sessionFailure) throw new Error(sessionFailure);
-  const session = token === undefined ? latestSession() : sessions.get(token) ?? null;
+  const session = token === undefined ? latestSession() : (sessions.get(token) ?? null);
   if (session) session.lastUsed = ++useCounter;
   return session;
 }
@@ -1446,13 +1456,11 @@ const api = {
       sheet: null,
       poseKept: false,
       poseEnded: null,
-
     };
     sessions.set(sessionToken, created);
     evictBeyondCap();
     // Before the first frame, so no frame ever shows the paper without it.
     const restored = options.shape ? restore(created, created.foldPercent, options.shape) : null;
-
 
     const indices = prepared.indices.slice();
 
@@ -1462,15 +1470,14 @@ const api = {
     const edgesAssignment = new Uint8Array(topology.edgeAssignments.length);
     edgesAssignment.fill(EDGE_ASSIGNMENT_CODES.indexOf('F'));
     prepared.edgesVertices.forEach((_edge, index) => {
-      const code = EDGE_ASSIGNMENT_CODES.indexOf(
-        prepared.edgesAssignment[index] ?? 'U'
-      );
+      const code = EDGE_ASSIGNMENT_CODES.indexOf(prepared.edgesAssignment[index] ?? 'U');
       edgesAssignment[index] = code < 0 ? EDGE_ASSIGNMENT_CODES.indexOf('U') : code;
     });
 
     const edgeCodes = topology.edgeAssignments;
     const auxEnds = topology.auxEnds ?? new Uint8Array(edgeCodes.length);
-    const edgeTriangles = topology.edgeTriangles?.slice() ?? new Int32Array(edgeCodes.length).fill(-1);
+    const edgeTriangles =
+      topology.edgeTriangles?.slice() ?? new Int32Array(edgeCodes.length).fill(-1);
     const virtual = topology.virtual
       ? {
           start: topology.virtual.start,
@@ -1594,7 +1601,11 @@ const api = {
     );
     const outcome = pullStartFor(hit, active.pinnedNodes);
     if (outcome !== 'pulling' || !hit) return { outcome };
-    active.backend.beginPull({ nodes: hit.nodes, weights: hit.weights, ray: pullRayInFrame(camera, perspective, at) });
+    active.backend.beginPull({
+      nodes: hit.nodes,
+      weights: hit.weights,
+      ray: pullRayInFrame(camera, perspective, at),
+    });
     holdFraming(active, true);
     active.clock.invalidate();
     return { outcome };
@@ -1605,7 +1616,11 @@ const api = {
    * any more — the fold target moved underneath it — and null for a stale
    * session.
    */
-  movePull(at: SimulatorScreenPoint, drawn?: SimulatorDrawnView, token?: SimulatorSessionToken): boolean | null {
+  movePull(
+    at: SimulatorScreenPoint,
+    drawn?: SimulatorDrawnView,
+    token?: SimulatorSessionToken
+  ): boolean | null {
     const active = sessionFor(token);
     if (!active) return null;
     const camera = drawn?.camera ?? active.view.drawn;
@@ -1667,7 +1682,10 @@ const api = {
    * A shape from another sheet answers `mismatch` and changes nothing. Null
    * for a stale session.
    */
-  restoreShape(request: SimulatorRestoreRequest, token?: SimulatorSessionToken): SimulatorShapeRestore | null {
+  restoreShape(
+    request: SimulatorRestoreRequest,
+    token?: SimulatorSessionToken
+  ): SimulatorShapeRestore | null {
     const active = sessionFor(token);
     if (!active) return null;
     return restore(active, request.foldPercent, request.shape);
@@ -1793,7 +1811,11 @@ const api = {
         foldPercent: active.foldPercent,
         auxLines: auxLines.buffer as ArrayBuffer,
       },
-      [positions.buffer as ArrayBuffer, triangles.buffer as ArrayBuffer, auxLines.buffer as ArrayBuffer]
+      [
+        positions.buffer as ArrayBuffer,
+        triangles.buffer as ArrayBuffer,
+        auxLines.buffer as ArrayBuffer,
+      ]
     );
   },
 
@@ -1893,9 +1915,15 @@ const api = {
   flatScene(fold: FoldDocument, options: SimulatorStillSceneOptions): PaperScene | null {
     // Prepared afresh, not through `preparedModels`: that small cache is the
     // live windows', and a step's capture must not evict one of theirs.
-    const prepared = prepareFoldModel(foldScaledForSolver(fold), { triangulate: true, auxLines: true });
+    const prepared = prepareFoldModel(foldScaledForSolver(fold), {
+      triangulate: true,
+      auxLines: true,
+    });
     const { originalPositions } = new OrigamiModel(prepared);
-    return sceneOfFrame(stillFrame(originalPositions, prepared, originalPositions, options.view, options.size), options);
+    return sceneOfFrame(
+      stillFrame(originalPositions, prepared, originalPositions, options.view, options.size),
+      options
+    );
   },
 
   /**
@@ -1922,12 +1950,18 @@ const api = {
       positions = new Float32Array(prepared.vertexCount * 3);
       active.backend.readPositions(positions);
     }
-    const scene = sceneOfFrame(stillFrame(positions, prepared, originalPositions, options.view, options.size), options);
+    const scene = sceneOfFrame(
+      stillFrame(positions, prepared, originalPositions, options.view, options.size),
+      options
+    );
     // The flat sheet's shape where the picture is the flat sheet, at rest: a
     // step saved at 0% opens on the sheet it shows.
     const shape = flat ? flatShapeOf(active) : shapeOf(active);
     const settled = flat || active.clock.converged;
-    return transfer({ scene, shape, settled }, typeof shape === 'string' ? [] : [shape.state.buffer as ArrayBuffer]);
+    return transfer(
+      { scene, shape, settled },
+      typeof shape === 'string' ? [] : [shape.state.buffer as ArrayBuffer]
+    );
   },
 
   /** Let a frozen frame go: its dialog closed. Snapshots also go with their session. */
@@ -2065,8 +2099,7 @@ const api = {
       // buffer; at 16 the deepest real model's layers sit 1.01 units apart and
       // start to collide. Reported so that shows up as a fact rather than as
       // shimmer nobody can explain.
-      shallowDepthBuffer:
-        source.depthBits > 0 && source.depthBits < FOLDED_3D_REQUIRED_DEPTH_BITS,
+      shallowDepthBuffer: source.depthBits > 0 && source.depthBits < FOLDED_3D_REQUIRED_DEPTH_BITS,
     };
   },
 
@@ -2569,7 +2602,10 @@ function followFit(solver: WebglSolver, state: SessionView, settled: boolean): b
  * them as the session frames pins. Ids this model does not have are dropped
  * and counted.
  */
-function applyPins(active: Session, faces: readonly number[]): { applied: number; dropped: number } {
+function applyPins(
+  active: Session,
+  faces: readonly number[]
+): { applied: number; dropped: number } {
   const known = new Set(active.faceGroups);
   const pinned = new Set(faces.filter((face) => known.has(face)));
   const { indices, vertexCount } = active.model.prepared;
@@ -2618,7 +2654,11 @@ function sheetOf(active: Session): SimulatorSheet {
 }
 
 function pinSheetOf(active: Session): SimulatorPinSheet {
-  return { flat: active.model.originalPositions, triangles: active.model.prepared.indices, faceGroups: active.faceGroups };
+  return {
+    flat: active.model.originalPositions,
+    triangles: active.model.prepared.indices,
+    faceGroups: active.faceGroups,
+  };
 }
 
 /** The shape a session's paper is in; see {@link SimulatorWorkerApi.readShape}. */
@@ -2626,7 +2666,8 @@ function shapeOf(active: Session): SimulatorShapeRead {
   // Mid-gesture: the paper is under the cursor, not anywhere it was left.
   if (active.backend.pulling) return 'pulling';
   const { vertexCount, creaseParams } = active.model.prepared;
-  if (simulatorShapeBytes(vertexCount, creaseParams.length) > SIMULATOR_SHAPE_MAX_BYTES) return 'too-large';
+  if (simulatorShapeBytes(vertexCount, creaseParams.length) > SIMULATOR_SHAPE_MAX_BYTES)
+    return 'too-large';
   const sheet = sheetOf(active);
   if (sheet.key === null) return 'ambiguous';
   const solverShape = createSolverShape(vertexCount, creaseParams.length);
@@ -2647,7 +2688,11 @@ function flatShapeOf(active: Session): SimulatorShapeRead {
 }
 
 /** Put a shape on a session at a fold target; see {@link SimulatorWorkerApi.restoreShape}. */
-function restore(active: Session, foldPercent: number, shape: SimulatorShape | null): SimulatorShapeRestore {
+function restore(
+  active: Session,
+  foldPercent: number,
+  shape: SimulatorShape | null
+): SimulatorShapeRestore {
   if (shape === null) {
     endPose(active, 'restore');
     applyPins(active, []);

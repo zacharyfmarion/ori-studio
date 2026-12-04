@@ -47,13 +47,20 @@ function pump() {
     const task = pending.filter((task) => !task.worker).sort((a, b) => b.priority - a.priority)[0];
     if (!task) return;
     try {
-      const worker = new Worker(new URL('./prepare.worker.ts', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./prepare.worker.ts', import.meta.url), {
+        type: 'module',
+      });
       task.worker = worker;
-      task.timer = setTimeout(() => finish(task, new Error('Spread preparation exceeded its time budget')), 12_000);
+      task.timer = setTimeout(
+        () => finish(task, new Error('Spread preparation exceeded its time budget')),
+        12_000
+      );
       worker.onmessage = ({
         data,
       }: {
-        data: { kind: 'ready'; source: ConnectedSpreadSource } | { kind: 'unavailable'; message: string };
+        data:
+          | { kind: 'ready'; source: ConnectedSpreadSource }
+          | { kind: 'unavailable'; message: string };
       }) => {
         if (data.kind === 'ready') finish(task, null, data.source);
         else finish(task, new Error(data.message));
@@ -65,7 +72,11 @@ function pump() {
     }
   }
 }
-function sourceLease(scene: OristudioCpFoldedPaperScene, yUp: boolean, priority: number): SourceLease {
+function sourceLease(
+  scene: OristudioCpFoldedPaperScene,
+  yUp: boolean,
+  priority: number
+): SourceLease {
   const cached = sources.get(scene)?.get(yUp);
   if (cached) return { promise: Promise.resolve(cached), release: () => {} };
   let task = pending.find((task) => task.scene === scene && task.yUp === yUp);
@@ -89,14 +100,19 @@ function sourceLease(scene: OristudioCpFoldedPaperScene, yUp: boolean, priority:
     release: () => {
       if (released) return;
       released = true;
-      if (--held.refs === 0) finish(held, new DOMException('Spread preparation released', 'AbortError'));
+      if (--held.refs === 0)
+        finish(held, new DOMException('Spread preparation released', 'AbortError'));
     },
   };
 }
 
 /** Both canonicalization and the solve are off-thread. Own this lease at the
  * model lifetime, never the amount, reveal, camera or style lifetime. */
-export function prepareConnected(scene: OristudioCpFoldedPaperScene, yUp = false, priority = 1): ConnectedLease {
+export function prepareConnected(
+  scene: OristudioCpFoldedPaperScene,
+  yUp = false,
+  priority = 1
+): ConnectedLease {
   const preparation = sourceLease(scene, yUp, priority);
   let solve: SpreadLease | undefined,
     released = false;

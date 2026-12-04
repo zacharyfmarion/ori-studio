@@ -41,7 +41,9 @@ export function placedZoomArrows(
     const nextIndex = page.cells.findIndex((cell) => cell.stepId === arrow.beforeStepId);
     const area = steps
       .get(arrow.areaStepId)
-      ?.annotations.find((annotation) => annotation.id === arrow.areaId && isKnownAnnotation(annotation));
+      ?.annotations.find(
+        (annotation) => annotation.id === arrow.areaId && isKnownAnnotation(annotation)
+      );
     if (areaIndex < 0 || nextIndex < 0 || !area || !isKnownAnnotation(area)) return arrow;
     const [areaPicture, nextPicture] = [pictureOf(areaIndex), pictureOf(nextIndex)];
     if (!areaPicture || !nextPicture) return arrow;
@@ -56,7 +58,11 @@ export function placedZoomArrows(
     // Both pictures' overlap, below both numbers — the top of a picture box, which stands under its number — the
     // one at the gutter's side either step's, by which way the row reads.
     const pair = [page.cells[areaIndex]!, page.cells[nextIndex]!];
-    const numbers = Math.max(...pair.map((cell) => (cell.placed ? partBox(cell, 'number').y + partBox(cell, 'number').h : cell.pictureMm.y)));
+    const numbers = Math.max(
+      ...pair.map((cell) =>
+        cell.placed ? partBox(cell, 'number').y + partBox(cell, 'number').h : cell.pictureMm.y
+      )
+    );
     const top = Math.max(a.top, b.top, numbers);
     const bottom = Math.min(a.bottom, b.bottom);
     const half = arrow.box.h / 2;
@@ -68,10 +74,19 @@ export function placedZoomArrows(
     const proposed = { ...arrow, at: { x: arrow.at.x, y } };
     if (page.cells.some((cell) => cell.placed)) {
       const g = { x: arrow.at.x - arrow.box.w / 2, y: y - half, ...arrow.box };
-      const overlap = page.cells.some(cell => (['number', 'picture', 'text'] as const).some(part => {
-        const b = partBox(cell, part);
-        return b.w > 0 && b.h > 0 && g.x < b.x + b.w && g.x + g.w > b.x && g.y < b.y + b.h && g.y + g.h > b.y;
-      }));
+      const overlap = page.cells.some((cell) =>
+        (['number', 'picture', 'text'] as const).some((part) => {
+          const b = partBox(cell, part);
+          return (
+            b.w > 0 &&
+            b.h > 0 &&
+            g.x < b.x + b.w &&
+            g.x + g.w > b.x &&
+            g.y < b.y + b.h &&
+            g.y + g.h > b.y
+          );
+        })
+      );
       if (overlap) return arrow;
     }
     return proposed;

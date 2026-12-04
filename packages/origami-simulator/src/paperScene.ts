@@ -54,13 +54,7 @@ export type ScenePoint = [number, number];
  * Diagram step's annotations emit it.
  */
 export type PaperLineRole =
-  | 'edge'
-  | 'mountain'
-  | 'valley'
-  | 'diagram-mountain'
-  | 'diagram-valley'
-  | 'diagram-hidden'
-  | 'aux';
+  'edge' | 'mountain' | 'valley' | 'diagram-mountain' | 'diagram-valley' | 'diagram-hidden' | 'aux';
 
 export type PaperSide = 'front' | 'back';
 
@@ -415,7 +409,9 @@ export function meshToPaperScene(
       ...(layers
         ? {
             stays: (line, face) =>
-              owners[ordered[line]!.item.ref]!.some((owner) => normals.parallel(owner, ordered[face]!.item.ref)),
+              owners[ordered[line]!.item.ref]!.some((owner) =>
+                normals.parallel(owner, ordered[face]!.item.ref)
+              ),
           }
         : {}),
     }
@@ -434,12 +430,10 @@ export function meshToPaperScene(
     options.markHidden === false
       ? null
       : findVisiblePieces(
-          pieces.map(
-            ({ item, screen }): DrawnPiece => ({
-              points: screen,
-              strokeWidth: item.kind === 1 ? lineWidth : 0,
-            })
-          ),
+          pieces.map(({ item, screen }): DrawnPiece => ({
+            points: screen,
+            strokeWidth: item.kind === 1 ? lineWidth : 0,
+          })),
           {
             minX: bounds.minX - lineWidth,
             minY: bounds.minY - lineWidth,

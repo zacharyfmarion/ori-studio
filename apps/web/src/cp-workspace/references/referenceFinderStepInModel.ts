@@ -24,7 +24,10 @@
  */
 import type { RawSolution } from './referenceFinder/solution';
 import { referenceFinderDiagramToPrimitives } from './referenceFinderDiagramToPrimitives';
-import type { StepDiagramModel, StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
+import type {
+  StepDiagramModel,
+  StepDiagramPrimitive,
+} from '../../lib/stepDiagram/stepDiagramModel';
 import { candidateStepDiagram, type ReferencesCandidateRfStep } from './referencesCandidateSteps';
 import type { PrecreaseFrame } from './sheetFrames';
 import {
@@ -142,11 +145,19 @@ export function diagramInModel(model: StepDiagramModel, frame: PrecreaseFrame): 
         break;
       case 'right-angle':
         // Its corner and a point along its diagonal: the way it opens turns with the map.
-        primitives.push({ kind: 'right-angle', at: map(primitive.at), toward: map(primitive.toward) });
+        primitives.push({
+          kind: 'right-angle',
+          at: map(primitive.at),
+          toward: map(primitive.toward),
+        });
         break;
       case 'angle-mark':
         // Its vertex and a point along each arm: the way they run turns with the map.
-        primitives.push({ ...primitive, at: map(primitive.at), arms: [map(primitive.arms[0]), map(primitive.arms[1])] });
+        primitives.push({
+          ...primitive,
+          at: map(primitive.at),
+          arms: [map(primitive.arms[0]), map(primitive.arms[1])],
+        });
         break;
       case 'divisions':
         // Its ends mapped; its line stays on its side of the paper, so a map
@@ -168,7 +179,10 @@ export function diagramInModel(model: StepDiagramModel, frame: PrecreaseFrame): 
         // mirrored, with the map. Its size is its own, a print size.
         const radians = (primitive.angle * Math.PI) / 180;
         const at = map(primitive.at);
-        const ahead = map([primitive.at[0] + Math.cos(radians), primitive.at[1] - Math.sin(radians)]);
+        const ahead = map([
+          primitive.at[0] + Math.cos(radians),
+          primitive.at[1] - Math.sin(radians),
+        ]);
         const degrees = (Math.atan2(-(ahead[1] - at[1]), ahead[0] - at[0]) * 180) / Math.PI;
         primitives.push({ ...primitive, at, angle: degrees < 0 ? degrees + 360 : degrees });
         break;

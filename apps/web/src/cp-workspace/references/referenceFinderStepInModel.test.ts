@@ -129,13 +129,17 @@ describe('diagramInModel', () => {
       primitives: [{ kind: 'right-angle', at: [0, 0], toward: [0.1, 0.1] }],
     };
     // The paper's lower-left corner, opening up and to the right: on a y-down canvas, up is a smaller y.
-    expect(diagramInModel(marked, FLIPPED).primitives).toEqual([{ kind: 'right-angle', at: [0, 100], toward: [10, 90] }]);
+    expect(diagramInModel(marked, FLIPPED).primitives).toEqual([
+      { kind: 'right-angle', at: [0, 100], toward: [10, 90] },
+    ]);
   });
 
   it('carries a pleat arrow’s ends through the frame, and turns the side its Zs step to with a frame that flips (15c)', () => {
     const pleated: StepDiagramModel = {
       ...diagram,
-      primitives: [{ kind: 'pleat-arrow', from: [0.1, 0.5], to: [0.9, 0.5], kinks: 2, mirrored: false }],
+      primitives: [
+        { kind: 'pleat-arrow', from: [0.1, 0.5], to: [0.9, 0.5], kinks: 2, mirrored: false },
+      ],
     };
     // Flipped into a y-down model, where a projector counts the paper turned over: once each, as it is drawn.
     expect(diagramInModel(pleated, FLIPPED).primitives).toEqual([
@@ -151,7 +155,9 @@ describe('diagramInModel', () => {
     const look = { parts: 4, offset: 7.5, ticks: 2 as const, numbered: true, shortDividers: true };
     const divided: StepDiagramModel = {
       ...diagram,
-      primitives: [{ kind: 'divisions', from: [0.1, 0.5], to: [0.9, 0.5], mirrored: false, ...look }],
+      primitives: [
+        { kind: 'divisions', from: [0.1, 0.5], to: [0.9, 0.5], mirrored: false, ...look },
+      ],
     };
     expect(diagramInModel(divided, FLIPPED).primitives).toEqual([
       { kind: 'divisions', from: [10, 50], to: [90, 50], mirrored: true, ...look },
@@ -163,7 +169,10 @@ describe('diagramInModel', () => {
   });
 
   it('carries an eye’s centre through the frame, and the way it looks with the paper, turned or flipped, its size its own (Revision 3)', () => {
-    const looking: StepDiagramModel = { ...diagram, primitives: [{ kind: 'eye', at: [0.2, 0.5], angle: 30, scale: 2 }] };
+    const looking: StepDiagramModel = {
+      ...diagram,
+      primitives: [{ kind: 'eye', at: [0.2, 0.5], angle: 30, scale: 2 }],
+    };
     const [flipped] = diagramInModel(looking, FLIPPED).primitives;
     // Its direction, (cos, −sin) of its angle, mirrored top to bottom: 30° the other way.
     expect(flipped).toMatchObject({ kind: 'eye', at: [20, 50], scale: 2 });
@@ -172,7 +181,12 @@ describe('diagramInModel', () => {
     const [kept] = diagramInModel(looking, upright).primitives;
     expect(kept!.kind === 'eye' && kept!.angle).toBeCloseTo(30, 9);
     // A quarter turn of the paper turns it a quarter too.
-    const turned: PrecreaseFrame = { ...FLIPPED, origin: [100, 0], x_axis: [0, 1], y_axis: [-1, 0] };
+    const turned: PrecreaseFrame = {
+      ...FLIPPED,
+      origin: [100, 0],
+      x_axis: [0, 1],
+      y_axis: [-1, 0],
+    };
     const [quarter] = diagramInModel(looking, turned).primitives;
     expect(quarter!.kind === 'eye' && quarter!.angle).toBeCloseTo(300, 9);
   });

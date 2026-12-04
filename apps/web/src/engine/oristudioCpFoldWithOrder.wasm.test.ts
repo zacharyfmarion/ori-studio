@@ -172,13 +172,15 @@ describe.skipIf(!wasmAvailable)('the CP bridge, with no order given', () => {
     const actual: OsfBytes[] = FILE_FIXTURES.map(([fixture, relative]) => {
       const text = savedOsf(wasm, relative);
       const outcome = String(
-        (JSON.parse(text) as {
-          workspace: {
-            creasePattern: {
-              viewState: { foldedFigures: { snapshot: { outcome?: string } }[] };
+        (
+          JSON.parse(text) as {
+            workspace: {
+              creasePattern: {
+                viewState: { foldedFigures: { snapshot: { outcome?: string } }[] };
+              };
             };
-          };
-        }).workspace.creasePattern.viewState.foldedFigures[0].snapshot.outcome
+          }
+        ).workspace.creasePattern.viewState.foldedFigures[0].snapshot.outcome
       );
       return {
         fixture,
@@ -239,16 +241,17 @@ describe.skipIf(!wasmAvailable)('the CP bridge, given a layer order', () => {
       const expected = native.find((entry) => entry.fixture === fixture)?.digest;
       expect(source.digest, fixture).toBe(expected);
       expect(wasm.folded_figure_digest(figure.handle), fixture).toBe(expected);
-      expect((wasm.folded_figure_source(figure.handle, undefined) as OristudioCpFoldSource).digest).toBe(
-        expected
-      );
+      expect(
+        (wasm.folded_figure_source(figure.handle, undefined) as OristudioCpFoldSource).digest
+      ).toBe(expected);
     }
   });
 
   it('folds a source into a new handle, and refuses an order it cannot draw with no handle', () => {
     const { source, figure } = folded('flat-folder/kabuto.fold');
     const next = figure.handle + 1;
-    const nothingAt = (handle: number) => expect(() => wasm.folded_figure_snapshot(handle)).toThrow();
+    const nothingAt = (handle: number) =>
+      expect(() => wasm.folded_figure_snapshot(handle)).toThrow();
 
     // No relations is an ordinary fold: Oriedita's order, and no `shown_order` key.
     const plain = wasm.folded_figure_fold_with_order(
@@ -287,7 +290,9 @@ describe.skipIf(!wasmAvailable)('the CP bridge, given a layer order', () => {
       actual: source.digest,
     });
     // Relations are pairs.
-    expect(() => wasm.folded_figure_fold_with_order(source, Uint32Array.of(0, 1, 2), null, 0)).toThrow();
+    expect(() =>
+      wasm.folded_figure_fold_with_order(source, Uint32Array.of(0, 1, 2), null, 0)
+    ).toThrow();
     nothingAt(next);
   });
 });

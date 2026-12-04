@@ -20,7 +20,8 @@ export const LAYER_ORDER_LONG_OPEN_MS = 5_000;
 function openingWithinAMinute(status: LayerOrderSessionStatus): boolean {
   return (
     status.kind === 'opening' &&
-    status.limits.deadlineMs <= Math.max(LAYER_ORDER_LIMITS.open.deadlineMs, LAYER_ORDER_LIMITS.restore.deadlineMs)
+    status.limits.deadlineMs <=
+      Math.max(LAYER_ORDER_LIMITS.open.deadlineMs, LAYER_ORDER_LIMITS.restore.deadlineMs)
   );
 }
 

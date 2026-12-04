@@ -34,7 +34,12 @@ import type {
   FoldSinkOp,
 } from '../../document/foldSequenceDocument';
 import type { FoldPickIndex } from '../../canvas/foldPicking';
-import { pocketChoice, type FoldPocket, type FoldSinkOrders, type FoldStoredPocket } from '../../engine/foldEngineSinkWire';
+import {
+  pocketChoice,
+  type FoldPocket,
+  type FoldSinkOrders,
+  type FoldStoredPocket,
+} from '../../engine/foldEngineSinkWire';
 import type { FoldFlap } from '../../engine/foldEngineWire';
 import type { FoldSinkToolId } from '../foldToolCatalog';
 import { locateAlongLine, type FoldLocateIntent, type FoldStepBuild } from '../foldStepBuilder';
@@ -66,7 +71,9 @@ export function buildSinkStep(intent: FoldSinkIntent, index: FoldPickIndex): Fol
   const op: FoldSinkOp = { kind: intent.tool, line, ...anchor };
   const choices: FoldChoices = {
     ...rooted,
-    ...(intent.tool === 'closed-sink' && intent.pocket ? { pocket: pocketChoice(intent.pocket) } : {}),
+    ...(intent.tool === 'closed-sink' && intent.pocket
+      ? { pocket: pocketChoice(intent.pocket) }
+      : {}),
     ...(intent.completion ? { completion: intent.completion } : {}),
   };
   return {

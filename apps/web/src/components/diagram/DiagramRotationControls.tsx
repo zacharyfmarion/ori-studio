@@ -92,7 +92,9 @@ export function DiagramRotationControls({
           { id: 'cw', label: labels.direction.cw },
           { id: 'ccw', label: labels.direction.ccw },
         ]}
-        onChange={(direction) => onChange(withTurnDirection(rotation, direction === 'ccw' ? 'ccw' : 'cw'))}
+        onChange={(direction) =>
+          onChange(withTurnDirection(rotation, direction === 'ccw' ? 'ccw' : 'cw'))
+        }
       />
     </>
   );

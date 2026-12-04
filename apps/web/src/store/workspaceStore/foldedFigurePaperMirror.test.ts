@@ -47,7 +47,9 @@ function flat(overrides: Partial<OristudioCpFoldedFigureEntry> = {}): OristudioC
   };
 }
 
-function spatial(overrides: Partial<OristudioCpFoldedFigureEntry> = {}): OristudioCpFoldedFigureEntry {
+function spatial(
+  overrides: Partial<OristudioCpFoldedFigureEntry> = {}
+): OristudioCpFoldedFigureEntry {
   return flat({
     id: 'spatial-1',
     handle: 8,
@@ -104,16 +106,27 @@ describe('installFoldedFigurePaperMirror', () => {
     resetFoldedModelWriteQueueForTests();
     useSettingsStore.setState(initialSettings, true);
     update = vi.fn(
-      (id: string, patch: Partial<OristudioCpFoldedFigureModel>, options?: { mirror?: boolean }) => {
+      (
+        id: string,
+        patch: Partial<OristudioCpFoldedFigureModel>,
+        options?: { mirror?: boolean }
+      ) => {
         // Land the patch on the figure the way the store's action does once the
         // kernel answers, so the fixed point is reachable.
         useWorkspaceStore.setState({
-          oristudioCpFoldedFigures: useWorkspaceStore.getState().oristudioCpFoldedFigures.map(
-            (figure) =>
+          oristudioCpFoldedFigures: useWorkspaceStore
+            .getState()
+            .oristudioCpFoldedFigures.map((figure) =>
               figure.id !== id
                 ? figure
                 : figure.folded3d
-                  ? { ...figure, folded3d: { ...figure.folded3d, model: { ...figure.folded3d.model, ...patch } } }
+                  ? {
+                      ...figure,
+                      folded3d: {
+                        ...figure.folded3d,
+                        model: { ...figure.folded3d.model, ...patch },
+                      },
+                    }
                   : {
                       ...figure,
                       snapshot: {
@@ -121,7 +134,7 @@ describe('installFoldedFigurePaperMirror', () => {
                         model: { ...figure.snapshot!.model, ...patch },
                       },
                     }
-          ),
+            ),
         });
         void options;
         return Promise.resolve(true);
@@ -142,8 +155,7 @@ describe('installFoldedFigurePaperMirror', () => {
     useSettingsStore.setState(initialSettings, true);
   });
 
-  const written = () =>
-    update.mock.calls.map(([id, patch, options]) => ({ id, patch, options }));
+  const written = () => update.mock.calls.map(([id, patch, options]) => ({ id, patch, options }));
 
   it('writes nothing while every figure already agrees with the style', () => {
     expect(update).not.toHaveBeenCalled();
@@ -154,7 +166,11 @@ describe('installFoldedFigurePaperMirror', () => {
     await Promise.resolve();
     // Both kinds, once each; the reopened figure has no handle and is left as
     // saved until a rehydrate gives it one.
-    expect(written().map((call) => call.id).sort()).toEqual(['flat-1', 'spatial-1']);
+    expect(
+      written()
+        .map((call) => call.id)
+        .sort()
+    ).toEqual(['flat-1', 'spatial-1']);
     for (const call of written()) {
       expect(call.patch).toEqual({ front_color: RED });
       expect(call.options).toEqual({ mirror: true });
@@ -172,11 +188,17 @@ describe('installFoldedFigurePaperMirror', () => {
     );
     await Promise.resolve();
     expect(written()).toEqual([
-      { id: 'flat-1', patch: { back_color: { red: 0, green: 0, blue: 255 } }, options: { mirror: true } },
+      {
+        id: 'flat-1',
+        patch: { back_color: { red: 0, green: 0, blue: 255 } },
+        options: { mirror: true },
+      },
     ]);
     update.mockClear();
     expect(
-      useWorkspaceStore.getState().setOristudioCpFoldedFigureAppearance('flat-1', 'paper.back', undefined)
+      useWorkspaceStore
+        .getState()
+        .setOristudioCpFoldedFigureAppearance('flat-1', 'paper.back', undefined)
     ).toBe(true);
     await Promise.resolve();
     expect(written()).toEqual([
@@ -206,7 +228,11 @@ describe('installFoldedFigurePaperMirror', () => {
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
     // Every landing changes the list, which runs another pass; each finds the
     // model agreeing with the style and asks nothing more.
-    expect(written().map((call) => call.id).sort()).toEqual(['flat-1', 'spatial-1']);
+    expect(
+      written()
+        .map((call) => call.id)
+        .sort()
+    ).toEqual(['flat-1', 'spatial-1']);
     expect(
       foldedFigureModelMirror(
         useWorkspaceStore.getState().oristudioCpFoldedFigures[0]!,
@@ -304,7 +330,9 @@ describe('installFoldedFigurePaperMirror', () => {
     useWorkspaceStore.setState({
       oristudioCpFoldedFigures: useWorkspaceStore
         .getState()
-        .oristudioCpFoldedFigures.map((figure) => (figure.id === 'flat-1' ? { ...figure } : figure)),
+        .oristudioCpFoldedFigures.map((figure) =>
+          figure.id === 'flat-1' ? { ...figure } : figure
+        ),
     });
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
     expect(written().filter((call) => call.id === 'flat-1')).toEqual([

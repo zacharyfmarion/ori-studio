@@ -103,9 +103,7 @@ describe('the override verbs', () => {
     expect(await setFoldedFigureAppearance(FIGURE_ID, 'paper.front', undefined)).toBe(true);
     expect(useWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.appearance).toBeUndefined();
     expect(useWorkspaceStore.getState().oristudioCpHistoryPast).toHaveLength(2);
-    expect(useWorkspaceStore.getState().oristudioCpHistoryPast[1]?.label).toBe(
-      'Reset paper style'
-    );
+    expect(useWorkspaceStore.getState().oristudioCpHistoryPast[1]?.label).toBe('Reset paper style');
   });
 
   it('record nothing for an edit that changed nothing', async () => {

@@ -32,7 +32,11 @@ import {
   type LayerSpreadDrag,
   type LayerSpreadToggle,
 } from '../folded/layerSpreadControls';
-import { DEFAULT_CONNECTED_SPREAD, withSpreadField, type LayerSpreadStarts } from '../folded/layerSpreadSettings';
+import {
+  DEFAULT_CONNECTED_SPREAD,
+  withSpreadField,
+  type LayerSpreadStarts,
+} from '../folded/layerSpreadSettings';
 
 export interface ExportSpreadControlsState {
   /** The dialog's setting, committed; null for none. */
@@ -84,7 +88,10 @@ export function exportSpreadControls(
   const { t } = deps;
   const reason =
     spreadable === false
-      ? t('panels:diagram.pose.spreadNeedsOrder', 'This fold has no layer order, so it has no layers to spread')
+      ? t(
+          'panels:diagram.pose.spreadNeedsOrder',
+          'This fold has no layer order, so it has no layers to spread'
+        )
       : failed
         ? spreadFailedReason(t)
         : undefined;
@@ -138,7 +145,12 @@ export function exportSpreadControls(
         return !valuesHeld;
       },
       preview: (slider, at) =>
-        move(withSpreadField(deps.sitting.current ?? setting, spreadSliderEdit(slider, setting.kind, at))),
+        move(
+          withSpreadField(
+            deps.sitting.current ?? setting,
+            spreadSliderEdit(slider, setting.kind, at)
+          )
+        ),
       previewReveal: (reveal) => {
         if (setting.kind !== 'connected') return;
         move(withSpreadField(deps.sitting.current ?? setting, { verb: 'spread-reveal', reveal }));

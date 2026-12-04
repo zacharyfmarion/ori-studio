@@ -1,10 +1,7 @@
 import type { RuntimeSurface } from './runtime';
 
 export type AppFeatureId =
-  | 'browserDownloads'
-  | 'nativeFileDialogs'
-  | 'nativeMenus'
-  | 'nativeWindowTitle';
+  'browserDownloads' | 'nativeFileDialogs' | 'nativeMenus' | 'nativeWindowTitle';
 
 const FEATURE_SURFACES: Record<AppFeatureId, RuntimeSurface[]> = {
   browserDownloads: ['web'],
@@ -26,7 +23,9 @@ export function isFeatureVisible(featureId: AppFeatureId, surface: RuntimeSurfac
  * without it ships no entry point and a worker that refuses to load the
  * runtime.
  */
-export function isCpDetectBuildEnabled(env: { DEV?: boolean; VITE_CP_DETECT?: string } = import.meta.env): boolean {
+export function isCpDetectBuildEnabled(
+  env: { DEV?: boolean; VITE_CP_DETECT?: string } = import.meta.env
+): boolean {
   return Boolean(env.DEV) || env.VITE_CP_DETECT === '1';
 }
 
@@ -38,7 +37,10 @@ export function isCpDetectBuildEnabled(env: { DEV?: boolean; VITE_CP_DETECT?: st
  * layout, not the runtime, so a narrow desktop window is not mistaken for a
  * phone and a phone in a browser is.
  */
-export function isCpDetectSurfaceAvailable(probe: { buildEnabled: boolean; phone: boolean }): boolean {
+export function isCpDetectSurfaceAvailable(probe: {
+  buildEnabled: boolean;
+  phone: boolean;
+}): boolean {
   return probe.buildEnabled && !probe.phone;
 }
 
@@ -71,7 +73,9 @@ export function cpDetectModelOriginOverride(
   } catch {
     // Not a URL at all; refused below.
   }
-  console.error(`VITE_CP_DETECT_MODEL_ORIGIN must be an origin such as https://pr-1.oristudio.pages.dev/; ignoring ${JSON.stringify(value)}`);
+  console.error(
+    `VITE_CP_DETECT_MODEL_ORIGIN must be an origin such as https://pr-1.oristudio.pages.dev/; ignoring ${JSON.stringify(value)}`
+  );
   return undefined;
 }
 

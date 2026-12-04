@@ -13,10 +13,8 @@ const pending = vi.hoisted(
     }[]
 );
 vi.mock('../../cp-workspace/folded/settledSpatialFigures', () => ({
-  settledSpatialFigure: (
-    figure: OristudioCpFoldedFigureEntry,
-    signal: AbortSignal
-  ) => new Promise((resolve) => pending.push({ figure, signal, resolve })),
+  settledSpatialFigure: (figure: OristudioCpFoldedFigureEntry, signal: AbortSignal) =>
+    new Promise((resolve) => pending.push({ figure, signal, resolve })),
 }));
 vi.mock('../../cp-workspace/folded/folded3dRenderModels', () => ({
   folded3dRenderModel: () => null,
@@ -72,8 +70,6 @@ it('settles unwindowed figures and discards the old capture after an undo or rec
   expect(store.getState().oristudioCpFoldedFigures[0]!.scene).toBe(scene);
   expect(pending).toHaveLength(2); // publishing a derived picture never starts another capture
   store.setState({ oristudioCpFoldedFigures: [{ ...next, spread: null }] });
-  expect(
-    useFoldedFigureSpreadStatusStore.getState().byFigure.one
-  ).toBeUndefined();
+  expect(useFoldedFigureSpreadStatusStore.getState().byFigure.one).toBeUndefined();
   uninstall();
 });

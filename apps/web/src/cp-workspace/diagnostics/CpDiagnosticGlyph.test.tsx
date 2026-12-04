@@ -51,9 +51,9 @@ describe('CpDiagnosticGlyph', () => {
     expect(
       render(entry({ rule: 'Maekawa', violation_color: 'NotEnoughMountain' })).dataset.tone
     ).toBe('mountain');
-    expect(render(entry({ rule: 'Maekawa', violation_color: 'NotEnoughValley' })).dataset.tone).toBe(
-      'valley'
-    );
+    expect(
+      render(entry({ rule: 'Maekawa', violation_color: 'NotEnoughValley' })).dataset.tone
+    ).toBe('valley');
   });
 
   it('draws Kawasaki-only failures as a hollow ring', () => {

@@ -57,10 +57,7 @@ export function useAnnotationPaneDeps(id: string): AnnotationPaneDeps {
     },
     [gesture, updateAnnotation]
   );
-  const update = useCallback(
-    (patch: AnnotationUpdate) => updateById(id, patch),
-    [updateById, id]
-  );
+  const update = useCallback((patch: AnnotationUpdate) => updateById(id, patch), [updateById, id]);
   const commitById = useCallback(
     (targetId: string, patch: AnnotationUpdate, label: string) =>
       updateAnnotationAsEntry(targetId, patch, label),

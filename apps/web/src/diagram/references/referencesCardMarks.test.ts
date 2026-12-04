@@ -1,17 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import { seenFromTheBack } from '../../lib/stepDiagram/diagramModel';
-import type { StepDiagramModel, StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
+import type {
+  StepDiagramModel,
+  StepDiagramPrimitive,
+} from '../../lib/stepDiagram/stepDiagramModel';
 import { arcSamplePoints, type DiagramArc } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { PT_TO_CSS_PX } from '../../lib/paper/paperStyle';
 import { mmToCssPx } from '../../lib/paper/paperSvg';
 import { cleanAnnotation, MAX_STEP_ANNOTATIONS, textEms } from '../annotate/annotationModel';
-import { annotationDrawing, compiledAnnotation, LABEL_BASELINE } from '../annotate/annotationPrimitives';
-import { createStep, DEFAULT_DIAGRAM_STYLE, type DiagramStep, type KnownDiagramAnnotation } from '../document/diagramDocument';
+import {
+  annotationDrawing,
+  compiledAnnotation,
+  LABEL_BASELINE,
+} from '../annotate/annotationPrimitives';
+import {
+  createStep,
+  DEFAULT_DIAGRAM_STYLE,
+  type DiagramStep,
+  type KnownDiagramAnnotation,
+} from '../document/diagramDocument';
 import { storedAnnotations } from '../document/diagramFile';
 import { referencesSource } from '../document/diagramSteps.fixtures';
 import { stepDiagramLetters, stepDiagramToPicture } from '../pictures/paintStepDiagram';
-import { findCard, finishedCard, linesCard, piecesCard, pinchCard, pointsCard } from './referencesCardMarks.fixtures';
-import { editableCardMarks, LIFT_SHEET_MM, liftCardMarks, liftedCardPicture, shownCardPicture } from './referencesCardMarks';
+import {
+  findCard,
+  finishedCard,
+  linesCard,
+  piecesCard,
+  pinchCard,
+  pointsCard,
+} from './referencesCardMarks.fixtures';
+import {
+  editableCardMarks,
+  LIFT_SHEET_MM,
+  liftCardMarks,
+  liftedCardPicture,
+  shownCardPicture,
+} from './referencesCardMarks';
 
 const ALL = { letters: true, highlights: true } as const;
 const STYLE = DEFAULT_DIAGRAM_STYLE;
@@ -19,12 +44,20 @@ const ids = () => {
   let next = 0;
   return () => `annotation-${(next += 1)}`;
 };
-const lift = (model: StepDiagramModel, mirrored = false, marks: { letters: boolean; highlights: boolean } = ALL) =>
-  liftCardMarks(model, mirrored, marks, STYLE, ids())!;
-const kinds = (annotations: readonly KnownDiagramAnnotation[]) => annotations.map((annotation) => annotation.kind);
+const lift = (
+  model: StepDiagramModel,
+  mirrored = false,
+  marks: { letters: boolean; highlights: boolean } = ALL
+) => liftCardMarks(model, mirrored, marks, STYLE, ids())!;
+const kinds = (annotations: readonly KnownDiagramAnnotation[]) =>
+  annotations.map((annotation) => annotation.kind);
 /** A mark's kind and ends, rounded past float noise. */
 const ends = (annotations: readonly KnownDiagramAnnotation[]) =>
-  annotations.map((mark) => [mark.kind, mark.from.map((v) => +v.toFixed(9)), mark.to.map((v) => +v.toFixed(9))]);
+  annotations.map((mark) => [
+    mark.kind,
+    mark.from.map((v) => +v.toFixed(9)),
+    mark.to.map((v) => +v.toFixed(9)),
+  ]);
 const SHEET: StepDiagramPrimitive = { kind: 'sheet', width: 1, height: 1 };
 
 /** A card with one piece of every style and kind a card can hold, each apart from the others. */
@@ -32,7 +65,15 @@ const EVERY_STYLE: StepDiagramModel = {
   sheet: { width: 1, height: 1, centre: [0.5, 0.5] },
   primitives: [
     SHEET,
-    { kind: 'region', corners: [[0.1, 0.1], [0.2, 0.1], [0.2, 0.2], [0.1, 0.2]] },
+    {
+      kind: 'region',
+      corners: [
+        [0.1, 0.1],
+        [0.2, 0.1],
+        [0.2, 0.2],
+        [0.1, 0.2],
+      ],
+    },
     { kind: 'line', from: [0, 0.05], to: [1, 0.05], style: 'crease' },
     { kind: 'line', from: [0, 0.1], to: [1, 0.1], style: 'aux' },
     { kind: 'line', from: [0, 0.15], to: [1, 0.15], style: 'fold-valley' },
@@ -48,7 +89,10 @@ const EVERY_STYLE: StepDiagramModel = {
     { kind: 'point', at: [0.3, 0.7], style: 'normal' },
     { kind: 'point', at: [0.5, 0.7], style: 'highlight' },
     { kind: 'point', at: [0.7, 0.7], style: 'action' },
-    { kind: 'fold-arrow', out: { center: [0.5, 0.5], radius: 0.4, from: -Math.PI / 6, to: Math.PI / 6, ccw: true } },
+    {
+      kind: 'fold-arrow',
+      out: { center: [0.5, 0.5], radius: 0.4, from: -Math.PI / 6, to: Math.PI / 6, ccw: true },
+    },
     { kind: 'label', at: [0.3, 0.7], text: 'P', style: 'highlight' },
   ],
 };
@@ -69,7 +113,9 @@ describe('liftCardMarks', () => {
       'label',
     ]);
     // A reference line keeps References' magenta; a fold its pen, through its kind.
-    expect(annotations.find((mark) => mark.kind === 'solid-line')).toMatchObject({ color: '#c91d87' });
+    expect(annotations.find((mark) => mark.kind === 'solid-line')).toMatchObject({
+      color: '#c91d87',
+    });
     // Every one tagged: the card's.
     expect(annotations.every((mark) => mark.imported === 'untouched')).toBe(true);
     // The paper: the sheet, the band, the creases and aux lines, the finished pattern, the uncreased rests, a pinch with no direction.
@@ -103,20 +149,39 @@ describe('liftCardMarks', () => {
     const shown = lift(linesCard());
     const noLetters = lift(linesCard(), false, { letters: false, highlights: true });
     const noLines = lift(linesCard(), false, { letters: true, highlights: false });
-    expect(kinds(noLetters.annotations)).toEqual(kinds(shown.annotations).filter((kind) => kind !== 'label'));
-    expect(kinds(noLines.annotations)).toEqual(kinds(shown.annotations).filter((kind) => kind !== 'solid-line'));
+    expect(kinds(noLetters.annotations)).toEqual(
+      kinds(shown.annotations).filter((kind) => kind !== 'label')
+    );
+    expect(kinds(noLines.annotations)).toEqual(
+      kinds(shown.annotations).filter((kind) => kind !== 'solid-line')
+    );
     const rings = lift(pointsCard(), false, { letters: false, highlights: false });
     expect(kinds(rings.annotations).filter((kind) => kind === 'circle')).toHaveLength(3);
     // Hidden is not pulled, nor left in the picture.
-    expect(noLines.sheet.primitives.some((p) => p.kind === 'line' && p.style === 'highlight')).toBe(false);
+    expect(noLines.sheet.primitives.some((p) => p.kind === 'line' && p.style === 'highlight')).toBe(
+      false
+    );
     expect(noLetters.sheet.primitives.some((p) => p.kind === 'label')).toBe(false);
   });
 
   // 17d review: the sheet is keyed by the card alone, so whatever the Show menu says it must be the same sheet —
   // even for a reference line drawn as an arc, which nothing lifts (and nothing draws today).
   it('leaves the same sheet whatever the Show menu shows', () => {
-    const arc: StepDiagramPrimitive = { kind: 'arc', center: [0.5, 0.5], radius: 0.3, from: 0, to: 1, ccw: true, style: 'highlight' };
-    for (const model of [EVERY_STYLE, { ...EVERY_STYLE, primitives: [...EVERY_STYLE.primitives, arc] }, pointsCard(), linesCard()]) {
+    const arc: StepDiagramPrimitive = {
+      kind: 'arc',
+      center: [0.5, 0.5],
+      radius: 0.3,
+      from: 0,
+      to: 1,
+      ccw: true,
+      style: 'highlight',
+    };
+    for (const model of [
+      EVERY_STYLE,
+      { ...EVERY_STYLE, primitives: [...EVERY_STYLE.primitives, arc] },
+      pointsCard(),
+      linesCard(),
+    ]) {
       const sheets = [
         { letters: true, highlights: true },
         { letters: false, highlights: true },
@@ -142,11 +207,14 @@ describe('liftCardMarks', () => {
       for (const mirrored of [false, true]) {
         const toPicture = stepDiagramToPicture(model, mirrored);
         const arcs = model.primitives.flatMap((p) => (p.kind === 'fold-arrow' ? [p.out] : []));
-        const arrows = lift(model, mirrored).annotations.filter((mark) => mark.kind === 'fold-unfold-arrow');
+        const arrows = lift(model, mirrored).annotations.filter(
+          (mark) => mark.kind === 'fold-unfold-arrow'
+        );
         expect(arrows).toHaveLength(arcs.length);
         arrows.forEach((arrow, index) => {
           const compiled = compiledAnnotation(arrow);
-          if (compiled?.kind !== 'mark' || compiled.primitive.kind !== 'fold-arrow') throw new Error('an arc arrow');
+          if (compiled?.kind !== 'mark' || compiled.primitive.kind !== 'fold-arrow')
+            throw new Error('an arc arrow');
           // The compiled arc is in picture units, y up: the original's points mapped there.
           const back = arcSamplePoints(compiled.primitive.out);
           const there = arcSamplePoints(arcs[index] as DiagramArc).map((point) => {
@@ -168,7 +236,9 @@ describe('liftCardMarks', () => {
     for (const model of [pointsCard(), linesCard(), findCard()]) {
       for (const mirrored of [false, true]) {
         const { annotations } = lift(model, mirrored);
-        const labels = model.primitives.flatMap((p, index) => (p.kind === 'label' ? [{ p, index }] : []));
+        const labels = model.primitives.flatMap((p, index) =>
+          p.kind === 'label' ? [{ p, index }] : []
+        );
         const letters = annotations.filter((mark) => mark.kind === 'label');
         expect(letters.map((mark) => mark.text)).toEqual(labels.map(({ p }) => p.text));
         const { placements, project } = stepDiagramLetters(model, mirrored, STYLE, LIFT_SHEET_MM);
@@ -186,7 +256,12 @@ describe('liftCardMarks', () => {
           expect(label.size).toBeCloseTo(size, 9);
           // Its glyph starts where References' does, on the same baseline, in Noto Sans Bold.
           const advance = textEms(letter.text!, true) * size;
-          const start = placement.anchor === 'start' ? placement.x : placement.anchor === 'end' ? placement.x - advance : placement.x - advance / 2;
+          const start =
+            placement.anchor === 'start'
+              ? placement.x
+              : placement.anchor === 'end'
+                ? placement.x - advance
+                : placement.x - advance / 2;
           expect(label.x - advance / 2).toBeCloseTo(start, 6);
           expect(label.y + LABEL_BASELINE * label.size).toBeCloseTo(placement.y, 6);
           expect(label.halo?.width).toBeCloseTo(3.75, 9);
@@ -241,7 +316,12 @@ describe('liftCardMarks', () => {
       ],
     };
     expect(liftCardMarks(crowded, false, ALL, STYLE)).toBeNull();
-    const picture = { kind: 'step-diagram' as const, model: crowded, mirrored: false, key: 'steps-x' };
+    const picture = {
+      kind: 'step-diagram' as const,
+      model: crowded,
+      mirrored: false,
+      key: 'steps-x',
+    };
     expect(liftedCardPicture(picture, ALL, STYLE)).toBeNull();
   });
 });
@@ -249,13 +329,25 @@ describe('liftCardMarks', () => {
 describe('liftedCardPicture', () => {
   it('keys the sheet by the card and its marks, then its side', () => {
     const model = pointsCard();
-    const front = liftedCardPicture({ kind: 'step-diagram', model, mirrored: false, key: 'steps-abc' }, ALL, STYLE)!;
-    const back = liftedCardPicture({ kind: 'step-diagram', model, mirrored: true, key: 'steps-abc-back' }, ALL, STYLE)!;
+    const front = liftedCardPicture(
+      { kind: 'step-diagram', model, mirrored: false, key: 'steps-abc' },
+      ALL,
+      STYLE
+    )!;
+    const back = liftedCardPicture(
+      { kind: 'step-diagram', model, mirrored: true, key: 'steps-abc-back' },
+      ALL,
+      STYLE
+    )!;
     expect(front.picture.key).toBe('steps-abc-marks');
     expect(back.picture.key).toBe('steps-abc-marks-back');
     expect(back.picture.mirrored).toBe(true);
     // The sheet does not change with the Show menu: one card has one lifted sheet.
-    const hidden = liftedCardPicture({ kind: 'step-diagram', model, mirrored: false, key: 'steps-abc' }, { letters: false, highlights: false }, STYLE)!;
+    const hidden = liftedCardPicture(
+      { kind: 'step-diagram', model, mirrored: false, key: 'steps-abc' },
+      { letters: false, highlights: false },
+      STYLE
+    )!;
     expect(hidden.picture.model).toEqual(front.picture.model);
   });
 });
@@ -273,22 +365,44 @@ describe('editableCardMarks (17e)', () => {
       to: [0.5, 0.5],
     })),
   });
-  const baked = (model: StepDiagramModel, mirrored = false) => ({ kind: 'step-diagram' as const, model, mirrored, key: mirrored ? 'steps-p-back' : 'steps-p' });
+  const baked = (model: StepDiagramModel, mirrored = false) => ({
+    kind: 'step-diagram' as const,
+    model,
+    mirrored,
+    key: mirrored ? 'steps-p-back' : 'steps-p',
+  });
 
   it('counts the marks a step made before marks were lifted would lift, every one, and the author’s beside them', () => {
     const every = lift(pointsCard()).annotations.length;
-    expect(editableCardMarks(sent(baked(pointsCard())), STYLE)).toEqual({ lifted: every, total: every, fits: true });
-    expect(editableCardMarks(sent(baked(pointsCard(), true), 2), STYLE)).toEqual({ lifted: every, total: every + 2, fits: true });
+    expect(editableCardMarks(sent(baked(pointsCard())), STYLE)).toEqual({
+      lifted: every,
+      total: every,
+      fits: true,
+    });
+    expect(editableCardMarks(sent(baked(pointsCard(), true), 2), STYLE)).toEqual({
+      lifted: every,
+      total: every + 2,
+      fits: true,
+    });
     // Whatever the step was pulled with: Make Editable lifts them all.
     const shown = sent(baked(pointsCard()));
-    const hiding = { ...shown, source: referencesSource({ marks: { letters: false, highlights: false } }) };
+    const hiding = {
+      ...shown,
+      source: referencesSource({ marks: { letters: false, highlights: false } }),
+    };
     expect(editableCardMarks(hiding, STYLE)?.lifted).toBe(every);
   });
 
   it('has nothing to lift on a lifted step, a card with no marks, any other picture, or a newer build’s step', () => {
-    const split = liftedCardPicture(baked(pointsCard()), { letters: false, highlights: false }, STYLE)!;
+    const split = liftedCardPicture(
+      baked(pointsCard()),
+      { letters: false, highlights: false },
+      STYLE
+    )!;
     expect(editableCardMarks(sent(split.picture), STYLE)).toBeNull();
-    expect(editableCardMarks(sent(liftedCardPicture(baked(pointsCard()), ALL, STYLE)!.picture), STYLE)).toBeNull();
+    expect(
+      editableCardMarks(sent(liftedCardPicture(baked(pointsCard()), ALL, STYLE)!.picture), STYLE)
+    ).toBeNull();
     expect(editableCardMarks(sent(baked(finishedCard())), STYLE)).toBeNull();
     const upload = { ...sent(baked(pointsCard())), source: null };
     expect(editableCardMarks(upload, STYLE)).toBeNull();
@@ -312,19 +426,31 @@ describe('editableCardMarks (17e)', () => {
       fits: false,
     });
     const every = lift(pointsCard()).annotations.length;
-    const full = editableCardMarks(sent(baked(pointsCard()), MAX_STEP_ANNOTATIONS - every + 1), STYLE);
+    const full = editableCardMarks(
+      sent(baked(pointsCard()), MAX_STEP_ANNOTATIONS - every + 1),
+      STYLE
+    );
     expect(full).toEqual({ lifted: every, total: MAX_STEP_ANNOTATIONS + 1, fits: false });
-    expect(editableCardMarks(sent(baked(pointsCard()), MAX_STEP_ANNOTATIONS - every), STYLE)?.fits).toBe(true);
+    expect(
+      editableCardMarks(sent(baked(pointsCard()), MAX_STEP_ANNOTATIONS - every), STYLE)?.fits
+    ).toBe(true);
   });
 });
 
 describe('shownCardPicture', () => {
   it('shows the card with the marks the Show menu hides taken out, and the card itself when it hides none', () => {
-    const picture = { kind: 'step-diagram' as const, model: linesCard(), mirrored: false, key: 'steps-l' };
+    const picture = {
+      kind: 'step-diagram' as const,
+      model: linesCard(),
+      mirrored: false,
+      key: 'steps-l',
+    };
     expect(shownCardPicture(picture, ALL)).toBe(picture);
     const shown = shownCardPicture(picture, { letters: false, highlights: true });
     expect(shown.model.primitives.some((p) => p.kind === 'label')).toBe(false);
-    expect(shown.model.primitives.some((p) => p.kind === 'line' && p.style === 'highlight')).toBe(true);
+    expect(shown.model.primitives.some((p) => p.kind === 'line' && p.style === 'highlight')).toBe(
+      true
+    );
     expect(shown.key).not.toBe(picture.key);
     // The back's directions are the painter's to give: the model stays the front's.
     expect(seenFromTheBack(shown.model.primitives)).toHaveLength(shown.model.primitives.length);

@@ -255,9 +255,7 @@ function rows(container: HTMLElement, itemAttribute: string): HTMLElement[] {
 }
 
 function rowIndex(container: HTMLElement, itemAttribute: string, id: string): number {
-  return rows(container, itemAttribute).findIndex(
-    (row) => row.getAttribute(itemAttribute) === id
-  );
+  return rows(container, itemAttribute).findIndex((row) => row.getAttribute(itemAttribute) === id);
 }
 
 /**

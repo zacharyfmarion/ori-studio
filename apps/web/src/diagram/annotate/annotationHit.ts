@@ -84,8 +84,18 @@ import { areaOutlineOf, areaRimDistance } from './areaOutline';
 import { ANNOTATION_INK_MM } from './canvasInk';
 import { perAnnotation } from './perAnnotation';
 import { TEXT_HALO_EMS } from './textStyle';
-import { drawnTransformBox, hasTransformBox, transformBoxOf, transformGripAt, type TransformHandle } from './transformGrips';
-import { boxDistanceModel, type TransformBox, type TransformHandleSizes } from '../../lib/transformBox';
+import {
+  drawnTransformBox,
+  hasTransformBox,
+  transformBoxOf,
+  transformGripAt,
+  type TransformHandle,
+} from './transformGrips';
+import {
+  boxDistanceModel,
+  type TransformBox,
+  type TransformHandleSizes,
+} from '../../lib/transformBox';
 import { zoomGripAt, type ZoomGrip } from '../zoom/zoomGrips';
 import { distanceToRim, zoomOutlineOf } from '../zoom/zoomModel';
 
@@ -163,7 +173,11 @@ export const arrowPolyline = perAnnotation((annotation): PicturePoint[] => {
   return flattenPath(pathCubics(shape.path), PATH_TOLERANCE).map(([x, y]): PicturePoint => [x, y]);
 });
 
-function sampleArrow(annotation: KnownDiagramAnnotation, bend: number, samples: number): PicturePoint[] {
+function sampleArrow(
+  annotation: KnownDiagramAnnotation,
+  bend: number,
+  samples: number
+): PicturePoint[] {
   const { from, to } = annotation;
   const apex = arrowApex(from, to, bend);
   // The circle through the three points, swept from `from` through `apex` to `to`.
@@ -191,11 +205,18 @@ function sampleArrow(annotation: KnownDiagramAnnotation, bend: number, samples: 
   });
 }
 
-function distanceToSegment([px, py]: PicturePoint, [ax, ay]: PicturePoint, [bx, by]: PicturePoint): number {
+function distanceToSegment(
+  [px, py]: PicturePoint,
+  [ax, ay]: PicturePoint,
+  [bx, by]: PicturePoint
+): number {
   const dx = bx - ax;
   const dy = by - ay;
   const lengthSquared = dx * dx + dy * dy;
-  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
+  const t =
+    lengthSquared === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
@@ -235,10 +256,14 @@ function arrowDistance(
   const outgoing = arrowPolyline(annotation);
   let distance = distanceToPolyline(point, outgoing);
   let carrier: readonly PicturePoint[] = outgoing;
-  let tip = annotation.kind === 'fold-unfold-arrow' ? to : landedTip(outgoing, marks, circleRadius(ink));
+  let tip =
+    annotation.kind === 'fold-unfold-arrow' ? to : landedTip(outgoing, marks, circleRadius(ink));
   if (annotation.kind === 'fold-unfold-arrow') {
     const out = arcThroughPoints(up(from), up(arrowApex(from, to, shape.bend)), up(to));
-    const offset = Math.min(DIAGRAM_FOLD_RETURN_INK.offset * ink, DIAGRAM_FOLD_RETURN_INK.ofChord * chord);
+    const offset = Math.min(
+      DIAGRAM_FOLD_RETURN_INK.offset * ink,
+      DIAGRAM_FOLD_RETURN_INK.ofChord * chord
+    );
     const back = out ? returnStroke(out, offset) : null;
     if (back) {
       const returning = arcPolyline(back).map(down);
@@ -247,7 +272,10 @@ function arrowDistance(
       tip = returning[returning.length - 1]!;
     }
   }
-  return Math.min(distance, headDistance(point, tip, headingInto(carrier, tip), headLength(chord, ink)));
+  return Math.min(
+    distance,
+    headDistance(point, tip, headingInto(carrier, tip), headLength(chord, ink))
+  );
 }
 
 /**
@@ -257,14 +285,22 @@ function arrowDistance(
  * head lies behind its tip, along the stroke: an arrow landing on a ring
  * keeps off it.
  */
-function headDistance(point: PicturePoint, tip: PicturePoint, direction: PicturePoint, length: number): number {
+function headDistance(
+  point: PicturePoint,
+  tip: PicturePoint,
+  direction: PicturePoint,
+  length: number
+): number {
   const reach = arrowheadReach(length);
   const head = arrowheadAt(
     { x: tip[0] - direction[0] * reach, y: tip[1] - direction[1] * reach },
     { x: direction[0], y: direction[1] },
     length
   );
-  const [tipAt, notch, barbA, barbB] = arrowheadExtent(head).map(({ x, y }): PicturePoint => [x, y]);
+  const [tipAt, notch, barbA, barbB] = arrowheadExtent(head).map(({ x, y }): PicturePoint => [
+    x,
+    y,
+  ]);
   const outline = [tipAt!, barbA!, notch!, barbB!];
   if (insidePolygon(point, outline)) return 0;
   return distanceToPolyline(point, [...outline, outline[0]!]);
@@ -297,7 +333,11 @@ function headingInto(stroke: readonly PicturePoint[], tip: PicturePoint): Pictur
  * measured in: worked out once per annotation and ink.
  */
 const pathArrowReach = perAnnotation(
-  () => new Map<string, { back: PicturePoint[]; tip: PicturePoint; direction: PicturePoint; head: number } | null>()
+  () =>
+    new Map<
+      string,
+      { back: PicturePoint[]; tip: PicturePoint; direction: PicturePoint; head: number } | null
+    >()
 );
 
 function unitFrom(a: { x: number; y: number }, b: { x: number; y: number }): PicturePoint {
@@ -319,11 +359,17 @@ function pathArrowAt(
   const geometry = pathArrowGeometry(
     pathCubics(path),
     fold,
-    (length) => ({ head: headLength(length, ink), offset: returnOffset(length, ink), rim: circleRadius(ink) }),
+    (length) => ({
+      head: headLength(length, ink),
+      offset: returnOffset(length, ink),
+      rim: circleRadius(ink),
+    }),
     marks,
     PATH_TOLERANCE,
     // A return shaped by hand, where it is drawn.
-    annotation.kind === 'fold-unfold-arrow' && annotation.back ? pathCubics(annotation.back) : undefined
+    annotation.kind === 'fold-unfold-arrow' && annotation.back
+      ? pathCubics(annotation.back)
+      : undefined
   );
   const found = geometry && {
     back: (geometry.back ?? []).map(([x, y]): PicturePoint => [x, y]),
@@ -341,21 +387,32 @@ function pathArrowAt(
  * the ring of a circle its end lies in (`foldArrowLanding`), along its
  * outgoing polyline.
  */
-function landedTip(outgoing: readonly PicturePoint[], marks: readonly DiagramRing[], rim: number): PicturePoint {
+function landedTip(
+  outgoing: readonly PicturePoint[],
+  marks: readonly DiagramRing[],
+  rim: number
+): PicturePoint {
   const end = outgoing[outgoing.length - 1]!;
-  const mark = marks.find((each) => Math.hypot(each.x - end[0], each.y - end[1]) <= (each.radius ?? rim));
+  const mark = marks.find(
+    (each) => Math.hypot(each.x - end[0], each.y - end[1]) <= (each.radius ?? rim)
+  );
   if (!mark || outgoing.length < 2) return end;
   const back = (by: number): PicturePoint => {
     let left = by;
     for (let i = outgoing.length - 1; i > 0; i -= 1) {
       const [a, b] = [outgoing[i]!, outgoing[i - 1]!];
       const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (left <= run && run > 0) return [a[0] + ((b[0] - a[0]) * left) / run, a[1] + ((b[1] - a[1]) * left) / run];
+      if (left <= run && run > 0)
+        return [a[0] + ((b[0] - a[0]) * left) / run, a[1] + ((b[1] - a[1]) * left) / run];
       left -= run;
     }
     return outgoing[0]!;
   };
-  const length = outgoing.reduce((sum, at, i) => (i === 0 ? 0 : sum + Math.hypot(at[0] - outgoing[i - 1]![0], at[1] - outgoing[i - 1]![1])), 0);
+  const length = outgoing.reduce(
+    (sum, at, i) =>
+      i === 0 ? 0 : sum + Math.hypot(at[0] - outgoing[i - 1]![0], at[1] - outgoing[i - 1]![1]),
+    0
+  );
   const radius = mark.radius ?? rim;
   const by = backToRing(back, [mark.x, mark.y], radius, radius, length);
   return by === null ? end : back(by);
@@ -386,7 +443,11 @@ function returnOffset(span: number, ink: number): number {
 }
 
 /** How far a press is from a push arrow's hollow outline: 0 inside it. */
-function pushDistance(annotation: KnownDiagramAnnotation, point: PicturePoint, ink: number): number {
+function pushDistance(
+  annotation: KnownDiagramAnnotation,
+  point: PicturePoint,
+  ink: number
+): number {
   const outline = pushArrowOutline(
     { x: annotation.from[0], y: annotation.from[1] },
     { x: annotation.to[0], y: annotation.to[1] },
@@ -429,12 +490,21 @@ export function pleatArrowInPicture(
 }
 
 /** How far a press is from a pleat arrow as it is drawn: its bolt, and 0 inside its head. */
-function pleatArrowDistance(annotation: KnownDiagramAnnotation, point: PicturePoint, ink: number): number {
+function pleatArrowDistance(
+  annotation: KnownDiagramAnnotation,
+  point: PicturePoint,
+  ink: number
+): number {
   const shape = pleatArrowInPicture(annotation, ink);
   if (!shape) return Math.hypot(point[0] - annotation.from[0], point[1] - annotation.from[1]);
-  const [tip, notch, barbA, barbB] = arrowheadExtent(shape.head).map(({ x, y }): PicturePoint => [x, y]);
+  const [tip, notch, barbA, barbB] = arrowheadExtent(shape.head).map(({ x, y }): PicturePoint => [
+    x,
+    y,
+  ]);
   const outline = [tip!, barbA!, notch!, barbB!];
-  const head = insidePolygon(point, outline) ? 0 : distanceToPolyline(point, [...outline, outline[0]!]);
+  const head = insidePolygon(point, outline)
+    ? 0
+    : distanceToPolyline(point, [...outline, outline[0]!]);
   const shaft = shape.shaft?.map(({ x, y }): PicturePoint => [x, y]);
   return shaft ? Math.min(head, distanceToPolyline(point, shaft)) : head;
 }
@@ -446,7 +516,10 @@ function pleatArrowDistance(annotation: KnownDiagramAnnotation, point: PicturePo
  */
 const whiteArrowOutlines = perAnnotation(() => new Map<number, PicturePoint[] | null>());
 
-function whiteArrowOutlineAt(annotation: KnownDiagramAnnotation, ink: number): PicturePoint[] | null {
+function whiteArrowOutlineAt(
+  annotation: KnownDiagramAnnotation,
+  ink: number
+): PicturePoint[] | null {
   const byInk = whiteArrowOutlines(annotation);
   const known = byInk.get(ink);
   if (known !== undefined) return known;
@@ -472,9 +545,15 @@ function arrowPathNodes(annotation: KnownDiagramAnnotation): readonly DiagramPat
  * outline, which a press takes as the push's is — its curve's hollow side
  * too — and the distance to its edge outside (`outlineDistance`).
  */
-function whiteArrowDistance(annotation: KnownDiagramAnnotation, point: PicturePoint, ink: number): number {
+function whiteArrowDistance(
+  annotation: KnownDiagramAnnotation,
+  point: PicturePoint,
+  ink: number
+): number {
   const outline = whiteArrowOutlineAt(annotation, ink);
-  return outline ? outlineDistance(outline, point) : distanceToPolyline(point, arrowPolyline(annotation));
+  return outline
+    ? outlineDistance(outline, point)
+    : distanceToPolyline(point, arrowPolyline(annotation));
 }
 
 /** Whether a point is inside a simple polygon (even–odd). */
@@ -513,8 +592,15 @@ export function starRadius(annotation: Pick<KnownDiagramAnnotation, 'scale'>, in
  */
 function starCovers(annotation: KnownDiagramAnnotation, point: PicturePoint, ink: number): boolean {
   const [x, y] = annotation.from;
-  const corners = starPoints({ x, y }, DIAGRAM_STAR_INK.radius * glyphScaleOf(annotation) * ink, glyphAngleOf(annotation));
-  return insidePolygon(point, corners.map(({ x: u, y: v }): PicturePoint => [u, v]));
+  const corners = starPoints(
+    { x, y },
+    DIAGRAM_STAR_INK.radius * glyphScaleOf(annotation) * ink,
+    glyphAngleOf(annotation)
+  );
+  return insidePolygon(
+    point,
+    corners.map(({ x: u, y: v }): PicturePoint => [u, v])
+  );
 }
 
 /**
@@ -528,7 +614,10 @@ function turnedBoxDistance([x, y]: PicturePoint, box: TransformBox | null): numb
 }
 
 /** How far a press is from a box, in picture units: 0 inside it. */
-function boxDistance([x, y]: PicturePoint, box: { x: number; y: number; width: number; height: number }): number {
+function boxDistance(
+  [x, y]: PicturePoint,
+  box: { x: number; y: number; width: number; height: number }
+): number {
   const dx = Math.max(box.x - x, 0, x - (box.x + box.width));
   const dy = Math.max(box.y - y, 0, y - (box.y + box.height));
   return Math.hypot(dx, dy);
@@ -547,7 +636,10 @@ function calloutDistances(
   const { box, line } = calloutShape(annotation);
   // The stroke's middle half a pen out, its outer edge a whole one.
   const inked = calloutDrawnBox(box, 2 * pen);
-  return { box: boxDistance(point, inked), line: line ? distanceToSegment(point, line[0], line[1]) : Infinity };
+  return {
+    box: boxDistance(point, inked),
+    line: line ? distanceToSegment(point, line[0], line[1]) : Infinity,
+  };
 }
 
 /**
@@ -561,11 +653,15 @@ export function rightAngleInPicture(
 ): RightAngleShape {
   const [dx, dy] = rightAngleDiagonal(annotation);
   const { inset, side, leg } = DIAGRAM_RIGHT_ANGLE_INK;
-  return rightAngleShape({ x: annotation.from[0], y: annotation.from[1] }, { x: dx, y: dy }, {
-    inset: inset * ink,
-    side: side * ink,
-    leg: leg * ink,
-  });
+  return rightAngleShape(
+    { x: annotation.from[0], y: annotation.from[1] },
+    { x: dx, y: dy },
+    {
+      inset: inset * ink,
+      side: side * ink,
+      leg: leg * ink,
+    }
+  );
 }
 
 /**
@@ -587,14 +683,21 @@ export function rightAngleGrips(
  * corner. That gap is the lines' that meet there: at a finger's reach a mark
  * would otherwise take a press meant for their ends, as marks are hit first.
  */
-function rightAngleDistance(annotation: KnownDiagramAnnotation, point: PicturePoint, ink: number): number {
+function rightAngleDistance(
+  annotation: KnownDiagramAnnotation,
+  point: PicturePoint,
+  ink: number
+): number {
   const { legs, square } = rightAngleInPicture(annotation, ink);
   const inner = legs[1];
   const fromVertex = Math.hypot(point[0] - annotation.from[0], point[1] - annotation.from[1]);
   if (fromVertex < Math.hypot(point[0] - inner.x, point[1] - inner.y)) return Infinity;
   const tuple = ({ x, y }: SvgPoint): PicturePoint => [x, y];
   if (insidePolygon(point, [inner, ...square].map(tuple))) return 0;
-  return Math.min(distanceToPolyline(point, legs.map(tuple)), distanceToPolyline(point, square.map(tuple)));
+  return Math.min(
+    distanceToPolyline(point, legs.map(tuple)),
+    distanceToPolyline(point, square.map(tuple))
+  );
 }
 
 /**
@@ -603,16 +706,25 @@ function rightAngleDistance(annotation: KnownDiagramAnnotation, point: PicturePo
  * no angle.
  */
 export function angleMarkInPicture(
-  annotation: Pick<KnownDiagramAnnotation, 'from' | 'to' | 'other' | 'ticks' | 'radiusMm' | 'hidden'>,
+  annotation: Pick<
+    KnownDiagramAnnotation,
+    'from' | 'to' | 'other' | 'ticks' | 'radiusMm' | 'hidden'
+  >,
   ink: number
 ): AngleMarkShape | null {
   if (!annotation.other || annotation.hidden) return null;
   const point = ([x, y]: readonly [number, number]) => ({ x, y });
-  return angleMarkShape(point(annotation.from), point(annotation.to), point(annotation.other), annotation.ticks ?? 1, {
-    radius: angleRadiusInk(annotation) * ink,
-    tick: DIAGRAM_ANGLE_MARK_INK.tick * ink,
-    spacing: DIAGRAM_ANGLE_MARK_INK.spacing * ink,
-  });
+  return angleMarkShape(
+    point(annotation.from),
+    point(annotation.to),
+    point(annotation.other),
+    annotation.ticks ?? 1,
+    {
+      radius: angleRadiusInk(annotation) * ink,
+      tick: DIAGRAM_ANGLE_MARK_INK.tick * ink,
+      spacing: DIAGRAM_ANGLE_MARK_INK.spacing * ink,
+    }
+  );
 }
 
 /**
@@ -620,7 +732,11 @@ export function angleMarkInPicture(
  * whole place, as a right angle's square is — else the distance to its arc
  * and its ticks.
  */
-function angleMarkDistance(annotation: KnownDiagramAnnotation, point: PicturePoint, ink: number): number {
+function angleMarkDistance(
+  annotation: KnownDiagramAnnotation,
+  point: PicturePoint,
+  ink: number
+): number {
   const shape = angleMarkInPicture(annotation, ink);
   if (!shape) return Infinity;
   const dx = point[0] - shape.centre.x;
@@ -628,7 +744,8 @@ function angleMarkDistance(annotation: KnownDiagramAnnotation, point: PicturePoi
   if (Math.hypot(dx, dy) <= shape.radius) {
     // Its angle from the first arm, the way the arc sweeps.
     const turn = 2 * Math.PI;
-    const angle = (((Math.atan2(dy, dx) - shape.start) * Math.sign(shape.sweep)) % turn + turn) % turn;
+    const angle =
+      ((((Math.atan2(dy, dx) - shape.start) * Math.sign(shape.sweep)) % turn) + turn) % turn;
     if (angle <= Math.abs(shape.sweep)) return 0;
   }
   const arc = angleMarkArcPoints(shape).map(({ x, y }): PicturePoint => [x, y]);
@@ -637,7 +754,10 @@ function angleMarkDistance(annotation: KnownDiagramAnnotation, point: PicturePoi
 }
 
 /** What of equal divisions says where they are drawn: their line, and how they look. */
-type DivisionsFields = Pick<KnownDiagramAnnotation, 'from' | 'to' | 'parts' | 'offset' | 'mirrored' | 'ticks' | 'numbered' | 'shortDividers'>;
+type DivisionsFields = Pick<
+  KnownDiagramAnnotation,
+  'from' | 'to' | 'parts' | 'offset' | 'mirrored' | 'ticks' | 'numbered' | 'shortDividers'
+>;
 
 /**
  * Equal divisions as the canvas draws them, in picture units, at the ink a
@@ -646,7 +766,10 @@ type DivisionsFields = Pick<KnownDiagramAnnotation, 'from' | 'to' | 'parts' | 'o
  * spacing held to two of a ring's pens at the table's arrow pen, near enough
  * for a press. Null for a line whose ends meet.
  */
-export function divisionsInPicture(annotation: DivisionsFields, ink: number): DivisionsShape | null {
+export function divisionsInPicture(
+  annotation: DivisionsFields,
+  ink: number
+): DivisionsShape | null {
   const point = ([x, y]: readonly [number, number]) => ({ x, y });
   const sizes = DIAGRAM_DIVISIONS_INK;
   const ringPen = DIAGRAM_MARK_INK.ofArrow * DIAGRAM_LINE_INK.arrow.width * ink;
@@ -687,10 +810,16 @@ export function divisionsOffsetGrip(annotation: DivisionsFields, ink: number): P
  * dividers and the ticks, and 0 on the count's box. Never the line they
  * measure, which is the picture's.
  */
-function divisionsDistance(annotation: KnownDiagramAnnotation, point: PicturePoint, ink: number): number {
+function divisionsDistance(
+  annotation: KnownDiagramAnnotation,
+  point: PicturePoint,
+  ink: number
+): number {
   const shape = divisionsInPicture(annotation, ink);
   if (!shape) return Infinity;
-  const strokes = divisionsStrokes(shape).map(([a, b]) => distanceToSegment(point, [a.x, a.y], [b.x, b.y]));
+  const strokes = divisionsStrokes(shape).map(([a, b]) =>
+    distanceToSegment(point, [a.x, a.y], [b.x, b.y])
+  );
   const number = shape.number
     ? boxDistance(point, {
         x: shape.number.at.x - shape.number.halfWidth,
@@ -714,7 +843,11 @@ function closeUpDistances(
   const { area, inset, line } = closeUpShape(annotation);
   const disc = ({ centre, radius }: { centre: PicturePoint; radius: number }) =>
     Math.max(0, Math.hypot(point[0] - centre[0], point[1] - centre[1]) - radius);
-  return { area: disc(area), inset: disc(inset), line: line ? distanceToSegment(point, line[0], line[1]) : Infinity };
+  return {
+    area: disc(area),
+    inset: disc(inset),
+    line: line ? distanceToSegment(point, line[0], line[1]) : Infinity,
+  };
 }
 
 /**
@@ -731,11 +864,21 @@ function closeUpGripAt(
   tolerance: number
 ): Extract<AnnotationGripPart, { part: 'ring' | 'circle' }> | null {
   const { area, inset } = closeUpShape(annotation);
-  let best: { grip: Extract<AnnotationGripPart, { part: 'ring' | 'circle' }>; distance: number } | null = null;
-  for (const [end, { centre, radius }] of [['to', inset], ['from', area]] as const) {
+  let best: {
+    grip: Extract<AnnotationGripPart, { part: 'ring' | 'circle' }>;
+    distance: number;
+  } | null = null;
+  for (const [end, { centre, radius }] of [
+    ['to', inset],
+    ['from', area],
+  ] as const) {
     const away = Math.hypot(point[0] - centre[0], point[1] - centre[1]);
-    for (const [part, distance] of [['ring', Math.abs(away - radius)], ['circle', away]] as const) {
-      if (distance <= tolerance && (best === null || distance < best.distance)) best = { grip: { part, end }, distance };
+    for (const [part, distance] of [
+      ['ring', Math.abs(away - radius)],
+      ['circle', away],
+    ] as const) {
+      if (distance <= tolerance && (best === null || distance < best.distance))
+        best = { grip: { part, end }, distance };
     }
   }
   return best?.grip ?? null;
@@ -748,14 +891,18 @@ function closeUpGripAt(
  * its letters. The one box a press, the selection's ring and the reach agree on.
  */
 export function labelBox(
-  annotation: Pick<KnownDiagramAnnotation, 'from' | 'offsetPt' | 'text' | 'bold' | 'halo' | 'sizePt'>,
+  annotation: Pick<
+    KnownDiagramAnnotation,
+    'from' | 'offsetPt' | 'text' | 'bold' | 'halo' | 'sizePt'
+  >,
   plain: number
 ): { centre: PicturePoint; halfWidth: number; halfHeight: number; size: number } {
   const size = annotation.sizePt !== undefined ? labelSize(annotation) : plain;
   const halo = annotation.halo ? (TEXT_HALO_EMS * size) / 2 : 0;
   return {
     centre: labelCentre(annotation),
-    halfWidth: labelHalfWidth(annotation.text ?? '', { bold: annotation.bold === true, size }) + halo,
+    halfWidth:
+      labelHalfWidth(annotation.text ?? '', { bold: annotation.bold === true, size }) + halo,
     halfHeight: size * 0.6 + halo,
     size,
   };
@@ -784,7 +931,10 @@ function bodyDistance(
     }
     case 'turn-over':
     case 'rotate':
-      return Math.max(0, Math.hypot(point[0] - annotation.from[0], point[1] - annotation.from[1]) - sizes.glyph);
+      return Math.max(
+        0,
+        Math.hypot(point[0] - annotation.from[0], point[1] - annotation.from[1]) - sizes.glyph
+      );
     case 'valley-arrow':
     case 'mountain-arrow':
     case 'fold-unfold-arrow':
@@ -802,10 +952,17 @@ function bodyDistance(
     case 'solid-line':
       return distanceToSegment(point, annotation.from, annotation.to);
     case 'circle':
-      return Math.abs(Math.hypot(point[0] - annotation.from[0], point[1] - annotation.from[1]) - (annotation.radius ?? circleRadius(sizes.ink)));
+      return Math.abs(
+        Math.hypot(point[0] - annotation.from[0], point[1] - annotation.from[1]) -
+          (annotation.radius ?? circleRadius(sizes.ink))
+      );
     case 'star':
       // Anywhere inside its tips' reach, at its scale: a small mark, taken whole.
-      return Math.max(0, Math.hypot(point[0] - annotation.from[0], point[1] - annotation.from[1]) - starRadius(annotation, sizes.ink));
+      return Math.max(
+        0,
+        Math.hypot(point[0] - annotation.from[0], point[1] - annotation.from[1]) -
+          starRadius(annotation, sizes.ink)
+      );
     case 'eye':
       // Inside its turned box at its scale (Revision 3), as its transform box is drawn round it.
       return turnedBoxDistance(point, transformBoxOf(annotation, sizes.ink));
@@ -850,7 +1007,12 @@ const HOLLOW_KINDS: ReadonlySet<DiagramAnnotationKind> = new Set(['push-arrow', 
  * arrow inside its outline, and a star, filled or not, where its arms are
  * (Revision 3, 18b review) — a circle's ring lies within a star's tips.
  */
-function coversCircle(other: KnownDiagramAnnotation, point: PicturePoint, sizes: HitSizes, marks: readonly DiagramRing[]): boolean {
+function coversCircle(
+  other: KnownDiagramAnnotation,
+  point: PicturePoint,
+  sizes: HitSizes,
+  marks: readonly DiagramRing[]
+): boolean {
   if (other.kind === 'star') return starCovers(other, point, sizes.ink);
   return HOLLOW_KINDS.has(other.kind) && bodyDistance(other, point, sizes, marks) === 0;
 }
@@ -883,7 +1045,11 @@ export function hitAnnotation(
   const selected = known.find((annotation) => annotation.id === selectedId);
   if (selected && hasTransformBox(selected)) {
     // A star's, an eye's or a shape's transform box (Revision 3): a scale square or a turn handle, before anything drawn under it.
-    const handle = transformGripAt(selected, point, { px: sizes.px, reach: sizes.tolerance, sizes: sizes.handles });
+    const handle = transformGripAt(selected, point, {
+      px: sizes.px,
+      reach: sizes.tolerance,
+      sizes: sizes.handles,
+    });
     if (handle) return { annotationId: selected.id, part: 'transform', handle };
   } else if (selected?.kind === 'close-up') {
     // A ring resizes what it is round, a centre's dot moves its circle.
@@ -898,7 +1064,10 @@ export function hitAnnotation(
     // A right angle's corner, and the way it opens: no ends.
     const grips = rightAngleGrips(selected, sizes.ink);
     const near = (['direction', 'corner'] as const)
-      .map((part) => ({ part, distance: Math.hypot(point[0] - grips[part][0], point[1] - grips[part][1]) }))
+      .map((part) => ({
+        part,
+        distance: Math.hypot(point[0] - grips[part][0], point[1] - grips[part][1]),
+      }))
       .filter(({ distance }) => distance <= sizes.tolerance)
       .sort((a, b) => a.distance - b.distance);
     if (near[0]) return { annotationId: selected.id, part: near[0].part };
@@ -916,7 +1085,8 @@ export function hitAnnotation(
     if (near[0]) return { annotationId: selected.id, part: near[0].part };
   }
   // An arrow that lands in a circle is drawn stopped on its ring: its head is pressed there.
-  const marks = known.filter((annotation) => annotation.kind === 'circle')
+  const marks = known
+    .filter((annotation) => annotation.kind === 'circle')
     .map(({ from: [x, y], radius }) => ({ x, y, radius }));
   // Topmost first, as they are drawn: labels over callouts over marks — a
   // solid line among them — over the pens' lines over close-ups, whose
@@ -933,11 +1103,14 @@ export function hitAnnotation(
     ...known.filter((annotation) => isAreaKind(annotation.kind)),
     // An enlarge area under everything else, as a close-up's insides are: it marks an area, and what is inside it stays
     // pressable. An x-ray's window with them, by its rim (Revision 3): the marks drawn over its inside stay pressable.
-    ...known.filter((annotation) => annotation.kind === 'zoom' || (xRays && annotation.kind === 'x-ray')),
+    ...known.filter(
+      (annotation) => annotation.kind === 'zoom' || (xRays && annotation.kind === 'x-ray')
+    ),
     ...known.filter((annotation) => annotation.kind === 'close-up'),
     ...known.filter((annotation) => underMarks(annotation.kind)),
     ...known.filter(
-      (annotation) => !underMarks(annotation.kind) && !last.has(annotation.kind) && !under.has(annotation.kind)
+      (annotation) =>
+        !underMarks(annotation.kind) && !last.has(annotation.kind) && !under.has(annotation.kind)
     ),
     ...known.filter((annotation) => annotation.kind === 'circle'),
     ...known.filter((annotation) => annotation.kind === 'callout'),
@@ -949,17 +1122,24 @@ export function hitAnnotation(
   // A selected star's or eye's box as the canvas draws it, at least 24 px across (R3-30c B), or a shape's: a press
   // anywhere in it that is not on a handle moves the mark (`transformGripAt`), as the move cursor there says — a
   // shape's taken last, under every mark (R3-31 A).
-  const selectedBox = selected && hasTransformBox(selected) ? drawnTransformBox(selected, sizes.px) : null;
+  const selectedBox =
+    selected && hasTransformBox(selected) ? drawnTransformBox(selected, sizes.px) : null;
   // A shape's box lies behind everything, its own rim and other shapes' too: tried once nothing drawn takes the press.
   const boxBehind = selected !== undefined && isAreaKind(selected.kind) ? selectedBox : null;
   const reachOf = (annotation: KnownDiagramAnnotation) => {
     const body = bodyDistance(annotation, point, sizes, marks);
-    return annotation === selected && selectedBox && !boxBehind ? Math.min(body, turnedBoxDistance(point, selectedBox)) : body;
+    return annotation === selected && selectedBox && !boxBehind
+      ? Math.min(body, turnedBoxDistance(point, selectedBox))
+      : body;
   };
   for (let index = drawn.length - 1; index >= 0; index -= 1) {
     const annotation = drawn[index]!;
     if (reachOf(annotation) > sizes.tolerance) continue;
-    if (annotation.kind === 'label' && annotation.id !== selectedId && bodyDistance({ ...annotation, halo: undefined }, point, sizes, marks) > 0) {
+    if (
+      annotation.kind === 'label' &&
+      annotation.id !== selectedId &&
+      bodyDistance({ ...annotation, halo: undefined }, point, sizes, marks) > 0
+    ) {
       margin ??= { annotationId: annotation.id, part: 'body' };
       continue;
     }
@@ -969,24 +1149,31 @@ export function hitAnnotation(
       // on to what is drawn there — the arrow or the star, or a mark over
       // it. Not once it is selected: its ring is then drawn over everything,
       // the grip that moves it out from under.
-      const hidden = known.slice(known.indexOf(annotation) + 1).some((other) => coversCircle(other, point, sizes, marks));
+      const hidden = known
+        .slice(known.indexOf(annotation) + 1)
+        .some((other) => coversCircle(other, point, sizes, marks));
       if (hidden) continue;
     }
     if (annotation.kind === 'close-up') {
       // Either circle is taken on its own, the close-up over its area where
       // they overlap; the line between them takes the whole.
       const { area, inset } = closeUpDistances(annotation, point);
-      if (inset <= sizes.tolerance) return { annotationId: annotation.id, part: 'circle', end: 'to' };
-      if (area <= sizes.tolerance) return { annotationId: annotation.id, part: 'circle', end: 'from' };
+      if (inset <= sizes.tolerance)
+        return { annotationId: annotation.id, part: 'circle', end: 'to' };
+      if (area <= sizes.tolerance)
+        return { annotationId: annotation.id, part: 'circle', end: 'from' };
       return { annotationId: annotation.id, part: 'body' };
     }
     // A callout's box is taken on its own; its line takes the whole.
-    const onBox = annotation.kind === 'callout' && calloutDistances(annotation, point, sizes.calloutPen).box <= sizes.tolerance;
+    const onBox =
+      annotation.kind === 'callout' &&
+      calloutDistances(annotation, point, sizes.calloutPen).box <= sizes.tolerance;
     return { annotationId: annotation.id, part: onBox ? 'box' : 'body' };
   }
   if (margin) return margin;
   // Inside a selected shape's box, where nothing drawn takes the press: the shape, moved by it (R3-31 A).
-  if (selected && boxBehind && turnedBoxDistance(point, boxBehind) <= sizes.tolerance) return { annotationId: selected.id, part: 'body' };
+  if (selected && boxBehind && turnedBoxDistance(point, boxBehind) <= sizes.tolerance)
+    return { annotationId: selected.id, part: 'body' };
   return null;
 }
 
@@ -1017,5 +1204,7 @@ export function hitPathGrip(
   nodes.forEach((node, index) => consider({ part: 'node', node: index }, node.at));
   if (best !== null) return (best as { grip: PathGripPart }).grip;
   const near = nearestPathPoint(annotation, point);
-  return near && near.distance <= reach ? { part: 'segment', segment: near.segment, t: near.t } : null;
+  return near && near.distance <= reach
+    ? { part: 'segment', segment: near.segment, t: near.t }
+    : null;
 }

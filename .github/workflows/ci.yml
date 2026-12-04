@@ -55,8 +55,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
 
       # Everything under apps/web/src/generated/ is a build output: this job, the
       # deploy workflows and Tauri's beforeBuildCommand all run `build:wasm`.
@@ -111,20 +109,8 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
-      - name: Check formatting on changed files
-        env:
-          # Checkout tests the PR merge commit. Its first parent is the base
-          # for PRs and manual runs. A push can contain several commits.
-          PUSH_BASE: ${{ github.event.before }}
-        run: |
-          base=HEAD^1
-          if [[ -n "$PUSH_BASE" && ! "$PUSH_BASE" =~ ^0+$ ]]; then
-            base="$PUSH_BASE"
-            if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-              git fetch --no-tags --depth=1 origin "$base"
-            fi
-          fi
-          node scripts/format-changed.mjs --check "$base"
+      - name: Check Prettier formatting
+        run: node scripts/format-changed.mjs --check --all
 
       # Build the simulator + wasm crates once. The typecheck/test steps below
       # skip their pre-hooks (which would rebuild these) via --ignore-scripts.

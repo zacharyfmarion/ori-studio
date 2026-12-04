@@ -160,9 +160,9 @@ describe('the workspace dock under a coarse pointer', () => {
 
     renderShell();
 
-    const labels = [...(container?.querySelectorAll('.canvas-pill-lane__row .ui-button') ?? [])].map(
-      (button) => button.getAttribute('aria-label') ?? button.textContent
-    );
+    const labels = [
+      ...(container?.querySelectorAll('.canvas-pill-lane__row .ui-button') ?? []),
+    ].map((button) => button.getAttribute('aria-label') ?? button.textContent);
     expect(labels).toEqual(['Undo', 'Redo', 'View']);
   });
 

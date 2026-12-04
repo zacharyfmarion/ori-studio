@@ -98,7 +98,10 @@ export function applyWaitsOnRows(clashing: number, unsettled: boolean): boolean 
  * host's "Review…" action, and none otherwise. The dialog never opens by
  * itself; the host's flag is the only way in to a review.
  */
-export function reviewRowsFor(review: boolean, flagged: readonly number[]): readonly number[] | null {
+export function reviewRowsFor(
+  review: boolean,
+  flagged: readonly number[]
+): readonly number[] | null {
   return review && flagged.length > 0 ? flagged : null;
 }
 
@@ -146,7 +149,10 @@ export function recordNeedsAttentionOf(record: LayerOrderRecord | null): boolean
  * record opens on the order a plain Refold draws, so an untouched Apply there
  * answers "unchanged", and the host runs that Refold.
  */
-export function untouchedApplyWrites(record: LayerOrderRecord | null, applyRefolds: boolean | undefined): boolean {
+export function untouchedApplyWrites(
+  record: LayerOrderRecord | null,
+  applyRefolds: boolean | undefined
+): boolean {
   return recordNeedsAttentionOf(record) || (applyRefolds === true && record !== null);
 }
 
@@ -157,9 +163,13 @@ export function untouchedApplyWrites(record: LayerOrderRecord | null, applyRefol
  * was held whole (or the closest fit moved nothing), the host flagged nothing
  * ({@link recordNeedsAttentionOf}), and a restore applied every saved row.
  */
-export function openedBaseline(facts: LayerOpenFacts, recordNeedsAttention: boolean): LayerOrderBaseline {
+export function openedBaseline(
+  facts: LayerOpenFacts,
+  recordNeedsAttention: boolean
+): LayerOrderBaseline {
   const carried = (facts.restore?.carried ?? []).map((row) => row.index);
-  const restoredWhole = facts.restore === null || (facts.restore.outcome.kind === 'applied' && carried.length === 0);
+  const restoredWhole =
+    facts.restore === null || (facts.restore.outcome.kind === 'applied' && carried.length === 0);
   return {
     constraints: facts.constraints,
     carried,
@@ -204,7 +214,10 @@ export function applyChangedNothing(baseline: LayerOrderBaseline, now: LayerOrde
 }
 
 function sameConstraints(a: readonly LayerConstraint[], b: readonly LayerConstraint[]): boolean {
-  return a.length === b.length && a.every((c, i) => c[0] === b[i]![0] && c[1] === b[i]![1] && c[2] === b[i]![2]);
+  return (
+    a.length === b.length &&
+    a.every((c, i) => c[0] === b[i]![0] && c[1] === b[i]![1] && c[2] === b[i]![2])
+  );
 }
 
 function sameNumbers(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
@@ -243,7 +256,10 @@ export type LayerOpenNotice =
  * inside a fold whose crease runs through it, and that fold's two faces, when
  * the engine found one in the host's order (`opened_on.inside`).
  */
-export function hostOrderNotice(openedOn: LayerOpenedOn, openedOnHostOrder: boolean): LayerOpenNotice | null {
+export function hostOrderNotice(
+  openedOn: LayerOpenedOn,
+  openedOnHostOrder: boolean
+): LayerOpenNotice | null {
   if (!openedOnHostOrder) return null;
   if (openedOn.kind === 'closest' && openedOn.moved > 0) {
     const inside = openedOn.inside ?? null;

@@ -139,7 +139,15 @@ export function foldLegs(flapCount: number, pace: FoldLegPace = FOLD_PACE): Fold
 export function unfoldingLegs(legs: readonly FoldLeg[]): FoldLeg[] {
   const last = legs[legs.length - 1];
   return last
-    ? [{ flap: last.flap, heading: 'unfold', holdMs: 0, durationMs: last.durationMs, roll: last.roll }]
+    ? [
+        {
+          flap: last.flap,
+          heading: 'unfold',
+          holdMs: 0,
+          durationMs: last.durationMs,
+          roll: last.roll,
+        },
+      ]
     : [];
 }
 
@@ -149,7 +157,14 @@ const endOf = (leg: FoldLeg): number => (leg.heading === 'fold' ? 1 : 0);
 /** A run before it has been played. */
 export function runAtRest(legs: readonly FoldLeg[]): FoldRun {
   const first = legs[0];
-  return { forwards: legs, legs, leg: 0, at: first ? startOf(first) : 0, holdLeft: 0, playing: false };
+  return {
+    forwards: legs,
+    legs,
+    leg: 0,
+    at: first ? startOf(first) : 0,
+    holdLeft: 0,
+    playing: false,
+  };
 }
 
 /** Nothing on the paper is moved: the pose is null. */
@@ -236,7 +251,8 @@ function timeline(legs: readonly FoldLeg[]): { leg: number; ms: number; hold: bo
   });
 }
 
-const totalMs = (spans: readonly { ms: number }[]): number => spans.reduce((sum, span) => sum + span.ms, 0);
+const totalMs = (spans: readonly { ms: number }[]): number =>
+  spans.reduce((sum, span) => sum + span.ms, 0);
 
 /**
  * How far through its legs a run is, 0 to 1 by the time they take: 0 before

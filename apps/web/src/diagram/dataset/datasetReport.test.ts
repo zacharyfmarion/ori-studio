@@ -32,8 +32,17 @@ const line = (role: PaperLineItem['role'], x: number): PaperLineItem => ({
   onBoundary: [false, false],
   hidden: false,
 });
-const scene = (...items: PaperScene['items']): PaperScene => ({ bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 }, sheet: 400, items });
-function captured(writer: ResultsWriter, id: string, picture: PaperScene, overrides: Partial<Extract<CaptureRecord, { outcome: 'captured' }>> = {}): CaptureRecord {
+const scene = (...items: PaperScene['items']): PaperScene => ({
+  bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 },
+  sheet: 400,
+  items,
+});
+function captured(
+  writer: ResultsWriter,
+  id: string,
+  picture: PaperScene,
+  overrides: Partial<Extract<CaptureRecord, { outcome: 'captured' }>> = {}
+): CaptureRecord {
   const json = JSON.stringify(picture);
   return {
     outcome: 'captured',
@@ -80,7 +89,18 @@ function results(label: string, steps: StepResult[]): DatasetResults {
     finishedAt: '',
     corpus: { dir: '/corpus', manifestSha256: 'm' },
     skippedCases: [],
-    cases: [{ slug: 'case', sha256: 'f', outcome: 'ran', loadMs: 1, totalMs: 1, style: DEFAULT_DIAGRAM_STYLE, file: null, steps }],
+    cases: [
+      {
+        slug: 'case',
+        sha256: 'f',
+        outcome: 'ran',
+        loadMs: 1,
+        totalMs: 1,
+        style: DEFAULT_DIAGRAM_STYLE,
+        file: null,
+        steps,
+      },
+    ],
   };
 }
 
@@ -90,13 +110,31 @@ describe('diffResults', () => {
     const afterDir = tempDir();
     const a = new ResultsWriter(beforeDir);
     const b = new ResultsWriter(afterDir);
-    const window = (aux: number) => ({ painted: 100, paper: 0, missingInk: 0, strayInk: aux ? { aux } : {}, strayLines: aux ? { aux: 1 } : {} });
+    const window = (aux: number) => ({
+      painted: 100,
+      paper: 0,
+      missingInk: 0,
+      strayInk: aux ? { aux } : {},
+      strayLines: aux ? { aux: 1 } : {},
+    });
     const before = results('before', [
       step('s1', captured(a, 's1', scene(line('valley', 1), line('aux', 2)))),
       step('s2', captured(a, 's2', scene(line('valley', 1), line('aux', 2)))),
-      step('s3', captured(a, 's3', scene(line('valley', 1))), { status: { link: 'current', refresh: null, lightingChanged: false, readSha256: 'read' } }),
-      step('s4', captured(a, 's4', scene(line('valley', 1))), { render: 'folded-3d', window: window(0) }),
-      step('s5', captured(a, 's5', scene(line('valley', 1))), { probe: { outcome: 'checked', captureChanged: true, statusAfter: 'current', problem: 'still reads current' } }),
+      step('s3', captured(a, 's3', scene(line('valley', 1))), {
+        status: { link: 'current', refresh: null, lightingChanged: false, readSha256: 'read' },
+      }),
+      step('s4', captured(a, 's4', scene(line('valley', 1))), {
+        render: 'folded-3d',
+        window: window(0),
+      }),
+      step('s5', captured(a, 's5', scene(line('valley', 1))), {
+        probe: {
+          outcome: 'checked',
+          captureChanged: true,
+          statusAfter: 'current',
+          problem: 'still reads current',
+        },
+      }),
       step('s6', captured(a, 's6', scene(line('valley', 1)))),
       step('s7', captured(a, 's7', scene(line('valley', 1)), { timingSensitive: true })),
     ]);
@@ -106,11 +144,23 @@ describe('diffResults', () => {
       // The same items, drawn in another order.
       step('s2', captured(b, 's2', scene(line('aux', 2), line('valley', 1)))),
       // Its status changed.
-      step('s3', captured(b, 's3', scene(line('valley', 1))), { status: { link: 'stale', refresh: 'refresh', lightingChanged: false, readSha256: 'read' } }),
+      step('s3', captured(b, 's3', scene(line('valley', 1))), {
+        status: { link: 'stale', refresh: 'refresh', lightingChanged: false, readSha256: 'read' },
+      }),
       // A new problem from the 3D window check.
-      step('s4', captured(b, 's4', scene(line('valley', 1))), { render: 'folded-3d', window: window(40) }),
+      step('s4', captured(b, 's4', scene(line('valley', 1))), {
+        render: 'folded-3d',
+        window: window(40),
+      }),
       // The same probe problem on both sides.
-      step('s5', captured(b, 's5', scene(line('valley', 1))), { probe: { outcome: 'checked', captureChanged: true, statusAfter: 'current', problem: 'still reads current' } }),
+      step('s5', captured(b, 's5', scene(line('valley', 1))), {
+        probe: {
+          outcome: 'checked',
+          captureChanged: true,
+          statusAfter: 'current',
+          problem: 'still reads current',
+        },
+      }),
       // Moved by one snap step: rounding, not listed.
       step('s6', captured(b, 's6', scene(line('valley', 1.01)))),
       // Over the time limit on one side: not compared.
@@ -123,19 +173,33 @@ describe('diffResults', () => {
     expect(model.changedSteps.map((change) => [change.id, change.reasons])).toEqual([
       ['s2', ['Draw order changed: the same lines and faces, drawn in another order']],
       ['s3', ['Status: current → stale', 'Refresh: not needed → refresh']],
-      ['s4', ['New problem: 3D window check: 40 px of aux lines drawn over the paper that covers them (1 line)']],
+      [
+        's4',
+        [
+          'New problem: 3D window check: 40 px of aux lines drawn over the paper that covers them (1 line)',
+        ],
+      ],
     ]);
     expect(model.rounding).toBe(1);
     expect(model.notCompared).toEqual({ 'over 10 s, timing-sensitive': 1 });
-    expect(model.alreadyBroken).toEqual([{ slug: 'case', step: { id: 's5', number: 5 }, problem: 'Aux probe: still reads current' }]);
-    expect(summaryLine(model)).toBe('diagram corpus: 3 of 7 steps changed; 1 problems already broken before');
+    expect(model.alreadyBroken).toEqual([
+      { slug: 'case', step: { id: 's5', number: 5 }, problem: 'Aux probe: still reads current' },
+    ]);
+    expect(summaryLine(model)).toBe(
+      'diagram corpus: 3 of 7 steps changed; 1 problems already broken before'
+    );
 
     const out = tempDir();
-    const page = readFileSync(writeReport(model, { before: beforeDir, after: afterDir }, out), 'utf8');
+    const page = readFileSync(
+      writeReport(model, { before: beforeDir, after: afterDir }, out),
+      'utf8'
+    );
     expect(page).toContain('Already broken before');
     // Both captures of a changed step painted on one projection: the same frame.
     const frameOf = (side: string) =>
-      /viewBox="([^"]+)"/.exec(readFileSync(join(out, 'pictures', `case--s2--${side}.svg`), 'utf8'))?.[1];
+      /viewBox="([^"]+)"/.exec(
+        readFileSync(join(out, 'pictures', `case--s2--${side}.svg`), 'utf8')
+      )?.[1];
     expect(frameOf('before')).toBeDefined();
     expect(frameOf('after')).toBe(frameOf('before'));
   });

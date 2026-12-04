@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import type { Point } from '../../lib/geometry';
 import type { WheelGesturePreference } from '../../lib/wheelGesture';
 import { reportError } from '../../monitoring';
@@ -419,17 +427,30 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
       const requestedView = modelViewFromCamera(cam, viewport, live.modelToSvg);
       const requestedUserView = userCameraToView(cam, viewport);
       const bounds = live.contentBounds;
-      const fitZoom = bounds ? fitUserCamera(bounds, viewport, live.fitShare ?? DEFAULT_FIT_SHARE).zoom : cam.zoom;
+      const fitZoom = bounds
+        ? fitUserCamera(bounds, viewport, live.fitShare ?? DEFAULT_FIT_SHARE).zoom
+        : cam.zoom;
       const { widthBoost, markerScalePx, pointScalePx } = cpSizingScales({
         camZoom: cam.zoom,
         fitZoom,
         ratio,
       });
       const widths = live.strokeWidths({ ratio, widthBoost });
-      live.onPaperFrame?.({ view: requestedView, userView: requestedUserView, viewport, widthPx: widths.foldedStrokeWidthPx ?? widths.strokeWidthPx,
-        sizing: { widthBoost, markerScalePx, pointScalePx, userScalePx: cam.zoom }, widths });
+      live.onPaperFrame?.({
+        view: requestedView,
+        userView: requestedUserView,
+        viewport,
+        widthPx: widths.foldedStrokeWidthPx ?? widths.strokeWidthPx,
+        sizing: { widthBoost, markerScalePx, pointScalePx, userScalePx: cam.zoom },
+        widths,
+      });
       const presented = live.presentedPaperFrame?.();
-      const sizing = presented?.sizing ?? { widthBoost, markerScalePx, pointScalePx, userScalePx: cam.zoom };
+      const sizing = presented?.sizing ?? {
+        widthBoost,
+        markerScalePx,
+        pointScalePx,
+        userScalePx: cam.zoom,
+      };
       const view = presented?.view ?? requestedView;
       const userView = presented?.userView ?? requestedUserView;
       // A layer over this canvas draws through the same camera, in CSS
@@ -442,7 +463,9 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
       });
       reportZoom(cam, ratio);
       renderer.render({
-        clearColor: live.transparent ? [0, 0, 0, 0] : readCssVarColor(canvas, CANVAS_BG_VAR, FALLBACK_CLEAR),
+        clearColor: live.transparent
+          ? [0, 0, 0, 0]
+          : readCssVarColor(canvas, CANVAS_BG_VAR, FALLBACK_CLEAR),
         view,
         userView,
         ...(presented?.widths ?? widths),
@@ -568,7 +591,8 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
     const shows =
       fit !== null && userCamerasEqual(camera, fit)
         ? userBoundsInView(bounds, camera, viewport, inset)
-        : userBoundsVisibleShare(keepInViewBounds ?? bounds, camera, viewport, inset) >= KEEP_IN_VIEW_SHARE;
+        : userBoundsVisibleShare(keepInViewBounds ?? bounds, camera, viewport, inset) >=
+          KEEP_IN_VIEW_SHARE;
     if (shows) return;
     fitRequestedRef.current = true;
     renderNowRef.current();
@@ -618,12 +642,7 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
         const cam = cameraRef.current;
         const vp = viewport();
         if (!cam || !vp) return;
-        cameraRef.current = frameUserCameraOnBounds(
-          bounds,
-          vp,
-          cam,
-          liveRef.current.contentBounds
-        );
+        cameraRef.current = frameUserCameraOnBounds(bounds, vp, cam, liveRef.current.contentBounds);
         renderNowRef.current();
       },
     };

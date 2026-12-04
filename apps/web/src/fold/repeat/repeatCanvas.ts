@@ -27,10 +27,26 @@
  * Pure.
  */
 import type { Point } from '../../lib/geometry';
-import { applyIsometry, chordOfConvex, pointOnLine, sideOf, toPoint } from '../canvas/foldCanvasGeometry';
-import type { FoldOverlayInks, FoldOverlayMarks, FoldOverlayStroke } from '../canvas/foldPaneOverlays';
+import {
+  applyIsometry,
+  chordOfConvex,
+  pointOnLine,
+  sideOf,
+  toPoint,
+} from '../canvas/foldCanvasGeometry';
+import type {
+  FoldOverlayInks,
+  FoldOverlayMarks,
+  FoldOverlayStroke,
+} from '../canvas/foldPaneOverlays';
 import type { FoldPaneCreaseLine, FoldPendingCreases } from '../canvas/foldPaneScenes';
-import { sheetFaceAt, sheetToScene, topSheetPointAt, type FoldPaneId, type FoldPickIndex } from '../canvas/foldPicking';
+import {
+  sheetFaceAt,
+  sheetToScene,
+  topSheetPointAt,
+  type FoldPaneId,
+  type FoldPickIndex,
+} from '../canvas/foldPicking';
 import type { FoldPlacedMap } from '../canvas/placed/foldPlacedMap';
 import type { FoldModelLine, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldLetter, FoldScene } from '../engine/foldEngineWire';
@@ -82,7 +98,11 @@ export function repeatPreviewCreases(
     const a = sheetToScene(scene, from);
     const b = sheetToScene(scene, to);
     const middle: SheetPoint = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
-    const shownBefore = before ? frontUpAt(before, middle) : placedBefore ? frontSeenAt(placedBefore, middle) : null;
+    const shownBefore = before
+      ? frontUpAt(before, middle)
+      : placedBefore
+        ? frontSeenAt(placedBefore, middle)
+        : null;
     const frontUp = shownBefore ?? frontUpAt(scene, middle);
     if (!a || !b || frontUp === null) continue;
     folded.push({ line: [a, b], letter: frontUp ? crease.letter : OTHER[crease.letter] });
@@ -102,7 +122,10 @@ const AXIS = {
   taken: { widthMul: 2.6, alpha: 0.95 },
 };
 
-const withAlpha = ([r, g, b, a]: FoldOverlayInks['accent'], alpha: number): FoldOverlayInks['accent'] => [r, g, b, a * alpha];
+const withAlpha = (
+  [r, g, b, a]: FoldOverlayInks['accent'],
+  alpha: number
+): FoldOverlayInks['accent'] => [r, g, b, a * alpha];
 
 /** A line's stretch across a convex outline, or null when it misses it. */
 function across(outline: readonly Point[], line: FoldModelLine): [Point, Point] | null {
@@ -121,7 +144,8 @@ function foldedAxisLines(scene: FoldScene, line: FoldModelLine): [Point, Point][
   for (let face = 0; face < scene.faces.length; face++) {
     const transform = scene.face_transforms[face];
     const ends = transform ? across(sheetRing(scene, face), line) : null;
-    if (ends && transform) folded.push([applyIsometry(transform, ends[0]), applyIsometry(transform, ends[1])]);
+    if (ends && transform)
+      folded.push([applyIsometry(transform, ends[0]), applyIsometry(transform, ends[1])]);
   }
   return folded;
 }
@@ -130,7 +154,8 @@ const distanceTo = (p: Point, [a, b]: readonly [Point, Point]) => {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const length2 = dx * dx + dy * dy;
-  const t = length2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2)) : 0;
+  const t =
+    length2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2)) : 0;
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 };
 
@@ -226,16 +251,28 @@ export function repeatOverlay(
     return k === taken ? 3 : k === hovered ? 2 : refused.includes(k) ? 0 : 1;
   }
   for (const k of order) {
-    const style = k === taken ? AXIS.taken : k === hovered ? AXIS.hovered : refused.includes(k) ? AXIS.refused : AXIS.offered;
+    const style =
+      k === taken
+        ? AXIS.taken
+        : k === hovered
+          ? AXIS.hovered
+          : refused.includes(k)
+            ? AXIS.refused
+            : AXIS.offered;
     const line = axes[k]!;
     const sheet = outline && (index || placed) ? acrossSheet(outline, line) : null;
     if (sheet) creasePattern.push(stroke(sheet, style));
-    const onPaper = placed?.map ? repeatAxisLinesPlaced(placed.map, line) : index ? foldedAxisLines(index.scene, line) : [];
+    const onPaper = placed?.map
+      ? repeatAxisLinesPlaced(placed.map, line)
+      : index
+        ? foldedAxisLines(index.scene, line)
+        : [];
     for (const each of onPaper) folded.push(stroke(each, style));
   }
   if (drawn) {
     if (drawn.pane === 'folded' && placed?.map) {
-      for (const piece of repeatDrawnLinePlaced(index, placed.map, drawn.drawn)) folded.push(stroke(piece, DRAWN, inks.accent));
+      for (const piece of repeatDrawnLinePlaced(index, placed.map, drawn.drawn))
+        folded.push(stroke(piece, DRAWN, inks.accent));
     } else if (drawn.pane === 'folded' && index) {
       const ends = lineAcrossPaper(index, drawn.drawn);
       if (ends) folded.push(stroke(ends, DRAWN, inks.accent));
@@ -244,5 +281,8 @@ export function repeatOverlay(
       if (ends) creasePattern.push(stroke(ends, DRAWN, inks.accent));
     }
   }
-  return { folded: { dots: [], strokes: folded }, creasePattern: { dots: [], strokes: creasePattern } };
+  return {
+    folded: { dots: [], strokes: folded },
+    creasePattern: { dots: [], strokes: creasePattern },
+  };
 }

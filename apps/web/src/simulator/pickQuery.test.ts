@@ -26,14 +26,19 @@ const topology: PickTopology = {
 const camera = cameraUniforms({ yaw: 0, pitch: 0, zoom: 1 }, [0, 0, 0], 1, 800, 800);
 const CSS = { cssWidth: 400, cssHeight: 400 };
 
-function query(region: SimulatorPickQuery['region'], depth: SimulatorPickQuery['depth'] = 'all-layers'): SimulatorPickQuery {
+function query(
+  region: SimulatorPickQuery['region'],
+  depth: SimulatorPickQuery['depth'] = 'all-layers'
+): SimulatorPickQuery {
   return { region, depth, ...CSS };
 }
 
 describe('pickFacesInFrame', () => {
   it('scales a CSS point into the drawn frame before picking', () => {
     // The centre of the canvas is the front face, in CSS pixels as in device ones.
-    expect(pickFacesInFrame(positions, topology, camera, true, query({ kind: 'point', x: 200, y: 200 }))).toEqual([7]);
+    expect(
+      pickFacesInFrame(positions, topology, camera, true, query({ kind: 'point', x: 200, y: 200 }))
+    ).toEqual([7]);
   });
 
   it('reaches every layer centred in a box, through all layers', () => {
@@ -52,7 +57,9 @@ describe('pickFacesInFrame', () => {
   });
 
   it('answers nothing for a press off the model', () => {
-    expect(pickFacesInFrame(positions, topology, camera, true, query({ kind: 'point', x: 5, y: 5 }))).toEqual([]);
+    expect(
+      pickFacesInFrame(positions, topology, camera, true, query({ kind: 'point', x: 5, y: 5 }))
+    ).toEqual([]);
   });
 });
 

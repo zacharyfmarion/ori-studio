@@ -36,7 +36,10 @@ export function DiagramBehindControls({
     return (
       <CollapsibleSection
         title={title}
-        description={t('panels:diagram.annotations.behindNeedsFold', 'Only a folded picture knows its flaps.')}
+        description={t(
+          'panels:diagram.annotations.behindNeedsFold',
+          'Only a folded picture knows its flaps.'
+        )}
       >
         {null}
       </CollapsibleSection>
@@ -80,7 +83,10 @@ export function DiagramBehindControls({
       {deep !== undefined && (
         <NumberRow
           label={t('panels:diagram.annotations.under', 'Under')}
-          title={t('panels:diagram.annotations.underHelp', 'How many layers lie over each end that is behind.')}
+          title={t(
+            'panels:diagram.annotations.underHelp',
+            'How many layers lie over each end that is behind.'
+          )}
           value={deep}
           min={1}
           max={MAX_BEHIND_LAYERS}

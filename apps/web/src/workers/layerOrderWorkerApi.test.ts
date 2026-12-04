@@ -26,7 +26,9 @@ describe('createLayerOrderWorkerApi', () => {
     const api = createLayerOrderWorkerApi(load);
     expect(load).not.toHaveBeenCalled();
 
-    await expect(api.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)).resolves.toMatchObject({ status: 'ok' });
+    await expect(api.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)).resolves.toMatchObject({
+      status: 'ok',
+    });
     await expect(api.preview([2, 3, 1], FAKE_LIMITS)).resolves.toMatchObject({ verdict: 'fits' });
     expect(load).toHaveBeenCalledTimes(1);
     expect(backend.calls).toEqual(['open', 'preview']);
@@ -46,7 +48,9 @@ describe('createLayerOrderWorkerApi', () => {
       code: 'layer_order_engine_unavailable',
       message: 'the .wasm did not arrive',
     });
-    await expect(api.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)).resolves.toMatchObject({ status: 'ok' });
+    await expect(api.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)).resolves.toMatchObject({
+      status: 'ok',
+    });
     expect(load).toHaveBeenCalledTimes(2);
   });
 
@@ -56,7 +60,9 @@ describe('createLayerOrderWorkerApi', () => {
       code: 'layer_order_session_not_open',
       message: 'No layer order session is open.',
     });
-    await expect(api.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)).resolves.toMatchObject({ status: 'ok' });
+    await expect(api.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)).resolves.toMatchObject({
+      status: 'ok',
+    });
   });
 
   it('a trap ends the engine: this call and every later one answer trapped, without asking the backend again', async () => {
@@ -66,7 +72,11 @@ describe('createLayerOrderWorkerApi', () => {
     backend.trapNext('commit');
 
     const trapped = await api.commit([[2, 3, 1]], FAKE_LIMITS).catch((error: unknown) => error);
-    expect(trapped).toMatchObject({ code: 'layer_order_engine_trapped', trap: 'wasm_trap', message: 'unreachable' });
+    expect(trapped).toMatchObject({
+      code: 'layer_order_engine_trapped',
+      trap: 'wasm_trap',
+      message: 'unreachable',
+    });
     expect((trapped as { stack?: string }).stack).toMatch(/RuntimeError: unreachable/);
 
     await expect(api.openPairs()).rejects.toBe(trapped);
@@ -89,7 +99,10 @@ describe('createLayerOrderWorkerApi', () => {
         done: true,
       },
     });
-    await expect(api.position({ picture: 'front' })).resolves.toEqual({ index: 1, total: { n: 3, exact: true } });
+    await expect(api.position({ picture: 'front' })).resolves.toEqual({
+      index: 1,
+      total: { n: 3, exact: true },
+    });
     await expect(api.step({ picture: 'front' }, 'next', FAKE_LIMITS)).resolves.toMatchObject({
       verdict: 'moved',
       position: { index: 2 },

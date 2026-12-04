@@ -98,11 +98,7 @@ function stubViewport(isPhone: boolean, isCoarse: boolean = isPhone): void {
     'matchMedia',
     vi.fn((query: string) => ({
       matches:
-        query === PHONE_MEDIA_QUERY
-          ? isPhone
-          : query === COARSE_POINTER_QUERY
-            ? isCoarse
-            : false,
+        query === PHONE_MEDIA_QUERY ? isPhone : query === COARSE_POINTER_QUERY ? isCoarse : false,
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -126,9 +122,11 @@ function renderMenuBar(): HTMLDivElement {
 }
 
 function openMenu(host: HTMLElement, label: string): void {
-  const trigger = [...host.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]:not([role="menuitem"])')].find(
-    (button) => button.textContent?.trim() === label
-  );
+  const trigger = [
+    ...host.querySelectorAll<HTMLButtonElement>(
+      'button[aria-haspopup="menu"]:not([role="menuitem"])'
+    ),
+  ].find((button) => button.textContent?.trim() === label);
   if (!trigger) throw new Error(`no menu named ${label}`);
   act(() => trigger.click());
 }
@@ -209,7 +207,9 @@ describe('the menu bar on a phone', () => {
 
     // Select, Node, Edge, Strain, Stubs — asserted so this cannot go vacuous if
     // a capability change ever prunes the menu down to one group.
-    const groups = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"][aria-haspopup="menu"]')];
+    const groups = [
+      ...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"][aria-haspopup="menu"]'),
+    ];
     expect(groups.length).toBeGreaterThanOrEqual(2);
 
     act(() => groups[0].click());

@@ -59,8 +59,17 @@ export type FoldImportNoticeCode = FoldImportRefusalCode | FoldImportLocalCode;
  * order dialog chose (H10), which has words of its own and no fix.
  */
 export type FoldImportRefusal =
-  | { readonly kind: 'engine'; readonly refused: Pick<FoldEngineRefused, 'refusal'>; readonly via?: 'layer_order' }
-  | { readonly kind: 'local'; readonly code: FoldImportLocalCode; readonly name?: string; readonly sides?: number };
+  | {
+      readonly kind: 'engine';
+      readonly refused: Pick<FoldEngineRefused, 'refusal'>;
+      readonly via?: 'layer_order';
+    }
+  | {
+      readonly kind: 'local';
+      readonly code: FoldImportLocalCode;
+      readonly name?: string;
+      readonly sides?: number;
+    };
 
 export interface FoldImportNoticeModel {
   code: FoldImportNoticeCode;
@@ -70,8 +79,14 @@ export interface FoldImportNoticeModel {
 }
 
 /** Why a file request carries no source: too large to read, unreadable, or no crease pattern at all. */
-export function unreadFileCode(request: Extract<FoldImportRequest, { kind: 'file' }>): FoldImportLocalCode {
-  return request.tooLarge ? 'file_too_large' : request.unreadable ? 'unreadable_file' : 'unsupported_file';
+export function unreadFileCode(
+  request: Extract<FoldImportRequest, { kind: 'file' }>
+): FoldImportLocalCode {
+  return request.tooLarge
+    ? 'file_too_large'
+    : request.unreadable
+      ? 'unreadable_file'
+      : 'unsupported_file';
 }
 
 /** The calls a notice's fixes make. */
@@ -84,7 +99,8 @@ export interface FoldImportFixVerbs {
 function aspectText(aspect: unknown): string | null {
   if (!Array.isArray(aspect) || aspect.length !== 2) return null;
   const [width, height] = aspect as unknown[];
-  if (typeof width !== 'number' || typeof height !== 'number' || !(width > 0) || !(height > 0)) return null;
+  if (typeof width !== 'number' || typeof height !== 'number' || !(width > 0) || !(height > 0))
+    return null;
   const shorter = Math.min(width, height) / Math.max(width, height);
   return shorter > 0.999 ? '1 : 1' : `1 : ${Math.round(1000 / shorter) / 1000}`;
 }
@@ -94,7 +110,10 @@ function extensionText(format: unknown): string {
   return typeof format === 'string' && /^[a-z]+$/.test(format) ? `.${format}` : '';
 }
 
-function engineWords(t: TFunction, refusal: FoldEngineRefused['refusal']): { title: string; text: string } {
+function engineWords(
+  t: TFunction,
+  refusal: FoldEngineRefused['refusal']
+): { title: string; text: string } {
   const code = refusal.code as FoldImportRefusalCode;
   // Every import code carries its Rust fields untyped (`FoldRefusalBody`).
   const fields = refusal as Readonly<Record<string, unknown>>;
@@ -110,7 +129,10 @@ function engineWords(t: TFunction, refusal: FoldEngineRefused['refusal']): { tit
       };
     case 'import_folded_form':
       return {
-        title: t('dialogs:foldImport.refusal.foldedForm.title', 'A folded form, not a crease pattern'),
+        title: t(
+          'dialogs:foldImport.refusal.foldedForm.title',
+          'A folded form, not a crease pattern'
+        ),
         text: t(
           'dialogs:foldImport.refusal.foldedForm.text',
           'This FOLD file describes paper already folded. Import the flat crease pattern instead.'
@@ -243,7 +265,10 @@ function engineWords(t: TFunction, refusal: FoldEngineRefused['refusal']): { tit
       };
     case 'import_figure_incomplete':
       return {
-        title: t('dialogs:foldImport.refusal.figureIncomplete.title', 'The folded figure is incomplete'),
+        title: t(
+          'dialogs:foldImport.refusal.figureIncomplete.title',
+          'The folded figure is incomplete'
+        ),
         text: t(
           'dialogs:foldImport.refusal.figureIncomplete.text',
           'Edit’s folded figure does not say how every layer lies. Fold it again in Edit, then start from it.'
@@ -259,7 +284,10 @@ function engineWords(t: TFunction, refusal: FoldEngineRefused['refusal']): { tit
     case 'import_layer_unavailable': // Never shown: the import keeps its own chooser then.
       return {
         title: t('dialogs:foldImport.refusal.failed.title', 'Could not import'),
-        text: t('dialogs:foldImport.refusal.failed.text', 'This crease pattern could not be imported.'),
+        text: t(
+          'dialogs:foldImport.refusal.failed.text',
+          'This crease pattern could not be imported.'
+        ),
       };
   }
   // A code a newer engine added: said plainly rather than not at all.
@@ -297,8 +325,10 @@ function localWords(
         title: t('dialogs:foldImport.refusal.sheetSides.title', 'Sheets of 3 to 8 sides only'),
         text: t('dialogs:foldImport.refusal.sheetSides.text', {
           count: sides ?? 0,
-          defaultValue_one: 'Fold starts from sheets of 3 to 8 sides. This outline has {{count}} side.',
-          defaultValue_other: 'Fold starts from sheets of 3 to 8 sides. This outline has {{count}} sides.',
+          defaultValue_one:
+            'Fold starts from sheets of 3 to 8 sides. This outline has {{count}} side.',
+          defaultValue_other:
+            'Fold starts from sheets of 3 to 8 sides. This outline has {{count}} sides.',
         }),
       };
     case 'unsupported_file':
@@ -313,19 +343,28 @@ function localWords(
     case 'unreadable_file':
       return {
         title: t('dialogs:foldImport.refusal.unreadableFile.title', 'Could not read the file'),
-        text: t('dialogs:foldImport.refusal.unreadableFile.text', '{{name}} could not be read.', { name: name ?? '' }),
+        text: t('dialogs:foldImport.refusal.unreadableFile.text', '{{name}} could not be read.', {
+          name: name ?? '',
+        }),
       };
     case 'file_too_large':
       return {
         title: t('dialogs:foldImport.refusal.fileTooLarge.title', 'File too large'),
-        text: t('dialogs:foldImport.refusal.fileTooLarge.text', '{{name}} is over 64 MiB, too large to import.', {
-          name: name ?? '',
-        }),
+        text: t(
+          'dialogs:foldImport.refusal.fileTooLarge.text',
+          '{{name}} is over 64 MiB, too large to import.',
+          {
+            name: name ?? '',
+          }
+        ),
       };
     case 'no_project_cp':
       return {
         title: t('dialogs:foldImport.refusal.noProjectCp.title', 'Source CP unavailable'),
-        text: t('dialogs:foldImport.refusal.noProjectCp.text', 'Open or create the source crease pattern in Edit, then try again. The saved Collapse step is unchanged.'),
+        text: t(
+          'dialogs:foldImport.refusal.noProjectCp.text',
+          'Open or create the source crease pattern in Edit, then try again. The saved Collapse step is unchanged.'
+        ),
       };
     case 'no_folded_figure':
       return {
@@ -369,7 +408,11 @@ export function foldImportNotice(
   verbs: FoldImportFixVerbs
 ): FoldImportNoticeModel {
   if (refusal.kind === 'local') {
-    return { code: refusal.code, ...localWords(t, refusal.code, refusal.name, refusal.sides), actions: [] };
+    return {
+      code: refusal.code,
+      ...localWords(t, refusal.code, refusal.name, refusal.sides),
+      actions: [],
+    };
   }
   const { refusal: body } = refusal.refused;
   const code = body.code as FoldImportRefusalCode;
@@ -378,7 +421,10 @@ export function foldImportNotice(
     return {
       code,
       title: t('dialogs:foldImport.refusal.layerOrder.title', 'Couldn’t land this layer order'),
-      text: t('dialogs:foldImport.refusal.layerOrder.text', 'Fold couldn’t land this layer order. Nothing was imported.'),
+      text: t(
+        'dialogs:foldImport.refusal.layerOrder.text',
+        'Fold couldn’t land this layer order. Nothing was imported.'
+      ),
       actions: [],
     };
   }
@@ -387,7 +433,13 @@ export function foldImportNotice(
     ...engineWords(t, body),
     actions:
       code === 'import_budget_exceeded'
-        ? [{ id: 'search-longer', label: t('dialogs:foldImport.fix.searchLonger', 'Search longer'), run: verbs.searchLonger }]
+        ? [
+            {
+              id: 'search-longer',
+              label: t('dialogs:foldImport.fix.searchLonger', 'Search longer'),
+              run: verbs.searchLonger,
+            },
+          ]
         : [],
   };
 }

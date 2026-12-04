@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { COVER_EPS, coversLine, linesAsLateAsUncovered, type DrawShape, type Point } from '../src/lineDrawOrder.js';
-import { meshToPaperScene, withLinesDrawnLate, type PaperItem, type PaperLineItem } from '../src/paperScene.js';
+import {
+  COVER_EPS,
+  coversLine,
+  linesAsLateAsUncovered,
+  type DrawShape,
+  type Point,
+} from '../src/lineDrawOrder.js';
+import {
+  meshToPaperScene,
+  withLinesDrawnLate,
+  type PaperItem,
+  type PaperLineItem,
+} from '../src/paperScene.js';
 import { prepareFoldModel } from '../src/prepare.js';
 import { OrigamiModel } from '../src/model.js';
 import { ReferenceSolver } from '../src/referenceSolver.js';
@@ -79,7 +90,8 @@ type Item = { id: string; shape: DrawShape };
 
 const line = (id: string, a: Point, b: Point): Item => ({ id, shape: { kind: 'line', a, b } });
 const face = (id: string, ring: Point[]): Item => ({ id, shape: { kind: 'face', rings: [ring] } });
-const order = (items: Item[]) => linesAsLateAsUncovered(items, (item) => item.shape).map((item) => item.id);
+const order = (items: Item[]) =>
+  linesAsLateAsUncovered(items, (item) => item.shape).map((item) => item.id);
 
 /** The bottom edge of SQUARE: a crease on it, and the square its own face. */
 const EDGE = line('edge', [0, 0], [10, 0]);
@@ -107,7 +119,12 @@ describe('the order lines are drawn in', () => {
   });
 
   it('keeps a line under a face that covers it, and past the faces before that one', () => {
-    expect(order([EDGE, face('own', SQUARE), OVER, CORNER])).toEqual(['own', 'edge', 'over', 'corner']);
+    expect(order([EDGE, face('own', SQUARE), OVER, CORNER])).toEqual([
+      'own',
+      'edge',
+      'over',
+      'corner',
+    ]);
   });
 
   it('leaves a line where it is when the next face covers it', () => {
@@ -122,16 +139,19 @@ describe('the order lines are drawn in', () => {
   it('keeps a line under a face the caller says it stays under, though it only touches it', () => {
     const items = [EDGE, CORNER, face('own', SQUARE)];
     const stays = (_line: number, at: number) => items[at]!.id === 'own';
-    expect(linesAsLateAsUncovered(items, (item) => item.shape, { stays }).map((item) => item.id)).toEqual([
-      'corner',
-      'edge',
-      'own',
-    ]);
+    expect(
+      linesAsLateAsUncovered(items, (item) => item.shape, { stays }).map((item) => item.id)
+    ).toEqual(['corner', 'edge', 'own']);
   });
 
   it('keeps the order of lines that land in one place, and of every face', () => {
     const second = line('second', [10, 0], [10, 10]);
-    expect(order([EDGE, second, face('own', SQUARE), CORNER])).toEqual(['own', 'corner', 'edge', 'second']);
+    expect(order([EDGE, second, face('own', SQUARE), CORNER])).toEqual([
+      'own',
+      'corner',
+      'edge',
+      'second',
+    ]);
   });
 
   it('is the drawing itself when nothing moves', () => {
@@ -149,7 +169,14 @@ describe('a stored scene’s lines, drawn late', () => {
     onBoundary: [false, false],
     hidden: false,
   };
-  const own: PaperItem = { kind: 'face', face: 0, side: 'front', rings: [SQUARE], shade: 1, hidden: false };
+  const own: PaperItem = {
+    kind: 'face',
+    face: 0,
+    side: 'front',
+    rings: [SQUARE],
+    shade: 1,
+    hidden: false,
+  };
   const markup: PaperItem = {
     kind: 'markup',
     svg: '<circle cx="5" cy="5" r="1"/>',
@@ -158,7 +185,11 @@ describe('a stored scene’s lines, drawn late', () => {
   };
 
   it('moves each line past the faces that only touch it, and keeps everything else', () => {
-    const scene = { bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 }, sheet: 10, items: [crease, own] };
+    const scene = {
+      bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 },
+      sheet: 10,
+      items: [crease, own],
+    };
     const late = withLinesDrawnLate(scene);
     expect(late.items).toEqual([own, crease]);
     expect(late.bounds).toBe(scene.bounds);
@@ -166,7 +197,11 @@ describe('a stored scene’s lines, drawn late', () => {
   });
 
   it('never moves a line past markup, which is drawn over the paper', () => {
-    const scene = { bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 }, sheet: 10, items: [crease, markup, own] };
+    const scene = {
+      bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 },
+      sheet: 10,
+      items: [crease, markup, own],
+    };
     expect(withLinesDrawnLate(scene).items).toEqual([crease, markup, own]);
   });
 });
@@ -195,7 +230,8 @@ const VIEWS = [
 
 /** Shortest distance between two segments; zero when they cross or touch. */
 function segmentDistance(a: Point, b: Point, c: Point, d: Point): number {
-  const cross = (o: Point, p: Point, q: Point) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  const cross = (o: Point, p: Point, q: Point) =>
+    (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
   const d1 = cross(c, d, a);
   const d2 = cross(c, d, b);
   const d3 = cross(a, b, c);
@@ -229,7 +265,9 @@ function distanceTo(rings: ReadonlyArray<ReadonlyArray<Point>>, point: Point): n
   if (inside(rings, point)) return 0;
   return Math.min(
     ...rings.flatMap((ring) =>
-      ring.map((corner, index) => segmentDistance(point, point, corner, ring[(index + 1) % ring.length]!))
+      ring.map((corner, index) =>
+        segmentDistance(point, point, corner, ring[(index + 1) % ring.length]!)
+      )
     )
   );
 }
@@ -249,7 +287,8 @@ function eatsInk(
   for (let k = 0; k <= samples; k += 1) {
     const t = k / samples;
     const point: Point = [l.a[0] + (l.b[0] - l.a[0]) * t, l.a[1] + (l.b[1] - l.a[1]) * t];
-    if (distanceTo(rings, point) <= reach && (!cover || distanceTo(cover, point) > reach)) return true;
+    if (distanceTo(rings, point) <= reach && (!cover || distanceTo(cover, point) > reach))
+      return true;
   }
   return false;
 }

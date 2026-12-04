@@ -80,7 +80,10 @@ const source = (stepId: string) => stepById(state().diagram!, stepId)!.source as
  * A step linked to the right square in `render`, holding `held` (null: captured before held faces), with
  * the record a pin's Apply saves.
  */
-async function heldStep(render: DiagramCpRender = POSED, held: DiagramHeldFace | null = OWN): Promise<string> {
+async function heldStep(
+  render: DiagramCpRender = POSED,
+  held: DiagramHeldFace | null = OWN
+): Promise<string> {
   const stepId = state().addDiagramStep()!;
   await state().captureDiagramStep(stepId, {
     scope: { kind: 'segment', region: regionReferenceFor(right!) },
@@ -122,7 +125,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   useWorkspaceStore.setState(initialState, true);
   useWorkspaceStore.setState({
-    oristudioCpDocument: { handle: 1, document: cpDocument(), geometry: null } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 1,
+      document: cpDocument(),
+      geometry: null,
+    } as unknown as OristudioCpDocumentState,
   });
   bindings.runtime = fakeCaptureRuntime();
   hostEngine.resolveLayerOrder.mockImplementation(async (asked: LayerOrderSource) =>
@@ -191,12 +198,20 @@ describe('the Held face row’s Reset', () => {
     expect(await resetStepHeldFace(stepId)).toBe(true);
     // The sheet holds the middle of its paper: the step follows it again.
     expect(source(stepId).held).toBe('middle');
-    expect(source(stepId).render).toMatchObject({ mode: 'folded-flat', side: 'front', rotationDeg: 0 });
+    expect(source(stepId).render).toMatchObject({
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 0,
+    });
     expect(source(stepId).render).toMatchObject({ spread: DEFAULT_CONNECTED_SPREAD });
     // Restored from its record, on the face the sheet holds, and kept.
     expect(hostEngine.resolveLayerOrder).toHaveBeenCalledOnce();
     expect(stepLayerOrderOf(source(stepId).layerOrder)).not.toBeNull();
-    expect(state().diagramHistory.past.slice(entries).map((entry) => entry.label)).toEqual(['Hold the same face as Edit']);
+    expect(
+      state()
+        .diagramHistory.past.slice(entries)
+        .map((entry) => entry.label)
+    ).toEqual(['Hold the same face as Edit']);
     expect(state().oristudioCpHeldSpots).toBe(spots);
     expect(analytics.trackHeldFaceChanged).toHaveBeenCalledWith({ via: 'diagram_step_reset' });
     state().undoDiagram();

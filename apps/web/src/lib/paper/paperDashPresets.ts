@@ -15,13 +15,7 @@
 import { dashEquals, type Pen } from './paperStyle';
 
 export type DashPresetId =
-  | 'solid'
-  | 'dashed'
-  | 'dashDot'
-  | 'dashDoubleDot'
-  | 'dotted'
-  | 'longDash'
-  | 'fineDash';
+  'solid' | 'dashed' | 'dashDot' | 'dashDoubleDot' | 'dotted' | 'longDash' | 'fineDash';
 
 /** A named dash, or `custom` for a pattern the list does not hold. */
 export type DashChoice = DashPresetId | 'custom';

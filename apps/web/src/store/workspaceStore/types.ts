@@ -54,7 +54,10 @@ import type {
   CreaseExportOptions,
 } from '../../lib/creaseExport';
 import type { CpSegment } from '../../lib/creasePatternSegmentation';
-import type { CreaseExportFoldResult, CreaseExportLayerOrderHost } from '../../lib/creaseExportFold';
+import type {
+  CreaseExportFoldResult,
+  CreaseExportLayerOrderHost,
+} from '../../lib/creaseExportFold';
 import type { SegmentExportFormat } from '../../lib/creaseSegmentExport';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type { KeptCamera } from '../../hooks/useViewportSurface';
@@ -131,7 +134,10 @@ import type { FoldedFigureLayerOrderRefold } from '../../cp-workspace/folded/fol
 import type { FoldedFigureSpread } from '../../cp-workspace/folded/foldedFigureSpread';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
 import type { OristudioCpActionId } from '../../lib/oristudioCpActions';
-import type { CpLineClipboardPayload, CpSelectionTransform } from '../../lib/creasePatternClipboard';
+import type {
+  CpLineClipboardPayload,
+  CpSelectionTransform,
+} from '../../lib/creasePatternClipboard';
 import type { DiagramAnnotationClipboardPayload } from '../../diagram/annotate/annotationClipboard';
 import type { OristudioCpLineage } from '../../lib/oristudioCpLineage';
 import type { CanvasAnnotation, AnnotationUpdate } from '../../cp-workspace/annotations/annotation';
@@ -174,8 +180,7 @@ import type {
  * them, so an entry can be restored again (undo, redo, undo).
  */
 export type OristudioCpHistoryDocument =
-  | { geometry: CpGeometryTransport }
-  | { snapshot: OristudioCpDocumentSnapshot };
+  { geometry: CpGeometryTransport } | { snapshot: OristudioCpDocumentSnapshot };
 
 export interface OristudioCpHistoryEntry {
   compoundId?: string;
@@ -270,7 +275,6 @@ export interface OristudioCpSurfaceRequest {
   kind: OristudioCpSurfaceRequestKind;
 }
 
-
 /**
  * What the share modal is working on: one crease pattern, resolved to a codec payload
  * and ready to publish. Held in the store rather than in the toolbar that started it,
@@ -305,8 +309,7 @@ export interface OristudioCpShareDraft {
  * fetches.
  */
 export type PendingSharedCp =
-  | { kind: 'payload'; payload: string }
-  | { kind: 'id'; shareId: string };
+  { kind: 'payload'; payload: string } | { kind: 'id'; shareId: string };
 
 /**
  * A file the editable kernel would not open, kept so the Edit surface can say so
@@ -803,7 +806,8 @@ export interface TreeClipboardPayload {
   edges: ClipboardEdge[];
 }
 
-export type WorkspaceClipboardPayload = TreeClipboardPayload | CpLineClipboardPayload | DiagramAnnotationClipboardPayload;
+export type WorkspaceClipboardPayload =
+  TreeClipboardPayload | CpLineClipboardPayload | DiagramAnnotationClipboardPayload;
 
 export interface ClipboardSliceState {
   clipboard: WorkspaceClipboardPayload | null;
@@ -909,7 +913,10 @@ export type OristudioCpFigureLayerOrderOpening =
    * - `cancelled`: stopped while it folded, or the figure went meanwhile;
    * - `spatial`: its creases changed since it was folded, and fold in 3D now (D13).
    */
-  | { status: 'unavailable'; reason: 'blocked' | 'failed' | 'unavailable' | 'cancelled' | 'spatial' };
+  | {
+      status: 'unavailable';
+      reason: 'blocked' | 'failed' | 'unavailable' | 'cancelled' | 'spatial';
+    };
 
 /**
  * A stale figure's creases as the dialog opened on them (D12): which reselect
@@ -990,7 +997,15 @@ export type OristudioCpSelectionLayerOrderOpening =
    */
   | {
       status: 'unavailable';
-      reason: 'blocked' | 'spatial' | 'busy' | 'declined' | 'undetermined' | 'moved' | 'failed' | 'cancelled';
+      reason:
+        | 'blocked'
+        | 'spatial'
+        | 'busy'
+        | 'declined'
+        | 'undetermined'
+        | 'moved'
+        | 'failed'
+        | 'cancelled';
     };
 
 /**
@@ -1104,7 +1119,15 @@ export type OristudioCpHoldOutcome =
   | { status: 'unchanged' }
   | {
       status: 'refused';
-      reason: 'no-figure' | 'not-flat' | 'not-ready' | 'blocked' | 'no-sheet' | 'off-paper' | 'not-drawn' | 'order-not-kept';
+      reason:
+        | 'no-figure'
+        | 'not-flat'
+        | 'not-ready'
+        | 'blocked'
+        | 'no-sheet'
+        | 'off-paper'
+        | 'not-drawn'
+        | 'order-not-kept';
     }
   | { status: 'refused'; reason: 'layer-order-lost'; offline: boolean }
   | { status: 'stopped' };
@@ -1362,7 +1385,9 @@ export interface CreasePatternSliceActions {
    * Drop every pin inside `box` — what accepting or deleting a solve region
    * does. Scoped rather than a clear-all, so pins outside it survive.
    */
-  clearOristudioCpVertexPinsIn: (box: { contains: (point: { x: number; y: number }) => boolean }) => void;
+  clearOristudioCpVertexPinsIn: (box: {
+    contains: (point: { x: number; y: number }) => boolean;
+  }) => void;
   clearOristudioCpActionRequest: (id: number) => void;
   clearOristudioCpSurfaceRequest: (id: number) => void;
   setOristudioCpActiveDiagnostic: (id: string | null) => void;
@@ -1404,7 +1429,9 @@ export interface CreasePatternSliceActions {
    * lets go. No figure, no undo entry, no `dirty`: Apply makes the figure,
    * through {@link foldOristudioCpDocument} with `withOrder`.
    */
-  prepareOristudioCpLayerOrderFold: (lineIds: readonly number[]) => Promise<OristudioCpSelectionLayerOrderOpening>;
+  prepareOristudioCpLayerOrderFold: (
+    lineIds: readonly number[]
+  ) => Promise<OristudioCpSelectionLayerOrderOpening>;
   /**
    * Stop every fold the user can address, and say whether there was one.
    *
@@ -1632,7 +1659,10 @@ export interface CreasePatternSliceActions {
    * held no spot. One entry under the caller's bracket
    * (`releaseFoldedFigureFaceAsEntry`).
    */
-  releaseOristudioCpSheetFace: (figureId: string, options: { via: 'edit_reset' }) => Promise<OristudioCpHoldOutcome>;
+  releaseOristudioCpSheetFace: (
+    figureId: string,
+    options: { via: 'edit_reset' }
+  ) => Promise<OristudioCpHoldOutcome>;
   deleteOristudioCpFoldedFigure: (id: string) => Promise<void>;
   setOristudioCpActiveFoldedFigure: (id: string | null) => void;
   /**
@@ -1641,10 +1671,7 @@ export interface CreasePatternSliceActions {
    * see {@link FoldedFigurePlacement} for why placement does not go through the
    * kernel model.
    */
-  setOristudioCpFoldedFigurePlacement: (
-    id: string,
-    patch: Partial<FoldedFigurePlacement>
-  ) => void;
+  setOristudioCpFoldedFigurePlacement: (id: string, patch: Partial<FoldedFigurePlacement>) => void;
   /**
    * Pin one paper-style field on a figure, or clear it with `undefined` so the
    * figure follows the app style again. Selects the figure, as editing its
@@ -2161,11 +2188,7 @@ export interface ReferencesPlanSummary {
   component: number;
   /** The crate's own status for the plan. */
   status:
-    | 'complete'
-    | 'partial_unsolved'
-    | 'partial_off_lattice'
-    | 'refused_sheet'
-    | 'invalid_input';
+    'complete' | 'partial_unsolved' | 'partial_off_lattice' | 'refused_sheet' | 'invalid_input';
   /** Why the orchestrator's loop ended. */
   stopReason: string;
   /** The plan does not cover every line of the component. */
@@ -2458,7 +2481,10 @@ export interface ExploriSlice {
   pairAllExploriNodes: () => Promise<boolean>;
   setExploriDbConfigs: (dbConfigs: ExploriDbConfig[]) => Promise<boolean>;
   setExploriResultLimit: (resultLimit: number) => Promise<boolean>;
-  selectExploriResult: (result: ExploriResult | null, detailIndex: number | null) => Promise<boolean>;
+  selectExploriResult: (
+    result: ExploriResult | null,
+    detailIndex: number | null
+  ) => Promise<boolean>;
   runExploriQuery: () => Promise<boolean>;
   sendExploriToEdit: (source?: ExploriSendSource) => Promise<boolean>;
   undoExplori: () => Promise<boolean>;
@@ -2647,7 +2673,11 @@ export interface DiagramReferencesBrowserState {
    * For Replace: the card the step was made from, marked "Shown now" when it
    * is found in the pattern's plan.
    */
-  shown: { plan: string | null; card: number | null; line: { n: [number, number]; d: number } | null } | null;
+  shown: {
+    plan: string | null;
+    card: number | null;
+    line: { n: [number, number]; d: number } | null;
+  } | null;
   /**
    * For Replace: the step's sheet's rim where it is now, when it can be found.
    * The browser opens on the pattern of that sheet when the plan the step
@@ -2689,7 +2719,10 @@ export interface DiagramSliceActions {
    * (after the selection, or at the end) — and select it. Its id, or null on a
    * read-only diagram.
    */
-  insertDiagramTurn: (kind: DiagramTurnKind, at?: { stepId: string; where: 'before' | 'after' }) => string | null;
+  insertDiagramTurn: (
+    kind: DiagramTurnKind,
+    at?: { stepId: string; where: 'before' | 'after' }
+  ) => string | null;
   /** Change what a turn is: its axis, or how far and which way it rotates. Whether it changed. */
   setDiagramTurn: (turnId: string, kind: DiagramTurnKind) => boolean;
   /**
@@ -2796,7 +2829,10 @@ export interface DiagramSliceActions {
    * and the pattern set to it, one undo step. `loadId` is the diagram's the
    * file was picked in: a read that outlives it is dropped.
    */
-  setDiagramTitleBlockPatternUpload: (asset: DiagramCreasePatternAsset, options?: { loadId?: number }) => boolean;
+  setDiagramTitleBlockPatternUpload: (
+    asset: DiagramCreasePatternAsset,
+    options?: { loadId?: number }
+  ) => boolean;
   /** Start a new page at the step, or stop doing so ("Start a new page here", D10). */
   setDiagramStepBreakBefore: (stepId: string, breakBefore: boolean) => boolean;
   /**
@@ -2847,7 +2883,12 @@ export interface DiagramSliceActions {
     stepId: string,
     label: string,
     edit: (annotations: readonly KnownDiagramAnnotation[]) => readonly KnownDiagramAnnotation[],
-    options?: { select?: string | null; selectPathNode?: number | null; session?: number; loadId?: number }
+    options?: {
+      select?: string | null;
+      selectPathNode?: number | null;
+      session?: number;
+      loadId?: number;
+    }
   ) => boolean;
   /** Turn or flip an upload's picture; refused for a step `poseBlocker` names. */
   setDiagramStepPose: (stepId: string, pose: UploadPose) => boolean;
@@ -2859,14 +2900,20 @@ export interface DiagramSliceActions {
    * commit it as one undo step (`diagramCapture.ts`): Link pattern, Refresh,
    * and Pose's Done. Resolves what happened, for the caller to say.
    */
-  captureDiagramStep: (stepId: string, request: DiagramCaptureRequest) => Promise<DiagramCaptureOutcome>;
+  captureDiagramStep: (
+    stepId: string,
+    request: DiagramCaptureRequest
+  ) => Promise<DiagramCaptureOutcome>;
   /**
    * Capture a step's picture from a Fold step as it is now — linking it, or
    * refreshing or re-posing a step linked to one (fold-workspace plan D17) —
    * and commit it as one undo step, the fold's marks swapped for the
    * capture's own (`setFoldStepPicture`).
    */
-  captureDiagramFoldStep: (stepId: string, request: DiagramFoldCaptureRequest) => Promise<DiagramFoldCaptureOutcome>;
+  captureDiagramFoldStep: (
+    stepId: string,
+    request: DiagramFoldCaptureRequest
+  ) => Promise<DiagramFoldCaptureOutcome>;
   /** Stop a step's capture, if it is folding. */
   stopDiagramCapture: (stepId: string) => boolean;
   /**
@@ -2885,7 +2932,11 @@ export interface DiagramSliceActions {
    * one undo step under the same guard (layer order D10): what a Pose verb
    * that could not draw the record's order leaves. Null when it was dropped.
    */
-  commitDiagramLayerOrder: (start: StepCaptureStart, layerOrder: string, label: string) => { changed: boolean } | null;
+  commitDiagramLayerOrder: (
+    start: StepCaptureStart,
+    layerOrder: string,
+    label: string
+  ) => { changed: boolean } | null;
   /**
    * Choose a step's pattern: select it and show the pattern picker for it.
    * False for a step that is not there, or cannot be changed.
@@ -2903,7 +2954,9 @@ export interface DiagramSliceActions {
     options?: Partial<Omit<DiagramReferencesBrowserState, 'anchor' | 'opening'>>
   ) => boolean;
   /** Change what the open browser shows. */
-  setDiagramReferencesBrowser: (patch: Partial<Omit<DiagramReferencesBrowserState, 'anchor' | 'opening'>>) => void;
+  setDiagramReferencesBrowser: (
+    patch: Partial<Omit<DiagramReferencesBrowserState, 'anchor' | 'opening'>>
+  ) => void;
   closeDiagramReferencesBrowser: () => void;
   /**
    * Add cards pulled from the References browser as one undo step, placed by
@@ -2920,7 +2973,12 @@ export interface DiagramSliceActions {
    */
   setDiagramReferencesWay: (
     stepId: string,
-    way: { signature: string; picture: DiagramStepDiagramPicture; sentence: string; lifted?: LiftedCard | null }
+    way: {
+      signature: string;
+      picture: DiagramStepDiagramPicture;
+      sentence: string;
+      lifted?: LiftedCard | null;
+    }
   ) => boolean;
   /**
    * Make Marks Editable (17e): a References step whose card's marks are in
@@ -2929,7 +2987,11 @@ export interface DiagramSliceActions {
    * (`makeCardMarksEditable`). `loadId` drops an edit that outlived its
    * diagram. Whether it changed.
    */
-  makeDiagramStepMarksEditable: (stepId: string, lifted: LiftedCard, options?: { loadId?: number }) => boolean;
+  makeDiagramStepMarksEditable: (
+    stepId: string,
+    lifted: LiftedCard,
+    options?: { loadId?: number }
+  ) => boolean;
   pullReferencesDiagramSteps: (
     sent: readonly SentReferencesEntry[],
     anchor: DiagramPullAnchor,
@@ -3105,24 +3167,41 @@ export interface FoldSliceActions {
    * `loadId` the sequences have been replaced since (a preview that outlived
    * them).
    */
-  updateFoldReturn: (stepId: string,
+  updateFoldReturn: (
+    stepId: string,
     expected: import('../../fold/document/foldSequenceDocument').FoldReturnOp,
     op: import('../../fold/document/foldSequenceDocument').FoldReturnOp,
-    expect: string, loadId?: number) => boolean;
-  updateFoldCollapse: (stepId: string,
+    expect: string,
+    loadId?: number
+  ) => boolean;
+  updateFoldCollapse: (
+    stepId: string,
     expected: import('../../fold/document/foldSequenceDocument').FoldCpJumpOp,
     op: import('../../fold/document/foldSequenceDocument').FoldCpJumpOp,
-    expect: string, loadId: number) => boolean;
-  commitFoldSteps: (parent: string | null, entries: readonly (Omit<FoldStepDraft, 'parent' | 'adopt'> & { returnTo?: number })[], loadId: number) => string | null;
-  updateFoldRepeat: (stepId: string,
+    expect: string,
+    loadId: number
+  ) => boolean;
+  commitFoldSteps: (
+    parent: string | null,
+    entries: readonly (Omit<FoldStepDraft, 'parent' | 'adopt'> & { returnTo?: number })[],
+    loadId: number
+  ) => string | null;
+  updateFoldRepeat: (
+    stepId: string,
     expected: import('../../fold/document/foldSequenceDocument').FoldRepeatOp,
-    op: import('../../fold/document/foldSequenceDocument').FoldRepeatOp, expect: string, loadId: number) => boolean;
+    op: import('../../fold/document/foldSequenceDocument').FoldRepeatOp,
+    expect: string,
+    loadId: number
+  ) => boolean;
   /**
    * `batch` names steps committed one after another as one action (a drop of
    * several crease patterns): each extends the undo step the first opened,
    * unless another edit, an undo or a redo came between.
    */
-  commitFoldStep: (draft: FoldStepDraft, options?: { loadId?: number; batch?: number }) => string | null;
+  commitFoldStep: (
+    draft: FoldStepDraft,
+    options?: { loadId?: number; batch?: number }
+  ) => string | null;
   /**
    * "Delete this step and what follows" (D6): the step and its subtree,
    * locked or not, as one undo step. Whether it changed.
@@ -3171,8 +3250,7 @@ export interface FoldSliceActions {
 
 export type FoldSlice = FoldSliceState & FoldSliceActions;
 
-export type WorkspaceState =
-  ProjectSlice &
+export type WorkspaceState = ProjectSlice &
   ExploriSlice &
   HistorySlice &
   EditingSlice &

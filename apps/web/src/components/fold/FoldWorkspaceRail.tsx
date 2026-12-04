@@ -17,5 +17,11 @@ export function FoldWorkspaceRail() {
   const groups = useFoldRailGroups();
   const { keyLabel } = useFoldShortcutLabels();
   const coarse = useIsCoarsePointerSurface();
-  return <FoldToolRail groups={groups} keyLabel={keyLabel} header={coarse ? <FoldAltLatchToggle fill /> : undefined} />;
+  return (
+    <FoldToolRail
+      groups={groups}
+      keyLabel={keyLabel}
+      header={coarse ? <FoldAltLatchToggle fill /> : undefined}
+    />
+  );
 }

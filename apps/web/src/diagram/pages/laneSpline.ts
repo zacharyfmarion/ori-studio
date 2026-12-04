@@ -35,7 +35,11 @@ export interface Spline {
   readonly ry: Float64Array;
 }
 
-export function createSpline(points: readonly LanePoint[], start: LanePoint | null, end: LanePoint | null): Spline {
+export function createSpline(
+  points: readonly LanePoint[],
+  start: LanePoint | null,
+  end: LanePoint | null
+): Spline {
   const count = points.length;
   return {
     count,
@@ -156,7 +160,11 @@ export function splineReach(spline: Spline, from: number, to: number, side: numb
     const disc = B * B - 4 * A * d0;
     if (disc < 0) continue;
     const root = Math.sqrt(disc);
-    most = Math.max(most, side * along(x0, x1, x2, x3, (-B - root) / (2 * A)), side * along(x0, x1, x2, x3, (-B + root) / (2 * A)));
+    most = Math.max(
+      most,
+      side * along(x0, x1, x2, x3, (-B - root) / (2 * A)),
+      side * along(x0, x1, x2, x3, (-B + root) / (2 * A))
+    );
   }
   return most;
 }

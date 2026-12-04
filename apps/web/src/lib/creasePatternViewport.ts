@@ -12,7 +12,12 @@ import type { Point, PlotRect } from './geometry';
 import { cpPaletteEntryForColor } from './oristudioCpPalette';
 
 export const CP_VIEWBOX_SIZE = 720;
-export const CP_WORLD_RECT: PlotRect = { x: 0, y: 0, width: CP_VIEWBOX_SIZE, height: CP_VIEWBOX_SIZE };
+export const CP_WORLD_RECT: PlotRect = {
+  x: 0,
+  y: 0,
+  width: CP_VIEWBOX_SIZE,
+  height: CP_VIEWBOX_SIZE,
+};
 export const CP_PAPER_RECT: PlotRect = { x: 66, y: 54, width: 588, height: 588 };
 export const CP_PAPER_SHADOW_RECT: PlotRect = { x: 56, y: 44, width: 608, height: 608 };
 export const CP_EDITABLE_CANVAS_RECT: PlotRect = {
@@ -71,11 +76,7 @@ export interface OristudioCpSelection {
 
 // Oriedita's canvas LineStyle enum (oriedita.editor.canvas.LineStyle).
 export type OristudioCpLineStyle =
-  | 'color'
-  | 'black-white'
-  | 'color-and-shape'
-  | 'black-one-dot'
-  | 'black-two-dot';
+  'color' | 'black-white' | 'color-and-shape' | 'black-one-dot' | 'black-two-dot';
 
 export const ORISTUDIO_CP_LINE_STYLES: readonly OristudioCpLineStyle[] = [
   'color',
@@ -196,12 +197,18 @@ export function advanceOristudioCpLineStyle(style: OristudioCpLineStyle): Oristu
 
 export function clampOristudioCpLineWidth(value: number): number {
   if (!Number.isFinite(value)) return ORISTUDIO_CP_MIN_LINE_WIDTH;
-  return Math.min(ORISTUDIO_CP_MAX_LINE_WIDTH, Math.max(ORISTUDIO_CP_MIN_LINE_WIDTH, Math.round(value)));
+  return Math.min(
+    ORISTUDIO_CP_MAX_LINE_WIDTH,
+    Math.max(ORISTUDIO_CP_MIN_LINE_WIDTH, Math.round(value))
+  );
 }
 
 export function clampOristudioCpPointSize(value: number): number {
   if (!Number.isFinite(value)) return ORISTUDIO_CP_MIN_POINT_SIZE;
-  return Math.min(ORISTUDIO_CP_MAX_POINT_SIZE, Math.max(ORISTUDIO_CP_MIN_POINT_SIZE, Math.round(value)));
+  return Math.min(
+    ORISTUDIO_CP_MAX_POINT_SIZE,
+    Math.max(ORISTUDIO_CP_MIN_POINT_SIZE, Math.round(value))
+  );
 }
 
 export const EMPTY_ORISTUDIO_CP_SELECTION: OristudioCpSelection = {
@@ -327,9 +334,7 @@ export function toggleCpSelectionList<T extends number | string>(ids: T[], id: T
   return ids.includes(id)
     ? ids.filter((selectedId) => selectedId !== id)
     : Array.from(new Set([...ids, id])).sort((a, b) =>
-        typeof a === 'number' && typeof b === 'number'
-          ? a - b
-          : String(a).localeCompare(String(b))
+        typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b))
       );
 }
 
@@ -590,11 +595,7 @@ export function cpLineColorClass(color: string, mode: 'mvf' | 'agrh'): string {
   const paletteEntry = cpPaletteEntryForColor(color);
   if (paletteEntry) {
     const legacyClass = legacyFoldClassForLineColor(color);
-    return [
-      'crease',
-      legacyClass,
-      `crease--line-color-${paletteEntry.cssClass}`,
-    ]
+    return ['crease', legacyClass, `crease--line-color-${paletteEntry.cssClass}`]
       .filter(Boolean)
       .join(' ');
   }
@@ -713,10 +714,7 @@ export function orieditaGridLinesForModelBounds(
  * margin so small pans do not immediately reveal an ungridded edge before the
  * grid is regenerated.
  */
-export function expandedModelBoundsFromPoints(
-  points: Point[],
-  marginRatio = 0.5
-): CpModelBounds {
+export function expandedModelBoundsFromPoints(points: Point[], marginRatio = 0.5): CpModelBounds {
   const bounds = boundsFromPoints(points);
   const marginX = bounds.spanX * marginRatio;
   const marginY = bounds.spanY * marginRatio;
@@ -848,10 +846,7 @@ export function nearestCpSnapTarget(
         pointTarget(segment.a, point, 'vertex', `line ${index + 1} start`),
         pointSnapDistance
       );
-      consider(
-        pointTarget(segment.b, point, 'vertex', `line ${index + 1} end`),
-        pointSnapDistance
-      );
+      consider(pointTarget(segment.b, point, 'vertex', `line ${index + 1} end`), pointSnapDistance);
     });
     document.crease_pattern.points.forEach((candidate, index) => {
       consider(pointTarget(candidate, point, 'point', `point ${index + 1}`), pointSnapDistance);
@@ -899,10 +894,7 @@ export function nearestOrieditaDrawPointTarget(
         pointTarget(segment.a, point, 'vertex', `line ${index + 1} start`),
         pointSnapDistance
       );
-      consider(
-        pointTarget(segment.b, point, 'vertex', `line ${index + 1} end`),
-        pointSnapDistance
-      );
+      consider(pointTarget(segment.b, point, 'vertex', `line ${index + 1} end`), pointSnapDistance);
     });
     document.crease_pattern.points.forEach((candidate, index) => {
       consider(pointTarget(candidate, point, 'point', `point ${index + 1}`), pointSnapDistance);
@@ -1058,16 +1050,8 @@ function gridDrawingBounds(
   const paperRect = renderOptions.paperRect ?? CP_PAPER_RECT;
   const points = [
     cpSvgPointToModel({ x: canvasRect.x, y: canvasRect.y }, bounds, paperRect),
-    cpSvgPointToModel(
-      { x: canvasRect.x + canvasRect.width, y: canvasRect.y },
-      bounds,
-      paperRect
-    ),
-    cpSvgPointToModel(
-      { x: canvasRect.x, y: canvasRect.y + canvasRect.height },
-      bounds,
-      paperRect
-    ),
+    cpSvgPointToModel({ x: canvasRect.x + canvasRect.width, y: canvasRect.y }, bounds, paperRect),
+    cpSvgPointToModel({ x: canvasRect.x, y: canvasRect.y + canvasRect.height }, bounds, paperRect),
     cpSvgPointToModel(
       { x: canvasRect.x + canvasRect.width, y: canvasRect.y + canvasRect.height },
       bounds,

@@ -35,7 +35,11 @@ function deps(overrides: Parameters<typeof capabilities>[0] = {}, run = vi.fn())
 function ids(items: ContextMenuItem[]): string[] {
   return items.flatMap((item) => {
     if (item.kind === 'separator') return ['---'];
-    if (item.kind === 'submenu') return [item.id, ...item.items.map((child) => `${item.id}/${'id' in child ? child.id : '---'}`)];
+    if (item.kind === 'submenu')
+      return [
+        item.id,
+        ...item.items.map((child) => `${item.id}/${'id' in child ? child.id : '---'}`),
+      ];
     return [item.id];
   });
 }
@@ -56,8 +60,9 @@ describe('cpSelectionMenuItems', () => {
       (item): item is Extract<MenuItemDef, { type: 'submenu' }> =>
         item.type === 'submenu' && item.label === 'Selected Lines'
     );
-    const barIds = (selectedLines?.items ?? [])
-      .flatMap((item) => (item.type === 'action' ? [item.id] : []));
+    const barIds = (selectedLines?.items ?? []).flatMap((item) =>
+      item.type === 'action' ? [item.id] : []
+    );
 
     const menuIds = new Set(ids(cpSelectionMenuItems(deps())).map((id) => id.split('/').pop()));
 
@@ -88,9 +93,12 @@ describe('cpSelectionMenuItems', () => {
     // Authoring a box-pleat design hides every `cp.*` verb. What is left must not
     // be a column of stranded dividers.
     const hidden = Object.fromEntries(
-      ['cp.transformFlipHorizontal', 'cp.transformFlipVertical', 'cp.transformRotateLeft', 'cp.transformRotateRight'].map(
-        (id) => [id, { visible: false }]
-      )
+      [
+        'cp.transformFlipHorizontal',
+        'cp.transformFlipVertical',
+        'cp.transformRotateLeft',
+        'cp.transformRotateRight',
+      ].map((id) => [id, { visible: false }])
     );
     const items = cpSelectionMenuItems(deps(hidden));
 

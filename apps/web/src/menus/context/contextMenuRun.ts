@@ -23,7 +23,10 @@ import { toast } from 'sonner';
  */
 export function runContextMenuAction(surface: string, id: string, run: () => unknown): void {
   const fail = (error: unknown) => {
-    reportError(error, { surface: 'context-menu', tags: { context_menu_surface: surface, item: id } });
+    reportError(error, {
+      surface: 'context-menu',
+      tags: { context_menu_surface: surface, item: id },
+    });
     toast.error(i18n.t('toasts:contextMenu.failed', 'That action could not be completed'), {
       // Keyed by the item, so a row pressed twice replaces its own toast rather
       // than stacking two identical ones.

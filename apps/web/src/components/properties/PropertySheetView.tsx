@@ -150,7 +150,11 @@ export function PropertySheetView({
         <div className={styles.titles}>
           <h2 className={styles.title}>{sheet.title}</h2>
           {sheet.subtitle && (
-            <span className={styles.subtitle} data-property-sheet-subtitle="" data-tone={sheet.subtitleTone}>
+            <span
+              className={styles.subtitle}
+              data-property-sheet-subtitle=""
+              data-tone={sheet.subtitleTone}
+            >
               {sheet.subtitle}
             </span>
           )}
@@ -356,13 +360,23 @@ function FieldView({
         <StepperFieldView field={field} disabled={disabled} title={title} onCommit={committed} />
       );
     case 'action':
-      return <ActionFieldView field={field} disabled={disabled} title={title} onCommit={committed} />;
+      return (
+        <ActionFieldView field={field} disabled={disabled} title={title} onCommit={committed} />
+      );
     case 'reveal':
       return (
-        <RevealFieldView field={field} disabled={disabled} title={title} onCommit={committed} onReset={reset} />
+        <RevealFieldView
+          field={field}
+          disabled={disabled}
+          title={title}
+          onCommit={committed}
+          onReset={reset}
+        />
       );
     case 'direction':
-      return <DirectionFieldView field={field} disabled={disabled} title={title} onCommit={committed} />;
+      return (
+        <DirectionFieldView field={field} disabled={disabled} title={title} onCommit={committed} />
+      );
   }
 }
 
@@ -644,7 +658,9 @@ function ActionFieldView({
   const labelId = useId();
   const readoutId = useId();
   const action = refusable(field.action, disabled, field.reason);
-  const reset = field.resetVerb ? refusable(field.resetVerb, disabled, field.reason, onCommit) : undefined;
+  const reset = field.resetVerb
+    ? refusable(field.resetVerb, disabled, field.reason, onCommit)
+    : undefined;
   const Icon = field.action.icon ? ACTION_ICONS[field.action.icon] : undefined;
   return (
     <FieldRow
@@ -656,7 +672,12 @@ function ActionFieldView({
       note={field.note?.text}
       noteKind={field.note?.kind}
     >
-      <span className={styles.action} role="group" aria-labelledby={labelId} data-disabled={disabled || undefined}>
+      <span
+        className={styles.action}
+        role="group"
+        aria-labelledby={labelId}
+        data-disabled={disabled || undefined}
+      >
         <span className={styles.lead}>
           {reset && (
             // The reset on the left of what it resets, as the Diagram's Layers

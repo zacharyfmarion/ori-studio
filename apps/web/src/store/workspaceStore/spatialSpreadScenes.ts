@@ -9,20 +9,13 @@ import { spatialAmount } from '../../cp-workspace/folded/folded3dSpread';
 
 /** Own settled pictures outside the window lifetime: undo, rehydrate and an
  * unwindowed figure all prepare exactly the recipe the store currently holds. */
-export function installSpatialSpreadScenes(
-  store: StoreApi<WorkspaceState>
-): () => void {
+export function installSpatialSpreadScenes(store: StoreApi<WorkspaceState>): () => void {
   const pending = new Map<string, { key: unknown[]; cancel: () => void }>();
   const run = () => {
     const figures = store.getState().oristudioCpFoldedFigures;
     const active = new Set<string>();
     for (const figure of figures) {
-      if (
-        !figure.folded3d ||
-        figure.handle == null ||
-        (spatialAmount(figure) ?? 0) <= 0
-      )
-        continue;
+      if (!figure.folded3d || figure.handle == null || (spatialAmount(figure) ?? 0) <= 0) continue;
       active.add(figure.id);
       const key = [
         figure.handle,
@@ -48,18 +41,16 @@ export function installSpatialSpreadScenes(
         setFoldedFigureSpreadStatus(figure.id, 'preparing');
         void settledSpatialFigure(figure, controller.signal)
           .then((settled) => {
-            if (controller.signal.aborted || pending.get(figure.id) !== task)
-              return;
+            if (controller.signal.aborted || pending.get(figure.id) !== task) return;
             setFoldedFigureSpreadStatus(figure.id, 'ready');
             store.setState((state) => ({
-              oristudioCpFoldedFigures: state.oristudioCpFoldedFigures.map(
-                (f) => (f.id === figure.id ? { ...f, scene: settled.scene } : f)
+              oristudioCpFoldedFigures: state.oristudioCpFoldedFigures.map((f) =>
+                f.id === figure.id ? { ...f, scene: settled.scene } : f
               ),
             }));
           })
           .catch(() => {
-            if (!controller.signal.aborted)
-              setFoldedFigureSpreadStatus(figure.id, 'unavailable');
+            if (!controller.signal.aborted) setFoldedFigureSpreadStatus(figure.id, 'unavailable');
           });
       }, 180);
       pending.set(figure.id, task);

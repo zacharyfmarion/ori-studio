@@ -16,7 +16,12 @@
 import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
-import { isKnownAnnotation, isLockedStep, type DiagramStep, type DiagramStyle } from '../document/diagramDocument';
+import {
+  isKnownAnnotation,
+  isLockedStep,
+  type DiagramStep,
+  type DiagramStyle,
+} from '../document/diagramDocument';
 import type { SanitizeEnv } from '../upload/svgSanitize';
 import { knownCreasesOf } from './captureCreases';
 import { captureStep, type CpCaptureRuntime } from './captureFolded';
@@ -104,14 +109,16 @@ export async function stepWithPaperFaces(
   { step, document, sheets, heldSpots, style, env, resolveLayerOrder }: StepPaperFacesRequest
 ): Promise<StepPaperFaces> {
   const { source, picture } = step;
-  if (isLockedStep(step) || source?.kind !== 'cp' || source.render.mode !== 'folded-flat') return { status: 'none' };
+  if (isLockedStep(step) || source?.kind !== 'cp' || source.render.mode !== 'folded-flat')
+    return { status: 'none' };
   if (picture?.kind !== 'scene') return { status: 'none' };
   if (picture.paperFaces !== undefined) return { status: 'faces', step };
   if (!document) return { status: 'refresh', why: 'unknown' };
   const link = linkStatus(source, document, sheets, heldSpots);
   if (link !== 'current') return { status: 'refresh', why: link };
   // Its picture is in its record's order: folded in any other, it is another picture.
-  if (source.layerOrder !== undefined && !resolveLayerOrder) return { status: 'refresh', why: 'redrawn' };
+  if (source.layerOrder !== undefined && !resolveLayerOrder)
+    return { status: 'refresh', why: 'redrawn' };
   const result = await captureStep(runtime, {
     document,
     sheets,
@@ -124,14 +131,25 @@ export async function stepWithPaperFaces(
     hold: keepStepHold(source),
     heldSpots,
     ...(source.layerOrder !== undefined && resolveLayerOrder
-      ? { layerOrder: { kind: 'record' as const, json: source.layerOrder, resolve: resolveLayerOrder } }
+      ? {
+          layerOrder: {
+            kind: 'record' as const,
+            json: source.layerOrder,
+            resolve: resolveLayerOrder,
+          },
+        }
       : {}),
   });
-  if (result.status === 'missing' || result.status === 'unknown') return { status: 'refresh', why: result.status };
+  if (result.status === 'missing' || result.status === 'unknown')
+    return { status: 'refresh', why: result.status };
   // Refused, or routed to another folder: not the stored picture.
   if (result.status !== 'captured') return { status: 'refresh', why: 'redrawn' };
   const captured = result.captured.kind === 'picture' ? result.captured.picture : null;
-  if (captured?.kind !== 'scene' || captured.key !== picture.key) return { status: 'refresh', why: 'redrawn' };
+  if (captured?.kind !== 'scene' || captured.key !== picture.key)
+    return { status: 'refresh', why: 'redrawn' };
   if (captured.paperFaces === undefined) return { status: 'none' };
-  return { status: 'faces', step: { ...step, picture: { ...picture, paperFaces: captured.paperFaces } } };
+  return {
+    status: 'faces',
+    step: { ...step, picture: { ...picture, paperFaces: captured.paperFaces } },
+  };
 }

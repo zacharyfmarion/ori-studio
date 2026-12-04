@@ -44,7 +44,10 @@ export function shaderScreenPoint(
   const relative = [0, 1, 2].map((i) => f(world[i]! - f(camera.center[i]!)));
   const m = camera.rotation.map(f);
   const view = [0, 1, 2].map((row) =>
-    f(f(f(m[row * 3]! * relative[0]!) + f(m[row * 3 + 1]! * relative[1]!)) + f(m[row * 3 + 2]! * relative[2]!))
+    f(
+      f(f(m[row * 3]! * relative[0]!) + f(m[row * 3 + 1]! * relative[1]!)) +
+        f(m[row * 3 + 2]! * relative[2]!)
+    )
   ) as [number, number, number];
   const width = f(camera.width);
   const height = f(camera.height);
@@ -72,7 +75,10 @@ export function shaderScreenPoint(
   // toNdcDepth, both branches.
   const toNdcDepth = (depth: number, perspectiveDepth: boolean): number =>
     perspectiveDepth
-      ? f(depthA - f(f(f(2 * far) * near) / f(f(far - near) * Math.max(f(camDist - depth), f(0.001)))))
+      ? f(
+          depthA -
+            f(f(f(2 * far) * near) / f(f(far - near) * Math.max(f(camDist - depth), f(0.001))))
+        )
       : Math.min(1, Math.max(-1, f(-depth / f(camera.depthRange))));
   const perspectiveDepth = options.perspectiveDepth ?? false;
   let ndc: [number, number];
@@ -90,7 +96,8 @@ export function shaderScreenPoint(
       f(f(f(view[0] * camDist) * scale) / halfWidth),
       f(f(f(view[1] * camDist) * scale) / halfHeight),
     ];
-    if (shifted) clip = [f(clip[0]! + f(principalNdc[0]! * w)), f(clip[1]! + f(principalNdc[1]! * w))];
+    if (shifted)
+      clip = [f(clip[0]! + f(principalNdc[0]! * w)), f(clip[1]! + f(principalNdc[1]! * w))];
     const z = f(f(depthA * w) - depthB);
     ndc = [f(clip[0]! / w), f(clip[1]! / w)];
     depth = f(z / w);

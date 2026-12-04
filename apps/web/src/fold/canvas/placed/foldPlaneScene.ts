@@ -22,11 +22,19 @@
  * Pure: no React, no store, no engine.
  */
 import type { Point } from '../../../lib/geometry';
-import { FOLDED_3D_CELL_ATTR_STRIDE, FOLDED_3D_FACE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
+import {
+  FOLDED_3D_CELL_ATTR_STRIDE,
+  FOLDED_3D_FACE_ATTR_STRIDE,
+} from '../../../engine/oristudioCpTypes';
 import { cellRing, cellStack } from '../../../paper3d/folded3dModelReader';
 import type { FoldPaperSide } from '../../document/foldSequenceDocument';
 import type { FoldPlaneFrame } from '../../engine/foldEngineSpatialWire';
-import type { FoldFaceLineage, FoldIsometry, FoldPlacedScene, FoldScene } from '../../engine/foldEngineWire';
+import type {
+  FoldFaceLineage,
+  FoldIsometry,
+  FoldPlacedScene,
+  FoldScene,
+} from '../../engine/foldEngineWire';
 import { kernelToModel, type FoldKernelFrame, type Vec3 } from './foldPlacedCamera';
 
 /** One plane as the eye sees it. */
@@ -48,7 +56,11 @@ const SAME_VERTEX = 1e-7;
 
 /** A model point in a plane's frame. */
 export function inPlaneFrame(frame: FoldPlaneFrame, model: Vec3): Point {
-  const rel: Vec3 = [model[0] - frame.origin[0], model[1] - frame.origin[1], model[2] - frame.origin[2]];
+  const rel: Vec3 = [
+    model[0] - frame.origin[0],
+    model[1] - frame.origin[1],
+    model[2] - frame.origin[2],
+  ];
   return {
     x: rel[0] * frame.u[0] + rel[1] * frame.u[1] + rel[2] * frame.u[2],
     y: rel[0] * frame.v[0] + rel[1] * frame.v[1] + rel[2] * frame.v[2],
@@ -65,12 +77,18 @@ function faceIsometry(sheet: readonly Point[], plane: readonly Point[]): FoldIso
   const a = 0;
   let b = 1;
   for (let k = 1; k < sheet.length; k += 1) {
-    if (Math.hypot(sheet[k]!.x - sheet[a]!.x, sheet[k]!.y - sheet[a]!.y) > Math.hypot(sheet[b]!.x - sheet[a]!.x, sheet[b]!.y - sheet[a]!.y)) b = k;
+    if (
+      Math.hypot(sheet[k]!.x - sheet[a]!.x, sheet[k]!.y - sheet[a]!.y) >
+      Math.hypot(sheet[b]!.x - sheet[a]!.x, sheet[b]!.y - sheet[a]!.y)
+    )
+      b = k;
   }
   const cross = (p: readonly Point[], k: number) =>
     (p[b]!.x - p[a]!.x) * (p[k]!.y - p[a]!.y) - (p[b]!.y - p[a]!.y) * (p[k]!.x - p[a]!.x);
   let c = -1;
-  for (let k = 0; k < sheet.length; k += 1) if (k !== a && k !== b && (c < 0 || Math.abs(cross(sheet, k)) > Math.abs(cross(sheet, c)))) c = k;
+  for (let k = 0; k < sheet.length; k += 1)
+    if (k !== a && k !== b && (c < 0 || Math.abs(cross(sheet, k)) > Math.abs(cross(sheet, c))))
+      c = k;
   if (c < 0 || Math.abs(cross(sheet, c)) < 1e-18) return null;
   const mirrored = Math.sign(cross(sheet, c)) !== Math.sign(cross(plane, c));
   const ds = { x: sheet[b]!.x - sheet[a]!.x, y: (mirrored ? -1 : 1) * (sheet[b]!.y - sheet[a]!.y) };
@@ -82,27 +100,48 @@ function faceIsometry(sheet: readonly Point[], plane: readonly Point[]): FoldIso
   const m = mirrored ? [cos, sin, sin, -cos] : [cos, -sin, sin, cos];
   const s = sheet[a]!;
   const p = plane[a]!;
-  return [m[0]!, m[1]!, p.x - (m[0]! * s.x + m[1]! * s.y), m[2]!, m[3]!, p.y - (m[2]! * s.x + m[3]! * s.y)];
+  return [
+    m[0]!,
+    m[1]!,
+    p.x - (m[0]! * s.x + m[1]! * s.y),
+    m[2]!,
+    m[3]!,
+    p.y - (m[2]! * s.x + m[3]! * s.y),
+  ];
 }
 
 /** `scene`'s plane `view.plane` as a flat scene in that plane's frame (see the module notes). */
-export function foldPlaneScene(scene: FoldPlacedScene, kernel: FoldKernelFrame, view: FoldPlaneView): FoldScene {
+export function foldPlaneScene(
+  scene: FoldPlacedScene,
+  kernel: FoldKernelFrame,
+  view: FoldPlaneView
+): FoldScene {
   const render = scene.spatial.render;
   const material = render.material;
   const { frame, plane } = view;
   // The state's vertices, by Fold's ids, and the material's beside them where they are no vertex of it.
   const sheetPoints: Point[] = scene.sheet_points.map((p) => ({ x: p.x, y: p.y }));
   const vertexOf = (at: Point): number => {
-    const found = sheetPoints.findIndex((p) => Math.abs(p.x - at.x) <= SAME_VERTEX && Math.abs(p.y - at.y) <= SAME_VERTEX);
+    const found = sheetPoints.findIndex(
+      (p) => Math.abs(p.x - at.x) <= SAME_VERTEX && Math.abs(p.y - at.y) <= SAME_VERTEX
+    );
     if (found >= 0) return found;
     sheetPoints.push(at);
     return sheetPoints.length - 1;
   };
   const sheetOf = (v: number): Point => {
-    const m = kernelToModel(kernel, [material?.sheet[v]?.[0] ?? 0, material?.sheet[v]?.[1] ?? 0, 0]);
+    const m = kernelToModel(kernel, [
+      material?.sheet[v]?.[0] ?? 0,
+      material?.sheet[v]?.[1] ?? 0,
+      0,
+    ]);
     return { x: m[0], y: m[1] };
   };
-  const planeOf = (v: number): Point => inPlaneFrame(frame, kernelToModel(kernel, (material?.positions[v] ?? [0, 0, 0]) as unknown as Vec3));
+  const planeOf = (v: number): Point =>
+    inPlaneFrame(
+      frame,
+      kernelToModel(kernel, (material?.positions[v] ?? [0, 0, 0]) as unknown as Vec3)
+    );
 
   const lineage = new Map(scene.lineage.map((each) => [each.id, each]));
   const faces: FoldScene['faces'] = [];
@@ -120,7 +159,12 @@ export function foldPlaneScene(scene: FoldPlacedScene, kernel: FoldKernelFrame, 
     const outline = ring.map(planeOf);
     const transform = faceIsometry(sheet, outline);
     if (transform) transforms[face] = transform;
-    faces.push({ outline, points: sheet.map(vertexOf), front_up: view.seen(face) === 'front', edges: [] });
+    faces.push({
+      outline,
+      points: sheet.map(vertexOf),
+      front_up: view.seen(face) === 'front',
+      edges: [],
+    });
   }
 
   const subfaces: FoldScene['subfaces'] = [];
@@ -148,6 +192,8 @@ export function foldPlaneScene(scene: FoldPlacedScene, kernel: FoldKernelFrame, 
     creases: scene.creases,
     lineage: faceLineage,
     // A 3D state's marks have no flat pieces: which side is seen depends on the camera.
-    ...(scene.crease_marks ? { crease_marks: scene.crease_marks.map((mark) => ({ ...mark, pieces: [] })) } : {}),
+    ...(scene.crease_marks
+      ? { crease_marks: scene.crease_marks.map((mark) => ({ ...mark, pieces: [] })) }
+      : {}),
   };
 }

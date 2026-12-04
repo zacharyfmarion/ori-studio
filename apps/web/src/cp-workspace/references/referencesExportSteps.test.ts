@@ -136,7 +136,9 @@ describe('planExportSteps', () => {
     const { variants, viewSteps } = readingOf(sequenceWithBackFold());
     const steps = planExportSteps(variants, viewSteps, null);
     for (const step of steps) {
-      expect(step.diagram).toEqual(planHighlights(variants, viewSteps, step.card, null, null).pageDiagram);
+      expect(step.diagram).toEqual(
+        planHighlights(variants, viewSteps, step.card, null, null).pageDiagram
+      );
       expect(step.subject).toEqual(referencesSequenceSubject(viewSteps, step.card));
     }
     const cards = planFilmstrip(t, variants, viewSteps, ['complete']).filter(
@@ -151,7 +153,13 @@ describe('planExportSteps', () => {
   it('exports a merged symmetric pair once, both folds on its one page', () => {
     const sequence = sequenceWithTwin();
     const { variants, viewSteps } = readingOf(sequence);
-    expect(viewSteps).toContainEqual({ kind: 'fold', side: 'front', component: 0, step: 2, twin: 3 });
+    expect(viewSteps).toContainEqual({
+      kind: 'fold',
+      side: 'front',
+      component: 0,
+      step: 2,
+      twin: 3,
+    });
     const steps = planExportSteps(variants, viewSteps, null);
     expect(steps.map((step) => step.subject)).toEqual([
       { kind: 'step', step: 0 },
@@ -168,8 +176,9 @@ describe('planExportSteps', () => {
     const { variants, viewSteps } = readingOf(sequenceWithBackFold());
     const plain = planExportSteps(variants, viewSteps, null);
     const auxCount = (diagram: (typeof plain)[number]['diagram']) =>
-      diagram.primitives.filter((primitive) => primitive.kind === 'line' && primitive.style === 'aux')
-        .length;
+      diagram.primitives.filter(
+        (primitive) => primitive.kind === 'line' && primitive.style === 'aux'
+      ).length;
     const onSheet = planExportSteps(variants, viewSteps, aux(0));
     onSheet.forEach((step, index) => {
       expect(auxCount(step.diagram)).toBe(auxCount(plain[index]!.diagram) + 1);
@@ -281,8 +290,11 @@ describe('candidateExportSteps', () => {
 });
 
 describe('referencesExportSteps', () => {
-  const find = (candidate: number, activeStep: number, results: ReferencesResults | null = RESULTS) =>
-    referencesExportSteps({ kind: 'find', results, candidate, activeStep });
+  const find = (
+    candidate: number,
+    activeStep: number,
+    results: ReferencesResults | null = RESULTS
+  ) => referencesExportSteps({ kind: 'find', results, candidate, activeStep });
 
   it('reads the shown candidate’s steps in Find', () => {
     expect(find(1, 0).steps).toEqual(candidateExportSteps(RESULTS, 1));

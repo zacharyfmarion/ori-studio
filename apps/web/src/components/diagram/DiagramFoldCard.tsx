@@ -57,7 +57,8 @@ export function DiagramFoldCard({
   const near = useNearView(own);
   const { picture } = card;
   const preview = useFoldPullPreview(near && picture.status === 'landed' ? picture.preview : null);
-  const shown = picture.status === 'none' ? null : near && picture.status === 'landed' ? preview : undefined;
+  const shown =
+    picture.status === 'none' ? null : near && picture.status === 'landed' ? preview : undefined;
   return (
     <DiagramPullCard
       ref={own}

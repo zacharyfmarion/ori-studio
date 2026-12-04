@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStep, type DiagramStep } from '../document/diagramDocument';
 import { FOLD_PULL_RENDER, type FoldPullPreviewRequest } from './foldPull';
-import { clearFoldPullPreviews, foldPullPreviews, MAX_PREVIEWS, wantFoldPullPreview } from './foldPullPreviews';
+import {
+  clearFoldPullPreviews,
+  foldPullPreviews,
+  MAX_PREVIEWS,
+  wantFoldPullPreview,
+} from './foldPullPreviews';
 
 const request = (step: string): FoldPullPreviewRequest => ({
   sequence: 'fold-a',
@@ -91,7 +96,9 @@ describe('the Fold browser’s card pictures', () => {
 
   it('keeps no more than its cap, the oldest let go first, but never one a card shows', async () => {
     const capture = vi.fn(async () => createStep());
-    const releases = Array.from({ length: MAX_PREVIEWS + 1 }, (_, index) => wantFoldPullPreview(request(`s${index}`), capture));
+    const releases = Array.from({ length: MAX_PREVIEWS + 1 }, (_, index) =>
+      wantFoldPullPreview(request(`s${index}`), capture)
+    );
     await flush();
     // Every card still shows its own.
     expect(foldPullPreviews.getState().byKey.size).toBe(MAX_PREVIEWS + 1);

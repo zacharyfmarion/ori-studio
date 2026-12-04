@@ -24,7 +24,14 @@
  * Opening the dialog is the only engine work it starts; the dialog's code is
  * fetched ahead on intent (`prefetch`), which spawns nothing.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
 import type { TFunction } from 'i18next';
 import {
   isLayerOrderDialogOpen,
@@ -34,7 +41,10 @@ import {
 import { solutionPlaceEnds } from '../../layer-order/host/solutionCursorTable';
 import type { LayerOrderRowEntry } from '../../components/paper/LayerOrderRow';
 import type { ControlVerb } from '../../lib/controlVerb';
-import { creaseExportPinnedStyle, type CreaseExportFoldedFigureSettings } from '../../lib/creaseExport';
+import {
+  creaseExportPinnedStyle,
+  type CreaseExportFoldedFigureSettings,
+} from '../../lib/creaseExport';
 import type { CreaseExportLayerOrderHost } from '../../lib/creaseExportFold';
 import type { CpSegment } from '../../lib/creasePatternSegmentation';
 import { layerOrderCount, solutionPlaceCount } from '../../lib/layerOrderPlace';
@@ -149,7 +159,9 @@ export function useExportLayerOrder(options: ExportLayerOrderOptions): ExportLay
   // The figure on show is drawn in its own creases' turn: while a newly picked
   // pattern folds, the dimmed figure it replaces keeps the turn it had.
   const shownDigest = preview.figureSource?.digest ?? null;
-  const turnDeg = useExportLayerOrders((state) => (shownDigest ? (state.byDigest[shownDigest]?.turnDeg ?? 0) : 0));
+  const turnDeg = useExportLayerOrders((state) =>
+    shownDigest ? (state.byDigest[shownDigest]?.turnDeg ?? 0) : 0
+  );
 
   // The dialog never outlives what its Apply would land in: the host dialog
   // closing, or its scope replaced (the command store's one slot, a new draft).
@@ -170,9 +182,15 @@ export function useExportLayerOrder(options: ExportLayerOrderOptions): ExportLay
     editRef.current?.focus({ preventScroll: true });
   }, [ordering, editRef]);
 
-  useSyncExternalStore(subscribeExportSolutionCursor, exportSolutionCursorVersion, exportSolutionCursorVersion);
+  useSyncExternalStore(
+    subscribeExportSolutionCursor,
+    exportSolutionCursorVersion,
+    exportSolutionCursorVersion
+  );
   const figure: ExportCursorFigure | null =
-    digest && chosen ? { digest, orderKey: chosen.key, side: settings.side === 'Back1' ? 'back' : 'front', xray } : null;
+    digest && chosen
+      ? { digest, orderKey: chosen.key, side: settings.side === 'Back1' ? 'back' : 'front', xray }
+      : null;
   const place = figure ? exportSolutionPlace(figure) : null;
 
   const none = preview.ordered === false;
@@ -180,11 +198,17 @@ export function useExportLayerOrder(options: ExportLayerOrderOptions): ExportLay
     ? t('dialogs:export.foldedFigureNeedsCp', 'Open an editable crease pattern to fold it')
     : (held ??
       (none
-        ? t('panels:cpProperties.folded.layerOrderUndetermined', 'Layer order couldn’t be determined for this figure.')
+        ? t(
+            'panels:cpProperties.folded.layerOrderUndetermined',
+            'Layer order couldn’t be determined for this figure.'
+          )
         : null));
   const busy = preview.folding || stepping;
   const waiting = blocker === null && (busy || !source);
-  const waitingHint = t('panels:cpProperties.folded.layerOrderWaiting', 'Its layer order is being found');
+  const waitingHint = t(
+    'panels:cpProperties.folded.layerOrderWaiting',
+    'Its layer order is being found'
+  );
 
   const open = () => {
     if (blocker !== null || waiting || ordering || ask.current || !host || !source) return;
@@ -238,7 +262,10 @@ export function useExportLayerOrder(options: ExportLayerOrderOptions): ExportLay
       direction,
       async () => ({ source: chosen.applied.source, record: chosen.applied.record }),
       (applied) => {
-        const next = exportLayerOrderAfter(exportLayerOrderFor(figure.digest), { kind: 'applied', applied });
+        const next = exportLayerOrderAfter(exportLayerOrderFor(figure.digest), {
+          kind: 'applied',
+          applied,
+        });
         if (!next?.chosen) return null;
         rememberExportLayerOrder(figure.digest, next);
         return next.chosen.key;
@@ -251,7 +278,8 @@ export function useExportLayerOrder(options: ExportLayerOrderOptions): ExportLay
   const atLastCase = !preview.hasNext && preview.currentCase >= preview.discoveredCases;
   const previous: ControlVerb = {
     label: t('panels:diagram.pose.previousSolution', 'Previous Layer Order'),
-    disabled: blocker !== null || busy || !source || (chosen ? (ends?.first ?? false) : atFirstCase),
+    disabled:
+      blocker !== null || busy || !source || (chosen ? (ends?.first ?? false) : atFirstCase),
     run: () => {
       if (chosen) stepChosen('previous');
       else if (blocker === null && !busy && !atFirstCase) setFoldCase(preview.currentCase - 1);
@@ -285,7 +313,13 @@ export function useExportLayerOrder(options: ExportLayerOrderOptions): ExportLay
     blocker !== null
       ? { text: blocker, kind: 'reason' }
       : preview.orderRefused
-        ? { text: t('errors:cp.layerOrderNotFolded', 'Layer order couldn’t fold these creases in this order.'), kind: 'reason' }
+        ? {
+            text: t(
+              'errors:cp.layerOrderNotFolded',
+              'Layer order couldn’t fold these creases in this order.'
+            ),
+            kind: 'reason',
+          }
         : chosen
           ? chosen.applied.record.constraints.length === 0
             ? { text: t('panels:diagram.layerOrder.chosenOrder', 'Chosen order'), kind: 'status' }

@@ -11,11 +11,7 @@ import { sequenceOf, step, valleyAt } from '../../fold/document/foldSequence.fix
 import { createDiagram, createStep, insertSteps } from '../../diagram/document/diagramDocument';
 import { discardDiagramState } from './diagramState';
 import type { WorkspaceState } from './types';
-import {
-  singleBoxPleatDesignTab,
-  singleDesignTab,
-  type DesignTab,
-} from './designTabs';
+import { singleBoxPleatDesignTab, singleDesignTab, type DesignTab } from './designTabs';
 
 /**
  * Which history the Edit menu is counting.
@@ -28,19 +24,44 @@ import {
 describe('historyCountForContext', () => {
   const cp = 4;
 
-  function tabWith(kind: 'treemaker' | 'box-pleat' | 'explori', past: number, future: number): DesignTab {
+  function tabWith(
+    kind: 'treemaker' | 'box-pleat' | 'explori',
+    past: number,
+    future: number
+  ): DesignTab {
     const base =
       kind === 'box-pleat'
         ? singleBoxPleatDesignTab({}).designTabs[0]
         : singleDesignTab(kind, 'Untitled').designTabs[0];
     if (base.kind === 'treemaker') {
-      return { ...base, treemaker: { ...base.treemaker, historyPast: Array(past).fill('x'), historyFuture: Array(future).fill('x') } };
+      return {
+        ...base,
+        treemaker: {
+          ...base.treemaker,
+          historyPast: Array(past).fill('x'),
+          historyFuture: Array(future).fill('x'),
+        },
+      };
     }
     if (base.kind === 'box-pleat') {
-      return { ...base, boxPleat: { ...base.boxPleat, historyPast: Array(past).fill({}), historyFuture: Array(future).fill({}) } } as DesignTab;
+      return {
+        ...base,
+        boxPleat: {
+          ...base.boxPleat,
+          historyPast: Array(past).fill({}),
+          historyFuture: Array(future).fill({}),
+        },
+      } as DesignTab;
     }
     if (base.kind === 'explori') {
-      return { ...base, explori: { ...base.explori, historyPast: Array(past).fill('{}'), historyFuture: Array(future).fill('{}') } };
+      return {
+        ...base,
+        explori: {
+          ...base.explori,
+          historyPast: Array(past).fill('{}'),
+          historyFuture: Array(future).fill('{}'),
+        },
+      };
     }
     return base;
   }
@@ -49,22 +70,39 @@ describe('historyCountForContext', () => {
   const cpOnly = { cp, diagram: 0, fold: 0 };
 
   it('asks the active design kind for its own depth', () => {
-    expect(historyCountForContext('treemaker-tree', tabWith('treemaker', 3, 1), cpOnly, 'past')).toBe(3);
+    expect(
+      historyCountForContext('treemaker-tree', tabWith('treemaker', 3, 1), cpOnly, 'past')
+    ).toBe(3);
     expect(historyCountForContext('bp-tree', tabWith('box-pleat', 5, 2), cpOnly, 'past')).toBe(5);
-    expect(historyCountForContext('bp-packing', tabWith('box-pleat', 5, 2), cpOnly, 'future')).toBe(2);
+    expect(historyCountForContext('bp-packing', tabWith('box-pleat', 5, 2), cpOnly, 'future')).toBe(
+      2
+    );
     // The one the old switch could not answer, which is the whole point.
-    expect(historyCountForContext('explori-tree', tabWith('explori', 7, 0), cpOnly, 'past')).toBe(7);
-    expect(historyCountForContext('explori-results', tabWith('explori', 7, 4), cpOnly, 'future')).toBe(4);
+    expect(historyCountForContext('explori-tree', tabWith('explori', 7, 0), cpOnly, 'past')).toBe(
+      7
+    );
+    expect(
+      historyCountForContext('explori-results', tabWith('explori', 7, 4), cpOnly, 'future')
+    ).toBe(4);
   });
 
   it('lets the crease-pattern editor, the Diagram and Fold answer for themselves', () => {
     // Workspaces rather than design kinds, so none is in the registry.
     const counts = { cp, diagram: 6, fold: 2 };
-    expect(historyCountForContext('crease-pattern', tabWith('treemaker', 3, 3), counts, 'past')).toBe(cp);
+    expect(
+      historyCountForContext('crease-pattern', tabWith('treemaker', 3, 3), counts, 'past')
+    ).toBe(cp);
     expect(historyCountForContext('diagram', tabWith('treemaker', 3, 3), counts, 'past')).toBe(6);
     expect(historyCountForContext('fold', tabWith('treemaker', 3, 3), counts, 'past')).toBe(2);
     // And none answers for another.
-    expect(historyCountForContext('crease-pattern', tabWith('treemaker', 3, 3), { cp: 0, diagram: 6, fold: 2 }, 'past')).toBe(0);
+    expect(
+      historyCountForContext(
+        'crease-pattern',
+        tabWith('treemaker', 3, 3),
+        { cp: 0, diagram: 6, fold: 2 },
+        'past'
+      )
+    ).toBe(0);
     expect(historyCountForContext('fold', tabWith('treemaker', 3, 3), cpOnly, 'past')).toBe(0);
   });
 
@@ -72,7 +110,9 @@ describe('historyCountForContext', () => {
     // Simulate consumes the folded model and has no history of its own; the NUX
     // chooser predates any editable document.
     expect(historyCountForContext('simulate', tabWith('treemaker', 3, 3), cpOnly, 'past')).toBe(0);
-    expect(historyCountForContext('design-nux', tabWith('treemaker', 3, 3), cpOnly, 'past')).toBe(0);
+    expect(historyCountForContext('design-nux', tabWith('treemaker', 3, 3), cpOnly, 'past')).toBe(
+      0
+    );
   });
 
   it('reports zero when the tab is of a different kind than the context', () => {
@@ -141,7 +181,9 @@ describe('hasDeletableDiagramSelection', () => {
   });
 
   it('does not hold anywhere else, with nothing selected, or on a read-only diagram', () => {
-    expect(hasDeletableDiagramSelection(state({ activeEditingContext: 'crease-pattern' }))).toBe(false);
+    expect(hasDeletableDiagramSelection(state({ activeEditingContext: 'crease-pattern' }))).toBe(
+      false
+    );
     expect(hasDeletableDiagramSelection(state({ diagramSelectedStepId: null }))).toBe(false);
     expect(hasDeletableDiagramSelection(state({ diagramSelectedStepId: 'gone' }))).toBe(false);
     expect(hasDeletableDiagramSelection(state({ diagramReadOnly: true }))).toBe(false);

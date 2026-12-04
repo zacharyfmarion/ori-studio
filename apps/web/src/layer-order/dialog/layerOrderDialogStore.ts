@@ -19,7 +19,11 @@
  */
 import { create } from 'zustand';
 import { dialogOpener } from '../../components/ui/useModalDialog';
-import type { LayerOrderApplied, LayerOrderHeldAnswer, LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
+import type {
+  LayerOrderApplied,
+  LayerOrderHeldAnswer,
+  LayerOrderRequest,
+} from '../../lib/layerOrder/layerOrderRequest';
 
 /**
  * How a Layer order dialog ended, as its host hears it. **Only `applied`
@@ -46,7 +50,12 @@ import type { LayerOrderApplied, LayerOrderHeldAnswer, LayerOrderRequest } from 
  */
 export type LayerOrderDialogOutcome =
   /** Apply, with something to write. */
-  | { readonly kind: 'applied'; readonly applied: LayerOrderApplied; readonly turnDeg?: number; readonly held?: undefined }
+  | {
+      readonly kind: 'applied';
+      readonly applied: LayerOrderApplied;
+      readonly turnDeg?: number;
+      readonly held?: undefined;
+    }
   /**
    * Apply after the Hold still pin moved the hold: the face it moved it to,
    * and the turn in a fold from that face, from its rest side.
@@ -82,7 +91,10 @@ interface LayerOrderDialogState {
 export const useLayerOrderDialogStore = create<LayerOrderDialogState>()(() => ({ opening: null }));
 
 let nextOpeningId = 1;
-let pending: { readonly id: number; readonly settle: (outcome: LayerOrderDialogOutcome) => void } | null = null;
+let pending: {
+  readonly id: number;
+  readonly settle: (outcome: LayerOrderDialogOutcome) => void;
+} | null = null;
 let mounts = 0;
 
 const BUSY: LayerOrderDialogOutcome = { kind: 'busy' };
@@ -101,7 +113,9 @@ export interface LayerOrderDialogBegun {
  * mounts the dialog (no app root, as in a host's unit test), so a host's
  * await never hangs.
  */
-export function beginLayerOrderDialog(request: LayerOrderRequest): LayerOrderDialogBegun | LayerOrderDialogOutcome {
+export function beginLayerOrderDialog(
+  request: LayerOrderRequest
+): LayerOrderDialogBegun | LayerOrderDialogOutcome {
   if (pending || useLayerOrderDialogStore.getState().opening) return BUSY;
   if (mounts === 0) return UNAVAILABLE;
   const opening: LayerOrderDialogOpening = {
@@ -125,7 +139,8 @@ export function settleLayerOrderDialog(id: number, outcome: LayerOrderDialogOutc
   if (!pending || pending.id !== id) return false;
   const { settle } = pending;
   pending = null;
-  if (useLayerOrderDialogStore.getState().opening?.id === id) useLayerOrderDialogStore.setState({ opening: null });
+  if (useLayerOrderDialogStore.getState().opening?.id === id)
+    useLayerOrderDialogStore.setState({ opening: null });
   settle(outcome);
   return true;
 }

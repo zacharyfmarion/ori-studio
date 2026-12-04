@@ -21,7 +21,13 @@ function render() {
   document.body.append(container);
   root = createRoot(container);
   const router = createMemoryRouter(
-    [{ path: '/', element: <RootLayout />, children: [{ path: 'welcome', element: <p>landing</p> }] }],
+    [
+      {
+        path: '/',
+        element: <RootLayout />,
+        children: [{ path: 'welcome', element: <p>landing</p> }],
+      },
+    ],
     { initialEntries: ['/welcome'] }
   );
   act(() => root?.render(<RouterProvider router={router} />));

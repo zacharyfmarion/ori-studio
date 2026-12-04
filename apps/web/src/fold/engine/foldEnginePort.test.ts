@@ -7,7 +7,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoldEnginePort } from '../document/foldReplay';
 import type { FoldOp } from '../document/foldSequenceDocument';
-import { createFoldEnginePort, type FoldEngineSource, type FoldEngineStateHandle } from './foldEnginePort';
+import {
+  createFoldEnginePort,
+  type FoldEngineSource,
+  type FoldEngineStateHandle,
+} from './foldEnginePort';
 import type { FoldEngineOp, FoldStateSummary } from './foldEngineWire';
 
 const SUMMARY: FoldStateSummary = {
@@ -22,7 +26,13 @@ const SUMMARY: FoldStateSummary = {
 
 const BOOK: FoldOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
 };
@@ -150,7 +160,9 @@ describe('the Fold engine port', () => {
     const sheet = await port.sheet({ shape: { kind: 'square' }, startSide: 'front' });
     if (!sheet.landed) throw new Error('sheet');
     lose();
-    await expect(port.step(sheet.state, { op: BOOK })).rejects.toMatchObject({ code: 'fold_state_lost' });
+    await expect(port.step(sheet.state, { op: BOOK })).rejects.toMatchObject({
+      code: 'fold_state_lost',
+    });
     expect(source.step).not.toHaveBeenCalled();
   });
 

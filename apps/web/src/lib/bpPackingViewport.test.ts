@@ -410,7 +410,10 @@ describe('snapBpPackingAnchorToGrid', () => {
   });
 
   it('leaves the anchor alone when the sheet has no grid to land on', () => {
-    const degenerate = { ...sheet('rectangular', 16), grid: { kind: 'rectangular' as const, interval: 0, snap: true } };
+    const degenerate = {
+      ...sheet('rectangular', 16),
+      grid: { kind: 'rectangular' as const, interval: 0, snap: true },
+    };
     expect(snapBpPackingAnchorToGrid({ x: 11.5, y: 4 }, degenerate)).toEqual({ x: 11.5, y: 4 });
   });
 });

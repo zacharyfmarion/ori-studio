@@ -54,22 +54,34 @@ export interface ReferencesStepExportInput {
 }
 
 /** The dialog's title for the card being exported. */
-export function referencesStepExportTitle(t: TFunction, subject: ReferencesStepExportSubject): string {
+export function referencesStepExportTitle(
+  t: TFunction,
+  subject: ReferencesStepExportSubject
+): string {
   switch (subject.kind) {
     case 'step':
-      return t('dialogs:paperExport.titleStep', 'Export step {{number}}', { number: subject.step + 1 });
+      return t('dialogs:paperExport.titleStep', 'Export step {{number}}', {
+        number: subject.step + 1,
+      });
     case 'turn-over':
       return t('dialogs:paperExport.titleTurnOver', 'Export turn-over');
     case 'reference':
-      return t('dialogs:paperExport.titleReference', 'Export reference {{candidate}}, step {{number}}', {
-        candidate: subject.candidate + 1,
-        number: subject.step + 1,
-      });
+      return t(
+        'dialogs:paperExport.titleReference',
+        'Export reference {{candidate}}, step {{number}}',
+        {
+          candidate: subject.candidate + 1,
+          number: subject.step + 1,
+        }
+      );
   }
 }
 
 /** A card's name in the dialog's pager, as the strip numbers it. */
-export function referencesStepPageLabel(t: TFunction, subject: ReferencesStepExportSubject): string {
+export function referencesStepPageLabel(
+  t: TFunction,
+  subject: ReferencesStepExportSubject
+): string {
   switch (subject.kind) {
     case 'turn-over':
       return t('dialogs:paperExport.pageTurnOver', 'Turn over');
@@ -113,7 +125,10 @@ function capturedSteps(
   const shown = { diagram, mirrored: input.mirrored, subject: input.subject };
   const onShow = steps[current];
   if (onShow && sameSubject(onShow.subject, input.subject)) {
-    return { steps: steps.map((step, index) => (index === current ? { ...step, ...shown } : step)), current };
+    return {
+      steps: steps.map((step, index) => (index === current ? { ...step, ...shown } : step)),
+      current,
+    };
   }
   return scope === 'this' ? { steps: [{ ...shown, card: 0 }], current: 0 } : { steps, current };
 }
@@ -167,7 +182,9 @@ export function useReferencesStepExport({
       // gone by the time the dialog closes; focus then stays where the
       // browser leaves it, and the References keys, which do not depend on
       // focus, still work.
-      usePaperExportUiStore.getState().open({ target, format, scope, returnFocus: focusedElement() });
+      usePaperExportUiStore
+        .getState()
+        .open({ target, format, scope, returnFocus: focusedElement() });
     },
     [diagram, mirrored, lineWidth, subject, source, t]
   );

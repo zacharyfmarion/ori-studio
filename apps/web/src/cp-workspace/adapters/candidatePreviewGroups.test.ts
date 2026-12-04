@@ -62,7 +62,11 @@ describe('candidatePreviewGroups', () => {
 
   it('separates candidates that would commit different creases', () => {
     const groups = candidatePreviewGroups(
-      [segment(0, { color: 'Red1' }), segment(1, { color: 'Blue2' }), segment(2, { color: 'Red1' })],
+      [
+        segment(0, { color: 'Red1' }),
+        segment(1, { color: 'Blue2' }),
+        segment(2, { color: 'Red1' }),
+      ],
       TOOL,
       appearanceFor,
       FOLD_ANGLE
@@ -131,7 +135,12 @@ describe('candidatePreviewGroups arming', () => {
   it('leaves other tools alone: one group, no dash opinion', () => {
     // Arming is the completion tool's affordance; every other tool passes no
     // index and must keep the single undashed group it had before.
-    const groups = candidatePreviewGroups([segment(0), segment(1)], TOOL, appearanceFor, FOLD_ANGLE);
+    const groups = candidatePreviewGroups(
+      [segment(0), segment(1)],
+      TOOL,
+      appearanceFor,
+      FOLD_ANGLE
+    );
     expect(groups).toHaveLength(1);
     expect(groups[0].dashed).toBeUndefined();
   });

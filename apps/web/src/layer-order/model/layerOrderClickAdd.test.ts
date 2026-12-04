@@ -23,14 +23,27 @@ import { EMPTY_SENTENCE } from './layerOrderSentence';
 import type { LayerOrderAction } from './layerOrderState';
 
 /** A plain click on the folded pane. */
-const click = (face: number): LayerOrderAction => ({ type: 'face_picked', face, origin: 'folded', adds: true });
+const click = (face: number): LayerOrderAction => ({
+  type: 'face_picked',
+  face,
+  origin: 'folded',
+  adds: true,
+});
 /** A Shift+click on the crease pattern: a pick, no add. */
-const shift = (face: number): LayerOrderAction => ({ type: 'face_picked', face, origin: 'pattern' });
+const shift = (face: number): LayerOrderAction => ({
+  type: 'face_picked',
+  face,
+  origin: 'pattern',
+});
 const OPEN_AFTER_TWO_OVER_ZERO = Uint32Array.of(2, 3, 4, 5);
 
 /** Open, then plain-click subject 2 and its face 0: "2 in front of 0", checking. */
 function clickedTwoOverZero(): Played {
-  return play(opened().state, { type: 'face_picked', face: 2, origin: 'pattern', adds: true }, click(0));
+  return play(
+    opened().state,
+    { type: 'face_picked', face: 2, origin: 'pattern', adds: true },
+    click(0)
+  );
 }
 
 function cantFit(played: Played): Played {
@@ -43,7 +56,12 @@ function cantFit(played: Played): Played {
 
 describe('a plain click adds', () => {
   it('a click on the subject only picks it; a click on one of its faces checks the sentence, then adds it', () => {
-    const subject = play(opened().state, { type: 'face_picked', face: 2, origin: 'pattern', adds: true });
+    const subject = play(opened().state, {
+      type: 'face_picked',
+      face: 2,
+      origin: 'pattern',
+      adds: true,
+    });
     expect(subject.state.clickAdd).toBeNull();
     expect(subject.state.sentence).toMatchObject({ subject: 2, objects: [] });
 
@@ -63,7 +81,9 @@ describe('a plain click adds', () => {
     expect(landed.state.rows.committed.map((row) => row.constraint)).toEqual([[2, 0, 1]]);
     // Add clears the sentence, whatever added it.
     expect(landed.state.sentence).toEqual(EMPTY_SENTENCE);
-    expect(lastOf(landed.effects, 'track').fact).toEqual(constraintAddedFact('in_front_of', 'pattern', 'folded', 1, 'click'));
+    expect(lastOf(landed.effects, 'track').fact).toEqual(
+      constraintAddedFact('in_front_of', 'pattern', 'folded', 1, 'click')
+    );
   });
 
   it('a sentence already checked and fitting is added by the click at once', () => {
@@ -88,7 +108,9 @@ describe('a plain click adds', () => {
       [2, 0, 1],
       [2, 3, -1],
     ]);
-    expect(lastOf(landed.effects, 'track').fact).toEqual(constraintAddedFact('in_front_of', 'pattern', 'pattern', 2, 'click'));
+    expect(lastOf(landed.effects, 'track').fact).toEqual(
+      constraintAddedFact('in_front_of', 'pattern', 'pattern', 2, 'click')
+    );
   });
 
   it('a sentence that can’t fit is not added: the reason shows, and the next click tries its face instead', () => {
@@ -114,12 +136,17 @@ describe('a plain click adds', () => {
       facts: { verdict: 'timed_out' },
     });
     expect(out.state.clickAdd).toBeNull();
-    expect(hintLine(out.state)).toMatchObject({ action: 'keep_trying', text: { key: 'timed_out' } });
+    expect(hintLine(out.state)).toMatchObject({
+      action: 'keep_trying',
+      text: { key: 'timed_out' },
+    });
     const again = fits(play(out.state, { type: 'keep_trying' }));
     expect(effectsOf(again.effects, 'commit')).toEqual([]);
     expect(addState(again.state).enabled).toBe(true);
     // A click on the face again adds it.
-    expect(lastOf(play(again.state, click(0)).effects, 'commit')).toMatchObject({ constraints: [[2, 0, 1]] });
+    expect(lastOf(play(again.state, click(0)).effects, 'commit')).toMatchObject({
+      constraints: [[2, 0, 1]],
+    });
   });
 
   it('takes no picks and no empty-paper clicks while its add is checking or adding', () => {
@@ -141,22 +168,38 @@ describe('a plain click adds', () => {
   it('while it checks, another edit of the sentence lets go of it: Escape’s Clear, the verb, the side', () => {
     const clicked = clickedTwoOverZero();
     const preview = lastOf(clicked.effects, 'preview');
-    const fitFacts = { verdict: 'fits', token: 7, changed: changedSpots([1]), stacks: sidesOf(SPOTS_TWO_OVER_ZERO) } as const;
+    const fitFacts = {
+      verdict: 'fits',
+      token: 7,
+      changed: changedSpots([1]),
+      stacks: sidesOf(SPOTS_TWO_OVER_ZERO),
+    } as const;
 
     const cleared = play(clicked.state, { type: 'sentence_cleared' });
     expect(cleared.state.clickAdd).toBeNull();
     expect(cleared.state.sentence).toMatchObject({ subject: null, objects: [] });
-    const late = play(cleared.state, { type: 'previewed', request: preview.request, facts: fitFacts });
+    const late = play(cleared.state, {
+      type: 'previewed',
+      request: preview.request,
+      facts: fitFacts,
+    });
     expect(effectsOf(late.effects, 'commit')).toEqual([]);
 
     const verb = play(clicked.state, { type: 'verb_set', verb: 'behind' });
     expect(verb.state.clickAdd).toBeNull();
-    expect(effectsOf(play(verb.state, { type: 'previewed', request: preview.request, facts: fitFacts }).effects, 'commit')).toEqual([]);
+    expect(
+      effectsOf(
+        play(verb.state, { type: 'previewed', request: preview.request, facts: fitFacts }).effects,
+        'commit'
+      )
+    ).toEqual([]);
 
     const turned = play(clicked.state, { type: 'side_set', side: 'back' });
     expect(turned.state.clickAdd).toBeNull();
     // The same verb again is no edit: it still adds.
-    expect(play(clicked.state, { type: 'verb_set', verb: 'in_front_of' }).state.clickAdd).toBe('checking');
+    expect(play(clicked.state, { type: 'verb_set', verb: 'in_front_of' }).state.clickAdd).toBe(
+      'checking'
+    );
   });
 
   it('once it is committing it lands whatever happens: Escape clears the sentence, and the sentence stays clear', () => {
@@ -169,7 +212,9 @@ describe('a plain click adds', () => {
     expect(landed.state.rows.committed).toHaveLength(1);
     expect(landed.state.clickAdd).toBeNull();
     expect(landed.state.sentence).toMatchObject({ subject: null, objects: [] });
-    expect(lastOf(landed.effects, 'track').fact).toMatchObject({ properties: { added_by: 'click' } });
+    expect(lastOf(landed.effects, 'track').fact).toMatchObject({
+      properties: { added_by: 'click' },
+    });
   });
 
   it('says what it adds while the commit is in the worker, for a click and for Add alike', () => {
@@ -191,7 +236,9 @@ describe('a plain click adds', () => {
     expect(clicked.state.sentence.objects).toEqual([0, 3]);
     // Add's commit lands: 0 is settled, 3 is left, checked, and added by the click.
     const landed = commits(clicked, OPEN_AFTER_TWO_OVER_ZERO, SPOTS_TWO_OVER_ZERO);
-    expect(lastOf(landed.effects, 'track').fact).toMatchObject({ properties: { added_by: 'button' } });
+    expect(lastOf(landed.effects, 'track').fact).toMatchObject({
+      properties: { added_by: 'button' },
+    });
     expect(landed.state.sentence.objects).toEqual([3]);
     expect(landed.state.clickAdd).toBe('checking');
     const second = commits(fits(landed), Uint32Array.of(4, 5));
@@ -199,7 +246,9 @@ describe('a plain click adds', () => {
       [2, 0, 1],
       [2, 3, -1],
     ]);
-    expect(lastOf(second.effects, 'track').fact).toMatchObject({ properties: { added_by: 'click' } });
+    expect(lastOf(second.effects, 'track').fact).toMatchObject({
+      properties: { added_by: 'click' },
+    });
   });
 
   it('a lost engine lets go of it', () => {

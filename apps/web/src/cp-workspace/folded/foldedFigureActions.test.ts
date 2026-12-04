@@ -252,7 +252,9 @@ describe('buildFoldedFigureActions', () => {
     command(figure, deps, 'another').run();
     command(figure, deps, 'duplicate').run();
     command(figure, deps, 'delete').run();
-    choice(figure, deps).options.find((option) => option.id === 'display-style-Wire2')?.run();
+    choice(figure, deps)
+      .options.find((option) => option.id === 'display-style-Wire2')
+      ?.run();
     expect(deps.flip).toHaveBeenCalledWith(figure);
     expect(deps.foldAnother).toHaveBeenCalledWith(figure);
     expect(deps.duplicate).toHaveBeenCalledWith(figure);
@@ -509,7 +511,13 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
   it('sits right after Another solution, as a word, and opens the dialog on the figure', () => {
     const deps = withLayerOrder({ refold: vi.fn(), isStale: () => false });
     const figure = solved();
-    expect(commandIds(figure, deps)).toEqual(['flip', 'another', 'layer-order', 'duplicate', 'delete']);
+    expect(commandIds(figure, deps)).toEqual([
+      'flip',
+      'another',
+      'layer-order',
+      'duplicate',
+      'delete',
+    ]);
     const entry = command(figure, deps, 'layer-order');
     expect(entry).toMatchObject({ label: 'Layer order…', icon: 'layer-order', disabled: false });
     expect(entry.hint).toBeUndefined();
@@ -548,7 +556,10 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
       'This folded model has no source creases to work from',
     ],
   ])('is held on %s, saying why', (_what, figure, hint) => {
-    expect(command(figure, withLayerOrder(), 'layer-order')).toMatchObject({ disabled: true, hint });
+    expect(command(figure, withLayerOrder(), 'layer-order')).toMatchObject({
+      disabled: true,
+      hint,
+    });
   });
 
   it('opens on a figure whose creases changed since the fold, constrained or not: on them as they are now (D12)', () => {
@@ -562,7 +573,11 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
 
   it('refolds a figure that carries this build’s layer order, and holds Refold only on a newer build’s (H4)', () => {
     const deps = withLayerOrder({ refold: vi.fn(), isStale: () => true });
-    for (const figure of [solved(), solved({ layerOrder: held() }), { ...make3dFigure(), layerOrder: held() }]) {
+    for (const figure of [
+      solved(),
+      solved({ layerOrder: held() }),
+      { ...make3dFigure(), layerOrder: held() },
+    ]) {
       const refold = command(figure, deps, 'refold');
       expect(refold.disabled).toBe(false);
       expect(refold.hint).toBeUndefined();
@@ -578,15 +593,26 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
 
   describe('constraints that need attention since an edit (D10, D14)', () => {
     // Identity `t` with English plurals and interpolation.
-    const tp = ((_key: string, fallback: string | Record<string, unknown>, options?: Record<string, unknown>) => {
+    const tp = ((
+      _key: string,
+      fallback: string | Record<string, unknown>,
+      options?: Record<string, unknown>
+    ) => {
       const values = typeof fallback === 'string' ? options : fallback;
       const text =
         typeof fallback === 'string'
           ? fallback
-          : String((values?.count === 1 ? values.defaultValue_one : values?.defaultValue_other) ?? '');
-      return text.replace(/\{\{(\w+)\}\}/gu, (_match, name: string) => String(values?.[name] ?? ''));
+          : String(
+              (values?.count === 1 ? values.defaultValue_one : values?.defaultValue_other) ?? ''
+            );
+      return text.replace(/\{\{(\w+)\}\}/gu, (_match, name: string) =>
+        String(values?.[name] ?? '')
+      );
     }) as unknown as TFunction;
-    const flagged = (attention: LayerOrderAttention, constraints = twoConstraintRecord().constraints) => {
+    const flagged = (
+      attention: LayerOrderAttention,
+      constraints = twoConstraintRecord().constraints
+    ) => {
       const made = foldedFigureLayerOrder(twoConstraintRecord({ constraints, attention }));
       if (!made.ok) throw new Error('the fixture record encodes');
       return solved({ layerOrder: made.layerOrder });
@@ -619,7 +645,10 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
 
     it('says a check that ran out of time, and an order chosen with no constraint, in their own words', () => {
       const timedOut = foldedFigureNotice(tp, flagged({ reason: 'timeout', count: 1 }));
-      expect(timedOut).toMatchObject({ label: 'Needs attention', detail: '1 layer constraint couldn’t be checked in time.' });
+      expect(timedOut).toMatchObject({
+        label: 'Needs attention',
+        detail: '1 layer constraint couldn’t be checked in time.',
+      });
       const chosen = flagged({ reason: 'timeout', count: 0 }, []);
       expect(foldedFigureNotice(tp, chosen)).toMatchObject({
         label: 'Needs attention',
@@ -635,33 +664,55 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
     it('says a record a reload detached isn’t applied, with Review…, from saved data alone', () => {
       const runNoticeAction = vi.fn();
       const plain = solved();
-      const detached = { ...plain, detachedLayerOrder: { record: twoConstraintRecord(), json: '{}' } };
+      const detached = {
+        ...plain,
+        detachedLayerOrder: { record: twoConstraintRecord(), json: '{}' },
+      };
       const [note] = buildFoldedFigureActions(detached, withLayerOrder({ t: tp, runNoticeAction }));
       expect(note).toMatchObject({
         kind: 'note',
         notice: {
           id: 'layer-order-attention',
           label: 'Not applied',
-          detail: 'An older Ori Studio refolded this figure, so its 2 layer constraints aren’t applied.',
+          detail:
+            'An older Ori Studio refolded this figure, so its 2 layer constraints aren’t applied.',
           action: { id: 'review-layer-order', label: 'Review…' },
         },
       });
       // Never its own record: Another solution steps Oriedita's search as before.
       expect(command(detached, withLayerOrder(), 'another').disabled).toBe(false);
       // Refolded here since, from other creases: still shown, as the figure's flag.
-      expect(foldedFigureNotice(tp, { ...detached, sourceFingerprint: 'cs1:another' })).toMatchObject({ label: 'Not applied' });
+      expect(
+        foldedFigureNotice(tp, { ...detached, sourceFingerprint: 'cs1:another' })
+      ).toMatchObject({ label: 'Not applied' });
       // Taken up by an Apply, or let go with Dismiss: nothing to show.
       for (const settled of ['reattached', 'dismissed'] as const) {
-        expect(foldedFigureNotice(tp, { ...detached, detachedLayerOrder: { ...detached.detachedLayerOrder, settled } })).toBeNull();
+        expect(
+          foldedFigureNotice(tp, {
+            ...detached,
+            detachedLayerOrder: { ...detached.detachedLayerOrder, settled },
+          })
+        ).toBeNull();
       }
     });
 
     it('flags a 3D figure whose creases fold flat again and whose record a refold could not draw: Layer order… opens', () => {
-      const made = foldedFigureLayerOrder(twoConstraintRecord({ attention: { reason: 'conflict', count: 2 } }));
+      const made = foldedFigureLayerOrder(
+        twoConstraintRecord({ attention: { reason: 'conflict', count: 2 } })
+      );
       if (!made.ok) throw new Error('the fixture record encodes');
-      const figure = { ...make3dFigure(), sourceBounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 }, layerOrder: made.layerOrder };
-      expect(foldedFigureNotice(tp, figure)).toMatchObject({ id: 'layer-order-attention', label: 'Needs attention' });
-      expect(command(figure, withLayerOrder({ t: tp }), 'layer-order')).toMatchObject({ disabled: false });
+      const figure = {
+        ...make3dFigure(),
+        sourceBounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 },
+        layerOrder: made.layerOrder,
+      };
+      expect(foldedFigureNotice(tp, figure)).toMatchObject({
+        id: 'layer-order-attention',
+        label: 'Needs attention',
+      });
+      expect(command(figure, withLayerOrder({ t: tp }), 'layer-order')).toMatchObject({
+        disabled: false,
+      });
       expect(command(figure, withLayerOrder({ t: tp }), 'another')).toMatchObject({
         disabled: true,
         hint: 'Review the layer constraints that need attention first',
@@ -669,9 +720,17 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
     });
 
     it('says on a 3D figure that its constraints are kept for when it folds flat again (D13)', () => {
-      const waiting = foldedFigureLayerOrder(twoConstraintRecord({ attention: { reason: 'route-3d', count: 2 } }));
+      const waiting = foldedFigureLayerOrder(
+        twoConstraintRecord({ attention: { reason: 'route-3d', count: 2 } })
+      );
       if (!waiting.ok) throw new Error('the fixture record encodes');
-      expect(command({ ...make3dFigure(), layerOrder: waiting.layerOrder }, withLayerOrder({ t: tp }), 'layer-order')).toMatchObject({
+      expect(
+        command(
+          { ...make3dFigure(), layerOrder: waiting.layerOrder },
+          withLayerOrder({ t: tp }),
+          'layer-order'
+        )
+      ).toMatchObject({
         disabled: true,
         hint: 'Layer order works on flat figures. Its 2 layer constraints are kept for when it folds flat again.',
       });
@@ -679,18 +738,27 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
 
     it('says nothing on a figure whose record needs nothing, nor on a 3D one whose record waits (D13)', () => {
       expect(foldedFigureNotice(tp, solved({ layerOrder: held() }))).toBeNull();
-      const waiting = foldedFigureLayerOrder(twoConstraintRecord({ attention: { reason: 'route-3d', count: 2 } }));
+      const waiting = foldedFigureLayerOrder(
+        twoConstraintRecord({ attention: { reason: 'route-3d', count: 2 } })
+      );
       if (!waiting.ok) throw new Error('the fixture record encodes');
-      expect(foldedFigureNotice(tp, { ...make3dFigure(), layerOrder: waiting.layerOrder })).toBeNull();
+      expect(
+        foldedFigureNotice(tp, { ...make3dFigure(), layerOrder: waiting.layerOrder })
+      ).toBeNull();
     });
 
     it('holds Another solution and ‹ until they are reviewed', () => {
       const figure = flagged({ reason: 'unresolved', count: 1 });
       const hint = 'Review the layer constraints that need attention first';
       expect(command(figure, withLayerOrder(), 'another')).toMatchObject({ disabled: true, hint });
-      expect(previousSolutionCommand(figure, { t, foldPrevious: vi.fn() })).toMatchObject({ disabled: true, hint });
+      expect(previousSolutionCommand(figure, { t, foldPrevious: vi.fn() })).toMatchObject({
+        disabled: true,
+        hint,
+      });
       // Layer order… itself stays open: it is where they are reviewed.
-      expect(command(figure, withLayerOrder({ isStale: () => true }), 'layer-order').disabled).toBe(false);
+      expect(command(figure, withLayerOrder({ isStale: () => true }), 'layer-order').disabled).toBe(
+        false
+      );
     });
   });
 
@@ -701,7 +769,9 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
       expect(entry.hint, status).toBeUndefined();
     }
     // The first fold, with nothing folded yet.
-    expect(command(solved({ snapshot: null }), withLayerOrder(), 'layer-order').disabled).toBe(true);
+    expect(command(solved({ snapshot: null }), withLayerOrder(), 'layer-order').disabled).toBe(
+      true
+    );
   });
 
   describe('Another solution and ‹ within the constraints (H6, D9)', () => {
@@ -712,8 +782,15 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
 
     /** Edit's table holding a cursor for `figure` at `index` of `n`, as a press that found its end leaves it. */
     /** A press landed the figure on `index` of `n`. */
-    async function at(figure: OristudioCpFoldedFigureEntry, index: number, n: number, exact = true) {
-      gateway.open.mockReturnValueOnce(scriptedSolutionCursor([landedAt(twoConstraintRecord(), index, n, { exact })]));
+    async function at(
+      figure: OristudioCpFoldedFigureEntry,
+      index: number,
+      n: number,
+      exact = true
+    ) {
+      gateway.open.mockReturnValueOnce(
+        scriptedSolutionCursor([landedAt(twoConstraintRecord(), index, n, { exact })])
+      );
       await seatFoldedSolutionCursor(figure, twoConstraintRecord());
     }
 
@@ -721,13 +798,21 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
       const deps = withLayerOrder();
       const constrained = solved({ layerOrder: held() });
       const another = command(constrained, deps, 'another');
-      expect(another).toMatchObject({ label: 'Another solution', icon: 'another', disabled: false });
+      expect(another).toMatchObject({
+        label: 'Another solution',
+        icon: 'another',
+        disabled: false,
+      });
       expect(another.hint).toBeUndefined();
       another.run();
       expect(deps.foldAnother).toHaveBeenCalledWith(constrained);
       const foldPrevious = vi.fn();
       const previous = previousSolutionCommand(constrained, { t, foldPrevious });
-      expect(previous).toMatchObject({ label: 'Previous solution', icon: 'previous', disabled: false });
+      expect(previous).toMatchObject({
+        label: 'Previous solution',
+        icon: 'previous',
+        disabled: false,
+      });
       previous.run();
       expect(foldPrevious).toHaveBeenCalledWith(constrained);
       // At the end of Oriedita's lap, or on its first case: neither is the record's.
@@ -743,10 +828,15 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
           shown_order: 'given',
         },
       } as unknown as Partial<OristudioCpFoldedFigureEntry>);
-      expect(command(last, deps, 'another')).toMatchObject({ label: 'Another solution', disabled: false });
+      expect(command(last, deps, 'another')).toMatchObject({
+        label: 'Another solution',
+        disabled: false,
+      });
       expect(previousSolutionCommand(last, { t, foldPrevious }).disabled).toBe(false);
       // Reopened from a file: the press folds it as it steps.
-      expect(command(solved({ layerOrder: held(), handle: null }), deps, 'another').disabled).toBe(false);
+      expect(command(solved({ layerOrder: held(), handle: null }), deps, 'another').disabled).toBe(
+        false
+      );
       // Nothing was asked of the engine to say so.
       expect(gateway.open).not.toHaveBeenCalled();
     });
@@ -779,7 +869,9 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
     it('waits where a › found nothing, an end proved before the count is final (E9)', async () => {
       const constrained = solved({ layerOrder: held() });
       gateway.open.mockReturnValueOnce(
-        scriptedSolutionCursor([{ outcome: 'end', position: solutionPosition(3, 3, false), counted: true }])
+        scriptedSolutionCursor([
+          { outcome: 'end', position: solutionPosition(3, 3, false), counted: true },
+        ])
       );
       await seatFoldedSolutionCursor(constrained, twoConstraintRecord());
       expect(command(constrained, withLayerOrder(), 'another')).toMatchObject({
@@ -787,7 +879,9 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
         hint: 'This is its last solution',
       });
       // Only that way: ‹ still steps back.
-      expect(previousSolutionCommand(constrained, { t, foldPrevious: vi.fn() }).disabled).toBe(false);
+      expect(previousSolutionCommand(constrained, { t, foldPrevious: vi.fn() }).disabled).toBe(
+        false
+      );
     });
 
     it('reads the place only for the figure, the fold and the record it was found on', async () => {
@@ -801,38 +895,65 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
       const other = foldedFigureLayerOrder(twoConstraintRecord({ constraints: [[0, 1, 1]] }));
       if (!other.ok) throw new Error('the fixture record encodes');
       expect(previousOf({ ...constrained, layerOrder: other.layerOrder })).toBe(false);
-      const back = { ...constrained, snapshot: { ...constrained.snapshot!, model: { ...constrained.snapshot!.model, state: 'Back1' } } };
+      const back = {
+        ...constrained,
+        snapshot: {
+          ...constrained.snapshot!,
+          model: { ...constrained.snapshot!.model, state: 'Back1' },
+        },
+      };
       expect(previousOf(back as OristudioCpFoldedFigureEntry)).toBe(false);
       expect(previousOf({ ...constrained, displayStyle: 'Transparent3' })).toBe(false);
     });
 
     it('waits as Layer order… does: while it folds, on a stale figure, and on a newer build’s order', () => {
-      expect(command(solved({ layerOrder: held(), status: 'loading' }), withLayerOrder(), 'another')).toMatchObject({
+      expect(
+        command(solved({ layerOrder: held(), status: 'loading' }), withLayerOrder(), 'another')
+      ).toMatchObject({
         disabled: true,
       });
-      expect(command(solved({ layerOrder: held() }), withLayerOrder({ isStale: () => true }), 'another')).toMatchObject({
+      expect(
+        command(solved({ layerOrder: held() }), withLayerOrder({ isStale: () => true }), 'another')
+      ).toMatchObject({
         disabled: true,
         hint: 'Its creases changed since it was folded',
       });
       const why = 'Made with a newer Ori Studio: its layer constraints can’t be changed here.';
       const newer = solved({ layerOrder: { kind: 'newer', saved: {} } });
-      expect(command(newer, withLayerOrder(), 'another')).toMatchObject({ disabled: true, hint: why });
-      expect(previousSolutionCommand(newer, { t, foldPrevious: vi.fn() })).toMatchObject({ disabled: true, hint: why });
+      expect(command(newer, withLayerOrder(), 'another')).toMatchObject({
+        disabled: true,
+        hint: why,
+      });
+      expect(previousSolutionCommand(newer, { t, foldPrevious: vi.fn() })).toMatchObject({
+        disabled: true,
+        hint: why,
+      });
     });
 
     it('waits on a figure whose constraints need a look since an edit, until they are reviewed (D10, D14)', () => {
       const why = 'Review the layer constraints that need attention first';
       for (const reason of ['conflict', 'unresolved'] as const) {
-        const flagged = foldedFigureLayerOrder(twoConstraintRecord({ attention: { reason, count: 1 } }));
+        const flagged = foldedFigureLayerOrder(
+          twoConstraintRecord({ attention: { reason, count: 1 } })
+        );
         if (!flagged.ok) throw new Error('the fixture record encodes');
         const figure = solved({ layerOrder: flagged.layerOrder });
-        expect(command(figure, withLayerOrder(), 'another'), reason).toMatchObject({ disabled: true, hint: why });
-        expect(previousSolutionCommand(figure, { t, foldPrevious: vi.fn() }), reason).toMatchObject({ disabled: true, hint: why });
+        expect(command(figure, withLayerOrder(), 'another'), reason).toMatchObject({
+          disabled: true,
+          hint: why,
+        });
+        expect(previousSolutionCommand(figure, { t, foldPrevious: vi.fn() }), reason).toMatchObject(
+          { disabled: true, hint: why }
+        );
       }
       // An order chosen with no constraint has the order itself to review (D16).
-      const chosen = foldedFigureLayerOrder(twoConstraintRecord({ constraints: [], attention: { reason: 'unresolved', count: 0 } }));
+      const chosen = foldedFigureLayerOrder(
+        twoConstraintRecord({ constraints: [], attention: { reason: 'unresolved', count: 0 } })
+      );
       if (!chosen.ok) throw new Error('the fixture record encodes');
-      expect(command(solved({ layerOrder: chosen.layerOrder }), withLayerOrder(), 'another')).toMatchObject({
+      expect(
+        command(solved({ layerOrder: chosen.layerOrder }), withLayerOrder(), 'another')
+      ).toMatchObject({
         disabled: true,
         hint: 'Review the chosen layer order first',
       });
@@ -846,14 +967,18 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
     expect(withEntry).toEqual(withoutEntry);
     expect(command(plain, withLayerOrder(), 'another')).toMatchObject({ disabled: false });
     expect(command(plain, withLayerOrder(), 'another').hint).toBeUndefined();
-    expect(previousSolutionCommand(plain, { t, foldPrevious: vi.fn() })).toMatchObject({ disabled: false });
+    expect(previousSolutionCommand(plain, { t, foldPrevious: vi.fn() })).toMatchObject({
+      disabled: false,
+    });
   });
 
   it('leaves a 3D figure’s Another solution as it was, whatever record waits on it', () => {
     const spatial = { ...make3dFigure(), layerOrder: held() };
     const plain = make3dFigure();
     const deps = withLayerOrder();
-    expect(command(spatial, deps, 'another').disabled).toBe(command(plain, deps, 'another').disabled);
+    expect(command(spatial, deps, 'another').disabled).toBe(
+      command(plain, deps, 'another').disabled
+    );
     expect(command(spatial, deps, 'another').hint).toBe(command(plain, deps, 'another').hint);
   });
 });
@@ -865,22 +990,39 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
  */
 describe('Hold still, the pick’s entry on a figure', () => {
   const MIDDLE: HeldFaceRow = { held: 'middle', canPick: true, spot: null };
-  const withHoldStill = (row: HeldFaceRow | null = MIDDLE, overrides: Partial<FoldedFigureActionDeps> = {}) =>
+  const withHoldStill = (
+    row: HeldFaceRow | null = MIDDLE,
+    overrides: Partial<FoldedFigureActionDeps> = {}
+  ) =>
     makeDeps({ holdStill: vi.fn(), heldFace: () => row, holdingStill: () => false, ...overrides });
 
   it('sits right after Flip, with the pin, and arms the pick on the figure', () => {
     const deps = withHoldStill();
     const figure = makeFigure();
-    expect(commandIds(figure, deps)).toEqual(['flip', 'hold-still', 'another', 'duplicate', 'delete']);
+    expect(commandIds(figure, deps)).toEqual([
+      'flip',
+      'hold-still',
+      'another',
+      'duplicate',
+      'delete',
+    ]);
     const entry = command(figure, deps, 'hold-still');
-    expect(entry).toMatchObject({ label: 'Hold still', icon: 'hold-still', disabled: false, pressed: false });
+    expect(entry).toMatchObject({
+      label: 'Hold still',
+      icon: 'hold-still',
+      disabled: false,
+      pressed: false,
+    });
     expect(entry.hint).toBeUndefined();
     entry.run();
     expect(deps.holdStill).toHaveBeenCalledWith(figure);
   });
 
   it('is drawn pressed while the pick waits on the canvas', () => {
-    expect(command(makeFigure(), withHoldStill(MIDDLE, { holdingStill: () => true }), 'hold-still').pressed).toBe(true);
+    expect(
+      command(makeFigure(), withHoldStill(MIDDLE, { holdingStill: () => true }), 'hold-still')
+        .pressed
+    ).toBe(true);
   });
 
   it('is absent on a 3D figure, whose pose is its camera, and where the surface offers no pick', () => {
@@ -895,15 +1037,29 @@ describe('Hold still, the pick’s entry on a figure', () => {
       disabled: true,
       hint: 'Fold one sheet to pick the face that holds still',
     });
-    expect(heldFacePickHint(noSheet, makeFigure(), t)).toBe('Fold one sheet to pick the face that holds still');
-    const folding: HeldFaceRow = { held: 'middle', canPick: false, reason: 'not-ready', spot: null };
+    expect(heldFacePickHint(noSheet, makeFigure(), t)).toBe(
+      'Fold one sheet to pick the face that holds still'
+    );
+    const folding: HeldFaceRow = {
+      held: 'middle',
+      canPick: false,
+      reason: 'not-ready',
+      spot: null,
+    };
     expect(heldFacePickHint(folding, makeFigure({ status: 'loading' }), t)).toBe('Folding…');
-    expect(heldFacePickHint(folding, makeFigure({ status: 'error' }), t)).toBe('Refold to change how this figure looks');
+    expect(heldFacePickHint(folding, makeFigure({ status: 'error' }), t)).toBe(
+      'Refold to change how this figure looks'
+    );
     const blocked: HeldFaceRow = { held: 'middle', canPick: false, reason: 'blocked', spot: null };
     expect(heldFacePickHint(blocked, makeFigure(), t)).toBe(
       'Made with a newer Ori Studio: its layer constraints can’t be changed here.'
     );
-    const indexing: HeldFaceRow = { held: 'middle', canPick: false, reason: 'no-index', spot: null };
+    const indexing: HeldFaceRow = {
+      held: 'middle',
+      canPick: false,
+      reason: 'no-index',
+      spot: null,
+    };
     expect(heldFacePickHint(indexing, makeFigure(), t)).toBe('Finding its sheet…');
     // No row to read (the figure gone from the document): held, saying nothing.
     expect(command(makeFigure(), withHoldStill(null), 'hold-still').disabled).toBe(true);
@@ -1034,7 +1190,11 @@ describe('foldedFigureStyleGroup', () => {
     } as unknown as Partial<OristudioCpFoldedFigureEntry>);
   }
 
-  function styleChoice(figure: OristudioCpFoldedFigureEntry, deps: FoldedFigureActionDeps, id: string) {
+  function styleChoice(
+    figure: OristudioCpFoldedFigureEntry,
+    deps: FoldedFigureActionDeps,
+    id: string
+  ) {
     const found = foldedFigureStyleGroup(figure, deps).items.find(
       (item): item is FoldedFigureChoice => item.kind === 'choice' && item.id === id
     );
@@ -1148,7 +1308,10 @@ describe('foldedFigureStyleGroup', () => {
     // mono its line ink carried onto them. Both folded figures now draw every
     // fold as an edge, so the line ink is the edge pen and nothing more.
     const mono = applyCreaseStyle(DEFAULT_PAPER_STYLE, 'mono');
-    const gesture = { scope: 'folded-color:folded-1:line_color', label: 'Change folded model color' };
+    const gesture = {
+      scope: 'folded-color:folded-1:line_color',
+      label: 'Change folded model color',
+    };
     for (const figure of [spatial(), flat()]) {
       const deps = makeDeps({ paperStyle: () => mono });
       colors(figure, deps)[2]?.set('#333333');

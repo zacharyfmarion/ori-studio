@@ -1,7 +1,19 @@
 import { useMemo } from 'react';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { PAGE_STEPS_RANGE, isStep, setPageSetup, stepsOf, type DiagramDocument, type DiagramPageSetup } from '../document/diagramDocument';
-import { countHoldsLaterPages, pageStepsRange, retainPageCounts, type PageStepsRange } from './pageCounts';
+import {
+  PAGE_STEPS_RANGE,
+  isStep,
+  setPageSetup,
+  stepsOf,
+  type DiagramDocument,
+  type DiagramPageSetup,
+} from '../document/diagramDocument';
+import {
+  countHoldsLaterPages,
+  pageStepsRange,
+  retainPageCounts,
+  type PageStepsRange,
+} from './pageCounts';
 import { usePageInView, type PagesInView } from './pageInView';
 import { firstPageCapacity, hasTitleBlock, paginate, type PlannedPage } from './pagePlan';
 
@@ -58,14 +70,22 @@ export function currentDiagramPage(
   const pages = paginate(steps, document.page);
   const last = pages.length - 1;
   const at = selectedId === null ? null : printedStepIndex(document, steps, selectedId);
-  const selected = at === null ? null : Math.max(0, pages.findIndex((page) => page.steps.includes(at)));
+  const selected =
+    at === null
+      ? null
+      : Math.max(
+          0,
+          pages.findIndex((page) => page.steps.includes(at))
+        );
   let index = selected ?? 0;
   if (view) {
     if (view.pressed !== null) index = view.pressed;
-    else if (selected === null || selected < view.first || selected > view.last) index = view.middle;
+    else if (selected === null || selected < view.first || selected > view.last)
+      index = view.middle;
   }
   index = Math.min(Math.max(0, index), last);
-  const titleBlockDefault = index === 0 && hasTitleBlock(document.page) ? firstPageCapacity(document.page) : null;
+  const titleBlockDefault =
+    index === 0 && hasTitleBlock(document.page) ? firstPageCapacity(document.page) : null;
   const page = pages[index]!;
   return {
     index,
@@ -80,7 +100,10 @@ export function currentDiagramPage(
 
 /** How many steps the first page is laid out for once the title block is off, as the toggle leaves it, more than `first`; null for none. */
 function offAdds(document: DiagramDocument, first: PlannedPage): number | null {
-  const off = retainPageCounts(document, setPageSetup(document, { titleBlock: { ...document.page.titleBlock, enabled: false } }));
+  const off = retainPageCounts(
+    document,
+    setPageSetup(document, { titleBlock: { ...document.page.titleBlock, enabled: false } })
+  );
   const adds = (paginate(stepsOf(off), off.page)[0]?.layoutCount ?? 0) - first.layoutCount;
   return adds > 0 ? adds : null;
 }

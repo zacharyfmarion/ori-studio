@@ -1,5 +1,5 @@
-import {STEP_CARD_PADDING_MM} from './pictureMetrics';
-export {STEP_CARD_PADDING_MM} from './pictureMetrics';
+import { STEP_CARD_PADDING_MM } from './pictureMetrics';
+export { STEP_CARD_PADDING_MM } from './pictureMetrics';
 /**
  * A step's picture as SVG markup (implementation-plans/diagram-workspace.md,
  * Paint contract): what a card shows, what Export picture writes, and — from
@@ -22,10 +22,19 @@ export {STEP_CARD_PADDING_MM} from './pictureMetrics';
  *
  * Pure: no DOM, no store.
  */
-import { DEFAULT_PAPER_SIZE_MM, type PaperPage, type PaperSizeMeasure } from '../../lib/paper/paperPage';
+import {
+  DEFAULT_PAPER_SIZE_MM,
+  type PaperPage,
+  type PaperSizeMeasure,
+} from '../../lib/paper/paperPage';
 import type { PaperScene } from '../../lib/paper/paperScene';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
-import { PT_PER_CSS_PX, pageMarginPt, pagePtPerPx, paperSceneToSvg } from '../../lib/paper/paperSvg';
+import {
+  PT_PER_CSS_PX,
+  pageMarginPt,
+  pagePtPerPx,
+  paperSceneToSvg,
+} from '../../lib/paper/paperSvg';
 import {
   isPictureAsset,
   posedRenderOf,
@@ -106,7 +115,10 @@ function assetMarkup(asset: DiagramPictureAsset): string {
 }
 
 /** An asset in a pose, as a standalone SVG document. The asset itself when upright. */
-export function paintAsset(asset: DiagramPictureAsset, pose: PicturePose = UPRIGHT): PaintedPicture {
+export function paintAsset(
+  asset: DiagramPictureAsset,
+  pose: PicturePose = UPRIGHT
+): PaintedPicture {
   const posed = poseTransform(asset.widthPx, asset.heightPx, pose);
   const frame = { x: 0, y: 0, width: posed.widthPx, height: posed.heightPx };
   if (asset.kind === 'svg' && posed.transform === '') {
@@ -148,8 +160,13 @@ export interface PictureDrawing {
 }
 
 /** `source` as `drawing` says to draw it: a scene's aux lines left out where it says so; anything else as it is. */
-export function drawnPictureSource(source: StepPictureSource | null, drawing: PictureDrawing): StepPictureSource | null {
-  return source?.kind === 'scene' && drawing.auxLines === false ? { ...source, auxLines: false } : source;
+export function drawnPictureSource(
+  source: StepPictureSource | null,
+  drawing: PictureDrawing
+): StepPictureSource | null {
+  return source?.kind === 'scene' && drawing.auxLines === false
+    ? { ...source, auxLines: false }
+    : source;
 }
 
 /**
@@ -157,9 +174,14 @@ export function drawnPictureSource(source: StepPictureSource | null, drawing: Pi
  * since its ink reaches as far as its widest pen drawn: its aux pen off where
  * the source draws no aux lines.
  */
-export function sceneSourcePaintStyle(style: DiagramStyle, source: Pick<SceneSource, 'pattern' | 'auxLines'>): PaperStyle {
+export function sceneSourcePaintStyle(
+  style: DiagramStyle,
+  source: Pick<SceneSource, 'pattern' | 'auxLines'>
+): PaperStyle {
   const paint = diagramScenePaintStyle(style, source.pattern);
-  return source.auxLines === false ? { ...paint, auxCreases: { ...paint.auxCreases, visible: false } } : paint;
+  return source.auxLines === false
+    ? { ...paint, auxCreases: { ...paint.auxCreases, visible: false } }
+    : paint;
 }
 
 /** What a scene's page size measures: a crease pattern's sheet, a folded model's figure. */
@@ -175,7 +197,12 @@ export function sceneMeasure(pattern: boolean): PaperSizeMeasure {
  * review): what can be done to it is the edit gates' to say.
  */
 export type StepPictureSource =
-  | { kind: 'asset'; asset: DiagramPictureAsset; pose: PicturePose; sceneFrame?: [number, number, number, number] }
+  | {
+      kind: 'asset';
+      asset: DiagramPictureAsset;
+      pose: PicturePose;
+      sceneFrame?: [number, number, number, number];
+    }
   | SceneSource
   | { kind: 'fixed'; picture: DiagramFixedPicture }
   | { kind: 'step-diagram'; picture: DiagramStepDiagramPicture; covering?: CoveringMarks };
@@ -226,7 +253,10 @@ export function stepPictureSource(
  * the picture with no marks over it, and Pose ghosts them over the picture
  * being posed, so both paint {@link stepPictureSource}'s own.
  */
-export function sourceUnderMarks(source: StepPictureSource, covering: CoveringMarks | null): StepPictureSource {
+export function sourceUnderMarks(
+  source: StepPictureSource,
+  covering: CoveringMarks | null
+): StepPictureSource {
   if (!covering) return source;
   switch (source.kind) {
     case 'scene':
@@ -247,11 +277,15 @@ export function sourceUnderMarks(source: StepPictureSource, covering: CoveringMa
  * editor's export leaves.
  */
 export function stepScenePage(paddingMm: number, scale = 1): PaperPage {
-  return { sheet: { mm: DEFAULT_PAPER_SIZE_MM * scale }, paddingMm, background: null, keepHiddenFaces: false };
+  return {
+    sheet: { mm: DEFAULT_PAPER_SIZE_MM * scale },
+    paddingMm,
+    background: null,
+    keepHiddenFaces: false,
+  };
 }
 
 /** The margin a card or the step detail gives a scene: the pens' own room, near enough. */
-
 
 /**
  * A scene with only the items whose extent meets `cull` — a box in picture
@@ -274,13 +308,23 @@ export function sceneCulledTo(scene: PaperScene, cull: PictureBox | null | undef
   };
   const items = scene.items.filter((item) => {
     const extent = itemExtent(item);
-    return extent.maxX >= box.minX && extent.minX <= box.maxX && extent.maxY >= box.minY && extent.minY <= box.maxY;
+    return (
+      extent.maxX >= box.minX &&
+      extent.minX <= box.maxX &&
+      extent.maxY >= box.minY &&
+      extent.minY <= box.maxY
+    );
   });
   return items.length === scene.items.length ? scene : { ...scene, items };
 }
 
 /** What an item of a scene covers, in scene px. */
-function itemExtent(item: PaperScene['items'][number]): { minX: number; minY: number; maxX: number; maxY: number } {
+function itemExtent(item: PaperScene['items'][number]): {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+} {
   if (item.kind === 'markup') return item.bounds;
   const points = item.kind === 'face' ? item.rings.flat() : [item.a, item.b];
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -354,7 +398,10 @@ export function paintSource(
       return paintScene(source, style, paddingMm, scale, cull);
     case 'fixed': {
       const { svg, widthPx, heightPx } = source.picture;
-      return enlargedPicture({ svg, widthPx, heightPx, frame: { x: 0, y: 0, width: widthPx, height: heightPx } }, scale);
+      return enlargedPicture(
+        { svg, widthPx, heightPx, frame: { x: 0, y: 0, width: widthPx, height: heightPx } },
+        scale
+      );
     }
     case 'step-diagram':
       // On the page every picture opens at, as a scene is: built at its size.
@@ -383,7 +430,12 @@ export function enlargedPicture(painted: PaintedPicture, scale: number): Painted
       `viewBox="0 0 ${num(widthPx)} ${num(heightPx)}">${inner}</svg>`,
     widthPx: widthPx * scale,
     heightPx: heightPx * scale,
-    frame: { x: frame.x * scale, y: frame.y * scale, width: frame.width * scale, height: frame.height * scale },
+    frame: {
+      x: frame.x * scale,
+      y: frame.y * scale,
+      width: frame.width * scale,
+      height: frame.height * scale,
+    },
   };
 }
 

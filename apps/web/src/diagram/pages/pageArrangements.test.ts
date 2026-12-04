@@ -39,14 +39,18 @@ import { cellSlots, settlePlaces } from './stepPlaces';
 /** Twelve steps `s0`…, five a flow page, with no title block: pages s0–s4, s5–s9, s10–s11. */
 function diagram(): DiagramDocument {
   const steps = Array.from({ length: 12 }, (_, index) => cpStep(`s${index}`));
-  return setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
-    layout: 'flow',
-    stepsPerPage: 5,
-    titleBlock: PAGE_SETTINGS.titleBlock.legacy,
-  });
+  return setPageSetup(
+    insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0),
+    {
+      layout: 'flow',
+      stepsPerPage: 5,
+      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+    }
+  );
 }
 
-const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => `s${from + index}`);
+const ids = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, index) => `s${from + index}`);
 
 /**
  * What a layout of `document` might pack: every page, its steps in a row, at
@@ -66,7 +70,14 @@ function packed(
         signature: slots.signatures[page]!,
         k,
         steps: Object.fromEntries(
-          ids.map((id, at) => [id, { box: [12 + 40.0004 * at, 30, 38.123456, 60], scale: { mmPerUnit: 0.123456789 }, ...bandOf(id) }])
+          ids.map((id, at) => [
+            id,
+            {
+              box: [12 + 40.0004 * at, 30, 38.123456, 60],
+              scale: { mmPerUnit: 0.123456789 },
+              ...bandOf(id),
+            },
+          ])
         ),
       },
     ])
@@ -80,7 +91,11 @@ describe('adoptPageArrangements', () => {
     const adopted = adoptPageArrangements(before, offered);
     expect(Object.keys(adopted.pageArrangements!)).toEqual(['s0', 's5', 's10']);
     expect(adopted.pageArrangements!.s5).toEqual(roundPageArrangement(offered.s5!));
-    expect(adopted.pageArrangements!.s5!.steps.s6).toEqual({ box: [52, 30, 38.12, 60], scale: { mmPerUnit: 0.123457 }, band: 0 });
+    expect(adopted.pageArrangements!.s5!.steps.s6).toEqual({
+      box: [52, 30, 38.12, 60],
+      scale: { mmPerUnit: 0.123457 },
+      band: 0,
+    });
     // Adopted again: nothing changes.
     expect(adoptPageArrangements(adopted, offered)).toBe(adopted);
     expect(adoptPageArrangements(adopted, packed(before))).toBe(adopted);
@@ -99,7 +114,11 @@ describe('adoptPageArrangements', () => {
     const offered = packed(before);
     const stale = { ...offered.s0!, signature: 'pack-1:other' };
     const { s7: _s7, ...missing } = offered.s5!.steps;
-    const adopted = adoptPageArrangements(before, { s0: stale, s5: { ...offered.s5!, steps: missing }, s10: offered.s10! });
+    const adopted = adoptPageArrangements(before, {
+      s0: stale,
+      s5: { ...offered.s5!, steps: missing },
+      s10: offered.s10!,
+    });
     expect(Object.keys(adopted.pageArrangements!)).toEqual(['s10']);
     // Keyed by a step that starts no page: no page takes it.
     expect(adoptPageArrangements(before, { s3: offered.s0! })).toBe(before);
@@ -108,8 +127,17 @@ describe('adoptPageArrangements', () => {
   it('leaves out the places of steps the page does not hold: a short last page’s stand-ins', () => {
     const before = diagram();
     const offered = packed(before);
-    const withStandIns = { ...offered.s10!, steps: { ...offered.s10!.steps, 'stand-in-1': offered.s10!.steps.s10!, s3: offered.s10!.steps.s10! } };
-    expect(Object.keys(adoptPageArrangements(before, { s10: withStandIns }).pageArrangements!.s10!.steps)).toEqual(['s10', 's11']);
+    const withStandIns = {
+      ...offered.s10!,
+      steps: {
+        ...offered.s10!.steps,
+        'stand-in-1': offered.s10!.steps.s10!,
+        s3: offered.s10!.steps.s10!,
+      },
+    };
+    expect(
+      Object.keys(adoptPageArrangements(before, { s10: withStandIns }).pageArrangements!.s10!.steps)
+    ).toEqual(['s10', 's11']);
   });
 
   it('lets go of a stored arrangement no page holds, and takes none in on a grid', () => {
@@ -142,7 +170,9 @@ describe('heldPageArrangements / followPageArrangements', () => {
     // Keyed by a step that starts no page, and no page of its number to follow: it goes. On a grid, every one.
     const misplaced = withPageArrangements(before, { s2: held.pageArrangements!.s0! });
     expect('pageArrangements' in followPageArrangements(misplaced, misplaced)).toBe(false);
-    expect('pageArrangements' in followPageArrangements(held, setPageSetup(held, { layout: 'grid' }))).toBe(false);
+    expect(
+      'pageArrangements' in followPageArrangements(held, setPageSetup(held, { layout: 'grid' }))
+    ).toBe(false);
     expect(followPageArrangements(before, before)).toBe(before);
   });
 
@@ -151,7 +181,10 @@ describe('heldPageArrangements / followPageArrangements', () => {
     const held = adoptPageArrangements(before, packed(before));
     const was = held.pageArrangements!;
     // A step put in before s5: page two starts with it now, page three with s9 — each still its page by number.
-    const inserted = followPageArrangements(held, insertSteps(held, [cpStep('new')], stepIndex(held, 's5')));
+    const inserted = followPageArrangements(
+      held,
+      insertSteps(held, [cpStep('new')], stepIndex(held, 's5'))
+    );
     expect(cellSlots(inserted).pages).toEqual([ids(0, 4), ['new', ...ids(5, 8)], ids(9, 11)]);
     expect(inserted.pageArrangements).toEqual({ s0: was.s0, new: was.s5, s9: was.s10 });
     // Page two's first step deleted: page two starts with s6, and keeps page two's arrangement.
@@ -161,7 +194,10 @@ describe('heldPageArrangements / followPageArrangements', () => {
 
   it('keeps a renumbered page’s by the step it starts with, and gives a new page none', () => {
     // Pages broken at s5 and s10, as packed: a break at s2 adds a page before them, each still starting with its step.
-    const broken = ['s5', 's10'].reduce((document, id) => setStepBreakBefore(document, id, true), diagram());
+    const broken = ['s5', 's10'].reduce(
+      (document, id) => setStepBreakBefore(document, id, true),
+      diagram()
+    );
     const held = adoptPageArrangements(broken, packed(broken));
     const after = followPageArrangements(held, setStepBreakBefore(held, 's2', true));
     expect(cellSlots(after).pages.map((page) => page[0])).toEqual(['s0', 's2', 's5', 's10']);
@@ -173,12 +209,21 @@ describe('heldPageArrangements / followPageArrangements', () => {
     const before = diagram();
     const offered = packed(before);
     const { s7: _s7, ...missing } = offered.s5!.steps;
-    const damaged = withPageArrangements(before, { ...offered, s5: roundPageArrangement({ ...offered.s5!, steps: missing }) });
+    const damaged = withPageArrangements(before, {
+      ...offered,
+      s5: roundPageArrangement({ ...offered.s5!, steps: missing }),
+    });
     expect(Object.keys(heldPageArrangements(damaged))).toEqual(['s0', 's10']);
     expect(followPageArrangements(damaged, damaged)).toBe(damaged);
     // The layout packs the page; what it packed is taken in, places for every step.
     const adopted = adoptPageArrangements(damaged, packed(before));
-    expect(Object.keys(adopted.pageArrangements!.s5!.steps)).toEqual(['s5', 's6', 's7', 's8', 's9']);
+    expect(Object.keys(adopted.pageArrangements!.s5!.steps)).toEqual([
+      's5',
+      's6',
+      's7',
+      's8',
+      's9',
+    ]);
   });
 
   it('leaves a newer build’s carried arrangements as they came', () => {
@@ -199,14 +244,21 @@ describe('repackPages', () => {
     const document = held();
     const one = repackPages(document, 1);
     expect(Object.keys(one.pageArrangements!)).toEqual(['s0', 's5', 's10']);
-    expect(one.pageArrangements!.s5).toEqual({ ...document.pageArrangements!.s5!, signature: LET_GO_SIGNATURE });
+    expect(one.pageArrangements!.s5).toEqual({
+      ...document.pageArrangements!.s5!,
+      signature: LET_GO_SIGNATURE,
+    });
     expect(Object.keys(heldPageArrangements(one))).toEqual(['s0', 's10']);
     expect(one.newer).toBeUndefined();
     const all = repackPages(document, null);
-    expect(Object.values(all.pageArrangements!).map((arrangement) => arrangement.signature)).toEqual([LET_GO_SIGNATURE, LET_GO_SIGNATURE, LET_GO_SIGNATURE]);
+    expect(
+      Object.values(all.pageArrangements!).map((arrangement) => arrangement.signature)
+    ).toEqual([LET_GO_SIGNATURE, LET_GO_SIGNATURE, LET_GO_SIGNATURE]);
     expect('newer' in all).toBe(false);
     // The next edit keeps them for their pages; the layout packs each afresh.
-    expect(followPageArrangements(all, setStepText(all, 's1', 'Fold.')).pageArrangements).toBe(all.pageArrangements);
+    expect(followPageArrangements(all, setStepText(all, 's1', 'Fold.')).pageArrangements).toBe(
+      all.pageArrangements
+    );
   });
 
   it('changes nothing for a page that is not there, one that holds nothing, or on a grid', () => {
@@ -227,19 +279,29 @@ describe('adoptPacking: frames moved by hand on a page packed afresh (Zach, 2026
   /** The diagram with every step's frame moved, its pages packed one band each and held. */
   const placed = () => {
     const before = diagram();
-    const framed = { ...before, steps: before.steps.map((entry) => (isTurn(entry) ? entry : { ...entry, place: PLACE })) };
+    const framed = {
+      ...before,
+      steps: before.steps.map((entry) => (isTurn(entry) ? entry : { ...entry, place: PLACE })),
+    };
     return adoptPageArrangements(framed, packed(framed));
   };
-  const framesOf = (document: DiagramDocument) => stepsOf(document).filter((step) => step.place?.frame).map((step) => step.id);
+  const framesOf = (document: DiagramDocument) =>
+    stepsOf(document)
+      .filter((step) => step.place?.frame)
+      .map((step) => step.id);
 
   it('keeps the offset of a step that keeps its place, and sends home one whose band or place along it changes, or that goes into a bend', () => {
     const held = placed();
     const repacked = repackPages(held, 1);
     // s6 packed into band 1, s8 into the bend after band 0, so s7 and s9 come up along band 0; s5 where it was.
-    const offered = packed(repacked, 1.1, (id) => (id === 's6' ? { band: 1 } : id === 's8' ? { band: 0, bend: true } : { band: 0 }));
+    const offered = packed(repacked, 1.1, (id) =>
+      id === 's6' ? { band: 1 } : id === 's8' ? { band: 0, bend: true } : { band: 0 }
+    );
     const { document, settled } = adoptPacking(repacked, offered);
     expect(settled).toBe(4);
-    expect(framesOf(document)).toEqual(ids(0, 11).filter((id) => !['s6', 's7', 's8', 's9'].includes(id)));
+    expect(framesOf(document)).toEqual(
+      ids(0, 11).filter((id) => !['s6', 's7', 's8', 's9'].includes(id))
+    );
     // What a frame sent home keeps: its parts' offsets and its pin.
     const { frame: _frame, ...parts } = PLACE;
     expect(stepById(document, 's6')!.place).toEqual(parts);
@@ -250,7 +312,10 @@ describe('adoptPacking: frames moved by hand on a page packed afresh (Zach, 2026
     const held = placed();
     // A page break at s4, as the store lands it: s4 leaves page one, page two takes page two's arrangement under s4.
     const edited = setStepBreakBefore(held, 's4', true);
-    const { document: landed, settled: atEdit } = settlePlaces(held, followPageArrangements(held, edited));
+    const { document: landed, settled: atEdit } = settlePlaces(
+      held,
+      followPageArrangements(held, edited)
+    );
     expect(cellSlots(landed).pages).toEqual([ids(0, 3), ids(4, 8), ids(9, 11)]);
     expect(Object.keys(landed.pageArrangements!)).toEqual(['s0', 's4', 's9']);
     // Off their pages in the edit: s4 (page one's), s9 (page two's).
@@ -277,8 +342,14 @@ describe('adoptPacking: frames moved by hand on a page packed afresh (Zach, 2026
   });
 
   it('keeps every offset where no arrangement ever placed the step: no place is known to have changed', () => {
-    const fresh = { ...diagram(), steps: diagram().steps.map((entry) => (isTurn(entry) ? entry : { ...entry, place: PLACE })) };
-    const adopted = adoptPacking(fresh, packed(fresh, 1, () => ({ band: 2 })));
+    const fresh = {
+      ...diagram(),
+      steps: diagram().steps.map((entry) => (isTurn(entry) ? entry : { ...entry, place: PLACE })),
+    };
+    const adopted = adoptPacking(
+      fresh,
+      packed(fresh, 1, () => ({ band: 2 }))
+    );
     expect(adopted.settled).toBe(0);
     expect(framesOf(adopted.document)).toEqual(ids(0, 11));
   });

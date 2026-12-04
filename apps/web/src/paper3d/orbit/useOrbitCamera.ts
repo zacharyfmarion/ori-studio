@@ -304,7 +304,9 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
   const turnTo = useCallback(
     (target: SimulatorOrbitView) => {
       const from = viewRef.current;
-      const to = turntable ? { ...target, pitch: clampTurntablePitch(target.pitch, turntable) } : { ...target };
+      const to = turntable
+        ? { ...target, pitch: clampTurntablePitch(target.pitch, turntable) }
+        : { ...target };
       const reducedMotion =
         typeof window !== 'undefined' &&
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -518,7 +520,14 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
     () =>
       turntable
         ? { ref: attachCube, interactive, onSnap: lookFrom, orbit: gesture }
-        : { ref: attachCube, interactive, onSnap: lookFrom, onRoll: setRoll, onRollGesture: rollGesture, orbit: gesture },
+        : {
+            ref: attachCube,
+            interactive,
+            onSnap: lookFrom,
+            onRoll: setRoll,
+            onRollGesture: rollGesture,
+            orbit: gesture,
+          },
     [attachCube, interactive, lookFrom, setRoll, rollGesture, gesture, turntable]
   );
 

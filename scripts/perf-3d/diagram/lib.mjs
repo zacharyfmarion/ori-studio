@@ -40,7 +40,12 @@ export function stats(runs) {
   const mid = sorted.length >> 1;
   const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
   const round = (x) => Math.round(x * 100) / 100;
-  return { median: round(median), min: round(sorted[0]), max: round(sorted.at(-1)), runs: values.map(round) };
+  return {
+    median: round(median),
+    min: round(sorted[0]),
+    max: round(sorted.at(-1)),
+    runs: values.map(round),
+  };
 }
 
 export function machine() {

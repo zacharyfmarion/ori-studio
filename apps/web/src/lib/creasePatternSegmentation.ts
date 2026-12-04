@@ -684,8 +684,8 @@ export function cpThumbnailSvg(
 
   const span = Math.max(maxX - minX, maxY - minY, 1e-6);
   const scale = (size - padding * 2) / span;
-  const offsetX = padding + ((size - padding * 2) - (maxX - minX) * scale) / 2;
-  const offsetY = padding + ((size - padding * 2) - (maxY - minY) * scale) / 2;
+  const offsetX = padding + (size - padding * 2 - (maxX - minX) * scale) / 2;
+  const offsetY = padding + (size - padding * 2 - (maxY - minY) * scale) / 2;
   const project = (vertex: number): [number, number] => {
     const p = readPoint(coords[vertex]);
     const x = offsetX + (p.x - minX) * scale;
@@ -701,11 +701,15 @@ export function cpThumbnailSvg(
     const style = THUMBNAIL_STROKES[assignment] ?? THUMBNAIL_STROKES.F!;
     const color = options.strokes?.[assignment] ?? options.strokes?.F ?? style.color;
     const ink =
-      foldMagnitude !== undefined && options.foldAngleInk ? options.foldAngleInk(color, foldMagnitude) : null;
+      foldMagnitude !== undefined && options.foldAngleInk
+        ? options.foldAngleInk(color, foldMagnitude)
+        : null;
     const [x1, y1] = project(a);
     const [x2, y2] = project(b);
     const dash = style.dash ? ` stroke-dasharray="${style.dash}"` : '';
-    const paint = ink ? `stroke="${ink.stroke}" stroke-opacity="${ink.opacity.toFixed(3)}"` : `stroke="${color}"`;
+    const paint = ink
+      ? `stroke="${ink.stroke}" stroke-opacity="${ink.opacity.toFixed(3)}"`
+      : `stroke="${color}"`;
     lines.push(
       `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" ${paint} stroke-width="${style.width}"${dash} stroke-linecap="round"/>`
     );
@@ -730,11 +734,7 @@ export function segmentThumbnailSvg(
  * that *is* the paper's edge has its midpoint precisely there — which is how a
  * square loses half its border to a plain inside test.
  */
-export function pointOnSegmentBoundary(
-  segment: CpSegment,
-  point: Point,
-  epsilon = 1e-6
-): boolean {
+export function pointOnSegmentBoundary(segment: CpSegment, point: Point, epsilon = 1e-6): boolean {
   for (const ring of segment.boundary) {
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
       const a = ring[i]!;

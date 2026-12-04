@@ -1,14 +1,41 @@
 /** Repeat's instruction points to affected material in the starting pose. */
 import type { TFunction } from 'i18next';
 import {
-  alongLine, applyIsometry, chordOfConvex, insideConvex, lineThrough,
-  pointOnLine, polygonArea, polygonCentroid, sideOf, toPair, toPoint,
+  alongLine,
+  applyIsometry,
+  chordOfConvex,
+  insideConvex,
+  lineThrough,
+  pointOnLine,
+  polygonArea,
+  polygonCentroid,
+  sideOf,
+  toPair,
+  toPoint,
 } from '../../fold/canvas/foldCanvasGeometry';
-import type { FoldModelLine, FoldRepeatOp, SheetPoint } from '../../fold/document/foldSequenceDocument';
+import type {
+  FoldModelLine,
+  FoldRepeatOp,
+  SheetPoint,
+} from '../../fold/document/foldSequenceDocument';
 import type { FoldScene } from '../../fold/engine/foldEngineWire';
-import { faceAt, modelMap, overlap, reflection, REPEAT_TOL, sameImages, sheetRing } from '../../fold/repeat/repeatGeometry';
+import {
+  faceAt,
+  modelMap,
+  overlap,
+  reflection,
+  REPEAT_TOL,
+  sameImages,
+  sheetRing,
+} from '../../fold/repeat/repeatGeometry';
 import type { Point } from '../../lib/geometry';
-import { CALLOUT_GAP, calloutHalfBox, createAnnotation, type PictureFrame, type PicturePoint } from '../annotate/annotationModel';
+import {
+  CALLOUT_GAP,
+  calloutHalfBox,
+  createAnnotation,
+  type PictureFrame,
+  type PicturePoint,
+} from '../annotate/annotationModel';
 import type { DiagramIdFactory, KnownDiagramAnnotation } from '../document/diagramDocument';
 
 type RepeatLocation = 'left' | 'right' | 'top' | 'bottom' | 'behind' | 'here';
@@ -36,7 +63,10 @@ type AddTarget = (sheet: Point, face: number, weight: number) => void;
  * face, with the point the axis mirrors it from — which says which way the
  * repeat lies — and whether that face is the top or the bottom layer there.
  */
-function targetsOn(before: FoldScene, axis: FoldModelLine): { targets: FoldRepeatCallout['targets']; add: AddTarget } {
+function targetsOn(
+  before: FoldScene,
+  axis: FoldModelLine
+): { targets: FoldRepeatCallout['targets']; add: AddTarget } {
   const targets: FoldRepeatCallout['targets'] = [];
   const mirror = reflection(axis);
   const add: AddTarget = (sheet, face, weight) => {
@@ -46,7 +76,9 @@ function targetsOn(before: FoldScene, axis: FoldModelLine): { targets: FoldRepea
     const source = applyIsometry(before.face_transforms[sourceFace]!, reflected);
     const cells = before.subfaces.filter((cell) => insideConvex(cell.polygon, at, 1e-8));
     targets.push({
-      at, source, weight,
+      at,
+      source,
+      weight,
       front: cells.some((cell) => cell.faces_top_to_bottom[0] === face),
       back: cells.some((cell) => cell.faces_top_to_bottom.at(-1) === face),
     });
@@ -55,7 +87,11 @@ function targetsOn(before: FoldScene, axis: FoldModelLine): { targets: FoldRepea
 }
 
 /** Each crease span's stretch across each face ring, added at its middle, weighted by its length. */
-function addSpans(rings: readonly Point[][], spans: readonly { from: Point; to: Point }[], add: AddTarget): void {
+function addSpans(
+  rings: readonly Point[][],
+  spans: readonly { from: Point; to: Point }[],
+  add: AddTarget
+): void {
   for (const crease of spans) {
     const line = lineThrough(crease.from, crease.to);
     if (!line) continue;
@@ -63,7 +99,8 @@ function addSpans(rings: readonly Point[][], spans: readonly { from: Point; to: 
     for (let j = 0; j < rings.length; j++) {
       const chord = chordOfConvex(rings[j]!, line);
       if (!chord) continue;
-      const lo = Math.max(ends[0]!, chord[0]), hi = Math.min(ends[1]!, chord[1]);
+      const lo = Math.max(ends[0]!, chord[0]),
+        hi = Math.min(ends[1]!, chord[1]);
       if (hi - lo > 1e-8) add(pointOnLine(line, (lo + hi) / 2), j, hi - lo);
     }
   }
@@ -77,7 +114,11 @@ function addSpans(rings: readonly Point[][], spans: readonly { from: Point; to: 
  * when the target is in a corner of the model.
  */
 export function foldRepeatCallout(
-  before: FoldScene, after: FoldScene, parentStep: number, axis: FoldModelLine, t: TFunction,
+  before: FoldScene,
+  after: FoldScene,
+  parentStep: number,
+  axis: FoldModelLine,
+  t: TFunction
 ): FoldRepeatCallout {
   const { targets, add } = targetsOn(before, axis);
   const rings = before.faces.map((_, i) => sheetRing(before, i));
@@ -92,7 +133,13 @@ export function foldRepeatCallout(
     }
   }
   if (targets.length === 0) {
-    addSpans(rings, [...after.creases, ...(after.crease_marks ?? [])].filter((crease) => crease.made_at > parentStep), add);
+    addSpans(
+      rings,
+      [...after.creases, ...(after.crease_marks ?? [])].filter(
+        (crease) => crease.made_at > parentStep
+      ),
+      add
+    );
   }
   return { targets, words: repeatWords(t) };
 }
@@ -107,7 +154,11 @@ function movedPaper(steps: FoldRepeatOp['steps']): SheetPoint[] {
   return steps.flatMap(({ op }): SheetPoint[] => {
     if ('moving' in op && op.moving) return [op.moving];
     if (!('seed' in op)) return [];
-    return op.seed.scope === 'flaps' ? [...op.seed.at] : op.seed.scope === 'depth' ? [op.seed.at] : [];
+    return op.seed.scope === 'flaps'
+      ? [...op.seed.at]
+      : op.seed.scope === 'depth'
+        ? [op.seed.at]
+        : [];
   });
 }
 
@@ -124,7 +175,10 @@ function movedPaper(steps: FoldRepeatOp['steps']): SheetPoint[] {
  * steps name none is it pointed at where it lies, "here".
  */
 export function foldRepeatCalloutOnCreases(
-  before: FoldScene, changed: readonly { a: Point; b: Point }[], repeat: Pick<FoldRepeatOp, 'axis' | 'steps'>, t: TFunction,
+  before: FoldScene,
+  changed: readonly { a: Point; b: Point }[],
+  repeat: Pick<FoldRepeatOp, 'axis' | 'steps'>,
+  t: TFunction
 ): FoldRepeatCallout {
   const { targets, add } = targetsOn(before, repeat.axis);
   const rings = before.faces.map((_, i) => sheetRing(before, i));
@@ -132,46 +186,77 @@ export function foldRepeatCalloutOnCreases(
   const onAxis = ({ from, to }: { from: Point; to: Point }) =>
     Math.abs(sideOf(repeat.axis, from)) <= reach && Math.abs(sideOf(repeat.axis, to)) <= reach;
   const spans = changed.map(({ a, b }) => ({ from: a, to: b }));
-  addSpans(rings, spans.filter((span) => !onAxis(span)), add);
+  addSpans(
+    rings,
+    spans.filter((span) => !onAxis(span)),
+    add
+  );
   const along = spans.filter(onAxis);
   // By length, not by its stretch across each face: one along a fold between two faces may clip to neither.
-  const weight = along.reduce((sum, { from, to }) => sum + Math.hypot(to.x - from.x, to.y - from.y), 0);
+  const weight = along.reduce(
+    (sum, { from, to }) => sum + Math.hypot(to.x - from.x, to.y - from.y),
+    0
+  );
   const moved = movedPaper(repeat.steps).flatMap((at) => {
     const point = toPoint(at);
     const face = rings.findIndex((ring) => insideConvex(ring, point, REPEAT_TOL));
     return face < 0 ? [] : [{ point, face }];
   });
-  if (weight > 0 && moved.length) for (const { point, face } of moved) add(point, face, weight / moved.length);
+  if (weight > 0 && moved.length)
+    for (const { point, face } of moved) add(point, face, weight / moved.length);
   else addSpans(rings, along, add);
   return { targets, words: repeatWords(t) };
 }
 
 /** Editable native callout; its box stays outside the paper, on the target's side. */
 export function repeatCalloutMark(
-  repeat: FoldRepeatCallout, frame: PictureFrame, toPicture: (point: Point) => PicturePoint,
-  side: 'front' | 'back', newId: DiagramIdFactory,
+  repeat: FoldRepeatCallout,
+  frame: PictureFrame,
+  toPicture: (point: Point) => PicturePoint,
+  side: 'front' | 'back',
+  newId: DiagramIdFactory
 ): KnownDiagramAnnotation | null {
   if (!repeat.targets.length) return null;
-  const points = repeat.targets.map((target) => ({ ...target, at: toPicture(target.at), source: toPicture(target.source) }));
+  const points = repeat.targets.map((target) => ({
+    ...target,
+    at: toPicture(target.at),
+    source: toPicture(target.source),
+  }));
   const total = points.reduce((sum, point) => sum + point.weight, 0);
-  const average = (field: 'at' | 'source'): PicturePoint => [0, 1].map((i) =>
-    points.reduce((sum, point) => sum + point[field][i]! * point.weight, 0) / total,
-  ) as PicturePoint;
-  const centre = average('at'), source = average('source');
-  const dx = centre[0] - source[0], dy = centre[1] - source[1];
+  const average = (field: 'at' | 'source'): PicturePoint =>
+    [0, 1].map(
+      (i) => points.reduce((sum, point) => sum + point[field][i]! * point.weight, 0) / total
+    ) as PicturePoint;
+  const centre = average('at'),
+    source = average('source');
+  const dx = centre[0] - source[0],
+    dy = centre[1] - source[1];
   const visible = points.filter((point) => point[side]);
-  const location: RepeatLocation = Math.hypot(dx, dy) < 0.05
-    ? visible.length ? 'here' : 'behind'
-    : Math.abs(dx) >= Math.abs(dy) ? dx > 0 ? 'right' : 'left' : dy > 0 ? 'bottom' : 'top';
+  const location: RepeatLocation =
+    Math.hypot(dx, dy) < 0.05
+      ? visible.length
+        ? 'here'
+        : 'behind'
+      : Math.abs(dx) >= Math.abs(dy)
+        ? dx > 0
+          ? 'right'
+          : 'left'
+        : dy > 0
+          ? 'bottom'
+          : 'top';
   // A weighted centre can fall in a gap between flaps; attach to real paper.
   const candidates = visible.length ? visible : points;
   const at = candidates.reduce((best, point) =>
-    Math.hypot(point.at[0] - centre[0], point.at[1] - centre[1]) < Math.hypot(best.at[0] - centre[0], best.at[1] - centre[1]) ? point : best,
+    Math.hypot(point.at[0] - centre[0], point.at[1] - centre[1]) <
+    Math.hypot(best.at[0] - centre[0], best.at[1] - centre[1])
+      ? point
+      : best
   ).at;
   const text = repeat.words[location];
   const { halfWidth, halfHeight } = calloutHalfBox(text);
   const above = location === 'top' || (location !== 'bottom' && at[1] <= frame.height / 2);
-  const x = location === 'left' ? halfWidth : location === 'right' ? frame.width - halfWidth : at[0];
+  const x =
+    location === 'left' ? halfWidth : location === 'right' ? frame.width - halfWidth : at[0];
   const box: PicturePoint = [
     Math.max(halfWidth, Math.min(frame.width - halfWidth, x)),
     above ? -CALLOUT_GAP - halfHeight : frame.height + CALLOUT_GAP + halfHeight,

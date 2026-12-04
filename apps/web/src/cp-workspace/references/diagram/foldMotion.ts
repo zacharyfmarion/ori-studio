@@ -197,14 +197,15 @@ export function stepFoldMotion(
   if (!step || step.grid) return null;
   // The card as the reader sees it, twin and all; its arrows are the decision.
   const diagram = plannerStepDiagram(sequence, frame, index, twin === undefined ? {} : { twin });
-  const arrows = (diagram?.primitives ?? []).flatMap((p) => (p.kind === 'fold-arrow' ? [p.out] : []));
+  const arrows = (diagram?.primitives ?? []).flatMap((p) =>
+    p.kind === 'fold-arrow' ? [p.out] : []
+  );
   const flap = flapOf(frame, step, arrows);
   if (!flap) return null;
   const flaps: FoldFlap[] = [flap];
   const twinStep = twin === undefined ? undefined : sequence.steps[twin];
   const second = twinStep ? flapOf(frame, twinStep, arrows) : null;
   if (second) flaps.push(second);
-  const kind: FoldMotionKind =
-    step.kind === 'press' ? 'press' : step.kind === 'aux' ? 'aux' : 'cp';
+  const kind: FoldMotionKind = step.kind === 'press' ? 'press' : step.kind === 'aux' ? 'aux' : 'cp';
   return { kind, flaps };
 }

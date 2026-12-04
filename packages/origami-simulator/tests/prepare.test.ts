@@ -250,11 +250,17 @@ describe('prepareFoldModel', () => {
     const twice = prepareFoldModel(once.fold, { triangulate: false });
     expect(twice.edgesFacet).toEqual(once.edgesFacet);
     const topology = meshTopologyFor(twice);
-    expect(Array.from(topology.edgeAssignments).filter((code) => code === EDGE_CODE.aux)).toHaveLength(1);
-    expect(Array.from(topology.edgeAssignments).filter((code) => code === EDGE_CODE.facet)).toHaveLength(2);
+    expect(
+      Array.from(topology.edgeAssignments).filter((code) => code === EDGE_CODE.aux)
+    ).toHaveLength(1);
+    expect(
+      Array.from(topology.edgeAssignments).filter((code) => code === EDGE_CODE.facet)
+    ).toHaveLength(2);
     // A document that never carried the key is prepared as before.
     const { [EDGES_FACET_KEY]: _dropped, ...bare } = once.fold;
-    expect(prepareFoldModel(bare, { triangulate: false }).edgesFacet.every((flag) => !flag)).toBe(true);
+    expect(prepareFoldModel(bare, { triangulate: false }).edgesFacet.every((flag) => !flag)).toBe(
+      true
+    );
   });
 
   it('keeps the facet marks aligned when the degenerate pass renumbers edges', () => {
@@ -371,7 +377,7 @@ describe('n-gon triangulation', () => {
     return (Math.acos(Math.max(-1, Math.min(1, cosine))) * 180) / Math.PI;
   };
 
-  it('winds n-gon triangles the same way as the sheet\'s 3-vertex faces', () => {
+  it("winds n-gon triangles the same way as the sheet's 3-vertex faces", () => {
     // Both faces below are wound clockwise, which is what Oriedita writes. The
     // triangle passes through untouched while earcut normalises the n-gon's ring
     // to its own winding, so the two disagree unless the output is re-oriented.
@@ -385,10 +391,7 @@ describe('n-gon triangulation', () => {
       edges_vertices: [...band.edges_vertices, [0, apex], [apex, 1]],
       edges_assignment: [...band.edges_assignment, 'B', 'B'],
       edges_foldAngle: [...band.edges_foldAngle, null, null],
-      faces_vertices: [
-        ...band.faces_vertices.map((face) => face.slice().reverse()),
-        [0, 1, apex],
-      ],
+      faces_vertices: [...band.faces_vertices.map((face) => face.slice().reverse()), [0, 1, apex]],
     });
 
     const windings = new Set(prepared.facesVertices.map((f) => Math.sign(signedArea(prepared, f))));
@@ -422,7 +425,9 @@ describe('n-gon triangulation', () => {
     for (const prepared of [xy, xz]) {
       expect(prepared.diagnostics.warnings).toEqual([]);
       expect(prepared.faceCount).toBe(120);
-      expect(Math.min(...prepared.facesVertices.map((f) => smallestAngleDeg(prepared, f)))).toBeGreaterThan(44);
+      expect(
+        Math.min(...prepared.facesVertices.map((f) => smallestAngleDeg(prepared, f)))
+      ).toBeGreaterThan(44);
     }
   });
 

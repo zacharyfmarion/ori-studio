@@ -18,10 +18,19 @@ import { pickSkinsMesh } from './folded3dSkinsPick';
  */
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'material');
-const NAMES = ['hinge_90', 'strip_coupled', 'pinwheel', 'pinwheel_cyclic', 'box_90', 'spikes_small'];
+const NAMES = [
+  'hinge_90',
+  'strip_coupled',
+  'pinwheel',
+  'pinwheel_cyclic',
+  'box_90',
+  'spikes_small',
+];
 
 const fixture = (name: string) =>
-  JSON.parse(readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')) as OristudioCpFolded3dRenderModel;
+  JSON.parse(
+    readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')
+  ) as OristudioCpFolded3dRenderModel;
 
 const planeOf = (model: OristudioCpFolded3dRenderModel, face: number) => model.face_attr[4 * face]!;
 
@@ -76,7 +85,9 @@ describe('pickSkinsMesh', () => {
     // Moved far away along x, no paper stays under the frame's middle.
     const middle: [number, number] = [160 + 7, 120 - 5];
     expect(pickSkinsMesh(built.mesh, at, middle)).not.toBeNull();
-    const away = Float32Array.from(built.mesh.positions, (v, i) => (i % 3 === 0 ? v + 50 * built.mesh.radius : v));
+    const away = Float32Array.from(built.mesh.positions, (v, i) =>
+      i % 3 === 0 ? v + 50 * built.mesh.radius : v
+    );
     expect(pickSkinsMesh(built.mesh, at, middle, away)).toBeNull();
   });
 });

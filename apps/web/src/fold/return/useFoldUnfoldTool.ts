@@ -39,11 +39,17 @@ export interface FoldUnfoldTool {
  * and a rebuild replaces its saved step in place rather than adding one.
  * Null while another tool is in hand.
  */
-export function useFoldUnfoldTool(session: FoldSessionSurface, tools: FoldToolState): FoldUnfoldTool | null {
+export function useFoldUnfoldTool(
+  session: FoldSessionSurface,
+  tools: FoldToolState
+): FoldUnfoldTool | null {
   const active = tools.tool === 'unfold-to';
   const { entries, cursor, cursorId } = useFoldPath(active);
   const loadId = useFoldSessionState((snapshot) => (active ? snapshot.loadId : 0));
-  const targets = useMemo(() => (active ? unfoldTargets(entries, cursor) : []), [active, entries, cursor]);
+  const targets = useMemo(
+    () => (active ? unfoldTargets(entries, cursor) : []),
+    [active, entries, cursor]
+  );
   const target = active ? unfoldTargetOf(targets, tools.unfoldTarget, entries[cursor - 1]) : null;
   const source = active ? (entries[cursor]?.session ?? null) : null;
   const op = source && target ? unfoldOp(source, target) : null;
@@ -63,8 +69,13 @@ export function useFoldUnfoldTool(session: FoldSessionSurface, tools: FoldToolSt
 
   // --- The landed pose's identity: a preview of the pose on screen adds nothing.
   const pending = session.pending;
-  const landed = step && pending.status === 'landed' && foldStepInputKey(pending.request) === step.key ? pending.state : null;
-  const [fingerprint, setFingerprint] = useState<{ key: string; value: string | null } | null>(null);
+  const landed =
+    step && pending.status === 'landed' && foldStepInputKey(pending.request) === step.key
+      ? pending.state
+      : null;
+  const [fingerprint, setFingerprint] = useState<{ key: string; value: string | null } | null>(
+    null
+  );
   const landedKey = landed ? `${landed.generation}:${landed.id}` : null;
   const { withState } = session;
   useEffect(() => {
@@ -72,7 +83,11 @@ export function useFoldUnfoldTool(session: FoldSessionSurface, tools: FoldToolSt
     let current = true;
     void withState(landed, (engine, state) => engine.fingerprint(state)).then(
       (answer) => {
-        if (current) setFingerprint({ key: landedKey, value: answer.status === 'answered' ? answer.value : null });
+        if (current)
+          setFingerprint({
+            key: landedKey,
+            value: answer.status === 'answered' ? answer.value : null,
+          });
       },
       (error: unknown) => {
         reportError(error, { surface: 'fold:unfold-fingerprint' });
@@ -105,20 +120,36 @@ export function useFoldUnfoldTool(session: FoldSessionSurface, tools: FoldToolSt
   }, [session]);
 
   const commit = (): boolean => {
-    if (!active || !step || !op || !landed || landedFingerprint === null || noop || committing.current) return false;
+    if (
+      !active ||
+      !step ||
+      !op ||
+      !landed ||
+      landedFingerprint === null ||
+      noop ||
+      committing.current
+    )
+      return false;
     const now = foldSession().store.getState();
     const stale = (code: string) => {
       setFailure({ key: step.key, code });
       return true;
     };
-    if (now.loadId !== loadId || now.cursor !== cursorId || now.readOnly || !now.sequence) return false;
-    if ('code' in resolveFoldReturn(now.sequence, cursorId, op, now.sheet, now.nodes)) return stale('return_source_changed');
+    if (now.loadId !== loadId || now.cursor !== cursorId || now.readOnly || !now.sequence)
+      return false;
+    if ('code' in resolveFoldReturn(now.sequence, cursorId, op, now.sheet, now.nodes))
+      return stale('return_source_changed');
     if (rebuilding && rebuild) {
       const stored = now.sequence.steps.find((node) => node.id === rebuild.id);
-      const unchanged = stored?.op && stored.expect === landedFingerprint && canonicalJson(stored.op) === canonicalJson(op);
+      const unchanged =
+        stored?.op &&
+        stored.expect === landedFingerprint &&
+        canonicalJson(stored.op) === canonicalJson(op);
       const changed =
         unchanged ||
-        useWorkspaceStore.getState().updateFoldReturn(rebuild.id, rebuild.expected, op, landedFingerprint, loadId);
+        useWorkspaceStore
+          .getState()
+          .updateFoldReturn(rebuild.id, rebuild.expected, op, landedFingerprint, loadId);
       if (!changed) return stale('return_source_changed');
       // An update in place is no step added.
       if (!unchanged) track(ANALYTICS_EVENTS.foldUnfoldRebuilt);
@@ -135,7 +166,11 @@ export function useFoldUnfoldTool(session: FoldSessionSurface, tools: FoldToolSt
           trackFoldStepAdded('unfold_to');
           foldTools().putDown();
         } else {
-          setFailure({ key: step.key, code: answer.status === 'refused' ? answer.refused.refusal.code : 'return_source_changed' });
+          setFailure({
+            key: step.key,
+            code:
+              answer.status === 'refused' ? answer.refused.refusal.code : 'return_source_changed',
+          });
         }
       },
       (error: unknown) => {

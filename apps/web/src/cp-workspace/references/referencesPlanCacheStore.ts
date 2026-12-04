@@ -97,7 +97,9 @@ export interface ReferencesPlanCacheListing {
 export function referencesPlanCacheListing(loadSerial: number): ReferencesPlanCacheListing[] {
   if (state.loadSerial !== loadSerial) return [];
   return state.entries.flatMap((entry) =>
-    entry.payload === null ? [] : [{ key: entry.key, ways: { ...entry.ways }, payload: entry.payload }]
+    entry.payload === null
+      ? []
+      : [{ key: entry.key, ways: { ...entry.ways }, payload: entry.payload }]
   );
 }
 
@@ -264,7 +266,8 @@ export async function referencesPlanCacheForSave(
   const live = owner.entries.filter((entry) => {
     if (entry.payload === null) return false;
     const fingerprint = sheetFingerprint(input, entry.key.sheet.bounds);
-    const comparable = fingerprintAlgorithm(entry.key.sheet.fingerprint) === fingerprintAlgorithm(fingerprint);
+    const comparable =
+      fingerprintAlgorithm(entry.key.sheet.fingerprint) === fingerprintAlgorithm(fingerprint);
     return !comparable || entry.key.sheet.fingerprint === fingerprint;
   });
   const entries = capped(live).map((entry) => ({

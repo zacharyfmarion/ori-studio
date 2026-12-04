@@ -131,7 +131,9 @@ export function DiagramPagePanel() {
               { id: 'left', label: t('panels:diagram.pagePane.sideLeft', 'Left') },
               { id: 'right', label: t('panels:diagram.pagePane.sideRight', 'Right') },
             ]}
-            onChange={(side) => setPage({ firstPageSide: side as DiagramPageSide }, 'first_page_side')}
+            onChange={(side) =>
+              setPage({ firstPageSide: side as DiagramPageSide }, 'first_page_side')
+            }
           />
           {flow ? (
             <>
@@ -140,10 +142,21 @@ export function DiagramPagePanel() {
                 value={page.flowContinuation}
                 disabled={readOnly}
                 options={[
-                  { id: 'stacked', label: t('panels:diagram.pagePane.stackedPages', 'Stacked pages (PDF)') },
-                  { id: 'spread', label: t('panels:diagram.pagePane.facingPages', 'Facing pages (print)') },
+                  {
+                    id: 'stacked',
+                    label: t('panels:diagram.pagePane.stackedPages', 'Stacked pages (PDF)'),
+                  },
+                  {
+                    id: 'spread',
+                    label: t('panels:diagram.pagePane.facingPages', 'Facing pages (print)'),
+                  },
                 ]}
-                onChange={(value) => setPage({ flowContinuation: value as DiagramFlowContinuation }, 'flow_continuation')}
+                onChange={(value) =>
+                  setPage(
+                    { flowContinuation: value as DiagramFlowContinuation },
+                    'flow_continuation'
+                  )
+                }
               />
               {/* The flow takes a number of steps and chooses its rows to suit the paper (`flowShape`): the
                   default, and the current page's own. */}
@@ -224,7 +237,10 @@ export function DiagramPagePanel() {
                     'panels:diagram.pagePane.titleHelpWithBlock',
                     'The diagram’s title, in a tab at the top of every page. On the first page the title block carries it instead.'
                   )
-                : t('panels:diagram.pagePane.titleHelp', 'The diagram’s title, in a tab at the top of every page.')
+                : t(
+                    'panels:diagram.pagePane.titleHelp',
+                    'The diagram’s title, in a tab at the top of every page.'
+                  )
             }
             checked={page.showTitle}
             disabled={readOnly}
@@ -234,7 +250,9 @@ export function DiagramPagePanel() {
             label={t('panels:diagram.pagePane.pageNumbers', 'Page numbers')}
             checked={page.pageNumbers.enabled}
             disabled={readOnly}
-            onChange={(enabled) => setPage({ pageNumbers: { ...page.pageNumbers, enabled } }, 'page_numbers')}
+            onChange={(enabled) =>
+              setPage({ pageNumbers: { ...page.pageNumbers, enabled } }, 'page_numbers')
+            }
           />
           {page.pageNumbers.enabled && (
             <NumberRow
@@ -244,7 +262,9 @@ export function DiagramPagePanel() {
               max={FIRST_PAGE_NUMBER_RANGE.max}
               step={1}
               disabled={readOnly}
-              onCommit={(first) => setPage({ pageNumbers: { ...page.pageNumbers, first } }, 'first_page')}
+              onCommit={(first) =>
+                setPage({ pageNumbers: { ...page.pageNumbers, first } }, 'first_page')
+              }
             />
           )}
         </CollapsibleSection>

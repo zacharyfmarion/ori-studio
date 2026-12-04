@@ -1,4 +1,15 @@
-import { useCallback, useLayoutEffect, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+  type PointerEvent,
+} from 'react';
 import { syncHeldModifiersFromEvent } from '../../keyboard/heldModifiers';
 import type { Point } from '../../lib/geometry';
 import type { PaperScene } from '../../lib/paper/paperScene';
@@ -12,7 +23,12 @@ import type { StackHit, StackHitIndex } from '../picking/stackHitIndex';
 import { concatStrokes } from '../references/referencesViewGeometry';
 import type { UserBounds } from '../renderer/camera';
 import { joinFills } from '../renderer/fillTint';
-import type { FillGeometry, FoldedGeometry, PointGeometry, StrokeGeometry } from '../renderer/types';
+import type {
+  FillGeometry,
+  FoldedGeometry,
+  PointGeometry,
+  StrokeGeometry,
+} from '../renderer/types';
 import {
   useCpSurface,
   type CpSurfaceControls,
@@ -248,7 +264,11 @@ const everyHit = () => true;
  */
 export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
   const {
-    ref, externalPaper, gesture, blocked, status,
+    ref,
+    externalPaper,
+    gesture,
+    blocked,
+    status,
     scene,
     look,
     modelToSvg,
@@ -323,42 +343,50 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
     [externalFrameOf, pictureFrameOf]
   );
 
-  const { canvasRef, rendererRef, rendererGeneration, rendererStatus, hovered, dragging, render, controls } =
-    useCpSurface<Hit>({
-      modelToSvg,
-      alpha: true,
-      transparent: !!externalPaper,
-      onPaperFrame,
-      ...(picture ? { onRendered: copyPicture } : {}),
-      presentedPaperFrame: externalPaper?.presentedFrame,
-      contentBounds,
-      fitShare,
-      framingKey,
-      keepInViewKey,
-      keepInViewBounds,
-      inset,
-      wheelGesture,
-      snapRadius,
-      // The surface measures radii in Edit's units; the same share of this paper.
-      hitTest: (point, radii) =>
-        hitTest(
-          point,
-          { point: radii.point * radiusScale, line: radii.line * radiusScale },
-          stacks?.stackAt(point) ?? null
-        ),
-      sameHit,
-      onPick,
-      strokeWidths: (frame) => ({
-        strokeWidthPx: strokeWidthPx(frame),
-        // A stroke multiplier on the folded channel is pt: device px per pt
-        // is the unit, as Edit's canvas draws its figures.
-        foldedStrokeWidthPx: ptToDevicePx(1, frame.ratio),
-      }),
-      onViewChange: setView,
-      onZoomPercentChange,
-      errorSurface,
-      ...(orbit ? { orbit } : {}),
-    });
+  const {
+    canvasRef,
+    rendererRef,
+    rendererGeneration,
+    rendererStatus,
+    hovered,
+    dragging,
+    render,
+    controls,
+  } = useCpSurface<Hit>({
+    modelToSvg,
+    alpha: true,
+    transparent: !!externalPaper,
+    onPaperFrame,
+    ...(picture ? { onRendered: copyPicture } : {}),
+    presentedPaperFrame: externalPaper?.presentedFrame,
+    contentBounds,
+    fitShare,
+    framingKey,
+    keepInViewKey,
+    keepInViewBounds,
+    inset,
+    wheelGesture,
+    snapRadius,
+    // The surface measures radii in Edit's units; the same share of this paper.
+    hitTest: (point, radii) =>
+      hitTest(
+        point,
+        { point: radii.point * radiusScale, line: radii.line * radiusScale },
+        stacks?.stackAt(point) ?? null
+      ),
+    sameHit,
+    onPick,
+    strokeWidths: (frame) => ({
+      strokeWidthPx: strokeWidthPx(frame),
+      // A stroke multiplier on the folded channel is pt: device px per pt
+      // is the unit, as Edit's canvas draws its figures.
+      foldedStrokeWidthPx: ptToDevicePx(1, frame.ratio),
+    }),
+    onViewChange: setView,
+    onZoomPercentChange,
+    errorSurface,
+    ...(orbit ? { orbit } : {}),
+  });
 
   useImperativeHandle(ref, () => controls, [controls]);
   useLayoutEffect(() => {
@@ -407,7 +435,8 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
   // The paper: the scene through the painter, in the look it is handed.
   const { style, policy, faceAlpha, faces } = look;
   const geometry = useMemo(
-    () => (scene ? paperSceneToFoldedGeometry(scene, style, { policy, faceAlpha, faces }) : EMPTY_FOLDED),
+    () =>
+      scene ? paperSceneToFoldedGeometry(scene, style, { policy, faceAlpha, faces }) : EMPTY_FOLDED,
     [scene, style, policy, faceAlpha, faces]
   );
   // Each channel is handed over in an effect of its own, so a change uploads
@@ -444,7 +473,18 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
   const externalFrame = externalPaper?.onFrame;
   useEffect(() => {
     render();
-  }, [geometry, creases, underFills, fills, feedback, strokes, themeKey, rendererGeneration, externalFrame, render]);
+  }, [
+    geometry,
+    creases,
+    underFills,
+    fills,
+    feedback,
+    strokes,
+    themeKey,
+    rendererGeneration,
+    externalFrame,
+    render,
+  ]);
 
   useEffect(() => {
     onHover?.(hovered);
@@ -462,22 +502,38 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
       {...markers}
       className={styles.pane}
       tabIndex={-1}
-      onPointerMoveCapture={event => { if (!gesture?.move(event)) syncHeldModifiersFromEvent(event); }}
-      onPointerUpCapture={event => { if (!gesture?.end(event)) syncHeldModifiersFromEvent(event); }}
-      onPointerCancelCapture={event => { gesture?.end(event); }}
+      onPointerMoveCapture={(event) => {
+        if (!gesture?.move(event)) syncHeldModifiersFromEvent(event);
+      }}
+      onPointerUpCapture={(event) => {
+        if (!gesture?.end(event)) syncHeldModifiersFromEvent(event);
+      }}
+      onPointerCancelCapture={(event) => {
+        gesture?.end(event);
+      }}
       onPointerDownCapture={(event) => {
-        if (blocked) { event.stopPropagation(); event.preventDefault(); return; }
+        if (blocked) {
+          event.stopPropagation();
+          event.preventDefault();
+          return;
+        }
         if (gesture?.down(event)) return;
         syncHeldModifiersFromEvent(event);
         onActivate?.();
-        if (document.activeElement !== event.currentTarget) event.currentTarget.focus({ preventScroll: true });
+        if (document.activeElement !== event.currentTarget)
+          event.currentTarget.focus({ preventScroll: true });
       }}
     >
       {externalPaper?.layer}
       {picture && (
         // Over an opaque canvas, or an external paper that is part of the picture (the copy carries it), the copy
         // carries its ground, and the ground shows where it no longer covers; over any other external layer, that layer.
-        <div className={styles.picture} data-paper-picture="" data-ground={externalPaper && !externalPicture ? undefined : ''} aria-hidden="true">
+        <div
+          className={styles.picture}
+          data-paper-picture=""
+          data-ground={externalPaper && !externalPicture ? undefined : ''}
+          aria-hidden="true"
+        >
           <canvas ref={pictureRef} className={styles.pictureCanvas} />
         </div>
       )}

@@ -1,13 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { bookScene, flatSquareLandmarks, flatSquareScene } from '../canvas/foldCanvas.fixtures';
-import { foldPickIndex, type FoldPick, type FoldPickIndex, type FoldSegmentPick } from '../canvas/foldPicking';
+import {
+  foldPickIndex,
+  type FoldPick,
+  type FoldPickIndex,
+  type FoldSegmentPick,
+} from '../canvas/foldPicking';
 import type { FoldReached, FoldWayReach } from '../engine/foldEngineReachWire';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
 import { clampFoldAngle, foldAngleReach, FOLD_ANGLE_DETENTS } from './foldAngleReach';
-import { blockedEverywhere, foldAngleControl, formatFoldAngleDegrees, type FoldAngleWindowView } from './foldAngleWindow';
+import {
+  blockedEverywhere,
+  foldAngleControl,
+  formatFoldAngleDegrees,
+  type FoldAngleWindowView,
+} from './foldAngleWindow';
 import { buildFoldStep, foldAngleDefault, type FoldStepIntent } from './foldStepBuilder';
-import { createFoldTools, foldToolInputKey, foldToolLineKey, takesFoldAngle } from './foldToolState';
+import {
+  createFoldTools,
+  foldToolInputKey,
+  foldToolLineKey,
+  takesFoldAngle,
+} from './foldToolState';
 import { foldRefusalNotice, type FoldRefusalContext, type FoldRefused } from './refusalNotice';
 
 /**
@@ -19,8 +34,19 @@ import { foldRefusalNotice, type FoldRefusalContext, type FoldRefused } from './
 const t = i18n.t.bind(i18n);
 const UNITS = 10_000_000;
 
-const point = (x: number, y: number): FoldPick => ({ kind: 'point', provenance: 'vertex', sheet: [x, y], mark: null, scene: { x, y } });
-const free = (x: number, y: number): FoldPick => ({ kind: 'free', pane: 'folded', scene: { x, y }, sheet: [x, y] });
+const point = (x: number, y: number): FoldPick => ({
+  kind: 'point',
+  provenance: 'vertex',
+  sheet: [x, y],
+  mark: null,
+  scene: { x, y },
+});
+const free = (x: number, y: number): FoldPick => ({
+  kind: 'free',
+  pane: 'folded',
+  scene: { x, y },
+  sheet: [x, y],
+});
 
 describe('the fold angle in the tools', () => {
   it('joins the input key but not the line key, so the last answer stays while it moves', () => {
@@ -103,7 +129,15 @@ describe('the step the angle builds', () => {
   it('is today’s op byte for byte at the default and at 180° on flat paper', () => {
     const index = square();
     const today = buildFoldStep(
-      { kind: 'valley', lineMode: 'free', picks: [free(0.5, -0.1), free(0.5, 1.1)], candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley' },
+      {
+        kind: 'valley',
+        lineMode: 'free',
+        picks: [free(0.5, -0.1), free(0.5, 1.1)],
+        candidate: null,
+        swapped: false,
+        seed: { scope: 'all' },
+        precreaseDirection: 'valley',
+      },
       index
     );
     if (today.status !== 'built') throw new Error(today.status);
@@ -128,7 +162,16 @@ describe('the step the angle builds', () => {
     // The book's paper over the left half shows its back: a valley as seen is a mountain on its front.
     const book = foldPickIndex(bookScene(), null, []);
     const onBook = buildFoldStep(
-      { kind: 'valley', lineMode: 'free', picks: [free(0.25, -0.1), free(0.25, 1.1)], candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley', angle: 45 },
+      {
+        kind: 'valley',
+        lineMode: 'free',
+        picks: [free(0.25, -0.1), free(0.25, 1.1)],
+        candidate: null,
+        swapped: false,
+        seed: { scope: 'all' },
+        precreaseDirection: 'valley',
+        angle: 45,
+      },
       book
     );
     if (onBook.status !== 'built') throw new Error(onBook.status);
@@ -141,12 +184,27 @@ describe('the step the angle builds', () => {
       kind: 'segment',
       edge: 6,
       segment: 'bend',
-      sheet: [[0.5, 0], [0.5, 1]],
-      scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }],
+      sheet: [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+      scene: [
+        { x: 0.5, y: 0 },
+        { x: 0.5, y: 1 },
+      ],
     };
     const along = (angle: number | null) =>
       buildFoldStep(
-        { kind: 'valley', lineMode: 'crease', picks: [bend], candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley', angle },
+        {
+          kind: 'valley',
+          lineMode: 'crease',
+          picks: [bend],
+          candidate: null,
+          swapped: false,
+          seed: { scope: 'all' },
+          precreaseDirection: 'valley',
+          angle,
+        },
         book
       );
     const today = along(null);
@@ -157,7 +215,8 @@ describe('the step the angle builds', () => {
     if (zero.status !== 'built') throw new Error(zero.status);
     expect(JSON.stringify(zero.op)).toBe(JSON.stringify(today.op));
     const opened = along(45);
-    if (opened.status !== 'built' || (opened.op.kind !== 'valley' && opened.op.kind !== 'mountain')) throw new Error('not built');
+    if (opened.status !== 'built' || (opened.op.kind !== 'valley' && opened.op.kind !== 'mountain'))
+      throw new Error('not built');
     // The flap turned is the right half, lying over the left with its back up: its letter is read on its front.
     expect(opened.op).toMatchObject({ kind: 'mountain', angle: 45 });
     expect(opened.op.on?.[0]).toBeGreaterThan(0.5);
@@ -193,8 +252,14 @@ describe('the step the angle builds', () => {
       kind: 'segment',
       edge: 4,
       segment: kind,
-      sheet: [[0.5, 0], [0.5, 1]],
-      scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }],
+      sheet: [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+      scene: [
+        { x: 0.5, y: 0 },
+        { x: 0.5, y: 1 },
+      ],
       placed,
     });
     const along = (
@@ -204,7 +269,18 @@ describe('the step the angle builds', () => {
       choice: Partial<Pick<FoldStepIntent, 'swapped' | 'seed' | 'chosen'>> = {}
     ) =>
       buildFoldStep(
-        { kind: 'valley', lineMode: 'crease', picks: [segment(kind)], candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley', angle, standing, ...choice },
+        {
+          kind: 'valley',
+          lineMode: 'crease',
+          picks: [segment(kind)],
+          candidate: null,
+          swapped: false,
+          seed: { scope: 'all' },
+          precreaseDirection: 'valley',
+          angle,
+          standing,
+          ...choice,
+        },
         square()
       );
     const op = (built: ReturnType<typeof along>) => {
@@ -213,7 +289,13 @@ describe('the step the angle builds', () => {
     };
     const stands = (built: ReturnType<typeof along>) => {
       // The flap clicked turns: its moving point and its one seed flap are the reference face's.
-      expect(op(built)).toMatchObject({ line: { via: 'crease', at: [0.5, 0.5] }, on: [0.75, 0.5], moving: [0.75, 0.5], seed: { scope: 'flaps', at: [[0.75, 0.5]] }, landing: { kind: 'outer' } });
+      expect(op(built)).toMatchObject({
+        line: { via: 'crease', at: [0.5, 0.5] },
+        on: [0.75, 0.5],
+        moving: [0.75, 0.5],
+        seed: { scope: 'flaps', at: [[0.75, 0.5]] },
+        landing: { kind: 'outer' },
+      });
       return op(built).angle;
     };
 
@@ -236,19 +318,40 @@ describe('the step the angle builds', () => {
       };
       // Refold to 180° by default, as along a line: no flap of the click's.
       const refold = op(along('crease', null, 0));
-      expect(refold).toMatchObject({ line: { via: 'crease', at: [0.5, 0.5] }, on: [0.75, 0.5], seed: { scope: 'all' }, angle: 180 });
+      expect(refold).toMatchObject({
+        line: { via: 'crease', at: [0.5, 0.5] },
+        on: [0.75, 0.5],
+        seed: { scope: 'all' },
+        angle: 180,
+      });
       const ninety = along('crease', 90, 0);
       expect(op(ninety).angle).toBe(90);
       expect(moving(along('crease', 90, 0, { swapped: true, chosen: true }))).toBe(-moving(ninety));
       // The layers chosen are what is stored.
-      const depth = { scope: 'depth' as const, at: [0.25, 0.5] as [number, number], scene: { x: 0.25, y: 0.5 }, choice: 1 };
-      expect(op(along('crease', 90, 0, { swapped: true, seed: depth, chosen: true }))).toMatchObject({ seed: { scope: 'depth', at: [0.25, 0.5], layers: 1 } });
+      const depth = {
+        scope: 'depth' as const,
+        at: [0.25, 0.5] as [number, number],
+        scene: { x: 0.25, y: 0.5 },
+        choice: 1,
+      };
+      expect(
+        op(along('crease', 90, 0, { swapped: true, seed: depth, chosen: true }))
+      ).toMatchObject({ seed: { scope: 'depth', at: [0.25, 0.5], layers: 1 } });
     });
 
     it('folds a crease folded already with the side or the layers chosen as the tools say, not the flap clicked', () => {
-      const depth = { scope: 'depth' as const, at: [0.25, 0.5] as [number, number], scene: { x: 0.25, y: 0.5 }, choice: 1 };
+      const depth = {
+        scope: 'depth' as const,
+        at: [0.25, 0.5] as [number, number],
+        scene: { x: 0.25, y: 0.5 },
+        choice: 1,
+      };
       const chosen = op(along('bend', 45, 90, { swapped: true, seed: depth, chosen: true }));
-      expect(chosen).toMatchObject({ on: [0.75, 0.5], seed: { scope: 'depth', at: [0.25, 0.5], layers: 1 }, angle: 45 });
+      expect(chosen).toMatchObject({
+        on: [0.75, 0.5],
+        seed: { scope: 'depth', at: [0.25, 0.5], layers: 1 },
+        angle: 45,
+      });
       expect(chosen.seed).not.toMatchObject({ scope: 'flaps' });
     });
   });
@@ -259,12 +362,27 @@ describe('the step the angle builds', () => {
       kind: 'segment',
       edge: 6,
       segment: 'bend',
-      sheet: [[0.5, 0], [0.5, 1]],
-      scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }],
+      sheet: [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+      scene: [
+        { x: 0.5, y: 0 },
+        { x: 0.5, y: 1 },
+      ],
     };
     const along = (angle: number | null) =>
       buildFoldStep(
-        { kind: 'valley', lineMode: 'crease', picks: [bend], candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley', angle },
+        {
+          kind: 'valley',
+          lineMode: 'crease',
+          picks: [bend],
+          candidate: null,
+          swapped: false,
+          seed: { scope: 'all' },
+          precreaseDirection: 'valley',
+          angle,
+        },
         book
       );
     const today = along(null);
@@ -277,16 +395,38 @@ describe('the step the angle builds', () => {
 });
 
 const ok = (way: FoldWayReach): FoldEngineOutcome<FoldWayReach> => ({ status: 'ok', ...way });
-const refusedWay: FoldEngineOutcome<FoldWayReach> = { status: 'refused', refusal: { code: 'closure_adds_flaps', added: [1] }, fixes: [], faces: [], vertices: [] };
+const refusedWay: FoldEngineOutcome<FoldWayReach> = {
+  status: 'refused',
+  refusal: { code: 'closure_adds_flaps', added: [1] },
+  fixes: [],
+  faces: [],
+  vertices: [],
+};
 const HALF = 180 * UNITS;
 
 describe('the reach as the row reads it', () => {
-  const line = { kind: 'valley' as const, line: { via: 'free' as const, through: [[0.5, 0], [0.5, 1]] as [[number, number], [number, number]] } };
-  const crease = (kind: 'valley' | 'mountain') => ({ kind, line: { via: 'crease' as const, at: [0.75, 0.5] as [number, number] } });
+  const line = {
+    kind: 'valley' as const,
+    line: {
+      via: 'free' as const,
+      through: [
+        [0.5, 0],
+        [0.5, 1],
+      ] as [[number, number], [number, number]],
+    },
+  };
+  const crease = (kind: 'valley' | 'mountain') => ({
+    kind,
+    line: { via: 'crease' as const, at: [0.75, 0.5] as [number, number] },
+  });
 
   it('along a line is the op’s own way, from the smallest whole degree to its limit, with the stop where paper touches', () => {
     const reached: FoldReached = {
-      valley: ok({ extent: HALF, limit: 1_350_000_000, stop: { detent: 1_350_000_000, code: 'fold_sweeps_through_paper', faces: [3, 7] } }),
+      valley: ok({
+        extent: HALF,
+        limit: 1_350_000_000,
+        stop: { detent: 1_350_000_000, code: 'fold_sweeps_through_paper', faces: [3, 7] },
+      }),
       mountain: ok({ extent: HALF, limit: HALF, stop: null }),
     };
     expect(foldAngleReach(reached, line)).toEqual({
@@ -296,7 +436,11 @@ describe('the reach as the row reads it', () => {
       below: null,
       above: { detent: 1_350_000_000, code: 'fold_sweeps_through_paper', faces: [3, 7] },
     });
-    expect(foldAngleReach(reached, { ...line, kind: 'mountain' })).toMatchObject({ range: { from: 1, to: 180 }, touch: null, above: null });
+    expect(foldAngleReach(reached, { ...line, kind: 'mountain' })).toMatchObject({
+      range: { from: 1, to: 180 },
+      touch: null,
+      above: null,
+    });
     // A way that cannot fold at all reaches no angle.
     expect(foldAngleReach({ ...reached, valley: refusedWay }, line).range).toBeNull();
     expect(clampFoldAngle(170, foldAngleReach(reached, line))).toBe(135);
@@ -309,8 +453,16 @@ describe('the reach as the row reads it', () => {
       valley: ok({
         extent: 900_000_000,
         limit: 449_999_999,
-        stop: { detent: 449_999_999, code: 'fold_sweeps_through_paper', faces: [4, 2], to: { kind: 'valley', angle: 134.9999999 } },
-        to: { extent: { kind: 'valley', angle: 180 }, limit: { kind: 'valley', angle: 134.9999999 } },
+        stop: {
+          detent: 449_999_999,
+          code: 'fold_sweeps_through_paper',
+          faces: [4, 2],
+          to: { kind: 'valley', angle: 134.9999999 },
+        },
+        to: {
+          extent: { kind: 'valley', angle: 180 },
+          limit: { kind: 'valley', angle: 134.9999999 },
+        },
       }),
       mountain: ok({
         extent: 2_700_000_000,
@@ -320,23 +472,47 @@ describe('the reach as the row reads it', () => {
       }),
     };
     const asValley = foldAngleReach(reached, crease('valley'));
-    expect(asValley).toMatchObject({ range: { from: 0, to: 134.9999999 }, touch: 134.9999999, standing: 90, below: null });
+    expect(asValley).toMatchObject({
+      range: { from: 0, to: 134.9999999 },
+      touch: 134.9999999,
+      standing: 90,
+      below: null,
+    });
     expect(asValley.above?.faces).toEqual([4, 2]);
     // The same answers read with the other letter: every angle swings round to it, and the crease does not stand that way.
-    expect(foldAngleReach(reached, crease('mountain'))).toMatchObject({ range: { from: 0, to: 180 }, standing: null, above: null, below: null });
+    expect(foldAngleReach(reached, crease('mountain'))).toMatchObject({
+      range: { from: 0, to: 180 },
+      standing: null,
+      above: null,
+      below: null,
+    });
     // With the ways' names swapped, the row reads the same: it goes by the stored angles alone.
-    const swapped: FoldReached = { standing: reached.standing, valley: reached.mountain, mountain: reached.valley };
+    const swapped: FoldReached = {
+      standing: reached.standing,
+      valley: reached.mountain,
+      mountain: reached.valley,
+    };
     expect(foldAngleReach(swapped, crease('valley'))).toEqual(asValley);
   });
 });
 
 describe('the Fold angle row', () => {
   const verbs = () => ({ setFoldAngle: vi.fn(), dragFoldAngle: vi.fn(), commit: vi.fn() });
-  const view = (reach: FoldAngleWindowView['reach'], value = 180): FoldAngleWindowView => ({ value, reach });
+  const view = (reach: FoldAngleWindowView['reach'], value = 180): FoldAngleWindowView => ({
+    value,
+    reach,
+  });
 
   it('is 0° to 180° in whole degrees, disabled until the reach is in', () => {
     const control = foldAngleControl(t, view(null), verbs(), false);
-    expect(control).toMatchObject({ label: 'Fold angle', min: 0, max: 180, step: 1, bigStep: 15, disabled: true });
+    expect(control).toMatchObject({
+      label: 'Fold angle',
+      min: 0,
+      max: 180,
+      step: 1,
+      bigStep: 15,
+      disabled: true,
+    });
     expect(control.range).toBeUndefined();
     expect(control.detents.map((detent) => detent.value)).toEqual([...FOLD_ANGLE_DETENTS]);
   });
@@ -345,14 +521,24 @@ describe('the Fold angle row', () => {
     const calls = verbs();
     const control = foldAngleControl(
       t,
-      view({ range: { from: 1, to: 134.9999999 }, touch: 134.9999999, standing: null, below: null, above: 'base' }),
+      view({
+        range: { from: 1, to: 134.9999999 },
+        touch: 134.9999999,
+        standing: null,
+        below: null,
+        above: 'base',
+      }),
       calls,
       false
     );
     expect(control.disabled).toBe(false);
     expect(control.range).toEqual({ from: 1, to: 134.9999999 });
     expect(control.blocked).toEqual({ above: 'The base is in the way' });
-    expect(control.detents.find((detent) => detent.strong)).toEqual({ value: 134.9999999, strong: true, title: 'Until it touches: 135°' });
+    expect(control.detents.find((detent) => detent.strong)).toEqual({
+      value: 134.9999999,
+      strong: true,
+      title: 'Until it touches: 135°',
+    });
     // A value set is stored in the file's unit, once per value.
     control.set(90.00000004, 'typed');
     expect(calls.setFoldAngle).toHaveBeenCalledWith(90, 'typed');
@@ -365,14 +551,37 @@ describe('the Fold angle row', () => {
   });
 
   it('marks where a crease stands now', () => {
-    const control = foldAngleControl(t, view({ range: { from: 0, to: 180 }, touch: null, standing: 60, below: null, above: null }, 60), verbs(), false);
+    const control = foldAngleControl(
+      t,
+      view(
+        { range: { from: 0, to: 180 }, touch: null, standing: 60, below: null, above: null },
+        60
+      ),
+      verbs(),
+      false
+    );
     expect(control.detents).toContainEqual({ value: 60, title: 'Where it stands now: 60°' });
     // Standing at a stock detent, it names that tick rather than adding a second at the same angle; the touch angle names it over all.
-    const at90 = foldAngleControl(t, view({ range: { from: 0, to: 180 }, touch: null, standing: 90, below: null, above: null }, 90), verbs(), false);
+    const at90 = foldAngleControl(
+      t,
+      view(
+        { range: { from: 0, to: 180 }, touch: null, standing: 90, below: null, above: null },
+        90
+      ),
+      verbs(),
+      false
+    );
     expect(at90.detents.map((detent) => detent.value)).toEqual([...FOLD_ANGLE_DETENTS]);
     expect(at90.detents).toContainEqual({ value: 90, title: 'Where it stands now: 90°' });
-    const touching = foldAngleControl(t, view({ range: { from: 0, to: 90 }, touch: 90, standing: 90, below: null, above: 'base' }, 90), verbs(), false);
-    expect(touching.detents.filter((detent) => detent.value === 90)).toEqual([{ value: 90, strong: true, title: 'Until it touches: 90°' }]);
+    const touching = foldAngleControl(
+      t,
+      view({ range: { from: 0, to: 90 }, touch: 90, standing: 90, below: null, above: 'base' }, 90),
+      verbs(),
+      false
+    );
+    expect(touching.detents.filter((detent) => detent.value === 90)).toEqual([
+      { value: 90, strong: true, title: 'Until it touches: 90°' },
+    ]);
   });
 
   it('blocked at every angle, is one hairline naming what is in the way, and its refusal names it too', () => {
@@ -382,7 +591,11 @@ describe('the Fold angle row', () => {
     expect(control.range).toEqual({ from: 0, to: 0 });
     expect(control.blocked.above).toBe('A standing flap is in the way');
     expect(blockedEverywhere(blocked)).toBe('standing');
-    expect(blockedEverywhere(view({ range: { from: 1, to: 90 }, touch: 90, standing: null, below: null, above: 'base' }))).toBeNull();
+    expect(
+      blockedEverywhere(
+        view({ range: { from: 1, to: 90 }, touch: 90, standing: null, below: null, above: 'base' })
+      )
+    ).toBeNull();
   });
 });
 
@@ -394,13 +607,24 @@ describe('the fixes the Fold angle row takes', () => {
     readOnly: false,
     ...extra,
   });
-  const verbs = () => ({ includeFlaps: vi.fn(), foldOtherWay: vi.fn(), pickFlap: vi.fn(), useLine: vi.fn(), foldTo: vi.fn() });
+  const verbs = () => ({
+    includeFlaps: vi.fn(),
+    foldOtherWay: vi.fn(),
+    pickFlap: vi.fn(),
+    useLine: vi.fn(),
+    foldTo: vi.fn(),
+  });
 
   it('sets the row to a stop’s turn along a line, and to the angle and letter a fold that stands stores', () => {
     const calls = verbs();
-    const along: FoldRefused = { refusal: { code: 'fold_sweeps_through_paper', turn: 1_350_000_000 } as FoldRefused['refusal'], fixes: [{ fix: 'stop_at', turn: 1_350_000_000 }] };
+    const along: FoldRefused = {
+      refusal: { code: 'fold_sweeps_through_paper', turn: 1_350_000_000 } as FoldRefused['refusal'],
+      fixes: [{ fix: 'stop_at', turn: 1_350_000_000 }],
+    };
     const notice = foldRefusalNotice(t, along, context(), calls);
-    expect(notice.actions.map((action) => action.label)).toEqual(['Fold to 135°, where it touches']);
+    expect(notice.actions.map((action) => action.label)).toEqual([
+      'Fold to 135°, where it touches',
+    ]);
     notice.actions[0]?.run();
     expect(calls.foldTo).toHaveBeenLastCalledWith({ angle: 135 });
     const stands: FoldRefused = {
@@ -425,8 +649,13 @@ describe('the fixes the Fold angle row takes', () => {
   });
 
   it('names what is in the way of a fold blocked at every angle', () => {
-    const refused: FoldRefused = { refusal: { code: 'fold_sweeps_through_paper', turn: 0 } as FoldRefused['refusal'], fixes: [] };
-    expect(foldRefusalNotice(t, refused, context({ inTheWay: 'The base is in the way' }), verbs()).title).toBe('The base is in the way');
+    const refused: FoldRefused = {
+      refusal: { code: 'fold_sweeps_through_paper', turn: 0 } as FoldRefused['refusal'],
+      fixes: [],
+    };
+    expect(
+      foldRefusalNotice(t, refused, context({ inTheWay: 'The base is in the way' }), verbs()).title
+    ).toBe('The base is in the way');
     expect(foldRefusalNotice(t, refused, context(), verbs()).title).toBe('Paper is in the way');
   });
 

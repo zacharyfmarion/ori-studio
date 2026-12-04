@@ -4,7 +4,11 @@ import { reportError } from '../../monitoring';
 import type { FoldAxiomCandidate, FoldCrossSection } from '../engine/foldEngineWire';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { foldCrossSectionQuery, foldPlaneCrossSectionQuery } from '../session/foldStateQueries';
-import { FOLD_EVERY_LAYER, type FoldResolvedSeed, type FoldToolState } from '../tools/foldToolState';
+import {
+  FOLD_EVERY_LAYER,
+  type FoldResolvedSeed,
+  type FoldToolState,
+} from '../tools/foldToolState';
 import { lineSectionProbe, seedForTool, topFlapSeed } from '../tools/topFlapSeed';
 import { reverseMaterialPoint, reverseMaterialSeed } from '../tools/reverse/reverseMaterialSeed';
 import { reverseDrawnSegment, reverseSegmentSeed } from '../tools/reverse/reverseSegmentSeed';
@@ -52,12 +56,23 @@ export function useFoldLineSection(
   const stateKey = state ? `${state.generation}:${state.id}` : null;
   const { tool, lineMode, secondLineMode, picks, swapped, override } = tools;
   const probe = useMemo(
-    () => (index ? lineSectionProbe({ tool, lineMode, secondLineMode, picks, swapped, override }, index, candidate, secondCandidate) : null),
+    () =>
+      index
+        ? lineSectionProbe(
+            { tool, lineMode, secondLineMode, picks, swapped, override },
+            index,
+            candidate,
+            secondCandidate
+          )
+        : null,
     [index, tool, lineMode, secondLineMode, picks, swapped, override, candidate, secondCandidate]
   );
   // On a 3D state, the layers of the plane the first pick fixed, as the eye saw it then: the line is in its frame.
   const placed = picks[0]?.placed ?? null;
-  const key = probe && stateKey ? `${stateKey}|${probe.key}${placed ? `|${placed.on.join(',')}|${placed.seen}` : ''}` : null;
+  const key =
+    probe && stateKey
+      ? `${stateKey}|${probe.key}${placed ? `|${placed.on.join(',')}|${placed.seen}` : ''}`
+      : null;
   // A pure query on the state on screen: an axiom's roots may have brought
   // its answer with them (`FoldSession.axiomRoots`), read here as it renders.
   const sectionQuery = useMemo(
@@ -70,7 +85,9 @@ export function useFoldLineSection(
     [probe, placed]
   );
   const held = state && sectionQuery ? peek(state, sectionQuery) : null;
-  const [answer, setAnswer] = useState<{ key: string; section: FoldCrossSection | null } | null>(null);
+  const [answer, setAnswer] = useState<{ key: string; section: FoldCrossSection | null } | null>(
+    null
+  );
   useEffect(() => {
     if (!state || !sectionQuery || key === null || answer?.key === key || held) return undefined;
     let current = true;
@@ -104,12 +121,20 @@ export function useFoldLineSection(
   );
   const asked = seedForTool(tool, tools.seed);
   // Read once per pick: a pleat's point is found afresh each time, and the seed (and the folded pane's picture) is memoised on it.
-  const material = useMemo(() => reverseMaterialPoint(tools) ?? (index ? pleatMaterialPoint(tools, index) : null), [tools, index]);
-  const drawn = useMemo(() => reverseDrawnSegment({ tool, lineMode, picks, override }), [tool, lineMode, picks, override]);
+  const material = useMemo(
+    () => reverseMaterialPoint(tools) ?? (index ? pleatMaterialPoint(tools, index) : null),
+    [tools, index]
+  );
+  const drawn = useMemo(
+    () => reverseDrawnSegment({ tool, lineMode, picks, override }),
+    [tool, lineMode, picks, override]
+  );
   const seed = useMemo<FoldResolvedSeed | null>(() => {
     if (tools.seed.scope === 'top' && material && index && probe) {
       if (!own) return null;
-      return own.section ? reverseMaterialSeed(index.scene, own.section, material) : FOLD_EVERY_LAYER;
+      return own.section
+        ? reverseMaterialSeed(index.scene, own.section, material)
+        : FOLD_EVERY_LAYER;
     }
     if (tools.seed.scope === 'top' && drawn && probe) {
       if (!own) return null;

@@ -53,7 +53,12 @@ export function useFoldWindowInset(
       setBottom(0);
       return undefined;
     }
-    const measure = () => setBottom(Math.round(coveredFromBottom(viewport.getBoundingClientRect(), frame.getBoundingClientRect())));
+    const measure = () =>
+      setBottom(
+        Math.round(
+          coveredFromBottom(viewport.getBoundingClientRect(), frame.getBoundingClientRect())
+        )
+      );
     measure();
     // On the next frame, and on each one after while the window's height animates.
     let pending = 0;
@@ -67,7 +72,12 @@ export function useFoldWindowInset(
     };
     // jsdom has neither observer for layout; the inset is then measured once.
     const changes = typeof MutationObserver === 'undefined' ? null : new MutationObserver(follow);
-    changes?.observe(frame, { attributes: true, childList: true, subtree: true, characterData: true });
+    changes?.observe(frame, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
     const resizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(follow);
     resizes?.observe(viewport);
     window.addEventListener('resize', follow);

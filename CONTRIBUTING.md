@@ -87,6 +87,7 @@ It checks files changed since your branch split from `origin/main`, including
 staged, unstaged and new files. To choose a different base, pass a commit or
 ref, for example `npm run format:check -- HEAD` for uncommitted work.
 Pass `-- --all` to either command to include unchanged source files as well.
+CI checks the entire formatting scope on every run.
 The root Prettier config also works with editor integrations. The exclusions
 in `.prettierignore` protect upstream snapshots, generated output and fixtures.
 

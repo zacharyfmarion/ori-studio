@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
 import { DEFAULT_FOLDED_MODEL } from '../../lib/orieditaNativeMetadata';
-import { foldedFigureLayerOrder, type FoldedFigureLayerOrder } from '../../lib/layerOrder/foldedFigureLayerOrder';
+import {
+  foldedFigureLayerOrder,
+  type FoldedFigureLayerOrder,
+} from '../../lib/layerOrder/foldedFigureLayerOrder';
 import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import {
   FOLDED_FIGURE_LAYER_ORDERS_KEY as KEY,
@@ -66,20 +69,28 @@ function figure(
   };
 }
 
-function withRecord(entry: OristudioCpFoldedFigureEntry, layerOrder = held()): OristudioCpFoldedFigureEntry {
+function withRecord(
+  entry: OristudioCpFoldedFigureEntry,
+  layerOrder = held()
+): OristudioCpFoldedFigureEntry {
   return { ...entry, layerOrder };
 }
 
 /** What the writer puts in the bag, read back the way a file is. */
 function saved(extensions: Record<string, unknown>, figures: OristudioCpFoldedFigureEntry[]) {
-  return JSON.parse(JSON.stringify(withFoldedFigureLayerOrders(extensions, figures))) as Record<string, unknown>;
+  return JSON.parse(JSON.stringify(withFoldedFigureLayerOrders(extensions, figures))) as Record<
+    string,
+    unknown
+  >;
 }
 
 describe('a figure’s key', () => {
   it('names the source and the case it shows, so another fold of the same id is told apart', () => {
     const key = foldedFigureLayerOrderKey(figure('generated-1'));
     expect(foldedFigureLayerOrderKey(figure('generated-9'))).toBe(key);
-    expect(foldedFigureLayerOrderKey(figure('generated-1', { fingerprint: 'cs1:edited' }))).not.toBe(key);
+    expect(
+      foldedFigureLayerOrderKey(figure('generated-1', { fingerprint: 'cs1:edited' }))
+    ).not.toBe(key);
     expect(foldedFigureLayerOrderKey(figure('generated-1', { foldCase: 2 }))).not.toBe(key);
   });
 
@@ -96,10 +107,17 @@ describe('a figure’s refold key', () => {
 
   it('is what a Refold keeps: neither the creases nor the case, which an older build’s refold after an edit changes', () => {
     expect(key).toMatch(/^fr1:[0-9a-f]{16}$/);
-    expect(foldedFigureRefoldKey(figure('generated-1', { fingerprint: 'cs1:edited', foldCase: 3, searched: true }))).toBe(key);
+    expect(
+      foldedFigureRefoldKey(
+        figure('generated-1', { fingerprint: 'cs1:edited', foldCase: 3, searched: true })
+      )
+    ).toBe(key);
     // The region a refold re-derives from the same corners, to the float.
     expect(
-      foldedFigureRefoldKey({ ...base, sourceBounds: { minX: 1e-12, minY: -1e-12, maxX: 400 + 1e-10, maxY: 300 } })
+      foldedFigureRefoldKey({
+        ...base,
+        sourceBounds: { minX: 1e-12, minY: -1e-12, maxX: 400 + 1e-10, maxY: 300 },
+      })
     ).toBe(key);
   });
 
@@ -121,7 +139,9 @@ describe('saving a figure’s layer order in the bag', () => {
   it('returns a bag with no record to write as it came, the very object', () => {
     const bag = { futureDocFeature: { a: 1 } };
     expect(withFoldedFigureLayerOrders(bag, [figure('generated-1')])).toBe(bag);
-    expect(withFoldedFigureLayerOrders(bag, [{ ...figure('generated-1'), layerOrder: null }])).toBe(bag);
+    expect(withFoldedFigureLayerOrders(bag, [{ ...figure('generated-1'), layerOrder: null }])).toBe(
+      bag
+    );
   });
 
   it('writes each figure’s record under its id, keyed to the figure, after the other keys', () => {
@@ -130,7 +150,11 @@ describe('saving a figure’s layer order in the bag', () => {
     expect(Object.keys(bag)).toEqual(['futureDocFeature', KEY]);
     expect(bag[KEY]).toEqual({
       figures: {
-        'generated-1': { figureKey: foldedFigureLayerOrderKey(fig), refoldKey: foldedFigureRefoldKey(fig), record: RECORD_JSON },
+        'generated-1': {
+          figureKey: foldedFigureLayerOrderKey(fig),
+          refoldKey: foldedFigureRefoldKey(fig),
+          record: RECORD_JSON,
+        },
       },
     });
   });
@@ -141,21 +165,31 @@ describe('saving a figure’s layer order in the bag', () => {
   });
 
   it('leaves the key out once no figure has a record and nothing is detached', () => {
-    expect(saved({ first: 1, [KEY]: {}, last: 2 }, [figure('generated-1')])).toEqual({ first: 1, last: 2 });
+    expect(saved({ first: 1, [KEY]: {}, last: 2 }, [figure('generated-1')])).toEqual({
+      first: 1,
+      last: 2,
+    });
   });
 
   it('writes back what no figure claims as it came: detached records, other fields, records never linked', () => {
     const value = {
       figures: { 'generated-7': { figureKey: 'fk1:x', record: '{"v":2}' } },
-      detached: [{ figureId: 'generated-3', reason: 'figure-missing', figureKey: 'fk1:y', record: '{"v":1}' }],
+      detached: [
+        {
+          figureId: 'generated-3',
+          reason: 'figure-missing',
+          figureKey: 'fk1:y',
+          record: '{"v":1}',
+        },
+      ],
       laterField: [1],
     };
     expect(saved({ [KEY]: value }, [figure('generated-1')])).toEqual({ [KEY]: value });
     // A figure's own record replaces the one of its id, and the others stay.
     const fig = withRecord(figure('generated-7'));
-    expect((saved({ [KEY]: value }, [fig])[KEY] as typeof value).figures['generated-7']!.figureKey).toBe(
-      foldedFigureLayerOrderKey(fig)
-    );
+    expect(
+      (saved({ [KEY]: value }, [fig])[KEY] as typeof value).figures['generated-7']!.figureKey
+    ).toBe(foldedFigureLayerOrderKey(fig));
   });
 
   it('gives way where the bag holds something under the key that it cannot read', () => {
@@ -188,7 +222,10 @@ describe('attaching saved layer orders at install', () => {
       ...figure('generated-1', { fingerprint }),
       sourceKind: 'generated-3d',
       snapshot: null,
-      folded3d: { current_fold_case: 1, discovered_fold_cases: 1 } as OristudioCpFoldedFigureEntry['folded3d'],
+      folded3d: {
+        current_fold_case: 1,
+        discovered_fold_cases: 1,
+      } as OristudioCpFoldedFigureEntry['folded3d'],
     });
     const bag = bagFor([withRecord(spatial(), waiting)]);
     const linked = linkFoldedFigureLayerOrders(bag, [spatial()]);
@@ -202,7 +239,9 @@ describe('attaching saved layer orders at install', () => {
     ] as const) {
       const detached = linkFoldedFigureLayerOrders(bag, [other]);
       expect(detached.figures[0]!.layerOrder, reason).toBeUndefined();
-      expect(detachedFoldedFigureLayerOrders(detached.extensions).map((entry) => entry.reason)).toEqual([reason]);
+      expect(
+        detachedFoldedFigureLayerOrders(detached.extensions).map((entry) => entry.reason)
+      ).toEqual([reason]);
     }
   });
 
@@ -218,20 +257,36 @@ describe('attaching saved layer orders at install', () => {
   it.each([
     ['its figure is gone', [] as OristudioCpFoldedFigureEntry[], 'figure-missing'],
     // An older build refolded it, or deleted it and folded the same creases on the reused id.
-    ['its figure’s order was searched', [figure('generated-1', { searched: true })], 'order-not-given'],
+    [
+      'its figure’s order was searched',
+      [figure('generated-1', { searched: true })],
+      'order-not-given',
+    ],
     ['its figure shows another case', [figure('generated-1', { foldCase: 2 })], 'figure-changed'],
-    ['its figure was folded from other creases', [figure('generated-1', { fingerprint: 'cs1:edited' })], 'figure-changed'],
+    [
+      'its figure was folded from other creases',
+      [figure('generated-1', { fingerprint: 'cs1:edited' })],
+      'figure-changed',
+    ],
   ])('detaches a record when %s, and keeps it', (_label, figures, reason) => {
     const bag = bagFor([withRecord(figure('generated-1'))]);
-    const record = ((bag[KEY] as { figures: Record<string, { record: string }> }).figures['generated-1']!).record;
+    const record = (bag[KEY] as { figures: Record<string, { record: string }> }).figures[
+      'generated-1'
+    ]!.record;
     const refoldKey = foldedFigureRefoldKey(figure('generated-1'));
     const linked = linkFoldedFigureLayerOrders(bag, figures);
     expect(linked.figures.every((entry) => entry.layerOrder === undefined)).toBe(true);
-    expect(detachedFoldedFigureLayerOrders(linked.extensions)).toEqual([{ figureId: 'generated-1', reason, refoldKey, record }]);
+    expect(detachedFoldedFigureLayerOrders(linked.extensions)).toEqual([
+      { figureId: 'generated-1', reason, refoldKey, record },
+    ]);
     // Written back where it is now, and never attached again, whatever takes the id.
     const again = saved(linked.extensions, linked.figures);
-    expect(detachedFoldedFigureLayerOrders(again)).toEqual([{ figureId: 'generated-1', reason, refoldKey, record }]);
-    expect(linkFoldedFigureLayerOrders(again, [figure('generated-1')]).figures[0]!.layerOrder).toBeUndefined();
+    expect(detachedFoldedFigureLayerOrders(again)).toEqual([
+      { figureId: 'generated-1', reason, refoldKey, record },
+    ]);
+    expect(
+      linkFoldedFigureLayerOrders(again, [figure('generated-1')]).figures[0]!.layerOrder
+    ).toBeUndefined();
   });
 
   describe('a detached record, shown for review (the “Detached by an older build” frame)', () => {
@@ -243,7 +298,10 @@ describe('attaching saved layer orders at install', () => {
      */
     const refoldedByAnOlderBuild = () => {
       const bag = bagFor([withRecord(figure('generated-1'))]);
-      return { bag, figures: [figure('generated-1', { searched: true, fingerprint: 'cs1:edited' })] };
+      return {
+        bag,
+        figures: [figure('generated-1', { searched: true, fingerprint: 'cs1:edited' })],
+      };
     };
 
     it('holds it on its figure for review, never as the figure’s own, and keeps its entry', () => {
@@ -251,7 +309,9 @@ describe('attaching saved layer orders at install', () => {
       const linked = linkFoldedFigureLayerOrders(bag, figures);
       expect(linked.figures[0]!.layerOrder).toBeUndefined();
       expect(linked.figures[0]!.detachedLayerOrder).toEqual({ record: RECORD, json: RECORD_JSON });
-      expect(detachedFoldedFigureLayerOrders(linked.extensions).map((entry) => entry.reason)).toEqual(['order-not-given']);
+      expect(
+        detachedFoldedFigureLayerOrders(linked.extensions).map((entry) => entry.reason)
+      ).toEqual(['order-not-given']);
       // Saved again, unsettled: the entry as it was, and nothing on the figure.
       expect(saved(linked.extensions, linked.figures)).toEqual(saved(linked.extensions, figures));
     });
@@ -264,34 +324,47 @@ describe('attaching saved layer orders at install', () => {
         [{ ...refolded, title: 'Renamed' }],
         [{ ...refolded, sourceBounds: { minX: 0, minY: 0, maxX: 200, maxY: 300 } }],
         [figure('generated-2', { searched: true })],
-        [{ ...refolded, snapshot: null, folded3d: { current_fold_case: 1 } as OristudioCpFoldedFigureEntry['folded3d'] }],
+        [
+          {
+            ...refolded,
+            snapshot: null,
+            folded3d: { current_fold_case: 1 } as OristudioCpFoldedFigureEntry['folded3d'],
+          },
+        ],
       ];
       for (const reopened of others) {
         const linked = linkFoldedFigureLayerOrders(bag, reopened);
         expect(linked.figures.every((entry) => entry.detachedLayerOrder === undefined)).toBe(true);
-        expect(detachedFoldedFigureLayerOrders(saved(linked.extensions, linked.figures))).toHaveLength(1);
+        expect(
+          detachedFoldedFigureLayerOrders(saved(linked.extensions, linked.figures))
+        ).toHaveLength(1);
       }
     });
 
-    it.each(['reattached', 'dismissed'] as const)('drops its entry once %s, and keeps it when that is undone', (settled) => {
-      const { bag, figures } = refoldedByAnOlderBuild();
-      const linked = linkFoldedFigureLayerOrders(bag, figures);
-      const shown = linked.figures[0]!;
-      const after = {
-        ...shown,
-        ...(settled === 'reattached' ? { layerOrder: held() } : {}),
-        detachedLayerOrder: { ...shown.detachedLayerOrder!, settled },
-      };
-      const written = saved(linked.extensions, [after]);
-      expect(detachedFoldedFigureLayerOrders(written)).toEqual([]);
-      if (settled === 'reattached') {
-        expect((written[KEY] as { figures: Record<string, unknown> }).figures['generated-1']).toMatchObject({ record: RECORD_JSON });
-      } else {
-        expect(written[KEY]).toBeUndefined();
+    it.each(['reattached', 'dismissed'] as const)(
+      'drops its entry once %s, and keeps it when that is undone',
+      (settled) => {
+        const { bag, figures } = refoldedByAnOlderBuild();
+        const linked = linkFoldedFigureLayerOrders(bag, figures);
+        const shown = linked.figures[0]!;
+        const after = {
+          ...shown,
+          ...(settled === 'reattached' ? { layerOrder: held() } : {}),
+          detachedLayerOrder: { ...shown.detachedLayerOrder!, settled },
+        };
+        const written = saved(linked.extensions, [after]);
+        expect(detachedFoldedFigureLayerOrders(written)).toEqual([]);
+        if (settled === 'reattached') {
+          expect(
+            (written[KEY] as { figures: Record<string, unknown> }).figures['generated-1']
+          ).toMatchObject({ record: RECORD_JSON });
+        } else {
+          expect(written[KEY]).toBeUndefined();
+        }
+        // The figure as it was before: the entry stays.
+        expect(detachedFoldedFigureLayerOrders(saved(linked.extensions, [shown]))).toHaveLength(1);
       }
-      // The figure as it was before: the entry stays.
-      expect(detachedFoldedFigureLayerOrders(saved(linked.extensions, [shown]))).toHaveLength(1);
-    });
+    );
 
     it('keys its entry to the figure as this build leaves it, so a reload shows it again after a refold, a move or a rename', () => {
       const { bag, figures } = refoldedByAnOlderBuild();
@@ -307,7 +380,9 @@ describe('attaching saved layer orders at install', () => {
         { reason: 'order-not-given', refoldKey: foldedFigureRefoldKey(changed) },
       ]);
       const { detachedLayerOrder: _held, ...reopened } = changed;
-      expect(linkFoldedFigureLayerOrders(written, [reopened]).figures[0]!.detachedLayerOrder).toEqual({
+      expect(
+        linkFoldedFigureLayerOrders(written, [reopened]).figures[0]!.detachedLayerOrder
+      ).toEqual({
         record: RECORD,
         json: RECORD_JSON,
       });
@@ -318,20 +393,30 @@ describe('attaching saved layer orders at install', () => {
       const linked = linkFoldedFigureLayerOrders(bag, figures);
       const shown = linked.figures[0]!;
       // Taken up and saved: the file drops the entry, and the bag in memory still holds it.
-      const taken = { ...shown, layerOrder: held(), detachedLayerOrder: { ...shown.detachedLayerOrder!, settled: 'reattached' as const } };
+      const taken = {
+        ...shown,
+        layerOrder: held(),
+        detachedLayerOrder: { ...shown.detachedLayerOrder!, settled: 'reattached' as const },
+      };
       expect(detachedFoldedFigureLayerOrders(saved(linked.extensions, [taken]))).toEqual([]);
       // Then deleted — or deleted while it showed the flag, the same bag — and saved.
       const written = saved(linked.extensions, []);
-      expect(detachedFoldedFigureLayerOrders(written).map((entry) => entry.reason)).toEqual(['figure-missing']);
+      expect(detachedFoldedFigureLayerOrders(written).map((entry) => entry.reason)).toEqual([
+        'figure-missing',
+      ]);
       // The same creases folded again on the reused id, saved and reopened: nothing shown.
       const fresh = figure('generated-1', { searched: true, fingerprint: 'cs1:edited' });
       const reopened = linkFoldedFigureLayerOrders(saved(written, [fresh]), [fresh]);
       expect(reopened.figures[0]!.detachedLayerOrder).toBeUndefined();
-      expect(detachedFoldedFigureLayerOrders(reopened.extensions).map((entry) => entry.reason)).toEqual(['figure-missing']);
+      expect(
+        detachedFoldedFigureLayerOrders(reopened.extensions).map((entry) => entry.reason)
+      ).toEqual(['figure-missing']);
       // The Delete undone before the save: the figure is back, and so is its claim.
-      expect(detachedFoldedFigureLayerOrders(saved(linked.extensions, [shown])).map((entry) => entry.reason)).toEqual([
-        'order-not-given',
-      ]);
+      expect(
+        detachedFoldedFigureLayerOrders(saved(linked.extensions, [shown])).map(
+          (entry) => entry.reason
+        )
+      ).toEqual(['order-not-given']);
     });
 
     describe('the session’s bag after a save', () => {
@@ -353,7 +438,12 @@ describe('attaching saved layer orders at install', () => {
           expect(detachedFoldedFigureLayerOrders(saved(session, [])), settled).toEqual([]);
           // The settling undone, saved: its entry again, keyed to the figure.
           expect(detachedFoldedFigureLayerOrders(saved(session, [shown])), settled).toEqual([
-            { figureId: 'generated-1', reason: 'order-not-given', refoldKey: foldedFigureRefoldKey(shown), record: RECORD_JSON },
+            {
+              figureId: 'generated-1',
+              reason: 'order-not-given',
+              refoldKey: foldedFigureRefoldKey(shown),
+              record: RECORD_JSON,
+            },
           ]);
         }
       });
@@ -362,10 +452,12 @@ describe('attaching saved layer orders at install', () => {
         const { bag, figures } = refoldedByAnOlderBuild();
         const linked = linkFoldedFigureLayerOrders(bag, figures);
         const session = foldedFigureLayerOrdersAfterSave(linked.extensions, []);
-        expect(detachedFoldedFigureLayerOrders(session).map((entry) => entry.reason)).toEqual(['figure-missing']);
-        expect(detachedFoldedFigureLayerOrders(saved(session, [linked.figures[0]!]))).toMatchObject([
-          { figureId: 'generated-1', reason: 'order-not-given' },
+        expect(detachedFoldedFigureLayerOrders(session).map((entry) => entry.reason)).toEqual([
+          'figure-missing',
         ]);
+        expect(detachedFoldedFigureLayerOrders(saved(session, [linked.figures[0]!]))).toMatchObject(
+          [{ figureId: 'generated-1', reason: 'order-not-given' }]
+        );
       });
 
       it('is the bag as it came when nothing changed', () => {
@@ -379,7 +471,10 @@ describe('attaching saved layer orders at install', () => {
     const bag = {
       [KEY]: {
         figures: { 'generated-4': { figureKey: 'fk1:a', record: RECORD_JSON } },
-        detached: [{ figureId: 'generated-7', reason: 'figure-missing', record: RECORD_JSON }, 'damage'],
+        detached: [
+          { figureId: 'generated-7', reason: 'figure-missing', record: RECORD_JSON },
+          'damage',
+        ],
       },
     };
     expect(figureIdsInFoldedFigureLayerOrders(bag)).toEqual(['generated-4', 'generated-7']);
@@ -388,11 +483,24 @@ describe('attaching saved layer orders at install', () => {
 
   it('attaches a development build’s entry, keyed with `sourceKey`, as a record of its own: never a newer build’s lock', () => {
     const fig = figure('generated-1');
-    const bag = { [KEY]: { figures: { 'generated-1': { figureKey: foldedFigureLayerOrderKey(fig), sourceKey: 'fs1:abc', record: RECORD_JSON } } } };
+    const bag = {
+      [KEY]: {
+        figures: {
+          'generated-1': {
+            figureKey: foldedFigureLayerOrderKey(fig),
+            sourceKey: 'fs1:abc',
+            record: RECORD_JSON,
+          },
+        },
+      },
+    };
     const linked = linkFoldedFigureLayerOrders(bag, [fig]);
     expect(linked.figures[0]!.layerOrder).toEqual(held());
     // Saved again, keyed as this build keys it.
-    expect((saved(linked.extensions, linked.figures)[KEY] as { figures: Record<string, unknown> }).figures['generated-1']).toEqual({
+    expect(
+      (saved(linked.extensions, linked.figures)[KEY] as { figures: Record<string, unknown> })
+        .figures['generated-1']
+    ).toEqual({
       figureKey: foldedFigureLayerOrderKey(fig),
       refoldKey: foldedFigureRefoldKey(fig),
       record: RECORD_JSON,
@@ -420,7 +528,10 @@ describe('attaching saved layer orders at install', () => {
     const bag = {
       [KEY]: {
         figures: {
-          'generated-1': { figureKey: foldedFigureLayerOrderKey(fig), record: '{"v":1,"faces":"none"}' },
+          'generated-1': {
+            figureKey: foldedFigureLayerOrderKey(fig),
+            record: '{"v":1,"faces":"none"}',
+          },
           'generated-2': 'not an entry',
           'generated-3': { record: '{"v":1}' },
         },

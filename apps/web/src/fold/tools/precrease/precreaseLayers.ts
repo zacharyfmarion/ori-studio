@@ -25,7 +25,12 @@
  * Pure: no React, no store, no engine.
  */
 import type { Point } from '../../../lib/geometry';
-import type { FoldCrossSection, FoldCrossSectionRow, FoldLayerGroup, FoldLayerJoin } from '../../engine/foldEngineWire';
+import type {
+  FoldCrossSection,
+  FoldCrossSectionRow,
+  FoldLayerGroup,
+  FoldLayerJoin,
+} from '../../engine/foldEngineWire';
 import type { FoldToolId } from '../foldToolCatalog';
 import type { FoldPick } from '../../canvas/foldPicking';
 import { FOLD_TOP_FLAP, type FoldLayer, type FoldToolSeed } from '../foldToolState';
@@ -57,7 +62,10 @@ export function picksLayers(tools: FoldPrecreasePicks): boolean {
  * every layer a fix or another tool left, carry as before; so does every
  * pick on a 3D state.
  */
-export function choosesLayers(tools: FoldPrecreasePicks, seed: Pick<FoldToolSeed, 'scope'>): boolean {
+export function choosesLayers(
+  tools: FoldPrecreasePicks,
+  seed: Pick<FoldToolSeed, 'scope'>
+): boolean {
   return picksLayers(tools) && (seed.scope === 'layers' || seed.scope === 'depth');
 }
 
@@ -78,7 +86,10 @@ export type FoldExtentStretch = readonly [number, number];
 const CROSSES = 1e-7;
 
 /** A scene point taken square onto the section's line, as a distance from its start. */
-export function distanceAlongSection(section: Pick<FoldCrossSection, 'from' | 'to'>, at: Point): number | null {
+export function distanceAlongSection(
+  section: Pick<FoldCrossSection, 'from' | 'to'>,
+  at: Point
+): number | null {
   const dx = section.to.x - section.from.x;
   const dy = section.to.y - section.from.y;
   const length = Math.hypot(dx, dy);
@@ -108,12 +119,17 @@ export function extentStretch(
  * Per section row, whether a precrease can choose it: the line crosses it,
  * and — for a segment or a pinch — does so within the stretch.
  */
-export function offeredRows(section: Pick<FoldCrossSection, 'rows'>, stretch: FoldExtentStretch | null): boolean[] {
+export function offeredRows(
+  section: Pick<FoldCrossSection, 'rows'>,
+  stretch: FoldExtentStretch | null
+): boolean[] {
   return section.rows.map(
     (row) =>
       row.crossed &&
       (stretch === null ||
-        row.spans.some(([start, end]) => Math.min(stretch[1], end) - Math.max(stretch[0], start) > CROSSES))
+        row.spans.some(
+          ([start, end]) => Math.min(stretch[1], end) - Math.max(stretch[0], start) > CROSSES
+        ))
   );
 }
 
@@ -148,7 +164,9 @@ export function layerPicks(
   offered: readonly boolean[]
 ): FoldLayerPick[] {
   if (!groups) {
-    return section.rows.map((row, index) => (offered[index] ? { rows: [index], faces: row.faces, joins: [] } : NOT_OFFERED));
+    return section.rows.map((row, index) =>
+      offered[index] ? { rows: [index], faces: row.faces, joins: [] } : NOT_OFFERED
+    );
   }
   const groupOf = new Map<number, number>();
   groups.forEach((group, k) => group.faces.forEach((face) => groupOf.set(face, k)));
@@ -160,7 +178,9 @@ export function layerPicks(
     })
   );
   return section.rows.map((row) => {
-    const taken = [...new Set(row.faces.flatMap((face) => groupOf.get(face) ?? []))].sort((a, b) => a - b);
+    const taken = [...new Set(row.faces.flatMap((face) => groupOf.get(face) ?? []))].sort(
+      (a, b) => a - b
+    );
     if (taken.length === 0) return NOT_OFFERED;
     const picked = taken.flatMap((k) => groups[k] ?? []);
     return {
@@ -203,7 +223,9 @@ export function flapLayerRows(
   flap: number,
   picks: readonly FoldLayerPick[]
 ): number[] {
-  const rows = section.rows.flatMap((row, index) => (row.flap === flap ? (picks[index]?.rows ?? []) : []));
+  const rows = section.rows.flatMap((row, index) =>
+    row.flap === flap ? (picks[index]?.rows ?? []) : []
+  );
   return [...new Set(rows)].sort((a, b) => a - b);
 }
 
@@ -219,7 +241,9 @@ export function hoveredLayerPick(
 ): FoldLayerPick | null {
   if (hovered.row !== null) return picks[hovered.row] ?? null;
   if (hovered.flap === null) return null;
-  const rows = section.rows.flatMap((row, index) => (row.flap === hovered.flap ? [picks[index] ?? NOT_OFFERED] : []));
+  const rows = section.rows.flatMap((row, index) =>
+    row.flap === hovered.flap ? [picks[index] ?? NOT_OFFERED] : []
+  );
   return {
     rows: flapLayerRows(section, hovered.flap, picks),
     faces: [...new Set(rows.flatMap((pick) => pick.faces))],
@@ -246,8 +270,12 @@ export function chosenRows(
   moving: readonly number[] | null
 ): { chosen: number[]; creased: number[] } {
   const creasedFaces = new Set(moving ?? []);
-  const creased = section.rows.flatMap((row, index) => (row.faces.some((face) => creasedFaces.has(face)) ? [index] : []));
+  const creased = section.rows.flatMap((row, index) =>
+    row.faces.some((face) => creasedFaces.has(face)) ? [index] : []
+  );
   if (seed?.scope !== 'layers') return { chosen: seed?.scope === 'depth' ? creased : [], creased };
-  const chosen = section.rows.flatMap((row, index) => (seed.layers.some((layer) => sameLayer(layer, row)) ? [index] : []));
+  const chosen = section.rows.flatMap((row, index) =>
+    seed.layers.some((layer) => sameLayer(layer, row)) ? [index] : []
+  );
   return { chosen, creased: [...new Set([...creased, ...chosen])].sort((a, b) => a - b) };
 }

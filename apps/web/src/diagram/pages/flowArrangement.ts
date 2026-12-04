@@ -13,7 +13,11 @@
  *
  * Pure.
  */
-import type { DiagramArrangedStep, DiagramPageArrangement, DiagramPlaceScale } from '../document/diagramDocument';
+import type {
+  DiagramArrangedStep,
+  DiagramPageArrangement,
+  DiagramPlaceScale,
+} from '../document/diagramDocument';
 import { roundPageArrangement, toHundredth } from '../document/pageArrangements';
 import {
   CAPTION_TOP_MM,
@@ -101,7 +105,12 @@ export function packedArrangement(
 /** A packed box on the page. Reflect its position at the stored precision when the first row starts on the right. */
 export function arrangedBox(step: DiagramArrangedStep, mirrorAcrossWidth?: number): PackRect {
   const [x, y, w, h] = step.box;
-  return { x: mirrorAcrossWidth === undefined ? x : toHundredth(mirrorAcrossWidth - x - w), y, w, h };
+  return {
+    x: mirrorAcrossWidth === undefined ? x : toHundredth(mirrorAcrossWidth - x - w),
+    y,
+    w,
+    h,
+  };
 }
 
 /**
@@ -146,7 +155,12 @@ export function arrangedPictureRoom(box: PackRect, lines: number): { w: number; 
  * its middle, taller at its foot — and moves back, by no more than it grew,
  * where that would take it out of `area`. The same box otherwise.
  */
-export function grownToHold(box: PackRect, picture: { w: number; h: number }, lines: number, area: PackRect): PackRect {
+export function grownToHold(
+  box: PackRect,
+  picture: { w: number; h: number },
+  lines: number,
+  area: PackRect
+): PackRect {
   const lackW = picture.w + PICTURE_SIDE_MM - box.w;
   const lackH = NUMBER_ROOM_MM + picture.h + captionHeight(lines) - box.h;
   const growW = lackW > ARRANGED_SLACK_MM / 2 ? lackW : 0;
@@ -154,7 +168,9 @@ export function grownToHold(box: PackRect, picture: { w: number; h: number }, li
   if (growW === 0 && growH === 0) return box;
   const [w, h] = [box.w + growW, box.h + growH];
   let x = box.x - growW / 2;
-  x += Math.min(growW / 2, Math.max(0, area.x - x)) - Math.min(growW / 2, Math.max(0, x + w - (area.x + area.w)));
+  x +=
+    Math.min(growW / 2, Math.max(0, area.x - x)) -
+    Math.min(growW / 2, Math.max(0, x + w - (area.x + area.w)));
   const y = box.y - Math.min(growH, Math.max(0, box.y + h - (area.y + area.h)));
   return { x, y, w, h };
 }
@@ -167,6 +183,11 @@ export function grownToHold(box: PackRect, picture: { w: number; h: number }, li
 export function arrangementFits(arrangement: DiagramPageArrangement, area: PackRect): boolean {
   return Object.values(arrangement.steps).every(({ box: [x, y, w, h] }) => {
     const slack = ARRANGED_SLACK_MM;
-    return x >= area.x - slack && y >= area.y - slack && x + w <= area.x + area.w + slack && y + h <= area.y + area.h + slack;
+    return (
+      x >= area.x - slack &&
+      y >= area.y - slack &&
+      x + w <= area.x + area.w + slack &&
+      y + h <= area.y + area.h + slack
+    );
   });
 }

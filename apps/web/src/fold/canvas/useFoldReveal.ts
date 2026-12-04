@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useCallback, useRef, useState, type PointerEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useRef,
+  useState,
+  type PointerEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { clampReveal } from '../../cp-workspace/folded/layerSpreadSettings';
@@ -16,7 +23,11 @@ export interface FoldRevealGesture {
 }
 /** Reveal is a view gesture. Only its end edits the step, producing one undo;
  * Escape and pointer cancellation simply discard the local preview. */
-export function useFoldReveal(stepId: string | null, spread: LayerSpreadOptions | null, enabled: boolean) {
+export function useFoldReveal(
+  stepId: string | null,
+  spread: LayerSpreadOptions | null,
+  enabled: boolean
+) {
   const { t } = useTranslation();
   const readOnly = useWorkspaceStore((s) => shownFoldSequence(s)?.readOnlyRaw != null);
   const loadId = useWorkspaceStore((s) => s.foldLoadId);
@@ -76,7 +87,13 @@ export function useFoldReveal(stepId: string | null, spread: LayerSpreadOptions 
       if (!active || !available || spread?.kind !== 'connected' || event.button !== 0) return false;
       claim(event);
       event.currentTarget.setPointerCapture(event.pointerId);
-      gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, start: spread, shown: spread };
+      gesture.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        start: spread,
+        shown: spread,
+      };
       return true;
     },
     move: (event) => {

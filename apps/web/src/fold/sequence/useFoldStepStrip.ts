@@ -4,7 +4,13 @@ import type { StepFilmstripWays } from '../../components/steps/StepFilmstrip';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { foldStepSpread } from '../document/foldStepSpread';
 import { cycledBranch, foldPathMoves } from './foldSequencePath';
-import { branchReadout, branchesLabel, moveLabel, replayNote, stripLabel } from './foldSequenceWords';
+import {
+  branchReadout,
+  branchesLabel,
+  moveLabel,
+  replayNote,
+  stripLabel,
+} from './foldSequenceWords';
 import { foldStripCards, type FoldStripCard } from './foldStripCards';
 import { moveFoldReader } from './foldKeys';
 import { foldCardPictureSource } from './useFoldCardPictures';
@@ -65,7 +71,11 @@ export function useFoldStepStrip(view: FoldSequenceView): FoldStepStripModel {
   const pictures = useMemo(
     () =>
       entries.map((entry) =>
-        foldCardPictureSource(entry.session.state, entry.session.fingerprint, foldStepSpread(document, entry.id))
+        foldCardPictureSource(
+          entry.session.state,
+          entry.session.fingerprint,
+          foldStepSpread(document, entry.id)
+        )
       ),
     [entries, document]
   );
@@ -123,7 +133,10 @@ export function useFoldStepStrip(view: FoldSequenceView): FoldStepStripModel {
   return {
     cards:
       rangeStart > 0
-        ? cards.map((card) => ({ ...card, repeatSource: card.entry !== null && card.entry >= rangeStart && card.entry <= rangeEnd }))
+        ? cards.map((card) => ({
+            ...card,
+            repeatSource: card.entry !== null && card.entry >= rangeStart && card.entry <= rangeEnd,
+          }))
         : cards,
     active,
     label: stripLabel(t),

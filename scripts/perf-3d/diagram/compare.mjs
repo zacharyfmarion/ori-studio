@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
 const files = process.argv.slice(2);
-if (!files.length || files.length % 2) throw new Error('usage: node compare.mjs <base.json> <after.json> ...');
+if (!files.length || files.length % 2)
+  throw new Error('usage: node compare.mjs <base.json> <after.json> ...');
 let compared = 0;
 let differing = 0;
 for (let i = 0; i < files.length; i += 2) {
@@ -19,7 +20,9 @@ for (let i = 0; i < files.length; i += 2) {
     compared += 1;
     if (a.scenes[name]?.sha256 !== b.scenes[name]?.sha256) {
       differing += 1;
-      lines.push(`  scene ${name}: ${a.scenes[name]?.sha256?.slice(0, 12)} vs ${b.scenes[name]?.sha256?.slice(0, 12)}`);
+      lines.push(
+        `  scene ${name}: ${a.scenes[name]?.sha256?.slice(0, 12)} vs ${b.scenes[name]?.sha256?.slice(0, 12)}`
+      );
     }
   }
   const sweepA = new Map((a.sweep ?? []).map((entry) => [entry.name, entry]));
@@ -35,7 +38,9 @@ for (let i = 0; i < files.length; i += 2) {
     differing += 1;
     lines.push(`  sweep length ${(a.sweep ?? []).length} vs ${(b.sweep ?? []).length}`);
   }
-  console.log(`${basename(files[i + 1])}: ${names.size} scenes, ${(b.sweep ?? []).length} swept, ${lines.length ? `${lines.length} differ` : 'identical'}`);
+  console.log(
+    `${basename(files[i + 1])}: ${names.size} scenes, ${(b.sweep ?? []).length} swept, ${lines.length ? `${lines.length} differ` : 'identical'}`
+  );
   for (const line of lines) console.log(line);
 }
 console.log(`compared ${compared}, differing ${differing}`);

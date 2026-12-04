@@ -93,7 +93,12 @@ export async function addStepPictures(
     for (const file of ordered) {
       const id = newId('asset');
       const result = await importStepPicture(file, id, options.dependencies);
-      trackDiagramPictureUploaded(result.format, uploadOutcome(result), result.fileBytes, ordered.length);
+      trackDiagramPictureUploaded(
+        result.format,
+        uploadOutcome(result),
+        result.fileBytes,
+        ordered.length
+      );
       if (!result.ok) {
         failures.push({ name: file.name, reason: result.reason });
         continue;
@@ -136,8 +141,12 @@ export async function pickStepPictures(
   const { diagram, diagramSelectedStepId } = useWorkspaceStore.getState();
   const anchorStepId =
     options.anchorStepId !== undefined ? options.anchorStepId : diagramSelectedStepId;
-  const target = diagram && options.replaceStepId !== undefined ? stepById(diagram, options.replaceStepId) : null;
-  const replacing = diagram !== null && target !== null && stepPictureSource(target, diagram.assets) !== null;
+  const target =
+    diagram && options.replaceStepId !== undefined
+      ? stepById(diagram, options.replaceStepId)
+      : null;
+  const replacing =
+    diagram !== null && target !== null && stepPictureSource(target, diagram.assets) !== null;
   const files = await getFileService().openBinaryFiles({
     title:
       options.replaceStepId === undefined
@@ -157,8 +166,22 @@ export async function pickStepPictures(
 export function assetFrom(id: string, result: ImportedPicture & { ok: true }): DiagramPictureAsset {
   const { content, bytes } = result;
   return content.kind === 'svg'
-    ? { id, kind: 'svg', svg: content.svg, widthPx: content.widthPx, heightPx: content.heightPx, bytes }
-    : { id, kind: 'raster', src: content.src, widthPx: content.widthPx, heightPx: content.heightPx, bytes };
+    ? {
+        id,
+        kind: 'svg',
+        svg: content.svg,
+        widthPx: content.widthPx,
+        heightPx: content.heightPx,
+        bytes,
+      }
+    : {
+        id,
+        kind: 'raster',
+        src: content.src,
+        widthPx: content.widthPx,
+        heightPx: content.heightPx,
+        bytes,
+      };
 }
 
 export function uploadOutcome(result: ImportedPicture): DiagramPictureUploadOutcome {
@@ -194,11 +217,12 @@ const NAMED_FAILURES = 3;
 
 function reportFailures(failures: StepPictureUploadResult['failures']): void {
   const t = i18n.t;
-  const lines = failures
-    .slice(0, NAMED_FAILURES)
-    .map(({ name, reason }) =>
-      t('toasts:diagram.uploadFailureLine', '{{name}}: {{reason}}', { name, reason: failureReason(reason) })
-    );
+  const lines = failures.slice(0, NAMED_FAILURES).map(({ name, reason }) =>
+    t('toasts:diagram.uploadFailureLine', '{{name}}: {{reason}}', {
+      name,
+      reason: failureReason(reason),
+    })
+  );
   const rest = failures.length - NAMED_FAILURES;
   if (rest > 0) {
     lines.push(

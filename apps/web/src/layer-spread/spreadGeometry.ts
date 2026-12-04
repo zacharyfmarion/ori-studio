@@ -7,9 +7,19 @@ import {
   type FoldedSceneInk,
   type LineInk,
 } from '../cp-workspace/adapters/cpFoldedToScene';
-import type { SpreadFaceGeometry, SpreadGeometry } from '../cp-workspace/renderer/programs/spreadProgram';
+import type {
+  SpreadFaceGeometry,
+  SpreadGeometry,
+} from '../cp-workspace/renderer/programs/spreadProgram';
 import type { Rgba } from '../cp-workspace/renderer/types';
-import type { PaperScene, PaperItem, PaperFaceItem, PaperLineItem, PaperLineRole, ScenePoint } from '../lib/paper/paperScene';
+import type {
+  PaperScene,
+  PaperItem,
+  PaperFaceItem,
+  PaperLineItem,
+  PaperLineRole,
+  ScenePoint,
+} from '../lib/paper/paperScene';
 import type { PaperStyle } from '../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES, surfacePaperStyle } from '../lib/paper/paperStyleResolve';
 import { erodeLine, paperFaceFill, penDashPt, penForRole } from '../lib/paper/paperSvg';
@@ -27,7 +37,11 @@ import type { ConnectedInk, ConnectedPaperScene } from './connectedScene';
  * changed, or more dashed pens than the program has slots — is drawn face by
  * face through the painter's own geometry instead, which draws the same.
  */
-export function spreadGeometry(scene: ConnectedPaperScene, style: PaperStyle, ink: FoldedSceneInk): SpreadGeometry {
+export function spreadGeometry(
+  scene: ConnectedPaperScene,
+  style: PaperStyle,
+  ink: FoldedSceneInk
+): SpreadGeometry {
   return meshSpreadGeometry(scene, style, ink) ?? paintedSpreadGeometry(scene, style, ink);
 }
 
@@ -49,7 +63,9 @@ function depthRange(positions: readonly Point3[]): { lo: number; span: number } 
 function depthSearch(scene: ConnectedPaperScene, lo: number, span: number) {
   const { mesh, front } = scene.connected;
   const triangles: Point3[][][] = front.map(() => []);
-  mesh.triangleFaces.forEach((f, t) => triangles[f]!.push(mesh.triangles[t]!.map((v) => mesh.positions[v]!)));
+  mesh.triangleFaces.forEach((f, t) =>
+    triangles[f]!.push(mesh.triangles[t]!.map((v) => mesh.positions[v]!))
+  );
   return (face: number, x: number, y: number): number => {
     let distance = Infinity;
     let closest = lo;
@@ -61,10 +77,13 @@ function depthSearch(scene: ConnectedPaperScene, lo: number, span: number) {
       // especially on thin flaps. Extend depth from the nearest material edge
       // continuously instead of snapping that vertex to an arbitrary mid-plane.
       for (let i = 0; i < 3; i++) {
-        const a = p[i]!, b = p[(i + 1) % 3]!;
-        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const a = p[i]!,
+          b = p[(i + 1) % 3]!;
+        const dx = b[0] - a[0],
+          dy = b[1] - a[1];
         const length2 = dx * dx + dy * dy;
-        const u = length2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / length2)) : 0;
+        const u =
+          length2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / length2)) : 0;
         const d = (x - a[0] - u * dx) ** 2 + (y - a[1] - u * dy) ** 2;
         if (d < distance) {
           distance = d;
@@ -81,18 +100,25 @@ function depthSearch(scene: ConnectedPaperScene, lo: number, span: number) {
  * for: what a scene the mesh cannot draw is drawn with, and what the mesh's
  * drawing must match.
  */
-export function paintedSpreadGeometry(scene: ConnectedPaperScene, style: PaperStyle, ink: FoldedSceneInk): SpreadGeometry {
+export function paintedSpreadGeometry(
+  scene: ConnectedPaperScene,
+  style: PaperStyle,
+  ink: FoldedSceneInk
+): SpreadGeometry {
   const { mesh, front } = scene.connected;
   const { lo, span } = depthRange(mesh.positions);
   const depth = depthSearch(scene, lo, span);
   const items: PaperItem[][] = front.map(() => []);
   for (const item of scene.items)
-    if (item.kind !== 'markup' && !item.hidden && item.face !== undefined) items[item.face]!.push(item);
+    if (item.kind !== 'markup' && !item.hidden && item.face !== undefined)
+      items[item.face]!.push(item);
   const faces = items.map((items, face) => {
     const plain: PaperScene = { items, sheet: scene.sheet, bounds: scene.bounds };
     const geometry = paperSceneToFoldedGeometry(plain, style, ink);
     const depths = (xy: Float32Array) =>
-      Float32Array.from({ length: xy.length / 2 }, (_, v) => depth(face, xy[2 * v]!, xy[2 * v + 1]!));
+      Float32Array.from({ length: xy.length / 2 }, (_, v) =>
+        depth(face, xy[2 * v]!, xy[2 * v + 1]!)
+      );
     geometry.fills.depth = depths(geometry.fills.position);
     geometry.strokes.depth = depths(geometry.strokes.a);
     geometry.strokes.depthEnd = depths(geometry.strokes.b);
@@ -109,7 +135,10 @@ function heightOn(line: ConnectedInk, point: ScenePoint): number {
   const dx = b[0] - a[0],
     dy = b[1] - a[1];
   const length2 = dx * dx + dy * dy;
-  const t = length2 > 0 ? Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length2)) : 0;
+  const t =
+    length2 > 0
+      ? Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length2))
+      : 0;
   return a[2] + t * (b[2] - a[2]);
 }
 
@@ -118,7 +147,11 @@ function heightOn(line: ConnectedInk, point: ScenePoint): number {
  * triangle's three vertices, a line its eroded ends at the drawn line's
  * height there. Null for a scene that is not a live drawing of its mesh.
  */
-export function meshSpreadGeometry(scene: ConnectedPaperScene, effective: PaperStyle, ink: FoldedSceneInk): SpreadGeometry | null {
+export function meshSpreadGeometry(
+  scene: ConnectedPaperScene,
+  effective: PaperStyle,
+  ink: FoldedSceneInk
+): SpreadGeometry | null {
   const { mesh, front, ink: drawn } = scene.connected;
   const { positions, triangles, triangleFaces } = mesh;
   const faceCount = front.length;
@@ -148,7 +181,11 @@ export function meshSpreadGeometry(scene: ConnectedPaperScene, effective: PaperS
     const cache = override ? faceFills : sideFills[item.side];
     const key = override ? item.face : item.shade;
     let fill = cache.get(key);
-    if (!fill) cache.set(key, (fill = faceFill(paperFaceFill(style, item.side, item.shade), faceAlpha, override)));
+    if (!fill)
+      cache.set(
+        key,
+        (fill = faceFill(paperFaceFill(style, item.side, item.shade), faceAlpha, override))
+      );
     return fill;
   };
 
@@ -181,7 +218,14 @@ export function meshSpreadGeometry(scene: ConnectedPaperScene, effective: PaperS
     if (item.kind === 'face') {
       const ring = item.rings[0];
       const ids = triangles[next];
-      if (item.outline || item.rings.length !== 1 || ring?.length !== 3 || !ids || triangleFaces[next] !== item.face) return null;
+      if (
+        item.outline ||
+        item.rings.length !== 1 ||
+        ring?.length !== 3 ||
+        !ids ||
+        triangleFaces[next] !== item.face
+      )
+        return null;
       for (let k = 0; k < 3; k++) {
         const p = positions[ids[k]!]!;
         if (ring[k]![0] !== p[0] || ring[k]![1] !== p[1]) return null;
@@ -244,7 +288,8 @@ export function meshSpreadGeometry(scene: ConnectedPaperScene, effective: PaperS
       widthMul[s] = pen.width;
       dashSlot[s] = pen.slot;
       // A centred pattern starts half the line's length before it: its first run's middle on the midpoint.
-      dashPhase[s] = pen.slot === 0 || !pen.centred ? 0 : -Math.hypot(to[0] - from[0], to[1] - from[1]) / 2;
+      dashPhase[s] =
+        pen.slot === 0 || !pen.centred ? 0 : -Math.hypot(to[0] - from[0], to[1] - from[1]) / 2;
       if (pen.slot) dashed[item.face] = 1;
       const line = source[i]! >= 0 ? drawn[source[i]!]! : null;
       if (line) {
@@ -279,7 +324,11 @@ export function meshSpreadGeometry(scene: ConnectedPaperScene, effective: PaperS
         depth: depth.subarray(s0, s1),
         depthEnd: depthEnd.subarray(s0, s1),
         ...(dashed[f]
-          ? { dashPatterns: dashes.patterns, dashSlot: dashSlot.subarray(s0, s1), dashPhase: dashPhase.subarray(s0, s1) }
+          ? {
+              dashPatterns: dashes.patterns,
+              dashSlot: dashSlot.subarray(s0, s1),
+              dashPhase: dashPhase.subarray(s0, s1),
+            }
           : {}),
       },
     });

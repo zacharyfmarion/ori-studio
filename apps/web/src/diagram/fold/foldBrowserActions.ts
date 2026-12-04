@@ -51,7 +51,9 @@ export function openFoldBrowser(): void {
     return;
   }
   const fill: DiagramPullAnchor = { kind: 'fill', stepId: selected };
-  store.openDiagramFoldBrowser(anchorTakesCard(store.diagram, fill) ? fill : { kind: 'after', stepId: selected });
+  store.openDiagramFoldBrowser(
+    anchorTakesCard(store.diagram, fill) ? fill : { kind: 'after', stepId: selected }
+  );
 }
 
 /** From Fold… on an empty step: the first step fills it, the rest follow it. */
@@ -84,16 +86,22 @@ export async function pullFromFold(
   const fold = await loadFold();
   // A 3D step is drawn in the diagram's light: the one it has, or a new one's.
   const style = store.diagram?.style ?? DEFAULT_DIAGRAM_STYLE;
-  const { sent, failed, spreadFailed, placed } = await fold.pullFoldTargets(fold.foldSession(), shown.document.id, targets, {
-    t,
-    style,
-  });
+  const { sent, failed, spreadFailed, placed } = await fold.pullFoldTargets(
+    fold.foldSession(),
+    shown.document.id,
+    targets,
+    {
+      t,
+      style,
+    }
+  );
   if (failed > placed.length) {
     toast.error(
       t('toasts:diagram.fold.someFailed', {
         count: failed - placed.length,
         defaultValue_one: 'A step couldn’t be captured from Fold, so it was left out.',
-        defaultValue_other: '{{count}} steps couldn’t be captured from Fold, so they were left out.',
+        defaultValue_other:
+          '{{count}} steps couldn’t be captured from Fold, so they were left out.',
       })
     );
   }
@@ -109,27 +117,43 @@ export async function pullFromFold(
       })
     );
   }
-  const pulled = useWorkspaceStore
-    .getState()
-    .pullFoldDiagramSteps(sent, anchor, { loadId, label: 'Add steps from Fold', ...(opening !== undefined ? { opening } : {}) });
+  const pulled = useWorkspaceStore.getState().pullFoldDiagramSteps(sent, anchor, {
+    loadId,
+    label: 'Add steps from Fold',
+    ...(opening !== undefined ? { opening } : {}),
+  });
   if (!pulled) return 0;
   const added = pulled.stepIds.length + pulled.turnIds.length;
-  trackFoldStepSentToDiagram(via, added > 1 ? 'many' : 'one', {
-    option: useSettingsStore.getState().diagramFoldMergePrecreases ? 'on' : 'off',
-    // A run captured as one step: one that could not be is left out, and merged nothing.
-    merged: sent.some((entry) => !('kind' in entry) && entry.source.kind === 'fold-step' && entry.source.through !== undefined)
-      ? 'some'
-      : 'none',
-    mergedFolds: mergedRunsOf(shown.document, sent).some((run) =>
-      run.some((node) => isLockedStep(node) || !UNFOLDING.has(node.op.kind))
+  trackFoldStepSentToDiagram(
+    via,
+    added > 1 ? 'many' : 'one',
+    {
+      option: useSettingsStore.getState().diagramFoldMergePrecreases ? 'on' : 'off',
+      // A run captured as one step: one that could not be is left out, and merged nothing.
+      merged: sent.some(
+        (entry) =>
+          !('kind' in entry) &&
+          entry.source.kind === 'fold-step' &&
+          entry.source.through !== undefined
+      )
+        ? 'some'
+        : 'none',
+      mergedFolds: mergedRunsOf(shown.document, sent).some((run) =>
+        run.some((node) => isLockedStep(node) || !UNFOLDING.has(node.op.kind))
+      )
+        ? 'some'
+        : 'none',
+    },
+    // Whether any step it added shows a 3D state in 3D: whether 3D steps reach the Diagram.
+    sent.some(
+      (entry) =>
+        !('kind' in entry) &&
+        entry.source.kind === 'fold-step' &&
+        entry.source.render.mode === 'folded-3d'
     )
       ? 'some'
-      : 'none',
-  },
-  // Whether any step it added shows a 3D state in 3D: whether 3D steps reach the Diagram.
-  sent.some((entry) => !('kind' in entry) && entry.source.kind === 'fold-step' && entry.source.render.mode === 'folded-3d')
-    ? 'some'
-    : 'none');
+      : 'none'
+  );
   trackPulledEntries(pulled, anchor);
   return added;
 }
@@ -148,7 +172,8 @@ function foldStepNumber(document: FoldSequenceDocument, stepId: string): number 
 function foldTargetNumbers(document: FoldSequenceDocument, target: FoldPullStepTarget): number[] {
   const first = foldStepNumber(document, target.step);
   if (first === null) return [];
-  const last = target.through === undefined ? first : (foldStepNumber(document, target.through) ?? first);
+  const last =
+    target.through === undefined ? first : (foldStepNumber(document, target.through) ?? first);
   return Array.from({ length: Math.max(1, last - first + 1) }, (_, index) => first + index);
 }
 
@@ -158,7 +183,10 @@ function foldTargetNumbers(document: FoldSequenceDocument, target: FoldPullStepT
  * (`PLACED`), each run whole ("Steps 3–5"). By their numbers in Fold, so the
  * reader can find them there and add them one by one.
  */
-function sayPlacedLeftOut(document: FoldSequenceDocument, targets: readonly FoldPullStepTarget[]): void {
+function sayPlacedLeftOut(
+  document: FoldSequenceDocument,
+  targets: readonly FoldPullStepTarget[]
+): void {
   const t = i18n.t.bind(i18n);
   const numbers = [...new Set(targets.flatMap((target) => foldTargetNumbers(document, target)))];
   const steps = formatStepRuns(numbers, i18n.language);
@@ -166,8 +194,10 @@ function sayPlacedLeftOut(document: FoldSequenceDocument, targets: readonly Fold
     t('toasts:diagram.fold.placedLeftOut', {
       count: Math.max(1, numbers.length),
       steps,
-      defaultValue_one: 'Step {{steps}} stands up out of flat, which a merged step can’t picture yet, so it was left out.',
-      defaultValue_other: 'Steps {{steps}} stand up out of flat, which a merged step can’t picture yet, so they were left out.',
+      defaultValue_one:
+        'Step {{steps}} stands up out of flat, which a merged step can’t picture yet, so it was left out.',
+      defaultValue_other:
+        'Steps {{steps}} stand up out of flat, which a merged step can’t picture yet, so they were left out.',
     })
   );
 }
@@ -206,7 +236,10 @@ function targetOf(node: FoldStepNode): FoldPullTarget {
  * every step from the first to it — then Finished, the state it leaves, when
  * the steps fold at all. Nothing for the flat sheet.
  */
-export function foldSendTargets(path: readonly FoldStepNode[], scope: FoldSendToDiagramScope): FoldPullTarget[] {
+export function foldSendTargets(
+  path: readonly FoldStepNode[],
+  scope: FoldSendToDiagramScope
+): FoldPullTarget[] {
   const last = path.at(-1);
   if (!last) return [];
   if (scope === 'step') return [targetOf(last)];
@@ -220,17 +253,24 @@ export function foldSendTargets(path: readonly FoldStepNode[], scope: FoldSendTo
 const UNFOLDING = new Set(['precrease', 'repeat']);
 
 /** The runs of Fold steps `sent` draws as one step each, as `document`'s steps. */
-function mergedRunsOf(document: FoldSequenceDocument, sent: readonly SentDiagramEntry[]): FoldStepNode[][] {
+function mergedRunsOf(
+  document: FoldSequenceDocument,
+  sent: readonly SentDiagramEntry[]
+): FoldStepNode[][] {
   const tree = foldStepTree(document.steps);
   return sent.flatMap((entry) => {
-    if ('kind' in entry || entry.source.kind !== 'fold-step' || entry.source.through === undefined) return [];
+    if ('kind' in entry || entry.source.kind !== 'fold-step' || entry.source.through === undefined)
+      return [];
     const run = pathBetween(tree, entry.source.step, entry.source.through);
     return run ? [run] : [];
   });
 }
 
 /** The runs Merge symmetric steps draws as one along `path`, told by the Fold session while it is held. */
-async function pathMerges(sequence: string, path: readonly FoldStepNode[]): Promise<FoldMergedRun[]> {
+async function pathMerges(
+  sequence: string,
+  path: readonly FoldStepNode[]
+): Promise<FoldMergedRun[]> {
   const fold = await loadFold();
   const session = fold.foldSession();
   const release = session.retain();
@@ -251,12 +291,18 @@ export async function sendFoldStepsToDiagram(scope: FoldSendToDiagramScope): Pro
   const store = useWorkspaceStore.getState();
   const t = i18n.t.bind(i18n);
   if (store.diagramReadOnly) {
-    toast.error(t('toasts:diagram.capture.readOnly', 'This diagram was made with a newer Ori Studio and opens read-only.'));
+    toast.error(
+      t(
+        'toasts:diagram.capture.readOnly',
+        'This diagram was made with a newer Ori Studio and opens read-only.'
+      )
+    );
     return false;
   }
   const shown = shownFoldSequence(store);
   const cursor = store.foldReader?.cursor ?? null;
-  const path = shown && cursor !== null ? (pathTo(foldStepTree(shown.document.steps), cursor) ?? []) : [];
+  const path =
+    shown && cursor !== null ? (pathTo(foldStepTree(shown.document.steps), cursor) ?? []) : [];
   const targets = foldSendTargets(path, scope);
   if (!shown || targets.length === 0) {
     toast.error(t('common:capability.foldNoSteps', 'Fold a step first'));
@@ -265,7 +311,9 @@ export async function sendFoldStepsToDiagram(scope: FoldSendToDiagramScope): Pro
   // The path, with Merge symmetric steps as the From Fold… browser last left it: mirror images and Repeats merged,
   // turned copies apart. One step sends that step alone.
   const merging = scope === 'path' && useSettingsStore.getState().diagramFoldMergePrecreases;
-  const sent = merging ? mergedPullTargets(targets, await pathMerges(shown.document.id, path)) : targets;
+  const sent = merging
+    ? mergedPullTargets(targets, await pathMerges(shown.document.id, path))
+    : targets;
   const added = await pullFromFold(sent, { kind: 'end' }, { via: 'fold' });
   if (added === 0) return false;
   toast.success(

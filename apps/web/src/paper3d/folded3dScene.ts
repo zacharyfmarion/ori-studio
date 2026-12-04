@@ -150,7 +150,9 @@ export function folded3dPaperScene(
     showFaces: plan.fills,
     showEdges: plan.strokes,
   });
-  return options.cuts?.planes.some(Boolean) ? cutSkinsScene(scene, mesh, camera, options.cuts) : scene;
+  return options.cuts?.planes.some(Boolean)
+    ? cutSkinsScene(scene, mesh, camera, options.cuts)
+    : scene;
 }
 
 /** Where a pixel's paper lies against a face's cut: a sign, positive on the plane's side. */
@@ -177,17 +179,35 @@ function faceScreenSide(
   if (!plane) return null;
   const { slots, topology, positions } = mesh;
   const project = (v: number) => {
-    const view = toViewSpace(positions[3 * v]!, positions[3 * v + 1]!, positions[3 * v + 2]!, camera);
+    const view = toViewSpace(
+      positions[3 * v]!,
+      positions[3 * v + 1]!,
+      positions[3 * v + 2]!,
+      camera
+    );
     const at = projectViewPoint(view, camera);
-    const side = spatialFaceClipSide(plane, cuts.rest[3 * v]!, cuts.rest[3 * v + 1]!, cuts.rest[3 * v + 2]!);
+    const side = spatialFaceClipSide(
+      plane,
+      cuts.rest[3 * v]!,
+      cuts.rest[3 * v + 1]!,
+      cuts.rest[3 * v + 2]!
+    );
     return { x: at[0], y: at[1], q: side / (camera.camDist - view[2]) };
   };
   let best: ReturnType<typeof project>[] | null = null;
   let bestArea = 0;
   for (const slot of faceSlots) {
     for (let at = slots.indexStart[slot]!; at + 2 < slots.indexStart[slot + 1]!; at += 3) {
-      const corners = [topology.faceIndices[at]!, topology.faceIndices[at + 1]!, topology.faceIndices[at + 2]!].map(project);
-      const [a, b, c] = corners as [ReturnType<typeof project>, ReturnType<typeof project>, ReturnType<typeof project>];
+      const corners = [
+        topology.faceIndices[at]!,
+        topology.faceIndices[at + 1]!,
+        topology.faceIndices[at + 2]!,
+      ].map(project);
+      const [a, b, c] = corners as [
+        ReturnType<typeof project>,
+        ReturnType<typeof project>,
+        ReturnType<typeof project>,
+      ];
       const area = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
       if (area > bestArea) {
         bestArea = area;
@@ -196,7 +216,11 @@ function faceScreenSide(
     }
   }
   if (!best || !(bestArea > 1e-6)) return null;
-  const [p0, p1, p2] = best as [ReturnType<typeof project>, ReturnType<typeof project>, ReturnType<typeof project>];
+  const [p0, p1, p2] = best as [
+    ReturnType<typeof project>,
+    ReturnType<typeof project>,
+    ReturnType<typeof project>,
+  ];
   const e1 = [p1.x - p0.x, p1.y - p0.y];
   const e2 = [p2.x - p0.x, p2.y - p0.y];
   const d = e1[0]! * e2[1]! - e1[1]! * e2[0]!;
@@ -242,7 +266,12 @@ function ringArea(ring: readonly ScenePoint[]): number {
  * keeps an even-odd set's holes: a point on one side is inside a cut ring
  * exactly when it is inside the ring.
  */
-function cutSkinsScene(scene: PaperScene, mesh: Folded3dMesh, camera: CameraUniforms, cuts: SpatialFaceCuts): PaperScene {
+function cutSkinsScene(
+  scene: PaperScene,
+  mesh: Folded3dMesh,
+  camera: CameraUniforms,
+  cuts: SpatialFaceCuts
+): PaperScene {
   // The slots of each cut face, once: a face's layers across the cells of its plane.
   const slotsOf = new Map<number, number[]>();
   for (let slot = 0; slot < mesh.slots.count; slot += 1) {
@@ -254,7 +283,8 @@ function cutSkinsScene(scene: PaperScene, mesh: Folded3dMesh, camera: CameraUnif
   }
   const sides = new Map<number, ScreenSide | null>();
   const sideOf = (face: number): ScreenSide | null => {
-    if (!sides.has(face)) sides.set(face, faceScreenSide(mesh, camera, cuts, face, slotsOf.get(face) ?? []));
+    if (!sides.has(face))
+      sides.set(face, faceScreenSide(mesh, camera, cuts, face, slotsOf.get(face) ?? []));
     return sides.get(face) ?? null;
   };
   const items: PaperItem[] = [];
@@ -266,7 +296,9 @@ function cutSkinsScene(scene: PaperScene, mesh: Folded3dMesh, camera: CameraUnif
       continue;
     }
     const part = (sign: 1 | -1) =>
-      item.rings.map((ring) => cutRing(ring, side, sign)).filter((ring) => ring.length >= 3 && ringArea(ring) !== 0);
+      item.rings
+        .map((ring) => cutRing(ring, side, sign))
+        .filter((ring) => ring.length >= 3 && ringArea(ring) !== 0);
     const inside = part(1);
     if (inside.length === 0) {
       items.push(item);

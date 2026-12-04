@@ -38,7 +38,8 @@ export type LayerOrderOutcome = 'applied' | 'cancelled';
  * with the refusal's code), on an engine that stopped (`crashed`), or on one
  * the browser couldn't load (`unavailable`: offline, say).
  */
-export type LayerOrderClosedOutcome = 'applied' | 'unchanged' | 'cancelled' | 'refused' | 'crashed' | 'unavailable';
+export type LayerOrderClosedOutcome =
+  'applied' | 'unchanged' | 'cancelled' | 'refused' | 'crashed' | 'unavailable';
 
 /** A refused open's code: an enum, never its details. */
 export type LayerOrderRefusalCode = LayerRefusal['code'];
@@ -56,7 +57,9 @@ export const LAYER_ORDER_CONSTRAINT_COUNT_BUCKETS = [0, 1, 2, 5, 10, 20] as cons
 export const LAYER_ORDER_SOLUTIONS_BUCKETS = [0, 1, 2, 5, 10, 100, 1000] as const;
 
 /** How long the dialog stayed open: a glance, a quick fix, a session. */
-export const LAYER_ORDER_ELAPSED_MS_BUCKETS = [5_000, 15_000, 30_000, 60_000, 180_000, 600_000] as const;
+export const LAYER_ORDER_ELAPSED_MS_BUCKETS = [
+  5_000, 15_000, 30_000, 60_000, 180_000, 600_000,
+] as const;
 
 /** How many saved constraints an edit left needing attention. */
 export const LAYER_ORDER_BROKEN_COUNT_BUCKETS = [1, 2, 5, 10] as const;
@@ -72,7 +75,10 @@ export const LAYER_ORDER_OBJECT_COUNT_BUCKETS = [1, 2, 5] as const;
  */
 export type LayerOrderSolutionsBucket = string;
 
-export function solutionsBucket(count: LayerTally | null, runs: boolean): LayerOrderSolutionsBucket {
+export function solutionsBucket(
+  count: LayerTally | null,
+  runs: boolean
+): LayerOrderSolutionsBucket {
   if (!runs) return 'skipped';
   if (!count) return 'pending';
   if (count.exact) return bucketCount(count.n, LAYER_ORDER_SOLUTIONS_BUCKETS);
@@ -105,7 +111,10 @@ export type LayerOrderFact =
     }
   | {
       readonly event: 'layer constraint blocked';
-      readonly properties: { readonly constraint_count_bucket: string; readonly object_count_bucket: string };
+      readonly properties: {
+        readonly constraint_count_bucket: string;
+        readonly object_count_bucket: string;
+      };
     }
   | {
       readonly event: 'layer order dialog closed';
@@ -122,11 +131,17 @@ export type LayerOrderFact =
     }
   | {
       readonly event: 'layer constraints need attention';
-      readonly properties: { readonly surface: LayerOrderSurface; readonly broken_count_bucket: string };
+      readonly properties: {
+        readonly surface: LayerOrderSurface;
+        readonly broken_count_bucket: string;
+      };
     }
   | {
       readonly event: 'layer constraints dismissed';
-      readonly properties: { readonly surface: LayerOrderSurface; readonly constraint_count_bucket: string };
+      readonly properties: {
+        readonly surface: LayerOrderSurface;
+        readonly constraint_count_bucket: string;
+      };
     };
 
 export function dialogOpenedFact(
@@ -207,7 +222,10 @@ export function needsAttentionFact(
 ): Extract<LayerOrderFact, { event: 'layer constraints need attention' }> {
   return {
     event: 'layer constraints need attention',
-    properties: { surface, broken_count_bucket: bucketCount(broken, LAYER_ORDER_BROKEN_COUNT_BUCKETS) },
+    properties: {
+      surface,
+      broken_count_bucket: bucketCount(broken, LAYER_ORDER_BROKEN_COUNT_BUCKETS),
+    },
   };
 }
 
@@ -218,6 +236,9 @@ export function dismissedFact(
 ): Extract<LayerOrderFact, { event: 'layer constraints dismissed' }> {
   return {
     event: 'layer constraints dismissed',
-    properties: { surface, constraint_count_bucket: bucketCount(constraints, LAYER_ORDER_CONSTRAINT_COUNT_BUCKETS) },
+    properties: {
+      surface,
+      constraint_count_bucket: bucketCount(constraints, LAYER_ORDER_CONSTRAINT_COUNT_BUCKETS),
+    },
   };
 }

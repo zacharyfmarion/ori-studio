@@ -43,7 +43,12 @@ import {
   type FoldSeedScope,
   type SheetPoint,
 } from '../document/foldSequenceDocument';
-import type { FoldAxiomCandidate, FoldAxiomLine, FoldEngineRefused, FoldScene } from '../engine/foldEngineWire';
+import type {
+  FoldAxiomCandidate,
+  FoldAxiomLine,
+  FoldEngineRefused,
+  FoldScene,
+} from '../engine/foldEngineWire';
 import {
   alongLine,
   applyIsometry,
@@ -67,7 +72,12 @@ import {
   type FoldPointPick,
   type FoldSegmentPick,
 } from '../canvas/foldPicking';
-import { lineModeAxiom, type FoldKind, type FoldLineModeId, type FoldSecondLineModeId } from './foldToolCatalog';
+import {
+  lineModeAxiom,
+  type FoldKind,
+  type FoldLineModeId,
+  type FoldSecondLineModeId,
+} from './foldToolCatalog';
 import { inSlotOrder, lineModeInput } from './foldToolRegistry';
 import type { FoldResolvedSeed } from './foldToolState';
 import { choosesLayers } from './precrease/precreaseLayers';
@@ -141,7 +151,9 @@ export type FoldStepBuild =
  * code: no paper on the side that would move, an axiom with no root here,
  * or a crimp's second line drawn off the paper, which misses its tip.
  */
-export function clientRefusal(code: 'no_moving_side' | 'no_root' | 'crimp_misses_tip'): FoldEngineRefused {
+export function clientRefusal(
+  code: 'no_moving_side' | 'no_root' | 'crimp_misses_tip'
+): FoldEngineRefused {
   return { status: 'refused', refusal: { code }, fixes: [], faces: [], vertices: [] };
 }
 
@@ -170,7 +182,8 @@ function paperOn(index: FoldPickIndex, line: FoldModelLine, sign: 1 | -1): Paper
   return pieces;
 }
 
-const areaOf = (pieces: readonly PaperPiece[]) => pieces.reduce((sum, piece) => sum + piece.area, 0);
+const areaOf = (pieces: readonly PaperPiece[]) =>
+  pieces.reduce((sum, piece) => sum + piece.area, 0);
 
 /** A sheet point under a point of the scene that lies on face `top`. */
 function sheetOf(scene: FoldScene, top: number, at: Point): SheetPoint | null {
@@ -179,9 +192,16 @@ function sheetOf(scene: FoldScene, top: number, at: Point): SheetPoint | null {
 }
 
 /** A sheet point inside the largest piece of paper on the `sign` side: its image is on that side. */
-export function movingPoint(index: FoldPickIndex, line: FoldModelLine, sign: 1 | -1): { sheet: SheetPoint; scene: Point } | null {
+export function movingPoint(
+  index: FoldPickIndex,
+  line: FoldModelLine,
+  sign: 1 | -1
+): { sheet: SheetPoint; scene: Point } | null {
   const pieces = paperOn(index, line, sign);
-  const largest = pieces.reduce<PaperPiece | null>((best, piece) => (best && best.area >= piece.area ? best : piece), null);
+  const largest = pieces.reduce<PaperPiece | null>(
+    (best, piece) => (best && best.area >= piece.area ? best : piece),
+    null
+  );
   if (!largest) return null;
   const scene = polygonCentroid(largest.polygon);
   const sheet = sheetOf(index.scene, largest.top, scene);
@@ -200,7 +220,11 @@ const EVEN_SPLIT = 0.02;
  * unfolded more; an even split, the right of the line as drawn (its
  * negative side, the normal pointing left).
  */
-export function defaultMovingSign(index: FoldPickIndex, line: FoldModelLine, unfolding: boolean): 1 | -1 {
+export function defaultMovingSign(
+  index: FoldPickIndex,
+  line: FoldModelLine,
+  unfolding: boolean
+): 1 | -1 {
   const positive = areaOf(paperOn(index, line, 1));
   const negative = areaOf(paperOn(index, line, -1));
   if (Math.abs(positive - negative) <= EVEN_SPLIT * (positive + negative)) return -1;
@@ -214,7 +238,10 @@ export function defaultMovingSign(index: FoldPickIndex, line: FoldModelLine, unf
  * (clear of its corners), with that subface's top face. Null when the line
  * misses the paper.
  */
-function paperEnds(index: FoldPickIndex, line: FoldModelLine): [{ at: Point; top: number }, { at: Point; top: number }] | null {
+function paperEnds(
+  index: FoldPickIndex,
+  line: FoldModelLine
+): [{ at: Point; top: number }, { at: Point; top: number }] | null {
   let first: { from: number; to: number; top: number } | null = null;
   let last: { from: number; to: number; top: number } | null = null;
   for (const subface of index.subfaces) {
@@ -255,7 +282,10 @@ export function lineAcrossPaper(index: FoldPickIndex, line: FoldModelLine): [Poi
  * apart along it as the paper reaches, each just inside the stretch of a
  * subface it crosses. Null when the line misses the paper.
  */
-export function freeLineThrough(index: FoldPickIndex, line: FoldModelLine): [SheetPoint, SheetPoint] | null {
+export function freeLineThrough(
+  index: FoldPickIndex,
+  line: FoldModelLine
+): [SheetPoint, SheetPoint] | null {
   const ends = paperEnds(index, line);
   if (!ends) return null;
   const a = sheetOf(index.scene, ends[0].top, ends[0].at);
@@ -269,14 +299,22 @@ export function freeLineThrough(index: FoldPickIndex, line: FoldModelLine): [She
  * with `line`'s own normal, so each side of the one is that side of the
  * other. Null when the line misses the paper.
  */
-export function freePicksAlong(index: FoldPickIndex, line: FoldModelLine): [FoldPick, FoldPick] | null {
+export function freePicksAlong(
+  index: FoldPickIndex,
+  line: FoldModelLine
+): [FoldPick, FoldPick] | null {
   const ends = paperEnds(index, line);
   if (!ends) return null;
   const [p, q] = ends.map((end) => end.at) as [Point, Point];
   const drawn = lineThrough(p, q);
   if (!drawn) return null;
   const [from, to] = drawn.n[0] * line.n[0] + drawn.n[1] * line.n[1] < 0 ? [q, p] : [p, q];
-  const free = (at: Point): FoldPick => ({ kind: 'free', pane: 'folded', scene: at, sheet: topSheetPointAt(index, at) });
+  const free = (at: Point): FoldPick => ({
+    kind: 'free',
+    pane: 'folded',
+    scene: at,
+    sheet: topSheetPointAt(index, at),
+  });
   return [free(from), free(to)];
 }
 
@@ -291,7 +329,12 @@ const ON_LINE = 1e-7;
  * puts apart, the fold runs through `p` and `q` as they lie folded and
  * creases the sheet along another path.
  */
-export function freeLineAsDrawn(scene: FoldScene, line: FoldModelLine, p: SheetPoint, q: SheetPoint): boolean {
+export function freeLineAsDrawn(
+  scene: FoldScene,
+  line: FoldModelLine,
+  p: SheetPoint,
+  q: SheetPoint
+): boolean {
   const drawn = lineThrough(toPoint(p), toPoint(q));
   if (!drawn) return true;
   const ends = [alongLine(drawn, toPoint(p)), alongLine(drawn, toPoint(q))];
@@ -306,7 +349,8 @@ export function freeLineAsDrawn(scene: FoldScene, line: FoldModelLine, p: SheetP
     const b = Math.min(chord[1], to);
     if (!(b - a > ON_LINE)) continue;
     for (const t of [a, b]) {
-      if (Math.abs(sideOf(line, applyIsometry(transform, pointOnLine(drawn, t)))) > ON_LINE) return false;
+      if (Math.abs(sideOf(line, applyIsometry(transform, pointOnLine(drawn, t)))) > ON_LINE)
+        return false;
     }
   }
   return true;
@@ -330,14 +374,18 @@ function seedOf(seed: FoldResolvedSeed): FoldSeed {
   }
 }
 
-const isReference = (pick: FoldPick): pick is FoldPointPick | FoldSegmentPick => pick.kind !== 'free';
+const isReference = (pick: FoldPick): pick is FoldPointPick | FoldSegmentPick =>
+  pick.kind !== 'free';
 
 /**
  * The axiom line the picks locate once every click is in — its inputs the
  * picks' sheet anchors in the axiom's own slot order — or null for another
  * line mode, or before then: what the engine is asked for the axiom's roots.
  */
-export function axiomLineOfPicks(lineMode: FoldLineModeId, picks: readonly FoldPick[]): FoldAxiomLine | null {
+export function axiomLineOfPicks(
+  lineMode: FoldLineModeId,
+  picks: readonly FoldPick[]
+): FoldAxiomLine | null {
   const axiom = lineModeAxiom(lineMode);
   if (axiom === null) return null;
   // The line mode's own clicks: a crimp's second line's come after them.
@@ -362,7 +410,10 @@ export interface Located {
  * located and cannot be stored — a free line that misses the paper has no
  * sheet point to be stored by, and moves nothing or everything.
  */
-export function locate(intent: FoldLocateIntent, index: FoldPickIndex): Located | FoldEngineRefused | null {
+export function locate(
+  intent: FoldLocateIntent,
+  index: FoldPickIndex
+): Located | FoldEngineRefused | null {
   const model = lineModeInput(intent.lineMode);
   if (intent.picks.length < model.steps.length) return null;
   if (lineModeAxiom(intent.lineMode) !== null) {
@@ -393,7 +444,12 @@ export function locate(intent: FoldLocateIntent, index: FoldPickIndex): Located 
       p.sheet !== null &&
       q.sheet !== null &&
       !freeLineAsDrawn(index.scene, sceneLine, p.sheet, q.sheet);
-    return { line: { via: 'free', through }, sceneLine, implied: null, ...(acrossLayers ? { acrossLayers: true } : {}) };
+    return {
+      line: { via: 'free', through },
+      sceneLine,
+      implied: null,
+      ...(acrossLayers ? { acrossLayers: true } : {}),
+    };
   }
   const [crease] = intent.picks;
   if (crease?.kind !== 'segment') return null;
@@ -402,7 +458,10 @@ export function locate(intent: FoldLocateIntent, index: FoldPickIndex): Located 
   if (crease.creaseMark) {
     return { line: { via: 'free', through: [...crease.sheet] }, sceneLine, implied: null, crease };
   }
-  const at: SheetPoint = [(crease.sheet[0][0] + crease.sheet[1][0]) / 2, (crease.sheet[0][1] + crease.sheet[1][1]) / 2];
+  const at: SheetPoint = [
+    (crease.sheet[0][0] + crease.sheet[1][0]) / 2,
+    (crease.sheet[0][1] + crease.sheet[1][1]) / 2,
+  ];
   return { line: { via: 'crease', at }, sceneLine, implied: null, crease };
 }
 
@@ -418,8 +477,14 @@ export function locateSecondLine(
   mode: FoldSecondLineModeId,
   picks: readonly FoldPick[],
   index: FoldPickIndex
-): { line: FoldLineInput; sceneLine: FoldModelLine } | { status: 'unlocated' } | { status: 'refused'; refused: FoldEngineRefused } {
-  const located = locate({ lineMode: mode, picks, candidate: null, swapped: false, seed: { scope: 'all' } }, index);
+):
+  | { line: FoldLineInput; sceneLine: FoldModelLine }
+  | { status: 'unlocated' }
+  | { status: 'refused'; refused: FoldEngineRefused } {
+  const located = locate(
+    { lineMode: mode, picks, candidate: null, swapped: false, seed: { scope: 'all' } },
+    index
+  );
   if (!located) return { status: 'unlocated' };
   if ('status' in located) return { status: 'refused', refused: clientRefusal('crimp_misses_tip') };
   return { line: located.line, sceneLine: located.sceneLine };
@@ -483,11 +548,15 @@ export function locateAlongLine(
   let seed = intent.seed;
   let moving: SheetPoint | undefined;
   const swappedAxiom = implied !== null && intent.swapped;
-  const needsPoint = seed.scope === 'all' ? implied === null || intent.swapped || unfolding : swappedAxiom;
+  const needsPoint =
+    seed.scope === 'all' ? implied === null || intent.swapped || unfolding : swappedAxiom;
   if (needsPoint) {
     // Unfolding is along an existing crease, which implies no side: its seed
     // is `all` here, which the default top flap resolves to (`topFlapProbe`).
-    const point = unfolding && crease ? besideBend(index, crease, sceneLine, movingSign) : movingPoint(index, sceneLine, movingSign);
+    const point =
+      unfolding && crease
+        ? besideBend(index, crease, sceneLine, movingSign)
+        : movingPoint(index, sceneLine, movingSign);
     if (!point) return { status: 'refused', refused: clientRefusal('no_moving_side') };
     if (unfolding) seed = { scope: 'depth', at: point.sheet, scene: point.scene, choice: 1 };
     else moving = point.sheet;
@@ -546,7 +615,9 @@ export function buildFoldStep(intent: FoldStepIntent, index: FoldPickIndex): Fol
   const alongAngle = intent.kind === 'precrease' ? undefined : foldAlongOf(located);
   let op: FoldOp;
   if (intent.kind === 'precrease') {
-    const direction = placed ? frontRelativeLetter(intent.precreaseDirection, placed.seen) : intent.precreaseDirection;
+    const direction = placed
+      ? frontRelativeLetter(intent.precreaseDirection, placed.seen)
+      : intent.precreaseDirection;
     op = {
       kind: 'precrease',
       direction,
@@ -556,7 +627,9 @@ export function buildFoldStep(intent: FoldStepIntent, index: FoldPickIndex): Fol
       ...on,
       // Layers or a depth picked: only those layers (`precrease/precreaseLayers`),
       // which flat paper alone chooses; on a 3D state a pick is carried, as before.
-      ...(choosesLayers({ tool: intent.kind, picks: intent.picks }, intent.seed) ? { layers: 'chosen' as const } : {}),
+      ...(choosesLayers({ tool: intent.kind, picks: intent.picks }, intent.seed)
+        ? { layers: 'chosen' as const }
+        : {}),
     };
   } else {
     const plain: FoldPlainOp = {
@@ -626,7 +699,11 @@ export function foldAngleDefault(along: FoldAngleAlong, standing: number | null 
  * (`seenKind`) and no reference face, which only an angle brings there. On a
  * 3D state (`placed`) its reference face and letter are the picks'.
  */
-export function foldOpAtDefault(op: FoldPlainOp, seenKind: FoldDirection, placed: boolean): FoldPlainOp {
+export function foldOpAtDefault(
+  op: FoldPlainOp,
+  seenKind: FoldDirection,
+  placed: boolean
+): FoldPlainOp {
   const { angle: _angle, ...rest } = op;
   if (placed || op.angle === undefined) return rest;
   const { on: _on, ...flat } = rest;
@@ -675,12 +752,18 @@ export function foldThatStands(plain: FoldPlainOp, angle: number): FoldPlainOp {
 }
 
 /** The top face under a point of a flat state's scene: the sheet point there, and which side of the face the viewer sees. */
-function flatFaceAt(index: FoldPickIndex, scene: Point): { sheet: SheetPoint; seen: FoldPaperSide } | null {
+function flatFaceAt(
+  index: FoldPickIndex,
+  scene: Point
+): { sheet: SheetPoint; seen: FoldPaperSide } | null {
   const top = index.stacks.stackAt(scene, 1e-9)?.faces[0];
   const transform = top === undefined ? undefined : index.scene.face_transforms[top];
   if (!transform) return null;
   const [a, b, , d, e] = transform;
-  return { sheet: toPair(applyIsometry(invertIsometry(transform), scene)), seen: a * e - b * d > 0 ? 'front' : 'back' };
+  return {
+    sheet: toPair(applyIsometry(invertIsometry(transform), scene)),
+    seen: a * e - b * d > 0 ? 'front' : 'back',
+  };
 }
 
 /**
@@ -707,7 +790,9 @@ function angledFoldOp(
     chosen: boolean;
   }
 ): FoldPlainOp | null {
-  const angle = canonicalFoldAngle(intent.angle ?? foldAngleDefault(along, intent.standing ?? null));
+  const angle = canonicalFoldAngle(
+    intent.angle ?? foldAngleDefault(along, intent.standing ?? null)
+  );
   if (angle === null) return plain;
   // A full turn along a line is today's fold, flat paper or 3D.
   if (along === 'line' && angle === 180) return plain;

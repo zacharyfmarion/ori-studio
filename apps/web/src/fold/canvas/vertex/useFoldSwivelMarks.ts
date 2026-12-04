@@ -62,7 +62,10 @@ export function useFoldSwivelMarks(
   inks: FoldCanvasInks | null
 ): FoldSwivelMarks {
   const { tool, picks } = tools;
-  const offer = useMemo(() => (tool === 'swivel' ? swivelOffered(reach, picks) : null), [tool, reach, picks]);
+  const offer = useMemo(
+    () => (tool === 'swivel' ? swivelOffered(reach, picks) : null),
+    [tool, reach, picks]
+  );
   const [hoveredLine, setHoveredLine] = useState<number | null>(null);
 
   const onHover = useCallback(
@@ -76,8 +79,12 @@ export function useFoldSwivelMarks(
 
   const offered = useMemo<FoldSwivelMarks['offered']>(() => {
     if (!offer || !index) return null;
-    const lit = (segments: readonly FoldSegmentPick[]) => segments.filter((segment) => offer(segment.edge));
-    return { folded: lit(index.folded.segments), 'crease-pattern': lit(index.creasePattern.segments) };
+    const lit = (segments: readonly FoldSegmentPick[]) =>
+      segments.filter((segment) => offer(segment.edge));
+    return {
+      folded: lit(index.folded.segments),
+      'crease-pattern': lit(index.creasePattern.segments),
+    };
   }, [offer, index]);
 
   // The swivel under the pointer: a line the edge picked lands on, or an edge whose line is implied.
@@ -85,12 +92,15 @@ export function useFoldSwivelMarks(
   const hovered = useMemo(() => {
     if (line === null || !reach) return null;
     const edge = picks[1];
-    return edge?.kind === 'segment' ? swivelLanding(reach, edge.edge, line) : swivelImpliedLanding(reach, line);
+    return edge?.kind === 'segment'
+      ? swivelLanding(reach, edge.edge, line)
+      : swivelImpliedLanding(reach, line);
   }, [line, reach, picks]);
 
   const drawn = useMemo(() => {
     const analysis = hovered?.answer.analysis;
-    if (!hovered || !index || analysis?.kind !== 'swivel-by-edge') return { pending: null, tint: null, marks: null };
+    if (!hovered || !index || analysis?.kind !== 'swivel-by-edge')
+      return { pending: null, tint: null, marks: null };
     const pending: FoldPendingCreases = {
       folded: vertexCreaseLines(index, { analysis, emergent: null }, vertexDirectionOf(hovered.op)),
       creasePattern: [],
@@ -99,7 +109,11 @@ export function useFoldSwivelMarks(
     return {
       pending,
       tint: swivelRegionsTint(index, analysis, inks.accent),
-      marks: vertexOverlayMarks(index, { analysis, emergent: analysis.ridge, emergents: hovered.answer.emergents }, inks.overlay),
+      marks: vertexOverlayMarks(
+        index,
+        { analysis, emergent: analysis.ridge, emergents: hovered.answer.emergents },
+        inks.overlay
+      ),
     };
   }, [hovered, index, inks]);
 

@@ -7,7 +7,12 @@ import type { FoldPlacedScene, FoldScene, FoldStateSummary } from '../engine/fol
 import { bookScene, flatSquareScene } from './foldCanvas.fixtures';
 import { foldPickIndex } from './foldPicking';
 import { FOLD_PANE_DISPLAY_DEFAULT, foldedDisplayOffset } from './foldPaneScenes';
-import { foldedPreviewScene, foldedFormKey, useFoldCanvasPaint, type FoldCanvasPaint } from './useFoldCanvasPaint';
+import {
+  foldedPreviewScene,
+  foldedFormKey,
+  useFoldCanvasPaint,
+  type FoldCanvasPaint,
+} from './useFoldCanvasPaint';
 import type { FoldStateView } from './useFoldStateView';
 import type { FoldToolPreview } from './useFoldToolPreview';
 
@@ -16,9 +21,13 @@ import type { FoldToolPreview } from './useFoldToolPreview';
 describe('foldedFormKey', () => {
   it('names the step on screen once its own picture is shown, the sheet by its key', () => {
     const book = bookScene();
-    expect(foldedFormKey({ cursorId: 'fstep-1', scene: book, index: foldPickIndex(book, null, []) })).toBe('fstep-1');
+    expect(
+      foldedFormKey({ cursorId: 'fstep-1', scene: book, index: foldPickIndex(book, null, []) })
+    ).toBe('fstep-1');
     const sheet = flatSquareScene();
-    expect(foldedFormKey({ cursorId: null, scene: sheet, index: foldPickIndex(sheet, null, []) })).toBe(FOLD_SHEET_KEY);
+    expect(
+      foldedFormKey({ cursorId: null, scene: sheet, index: foldPickIndex(sheet, null, []) })
+    ).toBe(FOLD_SHEET_KEY);
   });
 
   it('names nothing while the last picture shown stands in for the step on its way', () => {
@@ -26,7 +35,13 @@ describe('foldedFormKey', () => {
     expect(foldedFormKey({ cursorId: 'fstep-2', scene: bookScene(), index: null })).toBeNull();
     // Its scene is in, but the picture shown is still the one before.
     const next = flatSquareScene();
-    expect(foldedFormKey({ cursorId: 'fstep-2', scene: bookScene(), index: foldPickIndex(next, null, []) })).toBeNull();
+    expect(
+      foldedFormKey({
+        cursorId: 'fstep-2',
+        scene: bookScene(),
+        index: foldPickIndex(next, null, []),
+      })
+    ).toBeNull();
     expect(foldedFormKey({ cursorId: null, scene: null, index: null })).toBeNull();
   });
 });
@@ -64,7 +79,11 @@ describe('Rotate’s preview on the panes', () => {
     turned: null,
   } as FoldToolPreview;
   /** The book turned a quarter counterclockwise about the origin: its middle lands at (−0.5, 0.5). */
-  const turned: FoldScene = { ...book, view: { flipped: false, rotation: Math.PI / 2 }, view_transform: [0, -1, 0, 1, 0, 0] };
+  const turned: FoldScene = {
+    ...book,
+    view: { flipped: false, rotation: Math.PI / 2 },
+    view_transform: [0, -1, 0, 1, 0, 0],
+  };
 
   function paintOf(preview: FoldToolPreview, shown: FoldStateView = view): FoldCanvasPaint {
     let painted: FoldCanvasPaint | null = null;
@@ -101,12 +120,15 @@ describe('Rotate’s preview on the panes', () => {
   });
 
   it('leaves the crease pattern as it is: front up, the state on screen’s', () => {
-    expect(paintOf({ ...idle, turned }).creasePattern.lines).toEqual(paintOf(idle).creasePattern.lines);
+    expect(paintOf({ ...idle, turned }).creasePattern.lines).toEqual(
+      paintOf(idle).creasePattern.lines
+    );
   });
 
   describe('an Import CP step', () => {
     const imported = { ...view, since: 0, imported: true } as FoldStateView;
-    const creasesOf = (shown: FoldStateView, preview: FoldToolPreview) => paintOf(preview, shown).creasePattern.lines!;
+    const creasesOf = (shown: FoldStateView, preview: FoldToolPreview) =>
+      paintOf(preview, shown).creasePattern.lines!;
 
     it('draws its own creases as the pattern, not as an instruction drawn wider over it', () => {
       // A fold step's own valley is its instruction...
@@ -129,7 +151,10 @@ describe('Rotate’s preview on the panes', () => {
     // A step whose own creases came before it: nothing to instruct until the preview lands.
     const settled = { ...view, since: 1, imported: false } as FoldStateView;
     expect(paintOf(idle, settled).creasePattern.lines!.instruction).toEqual([]);
-    const placed = { ...book, spatial: { render: { edge_fold_degrees: [] }, edge_ids: [] } } as unknown as FoldPlacedScene;
+    const placed = {
+      ...book,
+      spatial: { render: { edge_fold_degrees: [] }, edge_ids: [] },
+    } as unknown as FoldPlacedScene;
     const landedPlaced = { scene: placed, summary: view.summary!, added: new Set([6]) };
     const lines = paintOf({ ...idle, landedPlaced }, settled).creasePattern.lines!;
     expect(lines.instruction.map((line) => line.letter)).toEqual(['valley']);

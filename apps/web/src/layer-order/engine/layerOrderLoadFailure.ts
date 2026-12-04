@@ -74,7 +74,10 @@ interface ReloadHost {
  *   each deploy carries the last deploys' chunks forward
  *   (`scripts/carry-forward-assets.mjs`).
  */
-export function layerOrderReloadAction(t: TFunction, host?: ReloadHost): { label: string; onClick: () => void } {
+export function layerOrderReloadAction(
+  t: TFunction,
+  host?: ReloadHost
+): { label: string; onClick: () => void } {
   return {
     label: t('errors:boundary.reload', 'Reload'),
     onClick: () => (host ?? window).location.reload(),
@@ -92,7 +95,10 @@ export function sayLayerOrderUnavailable(t: TFunction): void {
           'toasts:layerOrder.unavailableOffline',
           'Layer order didn’t load while offline. Reconnect, then reload Ori Studio to try again.'
         )
-      : t('toasts:layerOrder.unavailableReload', 'Layer order didn’t load. Reload Ori Studio to try again.'),
+      : t(
+          'toasts:layerOrder.unavailableReload',
+          'Layer order didn’t load. Reload Ori Studio to try again.'
+        ),
     { action: layerOrderReloadAction(t) }
   );
 }

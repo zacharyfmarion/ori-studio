@@ -57,7 +57,10 @@ import {
   type TurnRotation,
 } from '../../lib/steps/turn';
 import { xmlText } from '../../lib/xmlEscape';
-import { isNewerDocumentPaperStyle, readDocumentPaperStyle } from '../../lib/paper/documentPaperStyle';
+import {
+  isNewerDocumentPaperStyle,
+  readDocumentPaperStyle,
+} from '../../lib/paper/documentPaperStyle';
 import {
   AXIOM_SLOTS,
   FOLD_DEFAULT_PAPER_STYLE,
@@ -137,7 +140,10 @@ export interface ReadFoldSequenceOptions {
  * make every reader state and link that names one ambiguous, so a later one
  * is given a new id; it is not dropped, since it holds a user's steps.
  */
-export function readFoldSequences(value: unknown, options: ReadFoldSequenceOptions = {}): HeldFoldSequence[] {
+export function readFoldSequences(
+  value: unknown,
+  options: ReadFoldSequenceOptions = {}
+): HeldFoldSequence[] {
   if (!Array.isArray(value)) return [];
   const newId = options.newId ?? randomFoldId;
   const sequences: HeldFoldSequence[] = [];
@@ -145,7 +151,9 @@ export function readFoldSequences(value: unknown, options: ReadFoldSequenceOptio
   for (const entry of value) {
     const held = readFoldSequence(entry, { newId });
     if (!held) continue;
-    const document = ids.has(held.document.id) ? { ...held.document, id: newId('fold') } : held.document;
+    const document = ids.has(held.document.id)
+      ? { ...held.document, id: newId('fold') }
+      : held.document;
     ids.add(document.id);
     sequences.push({ ...held, document });
   }
@@ -153,7 +161,10 @@ export function readFoldSequences(value: unknown, options: ReadFoldSequenceOptio
 }
 
 /** Read one sequence; null for a value that is not a record. */
-export function readFoldSequence(value: unknown, options: ReadFoldSequenceOptions = {}): HeldFoldSequence | null {
+export function readFoldSequence(
+  value: unknown,
+  options: ReadFoldSequenceOptions = {}
+): HeldFoldSequence | null {
   const newId = options.newId ?? randomFoldId;
   const read = readVersioned(value, {
     version: FOLD_SEQUENCE_FORMAT_VERSION,
@@ -168,13 +179,21 @@ export function readFoldSequence(value: unknown, options: ReadFoldSequenceOption
  * empty array writes no key, so a project without sequences is written byte
  * for byte as it was before Fold existed (plan D7).
  */
-export function writeFoldSequences(sequences: readonly HeldFoldSequence[]): Record<string, unknown>[] | null {
+export function writeFoldSequences(
+  sequences: readonly HeldFoldSequence[]
+): Record<string, unknown>[] | null {
   return sequences.length === 0 ? null : sequences.map(writeFoldSequence);
 }
 
 /** One sequence as written: a read-only one as it was read, any other with every field named here. */
-export function writeFoldSequence({ document, readOnlyRaw }: HeldFoldSequence): Record<string, unknown> {
-  return writeVersioned(document, readOnlyRaw, { version: FOLD_SEQUENCE_FORMAT_VERSION, write: writeSequenceFields });
+export function writeFoldSequence({
+  document,
+  readOnlyRaw,
+}: HeldFoldSequence): Record<string, unknown> {
+  return writeVersioned(document, readOnlyRaw, {
+    version: FOLD_SEQUENCE_FORMAT_VERSION,
+    write: writeSequenceFields,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -187,12 +206,25 @@ function readTuckTargets(value: unknown): readonly SheetPoint[] | null {
   return points.every((point): point is SheetPoint => point !== null) ? points : null;
 }
 
-const SEQUENCE_KEYS = new Set(['formatVersion', 'id', 'title', 'paper', 'style', 'defaultSpread', 'appearance', 'sheetMarks', 'steps']);
+const SEQUENCE_KEYS = new Set([
+  'formatVersion',
+  'id',
+  'title',
+  'paper',
+  'style',
+  'defaultSpread',
+  'appearance',
+  'sheetMarks',
+  'steps',
+]);
 
 function readDocument(value: Record<string, unknown>, newId: FoldIdFactory): FoldSequenceDocument {
   const sheetMarks = readMarks(value.sheetMarks);
-  const defaultSpread = value.defaultSpread === 'off' ? 'off' : readLayerSpread(value.defaultSpread);
-  const carried = Object.fromEntries(Object.entries(value).filter(([key]) => !SEQUENCE_KEYS.has(key)));
+  const defaultSpread =
+    value.defaultSpread === 'off' ? 'off' : readLayerSpread(value.defaultSpread);
+  const carried = Object.fromEntries(
+    Object.entries(value).filter(([key]) => !SEQUENCE_KEYS.has(key))
+  );
   if (defaultSpread === NEWER) carried.defaultSpread = value.defaultSpread;
   // A style a newer build wrote is drawn as this build reads it, and written back as it came.
   if (isRecord(value.style) && isNewerDocumentPaperStyle(value.style)) carried.style = value.style;
@@ -263,7 +295,10 @@ export function newerPaperField(value: Record<string, unknown>): string | null {
   const paper = value.paper;
   if (!isRecord(paper)) return null;
   for (const key of Object.keys(paper)) if (!PAPER_KEYS.has(key)) return `paper.${key}`;
-  if (typeof paper.startSide === 'string' && !FOLD_START_SIDES.some((side) => side === paper.startSide)) {
+  if (
+    typeof paper.startSide === 'string' &&
+    !FOLD_START_SIDES.some((side) => side === paper.startSide)
+  ) {
     return 'paper.startSide';
   }
   const shape = paper.shape;
@@ -271,7 +306,11 @@ export function newerPaperField(value: Record<string, unknown>): string | null {
   const known = SHAPE_KEYS.get(shape.kind);
   if (!known) return 'paper.shape.kind';
   for (const key of Object.keys(shape)) if (!known.has(key)) return `paper.shape.${key}`;
-  if (shape.kind === 'polygon' && Array.isArray(shape.points) && shape.points.length > FOLD_POLYGON_MAX_SIDES) {
+  if (
+    shape.kind === 'polygon' &&
+    Array.isArray(shape.points) &&
+    shape.points.length > FOLD_POLYGON_MAX_SIDES
+  ) {
     return 'paper.shape.points';
   }
   return null;
@@ -382,7 +421,20 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
   ['rotate', new Set(['kind', 'rotate'])],
   // `heldAt`, which no build before it knew: the face a first import holds still;
   // `up`, an import after a 3D state; `spatial`, one that lands a 3D state.
-  ['cp-jump', new Set(['kind', 'cpJson', 'orderJson', 'origin', 'source', 'turnDeg', 'heldAt', 'up', 'spatial'])],
+  [
+    'cp-jump',
+    new Set([
+      'kind',
+      'cpJson',
+      'orderJson',
+      'origin',
+      'source',
+      'turnDeg',
+      'heldAt',
+      'up',
+      'spatial',
+    ]),
+  ],
   ['adjust-order', new Set(['kind', 'orderJson'])],
   ['collapse', new Set(['kind', 'creases', 'orderJson'])],
   // Compound folds (plan D4), one block per family.
@@ -425,7 +477,14 @@ const SWIVEL_EDGE_KEYS = new Set([
  * A swivel by its valley and mountain's keys (`FoldSwivelValleyMountainOp`):
  * no direction; `otherEnd`, which no build before it knew, its second swivel.
  */
-const SWIVEL_VALLEY_MOUNTAIN_KEYS = new Set(['kind', 'via', 'valley', 'mountain', 'swivel', 'otherEnd']);
+const SWIVEL_VALLEY_MOUNTAIN_KEYS = new Set([
+  'kind',
+  'via',
+  'valley',
+  'mountain',
+  'swivel',
+  'otherEnd',
+]);
 
 /** The keys of a swivel's other end (`FoldSwivelOtherEnd`): its own two lines; its kind is the first's. */
 const SWIVEL_OTHER_END_KEYS = new Set(['valley', 'mountain']);
@@ -456,22 +515,63 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       const axis = readModelLine(value.axis);
       // Absent is the other side, as every repeat before it.
       if (value.side !== undefined && value.side !== 'behind') return null;
-      if (!axis || !isRecord(source) || hasNewerKey(source, new Set(['first', 'last', 'revision'])) ||
-        ![source.first, source.last, source.revision].every((s) => typeof s === 'string' && s.length > 0) ||
-        typeof parentState !== 'string' || !parentState.startsWith('fs1:') ||
-        !Array.isArray(value.steps) || value.steps.length === 0 || value.steps.length > 128) return null;
+      if (
+        !axis ||
+        !isRecord(source) ||
+        hasNewerKey(source, new Set(['first', 'last', 'revision'])) ||
+        ![source.first, source.last, source.revision].every(
+          (s) => typeof s === 'string' && s.length > 0
+        ) ||
+        typeof parentState !== 'string' ||
+        !parentState.startsWith('fs1:') ||
+        !Array.isArray(value.steps) ||
+        value.steps.length === 0 ||
+        value.steps.length > 128
+      )
+        return null;
       const steps: import('./foldSequenceDocument').FoldRepeatEntry[] = [];
       for (const step of value.steps) {
-        if (!isRecord(step) || hasNewerKey(step, new Set(['op', 'choices', 'expect', 'sourceStep', 'returnTo'])) ||
-          typeof step.expect !== 'string' || !step.expect.startsWith('fs1:') ||
-          typeof step.sourceStep !== 'string' || !step.sourceStep) return null;
+        if (
+          !isRecord(step) ||
+          hasNewerKey(step, new Set(['op', 'choices', 'expect', 'sourceStep', 'returnTo'])) ||
+          typeof step.expect !== 'string' ||
+          !step.expect.startsWith('fs1:') ||
+          typeof step.sourceStep !== 'string' ||
+          !step.sourceStep
+        )
+          return null;
         const op = readOp(step.op, depth + 1, budget);
         const choices = step.choices === undefined ? undefined : readChoices(step.choices);
         if (!op || choices === null) return null;
-        if (op.kind === 'unfold-to' ? typeof step.returnTo !== 'number' || !Number.isInteger(step.returnTo) || step.returnTo < 0 || step.returnTo > steps.length : step.returnTo !== undefined) return null;
-        steps.push({ op, ...(choices ? { choices } : {}), expect: step.expect, sourceStep: step.sourceStep, ...(typeof step.returnTo === 'number' ? { returnTo: step.returnTo } : {}) });
+        if (
+          op.kind === 'unfold-to'
+            ? typeof step.returnTo !== 'number' ||
+              !Number.isInteger(step.returnTo) ||
+              step.returnTo < 0 ||
+              step.returnTo > steps.length
+            : step.returnTo !== undefined
+        )
+          return null;
+        steps.push({
+          op,
+          ...(choices ? { choices } : {}),
+          expect: step.expect,
+          sourceStep: step.sourceStep,
+          ...(typeof step.returnTo === 'number' ? { returnTo: step.returnTo } : {}),
+        });
       }
-      return { kind, source: { first: source.first as string, last: source.last as string, revision: source.revision as string }, parentState, axis, ...(value.side === 'behind' ? { side: 'behind' as const } : {}), steps };
+      return {
+        kind,
+        source: {
+          first: source.first as string,
+          last: source.last as string,
+          revision: source.revision as string,
+        },
+        parentState,
+        axis,
+        ...(value.side === 'behind' ? { side: 'behind' as const } : {}),
+        steps,
+      };
     }
     case 'valley':
     case 'mountain': {
@@ -489,7 +589,8 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       const on = readReferenceFace(value);
       // Absent is every layer the seed carries; present, it must be a kind
       // this build knows, or the step would crease layers its author did not.
-      const layers = value.layers === undefined ? undefined : value.layers === 'chosen' ? value.layers : null;
+      const layers =
+        value.layers === undefined ? undefined : value.layers === 'chosen' ? value.layers : null;
       return along && direction && extent !== null && on !== null && layers !== null
         ? {
             kind,
@@ -519,26 +620,47 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
     case 'unfold-to': {
       const { target, source } = value;
       if (target !== null && (typeof target !== 'string' || target.length === 0)) return null;
-      if (!isRecord(source) || hasNewerKey(source, new Set(['path', 'state', 'targetState']))) return null;
+      if (!isRecord(source) || hasNewerKey(source, new Set(['path', 'state', 'targetState'])))
+        return null;
       const { path, state, targetState } = source;
-      if (typeof path !== 'string' || !path.startsWith('fh1:') ||
-          typeof state !== 'string' || !state.startsWith('fs1:') ||
-          typeof targetState !== 'string' || !targetState.startsWith('fs1:')) return null;
+      if (
+        typeof path !== 'string' ||
+        !path.startsWith('fh1:') ||
+        typeof state !== 'string' ||
+        !state.startsWith('fs1:') ||
+        typeof targetState !== 'string' ||
+        !targetState.startsWith('fs1:')
+      )
+        return null;
       return { kind, target, source: { path, state, targetState } };
     }
     case 'cp-jump': {
       const origin = FOLD_CP_ORIGINS.find((known) => known === value.origin);
       const { cpJson, orderJson } = value;
       const source = value.source;
-      if (source !== undefined && (!isRecord(source) ||
-        Object.keys(source).some((key) => key !== 'documentId' && key !== 'revision' && key !== 'region') ||
-        typeof source.documentId !== 'string' || !source.documentId ||
-        typeof source.revision !== 'string' || !source.revision)) return null;
-      const region = isRecord(source) && source.region !== undefined ? readRegionReference(source.region) : undefined;
+      if (
+        source !== undefined &&
+        (!isRecord(source) ||
+          Object.keys(source).some(
+            (key) => key !== 'documentId' && key !== 'revision' && key !== 'region'
+          ) ||
+          typeof source.documentId !== 'string' ||
+          !source.documentId ||
+          typeof source.revision !== 'string' ||
+          !source.revision)
+      )
+        return null;
+      const region =
+        isRecord(source) && source.region !== undefined
+          ? readRegionReference(source.region)
+          : undefined;
       if (region === null) return null;
       // The dialog's turn on the import: a number of degrees, at most half a turn either way.
       const { turnDeg } = value;
-      if (turnDeg !== undefined && (typeof turnDeg !== 'number' || !Number.isFinite(turnDeg) || Math.abs(turnDeg) > 180)) {
+      if (
+        turnDeg !== undefined &&
+        (typeof turnDeg !== 'number' || !Number.isFinite(turnDeg) || Math.abs(turnDeg) > 180)
+      ) {
         return null;
       }
       // The face it holds still: a sheet point, two finite numbers. One that does not read
@@ -552,10 +674,25 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       const { spatial } = value;
       if (spatial !== undefined && (spatial !== true || turnDeg)) return null;
       return origin && typeof cpJson === 'string' && typeof orderJson === 'string'
-        ? { kind, cpJson, orderJson, origin, ...(source ? { source: {
-          documentId: source.documentId as string, revision: source.revision as string, ...(region ? { region } : {}),
-        } } : {}), ...(turnDeg ? { turnDeg } : {}), ...(heldAt ? { heldAt } : {}), ...(up ? { up } : {}),
-        ...(spatial ? { spatial } : {}) }
+        ? {
+            kind,
+            cpJson,
+            orderJson,
+            origin,
+            ...(source
+              ? {
+                  source: {
+                    documentId: source.documentId as string,
+                    revision: source.revision as string,
+                    ...(region ? { region } : {}),
+                  },
+                }
+              : {}),
+            ...(turnDeg ? { turnDeg } : {}),
+            ...(heldAt ? { heldAt } : {}),
+            ...(up ? { up } : {}),
+            ...(spatial ? { spatial } : {}),
+          }
         : null;
     }
     case 'adjust-order': {
@@ -566,7 +703,9 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
     case 'collapse': {
       const { orderJson } = value;
       const creases = readList(value.creases, readCollapseCrease);
-      return typeof orderJson === 'string' && creases && creases.length > 0 ? { kind, creases, orderJson } : null;
+      return typeof orderJson === 'string' && creases && creases.length > 0
+        ? { kind, creases, orderJson }
+        : null;
     }
     // Compound folds (plan D4), one block per family.
     case 'inside-reverse':
@@ -577,33 +716,73 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
     case 'pleat': {
       const along = readAlongLine(value);
       const second = readLine(value.second);
-      const resolved = value.resolved === undefined ? undefined : readList(value.resolved, (entry) => {
-        if (!isRecord(entry) || entry.landing === undefined || Object.keys(entry).some((k) => k !== 'landing' && k !== 'completion')) return null;
-        const landing = readLanding(entry.landing);
-        const completion = entry.completion === undefined ? undefined : readCompletion(entry.completion);
-        return landing && completion !== null ? { landing, ...(completion ? { completion } : {}) } : null;
-      });
-      const secondRoot = value.secondRoot === undefined ? undefined : readModelLine(value.secondRoot);
+      const resolved =
+        value.resolved === undefined
+          ? undefined
+          : readList(value.resolved, (entry) => {
+              if (
+                !isRecord(entry) ||
+                entry.landing === undefined ||
+                Object.keys(entry).some((k) => k !== 'landing' && k !== 'completion')
+              )
+                return null;
+              const landing = readLanding(entry.landing);
+              const completion =
+                entry.completion === undefined ? undefined : readCompletion(entry.completion);
+              return landing && completion !== null
+                ? { landing, ...(completion ? { completion } : {}) }
+                : null;
+            });
+      const secondRoot =
+        value.secondRoot === undefined ? undefined : readModelLine(value.secondRoot);
       // Only the mountain's end is ever written: any other value is a newer build's.
       if (value.end !== undefined && value.end !== 'mountain') return null;
-      if (!along || !second || secondRoot === null || (secondRoot && second.via !== 'axiom') || (second.via === 'axiom' && !secondRoot) || resolved === null || (resolved && resolved.length !== 2)) return null;
-      return { kind, ...along, second, ...(secondRoot ? { secondRoot } : {}), ...(value.end === 'mountain' ? { end: 'mountain' as const } : {}),
-        ...(resolved ? { resolved: [resolved[0]!, resolved[1]!] as const } : {}) };
+      if (
+        !along ||
+        !second ||
+        secondRoot === null ||
+        (secondRoot && second.via !== 'axiom') ||
+        (second.via === 'axiom' && !secondRoot) ||
+        resolved === null ||
+        (resolved && resolved.length !== 2)
+      )
+        return null;
+      return {
+        kind,
+        ...along,
+        second,
+        ...(secondRoot ? { secondRoot } : {}),
+        ...(value.end === 'mountain' ? { end: 'mountain' as const } : {}),
+        ...(resolved ? { resolved: [resolved[0]!, resolved[1]!] as const } : {}),
+      };
     }
     case 'crimp': {
       const along = readAlongLine(value);
       const second = readLine(value.second);
       const crimp = FOLD_CRIMP_KINDS.find((known) => known === value.crimp);
       // ℓ2 has no root of its own to replay: an axiom there does not read.
-      return along && second && second.via !== 'axiom' && crimp ? { kind, second, crimp, ...along } : null;
+      return along && second && second.via !== 'axiom' && crimp
+        ? { kind, second, crimp, ...along }
+        : null;
     }
     case 'tuck': {
       const along = readAlongLine(value);
       const direction = readDirection(value.direction);
       const target = readPoint(value.target);
-      const additionalTargets = value.additionalTargets === undefined ? undefined : readTuckTargets(value.additionalTargets);
+      const additionalTargets =
+        value.additionalTargets === undefined
+          ? undefined
+          : readTuckTargets(value.additionalTargets);
       if (additionalTargets === null) return null;
-      return along && direction && target && { kind: direction, ...along, landing: { kind: 'against', targets: [target, ...(additionalTargets ?? [])] } };
+      return (
+        along &&
+        direction &&
+        target && {
+          kind: direction,
+          ...along,
+          landing: { kind: 'against', targets: [target, ...(additionalTargets ?? [])] },
+        }
+      );
     }
     case 'squash':
     case 'petal':
@@ -643,7 +822,8 @@ export function readBackFoldStep(
 
 function readVertexOp(kind: FoldVertexOpKind, value: Record<string, unknown>): FoldVertexOp | null {
   // The one vertex op with no direction: its letters are the viewer's.
-  if (kind === 'swivel' && value.via === 'valley-mountain') return readSwivelValleyMountainOp(value);
+  if (kind === 'swivel' && value.via === 'valley-mountain')
+    return readSwivelValleyMountainOp(value);
   const direction = readDirection(value.direction);
   if (!direction) return null;
   const optional = (key: string): FoldModelDirection | undefined | null =>
@@ -657,7 +837,9 @@ function readVertexOp(kind: FoldVertexOpKind, value: Record<string, unknown>): F
       // Where a flap of several plies opens, when not between its walls: a
       // count of layers, or the step locks.
       const opening = value.opening;
-      const opens = opening === undefined || (typeof opening === 'number' && Number.isInteger(opening) && opening >= 1);
+      const opens =
+        opening === undefined ||
+        (typeof opening === 'number' && Number.isInteger(opening) && opening >= 1);
       if (!flap || target === null || hinge === null || !opens) return null;
       return {
         kind,
@@ -678,7 +860,9 @@ function readVertexOp(kind: FoldVertexOpKind, value: Record<string, unknown>): F
         return crease && { kind, crease, petal, direction };
       }
       const ends = value.crease === undefined ? readPoints(value.ends) : null;
-      return ends && ends.length === 2 ? { kind, ends: [ends[0], ends[1]], petal, direction } : null;
+      return ends && ends.length === 2
+        ? { kind, ends: [ends[0], ends[1]], petal, direction }
+        : null;
     }
     case 'rabbit-ear': {
       const corners = readTriple(value.corners);
@@ -712,10 +896,13 @@ function readVertexOp(kind: FoldVertexOpKind, value: Record<string, unknown>): F
  * Its other end, when it has one, its two lines read the same way: one that
  * does not read, or names anything else, does not read the op.
  */
-function readSwivelValleyMountainOp(value: Record<string, unknown>): FoldSwivelValleyMountainOp | null {
+function readSwivelValleyMountainOp(
+  value: Record<string, unknown>
+): FoldSwivelValleyMountainOp | null {
   const valley = readLocatedLine(value.valley);
   const mountain = readLocatedLine(value.mountain);
-  if (!valley || !mountain || (value.swivel !== undefined && value.swivel !== 'inside')) return null;
+  if (!valley || !mountain || (value.swivel !== undefined && value.swivel !== 'inside'))
+    return null;
   let otherEnd: FoldSwivelOtherEnd | undefined;
   if (value.otherEnd !== undefined) {
     const other = value.otherEnd;
@@ -745,17 +932,29 @@ function readSwivelValleyMountainOp(value: Record<string, unknown>): FoldSwivelV
  * open one spells none), and only on a folded edge. Any other `via` is a
  * newer build's form.
  */
-function readSwivelEdgeOp(value: Record<string, unknown>, direction: FoldDirection): FoldSwivelEdgeOp | null {
+function readSwivelEdgeOp(
+  value: Record<string, unknown>,
+  direction: FoldDirection
+): FoldSwivelEdgeOp | null {
   if (value.via !== 'edge') return null;
   const edge = readPoint(value.edge);
   const target = readLine(value.target);
   if (value.fold !== undefined) {
     const fold = readPoint(value.fold);
-    const alone = value.pivot === undefined && value.seed === undefined && value.ridge === undefined;
+    const alone =
+      value.pivot === undefined && value.seed === undefined && value.ridge === undefined;
     const inside = value.swivel === 'inside';
     const kind = inside || value.swivel === undefined;
     return alone && kind && fold && edge && target && target.via !== 'axiom'
-      ? { kind: 'swivel', via: 'edge', fold, edge, target, direction, ...(inside ? { swivel: 'inside' as const } : {}) }
+      ? {
+          kind: 'swivel',
+          via: 'edge',
+          fold,
+          edge,
+          target,
+          direction,
+          ...(inside ? { swivel: 'inside' as const } : {}),
+        }
       : null;
   }
   if (value.swivel !== undefined) return null;
@@ -763,14 +962,25 @@ function readSwivelEdgeOp(value: Record<string, unknown>, direction: FoldDirecti
   const seed = readSeed(value.seed);
   const ridge = value.ridge === undefined ? undefined : readModelDirection(value.ridge);
   return pivot && edge && target && target.via !== 'axiom' && seed && ridge !== null
-    ? { kind: 'swivel', via: 'edge', pivot, edge, target, seed, direction, ...(ridge ? { ridge } : {}) }
+    ? {
+        kind: 'swivel',
+        via: 'edge',
+        pivot,
+        edge,
+        target,
+        seed,
+        direction,
+        ...(ridge ? { ridge } : {}),
+      }
     : null;
 }
 
 /** A direction: two finite numbers, not both (nearly) zero. */
 function readModelDirection(value: unknown): FoldModelDirection | null {
   const direction = readPoint(value);
-  return direction && Math.hypot(direction[0], direction[1]) >= FOLD_MODEL_LINE_MIN_NORMAL ? direction : null;
+  return direction && Math.hypot(direction[0], direction[1]) >= FOLD_MODEL_LINE_MIN_NORMAL
+    ? direction
+    : null;
 }
 
 function readTriple(value: unknown): readonly [SheetPoint, SheetPoint, SheetPoint] | null {
@@ -792,13 +1002,19 @@ function readDirection(value: unknown): FoldDirection | null {
  * that face (D5). Whether the face is there, or the fold can turn that far,
  * is the engine's to say on replay.
  */
-function readPlain3d(value: Record<string, unknown>): Pick<FoldPlainOp, 'angle' | 'on' | 'up'> | null {
+function readPlain3d(
+  value: Record<string, unknown>
+): Pick<FoldPlainOp, 'angle' | 'on' | 'up'> | null {
   const angle = value.angle === undefined ? undefined : readFoldAngle(value.angle);
   const on = readReferenceFace(value);
   const up = value.up === undefined ? undefined : readPaperSide(value.up);
   if (angle === null || on === null || up === null) return null;
   if (!on && (angle !== undefined || up)) return null;
-  return { ...(angle !== undefined ? { angle } : {}), ...(on ? { on } : {}), ...(up ? { up } : {}) };
+  return {
+    ...(angle !== undefined ? { angle } : {}),
+    ...(on ? { on } : {}),
+    ...(up ? { up } : {}),
+  };
 }
 
 /** A step's reference face (`on`): absent, or a sheet point; null for one that is spelled and does not read. */
@@ -851,7 +1067,8 @@ function readMotion(
 ): { moving?: SheetPoint; seed: FoldSeed } | null {
   const seed = readSeed(value.seed);
   if (!seed) return null;
-  if (value.moving === undefined) return seed.scope === 'all' && line?.via !== 'axiom' ? null : { seed };
+  if (value.moving === undefined)
+    return seed.scope === 'all' && line?.via !== 'axiom' ? null : { seed };
   const moving = readPoint(value.moving);
   return moving && { moving, seed };
 }
@@ -961,7 +1178,9 @@ function readLine(value: unknown): FoldLineInput | null {
     }
     case 'free': {
       const through = readPoints(value.through);
-      return through && through.length === 2 ? { via: 'free', through: [through[0], through[1]] } : null;
+      return through && through.length === 2
+        ? { via: 'free', through: [through[0], through[1]] }
+        : null;
     }
     case 'crease': {
       const at = readPoint(value.at);
@@ -973,7 +1192,13 @@ function readLine(value: unknown): FoldLineInput | null {
 }
 
 function readAxiom(value: unknown): FoldAxiom | null {
-  return value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6 || value === 7
+  return value === 1 ||
+    value === 2 ||
+    value === 3 ||
+    value === 4 ||
+    value === 5 ||
+    value === 6 ||
+    value === 7
     ? value
     : null;
 }
@@ -993,9 +1218,12 @@ function readRef(value: unknown, slot: ReferenceKind): FoldRef | null {
   }
   const at = readPoint(value.at);
   if (!at) return null;
-  if (value.kind === 'point') return hasNewerKey(value, POINT_REF_KEYS) ? null : { kind: 'point', at };
+  if (value.kind === 'point')
+    return hasNewerKey(value, POINT_REF_KEYS) ? null : { kind: 'point', at };
   if (value.kind !== 'mark' || hasNewerKey(value, MARK_REF_KEYS)) return null;
-  return typeof value.mark === 'string' && value.mark.length > 0 ? { kind: 'mark', at, mark: value.mark } : null;
+  return typeof value.mark === 'string' && value.mark.length > 0
+    ? { kind: 'mark', at, mark: value.mark }
+    : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1064,7 +1292,8 @@ function readCompletion(value: unknown): FoldCompletionChoice | null {
 function readFaceOrder(value: unknown): FoldFaceOrder | null {
   if (!Array.isArray(value) || value.length !== 3) return null;
   const [f, g, s] = value as unknown[];
-  const index = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 0xffff_ffff;
+  const index = (x: unknown): x is number =>
+    typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 0xffff_ffff;
   if (!index(f) || !index(g) || (s !== 1 && s !== -1)) return null;
   return [f, g, s];
 }
@@ -1144,7 +1373,11 @@ function readPoints(value: unknown): SheetPoint[] | null {
 
 /** A Collapse's stretch: `{ a, b, to }` and nothing more, its ends two finite sheet points. */
 function readCollapseCrease(value: unknown): FoldCollapseCrease | null {
-  if (!isRecord(value) || Object.keys(value).some((key) => key !== 'a' && key !== 'b' && key !== 'to')) return null;
+  if (
+    !isRecord(value) ||
+    Object.keys(value).some((key) => key !== 'a' && key !== 'b' && key !== 'to')
+  )
+    return null;
   const a = readPoint(value.a);
   const b = readPoint(value.b);
   const to = FOLD_COLLAPSE_TO.find((known) => known === value.to);
@@ -1175,7 +1408,12 @@ function writeSequenceFields(document: FoldSequenceDocument): Record<string, unk
     paper: writeFoldPaper(document.paper),
     // Written always, so a later default never changes what a saved sequence is drawn in.
     style: document.style ?? FOLD_DEFAULT_PAPER_STYLE,
-    ...(document.defaultSpread ? { defaultSpread: document.defaultSpread === 'off' ? 'off' : writeLayerSpread(document.defaultSpread) } : {}),
+    ...(document.defaultSpread
+      ? {
+          defaultSpread:
+            document.defaultSpread === 'off' ? 'off' : writeLayerSpread(document.defaultSpread),
+        }
+      : {}),
     ...(appearance ? { appearance } : {}),
     ...(sheetMarks && sheetMarks.length > 0 ? { sheetMarks: sheetMarks.map(writeMark) } : {}),
     steps: document.steps.map(writeStep),
@@ -1224,9 +1462,22 @@ function writeStepSpread(spread: FoldStepSpreadEntry): unknown {
 export function writeFoldOp(op: FoldOp): Record<string, unknown> {
   switch (op.kind) {
     case 'repeat':
-      return { kind: op.kind, source: { ...op.source }, parentState: op.parentState, axis: op.axis,
+      return {
+        kind: op.kind,
+        source: { ...op.source },
+        parentState: op.parentState,
+        axis: op.axis,
         ...(op.side === 'behind' ? { side: op.side } : {}),
-        steps: op.steps.map((step) => ({ op: writeFoldOp(step.op), ...(step.choices && writeFoldChoices(step.choices) ? { choices: writeFoldChoices(step.choices) } : {}), expect: step.expect, sourceStep: step.sourceStep, ...(step.returnTo !== undefined ? { returnTo: step.returnTo } : {}) })) };
+        steps: op.steps.map((step) => ({
+          op: writeFoldOp(step.op),
+          ...(step.choices && writeFoldChoices(step.choices)
+            ? { choices: writeFoldChoices(step.choices) }
+            : {}),
+          expect: step.expect,
+          sourceStep: step.sourceStep,
+          ...(step.returnTo !== undefined ? { returnTo: step.returnTo } : {}),
+        })),
+      };
     case 'valley':
     case 'mountain':
       return {
@@ -1254,7 +1505,12 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
       };
     case 'unfold':
     case 'refold':
-      return { kind: op.kind, crease: writePoint(op.crease), direction: op.direction, ...writeMotion(op) };
+      return {
+        kind: op.kind,
+        crease: writePoint(op.crease),
+        direction: op.direction,
+        ...writeMotion(op),
+      };
     case 'turn':
       return { kind: op.kind, axis: op.axis };
     case 'rotate':
@@ -1290,11 +1546,29 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
     case 'unsink':
       return { kind: op.kind, line: writeLine(op.line), ...writeMotion(op) };
     case 'pleat':
-      return { kind: op.kind, line: writeLine(op.line), second: writeLine(op.second), ...(op.secondRoot ? { secondRoot: { n: [...op.secondRoot.n], d: op.secondRoot.d } } : {}),
-        ...(op.end ? { end: op.end } : {}), ...writeMotion(op),
-        ...(op.resolved ? { resolved: op.resolved.map((r) => ({ landing: r.landing,
-          ...(r.completion ? { completion: { faces: r.completion.faces.map(writePoint), orders: r.completion.orders.map((o) => [...o]) } } : {}),
-        })) } : {}) };
+      return {
+        kind: op.kind,
+        line: writeLine(op.line),
+        second: writeLine(op.second),
+        ...(op.secondRoot ? { secondRoot: { n: [...op.secondRoot.n], d: op.secondRoot.d } } : {}),
+        ...(op.end ? { end: op.end } : {}),
+        ...writeMotion(op),
+        ...(op.resolved
+          ? {
+              resolved: op.resolved.map((r) => ({
+                landing: r.landing,
+                ...(r.completion
+                  ? {
+                      completion: {
+                        faces: r.completion.faces.map(writePoint),
+                        orders: r.completion.orders.map((o) => [...o]),
+                      },
+                    }
+                  : {}),
+              })),
+            }
+          : {}),
+      };
     case 'crimp':
       return {
         kind: op.kind,
@@ -1308,7 +1582,10 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
         kind: op.direction,
         line: writeLine(op.line),
         ...writeMotion(op),
-        landing: { kind: 'against', targets: [op.target, ...(op.additionalTargets ?? [])].map(writePoint) },
+        landing: {
+          kind: 'against',
+          targets: [op.target, ...(op.additionalTargets ?? [])].map(writePoint),
+        },
       };
     case 'squash':
     case 'petal':
@@ -1336,8 +1613,18 @@ function writeVertexOp(op: FoldVertexOp): Record<string, unknown> {
       // The precrease form exactly as it was always written; the ends form
       // in the same place.
       return 'ends' in op
-        ? { kind: op.kind, ends: op.ends.map(writePoint), petal: writePoint(op.petal), direction: op.direction }
-        : { kind: op.kind, crease: writePoint(op.crease), petal: writePoint(op.petal), direction: op.direction };
+        ? {
+            kind: op.kind,
+            ends: op.ends.map(writePoint),
+            petal: writePoint(op.petal),
+            direction: op.direction,
+          }
+        : {
+            kind: op.kind,
+            crease: writePoint(op.crease),
+            petal: writePoint(op.petal),
+            direction: op.direction,
+          };
     case 'rabbit-ear':
       return {
         kind: op.kind,
@@ -1358,7 +1645,12 @@ function writeVertexOp(op: FoldVertexOp): Record<string, unknown> {
           mountain: writeLocatedLine(op.mountain),
           ...(op.swivel === 'inside' ? { swivel: op.swivel } : {}),
           ...(op.otherEnd
-            ? { otherEnd: { valley: writeLocatedLine(op.otherEnd.valley), mountain: writeLocatedLine(op.otherEnd.mountain) } }
+            ? {
+                otherEnd: {
+                  valley: writeLocatedLine(op.otherEnd.valley),
+                  mountain: writeLocatedLine(op.otherEnd.mountain),
+                },
+              }
             : {}),
         };
       }
@@ -1400,7 +1692,13 @@ function writeVertexOp(op: FoldVertexOp): Record<string, unknown> {
   }
 }
 
-function writeMotion({ moving, seed }: { moving?: SheetPoint; seed: FoldSeed }): Record<string, unknown> {
+function writeMotion({
+  moving,
+  seed,
+}: {
+  moving?: SheetPoint;
+  seed: FoldSeed;
+}): Record<string, unknown> {
   return { ...(moving ? { moving: writePoint(moving) } : {}), seed: writeSeed(seed) };
 }
 
@@ -1425,7 +1723,10 @@ function writeSeed(seed: FoldSeed): Record<string, unknown> {
 }
 
 function writeLocatedLine(located: FoldLocatedLine): Record<string, unknown> {
-  return { line: writeLine(located.line), ...(located.root ? { root: { n: writePoint(located.root.n), d: located.root.d } } : {}) };
+  return {
+    line: writeLine(located.line),
+    ...(located.root ? { root: { n: writePoint(located.root.n), d: located.root.d } } : {}),
+  };
 }
 
 function writeLine(line: FoldLineInput): Record<string, unknown> {
@@ -1473,7 +1774,12 @@ export function writeFoldChoices(choices: FoldChoices): Record<string, unknown> 
 
 function writeMark(mark: FoldMarkEntry): Record<string, unknown> {
   if (!isKnownMark(mark)) return mark.unknown;
-  return { id: mark.id, from: writePoint(mark.from), to: writePoint(mark.to), divide: writeDivide(mark.divide) };
+  return {
+    id: mark.id,
+    from: writePoint(mark.from),
+    to: writePoint(mark.to),
+    divide: writeDivide(mark.divide),
+  };
 }
 
 function writeDivide(divide: FoldDivide): Record<string, unknown> {
@@ -1490,8 +1796,14 @@ function readLanding(value: unknown): import('./foldSequenceDocument').FoldLandi
   if (value === undefined) return { kind: 'outer' };
   if (!isRecord(value)) return null;
   if (value.kind === 'outer' && !hasNewerKey(value, new Set(['kind']))) return { kind: 'outer' };
-  if (value.kind !== 'against' || hasNewerKey(value, new Set(['kind', 'targets'])) || !Array.isArray(value.targets)
-    || value.targets.length < 1 || value.targets.length > 65) return null;
+  if (
+    value.kind !== 'against' ||
+    hasNewerKey(value, new Set(['kind', 'targets'])) ||
+    !Array.isArray(value.targets) ||
+    value.targets.length < 1 ||
+    value.targets.length > 65
+  )
+    return null;
   const targets = value.targets.map(readPoint);
   return targets.every((p): p is SheetPoint => p !== null) ? { kind: 'against', targets } : null;
 }

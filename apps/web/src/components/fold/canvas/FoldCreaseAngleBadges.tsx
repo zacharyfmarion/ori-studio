@@ -3,7 +3,10 @@ import { overlayModelToCss } from '../../../cp-workspace/annotations/annotationT
 import type { CpOverlayView } from '../../../cp-workspace/CreasePatternWebglCanvas';
 import { planFoldAngleBadges } from '../../../cp-workspace/foldAngle/foldAngleBadges';
 import { FoldAngleBadgeLayer } from '../../../cp-workspace/foldAngle/FoldAngleBadgeLayer';
-import { foldCreaseAngleBadgeInputs, type FoldCreasePatternLines } from '../../../fold/canvas/foldCreasePatternLines';
+import {
+  foldCreaseAngleBadgeInputs,
+  type FoldCreasePatternLines,
+} from '../../../fold/canvas/foldCreasePatternLines';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
 
 /**
@@ -15,10 +18,23 @@ import { useWorkspaceStore } from '../../../store/workspaceStore';
  *
  * `view` is the pane's camera, the pane's frame (sheet units) to CSS px.
  */
-export function FoldCreaseAngleBadges({ lines, view }: { lines: FoldCreasePatternLines | null; view: CpOverlayView }) {
-  const visible = useWorkspaceStore((state) => state.oristudioCpViewport.foldAngleLabelsVisible !== false);
+export function FoldCreaseAngleBadges({
+  lines,
+  view,
+}: {
+  lines: FoldCreasePatternLines | null;
+  view: CpOverlayView;
+}) {
+  const visible = useWorkspaceStore(
+    (state) => state.oristudioCpViewport.foldAngleLabelsVisible !== false
+  );
   const badges = useMemo(
-    () => (lines && visible ? planFoldAngleBadges(foldCreaseAngleBadgeInputs(lines, (point) => overlayModelToCss(view, point))) : []),
+    () =>
+      lines && visible
+        ? planFoldAngleBadges(
+            foldCreaseAngleBadgeInputs(lines, (point) => overlayModelToCss(view, point))
+          )
+        : [],
     [lines, view, visible]
   );
   if (badges.length === 0) return null;

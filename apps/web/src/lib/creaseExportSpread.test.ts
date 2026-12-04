@@ -28,9 +28,8 @@ const {
   renderCreasePatternPng,
   serializeCreasePatternSvg,
 } = await import('./creaseExport');
-const { creaseExportSpreadFrame, creaseExportSpreadPicture, creaseExportSpreadScene } = await import(
-  './creaseExportSpread'
-);
+const { creaseExportSpreadFrame, creaseExportSpreadPicture, creaseExportSpreadScene } =
+  await import('./creaseExportSpread');
 const { settledSpreadPicture } = await import('../layer-spread/settledSpreadPicture');
 const { segmentFoldDocument } = await import('./creasePatternSegmentation');
 const { DEFAULT_PAPER_STYLE } = await import('./paper/paperStyle');
@@ -74,15 +73,29 @@ function stripScene(): OristudioCpFoldedPaperScene {
     { x: 0, y: 0.5 },
   ];
   const edges = (kinds: Array<'border' | 'fold'>) =>
-    rectangle.map((from, index) => ({ from, to: rectangle[(index + 1) % 4]!, kind: kinds[index]! }));
+    rectangle.map((from, index) => ({
+      from,
+      to: rectangle[(index + 1) % 4]!,
+      kind: kinds[index]!,
+    }));
   return {
     schema_version: 2,
     sheet_points: [],
     flipped: false,
     sheet: 1,
     faces: [
-      { outline: rectangle, points: [0, 1, 2, 3], front_up: false, edges: edges(['border', 'border', 'fold', 'border']) },
-      { outline: rectangle, points: [4, 5, 2, 3], front_up: true, edges: edges(['border', 'border', 'fold', 'border']) },
+      {
+        outline: rectangle,
+        points: [0, 1, 2, 3],
+        front_up: false,
+        edges: edges(['border', 'border', 'fold', 'border']),
+      },
+      {
+        outline: rectangle,
+        points: [4, 5, 2, 3],
+        front_up: true,
+        edges: edges(['border', 'border', 'fold', 'border']),
+      },
     ],
     subfaces: [{ polygon: rectangle, faces_top_to_bottom: [0, 1] }],
     aux_lines: [],
@@ -108,7 +121,10 @@ function facePaths(svg: string): string[] {
 
 /** A path's points on the page. */
 function pointsOf(path: string): Array<[number, number]> {
-  return [...path.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((match) => [Number(match[1]), Number(match[2])]);
+  return [...path.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((match) => [
+    Number(match[1]),
+    Number(match[2]),
+  ]);
 }
 
 function extent(points: Array<[number, number]>) {
@@ -136,8 +152,19 @@ function scenePicture(faces: Array<[number, number, number, number]>, hidden: bo
   }));
   const xs = faces.flatMap(([x, , w]) => [x, x + w]);
   const ys = faces.flatMap(([, y, , h]) => [y, y + h]);
-  const bounds = { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
-  return { kind: 'scene', spread: 'connected', scene: { items, sheet: 200, bounds }, scale: 100, flat } as const;
+  const bounds = {
+    minX: Math.min(...xs),
+    minY: Math.min(...ys),
+    maxX: Math.max(...xs),
+    maxY: Math.max(...ys),
+  };
+  return {
+    kind: 'scene',
+    spread: 'connected',
+    scene: { items, sheet: 200, bounds },
+    scale: 100,
+    flat,
+  } as const;
 }
 
 describe('a Default spread beside its pattern', () => {
@@ -145,14 +172,19 @@ describe('a Default spread beside its pattern', () => {
     const kernel = stripScene();
     const frame = creaseExportSpreadFrame(kernel);
     const settled = await settledSpreadPicture(kernel, DEFAULT_CONNECTED_SPREAD, {
-      live: (prepared) => creaseExportSpreadScene(kernel, DEFAULT_CONNECTED_SPREAD, frame, prepared),
+      live: (prepared) =>
+        creaseExportSpreadScene(kernel, DEFAULT_CONNECTED_SPREAD, frame, prepared),
       raster: pens,
     });
     expect(settled.kind).toBe('scene');
     const picture = creaseExportSpreadPicture(settled, DEFAULT_CONNECTED_SPREAD, frame)!;
     if (picture.kind !== 'scene') throw new Error('a resolved scene');
-    const anchors = picture.scene.items.filter((item) => item.kind === 'face' && item.hidden).length;
-    const visible = picture.scene.items.filter((item) => item.kind === 'face' && !item.hidden).length;
+    const anchors = picture.scene.items.filter(
+      (item) => item.kind === 'face' && item.hidden
+    ).length;
+    const visible = picture.scene.items.filter(
+      (item) => item.kind === 'face' && !item.hidden
+    ).length;
     // One anchor ring per face, written ahead of the visible pieces.
     expect(anchors).toBe(kernel.faces.length);
     expect(visible).toBeGreaterThan(0);
@@ -172,7 +204,10 @@ describe('a Default spread beside its pattern', () => {
       ],
       [true, false]
     );
-    const svg = serializeCreasePatternSvg(fold, segments, options, { foldedFigure: snapshot, foldedFigureSpread: picture });
+    const svg = serializeCreasePatternSvg(fold, segments, options, {
+      foldedFigure: snapshot,
+      foldedFigureSpread: picture,
+    });
     expect(facePaths(svg)).toHaveLength(1);
   });
 
@@ -184,10 +219,34 @@ describe('a Default spread beside its pattern', () => {
       [20, 30, 100, 50],
     ]);
     const content = { foldedFigure: snapshot };
-    const nearArt = buildCreaseExportArtwork(fold, segments, options, { ...content, foldedFigureSpread: near });
-    const farArt = buildCreaseExportArtwork(fold, segments, options, { ...content, foldedFigureSpread: far });
-    const nearFace = extent(pointsOf(facePaths(serializeCreasePatternSvg(fold, segments, options, { ...content, foldedFigureSpread: near }))[0]!));
-    const farFace = extent(pointsOf(facePaths(serializeCreasePatternSvg(fold, segments, options, { ...content, foldedFigureSpread: far }))[0]!));
+    const nearArt = buildCreaseExportArtwork(fold, segments, options, {
+      ...content,
+      foldedFigureSpread: near,
+    });
+    const farArt = buildCreaseExportArtwork(fold, segments, options, {
+      ...content,
+      foldedFigureSpread: far,
+    });
+    const nearFace = extent(
+      pointsOf(
+        facePaths(
+          serializeCreasePatternSvg(fold, segments, options, {
+            ...content,
+            foldedFigureSpread: near,
+          })
+        )[0]!
+      )
+    );
+    const farFace = extent(
+      pointsOf(
+        facePaths(
+          serializeCreasePatternSvg(fold, segments, options, {
+            ...content,
+            foldedFigureSpread: far,
+          })
+        )[0]!
+      )
+    );
     // The flat face is the pattern's height in both, as an unspread figure is.
     expect(farFace.height).toBeCloseTo(nearFace.height, 1);
     expect(farFace.width).toBeCloseTo(nearFace.width, 1);
@@ -207,9 +266,14 @@ describe('a Default spread beside its pattern', () => {
       scale: 100,
       flat,
     } as const;
-    const art = buildCreaseExportArtwork(fold, segments, options, { foldedFigure: snapshot, foldedFigureSpread: raster });
+    const art = buildCreaseExportArtwork(fold, segments, options, {
+      foldedFigure: snapshot,
+      foldedFigureSpread: raster,
+    });
     expect(art.folded).toContain(`href="${href}"`);
-    const image = /<image x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(art.folded!)!;
+    const image = /<image x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(
+      art.folded!
+    )!;
     const [x, y, width, height] = image.slice(1).map(Number);
     // The frame's margin round the figure, the figure fitted to the pattern's height.
     expect(width! / height!).toBeCloseTo(104 / 54, 2);
@@ -246,7 +310,12 @@ describe('Affine and Depth beside the pattern', () => {
       raster: pens,
     });
     const picture = creaseExportSpreadPicture(settled, depth, frame)!;
-    expect(picture).toMatchObject({ kind: 'scene', spread: 'depth', scale: frame.scale, flat: frame.flat });
+    expect(picture).toMatchObject({
+      kind: 'scene',
+      spread: 'depth',
+      scale: frame.scale,
+      flat: frame.flat,
+    });
     if (picture.kind !== 'scene') throw new Error('a scene');
     expect(picture.scene.items.every((item) => !item.hidden)).toBe(true);
     // Stepped down: the spread reaches below the flat figure.
@@ -265,7 +334,10 @@ describe('a Default spread’s bitmap', () => {
       // The raster worker: `mm` across the drawn scene's longer side, 300 px an inch, a pen 300/72 px a pt.
       const bitmapPxPerUnit = (mm * (300 / 25.4)) / 120;
       const pagePxPerUnit = figureHeight / 50;
-      expect(((300 / 72) * pagePxPerUnit) / bitmapPxPerUnit).toBeCloseTo(CREASE_EXPORT_FIGURE_UNITS_PER_PT, 9);
+      expect(((300 / 72) * pagePxPerUnit) / bitmapPxPerUnit).toBeCloseTo(
+        CREASE_EXPORT_FIGURE_UNITS_PER_PT,
+        9
+      );
     }
   });
 });

@@ -3,7 +3,18 @@ import type { PaperFaceItem, PaperLineItem, PaperScene } from '@treemaker/origam
 import { compareScenes, orderFreeDigest, sceneCounts } from './sceneCompare';
 
 const face = (x: number): PaperFaceItem =>
-  ({ kind: 'face', face: 0, side: 'front', rings: [[[x, 0], [x + 10, 0], [x + 10, 10]]] }) as PaperFaceItem;
+  ({
+    kind: 'face',
+    face: 0,
+    side: 'front',
+    rings: [
+      [
+        [x, 0],
+        [x + 10, 0],
+        [x + 10, 10],
+      ],
+    ],
+  }) as PaperFaceItem;
 const line = (role: PaperLineItem['role'], x: number): PaperLineItem => ({
   kind: 'line',
   role,
@@ -23,17 +34,23 @@ describe('compareScenes', () => {
   const base = scene(face(0), line('valley', 5), line('aux', 7));
 
   it('finds the same scene the same', () => {
-    expect(compareScenes(base, scene(face(0), line('valley', 5), line('aux', 7)))).toEqual({ kind: 'same' });
+    expect(compareScenes(base, scene(face(0), line('valley', 5), line('aux', 7)))).toEqual({
+      kind: 'same',
+    });
   });
 
   it('calls a point one snap step over rounding, not a change', () => {
-    expect(compareScenes(base, scene(face(0), line('valley', 5.01), line('aux', 7)))).toEqual({ kind: 'rounding' });
+    expect(compareScenes(base, scene(face(0), line('valley', 5.01), line('aux', 7)))).toEqual({
+      kind: 'rounding',
+    });
   });
 
   it('tells the same items in another order', () => {
     const reordered = scene(face(0), line('aux', 7), line('valley', 5.01));
     expect(compareScenes(base, reordered)).toEqual({ kind: 'order' });
-    expect(orderFreeDigest(scene(face(0), line('aux', 7), line('valley', 5)))).toBe(orderFreeDigest(base));
+    expect(orderFreeDigest(scene(face(0), line('aux', 7), line('valley', 5)))).toBe(
+      orderFreeDigest(base)
+    );
   });
 
   it('counts items by kind, role and side', () => {
@@ -46,11 +63,17 @@ describe('compareScenes', () => {
   });
 
   it('calls a move past a snap step geometry, however the items are ordered', () => {
-    expect(compareScenes(base, scene(face(0), line('aux', 7), line('valley', 5.5)))).toEqual({ kind: 'geometry', unmatched: 1 });
+    expect(compareScenes(base, scene(face(0), line('aux', 7), line('valley', 5.5)))).toEqual({
+      kind: 'geometry',
+      unmatched: 1,
+    });
   });
 
   it('holds every field but the coordinates exactly', () => {
     const flagged: PaperLineItem = { ...line('aux', 7), onBoundary: [true, false] };
-    expect(compareScenes(base, scene(face(0), line('valley', 5), flagged))).toEqual({ kind: 'geometry', unmatched: 1 });
+    expect(compareScenes(base, scene(face(0), line('valley', 5), flagged))).toEqual({
+      kind: 'geometry',
+      unmatched: 1,
+    });
   });
 });

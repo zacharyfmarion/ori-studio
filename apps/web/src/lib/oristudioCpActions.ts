@@ -16,12 +16,7 @@ export type OristudioCpActionId = `cp.action.${string}`;
 export type OristudioCpActionGroupId = 'line-type' | 'edit' | OristudioCpCommandGroupId;
 export type OristudioCpLineInputMode = 'fold-line' | 'aux-line';
 export type OristudioCpActionInputMode =
-  | 'point-sequence'
-  | 'drag-path'
-  | 'drag-line'
-  | 'drag-box'
-  | 'drag-vertex'
-  | 'pick-vertex';
+  'point-sequence' | 'drag-path' | 'drag-line' | 'drag-box' | 'drag-vertex' | 'pick-vertex';
 export const DEFAULT_ORISTUDIO_CP_ACTION_ID =
   'cp.action.crease-select' as const satisfies OristudioCpActionId;
 
@@ -51,16 +46,14 @@ export interface OristudioCpBaseActionDefinition {
   shortcut?: string;
 }
 
-export interface OristudioCpLineTypeActionDefinition
-  extends OristudioCpBaseActionDefinition {
+export interface OristudioCpLineTypeActionDefinition extends OristudioCpBaseActionDefinition {
   kind: 'line-type';
   group: 'line-type';
   lineColor: OristudioCpLineColor;
   lineInputMode: OristudioCpLineInputMode;
 }
 
-export interface OristudioCpCommandActionDefinition
-  extends OristudioCpBaseActionDefinition {
+export interface OristudioCpCommandActionDefinition extends OristudioCpBaseActionDefinition {
   kind: 'command';
   command: OristudioCpCommandDefinition;
   operationId: OristudioCpOperationId;
@@ -71,8 +64,7 @@ export interface OristudioCpCommandActionDefinition
 }
 
 export type OristudioCpActionDefinition =
-  | OristudioCpLineTypeActionDefinition
-  | OristudioCpCommandActionDefinition;
+  OristudioCpLineTypeActionDefinition | OristudioCpCommandActionDefinition;
 
 export const ORISTUDIO_CP_LINE_TYPE_ACTIONS = [
   ...ORISTUDIO_CP_PRIMARY_LINE_COLOR_PALETTE.map((entry, index) =>
@@ -828,7 +820,7 @@ export function cpActionForVariant(
   action: OristudioCpCommandActionDefinition,
   operationId: OristudioCpOperationId
 ): OristudioCpCommandActionDefinition {
-  return action.operationId === operationId ? action : cpActionByOperation(operationId) ?? action;
+  return action.operationId === operationId ? action : (cpActionByOperation(operationId) ?? action);
 }
 
 export function cpActionByUpstreamMouseMode(
@@ -859,9 +851,7 @@ export function cpHiddenActions(): OristudioCpActionDefinition[] {
   return ORISTUDIO_CP_ACTIONS.filter((action) => action.placement === 'hidden-ui-only');
 }
 
-function sortActionsForRail(
-  actions: OristudioCpActionDefinition[]
-): OristudioCpActionDefinition[] {
+function sortActionsForRail(actions: OristudioCpActionDefinition[]): OristudioCpActionDefinition[] {
   return [...actions].sort((a, b) => {
     const groupA = actionGroupOrder(a.group);
     const groupB = actionGroupOrder(b.group);

@@ -11,7 +11,10 @@ import type { FoldAction } from '../foldActions';
 import { foldCommandActionId } from './foldCommands';
 
 /** The rows, `run` dispatching each command id. A separator never leads, trails or doubles. */
-export function foldStepMenuItems(actions: readonly FoldAction[], run: (actionId: string) => void): ContextMenuItem[] {
+export function foldStepMenuItems(
+  actions: readonly FoldAction[],
+  run: (actionId: string) => void
+): ContextMenuItem[] {
   const items: ContextMenuItem[] = [];
   for (const action of actions) {
     if (action.kind === 'separator') {

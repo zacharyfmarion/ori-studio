@@ -4,7 +4,15 @@ import type { ScenePoint } from '../../lib/paper/paperScene';
 import { face, line, SQUARE } from '../../lib/paper/paperScene.fixtures';
 import { referencesStep, stepDiagramPicture } from '../document/diagramSteps.fixtures';
 import type { PicturePoint } from './annotationModel';
-import { annotation, FLAT, IN_3D, NO_ASSETS, sceneStep, STACKED_CROSSING, uploadStep } from './pictureSnap.fixtures';
+import {
+  annotation,
+  FLAT,
+  IN_3D,
+  NO_ASSETS,
+  sceneStep,
+  STACKED_CROSSING,
+  uploadStep,
+} from './pictureSnap.fixtures';
 import { rightAngleCorner, rightAnglesAt, type RightAngleCorner } from './rightAngles';
 import { pictureSnapTarget } from './pictureSnap';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
@@ -53,7 +61,9 @@ describe('rightAngleCorner on a square with a diagonal', () => {
 
   it('says which angle right up to the vertex, and nothing out of reach', () => {
     // No dead zone: a hair off the vertex, the side of the lines the pointer is on.
-    expect(rounded(rightAngleCorner(step, NO_ASSETS, [0.99, 0.01], 0.1, ONLY_RADIUS))?.at).toEqual([1, 0]);
+    expect(rounded(rightAngleCorner(step, NO_ASSETS, [0.99, 0.01], 0.1, ONLY_RADIUS))?.at).toEqual([
+      1, 0,
+    ]);
     expect(rightAngleCorner(step, NO_ASSETS, [0.85, 0.15], 0.1, ONLY_RADIUS)).toBeNull();
     expect(rightAngleCorner(step, NO_ASSETS, [0.95, 0.04], 0, ONLY_RADIUS)).toBeNull();
   });
@@ -70,7 +80,9 @@ describe('rightAngleCorner over the mark it puts down (Revision 2)', () => {
   it('finds the vertex from over its mark, past the snap radius, where it finds none without', () => {
     for (const along of [0.04, 0.07, 0.1, 0.12]) {
       expect(rightAngleCorner(step, NO_ASSETS, intoCorner(along), radius, ONLY_RADIUS)).toBeNull();
-      expect(rounded(rightAngleCorner(step, NO_ASSETS, intoCorner(along), radius, { footprint }))).toMatchObject({
+      expect(
+        rounded(rightAngleCorner(step, NO_ASSETS, intoCorner(along), radius, { footprint }))
+      ).toMatchObject({
         at: [1, 0],
         diagonal: [-r, r],
       });
@@ -80,7 +92,9 @@ describe('rightAngleCorner over the mark it puts down (Revision 2)', () => {
   });
 
   it('has no dead zone: on the vertex, the angle the pointer is on the side of', () => {
-    expect(rounded(rightAngleCorner(step, NO_ASSETS, [0.995, 0.005], 0.1, { footprint }))?.at).toEqual([1, 0]);
+    expect(
+      rounded(rightAngleCorner(step, NO_ASSETS, [0.995, 0.005], 0.1, { footprint }))?.at
+    ).toEqual([1, 0]);
     // The reflex side of the paper's corner is still none.
     expect(rightAngleCorner(step, NO_ASSETS, [1.005, -0.005], 0.1, { footprint })).toBeNull();
   });
@@ -100,14 +114,19 @@ describe('rightAngleCorner over the mark it puts down (Revision 2)', () => {
       annotation({ id: 'short', kind: 'mountain-line', from: [0.37, 0.37], to: [0.45, 0.45] }),
     ];
     const pointer: PicturePoint = [0.3 + 0.07 * R, 0.3 + 0.07 * R];
-    expect(rounded(rightAngleCorner(upload, assets, pointer, radius, { annotations: lines, footprint }))).toMatchObject({
+    expect(
+      rounded(rightAngleCorner(upload, assets, pointer, radius, { annotations: lines, footprint }))
+    ).toMatchObject({
       at: [0.3, 0.3],
       diagonal: [r, r],
     });
   });
 
   it('offers none of a 3D picture’s own lines however far it looks', () => {
-    const solid = sceneStep([line('edge', [0, 0], [100, 0]), line('edge', [0, 0], [0, 100])], IN_3D);
+    const solid = sceneStep(
+      [line('edge', [0, 0], [100, 0]), line('edge', [0, 0], [0, 100])],
+      IN_3D
+    );
     expect(rightAngleCorner(solid, NO_ASSETS, [0.05, 0.05], radius, { footprint })).toBeNull();
   });
 
@@ -131,7 +150,9 @@ describe('rightAngleCorner over the mark it puts down (Revision 2)', () => {
         const corner = Math.hypot(pointer[0] - C[0], pointer[1] - C[1]);
         const flap = Math.hypot(pointer[0] - (C[0] + 0.0075 * sx), pointer[1] - C[1]);
         expect(flap).toBeLessThan(corner);
-        expect(rounded(rightAngleCorner(stacked, NO_ASSETS, pointer, radius, { footprint }))).toMatchObject({
+        expect(
+          rounded(rightAngleCorner(stacked, NO_ASSETS, pointer, radius, { footprint }))
+        ).toMatchObject({
           at: C,
           diagonal: [r * sx, r * sy],
         });
@@ -142,7 +163,9 @@ describe('rightAngleCorner over the mark it puts down (Revision 2)', () => {
       // Down and to the right of the crossing, along the diagonal, as far as the mark is drawn.
       for (const along of [0.01, 0.04, 0.1]) {
         const pointer: PicturePoint = [C[0] + along * R, C[1] + along * R];
-        expect(rounded(rightAngleCorner(stacked, NO_ASSETS, pointer, radius, { footprint }))).toMatchObject({
+        expect(
+          rounded(rightAngleCorner(stacked, NO_ASSETS, pointer, radius, { footprint }))
+        ).toMatchObject({
           at: C,
           diagonal: [r, r],
         });
@@ -181,16 +204,38 @@ describe('rightAngleCorner at a waterbomb-like vertex', () => {
 
   it('has the two either side of a midline where it meets the edge', () => {
     expect(rightAnglesAt(split, NO_ASSETS, [0.5, 0]).map(rounded)).toEqual([
-      { at: [0.5, 0], legs: [[1, 0], [0, 1]], diagonal: [r, r] },
-      { at: [0.5, 0], legs: [[0, 1], [-1, 0]], diagonal: [-r, r] },
+      {
+        at: [0.5, 0],
+        legs: [
+          [1, 0],
+          [0, 1],
+        ],
+        diagonal: [r, r],
+      },
+      {
+        at: [0.5, 0],
+        legs: [
+          [0, 1],
+          [-1, 0],
+        ],
+        diagonal: [-r, r],
+      },
     ]);
     // The pointer picks between them.
-    expect(rounded(rightAngleCorner(split, NO_ASSETS, [0.46, 0.05], 0.1, ONLY_RADIUS))?.diagonal).toEqual([-r, r]);
-    expect(rounded(rightAngleCorner(split, NO_ASSETS, [0.54, 0.05], 0.1, ONLY_RADIUS))?.diagonal).toEqual([r, r]);
+    expect(
+      rounded(rightAngleCorner(split, NO_ASSETS, [0.46, 0.05], 0.1, ONLY_RADIUS))?.diagonal
+    ).toEqual([-r, r]);
+    expect(
+      rounded(rightAngleCorner(split, NO_ASSETS, [0.54, 0.05], 0.1, ONLY_RADIUS))?.diagonal
+    ).toEqual([r, r]);
   });
 
   it('has four at the middle with only the diagonals, which cross there unsplit', () => {
-    const crossed = sceneStep([face([SQUARE]), crease([0, 0], [100, 100]), crease([100, 0], [0, 100])]);
+    const crossed = sceneStep([
+      face([SQUARE]),
+      crease([0, 0], [100, 100]),
+      crease([100, 0], [0, 100]),
+    ]);
     expect(rightAnglesAt(crossed, NO_ASSETS, [0.5, 0.5])).toHaveLength(4);
     // Above the middle: between the rays to the top corners.
     expect(rounded(rightAngleCorner(crossed, NO_ASSETS, [0.5, 0.45], 0.1, ONLY_RADIUS))).toEqual({
@@ -217,7 +262,8 @@ describe('rightAngleCorner at a box-pleated vertex', () => {
     [0, 0],
     [100, 0],
   ];
-  const vertex = (ends: ScenePoint[]) => sceneStep([face([SQUARE]), ...ends.map((end) => crease([50, 50], end))]);
+  const vertex = (ends: ScenePoint[]) =>
+    sceneStep([face([SQUARE]), ...ends.map((end) => crease([50, 50], end))]);
 
   it('has four at a grid vertex', () => {
     expect(rightAnglesAt(vertex(GRID), NO_ASSETS, [0.5, 0.5])).toHaveLength(4);
@@ -232,8 +278,12 @@ describe('rightAngleCorner at a box-pleated vertex', () => {
     const step = vertex([...GRID, [100, 100]]);
     expect(rightAnglesAt(step, NO_ASSETS, [0.5, 0.5])).toHaveLength(3);
     expect(rightAngleCorner(step, NO_ASSETS, [0.54, 0.52], 0.1, ONLY_RADIUS)).toBeNull();
-    expect(rounded(rightAngleCorner(step, NO_ASSETS, [0.46, 0.46], 0.1, ONLY_RADIUS))?.diagonal).toEqual([-r, -r]);
-    expect(rounded(rightAngleCorner(step, NO_ASSETS, [0.46, 0.54], 0.1, ONLY_RADIUS))?.diagonal).toEqual([-r, r]);
+    expect(
+      rounded(rightAngleCorner(step, NO_ASSETS, [0.46, 0.46], 0.1, ONLY_RADIUS))?.diagonal
+    ).toEqual([-r, -r]);
+    expect(
+      rounded(rightAngleCorner(step, NO_ASSETS, [0.46, 0.54], 0.1, ONLY_RADIUS))?.diagonal
+    ).toEqual([-r, r]);
   });
 
   it('takes a crease drawn twice, and one along an edge, as one ray', () => {
@@ -270,7 +320,11 @@ describe('rightAngleCorner at a box-pleated vertex', () => {
       return [50 + 40 * Math.cos(angle), 50 + 40 * Math.sin(angle)];
     };
     const square = (degrees: number) => {
-      const step = sceneStep([face([SQUARE]), crease([50, 50], [90, 50]), crease([50, 50], tilt(degrees))]);
+      const step = sceneStep([
+        face([SQUARE]),
+        crease([50, 50], [90, 50]),
+        crease([50, 50], tilt(degrees)),
+      ]);
       return rightAnglesAt(step, NO_ASSETS, [0.5, 0.5]);
     };
     expect(square(0.9)).toHaveLength(1);
@@ -289,9 +343,37 @@ describe('rightAngleCorner by kind of picture', () => {
     // Two triangles either side of the diagonal, then a flap over the top-left quarter, painted last.
     const step = sceneStep(
       [
-        face([[[0, 0], [100, 0], [100, 100]]], { outline: 'edge' }),
-        face([[[0, 0], [100, 100], [0, 100]]], { outline: 'edge' }),
-        face([[[0, 0], [50, 0], [50, 50], [0, 50]]], { outline: 'edge' }),
+        face(
+          [
+            [
+              [0, 0],
+              [100, 0],
+              [100, 100],
+            ],
+          ],
+          { outline: 'edge' }
+        ),
+        face(
+          [
+            [
+              [0, 0],
+              [100, 100],
+              [0, 100],
+            ],
+          ],
+          { outline: 'edge' }
+        ),
+        face(
+          [
+            [
+              [0, 0],
+              [50, 0],
+              [50, 50],
+              [0, 50],
+            ],
+          ],
+          { outline: 'edge' }
+        ),
       ],
       FLAT
     );
@@ -311,7 +393,10 @@ describe('rightAngleCorner by kind of picture', () => {
 
   it('finds drawn lines’ right angle on a 3D picture though one of its own lines crosses them nearer the pointer', () => {
     // A projected edge at x = 0.26, crossing the drawn valley just past the drawn corner.
-    const step = sceneStep([line('edge', [26, 0], [26, 100]), line('edge', [0, 0], [100, 0])], IN_3D);
+    const step = sceneStep(
+      [line('edge', [26, 0], [26, 100]), line('edge', [0, 0], [100, 0])],
+      IN_3D
+    );
     const drawn = [
       annotation({ kind: 'valley-line', from: [0.2, 0.8], to: [0.8, 0.8] }),
       annotation({ id: 'annotation-up', kind: 'mountain-line', from: [0.2, 0.8], to: [0.2, 0.2] }),
@@ -321,7 +406,9 @@ describe('rightAngleCorner by kind of picture', () => {
       [0.24, 0.78],
       [0.27, 0.77],
     ] as PicturePoint[]) {
-      expect(rightAngleCorner(step, NO_ASSETS, pointer, 0.1, { annotations: drawn, footprint: 0 })?.at).toEqual([0.2, 0.8]);
+      expect(
+        rightAngleCorner(step, NO_ASSETS, pointer, 0.1, { annotations: drawn, footprint: 0 })?.at
+      ).toEqual([0.2, 0.8]);
     }
   });
 
@@ -336,7 +423,11 @@ describe('rightAngleCorner by kind of picture', () => {
       [upload, assets],
       [sceneStep([line('edge', [0, 0], [100, 0])], IN_3D), NO_ASSETS],
     ] as const) {
-      expect(rounded(rightAngleCorner(step, from, [0.25, 0.75], 0.1, { annotations: lines, footprint: 0 }))).toEqual({
+      expect(
+        rounded(
+          rightAngleCorner(step, from, [0.25, 0.75], 0.1, { annotations: lines, footprint: 0 })
+        )
+      ).toEqual({
         at: [0.2, 0.8],
         legs: [
           [0, -1],
@@ -368,7 +459,10 @@ describe('rightAngleCorner by kind of picture', () => {
       ],
     };
     const front = { ...referencesStep('step-front'), picture: stepDiagramPicture(false, MODEL) };
-    const back = { ...referencesStep('step-back', { side: 'back' }), picture: stepDiagramPicture(true, MODEL) };
+    const back = {
+      ...referencesStep('step-back', { side: 'back' }),
+      picture: stepDiagramPicture(true, MODEL),
+    };
 
     it('finds the crossing’s four, where the picture draws it', () => {
       expect(rightAnglesAt(front, NO_ASSETS, [0.2, 0.5])).toHaveLength(4);
@@ -377,7 +471,9 @@ describe('rightAngleCorner by kind of picture', () => {
     });
 
     it('picks the sector toward the pointer, the back’s left its right', () => {
-      expect(rounded(rightAngleCorner(back, NO_ASSETS, [0.85, 0.45], 0.1, ONLY_RADIUS))).toMatchObject({
+      expect(
+        rounded(rightAngleCorner(back, NO_ASSETS, [0.85, 0.45], 0.1, ONLY_RADIUS))
+      ).toMatchObject({
         at: [0.8, 0.5],
         diagonal: [r, -r],
       });
@@ -392,8 +488,12 @@ describe('rightAngleCorner by kind of picture', () => {
 
 describe('right angles and snapping with the aux lines the style leaves out', () => {
   const auxPen = { width: 0.25, color: '#00ff00' as const, dash: null, cap: 'butt' as const };
-  const HIDDEN: DiagramStyle = { style: { ...DEFAULT_PAPER_STYLE, auxCreases: { visible: false, pen: auxPen } } };
-  const SHOWN: DiagramStyle = { style: { ...DEFAULT_PAPER_STYLE, auxCreases: { visible: true, pen: auxPen } } };
+  const HIDDEN: DiagramStyle = {
+    style: { ...DEFAULT_PAPER_STYLE, auxCreases: { visible: false, pen: auxPen } },
+  };
+  const SHOWN: DiagramStyle = {
+    style: { ...DEFAULT_PAPER_STYLE, auxCreases: { visible: true, pen: auxPen } },
+  };
 
   it('reads a References step’s aux lines only where the style draws them', () => {
     const model: StepDiagramModel = {
@@ -408,12 +508,16 @@ describe('right angles and snapping with the aux lines the style leaves out', ()
     // Hidden: the bare corner is square, and a plain edge has no corner on it.
     expect(rightAnglesAt(step, NO_ASSETS, [0, 1], { style: HIDDEN })).toHaveLength(1);
     expect(rightAnglesAt(step, NO_ASSETS, [0.5, 1], { style: HIDDEN })).toEqual([]);
-    expect(rightAngleCorner(step, NO_ASSETS, [0.53, 0.97], 0.1, { style: HIDDEN, footprint: 0 })).toBeNull();
+    expect(
+      rightAngleCorner(step, NO_ASSETS, [0.53, 0.97], 0.1, { style: HIDDEN, footprint: 0 })
+    ).toBeNull();
     expect(pictureSnapTarget(step, NO_ASSETS, [0.51, 0.69], 0.03, { style: HIDDEN })).toBeNull();
     // Shown: the diagonal halves the corner, and the short line meets the edge square.
     expect(rightAnglesAt(step, NO_ASSETS, [0, 1], { style: SHOWN })).toEqual([]);
     expect(rightAnglesAt(step, NO_ASSETS, [0.5, 1], { style: SHOWN })).toHaveLength(2);
-    expect(pictureSnapTarget(step, NO_ASSETS, [0.51, 0.69], 0.03, { style: SHOWN })?.kind).toBe('end');
+    expect(pictureSnapTarget(step, NO_ASSETS, [0.51, 0.69], 0.03, { style: SHOWN })?.kind).toBe(
+      'end'
+    );
   });
 
   it('reads a fold’s aux lines as the style says, and a crease pattern’s always', () => {

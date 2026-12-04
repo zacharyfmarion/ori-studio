@@ -1,4 +1,8 @@
-import { trackDiagramAnnotationFlipped, trackDiagramArrowShaped, trackDiagramEnlargementChanged } from '../../analytics';
+import {
+  trackDiagramAnnotationFlipped,
+  trackDiagramArrowShaped,
+  trackDiagramEnlargementChanged,
+} from '../../analytics';
 import type { DiagramShapedArrowKind } from '../../analytics/events';
 import type { WorkspaceState } from '../../store/workspaceStore/types';
 import {
@@ -49,16 +53,21 @@ export function applyAnnotationEdit(
       else trackDiagramArrowShaped(kind, shapes.gesture, half);
     }
   }
-  if (changed && flips && flipped) trackDiagramAnnotationFlipped(annotationEventKind(flipped), flips.axis);
+  if (changed && flips && flipped)
+    trackDiagramAnnotationFlipped(annotationEventKind(flipped), flips.axis);
   if (changed && areas > 0) {
     // The edit is pure: an area it took away was deleted.
     const left = edit(known).filter((annotation) => annotation.kind === 'zoom').length;
-    for (let gone = left; gone < areas; gone += 1) trackDiagramEnlargementChanged('area', 'deleted');
+    for (let gone = left; gone < areas; gone += 1)
+      trackDiagramEnlargementChanged('area', 'deleted');
   }
   return changed;
 }
 
-function annotationsIn(diagram: DiagramDocument | null, stepId: string): readonly KnownDiagramAnnotation[] {
+function annotationsIn(
+  diagram: DiagramDocument | null,
+  stepId: string
+): readonly KnownDiagramAnnotation[] {
   return diagram ? (stepById(diagram, stepId)?.annotations.filter(isKnownAnnotation) ?? []) : [];
 }
 
@@ -67,7 +76,9 @@ function annotationIn(
   stepId: string,
   annotationId: string
 ): KnownDiagramAnnotation | null {
-  const annotation = diagram ? stepById(diagram, stepId)?.annotations.find((each) => each.id === annotationId) : undefined;
+  const annotation = diagram
+    ? stepById(diagram, stepId)?.annotations.find((each) => each.id === annotationId)
+    : undefined;
   return annotation && isKnownAnnotation(annotation) ? annotation : null;
 }
 

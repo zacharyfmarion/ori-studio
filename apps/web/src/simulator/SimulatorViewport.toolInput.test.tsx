@@ -51,7 +51,16 @@ function render(toolInput: Partial<SimulatorViewportToolInput> | null) {
   const element = canvas();
   // The canvas sits 10px in and 20px down, at 400 by 300.
   element.getBoundingClientRect = () =>
-    ({ left: 10, top: 20, width: 400, height: 300, right: 410, bottom: 320, x: 10, y: 20 }) as DOMRect;
+    ({
+      left: 10,
+      top: 20,
+      width: 400,
+      height: 300,
+      right: 410,
+      bottom: 320,
+      x: 10,
+      y: 20,
+    }) as DOMRect;
   pushCamera.mockClear();
 }
 
@@ -122,7 +131,12 @@ describe('SimulatorViewport tool input', () => {
 
     expect(marquee()?.hidden).toBe(true);
     expect(onGesture).toHaveBeenCalledWith(
-      { kind: 'box', rect: { left: 20, top: 20, right: 120, bottom: 120 }, shift: false, touch: false },
+      {
+        kind: 'box',
+        rect: { left: 20, top: 20, right: 120, bottom: 120 },
+        shift: false,
+        touch: false,
+      },
       { width: 400, height: 300 }
     );
     expect(pushCamera).not.toHaveBeenCalled();
@@ -304,7 +318,9 @@ describe('SimulatorViewport tool input', () => {
       pointer('pointerdown', 200, 200, { pointerType: 'touch', pointerId: 2 });
       pointer('pointerup', 50, 70, { pointerType: 'touch', pointerId: 1 });
 
-      const phases = onGesture.mock.calls.map(([gesture]) => (gesture.kind === 'pull' ? gesture.phase : gesture.kind));
+      const phases = onGesture.mock.calls.map(([gesture]) =>
+        gesture.kind === 'pull' ? gesture.phase : gesture.kind
+      );
       expect(phases).toEqual(['begin', 'move', 'cancel']);
     });
 

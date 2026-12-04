@@ -99,7 +99,8 @@ export class UpstreamOracle {
 
         if (optionsArg.integration) g.integrationType = optionsArg.integration;
         if (optionsArg.axialStiffness !== undefined) g.axialStiffness = optionsArg.axialStiffness;
-        if (optionsArg.creaseStiffness !== undefined) g.creaseStiffness = optionsArg.creaseStiffness;
+        if (optionsArg.creaseStiffness !== undefined)
+          g.creaseStiffness = optionsArg.creaseStiffness;
         if (optionsArg.panelStiffness !== undefined) g.panelStiffness = optionsArg.panelStiffness;
         if (optionsArg.faceStiffness !== undefined) g.faceStiffness = optionsArg.faceStiffness;
         if (optionsArg.damping !== undefined) g.percentDamping = optionsArg.damping;

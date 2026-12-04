@@ -26,11 +26,19 @@ import {
   type DiagramStyle,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
-import { diagramScenePaintStyle, diagramStyleKey, diagramSurfaceStyle } from '../pictures/diagramPaperStyle';
+import {
+  diagramScenePaintStyle,
+  diagramStyleKey,
+  diagramSurfaceStyle,
+} from '../pictures/diagramPaperStyle';
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import { stepDiagramScene, stepDiagramSheetBox } from '../pictures/paintStepDiagram';
 import { storedScene } from '../pictures/storedScene';
-import { hideableSceneLines, type CoveringMarks, type MarkPoint } from '../pictures/sceneUnderMarks';
+import {
+  hideableSceneLines,
+  type CoveringMarks,
+  type MarkPoint,
+} from '../pictures/sceneUnderMarks';
 import { stepAsDrawn, viewOfStep } from '../zoom/stepView';
 import { fromBox } from '../zoom/zoomFrames';
 import { ptInPictureUnits } from './canvasInk';
@@ -61,7 +69,9 @@ function markReach(style: DiagramStyle): number {
   let reach = reachByStyle.get(style);
   if (reach === undefined) {
     const { valleyDiagramCreases, mountainDiagramCreases, edges } = diagramSurfaceStyle(style);
-    reach = ptInPictureUnits(Math.max(valleyDiagramCreases.width, mountainDiagramCreases.width) + edges.width / 2);
+    reach = ptInPictureUnits(
+      Math.max(valleyDiagramCreases.width, mountainDiagramCreases.width) + edges.width / 2
+    );
     reachByStyle.set(style, reach);
   }
   return reach;
@@ -82,8 +92,14 @@ interface HideableLine {
  * build draws. An arrow, equal divisions and every other mark do not, nor
  * one set hidden.
  */
-export function hidesLinesUnder(annotation: DiagramAnnotation): annotation is KnownDiagramAnnotation {
-  return isKnownAnnotation(annotation) && annotation.hidden === undefined && LINE_MARKS.has(annotation.kind);
+export function hidesLinesUnder(
+  annotation: DiagramAnnotation
+): annotation is KnownDiagramAnnotation {
+  return (
+    isKnownAnnotation(annotation) &&
+    annotation.hidden === undefined &&
+    LINE_MARKS.has(annotation.kind)
+  );
 }
 
 /**
@@ -129,7 +145,12 @@ export function markLineCover(
 ): LineCover {
   if (!hidesLinesUnder(mark)) return 'none';
   const { toPicture, tolerance } = markFrame(step, style);
-  return lineCoverOf(toPicture(mark.from), toPicture(mark.to), hideableLines(step, assets, style), tolerance);
+  return lineCoverOf(
+    toPicture(mark.from),
+    toPicture(mark.to),
+    hideableLines(step, assets, style),
+    tolerance
+  );
 }
 
 /**
@@ -159,7 +180,12 @@ function markFrame(
  * Every line is tried, its box first: a picture has thousands, and a mark
  * lies near few.
  */
-function lineCoverOf(from: MarkPoint, to: MarkPoint, lines: readonly HideableLine[], reach: number): LineCover {
+function lineCoverOf(
+  from: MarkPoint,
+  to: MarkPoint,
+  lines: readonly HideableLine[],
+  reach: number
+): LineCover {
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
   if (!(length > reach)) return 'none';
   const [minX, maxX] = [Math.min(from[0], to[0]) - reach, Math.max(from[0], to[0]) + reach];
@@ -187,13 +213,24 @@ function lineCoverOf(from: MarkPoint, to: MarkPoint, lines: readonly HideableLin
 }
 
 /** How far `point` lies off the line through `a` and `b`, `length` apart. */
-function offLine([x, y]: MarkPoint, [ax, ay]: MarkPoint, [bx, by]: MarkPoint, length: number): number {
+function offLine(
+  [x, y]: MarkPoint,
+  [ax, ay]: MarkPoint,
+  [bx, by]: MarkPoint,
+  length: number
+): number {
   return Math.abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) / length;
 }
 
 /** The lines of each picture a mark can hide, by what decides them: whether its aux lines are drawn, or its style. */
-const hideableByScene = new WeakMap<DiagramScenePicture, { key: string; lines: readonly HideableLine[] }>();
-const hideableByStepDiagram = new WeakMap<DiagramStepDiagramPicture, { key: string; lines: readonly HideableLine[] }>();
+const hideableByScene = new WeakMap<
+  DiagramScenePicture,
+  { key: string; lines: readonly HideableLine[] }
+>();
+const hideableByStepDiagram = new WeakMap<
+  DiagramStepDiagramPicture,
+  { key: string; lines: readonly HideableLine[] }
+>();
 
 /** Any size will do for a References step's lines: they are read in units of its sheet. */
 const READ_SHEET_MM = 50;
@@ -224,7 +261,10 @@ function hideableLines(
       const lines =
         scene && longer > 0
           ? hideableSceneLines(scene, aux).map(([a, b]) =>
-              hideableLine([(a[0] - minX) / longer, (a[1] - minY) / longer], [(b[0] - minX) / longer, (b[1] - minY) / longer])
+              hideableLine(
+                [(a[0] - minX) / longer, (a[1] - minY) / longer],
+                [(b[0] - minX) / longer, (b[1] - minY) / longer]
+              )
             )
           : [];
       hideableByScene.set(source.picture, { key, lines });
@@ -237,11 +277,14 @@ function hideableLines(
       const { model, mirrored } = source.picture;
       const sheet = stepDiagramSheetBox(model, mirrored, READ_SHEET_MM);
       const longer = Math.max(sheet.width, sheet.height);
-      const toPicture = ([x, y]: readonly [number, number]): MarkPoint => [(x - sheet.x) / longer, (y - sheet.y) / longer];
+      const toPicture = ([x, y]: readonly [number, number]): MarkPoint => [
+        (x - sheet.x) / longer,
+        (y - sheet.y) / longer,
+      ];
       const lines =
         longer > 0
-          ? hideableSceneLines(stepDiagramScene(model, mirrored, style, READ_SHEET_MM), true).map(([a, b]) =>
-              hideableLine(toPicture(a), toPicture(b))
+          ? hideableSceneLines(stepDiagramScene(model, mirrored, style, READ_SHEET_MM), true).map(
+              ([a, b]) => hideableLine(toPicture(a), toPicture(b))
             )
           : [];
       hideableByStepDiagram.set(source.picture, { key, lines });
@@ -268,7 +311,10 @@ function hideableLine(a: MarkPoint, b: MarkPoint): HideableLine {
  * origin first, in order — so the same lines in another order, or a mark
  * drawn the other way, leave out the same and share it.
  */
-function coveringKey(lines: readonly (readonly [MarkPoint, MarkPoint])[], tolerance: number): string {
+function coveringKey(
+  lines: readonly (readonly [MarkPoint, MarkPoint])[],
+  tolerance: number
+): string {
   const point = ([x, y]: MarkPoint) => `${Math.round(x / tolerance)},${Math.round(y / tolerance)}`;
   return lines
     .map(([a, b]) => [point(a), point(b)].sort().join('-'))

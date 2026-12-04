@@ -126,7 +126,10 @@ export type LayerRefusal =
   | { code: 'source_non_convex_face'; face: number }
   | { code: 'source_too_many_faces'; face_count: number; limit: number }
   | { code: 'source_stacked_too_deep'; deepest: number; triples: number; limit: number }
-  | { code: 'source_ambiguous_overlap'; ambiguities: { pair: { lo: number; hi: number }; cause: unknown }[] }
+  | {
+      code: 'source_ambiguous_overlap';
+      ambiguities: { pair: { lo: number; hi: number }; cause: unknown }[];
+    }
   | { code: 'source_tolerance'; cause: LayerToleranceCause }
   | { code: 'session_no_order'; faces: number[] }
   /** Keep trying: the same call with a larger `deadlineMs`. */
@@ -205,7 +208,10 @@ export type LayerRestoreOutcome = LayerRestored | LayerRefused;
 export type LayerCantFitProof =
   | { kind: 'opposed' }
   | { kind: 'forced' }
-  | { kind: 'conflict'; family: 'taco_taco' | 'taco_tortilla' | 'tortilla_tortilla' | 'transitivity' }
+  | {
+      kind: 'conflict';
+      family: 'taco_taco' | 'taco_tortilla' | 'tortilla_tortilla' | 'transitivity';
+    }
   | { kind: 'no_order'; faces: Uint32Array };
 
 /**
@@ -403,8 +409,16 @@ export interface LayerOrderBridge {
    * host's paper scene. A pair naming no overlapping faces, or both orders
    * of one, is ignored and counted (`opened_on.ignored`).
    */
-  layer_open_showing(source: OristudioCpFoldSource, relations: Uint32Array, limits?: LayerLimits): LayerOpenOutcome;
-  layer_restore(source: OristudioCpFoldSource, record: string, limits?: LayerLimits): LayerRestoreOutcome;
+  layer_open_showing(
+    source: OristudioCpFoldSource,
+    relations: Uint32Array,
+    limits?: LayerLimits
+  ): LayerOpenOutcome;
+  layer_restore(
+    source: OristudioCpFoldSource,
+    record: string,
+    limits?: LayerLimits
+  ): LayerRestoreOutcome;
   /** A record restored again on an open session (a retry, the host engine's next try), under the same handle. */
   layer_restore_record(session: number, record: string, limits?: LayerLimits): LayerRestoreOutcome;
   layer_opened_on(session: number): LayerOpenedOn;
@@ -413,16 +427,29 @@ export interface LayerOrderBridge {
   /** The committed list plus one. Never commits. */
   layer_preview(session: number, candidate: Int32Array, limits?: LayerLimits): LayerPreviewed;
   /** Any list, whatever is committed (the dialog's rows after a clash, plus one). Never commits; `cant_fit.constraints` index it. */
-  layer_preview_list(session: number, constraints: LayerConstraintTriples, limits?: LayerLimits): LayerPreviewed;
+  layer_preview_list(
+    session: number,
+    constraints: LayerConstraintTriples,
+    limits?: LayerLimits
+  ): LayerPreviewed;
   /** Add, remove and Clear all are each a whole new list. */
-  layer_commit(session: number, constraints: LayerConstraintTriples, limits?: LayerLimits): LayerCommitted;
+  layer_commit(
+    session: number,
+    constraints: LayerConstraintTriples,
+    limits?: LayerLimits
+  ): LayerCommitted;
   /** The order on screen, packed: what `layer_show` puts back. */
   layer_order(session: number): LayerOrderBits;
   /**
    * Undo and redo: `constraints` committed and `order` (`layer_order`'s, from earlier) on screen
    * exactly, with no search. A cursor counting the same constraints stays good.
    */
-  layer_show(session: number, constraints: LayerConstraintTriples, order: LayerOrderBits, limits?: LayerLimits): LayerShown;
+  layer_show(
+    session: number,
+    constraints: LayerConstraintTriples,
+    order: LayerOrderBits,
+    limits?: LayerLimits
+  ): LayerShown;
   /**
    * Add by a preview: its `token` and the list it checked. Adopted with no
    * search (so it cannot time out) while it is the session's last preview;
@@ -441,7 +468,11 @@ export interface LayerOrderBridge {
   layer_clear_carried(session: number): void;
   layer_stacks(session: number, side: LayerSide): LayerStacks;
   /** The CP kernel's paper scene of the order on screen; null with no subfaces. */
-  layer_scene(session: number, side: LayerSide, model?: OristudioCpFoldedFigureModel): OristudioCpFoldedPaperScene | null;
+  layer_scene(
+    session: number,
+    side: LayerSide,
+    model?: OristudioCpFoldedFigureModel
+  ): OristudioCpFoldedPaperScene | null;
   /** `[upper, lower, …]`, for the CP bridge's `folded_figure_fold_with_order`. */
   layer_oriedita_relations(session: number): Uint32Array;
   /**
@@ -459,11 +490,19 @@ export interface LayerOrderBridge {
   /** Why the committed constraints and one more can't fit. Never commits. */
   layer_explain(session: number, candidate: Int32Array, limits?: LayerLimits): LayerExplained;
   /** The same for any list. */
-  layer_explain_list(session: number, constraints: LayerConstraintTriples, limits?: LayerLimits): LayerExplained;
+  layer_explain_list(
+    session: number,
+    constraints: LayerConstraintTriples,
+    limits?: LayerLimits
+  ): LayerExplained;
   /** A cursor for the committed constraints; nothing is counted until advanced. */
   layer_solutions_start(session: number, caps?: LayerSolutionCaps): number;
   /** One slice of the count, resumed where the last stopped; any slicing ends equal to a one-shot count. */
-  layer_solutions_advance(session: number, cursor: number, limits?: LayerLimits): LayerSolutionCount;
+  layer_solutions_advance(
+    session: number,
+    cursor: number,
+    limits?: LayerLimits
+  ): LayerSolutionCount;
   layer_solutions_position(session: number, cursor: number, by: LayerStepBy): LayerPosition;
   /**
    * Show the next or previous solution: only the order on screen changes,

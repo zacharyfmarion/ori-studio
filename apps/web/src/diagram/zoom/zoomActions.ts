@@ -11,7 +11,13 @@ import { lacksPaperFaces } from '../capture/stepPaperFaces';
 import { FIT_ZOOM, type LayoutCell } from '../pages/diagramPageLayout';
 import { formatStepRuns } from '../stepNumberList';
 import { areaChangedFor } from './areaRecord';
-import { areaStatus, frameUnanchored, outOfDate, stepsToUpdate, type EnlargedAreaStatus } from './areaStatus';
+import {
+  areaStatus,
+  frameUnanchored,
+  outOfDate,
+  stepsToUpdate,
+  type EnlargedAreaStatus,
+} from './areaStatus';
 import { anchorOnPaper, frameHoldsPaper } from './zoomAnchor';
 import { areaSource, areaWasOf, captureSource, zoomAreas } from './zoomCapture';
 import { zoomIndex } from './zoomIndex';
@@ -26,7 +32,8 @@ import { zoomIndex } from './zoomIndex';
  * `foldedFigureActions.ts` is: plain descriptors over plain state, a verb's
  * gate and its words here once, each surface drawing its own.
  */
-export type ZoomActionId = 'enlarged' | 'update-all' | 'go-to-enlarged-step' | 'go-to-area' | 'pick-anchor' | 'reset-anchor';
+export type ZoomActionId =
+  'enlarged' | 'update-all' | 'go-to-enlarged-step' | 'go-to-area' | 'pick-anchor' | 'reset-anchor';
 
 export interface ZoomAction {
   id: ZoomActionId;
@@ -77,7 +84,10 @@ export function enlargedState(
 }
 
 const READ_ONLY = (t: TFunction) =>
-  t('panels:diagram.actions.readOnlyHint', 'This diagram was made with a newer Ori Studio and opens read-only');
+  t(
+    'panels:diagram.actions.readOnlyHint',
+    'This diagram was made with a newer Ori Studio and opens read-only'
+  );
 
 /**
  * Enlarged (Z2), a switch in Annotate's Step pane (Pose's until Zach's
@@ -97,8 +107,14 @@ export function buildEnlargedAction(
     ? READ_ONLY(t)
     : !state.on && !state.from
       ? state.ownAreas
-        ? t('panels:diagram.pose.enlargeHoldsArea', 'This step holds the enlarge area: turn Enlarged on in a later step to enlarge it')
-        : t('panels:diagram.pose.enlargeNone', 'No earlier step has an area to enlarge: draw one with Enlarge')
+        ? t(
+            'panels:diagram.pose.enlargeHoldsArea',
+            'This step holds the enlarge area: turn Enlarged on in a later step to enlarge it'
+          )
+        : t(
+            'panels:diagram.pose.enlargeNone',
+            'No earlier step has an area to enlarge: draw one with Enlarge'
+          )
       : null;
   const hint =
     blocked ??
@@ -110,7 +126,9 @@ export function buildEnlargedAction(
   return {
     id: 'enlarged',
     label,
-    hint: waiting ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured') : hint,
+    hint: waiting
+      ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured')
+      : hint,
     disabled,
     waiting,
     pressed: state.on,
@@ -123,7 +141,11 @@ export function buildEnlargedAction(
 }
 
 /** Where turning Enlarged on captures from, as its tooltip says it: the step, and whether its own areas go. */
-function enlargeFromHint(t: TFunction, from: { number: number; frame: boolean }, ownAreas: boolean): string {
+function enlargeFromHint(
+  t: TFunction,
+  from: { number: number; frame: boolean },
+  ownAreas: boolean
+): string {
   const { number } = from;
   if (from.frame) {
     return ownAreas
@@ -132,7 +154,9 @@ function enlargeFromHint(t: TFunction, from: { number: number; frame: boolean },
           'Enlarge from step {{number}}’s frame, and remove this step’s own enlarge area',
           { number }
         )
-      : t('panels:diagram.pose.enlargeFromFrame', 'Enlarge from step {{number}}’s frame', { number });
+      : t('panels:diagram.pose.enlargeFromFrame', 'Enlarge from step {{number}}’s frame', {
+          number,
+        });
   }
   return ownAreas
     ? t(
@@ -144,7 +168,10 @@ function enlargeFromHint(t: TFunction, from: { number: number; frame: boolean },
 }
 
 /** The steps an area has been enlarged on, by provenance (Z7) wherever they sit: their ids and numbers, in order. */
-export function stepsEnlargedFrom(document: DiagramDocument, areaId: string): { id: string; number: number }[] {
+export function stepsEnlargedFrom(
+  document: DiagramDocument,
+  areaId: string
+): { id: string; number: number }[] {
   const ids = zoomIndex(document).stepsByArea.get(areaId) ?? [];
   return ids.flatMap((id) => {
     const number = stepNumber(document, id);
@@ -153,7 +180,10 @@ export function stepsEnlargedFrom(document: DiagramDocument, areaId: string): { 
 }
 
 /** The step an enlarged step's area is on, while it is in the diagram: its id and number. */
-export function areaStepOf(document: DiagramDocument, stepId: string): { id: string; number: number } | null {
+export function areaStepOf(
+  document: DiagramDocument,
+  stepId: string
+): { id: string; number: number } | null {
   const step = stepById(document, stepId);
   // A newer build's step is drawn with its frame, and never placed again here.
   const source = step?.zoom && !isLockedStep(step) ? areaSource(document, step.zoom.from) : null;
@@ -163,12 +193,18 @@ export function areaStepOf(document: DiagramDocument, stepId: string): { id: str
 
 /** "Step 56", or "steps 56–60": the steps an area enlarged, as a row's subtitle says them. */
 export function areaSubtitle(t: TFunction, steps: readonly { number: number }[]): string {
-  if (steps.length === 0) return t('panels:diagram.annotations.enlargedNone', 'No step is enlarged from it');
+  if (steps.length === 0)
+    return t('panels:diagram.annotations.enlargedNone', 'No step is enlarged from it');
   const first = steps[0]!.number;
   const last = steps[steps.length - 1]!.number;
   return first === last
-    ? t('panels:diagram.annotations.enlargedOnStep', 'Enlarged on step {{number}}', { number: first })
-    : t('panels:diagram.annotations.enlargedOnSteps', 'Enlarged on steps {{first}}–{{last}}', { first, last });
+    ? t('panels:diagram.annotations.enlargedOnStep', 'Enlarged on step {{number}}', {
+        number: first,
+      })
+    : t('panels:diagram.annotations.enlargedOnSteps', 'Enlarged on steps {{first}}–{{last}}', {
+        first,
+        last,
+      });
 }
 
 /**
@@ -179,14 +215,25 @@ export function areaSubtitle(t: TFunction, steps: readonly { number: number }[])
  */
 export function frameSubtitle(t: TFunction, area: EnlargedAreaStatus | null): string {
   const number = area?.areaStep?.number;
-  if (!area || number === undefined) return t('panels:diagram.annotations.frameFromGone', 'From an area no longer in the diagram');
+  if (!area || number === undefined)
+    return t('panels:diagram.annotations.frameFromGone', 'From an area no longer in the diagram');
   switch (area.kind) {
     case 'changed':
-      return t('panels:diagram.stepPane.enlargedAreaChanged', 'Out of date: Step {{number}}’s area changed', { number });
+      return t(
+        'panels:diagram.stepPane.enlargedAreaChanged',
+        'Out of date: Step {{number}}’s area changed',
+        { number }
+      );
     case 'deleted':
-      return t('panels:diagram.stepPane.enlargedFromDeleted', 'Step {{number}}’s area was deleted', { number });
+      return t(
+        'panels:diagram.stepPane.enlargedFromDeleted',
+        'Step {{number}}’s area was deleted',
+        { number }
+      );
     default:
-      return t('panels:diagram.annotations.frameFromArea', 'From step {{number}}’s area', { number });
+      return t('panels:diagram.annotations.frameFromArea', 'From step {{number}}’s area', {
+        number,
+      });
   }
 }
 
@@ -197,10 +244,17 @@ export function frameSubtitle(t: TFunction, area: EnlargedAreaStatus | null): st
  * of steps one after another as a range, the runs listed as `language` lists
  * them. Null with none.
  */
-export function outOfDateLine(t: TFunction, steps: readonly { number: number }[], language: string): string | null {
+export function outOfDateLine(
+  t: TFunction,
+  steps: readonly { number: number }[],
+  language: string
+): string | null {
   const numbers = [...new Set(steps.map((step) => step.number))].sort((a, b) => a - b);
   if (numbers.length === 0) return null;
-  if (numbers.length === 1) return t('panels:diagram.stepPane.areaStepOutOfDate', 'Out of date: step {{number}}', { number: numbers[0] });
+  if (numbers.length === 1)
+    return t('panels:diagram.stepPane.areaStepOutOfDate', 'Out of date: step {{number}}', {
+      number: numbers[0],
+    });
   return t('panels:diagram.stepPane.areaStepsOutOfDate', 'Out of date: steps {{numbers}}', {
     numbers: formatStepRuns(numbers, language),
   });
@@ -223,14 +277,20 @@ export interface UpdateAllState {
  * or none is out of date, and waiting while it folds the faces its captures
  * need (`updating`).
  */
-export function buildUpdateAllAction(state: UpdateAllState, deps: { t: TFunction; update: () => void }): ZoomAction {
+export function buildUpdateAllAction(
+  state: UpdateAllState,
+  deps: { t: TFunction; update: () => void }
+): ZoomAction {
   const { t } = deps;
   const blocked = state.readOnly
     ? READ_ONLY(t)
     : state.steps.length === 0
       ? t('panels:diagram.annotations.updateNone', 'No step is enlarged from this area')
       : state.outOfDate === 0
-        ? t('panels:diagram.annotations.updateAllCurrent', 'Every step enlarged from this area is up to date')
+        ? t(
+            'panels:diagram.annotations.updateAllCurrent',
+            'Every step enlarged from this area is up to date'
+          )
         : null;
   const hint =
     blocked ??
@@ -242,7 +302,9 @@ export function buildUpdateAllAction(state: UpdateAllState, deps: { t: TFunction
   return {
     id: 'update-all',
     label: t('panels:diagram.annotations.updateAll', 'Update All'),
-    hint: waiting ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured') : hint,
+    hint: waiting
+      ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured')
+      : hint,
     disabled: blocked !== null,
     waiting,
     run: () => {
@@ -252,13 +314,24 @@ export function buildUpdateAllAction(state: UpdateAllState, deps: { t: TFunction
 }
 
 /** An area's verbs (Z7): Update All ({@link buildUpdateAllAction}), and Go to the first step enlarged from it. */
-export function buildAreaActions(state: UpdateAllState, deps: { t: TFunction; update: () => void; goTo: (stepId: string) => void }): ZoomAction[] {
+export function buildAreaActions(
+  state: UpdateAllState,
+  deps: { t: TFunction; update: () => void; goTo: (stepId: string) => void }
+): ZoomAction[] {
   const { t } = deps;
   const first = state.steps[0];
   const actions: ZoomAction[] = [buildUpdateAllAction(state, deps)];
   if (first) {
-    const label = t('panels:diagram.annotations.goToStep', 'Go to Step {{number}}', { number: first.number });
-    actions.push({ id: 'go-to-enlarged-step', label, hint: label, disabled: false, run: () => deps.goTo(first.id) });
+    const label = t('panels:diagram.annotations.goToStep', 'Go to Step {{number}}', {
+      number: first.number,
+    });
+    actions.push({
+      id: 'go-to-enlarged-step',
+      label,
+      hint: label,
+      disabled: false,
+      run: () => deps.goTo(first.id),
+    });
   }
   return actions;
 }
@@ -270,8 +343,12 @@ export function buildFrameActions(
 ): ZoomAction[] {
   const { areaStep } = state;
   if (!areaStep) return [];
-  const label = deps.t('panels:diagram.annotations.goToArea', 'Go to Area on Step {{number}}', { number: areaStep.number });
-  return [{ id: 'go-to-area', label, hint: label, disabled: false, run: () => deps.goTo(areaStep.id) }];
+  const label = deps.t('panels:diagram.annotations.goToArea', 'Go to Area on Step {{number}}', {
+    number: areaStep.number,
+  });
+  return [
+    { id: 'go-to-area', label, hint: label, disabled: false, run: () => deps.goTo(areaStep.id) },
+  ];
 }
 
 /**
@@ -283,7 +360,13 @@ export function buildFrameActions(
  * starts at (18g), the window's centre unless picked.
  */
 export function buildAnchorActions(
-  state: { picked: boolean; picking: boolean; readOnly: boolean; canvas: boolean; on?: 'enlargement' | 'x-ray' },
+  state: {
+    picked: boolean;
+    picking: boolean;
+    readOnly: boolean;
+    canvas: boolean;
+    on?: 'enlargement' | 'x-ray';
+  },
   deps: { t: TFunction; pick: () => void; reset: () => void }
 ): ZoomAction[] {
   const { t } = deps;
@@ -298,11 +381,23 @@ export function buildAnchorActions(
         readOnly ??
         (state.picking
           ? xray
-            ? t('panels:diagram.annotations.xRayAnchorPicking', 'Click the point on the canvas where peeling starts; Escape to stop')
-            : t('panels:diagram.annotations.anchorPicking', 'Click a face on the canvas to anchor to it; Escape to stop')
+            ? t(
+                'panels:diagram.annotations.xRayAnchorPicking',
+                'Click the point on the canvas where peeling starts; Escape to stop'
+              )
+            : t(
+                'panels:diagram.annotations.anchorPicking',
+                'Click a face on the canvas to anchor to it; Escape to stop'
+              )
           : xray
-            ? t('panels:diagram.annotations.xRayAnchorPickHint', 'Choose the point on the canvas where peeling starts')
-            : t('panels:diagram.annotations.anchorPickHint', 'Choose the face the frame is anchored to on the canvas')),
+            ? t(
+                'panels:diagram.annotations.xRayAnchorPickHint',
+                'Choose the point on the canvas where peeling starts'
+              )
+            : t(
+                'panels:diagram.annotations.anchorPickHint',
+                'Choose the face the frame is anchored to on the canvas'
+              )),
       disabled: readOnly !== null,
       pressed: state.picking,
       run: () => {
@@ -317,8 +412,14 @@ export function buildAnchorActions(
       hint:
         readOnly ??
         (xray
-          ? t('panels:diagram.annotations.xRayAnchorResetHint', 'Start peeling at the window’s centre again')
-          : t('panels:diagram.annotations.anchorResetHint', 'Anchor to the backmost face outside the frame again')),
+          ? t(
+              'panels:diagram.annotations.xRayAnchorResetHint',
+              'Start peeling at the window’s centre again'
+            )
+          : t(
+              'panels:diagram.annotations.anchorResetHint',
+              'Anchor to the backmost face outside the frame again'
+            )),
       disabled: readOnly !== null,
       run: () => {
         if (readOnly === null) deps.reset();
@@ -331,7 +432,13 @@ export function buildAnchorActions(
 /** Whether a step id names a step of the diagram that is enlarged and shows a frame: what the frame's row and grips need. */
 export function showsFrame(document: DiagramDocument, stepId: string): boolean {
   const entry = document.steps.find((each) => each.id === stepId);
-  return entry !== undefined && !isTurn(entry) && !isLockedStep(entry) && entry.picture !== null && entry.zoom?.frame !== undefined;
+  return (
+    entry !== undefined &&
+    !isTurn(entry) &&
+    !isLockedStep(entry) &&
+    entry.picture !== null &&
+    entry.zoom?.frame !== undefined
+  );
 }
 
 /**
@@ -407,10 +514,17 @@ export function stepZoomStatus(document: DiagramDocument, stepId: string): StepZ
   const unanchored = frameUnanchored(step);
   const refreshes: { stepId: string; number: number }[] = [];
   if (lacksPaperFaces(step) && own !== null) refreshes.push({ stepId, number: own });
-  if (unanchored && onStep && areaStep && lacksPaperFaces(onStep)) refreshes.push({ stepId: areaStep.id, number: areaStep.number });
+  if (unanchored && onStep && areaStep && lacksPaperFaces(onStep))
+    refreshes.push({ stepId: areaStep.id, number: areaStep.number });
   for (const refresh of refreshes) notices.push({ kind: 'refresh', ...refresh, then });
   if (unanchored && refreshes.length === 0) notices.push({ kind: 'unanchored', then });
-  return { areaStep, area, outOfDate: outOfDate(document, stepId), scale: step.zoom.scale ?? null, notices };
+  return {
+    areaStep,
+    area,
+    outOfDate: outOfDate(document, stepId),
+    scale: step.zoom.scale ?? null,
+    notices,
+  };
 }
 
 /**
@@ -422,7 +536,11 @@ export function stepZoomStatus(document: DiagramDocument, stepId: string): StepZ
 export function stepAreas(
   document: DiagramDocument,
   stepId: string
-): { areaIds: string[]; steps: { id: string; number: number }[]; outOfDate: { id: string; number: number }[] } | null {
+): {
+  areaIds: string[];
+  steps: { id: string; number: number }[];
+  outOfDate: { id: string; number: number }[];
+} | null {
   const step = stepById(document, stepId);
   const areaIds = step && !isLockedStep(step) ? zoomAreas(step).map((area) => area.id) : [];
   if (areaIds.length === 0) return null;
@@ -459,7 +577,8 @@ export function enlargedChips(entries: readonly DiagramEntry[]): ReadonlyMap<str
     if (isTurn(entry)) continue;
     number += 1;
     if (isLockedStep(entry)) continue;
-    for (const area of zoomAreas(entry)) if (!areas.has(area.id)) areas.set(area.id, { number, was: areaWasOf(entry.id, area) });
+    for (const area of zoomAreas(entry))
+      if (!areas.has(area.id)) areas.set(area.id, { number, was: areaWasOf(entry.id, area) });
   }
   for (const entry of entries) {
     if (isTurn(entry) || isLockedStep(entry) || !entry.zoom) continue;
@@ -494,11 +613,13 @@ export function zoomReadout(zoom: LayoutCell['zoom'] | null): ZoomReadout | null
   if (!zoom) return null;
   const tenths = Math.round(zoom.printed * 10) / 10;
   const asked = zoom.asked === null ? null : Math.round(zoom.asked * 100) / 100;
-  if (asked === null && zoom.printed < FIT_ZOOM) return { kind: 'barely', asked: null, printed: tenths, warn: true };
+  if (asked === null && zoom.printed < FIT_ZOOM)
+    return { kind: 'barely', asked: null, printed: tenths, warn: true };
   // A fixed Size its room holds prints as typed, where it prints at it: on a
   // held flow page, against an area its page prints at another scale, it may
   // not, and says what it does.
-  const asTyped = asked !== null && Math.abs(zoom.printed - zoom.asked!) <= READOUT_AS_TYPED * zoom.asked!;
+  const asTyped =
+    asked !== null && Math.abs(zoom.printed - zoom.asked!) <= READOUT_AS_TYPED * zoom.asked!;
   return { kind: 'prints', asked, printed: asTyped ? asked : tenths, warn: false };
 }
 
@@ -518,7 +639,11 @@ export function zoomReadoutText(t: TFunction, readout: ZoomReadout, language: st
   const printed = zoomNumber(readout.printed, language);
   switch (readout.kind) {
     case 'barely':
-      return t('panels:diagram.annotations.enlargePrintsBarely', 'Prints only ×{{printed}} — draw a smaller area', { printed });
+      return t(
+        'panels:diagram.annotations.enlargePrintsBarely',
+        'Prints only ×{{printed}} — draw a smaller area',
+        { printed }
+      );
     case 'prints':
       return t('panels:diagram.annotations.enlargePrints', 'Prints ×{{printed}}', { printed });
   }

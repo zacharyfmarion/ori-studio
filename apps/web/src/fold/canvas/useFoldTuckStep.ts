@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { trackFoldChoiceOffered } from '../../analytics';
-import type { FoldCompletionChoice, FoldDirection, FoldTuckOp } from '../document/foldSequenceDocument';
-import type { FoldTuckAnalysis, FoldTuckPlacement, FoldTuckTarget } from '../engine/foldEngineCrimpTuckWire';
+import type {
+  FoldCompletionChoice,
+  FoldDirection,
+  FoldTuckOp,
+} from '../document/foldSequenceDocument';
+import type {
+  FoldTuckAnalysis,
+  FoldTuckPlacement,
+  FoldTuckTarget,
+} from '../engine/foldEngineCrimpTuckWire';
 import type { FoldAnalysis, FoldAxiomCandidate, FoldEngineRefused } from '../engine/foldEngineWire';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import type { FoldStepBuild } from '../tools/foldStepBuilder';
@@ -9,7 +17,11 @@ import type { FoldSeededToolState } from '../tools/foldToolState';
 import { chosenAt } from '../tools/reverse/reverseStep';
 import { buildTuckStep, tuckTargetChosen, tuckTargetsOf } from '../tools/tuck/tuckStep';
 import type { FoldPickIndex } from './foldPicking';
-import { useFoldCompoundAsk, useFoldCompoundOrders, type FoldCompoundAsk } from './useFoldCompoundAsk';
+import {
+  useFoldCompoundAsk,
+  useFoldCompoundOrders,
+  type FoldCompoundAsk,
+} from './useFoldCompoundAsk';
 
 /** What the tuck tool knows of the tuck it is previewing, beside the step. */
 export interface FoldTuckPreview {
@@ -73,7 +85,8 @@ export function tuckRefusedWithFlaps(
   refused: FoldEngineRefused | null,
   analysis: FoldAnalysis | null
 ): FoldEngineRefused | null {
-  if (refused?.refusal.code !== 'tuck_infeasible' || refused.refusal.target !== null) return refused;
+  if (refused?.refusal.code !== 'tuck_infeasible' || refused.refusal.target !== null)
+    return refused;
   if (!analysis || analysis.flaps.length < 2) return refused;
   return { ...refused, fixes: [{ fix: 'pick_flap', flaps: analysis.flaps }] };
 }
@@ -107,7 +120,10 @@ export function useFoldTuckStep(
   // The line, side, seed and direction, against no target yet: what the targets are asked with.
   const located = useMemo<FoldStepBuild>(() => {
     if (!enabled || !index) return { status: 'unlocated' };
-    return buildTuckStep({ lineMode, picks, candidate, swapped, seed, direction, target: null, completion: null }, index);
+    return buildTuckStep(
+      { lineMode, picks, candidate, swapped, seed, direction, target: null, completion: null },
+      index
+    );
   }, [enabled, index, lineMode, picks, candidate, swapped, seed, direction]);
   const unaimed =
     located.status !== 'built' || located.op.kind !== 'tuck'
@@ -120,7 +136,10 @@ export function useFoldTuckStep(
   const targets = useMemo(() => tuckTargetsOf(asked), [asked]);
   const target = tuckTargetChosen(targets, compound.tuckTarget);
   const additional = useMemo(
-    () => targets.filter((item) => item.face !== target?.face && compound.tuckPinned?.includes(item.face)),
+    () =>
+      targets.filter(
+        (item) => item.face !== target?.face && compound.tuckPinned?.includes(item.face)
+      ),
     [targets, target, compound.tuckPinned]
   );
   const additionalTargets = useMemo(() => additional.map((item) => item.at), [additional]);
@@ -129,7 +148,11 @@ export function useFoldTuckStep(
   const aimed = useMemo(() => {
     if (!unaimed || !target) return null;
     return {
-      op: { ...unaimed.op, target: target.at, ...(additionalTargets.length ? { additionalTargets } : {}) },
+      op: {
+        ...unaimed.op,
+        target: target.at,
+        ...(additionalTargets.length ? { additionalTargets } : {}),
+      },
       ...(unaimed.choices ? { choices: unaimed.choices } : {}),
     };
     // The ask is rebuilt on every render; its identity is the located build's, or the fix's.
@@ -140,7 +163,10 @@ export function useFoldTuckStep(
   const order = chosenAt(orders, compound.order);
 
   // Each choice offered is counted once, by the ask it was offered for.
-  const offered = useRef<{ target: string | null; order: string | null }>({ target: null, order: null });
+  const offered = useRef<{ target: string | null; order: string | null }>({
+    target: null,
+    order: null,
+  });
   const targetsKey = listing?.key ?? null;
   const ordersKey = listed?.key ?? null;
   useEffect(() => {
@@ -157,7 +183,8 @@ export function useFoldTuckStep(
   const placement = asked?.placement ?? null;
   const refusedListing = listing?.refused ?? null;
   // Listed, and no layer takes it: refused here, never asked of the engine against a layer it did not list.
-  const untargeted = asked !== null && target === null && placement !== null ? tuckWithoutTarget(placement) : null;
+  const untargeted =
+    asked !== null && target === null && placement !== null ? tuckWithoutTarget(placement) : null;
   const waiting = aimed !== null && listed === null;
   const build = useMemo<FoldStepBuild>(() => {
     if (located.status !== 'built' || !index) return located;
@@ -167,7 +194,17 @@ export function useFoldTuckStep(
     if (refusedListing) return { status: 'refused', refused: refusedListing };
     if (!asked || !target || waiting) return { status: 'unlocated' };
     const built = buildTuckStep(
-      { lineMode, picks, candidate, swapped, seed, direction, target: target.at, additionalTargets, completion: order },
+      {
+        lineMode,
+        picks,
+        candidate,
+        swapped,
+        seed,
+        direction,
+        target: target.at,
+        additionalTargets,
+        completion: order,
+      },
       index
     );
     if (!fixed || built.status !== 'built' || built.op.kind !== 'tuck') return built;
@@ -180,14 +217,33 @@ export function useFoldTuckStep(
       ...(order ? { choices: { completion: order } } : {}),
       via: fixed.line.via,
     };
-  }, [located, index, refusedListing, asked, target, waiting, fixed, lineMode, picks, candidate, swapped, seed, direction, order, additionalTargets]);
+  }, [
+    located,
+    index,
+    refusedListing,
+    asked,
+    target,
+    waiting,
+    fixed,
+    lineMode,
+    picks,
+    candidate,
+    swapped,
+    seed,
+    direction,
+    order,
+    additionalTargets,
+  ]);
 
   // Refused before a step is built: the layers are the plain fold's along the same line.
   const refusedEarly = refusedListing !== null || untargeted !== null;
   const layers = useMemo<FoldCompoundAsk | null>(() => {
     if (!refusedEarly || !unaimed) return null;
     const { kind: _kind, target: _target, direction: _direction, ...along } = unaimed.op;
-    return { op: { ...along, kind: direction }, ...(unaimed.choices ? { choices: unaimed.choices } : {}) };
+    return {
+      op: { ...along, kind: direction },
+      ...(unaimed.choices ? { choices: unaimed.choices } : {}),
+    };
     // The ask is rebuilt on every render; its identity is the located build's, or the fix's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refusedEarly, located, fixed, direction]);
@@ -204,5 +260,10 @@ export function useFoldTuckStep(
 /** The tuck `op` along the fix's line, moving side and seed: its direction and target are the tools'. */
 function alongFix(op: FoldTuckOp, fixed: FoldTuckOp): FoldTuckOp {
   const { moving: _moving, seed: _seed, line: _line, ...rest } = op;
-  return { ...rest, line: fixed.line, ...(fixed.moving ? { moving: fixed.moving } : {}), seed: fixed.seed };
+  return {
+    ...rest,
+    line: fixed.line,
+    ...(fixed.moving ? { moving: fixed.moving } : {}),
+    seed: fixed.seed,
+  };
 }

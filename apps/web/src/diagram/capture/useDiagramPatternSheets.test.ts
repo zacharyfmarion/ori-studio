@@ -20,7 +20,10 @@ describe('linkedSheet', () => {
       ...cpStep('step-1'),
       source: {
         ...cpStep('step-1').source!,
-        scope: { kind: 'segment' as const, region: { ...regionReferenceFor(right!.sheet), segmentIdHint: 99 } },
+        scope: {
+          kind: 'segment' as const,
+          region: { ...regionReferenceFor(right!.sheet), segmentIdHint: 99 },
+        },
       },
     };
     expect(linkedSheet(step, sheets, cpDocument(), index)).toBe(right);
@@ -39,11 +42,18 @@ describe('linkedSheet', () => {
     const render = { mode: 'crease-pattern' as const, rotationDeg: 0 };
     const step = {
       ...cpStep('step-1'),
-      source: { ...cpStep('step-1').source!, scope, render, fingerprint: creasesFingerprint(choice.creases, render) },
+      source: {
+        ...cpStep('step-1').source!,
+        scope,
+        render,
+        fingerprint: creasesFingerprint(choice.creases, render),
+      },
     };
     const moved = twoSquaresIndex({ dx: 300, dy: 40 });
     const movedSheets = sheetRegions(moved).map((sheet) => ({ sheet, thumbnail: null }));
-    expect(linkedSheet(step, movedSheets, cpDocument(movedLines(TWO_SQUARES, 300, 40)), moved)).toBe(movedSheets[1]);
+    expect(
+      linkedSheet(step, movedSheets, cpDocument(movedLines(TWO_SQUARES, 300, 40)), moved)
+    ).toBe(movedSheets[1]);
   });
 
   it('draws each sheet from its own lines', () => {

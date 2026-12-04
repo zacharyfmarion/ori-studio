@@ -17,19 +17,34 @@ import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { isPlacedFoldState, type FoldEngineOutcome } from '../engine/foldEngineWire';
 import { needsUpRetry, withFoldUp } from './needsUpRetry';
 
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 const SQUARE: FoldPaper = { shape: { kind: 'square' }, startSide: 'front' };
 
 const BOOK: FoldPlainOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
 };
 const RAISE: FoldPlainOp = { ...BOOK, angle: 90, on: [0.75, 0.5] };
 /** As the tools build it on the raised state: the crease set to 180°, read on the half on the table; no up. */
-const ONTO: FoldPlainOp = { ...BOOK, line: { via: 'crease', at: [0.5, 0.5] }, moving: [0.25, 0.5], angle: 180, on: [0.25, 0.5] };
+const ONTO: FoldPlainOp = {
+  ...BOOK,
+  line: { via: 'crease', at: [0.5, 0.5] },
+  moving: [0.25, 0.5],
+  angle: 180,
+  on: [0.25, 0.5],
+};
 
 function landed<T>(outcome: FoldEngineOutcome<T>): T {
   if (outcome.status !== 'ok') throw new Error(JSON.stringify(outcome));

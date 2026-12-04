@@ -1,14 +1,8 @@
 /// <reference lib="webworker" />
 import { SpreadComplexityError } from '@oristudio/layer-spread';
 import type { PaperScene } from '@treemaker/origami-simulator';
-import {
-  projectSpatialMesh,
-  spatialPaperScene,
-} from '../paper3d/folded3dSpatialScene';
-import {
-  folded3dMeshPayload,
-  folded3dWindowRenderSettings,
-} from '../paper3d/folded3dWindow';
+import { projectSpatialMesh, spatialPaperScene } from '../paper3d/folded3dSpatialScene';
+import { folded3dMeshPayload, folded3dWindowRenderSettings } from '../paper3d/folded3dWindow';
 import { FoldedMeshSource } from '../paper3d/foldedMeshSource';
 import type { SpatialCaptureRequest } from './spatialCapture';
 
@@ -48,10 +42,7 @@ async function rasterScene({
         devicePixelRatio: scale,
       })
     );
-    if (
-      source.drawingBufferSize.width !== width ||
-      source.drawingBufferSize.height !== height
-    )
+    if (source.drawingBufferSize.width !== width || source.drawingBufferSize.height !== height)
       throw new Error('Spatial raster exceeds graphics budget');
     const png = new Uint8Array(
       await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer()
@@ -73,11 +64,7 @@ async function rasterScene({
           face: projected.triangleFaces[t]!,
           side: 'front' as const,
           shade: 1,
-          rings: [
-            ids.map(
-              (v) => projected.positions[v]!.slice(0, 2) as [number, number]
-            ),
-          ],
+          rings: [ids.map((v) => projected.positions[v]!.slice(0, 2) as [number, number])],
           hidden: true,
         })),
         {

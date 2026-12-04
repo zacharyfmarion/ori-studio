@@ -10,7 +10,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const app = vi.hoisted(() => ({ session: null as import('../session/foldSession').FoldSession | null }));
+const app = vi.hoisted(() => ({
+  session: null as import('../session/foldSession').FoldSession | null,
+}));
 vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../store/workspaceStore/foldSession')>()),
   foldSession: () => {
@@ -30,8 +32,17 @@ import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderSt
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldPlainOp } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
-import type { FoldEngineOp, FoldEngineOutcome, FoldStateSummary, FoldStepLanded } from '../engine/foldEngineWire';
-import { diagonalHalfScene, diagonalStandingScene, squareScene } from '../sequence/foldScene.fixtures';
+import type {
+  FoldEngineOp,
+  FoldEngineOutcome,
+  FoldStateSummary,
+  FoldStepLanded,
+} from '../engine/foldEngineWire';
+import {
+  diagonalHalfScene,
+  diagonalStandingScene,
+  squareScene,
+} from '../sequence/foldScene.fixtures';
 import { createFoldSession } from '../session/foldSession';
 import {
   fakeFoldEngine,
@@ -69,7 +80,8 @@ const landmarks = vi.fn(() => ({ points: [], lines: [], segments: [] }));
 /** Every landmarks call of a 3D state, which the engine throws as the bridge does. */
 const placedLandmarks = vi.fn();
 
-const isPartial = (op: FoldEngineOp) => (op.kind === 'valley' || op.kind === 'mountain') && op.angle !== undefined;
+const isPartial = (op: FoldEngineOp) =>
+  (op.kind === 'valley' || op.kind === 'mountain') && op.angle !== undefined;
 
 /**
  * A scene per state, each its own object: the sheet's flat, every fold's a
@@ -85,7 +97,10 @@ function engine(): FoldEngineCalls {
     spatial: true,
     open: { mountain: 0, valley: 1, planes: 2 },
   });
-  const raised = <T extends FoldStepLanded>(op: FoldEngineOp, landed: FoldEngineOutcome<T>): FoldEngineOutcome<T> => {
+  const raised = <T extends FoldStepLanded>(
+    op: FoldEngineOp,
+    landed: FoldEngineOutcome<T>
+  ): FoldEngineOutcome<T> => {
     if (landed.status !== 'ok' || !isPartial(op)) return landed;
     placed.add(landed.state);
     return { ...landed, summary: spatial(landed.summary) };
@@ -103,11 +118,18 @@ function engine(): FoldEngineCalls {
     },
     summary: (state) => (placed.has(state) ? spatial(fake.summary(state)) : fake.summary(state)),
     scene: (state) =>
-      placed.has(state) ? diagonalStandingScene() : fake.trail(state)?.length === 1 ? squareScene() : diagonalHalfScene(),
+      placed.has(state)
+        ? diagonalStandingScene()
+        : fake.trail(state)?.length === 1
+          ? squareScene()
+          : diagonalHalfScene(),
     landmarks: (state, marks) => {
       if (!placed.has(state)) return landmarks();
       placedLandmarks(state, marks);
-      throw { code: 'placed_parent', message: `state ${state} is 3D, and landmarks needs flat paper` };
+      throw {
+        code: 'placed_parent',
+        message: `state ${state} is 3D, and landmarks needs flat paper`,
+      };
     },
   };
 }
@@ -131,13 +153,24 @@ const moveTo = (cursor: string | null) =>
 // The same plain-data boundary as the worker, with asynchronous delivery.
 let preparationCount = 0;
 class PickingWorker {
-  constructor() { preparationCount++; }
-  onmessage: ((event: {data: unknown}) => void) | null = null;
+  constructor() {
+    preparationCount++;
+  }
+  onmessage: ((event: { data: unknown }) => void) | null = null;
   stopped = false;
-  terminate() { this.stopped = true; }
+  terminate() {
+    this.stopped = true;
+  }
   async postMessage(data: import('./useFoldPickPreparation').FoldPickingRequest) {
     await Promise.resolve();
-    if (!this.stopped) this.onmessage?.({ data: { kind: 'ready', index: foldPickData(foldPickIndex(data.scene, data.landmarks, data.marks)), bindings: prepareFoldSheetBindings(data.scene, data.landmarks) } });
+    if (!this.stopped)
+      this.onmessage?.({
+        data: {
+          kind: 'ready',
+          index: foldPickData(foldPickIndex(data.scene, data.landmarks, data.marks)),
+          bindings: prepareFoldSheetBindings(data.scene, data.landmarks),
+        },
+      });
   }
 }
 beforeEach(async () => {
@@ -173,10 +206,16 @@ function document_(): Document {
 
 describe('the Fold canvas’s state view', () => {
   it('keeps picking and material bindings across presentation-only edits', async () => {
-    const before = view(), count = preparationCount;
+    const before = view(),
+      count = preparationCount;
     const doc = source.read().held!.document;
     await act(async () => {
-      source.set({ held: { document: { ...doc, steps: doc.steps.map(step => ({ ...step, note: 'New note' })) }, readOnlyRaw: null } });
+      source.set({
+        held: {
+          document: { ...doc, steps: doc.steps.map((step) => ({ ...step, note: 'New note' })) },
+          readOnlyRaw: null,
+        },
+      });
       await settle();
     });
     expect(view().index).toBe(before.index);
@@ -269,7 +308,13 @@ describe('the Fold canvas’s state view', () => {
       moveTo('f');
       await settle();
     });
-    expect(view()).toMatchObject({ cursorId: 'f', placed: false, placedScene: null, scene: null, pictureless: true });
+    expect(view()).toMatchObject({
+      cursorId: 'f',
+      placed: false,
+      placedScene: null,
+      scene: null,
+      pictureless: true,
+    });
   });
 
   describe('Unfold to step’s preview (a sequence tool’s, shown in the step’s place)', () => {
@@ -280,7 +325,11 @@ describe('the Fold canvas’s state view', () => {
       return {
         kind: 'unfold-to' as const,
         target,
-        source: { path: source.path!, state: source.fingerprint!, targetState: targetNode.fingerprint! },
+        source: {
+          path: source.path!,
+          state: source.fingerprint!,
+          targetState: targetNode.fingerprint!,
+        },
       };
     };
     const preview = async (target: string | null) => {
@@ -387,7 +436,10 @@ describe('the Fold canvas’s state view', () => {
       await session.preview(RAISE);
       await settle();
     });
-    expect(session.store.getState().pending).toMatchObject({ status: 'landed', summary: { spatial: true } });
+    expect(session.store.getState().pending).toMatchObject({
+      status: 'landed',
+      summary: { spatial: true },
+    });
     expect(placedLandmarks.mock.calls.length).toBeGreaterThan(asked);
     expect(monitoring.reportError).not.toHaveBeenCalled();
   });

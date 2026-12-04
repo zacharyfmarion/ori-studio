@@ -2,7 +2,8 @@ import earcut from 'earcut';
 import type { Point, Triangle } from '@oristudio/layer-spread';
 
 const edgeKey = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b}:${a}`);
-const area = (a: Point, b: Point, c: Point) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+const area = (a: Point, b: Point, c: Point) =>
+  (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 const length2 = (a: Point, b: Point) => (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
 
 /** Earcut may omit collinear boundary vertices. They are material crease
@@ -57,7 +58,8 @@ export function triangulateSpreadFace(ids: number[], xy: Point[]): Triangle[] {
     const [a, b, c] = t.map((id) => xy[id]!) as [Point, Point, Point];
     const [u, v, w] = t.map((id) => rounded.get(id)!) as [Point, Point, Point];
     return (
-      Math.min(area(a, b, c), area(u, v, w)) / Math.max(length2(a, b), length2(b, c), length2(c, a), Number.MIN_VALUE)
+      Math.min(area(a, b, c), area(u, v, w)) /
+      Math.max(length2(a, b), length2(b, c), length2(c, a), Number.MIN_VALUE)
     );
   };
   const threshold = 1e-8;
@@ -81,7 +83,10 @@ export function triangulateSpreadFace(ids: number[], xy: Point[]): Triangle[] {
     if (quality(t) > threshold) continue;
     let longest = 0;
     for (let k = 1; k < 3; k++)
-      if (length2(xy[t[k]!]!, xy[t[(k + 1) % 3]!]!) > length2(xy[t[longest]!]!, xy[t[(longest + 1) % 3]!]!))
+      if (
+        length2(xy[t[k]!]!, xy[t[(k + 1) % 3]!]!) >
+        length2(xy[t[longest]!]!, xy[t[(longest + 1) % 3]!]!)
+      )
         longest = k;
     const u = t[longest]!,
       v = t[(longest + 1) % 3]!,
@@ -95,7 +100,11 @@ export function triangulateSpreadFace(ids: number[], xy: Point[]): Triangle[] {
       b: Triangle = [middle, u, opposite];
     // Positive areas also ensure the replacement diagonal lies in the two
     // original triangles. Refuse a flip that merely moves a degeneracy around.
-    if (Math.min(quality(a), quality(b)) <= Math.max(threshold, Math.min(quality(t), quality(neighbor)))) continue;
+    if (
+      Math.min(quality(a), quality(b)) <=
+      Math.max(threshold, Math.min(quality(t), quality(neighbor)))
+    )
+      continue;
     updateEdges(t, i, false);
     updateEdges(neighbor, j, false);
     triangles[i] = a;

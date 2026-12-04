@@ -1,5 +1,10 @@
 /** Placement values and normalization, with no runtime document/store dependencies. */
-import type { DiagramPlaceOffset, DiagramPlaceReset, DiagramPlaceScale, DiagramStepPlace } from './diagramDocument';
+import type {
+  DiagramPlaceOffset,
+  DiagramPlaceReset,
+  DiagramPlaceScale,
+  DiagramStepPlace,
+} from './diagramDocument';
 
 /** The offsets, in the order a placement is written. */
 export const PLACE_OFFSETS: readonly DiagramPlaceOffset[] = ['frame', 'number', 'picture', 'text'];
@@ -24,7 +29,11 @@ function toTenth(mm: number): number {
 
 /** Whether a value is an offset at all: two finite numbers, whatever their size. */
 function isOffset(value: unknown): value is [number, number] {
-  return Array.isArray(value) && value.length === 2 && value.every((each) => typeof each === 'number' && Number.isFinite(each));
+  return (
+    Array.isArray(value) &&
+    value.length === 2 &&
+    value.every((each) => typeof each === 'number' && Number.isFinite(each))
+  );
 }
 
 /**
@@ -71,7 +80,9 @@ export function placeTextWidth(value: unknown): number | null {
  * {@link placeTextWidth}), every field in the order it is written; undefined
  * when nothing is left of it.
  */
-export function normalizeStepPlace(place: DiagramStepPlace | undefined): DiagramStepPlace | undefined {
+export function normalizeStepPlace(
+  place: DiagramStepPlace | undefined
+): DiagramStepPlace | undefined {
   if (!place) return undefined;
   const kept: DiagramStepPlace = {};
   for (const part of PLACE_OFFSETS) {
@@ -103,12 +114,16 @@ export function patchedStepPlace(
   if (patch.scale === null) delete next.scale;
   else if (patch.scale !== undefined && placeScale(patch.scale) !== null) next.scale = patch.scale;
   if (patch.textWidth === null) delete next.textWidth;
-  else if (patch.textWidth !== undefined && placeTextWidth(patch.textWidth) !== null) next.textWidth = patch.textWidth;
+  else if (patch.textWidth !== undefined && placeTextWidth(patch.textWidth) !== null)
+    next.textWidth = patch.textWidth;
   return normalizeStepPlace(next);
 }
 
 /** Whether two placements, or their absence, say the same, field for field. */
-export function samePlace(a: DiagramStepPlace | undefined, b: DiagramStepPlace | undefined): boolean {
+export function samePlace(
+  a: DiagramStepPlace | undefined,
+  b: DiagramStepPlace | undefined
+): boolean {
   return a === b || JSON.stringify(normalizeStepPlace(a)) === JSON.stringify(normalizeStepPlace(b));
 }
 
@@ -117,7 +132,10 @@ export function samePlace(a: DiagramStepPlace | undefined, b: DiagramStepPlace |
  * is left. The text's reset takes its pinned width with its offset; every
  * offset (`position`) leaves the pins, the scale and the width.
  */
-export function resetPlace(place: DiagramStepPlace | undefined, part: Exclude<DiagramPlaceReset, 'all'>): DiagramStepPlace | undefined {
+export function resetPlace(
+  place: DiagramStepPlace | undefined,
+  part: Exclude<DiagramPlaceReset, 'all'>
+): DiagramStepPlace | undefined {
   if (!place) return undefined;
   const parts: readonly (keyof DiagramStepPlace)[] =
     part === 'position' ? PLACE_OFFSETS : part === 'text' ? ['text', 'textWidth'] : [part];
@@ -125,4 +143,3 @@ export function resetPlace(place: DiagramStepPlace | undefined, part: Exclude<Di
   for (const each of parts) delete next[each];
   return normalizeStepPlace(next);
 }
-

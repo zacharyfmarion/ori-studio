@@ -8,7 +8,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 import type { PickedFile } from '../../platform/fileService';
-import type { FoldImportFlow, FoldImportFlowState, FoldImportOpenOptions, FoldImportRequest } from './foldImportFlow';
+import type {
+  FoldImportFlow,
+  FoldImportFlowState,
+  FoldImportOpenOptions,
+  FoldImportRequest,
+} from './foldImportFlow';
 import { createFoldImportQueue, type FoldImportQueue } from './foldImportQueue';
 
 /** A dropped file holding its name as text. */
@@ -43,13 +48,19 @@ function fakeFlow() {
     flow,
     store,
     opened,
-    names: () => opened.map((each) => (each.request.kind === 'file' ? each.request.name : each.request.kind)),
+    names: () =>
+      opened.map((each) => (each.request.kind === 'file' ? each.request.name : each.request.kind)),
     batches: () => opened.map((each) => each.options?.batch),
     /** The step of the request under way is committed. */
-    land: () => store.setState({ phase: 'done', request: current(), stepId: 'step', origin: 'cp' }, true),
+    land: () =>
+      store.setState({ phase: 'done', request: current(), stepId: 'step', origin: 'cp' }, true),
     refuse: () =>
       store.setState(
-        { phase: 'refused', request: current(), refusal: { kind: 'engine', refused: { refusal: { code: 'import_no_order' } } } },
+        {
+          phase: 'refused',
+          request: current(),
+          refusal: { kind: 'engine', refused: { refusal: { code: 'import_no_order' } } },
+        },
         true
       ),
   };
@@ -78,12 +89,24 @@ describe('Import CP of several files', () => {
     queue.start(['10.cp', 'notes.txt', '9.cp', '8.cp'].map(file), 'drop');
     await flush();
     expect(names()).toEqual(['8.cp']);
-    expect(queue.store.getState()).toEqual({ status: 'running', index: 0, total: 3, name: '8.cp', imported: 0 });
+    expect(queue.store.getState()).toEqual({
+      status: 'running',
+      index: 0,
+      total: 3,
+      name: '8.cp',
+      imported: 0,
+    });
 
     land();
     await flush();
     expect(names()).toEqual(['8.cp', '9.cp']);
-    expect(queue.store.getState()).toEqual({ status: 'running', index: 1, total: 3, name: '9.cp', imported: 1 });
+    expect(queue.store.getState()).toEqual({
+      status: 'running',
+      index: 1,
+      total: 3,
+      name: '9.cp',
+      imported: 1,
+    });
 
     land();
     await flush();
@@ -94,7 +117,12 @@ describe('Import CP of several files', () => {
     const [batch] = batches();
     expect(batch).toEqual(expect.any(Number));
     expect(batches()).toEqual([batch, batch, batch]);
-    expect(ended).toHaveBeenCalledExactlyOnceWith({ files: 3, imported: 3, outcome: 'finished', via: 'drop' });
+    expect(ended).toHaveBeenCalledExactlyOnceWith({
+      files: 3,
+      imported: 3,
+      outcome: 'finished',
+      via: 'drop',
+    });
   });
 
   it('reads each file only when its turn comes', async () => {
@@ -118,7 +146,15 @@ describe('Import CP of several files', () => {
     const { queue, opened, land, ended } = setup();
     queue.start([file('crane.cp')], 'drop');
     await flush();
-    expect(opened).toEqual([{ request: { kind: 'file', name: 'crane.cp', source: expect.objectContaining({ format: 'cp' }) } }]);
+    expect(opened).toEqual([
+      {
+        request: {
+          kind: 'file',
+          name: 'crane.cp',
+          source: expect.objectContaining({ format: 'cp' }),
+        },
+      },
+    ]);
     land();
     expect(queue.store.getState()).toEqual({ status: 'finished', total: 1, imported: 1 });
     expect(ended).not.toHaveBeenCalled();
@@ -128,7 +164,9 @@ describe('Import CP of several files', () => {
     const { queue, opened } = setup();
     queue.start([file('notes.txt'), file('photo.png')], 'drop');
     await flush();
-    expect(opened.map((each) => each.request)).toEqual([{ kind: 'file', name: 'notes.txt', source: null }]);
+    expect(opened.map((each) => each.request)).toEqual([
+      { kind: 'file', name: 'notes.txt', source: null },
+    ]);
   });
 
   it('pauses on a refusal, and Skip goes on with the next file in the same batch', async () => {
@@ -138,7 +176,13 @@ describe('Import CP of several files', () => {
     land();
     await flush();
     refuse();
-    expect(queue.store.getState()).toEqual({ status: 'paused', index: 1, total: 3, name: '2.cp', imported: 1 });
+    expect(queue.store.getState()).toEqual({
+      status: 'paused',
+      index: 1,
+      total: 3,
+      name: '2.cp',
+      imported: 1,
+    });
 
     queue.skip();
     await flush();
@@ -152,7 +196,12 @@ describe('Import CP of several files', () => {
     land();
     expect(queue.store.getState()).toEqual({ status: 'finished', total: 3, imported: 2 });
     expect(new Set(batches()).size).toBe(1);
-    expect(ended).toHaveBeenCalledExactlyOnceWith({ files: 3, imported: 2, outcome: 'finished', via: 'drop' });
+    expect(ended).toHaveBeenCalledExactlyOnceWith({
+      files: 3,
+      imported: 2,
+      outcome: 'finished',
+      via: 'drop',
+    });
   });
 
   it('carries on with the refused file when the flow’s own fix opens it again', async () => {
@@ -173,10 +222,26 @@ describe('Import CP of several files', () => {
     const { queue, store, names, ended } = setup();
     queue.start(['1.cp', '2.cp', '3.cp'].map(file), 'drop');
     await flush();
-    store.setState({ phase: 'working', request: { kind: 'sample', sample: 'waterbomb-base' } }, true);
+    store.setState(
+      { phase: 'working', request: { kind: 'sample', sample: 'waterbomb-base' } },
+      true
+    );
     expect(queue.store.getState()).toEqual({ status: 'idle' });
-    expect(ended).toHaveBeenCalledExactlyOnceWith({ files: 3, imported: 0, outcome: 'stopped', via: 'drop' });
-    store.setState({ phase: 'done', request: { kind: 'sample', sample: 'waterbomb-base' }, stepId: 's', origin: 'sample' }, true);
+    expect(ended).toHaveBeenCalledExactlyOnceWith({
+      files: 3,
+      imported: 0,
+      outcome: 'stopped',
+      via: 'drop',
+    });
+    store.setState(
+      {
+        phase: 'done',
+        request: { kind: 'sample', sample: 'waterbomb-base' },
+        stepId: 's',
+        origin: 'sample',
+      },
+      true
+    );
     await flush();
     expect(names()).toEqual(['1.cp']);
   });
@@ -192,7 +257,12 @@ describe('Import CP of several files', () => {
     // Cancel in the Layer order dialog: the import goes back to idle.
     store.setState({ phase: 'idle' }, true);
     expect(queue.store.getState()).toEqual({ status: 'idle' });
-    expect(ended).toHaveBeenCalledExactlyOnceWith({ files: 2, imported: 1, outcome: 'stopped', via: 'pick' });
+    expect(ended).toHaveBeenCalledExactlyOnceWith({
+      files: 2,
+      imported: 1,
+      outcome: 'stopped',
+      via: 'pick',
+    });
   });
 
   it('ends a batch under way when another starts, in a batch of its own', async () => {
@@ -202,8 +272,18 @@ describe('Import CP of several files', () => {
     land();
     queue.start(['a.cp', 'b.cp'].map(file), 'pick');
     await flush();
-    expect(ended).toHaveBeenCalledExactlyOnceWith({ files: 2, imported: 1, outcome: 'stopped', via: 'drop' });
-    expect(queue.store.getState()).toMatchObject({ status: 'running', index: 0, total: 2, name: 'a.cp' });
+    expect(ended).toHaveBeenCalledExactlyOnceWith({
+      files: 2,
+      imported: 1,
+      outcome: 'stopped',
+      via: 'drop',
+    });
+    expect(queue.store.getState()).toMatchObject({
+      status: 'running',
+      index: 0,
+      total: 2,
+      name: 'a.cp',
+    });
     // The first batch's second file, read meanwhile, never opened.
     expect(names()).toEqual(['1.cp', 'a.cp']);
     const [first, second] = batches();
@@ -216,7 +296,12 @@ describe('Import CP of several files', () => {
     await flush();
     queue.dispose();
     queue.dispose();
-    expect(ended).toHaveBeenCalledExactlyOnceWith({ files: 2, imported: 0, outcome: 'stopped', via: 'drop' });
+    expect(ended).toHaveBeenCalledExactlyOnceWith({
+      files: 2,
+      imported: 0,
+      outcome: 'stopped',
+      via: 'drop',
+    });
     // No longer listening, and no longer starting.
     store.setState({ phase: 'idle' }, true);
     queue.start([file('3.cp')], 'drop');

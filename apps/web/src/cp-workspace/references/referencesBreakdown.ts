@@ -10,11 +10,7 @@
  * turns the totals into the numbers the summary strip prints. No geometry, no
  * React, no store.
  */
-import type {
-  PrecreaseSequence,
-  PrecreaseStep,
-  PrecreaseTotals,
-} from './precreaseSequence';
+import type { PrecreaseSequence, PrecreaseStep, PrecreaseTotals } from './precreaseSequence';
 import type { ReferencesPlanRecord } from './referencesResults';
 
 /**

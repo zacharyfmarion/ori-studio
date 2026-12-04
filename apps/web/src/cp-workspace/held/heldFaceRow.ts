@@ -19,7 +19,10 @@
  */
 import type { TFunction } from 'i18next';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
-import type { OristudioCpDocumentSnapshot, OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpDocumentSnapshot,
+  OristudioCpFoldedFigureEntry,
+} from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { foldedFigureLayerOrderHold } from '../folded/foldedFigureLayerOrderState';
 import { reselectFoldableLineIds } from '../folded/foldedFigureStaleness';
@@ -48,7 +51,10 @@ export interface HeldFaceRow {
 
 /** The disabled reason of a fold of lines on no one sheet (build decision 14). */
 export function heldFaceNoSheetReason(t: TFunction): string {
-  return t('panels:cpProperties.folded.heldFaceNoSheet', 'Fold one sheet to pick the face that holds still');
+  return t(
+    'panels:cpProperties.folded.heldFaceNoSheet',
+    'Fold one sheet to pick the face that holds still'
+  );
 }
 
 /**
@@ -65,7 +71,9 @@ export function heldFaceLinesOf(
   document: OristudioCpDocumentSnapshot,
   figure: Pick<OristudioCpFoldedFigureEntry, 'sourceBounds' | 'sourceLineIds'>
 ): number[] {
-  return figure.sourceBounds ? reselectFoldableLineIds(document, figure.sourceBounds) : [...(figure.sourceLineIds ?? [])];
+  return figure.sourceBounds
+    ? reselectFoldableLineIds(document, figure.sourceBounds)
+    : [...(figure.sourceLineIds ?? [])];
 }
 
 /**
@@ -80,9 +88,16 @@ export function heldFaceRowOf(
   figure: OristudioCpFoldedFigureEntry
 ): HeldFaceRow | null {
   if ((figure.folded3d ?? null) !== null) return null;
-  const creases = index ? foldedSheetCreases(document, index, heldFaceLinesOf(document, figure)) : null;
-  const picked = index && creases ? heldSpotOfSheet(document, index, creases.sheet.id, entries) : null;
-  const held: HeldFaceHold = picked ? 'picked' : figure.heldAt === undefined ? 'own-face' : 'middle';
+  const creases = index
+    ? foldedSheetCreases(document, index, heldFaceLinesOf(document, figure))
+    : null;
+  const picked =
+    index && creases ? heldSpotOfSheet(document, index, creases.sheet.id, entries) : null;
+  const held: HeldFaceHold = picked
+    ? 'picked'
+    : figure.heldAt === undefined
+      ? 'own-face'
+      : 'middle';
   const spot = picked?.point ?? null;
   const reason: HeldFaceRowReason | null =
     figure.status !== 'ready' || !figure.snapshot

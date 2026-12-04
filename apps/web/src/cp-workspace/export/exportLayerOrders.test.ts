@@ -10,8 +10,19 @@ import {
   type ExportLayerOrder,
 } from './exportLayerOrders';
 
-const RECORD: LayerOrderRecord = { faces: [{ at: [1, 2], area: 3 }, { at: [4, 5], area: 6 }], constraints: [[0, 1, 1]], order: [] };
-const APPLIED: LayerOrderApplied = { record: RECORD, relations: new Uint32Array([0, 1]), source: FAKE_LAYER_ORDER_SOURCE };
+const RECORD: LayerOrderRecord = {
+  faces: [
+    { at: [1, 2], area: 3 },
+    { at: [4, 5], area: 6 },
+  ],
+  constraints: [[0, 1, 1]],
+  order: [],
+};
+const APPLIED: LayerOrderApplied = {
+  record: RECORD,
+  relations: new Uint32Array([0, 1]),
+  source: FAKE_LAYER_ORDER_SOURCE,
+};
 
 afterEach(() => resetExportLayerOrdersForTest());
 
@@ -21,7 +32,10 @@ describe('exportLayerOrderAfter', () => {
     expect(next?.turnDeg).toBe(90);
     expect(next?.chosen?.applied).toBe(APPLIED);
     // As the dialog's next opening is handed it: the record's own encoding.
-    expect(JSON.parse(next?.chosen?.json ?? '{}')).toMatchObject({ v: 1, constraints: [[0, 1, 1]] });
+    expect(JSON.parse(next?.chosen?.json ?? '{}')).toMatchObject({
+      v: 1,
+      constraints: [[0, 1, 1]],
+    });
     expect(next?.chosen?.key).toMatch(/^xlo1:/);
   });
 
@@ -32,7 +46,8 @@ describe('exportLayerOrderAfter', () => {
 
   it('keys two orders apart, and the same order alike', () => {
     const one = exportLayerOrderAfter(null, { kind: 'applied', applied: APPLIED })?.chosen?.key;
-    const again = exportLayerOrderAfter(null, { kind: 'applied', applied: { ...APPLIED } })?.chosen?.key;
+    const again = exportLayerOrderAfter(null, { kind: 'applied', applied: { ...APPLIED } })?.chosen
+      ?.key;
     const other = exportLayerOrderAfter(null, {
       kind: 'applied',
       applied: { ...APPLIED, record: { ...RECORD, constraints: [[1, 0, 1]] } },
@@ -43,11 +58,16 @@ describe('exportLayerOrderAfter', () => {
 
   it('keeps only the turn of an Apply that changed no order, and the order it had', () => {
     const chosen = exportLayerOrderAfter(null, { kind: 'applied', applied: APPLIED })!.chosen;
-    expect(exportLayerOrderAfter({ chosen, turnDeg: 0 }, { kind: 'unchanged', turnDeg: 270 })).toEqual({
+    expect(
+      exportLayerOrderAfter({ chosen, turnDeg: 0 }, { kind: 'unchanged', turnDeg: 270 })
+    ).toEqual({
       chosen,
       turnDeg: 270,
     });
-    expect(exportLayerOrderAfter(null, { kind: 'unchanged', turnDeg: 90 })).toEqual({ chosen: null, turnDeg: 90 });
+    expect(exportLayerOrderAfter(null, { kind: 'unchanged', turnDeg: 90 })).toEqual({
+      chosen: null,
+      turnDeg: 90,
+    });
   });
 
   it('changes nothing for an Apply with nothing to keep, a Cancel, a busy dialog or none', () => {

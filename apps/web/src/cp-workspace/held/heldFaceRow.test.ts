@@ -8,7 +8,10 @@ import { heldCanvas, keyedHeldSpot, LEFT, RIGHT } from './heldSpots.fixtures';
 const at = heldCanvas(LEFT, RIGHT);
 
 /** A ready flat figure folded from `lines` of the canvas. */
-function figure(lines: number[], more: Partial<OristudioCpFoldedFigureEntry> = {}): OristudioCpFoldedFigureEntry {
+function figure(
+  lines: number[],
+  more: Partial<OristudioCpFoldedFigureEntry> = {}
+): OristudioCpFoldedFigureEntry {
   return {
     id: 'generated-1',
     title: 'Folded model 1',
@@ -31,7 +34,11 @@ function figure(lines: number[], more: Partial<OristudioCpFoldedFigureEntry> = {
 
 describe('the Held face row', () => {
   it('reads the middle, a picked spot, and a figure saved before held faces', () => {
-    expect(heldFaceRowOf(at.document, at.index, [], figure(at.left))).toEqual({ held: 'middle', canPick: true, spot: null });
+    expect(heldFaceRowOf(at.document, at.index, [], figure(at.left))).toEqual({
+      held: 'middle',
+      canPick: true,
+      spot: null,
+    });
     const spots = [keyedHeldSpot(at, at.left, { x: 1, y: 2 })];
     expect(heldFaceRowOf(at.document, at.index, spots, figure(at.left))).toEqual({
       held: 'picked',
@@ -41,19 +48,34 @@ describe('the Held face row', () => {
     // The spot is its sheet's: a figure of the other sheet holds its own middle.
     expect(heldFaceRowOf(at.document, at.index, spots, figure(at.right))?.held).toBe('middle');
     const { heldAt: _never, ...before } = figure(at.left);
-    expect(heldFaceRowOf(at.document, at.index, [], before)).toEqual({ held: 'own-face', canPick: true, spot: null });
+    expect(heldFaceRowOf(at.document, at.index, [], before)).toEqual({
+      held: 'own-face',
+      canPick: true,
+      spot: null,
+    });
   });
 
   it('says why a face cannot be picked', () => {
     const across = figure([...at.left, ...at.right]);
-    expect(heldFaceRowOf(at.document, at.index, [], across)).toMatchObject({ canPick: false, reason: 'no-sheet' });
-    expect(heldFaceRowOf(at.document, null, [], figure(at.left))).toMatchObject({ canPick: false, reason: 'no-index' });
-    expect(heldFaceRowOf(at.document, at.index, [], figure(at.left, { status: 'loading' }))).toMatchObject({
+    expect(heldFaceRowOf(at.document, at.index, [], across)).toMatchObject({
+      canPick: false,
+      reason: 'no-sheet',
+    });
+    expect(heldFaceRowOf(at.document, null, [], figure(at.left))).toMatchObject({
+      canPick: false,
+      reason: 'no-index',
+    });
+    expect(
+      heldFaceRowOf(at.document, at.index, [], figure(at.left, { status: 'loading' }))
+    ).toMatchObject({
       canPick: false,
       reason: 'not-ready',
     });
     const newer = figure(at.left, { layerOrder: { kind: 'newer', saved: { record: '{"v":9}' } } });
-    expect(heldFaceRowOf(at.document, at.index, [], newer)).toMatchObject({ canPick: false, reason: 'blocked' });
+    expect(heldFaceRowOf(at.document, at.index, [], newer)).toMatchObject({
+      canPick: false,
+      reason: 'blocked',
+    });
   });
 
   it('has no row on a 3D figure, whose pose is its camera', () => {

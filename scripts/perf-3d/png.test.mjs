@@ -33,7 +33,12 @@ function refiltered(image, filter) {
       const b = y > 0 ? data[at - stride] : 0;
       const c = x >= 4 && y > 0 ? data[at - stride - 4] : 0;
       const p = a + b - c;
-      const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
+      const paeth =
+        Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c)
+          ? a
+          : Math.abs(p - b) <= Math.abs(p - c)
+            ? b
+            : c;
       const predictor = [0, a, b, (a + b) >> 1, paeth][filter];
       raw[y * (stride + 1) + 1 + x] = (data[at] - predictor) & 0xff;
     }
@@ -59,7 +64,8 @@ test('a PNG round-trips through the encoder and the decoder', () => {
 
 test('the decoder undoes every row filter', () => {
   const image = picture(11, 7);
-  for (const filter of [0, 1, 2, 3, 4]) assert.deepEqual(decodePng(refiltered(image, filter)).data, image.data, `filter ${filter}`);
+  for (const filter of [0, 1, 2, 3, 4])
+    assert.deepEqual(decodePng(refiltered(image, filter)).data, image.data, `filter ${filter}`);
 });
 
 test('the decoder refuses what it does not read', () => {

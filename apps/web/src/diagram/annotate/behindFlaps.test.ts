@@ -73,7 +73,9 @@ describe('a mark behind a flap', () => {
 
   it('is dotted from its end until it comes out from under the flap and every face over it', () => {
     // Under the flap to x 0.6, under the face over it on to 0.8.
-    const [[start, end]] = hiddenStretches(line, { from: 1 }, LAYERS) as [readonly [number, number]];
+    const [[start, end]] = hiddenStretches(line, { from: 1 }, LAYERS) as [
+      readonly [number, number],
+    ];
     expect(start).toBe(0);
     expect(end).toBeCloseTo(0.5 / 0.65, 12);
     // Two layers down, under the base too: dotted to its end.
@@ -97,7 +99,9 @@ describe('a mark behind a flap', () => {
     ];
     // Its tip on the rim of the face apart from the rest, read a hair inside:
     // dotted back to where it comes out, through that face's bottom side (y 0.7).
-    const [[start, end]] = hiddenStretches(across, { to: 1 }, LAYERS) as [readonly [number, number]];
+    const [[start, end]] = hiddenStretches(across, { to: 1 }, LAYERS) as [
+      readonly [number, number],
+    ];
     expect(end).toBe(1);
     expect(start).toBeCloseTo((0.7 - 0.4) / 0.4, 12);
     expect(hiddenStretches(across, { from: 1, to: 1 }, LAYERS)).toHaveLength(2);
@@ -153,7 +157,10 @@ describe('a mark behind a flap', () => {
     ];
     const left = square(0.2, 0.2, 0.6, 0.6, 1);
     // Their shared side stored a rounding step apart: under both, out past the second, at x 0.9.
-    expect(shareUnder(line, [left, square(0.6 + 2e-5, 0.2, 0.9, 0.6, 2)])).toBeCloseTo(0.6 / 0.7, 12);
+    expect(shareUnder(line, [left, square(0.6 + 2e-5, 0.2, 0.9, 0.6, 2)])).toBeCloseTo(
+      0.6 / 0.7,
+      12
+    );
     // Paper apart: out at the first one's side.
     expect(shareUnder(line, [left, square(0.62, 0.2, 0.9, 0.6, 2)])).toBeCloseTo(0.3 / 0.7, 12);
   });

@@ -139,9 +139,7 @@ describe('foldedFigureAsTransformable', () => {
 
   it('is null for a figure with nothing drawable, so it cannot be grabbed', () => {
     expect(foldedFigureAsTransformable(foldedFigure(IDENTITY_FOLDED_PLACEMENT, []))).toBeNull();
-    expect(
-      foldedFigureAsTransformable({ ...foldedFigure(), renderSnapshot: null })
-    ).toBeNull();
+    expect(foldedFigureAsTransformable({ ...foldedFigure(), renderSnapshot: null })).toBeNull();
   });
 });
 
