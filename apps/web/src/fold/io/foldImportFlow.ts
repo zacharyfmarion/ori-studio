@@ -388,6 +388,14 @@ interface Held {
   readonly batch?: number;
 }
 
+/** The paper and source already picked when a raised anchor needs a side. */
+interface RaisedImport {
+  readonly where: FoldCursorReady;
+  readonly project?: FoldProjectCpImport;
+  readonly figure?: FoldEditFigureImport;
+  readonly up?: FoldPaperSide;
+}
+
 const IDLE: FoldImportFlowState = { phase: 'idle' };
 
 export function createFoldImportFlow({
@@ -418,8 +426,8 @@ export function createFoldImportFlow({
   let lastLimits: FoldImportLimits | undefined;
   /** The batch the last request was opened in, kept by "Search longer". */
   let lastBatch: number | undefined;
-  /** Keep the anchor's side through a longer search of the same import. */
-  let lastUp: FoldPaperSide | undefined;
+  /** A side choice or a longer search resumes the same raised import. */
+  let raised: RaisedImport | undefined;
   let context: { cursor: string | null; state: FoldEngineStateHandle | null } | null = null;
   /** The Layer order dialog's ask while it is open (`ordering`): aborted, it closes the dialog. */
   let asking: AbortController | null = null;
@@ -783,7 +791,7 @@ export function createFoldImportFlow({
     request: FoldImportRequest,
     limits?: FoldImportLimits,
     batch?: number,
-    chosenUp?: FoldPaperSide
+    captured?: RaisedImport
   ): Promise<void> => {
     if (disposed) return;
     const mine = ++ticket;
@@ -791,23 +799,27 @@ export function createFoldImportFlow({
     letGo();
     lastLimits = limits;
     lastBatch = batch;
-    lastUp = chosenUp;
+    raised = captured;
     store.setState({ phase: 'working', request }, true);
     if (request.kind === 'file' && request.source === null) {
       store.setState(local(request, unreadFileCode(request)), true);
       return;
     }
     try {
+      if (captured?.project && !captured.project.current()) {
+        store.setState(local(request, 'changed'), true);
+        return;
+      }
       const project =
         request.kind === 'project-cp'
-          ? await projectCp?.(request.stepId, request.region)
+          ? (captured?.project ?? (await projectCp?.(request.stepId, request.region)))
           : undefined;
       if (mine !== ticket) return;
       if (request.kind === 'project-cp' && !project) {
         store.setState(local(request, 'no_project_cp'), true);
         return;
       }
-      const where = await foldCursorReady(session, project?.at);
+      const where = captured?.where ?? (await foldCursorReady(session, project?.at));
       if (mine !== ticket) return;
       if (where.status !== 'ready') {
         store.setState(
@@ -821,9 +833,16 @@ export function createFoldImportFlow({
       // on the table keep the same saved step and do no camera or pose work.
       const atTarget = async <T>(
         heldSpot: FoldHeldOnPaper | undefined,
-        read: (engine: FoldSessionWorker, target: FoldImportTarget) => Promise<FoldEngineOutcome<T>>
+        read: (
+          engine: FoldSessionWorker,
+          target: FoldImportTarget
+        ) => Promise<FoldEngineOutcome<T>>,
+        figure?: FoldEditFigureImport
       ) => {
         const target = targetOf(where, heldSpot);
+        const savedSide = captured?.up;
+        if (savedSide && target.kind === 'after')
+          return ask(where.state, (engine) => read(engine, { ...target, up: savedSide }));
         const snapshot = session.store.getState();
         const askedAt = { cursor: snapshot.cursor, state: selectFoldCursorNode(snapshot).state };
         const first = await ask(where.state, (engine) => read(engine, target));
@@ -834,18 +853,23 @@ export function createFoldImportFlow({
           first.refusal.code !== 'import_needs_up'
         )
           return first;
-        const up = chosenUp ?? project?.up ?? (await foldImportViewedSide(session, where, orbitOf));
+        const up = project?.up ?? (await foldImportViewedSide(session, where, orbitOf));
         if (mine !== ticket) return first;
+        raised = {
+          where,
+          ...(project && { project }),
+          ...(figure && { figure }),
+          ...(up && { up }),
+        };
         if (!up) {
           context = askedAt;
           return first;
         }
-        lastUp = up;
         return ask(where.state, (engine) => read(engine, { ...target, up }));
       };
 
       if (request.kind === 'edit-folded-figure') {
-        const figure = await editFoldedFigure();
+        const figure = captured?.figure ?? (await editFoldedFigure());
         if (mine !== ticket) return;
         if (!figure) {
           store.setState(local(request, 'no_folded_figure'), true);
@@ -866,8 +890,10 @@ export function createFoldImportFlow({
           );
           return;
         }
-        const landed = await atTarget(figure.held, (engine, target) =>
-          engine.importEditFoldedFigure(scene, target, limits)
+        const landed = await atTarget(
+          figure.held,
+          (engine, target) => engine.importEditFoldedFigure(scene, target, limits),
+          figure
         );
         if (mine !== ticket) {
           if (landed?.status === 'ok')
@@ -1077,6 +1103,7 @@ export function createFoldImportFlow({
         return;
       const snapshot = session.store.getState();
       if (
+        !raised ||
         !context ||
         context.cursor !== snapshot.cursor ||
         !sameFoldState(context.state, selectFoldCursorNode(snapshot).state)
@@ -1084,7 +1111,7 @@ export function createFoldImportFlow({
         store.setState(local(now.request, 'changed'), true);
         return;
       }
-      await open(now.request, lastLimits, lastBatch, side);
+      await open(now.request, lastLimits, lastBatch, { ...raised, up: side });
     },
 
     async searchLonger() {
@@ -1152,12 +1179,13 @@ export function createFoldImportFlow({
           ),
         },
         lastBatch,
-        lastUp
+        raised
       );
     },
 
     reset() {
       ticket += 1;
+      raised = undefined;
       withdraw();
       letGo();
       store.setState(IDLE, true);
@@ -1169,6 +1197,7 @@ export function createFoldImportFlow({
       if (now.phase === 'choosing') onOrderResolved?.('canceled', now.opened.count.orders);
       disposed = true;
       ticket += 1;
+      raised = undefined;
       // The Layer order dialog goes with the import it was choosing for (the browser's Back, a
       // workspace switch): an Apply then would land nothing, and say nothing.
       withdraw();

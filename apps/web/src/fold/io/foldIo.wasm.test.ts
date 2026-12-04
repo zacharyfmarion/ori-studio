@@ -307,6 +307,7 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
       ]);
       const reader = withFoldCursor(initialFoldReaderState(document.id), document, 'lift');
       source.set({ held: { document, readOnlyRaw: null }, reader });
+      let editRevision = 'selected-square';
       const flow = createFoldImportFlow({
         session,
         orbitOf: () => lookingFrom(eye),
@@ -316,7 +317,7 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
             format: 'cp',
             text: '1 0 0 1 0\n1 1 0 1 1\n1 1 1 0 1\n1 0 1 0 0\n3 0 0.5 1 0.5\n',
           },
-          link: { documentId: 'crease-pattern', revision: 'square' },
+          link: { documentId: 'crease-pattern', revision: editRevision },
           current: () => true,
         }),
       });
@@ -328,6 +329,8 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
           refusal: { refused: { refusal: { code: 'import_needs_up' } } },
         });
         expect(source.read().held!.document.steps).toHaveLength(2);
+        // A later edit while choosing the side must not replace the pattern already picked.
+        editRevision = 'later-edit';
         await flow.chooseUp(expected);
       }
       expect(await settled(flow)).toMatchObject({ phase: 'done' });
@@ -335,7 +338,12 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
       const jump = saved.document.steps[2]!;
       expect(jump).toMatchObject({
         parent: 'lift',
-        op: { kind: 'cp-jump', origin: 'project_cp', up: expected },
+        op: {
+          kind: 'cp-jump',
+          origin: 'project_cp',
+          up: expected,
+          source: { revision: 'selected-square' },
+        },
       });
       const committed = selectFoldCursorNode(session.store.getState()).fingerprint;
       source.set({ held: readFoldSequence(writeFoldSequence(saved))!, loadId: 2 });
