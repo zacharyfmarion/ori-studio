@@ -109,6 +109,11 @@ export interface FoldWorkingPlane {
   seen: FoldPaperSide;
 }
 
+/** Persist only the material witness and its side from a canvas pick. */
+export function workingPlaneFields(placed?: FoldWorkingPlane): { plane?: FoldWorkingPlane } {
+  return placed ? { plane: { on: placed.on, seen: placed.seen } } : {};
+}
+
 export const FOLD_PAPER_SIDES: readonly FoldPaperSide[] = ['front', 'back'];
 
 /**
@@ -505,6 +510,7 @@ export interface FoldCollapseOp {
  * either, are its {@link FoldChoices}.
  */
 export interface FoldReverseOp extends FoldAlongLine {
+  plane?: FoldWorkingPlane;
   kind: 'inside-reverse' | 'outside-reverse';
 }
 
@@ -528,6 +534,7 @@ export const FOLD_CRIMP_KINDS: readonly FoldCrimpKind[] = ['inside', 'outside'];
  * an axiom. Its choices are the flaps' openings and the completion's.
  */
 export interface FoldCrimpOp extends FoldAlongLine {
+  plane?: FoldWorkingPlane;
   kind: 'crimp';
   second: FoldLineInput;
   crimp: FoldCrimpKind;
@@ -539,6 +546,7 @@ export interface FoldCrimpOp extends FoldAlongLine {
  * Its choice is the completion's.
  */
 export interface FoldTuckOp extends FoldAlongLine {
+  plane?: FoldWorkingPlane;
   kind: 'tuck';
   direction: FoldDirection;
   target: SheetPoint;
@@ -609,6 +617,7 @@ export interface FoldSquashOp {
 export type FoldPetalOp = FoldPetalCreaseOp | FoldPetalEndsOp;
 
 interface FoldPetalFields {
+  plane?: FoldWorkingPlane;
   kind: 'petal';
   petal: SheetPoint;
   direction: FoldDirection;
@@ -650,6 +659,7 @@ export function petalOp(hinge: FoldPetalHinge, petal: SheetPoint, direction: Fol
  * says and its fourth the other way, as the ridge the ear rises along.
  */
 export interface FoldRabbitEarOp {
+  plane?: FoldWorkingPlane;
   kind: 'rabbit-ear';
   corners: readonly [SheetPoint, SheetPoint, SheetPoint];
   emergent: FoldModelDirection;
@@ -673,6 +683,7 @@ export interface FoldRabbitEarOp {
  * is {@link FoldSwivelEdgeOp}, which alone has `via` ({@link isSwivelEdgeOp}).
  */
 export interface FoldSwivelOp {
+  plane?: FoldWorkingPlane;
   kind: 'swivel';
   vertex: SheetPoint;
   toward: readonly [SheetPoint, SheetPoint, SheetPoint];
@@ -704,6 +715,7 @@ export type FoldSwivelEdgeOp = FoldSwivelFreeOp | FoldSwivelOnFoldOp;
  * nearer), stored only when the folder took it.
  */
 export interface FoldSwivelFreeOp {
+  plane?: FoldWorkingPlane;
   kind: 'swivel';
   via: 'edge';
   pivot: SheetPoint;
@@ -731,6 +743,7 @@ export interface FoldSwivelFreeOp {
  * than fold it open.
  */
 export interface FoldSwivelOnFoldOp {
+  plane?: FoldWorkingPlane;
   kind: 'swivel';
   via: 'edge';
   fold: SheetPoint;
@@ -764,6 +777,7 @@ export interface FoldLocatedLine {
  * step rather than fold one swivel of the two.
  */
 export interface FoldSwivelValleyMountainOp {
+  plane?: FoldWorkingPlane;
   kind: 'swivel';
   via: 'valley-mountain';
   valley: FoldLocatedLine;
@@ -849,6 +863,7 @@ export function isVertexOp(op: FoldOp): op is FoldVertexOp {
  * its seed and `moving` name the tip and the side it lies on now.
  */
 export interface FoldSinkOp extends FoldAlongLine {
+  plane?: FoldWorkingPlane;
   kind: 'open-sink' | 'closed-sink' | 'unsink';
 }
 

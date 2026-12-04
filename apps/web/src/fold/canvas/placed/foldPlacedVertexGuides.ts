@@ -1,5 +1,4 @@
 import type { Point } from '../../../lib/geometry';
-import type { FoldSquashAnalysis } from '../../engine/foldEngineSquashWire';
 import { alongLine, applyIsometry, chordOfConvex, invertIsometry, lineThrough, pointOnLine } from '../foldCanvasGeometry';
 import type { FoldOverlayMarks } from '../foldPaneOverlays';
 import type { FoldPaneCreaseLine } from '../foldPaneScenes';
@@ -7,17 +6,17 @@ import type { FoldPickIndex } from '../foldPicking';
 import type { FoldPlacedMap } from './foldPlacedMap';
 import { foldPlacedVisibleSegment } from './foldPlacedVisibleSegment';
 
-/** Put the same crease, vertex and spine guides as a flat squash on the visible
- * walls of its flap. The fold analysis is in the working plane. Each material
+/** Put the same crease, vertex and spine guides as a flat vertex fold on its visible
+ * material layers. The fold analysis is in the working plane. Each material
  * face has its own placement when the layers are spread or the camera turns. */
-export function foldPlacedSquashGuides(
+export function foldPlacedVertexGuides(
   index: FoldPickIndex,
   map: FoldPlacedMap,
-  flap: Pick<FoldSquashAnalysis, 'upper' | 'lower'>,
+  faces: readonly number[],
   creases: readonly FoldPaneCreaseLine[],
   marks: FoldOverlayMarks | null
 ) {
-  const ids = new Set([...flap.upper, ...flap.lower]);
+  const ids = new Set(faces);
   const walls = index.scene.lineage.flatMap(({ id }, face) => {
     const transform = index.scene.face_transforms[face];
     if (!transform || !ids.has(id)) return [];

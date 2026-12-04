@@ -68,22 +68,22 @@ afterEach(() => {
 describe('useFoldPlacedToolDrop', () => {
   it('puts down a tool that needs flat paper once the step on screen lands 3D, saying which and why', () => {
     const tools = createFoldTools();
-    tools.selectTool('petal');
+    tools.selectTool('collapse');
     act(() => root.render(<Probe tools={tools} />));
-    // Flat: the squash stays in hand.
-    expect(tools.store.getState().tool).toBe('petal');
+    // Flat: Collapse stays in hand.
+    expect(tools.store.getState().tool).toBe('collapse');
     // A strip card to a 3D step: still landing, its path not known 3D yet, nothing changes.
     act(() => session.setState(snapshot(FOLD_PENDING_NODE, 'b')));
-    expect(tools.store.getState().tool).toBe('petal');
-    // Landed 3D: the squash goes down, Valley in hand, and a toast says why.
+    expect(tools.store.getState().tool).toBe('collapse');
+    // Landed 3D: Collapse goes down, Valley in hand, and a toast says why.
     act(() => session.setState(snapshot(landed(true), 'b')));
     expect(tools.store.getState().tool).toBe('valley');
-    expect(toasts.info).toHaveBeenCalledExactlyOnceWith('Petal fold needs flat paper, so it was put down.');
+    expect(toasts.info).toHaveBeenCalledExactlyOnceWith('Collapse needs flat paper, so it was put down.');
     // Flat again: nothing more is put down or said, and the rail takes it back.
     act(() => session.setState(snapshot(landed(false))));
-    tools.selectTool('petal');
+    tools.selectTool('collapse');
     act(() => session.setState(snapshot(landed(false), 'b')));
-    expect(tools.store.getState().tool).toBe('petal');
+    expect(tools.store.getState().tool).toBe('collapse');
     expect(toasts.info).toHaveBeenCalledTimes(1);
   });
 
@@ -118,9 +118,9 @@ describe('useFoldPlacedToolDrop', () => {
 describe('foldPlacedToolDrop', () => {
   it('gives back the tool a one-step tool was taken up from when it works on a 3D state, else Valley', () => {
     expect(foldPlacedToolDrop({ tool: 'adjust-order', resume: 'mountain' }, true)).toBe('mountain');
-    expect(foldPlacedToolDrop({ tool: 'adjust-order', resume: 'petal' }, true)).toBe('valley');
+    expect(foldPlacedToolDrop({ tool: 'adjust-order', resume: 'petal' }, true)).toBe('petal');
     expect(foldPlacedToolDrop({ tool: 'collapse', resume: 'rotate' }, true)).toBe('valley');
-    expect(foldPlacedToolDrop({ tool: 'crimp', resume: 'mountain' }, true)).toBe('valley');
+    expect(foldPlacedToolDrop({ tool: 'crimp', resume: 'mountain' }, true)).toBeNull();
     expect(foldPlacedToolDrop({ tool: 'precrease', resume: 'valley' }, true)).toBeNull();
     expect(foldPlacedToolDrop({ tool: 'petal', resume: 'valley' }, false)).toBeNull();
     // Repeat works on a 3D state, so it stays in hand (fold-3d-repeat R1).

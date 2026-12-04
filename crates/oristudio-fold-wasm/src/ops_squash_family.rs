@@ -119,7 +119,7 @@ use crate::compound::{
 };
 use crate::ops_reverse::MAX_ORDERS;
 use crate::resolve::{Rejection, check_choices, finite_point};
-use crate::spatial::squash::PlacedSquash;
+use crate::spatial::compound::PlacedCompound;
 use crate::wire::{
     Applied, BridgeError, BridgeRefusal, Choices, LineInput, Op, Outcome, Point, Refusal, SeedInput,
 };
@@ -127,14 +127,6 @@ use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 
 // ---------------------------------------------------------------------------
 // The document's ops
-
-/// The material face and its visible side when the first pick fixed a plane.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct WorkingPlane {
-    pub on: Point,
-    pub seen: crate::wire::PaperSide,
-}
 
 /// `FoldSquashOp`: the flap by a sheet point on its upper layer as the
 /// viewer sees it; where its spine lands, a model-frame direction from the
@@ -147,7 +139,7 @@ pub struct WorkingPlane {
 #[serde(deny_unknown_fields)]
 pub struct SquashOp {
     #[serde(default)]
-    pub plane: Option<WorkingPlane>,
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub flap: Point,
     #[serde(default)]
     pub target: Option<Point>,
@@ -166,6 +158,8 @@ pub struct SquashOp {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PetalOp {
     #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
+    #[serde(default)]
     pub crease: Option<Point>,
     #[serde(default)]
     pub ends: Option<[Point; 2]>,
@@ -179,6 +173,8 @@ pub struct PetalOp {
 /// step's `ridge` is not read.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct RabbitEarOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub corners: [Point; 3],
     pub emergent: Point,
     pub seed: SeedInput,
@@ -223,6 +219,8 @@ impl<'de> Deserialize<'de> for SwivelOp {
 /// layers at the vertex, a sheet point that stays, the direction.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SwivelRaysOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub vertex: Point,
     pub toward: [Point; 3],
     pub emergent: Point,
@@ -250,6 +248,8 @@ pub struct SwivelRaysOp {
 /// root the step does not store, and a model line is not one it can store.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SwivelEdgeOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     #[serde(default)]
     pub pivot: Option<Point>,
     #[serde(default)]
@@ -286,6 +286,8 @@ pub struct LocatedLine {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SwivelValleyMountainOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub via: String,
     pub valley: LocatedLine,
     pub mountain: LocatedLine,
@@ -1110,14 +1112,21 @@ pub struct Choose {
 /// start at 1 and are never reused while this store lives.
 #[derive(Debug, Default)]
 pub struct Pending {
-    held: HashMap<u32, (u32, VertexChoice, PendingOp)>,
+    held: HashMap<u32, (u32, PendingOp)>,
     last: u32,
 }
 
 #[derive(Debug)]
 enum PendingOp {
-    Flat(EngineOp),
-    Spatial(Box<Op>),
+    Flat {
+        op: Box<EngineOp>,
+        choice: Box<VertexChoice>,
+    },
+    Spatial {
+        op: Box<Op>,
+        choices: Box<Choices>,
+        orders: crate::spatial::compound_orders::CheckedOrders,
+    },
 }
 
 impl Pending {
@@ -1137,38 +1146,48 @@ impl Pending {
         op: &Op,
         choices: &Choices,
     ) -> Result<Outcome<VertexTried>, BridgeError> {
-        if let (Op::Squash(_), StateRef::Spatial(parent)) = (op, bridge.state(state)?) {
-            let squash = match settle(PlacedSquash::new(parent, op, choices))? {
-                Ok(squash) => squash,
-                Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        if let StateRef::Spatial(parent) = bridge.state(state)? {
+            let placed = match settle(PlacedCompound::new(parent, op, choices))? {
+                Ok(placed) => placed,
+                Err(r) => return Ok(Outcome::Refused(r)),
             };
-            return Ok(match squash.fold() {
-                Ok(VertexOutcome::Landed(folded)) => match settle(squash.place(*folded))? {
-                    Ok(folded) => Outcome::Ok(VertexTried::Landed(Box::new(
-                        bridge.hold_squash(state, folded),
-                    ))),
-                    Err(refusal) => Outcome::Refused(refusal),
-                },
-                Ok(VertexOutcome::ChooseOrder(choice)) => {
-                    // A chooser must not offer an order for a held or obstructed flap.
-                    let first = vec![0; choice.completions().components().len()];
-                    let check = choice
-                        .pick(&first)
-                        .map_err(|r| Rejection::Refused(r.into()))
-                        .and_then(|folded| squash.place(folded));
-                    match settle(check)? {
-                        Ok(_) => Outcome::Ok(self.hold(
-                            state,
-                            *choice,
-                            PendingOp::Spatial(Box::new(op.clone())),
-                        )),
-                        Err(refusal) => Outcome::Refused(refusal),
-                    }
+            if !matches!(
+                op,
+                Op::Squash(_) | Op::Petal(_) | Op::RabbitEar(_) | Op::Swivel(_)
+            ) {
+                return Err(BridgeError::InvalidInput(format!(
+                    "{} is not a vertex fold",
+                    op.kind()
+                )));
+            }
+            let mut stored = choices.clone();
+            if choices.completion().is_none() {
+                let orders = match settle(placed.orders(op, choices, &Default::default(), false))? {
+                    Ok(valid) => valid,
+                    Err(r) => return Ok(Outcome::Refused(r)),
+                };
+                if orders.count.orders > 1 || !orders.count.exact {
+                    return Ok(Outcome::Ok(self.hold(
+                        state,
+                        orders.count,
+                        vec![orders.picks.len()],
+                        PendingOp::Spatial {
+                            op: Box::new(op.clone()),
+                            choices: Box::new(stored),
+                            orders,
+                        },
+                    )));
                 }
-                Err(refusal) => Outcome::Refused(compound_refusal(refusal)),
+                stored.completion = orders.picks[0].completion.clone();
+            }
+            return Ok(match settle(placed.land_with(&stored))? {
+                Ok(step) => Outcome::Ok(VertexTried::Landed(Box::new(
+                    bridge.hold_placed_compound(state, step),
+                ))),
+                Err(r) => Outcome::Refused(r),
             });
         }
-        // Other vertex folds need flat paper.
+        // On a flat parent the same vertex choice lands directly.
         let parent = match bridge.flat_parent(state, op.kind())? {
             Ok(parent) => parent,
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
@@ -1192,7 +1211,21 @@ impl Pending {
                 )))
             }
             Ok(VertexOutcome::ChooseOrder(choice)) => {
-                Outcome::Ok(self.hold(state, *choice, PendingOp::Flat(resolved.op)))
+                let components = choice
+                    .completions()
+                    .components()
+                    .iter()
+                    .map(|c| c.orders.len())
+                    .collect();
+                Outcome::Ok(self.hold(
+                    state,
+                    choice.count(),
+                    components,
+                    PendingOp::Flat {
+                        op: Box::new(resolved.op),
+                        choice,
+                    },
+                ))
             }
             Err(refused) => Outcome::Refused(compound_refusal(refused)),
         })
@@ -1205,35 +1238,37 @@ impl Pending {
         pending: u32,
         choice: &[usize],
     ) -> Result<Outcome<Applied>, BridgeError> {
-        let (parent, held, op) = self
+        let (parent, pending) = self
             .held
             .get(&pending)
             .ok_or_else(|| BridgeError::InvalidInput(format!("no pending choice {pending}")))?;
-        Ok(match held.pick(choice) {
-            Ok(folded) => match op {
-                PendingOp::Spatial(saved) => {
-                    let StateRef::Spatial(paper) = bridge.state(*parent)? else {
-                        return Err(BridgeError::InvalidInput(
-                            "spatial squash lost its parent".into(),
-                        ));
-                    };
-                    let result = PlacedSquash::new(paper, saved, &Choices::default())
-                        .and_then(|squash| squash.place(folded));
-                    match settle(result)? {
-                        Ok(folded) => Outcome::Ok(bridge.hold_squash(*parent, folded)),
-                        Err(refusal) => Outcome::Refused(refusal),
-                    }
-                }
-                PendingOp::Flat(op) => {
-                    let landed = Landed {
+        match pending {
+            PendingOp::Spatial {
+                op,
+                choices,
+                orders,
+            } => {
+                let picked = match orders.picked(choice) {
+                    Ok(p) => p,
+                    Err(r) => return Ok(Outcome::Refused(r)),
+                };
+                let stored = Choices {
+                    completion: picked.completion.clone(),
+                    ..*choices.clone()
+                };
+                bridge.apply(*parent, op, &stored)
+            }
+            PendingOp::Flat { op, choice: held } => Ok(match held.pick(choice) {
+                Ok(folded) => Outcome::Ok(bridge.hold_compound(
+                    Box::new(Landed {
                         folded: Box::new(folded),
-                        op: op.clone(),
-                    };
-                    Outcome::Ok(bridge.hold_compound(Box::new(landed), *parent))
-                }
-            },
-            Err(refusal) => Outcome::Refused(refusal.into()),
-        })
+                        op: *op.clone(),
+                    }),
+                    *parent,
+                )),
+                Err(r) => Outcome::Refused(r.into()),
+            }),
+        }
     }
 
     /// Let a pending choice go; whether it was held.
@@ -1241,21 +1276,20 @@ impl Pending {
         self.held.remove(&pending).is_some()
     }
 
-    fn hold(&mut self, parent: u32, choice: VertexChoice, op: PendingOp) -> VertexTried {
-        let count = choice.count();
-        let components = choice
-            .completions()
-            .components()
-            .iter()
-            .map(|c| c.orders.len())
-            .collect();
+    fn hold(
+        &mut self,
+        parent: u32,
+        count: ChoiceCount,
+        components: Vec<usize>,
+        op: PendingOp,
+    ) -> VertexTried {
         loop {
             self.last = self.last.wrapping_add(1);
             if self.last != 0 && !self.held.contains_key(&self.last) {
                 break;
             }
         }
-        self.held.insert(self.last, (parent, choice, op));
+        self.held.insert(self.last, (parent, op));
         VertexTried::Choose(Choose {
             pending: self.last,
             count,

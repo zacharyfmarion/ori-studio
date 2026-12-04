@@ -129,6 +129,8 @@ impl SpatialBody {
             | SpatialRefusal::FaceMap { .. }
             | SpatialRefusal::OrderUnknownFace { .. }
             | SpatialRefusal::EdgeOnContact { .. }
+            | SpatialRefusal::CompoundWorkingPlane
+            | SpatialRefusal::CompoundClearance { .. }
             | SpatialRefusal::SquashWorkingPlane
             | SpatialRefusal::SquashClearance { .. }
             | SpatialRefusal::NeedsUp

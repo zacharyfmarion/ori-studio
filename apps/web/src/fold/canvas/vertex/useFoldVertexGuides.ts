@@ -4,7 +4,7 @@ import type { FoldOverlayInks, FoldOverlayMarks } from '../foldPaneOverlays';
 import type { FoldPaneCreaseLine } from '../foldPaneScenes';
 import type { FoldPickIndex } from '../foldPicking';
 import type { FoldPlacedMap } from '../placed/foldPlacedMap';
-import { foldPlacedSquashGuides } from '../placed/foldPlacedSquashGuides';
+import { foldPlacedVertexGuides } from '../placed/foldPlacedVertexGuides';
 import type { FoldVertexPreview } from './useFoldVertexStep';
 import { vertexCreaseLines, vertexOverlayMarks } from './vertexOverlay';
 
@@ -39,9 +39,11 @@ export function useFoldVertexGuides(
     if (!index || !analysis) return { marks: null, placedCreases: NO_CREASES };
     const marks = inks ? vertexOverlayMarks(index, { analysis, emergent, emergents, aimed: aimed && [aimed[0], aimed[1]] }, inks) : null;
     if (!index.placed) return { marks, placedCreases: NO_CREASES };
-    if (!map || analysis.kind !== 'squash' || !direction) return { marks: null, placedCreases: NO_CREASES };
+    if (!map || !direction) return { marks: null, placedCreases: NO_CREASES };
     const creases = vertexCreaseLines(index, { analysis, emergent }, direction);
-    const placed = foldPlacedSquashGuides(index, map, analysis, creases, marks);
+    const faces = analysis.kind === 'squash' ? [...analysis.lower, ...analysis.upper]
+      : analysis.kind === 'petal' ? [...analysis.top, ...analysis.second] : analysis.layers;
+    const placed = foldPlacedVertexGuides(index, map, faces, creases, marks);
     return { marks: placed.marks, placedCreases: placed.creases };
   }, [index, analysis, emergent, emergents, aimed, direction, inks, map]);
 }

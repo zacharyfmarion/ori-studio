@@ -3,7 +3,7 @@ import type { Point } from '../../../lib/geometry';
 import type { SheetPoint } from '../../document/foldSequenceDocument';
 import type { FoldPickIndex } from '../foldPicking';
 import type { FoldPlacedMap } from './foldPlacedMap';
-import { foldPlacedSquashGuides } from './foldPlacedSquashGuides';
+import { foldPlacedVertexGuides } from './foldPlacedVertexGuides';
 
 it('stops the crease at the flap edge and leaves a gap where standing paper covers the spread flap', () => {
   const rectangle = (left: number, right: number): Point[] => [
@@ -24,7 +24,7 @@ it('stops the crease at the flap edge and leaves a gap where standing paper cove
     visibleOn: (face: number, [x]: SheetPoint) => face === 0 && (x < 0.213 || x > 0.217),
   } as unknown as FoldPlacedMap;
   const line = [{ x: 0.1, y: 0.5 }, { x: 1, y: 0.5 }] as const;
-  const picture = foldPlacedSquashGuides(index, map, { upper: [8], lower: [12] }, [{ line, letter: 'valley' }], null);
+  const picture = foldPlacedVertexGuides(index, map, [8, 12], [{ line, letter: 'valley' }], null);
   expect(picture.creases).toHaveLength(2);
   for (const [i, expected] of [[0.1, 0.213], [0.217, 0.5]].entries()) {
     const { line: [from, to], letter } = picture.creases[i]!;

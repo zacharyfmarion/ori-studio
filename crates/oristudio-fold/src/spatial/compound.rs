@@ -1,4 +1,4 @@
-//! A two-layer squash worked on one plane of a standing model. The flat
+//! A compound fold worked on one plane of a standing model. The flat
 //! solver scores the actual material in the plane and completes its order.
 //! Its temporary borders are the standing model's hinges, restored on landing.
 
@@ -7,8 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use oristudio_layer_order::FacePair;
 
 use super::{PlaneFrame, SideOrder, SpatialRefusal, SpatialState, UpSide};
-use crate::compound::motion::LegName;
-use crate::compound::vertex::{VertexFoldKind, VertexFolded, VertexReport};
+use crate::compound::{
+    CompoundReport,
+    motion::{LegName, StepMotion},
+};
 use crate::crease_marks;
 use crate::motion::{self, Axis, Motion, Polygon, Sense, Tolerances};
 use crate::numerics::TOL;
@@ -19,7 +21,7 @@ type Point = [f64; 2];
 
 /// Material coordinates and face identities of the patch agree with the
 /// parent. Only vertex indices are compacted for the flat topology checker.
-pub struct SquashPlane<'a> {
+pub struct CompoundPlane<'a> {
     parent: &'a SpatialState,
     flat: State,
     frame: PlaneFrame,
@@ -29,8 +31,12 @@ pub struct SquashPlane<'a> {
 }
 
 impl SpatialState {
-    pub fn squash_plane(&self, on: Point, side: UpSide) -> Result<SquashPlane<'_>, SpatialRefusal> {
-        let missing = SpatialRefusal::SquashWorkingPlane;
+    pub fn compound_plane(
+        &self,
+        on: Point,
+        side: UpSide,
+    ) -> Result<CompoundPlane<'_>, SpatialRefusal> {
+        let missing = SpatialRefusal::CompoundWorkingPlane;
         let root = self.face_at(on).ok_or(missing.clone())?;
         let f = self.face_position(root).ok_or(missing.clone())?;
         let plane = self.plane_view_of(root).ok_or(missing.clone())?;
@@ -113,7 +119,7 @@ impl SpatialState {
             step: parts.step,
             marks: Vec::new(),
         })?;
-        Ok(SquashPlane {
+        Ok(CompoundPlane {
             parent: self,
             flat,
             frame: plane.frame(),
@@ -123,12 +129,12 @@ impl SpatialState {
     }
 }
 
-impl SquashPlane<'_> {
+impl CompoundPlane<'_> {
     pub fn flat(&self) -> &State {
         &self.flat
     }
 
-    fn face_id(&self, id: FaceId) -> FaceId {
+    pub fn face_id(&self, id: FaceId) -> FaceId {
         let first = self.flat.next_ids().0;
         if id.0 < first {
             id
@@ -137,7 +143,7 @@ impl SquashPlane<'_> {
         }
     }
 
-    fn edge_id(&self, id: EdgeId) -> EdgeId {
+    pub fn edge_id(&self, id: EdgeId) -> EdgeId {
         let first = self.flat.next_ids().1;
         if id.0 < first {
             id
@@ -148,10 +154,9 @@ impl SquashPlane<'_> {
 
     /// The motion is expressed in the working plane. Its pieces and creases
     /// must name the same material the rest of the standing model sees.
-    pub fn sheet_report(&self, mut report: VertexReport) -> VertexReport {
-        for face in report.fold.blocks.iter_mut().flatten().chain(
-            report
-                .motion
+    pub fn remap_report(&self, fold: &mut CompoundReport, motion: &mut StepMotion) {
+        for face in fold.blocks.iter_mut().flatten().chain(
+            motion
                 .legs
                 .iter_mut()
                 .flat_map(|leg| &mut leg.groups)
@@ -159,29 +164,29 @@ impl SquashPlane<'_> {
         ) {
             *face = self.face_id(*face);
         }
-        for edge in report
-            .fold
+        for edge in fold
             .created
             .iter_mut()
-            .chain(&mut report.fold.unfolded)
-            .chain(&mut report.fold.reversed)
+            .chain(&mut fold.unfolded)
+            .chain(&mut fold.reversed)
         {
             *edge = self.edge_id(*edge);
         }
-        for refold in &mut report.fold.refolded {
+        for refold in &mut fold.refolded {
             refold.edge = self.edge_id(refold.edge);
         }
-        report
     }
 
     /// Preserve every standing hinge, stationary pose and other plane's
     /// order. The full sheet passes the spatial gate after the pieces rejoin.
-    pub fn land(&self, result: &VertexFolded) -> Result<SpatialState, SpatialRefusal> {
-        let missing = SpatialRefusal::SquashWorkingPlane;
-        let landed = &result.state;
-        if result.report.kind != VertexFoldKind::Squash
-            || !landed.vertices().starts_with(self.flat.vertices())
-        {
+    pub fn land(
+        &self,
+        landed: &State,
+        fold: &CompoundReport,
+        motion: &StepMotion,
+    ) -> Result<SpatialState, SpatialRefusal> {
+        let missing = SpatialRefusal::CompoundWorkingPlane;
+        if !landed.vertices().starts_with(self.flat.vertices()) {
             return Err(missing);
         }
         let parent = self.parent.parts();
@@ -191,14 +196,7 @@ impl SquashPlane<'_> {
             vertices.push(VertexId(whole.vertices.len() as u32));
             whole.vertices.push(*p);
         }
-        let moving: BTreeSet<_> = result
-            .report
-            .fold
-            .blocks
-            .iter()
-            .flatten()
-            .copied()
-            .collect();
+        let moving: BTreeSet<_> = fold.blocks.iter().flatten().copied().collect();
         let topology = landed.topology();
         let mut inserts: BTreeMap<(VertexId, VertexId), BTreeSet<VertexId>> = BTreeMap::new();
         whole.creases.retain(|c| self.flat.crease(c.id).is_none());
@@ -242,7 +240,7 @@ impl SquashPlane<'_> {
             }
             whole.creases.push(edge);
         }
-        self.clearance(result)?;
+        self.clearance(landed, motion)?;
         whole.faces.retain(|f| self.flat.face(f.id).is_none());
         // Insert any new seam vertex into its stationary neighbor's ring in
         // edge order. A seam remains shared even when only one side scored it.
@@ -324,11 +322,11 @@ impl SquashPlane<'_> {
         Ok(final_state)
     }
 
-    /// Check the staged squash motion against the stationary, off-plane paper.
-    /// Each block turns about one fixed axis per stage. Spread and close are
+    /// Check the compound motion against the stationary, off-plane paper.
+    /// A block turning about one fixed axis gets an exact sweep. Spread and close are
     /// the two halves of that turn: a crossing exactly at edge-on belongs to it.
-    fn clearance(&self, result: &VertexFolded) -> Result<(), SpatialRefusal> {
-        let missing = SpatialRefusal::SquashWorkingPlane;
+    fn clearance(&self, landed: &State, motion: &StepMotion) -> Result<(), SpatialRefusal> {
+        let missing = SpatialRefusal::CompoundWorkingPlane;
         let parent = self.parent.parts();
         let local = self.frame.pose_of(&Isometry::IDENTITY).inverse();
         let walls: Vec<_> = parent
@@ -345,7 +343,7 @@ impl SquashPlane<'_> {
                     .collect(),
             })
             .collect();
-        let stages = result.report.motion.legs.chunks_exact(2);
+        let stages = motion.legs.chunks_exact(2);
         if !stages.remainder().is_empty() {
             return Err(missing);
         }
@@ -358,14 +356,44 @@ impl SquashPlane<'_> {
                 return Err(missing);
             }
             for (start, end) in spread.groups.iter().zip(&close.groups) {
-                if start.carrier.is_some()
-                    || end.carrier.is_some()
-                    || start.faces != end.faces
+                if start.faces != end.faces
                     || start.axis != end.axis
                     || start.side != end.side
                     || start.then != end.then
                     || start.to != end.from
                 {
+                    return Err(missing);
+                }
+                if let (Some(first), Some(last)) = (&start.carrier, &end.carrier) {
+                    if first.axis != last.axis || first.side != last.side || first.to != last.from {
+                        return Err(missing);
+                    }
+                    for group in [start, end] {
+                        for &id in &group.faces {
+                            let iso = landed.isometry(id).ok_or(missing.clone())?;
+                            let face = landed.face(id).ok_or(missing.clone())?;
+                            let points: Vec<_> = face
+                                .ring
+                                .iter()
+                                .map(|v| iso.apply(landed.vertices()[v.index()]))
+                                .collect();
+                            for wall in &walls {
+                                if !super::carried_clearance::clears(group, &points, &wall.points) {
+                                    let source = if self.flat.face(id).is_some() {
+                                        id
+                                    } else {
+                                        face.parent.ok_or(missing.clone())?
+                                    };
+                                    return Err(SpatialRefusal::CompoundClearance {
+                                        faces: [source, FaceId(wall.id)],
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if start.carrier.is_some() || end.carrier.is_some() {
                     return Err(missing);
                 }
                 let turn = end.to - start.from;
@@ -374,14 +402,14 @@ impl SquashPlane<'_> {
                 }
                 let mut moving = Vec::with_capacity(start.faces.len());
                 for &id in &start.faces {
-                    let face = result.state.face(id).ok_or(missing.clone())?;
-                    let iso = result.state.isometry(id).ok_or(missing.clone())?;
+                    let face = landed.face(id).ok_or(missing.clone())?;
+                    let iso = landed.isometry(id).ok_or(missing.clone())?;
                     moving.push(Polygon {
                         id: self.face_id(id).0,
                         points: face
                             .ring
                             .iter()
-                            .map(|v| start.pose(iso.apply(result.state.vertices()[v.index()]), 0.0))
+                            .map(|v| start.pose(iso.apply(landed.vertices()[v.index()]), 0.0))
                             .collect(),
                     });
                 }
@@ -405,7 +433,7 @@ impl SquashPlane<'_> {
                 };
                 let verdict = motion::check(&motion, &Tolerances::FOLD).map_err(|e| {
                     SpatialRefusal::Internal {
-                        message: format!("squash motion: {e}"),
+                        message: format!("compound motion: {e}"),
                     }
                 })?;
                 if let Some(crossing) = verdict.crossing {
@@ -418,13 +446,12 @@ impl SquashPlane<'_> {
                     let source = if self.flat.face(id).is_some() {
                         id
                     } else {
-                        result
-                            .state
+                        landed
                             .face(id)
                             .and_then(|f| f.parent)
                             .ok_or(missing.clone())?
                     };
-                    return Err(SpatialRefusal::SquashClearance {
+                    return Err(SpatialRefusal::CompoundClearance {
                         faces: [source, FaceId(pair.stationary)],
                     });
                 }

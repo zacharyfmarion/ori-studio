@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { FoldSessionSurface } from '../../session/useFoldSession';
 import { isFoldKind } from '../../tools/foldToolCatalog';
-import { locatesLineAfterFirst, retakesLastPick, type FoldToolState } from '../../tools/foldToolState';
+import { locatesLineAfterFirst, retakesLastPick, takenPlanePick, type FoldToolState } from '../../tools/foldToolState';
 import type { FoldStateView } from '../useFoldStateView';
 import type { FoldPlacedPicking } from './foldPlacedPicking';
 import type { FoldPlacedSettled } from './useFoldPlacedPane';
@@ -43,7 +43,14 @@ export function useFoldPlacedTools(input: { session: FoldSessionSurface; view: F
   const opens = locatesLineAfterFirst(toolState);
   // Once the line is located, a refusal lets its last pick be made again: the planes it could have been made on stay asked.
   const retakes = retakesLastPick(toolState);
-  const picks = useFoldPlacedPicking({ session, view, settled, picks: toolPicks, opens, retakes, judge });
+  const taken = takenPlanePick(toolState);
+  const fixedPicks = useMemo(() => (taken ? [taken] : toolPicks), [taken, toolPicks]);
+  const picks = useFoldPlacedPicking({
+    session, view, settled, picks: fixedPicks,
+    opens: !taken && opens,
+    retakes: !taken && retakes,
+    judge,
+  });
   const placedMap = picks.picking?.map ?? null;
   const toolView = useMemo(() => (view.placed ? { ...view, index: picks.index, placedMap } : view), [view, picks.index, placedMap]);
   return { onSettled, picks, toolView, picking: view.placed ? picks.picking : null };

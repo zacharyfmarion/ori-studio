@@ -1,0 +1,785 @@
+{
+  "format": "oristudio.project",
+  "schemaVersion": 8,
+  "minimumReaderSchemaVersion": 11,
+  "createdBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "modifiedBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "workspace": {
+    "id": "workspace",
+    "title": "Pocket folds on standing paper",
+    "activeDocumentId": "crease-pattern",
+    "designs": [],
+    "creasePattern": null,
+    "unknownDesigns": [],
+    "foldSequences": [
+      {
+        "formatVersion": 2,
+        "id": "fold-pockets-on-standing-paper",
+        "title": "Pocket folds on standing paper",
+        "paper": {
+          "shape": {
+            "kind": "square"
+          },
+          "startSide": "front"
+        },
+        "style": {
+          "preset": "diagram",
+          "style": {
+            "version": 1,
+            "paper": {
+              "front": "#ffffff",
+              "back": "#b3b3b3"
+            },
+            "edges": {
+              "width": 0.5,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "valleyFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                8,
+                2,
+                1,
+                2
+              ],
+              "cap": "butt"
+            },
+            "valleyDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                4,
+                2
+              ],
+              "cap": "butt"
+            },
+            "foldsAsEdges": false,
+            "auxCreases": {
+              "visible": true,
+              "pen": {
+                "width": 0.25,
+                "color": "#231f20",
+                "dash": null,
+                "cap": "butt"
+              }
+            },
+            "arrows": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "round"
+            },
+            "erode": 0.005,
+            "light": {
+              "enabled": true,
+              "azimuth": 322.19347,
+              "elevation": 42.80915
+            }
+          }
+        },
+        "steps": [
+          {
+            "id": "fstep-pockets-on-standing-paper-1",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0,
+                1
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:9b674d890818d698",
+            "note": "Valley fold the square across its diagonal."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-2",
+            "parent": "fstep-pockets-on-standing-paper-1",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.75,
+                    0.75
+                  ],
+                  [
+                    0.875,
+                    0
+                  ]
+                ]
+              },
+              "moving": [
+                1,
+                0
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:51a46b0477134f41",
+            "note": "Fold the tip over to form a flap."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-3",
+            "parent": "fstep-pockets-on-standing-paper-2",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.09,
+                    0.86
+                  ],
+                  [
+                    0,
+                    0.89
+                  ]
+                ]
+              },
+              "moving": [
+                0.03,
+                0.875
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.4375,
+                0.90625
+              ]
+            },
+            "expect": "fs1:331205cd6f66c82c",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-4",
+            "parent": "fstep-pockets-on-standing-paper-3",
+            "op": {
+              "kind": "squash",
+              "flap": [
+                0.05,
+                0.1
+              ],
+              "plane": {
+                "on": [
+                  0.368,
+                  0.9
+                ],
+                "seen": "front"
+              },
+              "direction": "valley",
+              "hinge": {
+                "line": {
+                  "via": "free",
+                  "through": [
+                    [
+                      0.55,
+                      0.05
+                    ],
+                    [
+                      0.32,
+                      0.28
+                    ]
+                  ]
+                }
+              }
+            },
+            "expect": "fs1:bd48f4a96b8d96f0",
+            "note": "Squash the end of the flap along a drawn hinge."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-5",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.2,
+                0.2
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:48cbeba9c210621c",
+            "note": "Fold the bottom left half across the other diagonal."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-6",
+            "parent": "fstep-pockets-on-standing-paper-5",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.4399999999999995,
+                    0.4399999999999995
+                  ],
+                  [
+                    0.09999999999999976,
+                    0.09999999999999976
+                  ]
+                ]
+              },
+              "moving": [
+                0.09999999999999964,
+                0.3999999999999997
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:26e0c5fe589adcf3",
+            "note": "Fold the upper left layers to the right along the diagonal."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-7",
+            "parent": "fstep-pockets-on-standing-paper-6",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.7000000000000001,
+                    0.8499999999999999
+                  ],
+                  [
+                    0.5200000000000001,
+                    0.9399999999999998
+                  ]
+                ]
+              },
+              "moving": [
+                0.94,
+                0.97
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:9c23fb656069ad8c",
+            "note": "Fold the stacked tip to make a four-ply flap."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-8",
+            "parent": "fstep-pockets-on-standing-paper-7",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.952
+                  ],
+                  [
+                    0.06,
+                    0.94
+                  ]
+                ]
+              },
+              "moving": [
+                0.02,
+                0.964
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.06666666666666665,
+                0.2666666666666666
+              ]
+            },
+            "expect": "fs1:18c2fea027f56133",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-9",
+            "parent": "fstep-pockets-on-standing-paper-8",
+            "op": {
+              "kind": "squash",
+              "flap": [
+                0.89,
+                0.67
+              ],
+              "plane": {
+                "on": [
+                  0.06666666666666667,
+                  0.26666666666666666
+                ],
+                "seen": "back"
+              },
+              "direction": "valley",
+              "opening": 1
+            },
+            "expect": "fs1:08175217162bc290",
+            "note": "Squash the four-ply flap at its first opening from the back."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-10",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.25,
+                    0
+                  ],
+                  [
+                    0.25,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.1,
+                0.5
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:21583d346cec0115",
+            "note": "Fold the left quarter toward the middle."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-11",
+            "parent": "fstep-pockets-on-standing-paper-10",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.75,
+                    0
+                  ],
+                  [
+                    0.75,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.9,
+                0.5
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:b4934248233a5607",
+            "note": "Fold the right quarter toward the middle."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-12",
+            "parent": "fstep-pockets-on-standing-paper-11",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.22,
+                    1
+                  ],
+                  [
+                    0.25,
+                    0.88
+                  ]
+                ]
+              },
+              "moving": [
+                0.24,
+                0.96
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.125,
+                0.5
+              ]
+            },
+            "expect": "fs1:f143aab0160b365b",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-13",
+            "parent": "fstep-pockets-on-standing-paper-12",
+            "op": {
+              "kind": "swivel",
+              "via": "valley-mountain",
+              "valley": {
+                "line": {
+                  "via": "free",
+                  "through": [
+                    [
+                      0.25,
+                      0.25
+                    ],
+                    [
+                      0.15,
+                      0.35
+                    ]
+                  ]
+                }
+              },
+              "mountain": {
+                "line": {
+                  "via": "free",
+                  "through": [
+                    [
+                      0.25,
+                      0.25
+                    ],
+                    [
+                      0.15,
+                      0.15
+                    ]
+                  ]
+                }
+              },
+              "plane": {
+                "on": [
+                  0.875,
+                  0.5
+                ],
+                "seen": "back"
+              }
+            },
+            "expect": "fs1:19676596ca5a8a6b",
+            "note": "Swivel the left flap along the drawn valley and mountain."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-14",
+            "parent": "fstep-pockets-on-standing-paper-12",
+            "op": {
+              "kind": "swivel",
+              "via": "valley-mountain",
+              "valley": {
+                "line": {
+                  "via": "free",
+                  "through": [
+                    [
+                      0.25,
+                      0.25
+                    ],
+                    [
+                      0.15,
+                      0.35
+                    ]
+                  ]
+                }
+              },
+              "mountain": {
+                "line": {
+                  "via": "free",
+                  "through": [
+                    [
+                      0.25,
+                      0.25
+                    ],
+                    [
+                      0.15,
+                      0.15
+                    ]
+                  ]
+                }
+              },
+              "otherEnd": {
+                "valley": {
+                  "line": {
+                    "via": "free",
+                    "through": [
+                      [
+                        0.75,
+                        0.25
+                      ],
+                      [
+                        0.85,
+                        0.35
+                      ]
+                    ]
+                  }
+                },
+                "mountain": {
+                  "line": {
+                    "via": "free",
+                    "through": [
+                      [
+                        0.75,
+                        0.25
+                      ],
+                      [
+                        0.85,
+                        0.15
+                      ]
+                    ]
+                  }
+                }
+              },
+              "plane": {
+                "on": [
+                  0.875,
+                  0.5
+                ],
+                "seen": "back"
+              }
+            },
+            "expect": "fs1:f5d13dd215de3aed",
+            "note": "Swivel both ends together along their two crease pairs."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-15",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.2
+                  ],
+                  [
+                    0.5,
+                    0
+                  ]
+                ]
+              },
+              "moving": [
+                0.02,
+                0.02
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:0d163b1491d8f9a5",
+            "note": "Fold in the bottom left corner."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-16",
+            "parent": "fstep-pockets-on-standing-paper-15",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    1,
+                    0.2
+                  ],
+                  [
+                    0.5,
+                    0
+                  ]
+                ]
+              },
+              "moving": [
+                0.98,
+                0.02
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:25035ac01b234419",
+            "note": "Fold in the bottom right corner."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-17",
+            "parent": "fstep-pockets-on-standing-paper-16",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.176
+                  ],
+                  [
+                    0.06,
+                    0.176
+                  ]
+                ]
+              },
+              "moving": [
+                0.02,
+                0.184
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.16666666666666666,
+                0.0666666666666667
+              ]
+            },
+            "expect": "fs1:53a0b0999de99958",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-pockets-on-standing-paper-18",
+            "parent": "fstep-pockets-on-standing-paper-17",
+            "op": {
+              "kind": "tuck",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.64
+                  ],
+                  [
+                    1,
+                    0.64
+                  ]
+                ]
+              },
+              "direction": "valley",
+              "seed": {
+                "scope": "depth",
+                "at": [
+                  0.5,
+                  0.95
+                ],
+                "layers": 1
+              },
+              "target": [
+                0.05,
+                0.05
+              ],
+              "additionalTargets": [
+                [
+                  0.95,
+                  0.05
+                ]
+              ],
+              "plane": {
+                "on": [
+                  0.8333333333333334,
+                  0.06666666666666667
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:99444486a2942849",
+            "note": "Tuck the top flap under both lower flaps."
+          }
+        ]
+      }
+    ],
+    "viewState": {
+      "fold": {
+        "v": 1,
+        "sequenceId": "fold-pockets-on-standing-paper",
+        "cursor": "fstep-pockets-on-standing-paper-18"
+      }
+    }
+  },
+  "artifacts": {},
+  "extensions": {}
+}

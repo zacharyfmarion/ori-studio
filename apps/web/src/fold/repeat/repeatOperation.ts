@@ -35,6 +35,7 @@
  * face's (`viewFrameBetween`): it has a mirror only where that keeps the
  * line of sight (R13).
  */
+import { isFoldCompoundOp, type FoldCompoundOpKind } from '../engine/foldEngineCompoundWire';
 import { FOLD_MAGNITUDE_FULL, foldMagnitudeToDegrees } from '../../lib/foldAngle';
 import { invertIsometry, polygonCentroid, toPair, toPoint, transformLine } from '../canvas/foldCanvasGeometry';
 import type {
@@ -121,29 +122,10 @@ export function readOnItsPaper(op: FoldOp): op is Extract<FoldOp, { kind: 'valle
   return (op.kind === 'valley' || op.kind === 'mountain' || op.kind === 'precrease') && op.on !== undefined;
 }
 
-/**
- * The ops a 3D parent refuses as needing flat paper (the engine's
- * `placed_parent`, `oristudio-fold-wasm/src/bridge.rs`): compound folds, a
- * crease unfolded or refolded. A precrease that chooses its layers is
- * refused there too. Repeat refuses their mirror before folding, in the
- * engine's code, so its window words it as the tools would (R12). A Repeat,
- * an import, a return, an Adjust order and a Collapse are refused on any
- * paper (`repeat_unsupported`).
- */
-const NEEDS_FLAT_PAPER: ReadonlySet<FoldOp['kind']> = new Set<FoldOp['kind']>([
-  'unfold',
-  'refold',
-  'inside-reverse',
-  'outside-reverse',
-  'open-sink',
-  'closed-sink',
-  'unsink',
-  'crimp',
-  'tuck',
-  'petal',
-  'rabbit-ear',
-  'swivel',
-]);
+/** Steps whose geometry and viewing side are saved in the first pick's plane. */
+function worksInFoldPlane(op: FoldOp): op is Extract<FoldOp, { kind: 'pleat' | FoldCompoundOpKind }> {
+  return op.kind === 'pleat' || isFoldCompoundOp(op);
+}
 
 const other = (letter: FoldDirection): FoldDirection => (letter === 'valley' ? 'mountain' : 'valley');
 
@@ -157,7 +139,7 @@ export function mirrorOperation(
   material?: readonly RepeatMaterial[],
   context: RepeatMirrorContext = {},
 ): RepeatMirrored {
-  if (context.placed && (NEEDS_FLAT_PAPER.has(op.kind) || (op.kind === 'precrease' && op.layers === 'chosen')))
+  if (context.placed && (op.kind === 'unfold' || op.kind === 'refold' || (op.kind === 'precrease' && op.layers === 'chosen')))
     throw RepeatFailure.refused({ code: 'placed_parent', op: op.kind });
   // A range through 3D is read with the engine's poses, its flat states too (`repeatState.ts`).
   const spatial = source.reader === 'poses';
@@ -187,7 +169,7 @@ export function mirrorOperation(
           ? l.inputs[0].a
           : l.inputs[0]!.at;
   const anchor: SheetPoint =
-    (op.kind === 'pleat' || op.kind === 'squash') && op.plane
+    worksInFoldPlane(op) && op.plane
       ? op.plane.on
       : 'line' in op
       ? linePoint(op.line)
@@ -225,8 +207,8 @@ export function mirrorOperation(
   // Compound steps authored in space keep the material side of their first pick.
   // A flat step repeated onto a raised panel takes that side from its original viewer.
   const compoundPlane = (() => {
-    if ((op.kind !== 'pleat' && op.kind !== 'squash') || !(op.plane || context.placed)) return null;
-    const at = op.plane?.on ?? (op.kind === 'squash' ? op.flap : material?.[0]?.witness ?? op.moving);
+    if (!worksInFoldPlane(op) || !(op.plane || context.placed)) return null;
+    const at = op.plane?.on ?? material?.[0]?.witness ?? ('moving' in op ? op.moving : undefined) ?? anchor;
     if (!at) throw new RepeatFailure('repeat_reference');
     const face = source.faces[faceHolding(source, at)]!;
     const on = mirroredWitness({ witness: at, pieces: [face.ring] }, target, map);
@@ -236,13 +218,13 @@ export function mirrorOperation(
   })();
   const planeFields = compoundPlane && context.placed ? { plane: { on: compoundPlane.on, seen: compoundPlane.seen } } : {};
   const seen = () => compose(target.viewTransform, compose(frame(), invertIsometry(source.viewTransform)));
-  const vector = (v: SheetPoint, f = frame()): SheetPoint => {
+  const vector = (v: SheetPoint, f = compoundPlane?.frame ?? frame()): SheetPoint => {
     return [f[0] * v[0] + f[1] * v[1], f[3] * v[0] + f[4] * v[1]];
   };
   const located = (l: FoldLocatedLine): FoldLocatedLine => ({
     line: line(l.line),
     ...(l.root
-      ? { root: transformLine(correspondingFrame(source, target, map, linePoint(l.line)), l.root) }
+      ? { root: transformLine(compoundPlane?.frame ?? correspondingFrame(source, target, map, linePoint(l.line)), l.root) }
       : {}),
   });
   const motion = <T extends { seed: FoldSeed; moving?: SheetPoint }>(o: T) => ({
@@ -303,8 +285,7 @@ export function mirrorOperation(
       // a pleat cannot store without trading its lines and moving side.
       // Which end moves (`end`) is the paper's, carried as it is.
       if (compoundPlane ? compoundPlane.otherSide : turned) throw new RepeatFailure('repeat_pleat_behind');
-      const { plane: _plane, ...sourcePleat } = op;
-      next = { ...motion(sourcePleat), ...planeFields, line: line(op.line), second: line(op.second),
+      next = { ...motion(op), line: line(op.line), second: line(op.second),
         ...(op.secondRoot ? { secondRoot: compoundPlane ? transformLine(compoundPlane.frame, op.secondRoot) : located({ line: op.second, root: op.secondRoot }).root } : {}),
         ...(op.resolved ? { resolved: [placement(op.resolved[0]), placement(op.resolved[1])] as const } : {}) };
       break;
@@ -321,11 +302,10 @@ export function mirrorOperation(
       };
       break;
     case 'squash': {
-      const { plane: _plane, ...sourceSquash } = op;
       next = {
-        ...sourceSquash, ...planeFields,
+        ...op,
         flap: p(op.flap),
-        ...(op.target ? { target: vector(op.target, compoundPlane?.frame) } : {}),
+        ...(op.target ? { target: vector(op.target) } : {}),
         ...(op.hinge ? { hinge: located(op.hinge) } : {}),
       };
       break;
@@ -360,7 +340,7 @@ export function mirrorOperation(
         // Its letters are the viewer's, on the layer that faces them: seen
         // from the other side, its pair lies on the layer behind, which only
         // a turn over brings in front.
-        if (turned) throw new RepeatFailure('repeat_swivel_behind');
+        if (compoundPlane ? compoundPlane.otherSide : turned) throw new RepeatFailure('repeat_swivel_behind');
         next = {
           ...op,
           valley: located(op.valley),
@@ -410,6 +390,10 @@ export function mirrorOperation(
     case 'adjust-order':
     case 'collapse':
       throw new RepeatFailure('repeat_unsupported');
+  }
+  if (worksInFoldPlane(next) && compoundPlane) {
+    const { plane: _sourcePlane, ...mirrored } = next;
+    next = { ...mirrored, ...planeFields };
   }
   if (reading) {
     // On its paper: the face it is read on, and its letter there, kept.

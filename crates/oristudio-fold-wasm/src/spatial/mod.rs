@@ -38,7 +38,7 @@
 //!   precrease creases that plane (`precrease`). The tools' analysis,
 //!   picture and depth picks answer on that plane (`queries`). Turn over and
 //!   Rotate turn its home camera; Import CP lands after it with its `up`;
-//!   everything else needs flat paper (`placed_parent`, D6).
+//!   compound folds construct and land in their picked plane (`compound`).
 //!
 //! Results are always normalised by the engine: a 3D result that lies flat
 //! is a flat `State`, re-based by `up` when the paper that stayed still lay
@@ -61,11 +61,13 @@
 //! terms.
 
 mod body;
+pub(crate) mod compound;
+mod compound_choices;
+pub(crate) mod compound_orders;
 pub(crate) mod placements;
 mod precrease;
 pub(crate) mod queries;
 pub mod reach;
-pub(crate) mod squash;
 
 pub use body::SpatialBody;
 pub(crate) use precrease::placed_precrease;

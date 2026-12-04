@@ -99,6 +99,8 @@
 //! Turn over and Rotate turn (`view.rs`). Nothing the gate derives reads it.
 
 mod angle;
+mod carried_clearance;
+mod compound;
 mod contact;
 mod edit;
 mod flat;
@@ -111,8 +113,7 @@ mod refusal;
 mod scene;
 mod search;
 mod sides;
-mod squash;
-pub use squash::SquashPlane;
+pub use compound::CompoundPlane;
 mod view;
 
 use std::collections::BTreeMap;

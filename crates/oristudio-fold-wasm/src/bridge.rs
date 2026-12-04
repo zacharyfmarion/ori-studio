@@ -58,7 +58,7 @@ pub struct Bridge {
 
 /// A held state and the step that landed it.
 #[derive(Debug)]
-enum Held {
+pub(crate) enum Held {
     /// A flat sheet.
     Sheet(State),
     /// A turn or a rotation of `parent`, flat or 3D: the same paper seen
@@ -77,9 +77,9 @@ enum Held {
         folded: Box<SpatialFolded>,
         parent: u32,
     },
-    /// A squash worked on one plane, with its diagram in that plane's frame.
-    Squash {
-        folded: Box<crate::spatial::squash::LandedSquash>,
+    /// A compound fold worked on one plane, with its diagram in that plane's frame.
+    PlacedCompound {
+        folded: Box<crate::spatial::compound::LandedCompound>,
         parent: u32,
     },
     /// An imported crease pattern (a `cp-jump`, plan D16), landed after a
@@ -124,7 +124,7 @@ impl Held {
     fn state(&self) -> StateRef<'_> {
         match self {
             Held::Sheet(state) => StateRef::Flat(state),
-            Held::Squash { folded, .. } => StateRef::Spatial(&folded.state),
+            Held::PlacedCompound { folded, .. } => StateRef::Spatial(&folded.state),
             Held::View { state, .. } | Held::Returned { state, .. } | Held::Jump { state, .. } => {
                 shape(state)
             }
@@ -211,13 +211,6 @@ impl Bridge {
     ) -> Result<Outcome<Acted>, BridgeError> {
         let parent = match self.state(state)? {
             StateRef::Flat(parent) => parent,
-            StateRef::Spatial(parent) if matches!(op, Op::Squash(_)) => {
-                return Ok(settle(
-                    crate::spatial::squash::PlacedSquash::new(parent, op, choices)
-                        .and_then(|s| s.action()),
-                )?
-                .into());
-            }
             StateRef::Spatial(parent) => {
                 return Ok(settle(crate::spatial::queries::placed_action(
                     parent,
@@ -481,12 +474,12 @@ impl Bridge {
         self.hold_step(Held::Compound { landed, parent })
     }
 
-    pub(crate) fn hold_squash(
+    pub(crate) fn hold_placed_compound(
         &mut self,
         parent: u32,
-        folded: crate::spatial::squash::LandedSquash,
+        folded: crate::spatial::compound::LandedCompound,
     ) -> Applied {
-        self.hold_step(Held::Squash {
+        self.hold_step(Held::PlacedCompound {
             folded: Box::new(folded),
             parent,
         })
@@ -494,7 +487,7 @@ impl Bridge {
 
     /// Hold a landed step: its handle, what it did and its state at a
     /// glance, as `apply` returns them.
-    fn hold_step(&mut self, held: Held) -> Applied {
+    pub(crate) fn hold_step(&mut self, held: Held) -> Applied {
         let summary = summary(held.state());
         let (report, compound, spatial, rebase) = match &held {
             Held::Fold { folded, .. } => (Some(folded.report.clone()), None, None, None),
@@ -507,14 +500,7 @@ impl Bridge {
                 (None, None, Some(folded.report.clone()), rebase)
             }
             Held::Jump { rebase, .. } => (None, None, None, *rebase),
-            Held::Squash { folded, .. } => (
-                None,
-                Some(crate::compound::CompoundStepReport::Vertex(Box::new(
-                    folded.report.clone(),
-                ))),
-                None,
-                None,
-            ),
+            Held::PlacedCompound { folded, .. } => (None, Some(folded.report.clone()), None, None),
             Held::Sheet(_) | Held::View { .. } | Held::Returned { .. } => (None, None, None, None),
         };
         Applied {
@@ -541,7 +527,7 @@ impl Bridge {
     pub fn step_summary(&self, state: u32) -> Result<Outcome<Summarised>, BridgeError> {
         let summary = match self.held(state)? {
             Held::Sheet(_) => Ok(None),
-            Held::Squash { folded, parent } => Ok(Some(StepSummary::between(
+            Held::PlacedCompound { folded, parent } => Ok(Some(StepSummary::between(
                 self.parent(state, *parent)?,
                 StateRef::Spatial(&folded.state),
                 None,
@@ -592,11 +578,8 @@ impl Bridge {
     /// "Downstream"); one of a 3D parent has no flat picture (none).
     pub fn step_action(&self, state: u32) -> Result<Outcome<StepActed>, BridgeError> {
         let action = match self.held(state)? {
-            Held::Squash { folded, .. } => {
-                return Ok(Outcome::Ok(StepActed {
-                    action: Some(folded.picture.action.clone()),
-                    spatial: folded.picture.spatial.clone(),
-                }));
+            Held::PlacedCompound { folded, .. } => {
+                return Ok(Outcome::Ok(folded.picture.clone()));
             }
             Held::Sheet(_) | Held::View { .. } | Held::Jump { .. } | Held::Returned { .. } => {
                 Ok(None)
@@ -953,21 +936,7 @@ fn apply_placed(
                 }
             })
         }
-        Op::Squash(_) => settle(
-            crate::spatial::squash::PlacedSquash::new(parent, op, choices).and_then(|s| s.land()),
-        )?
-        .map(|folded| Held::Squash {
-            folded: Box::new(folded),
-            parent: handle,
-        }),
-        Op::Turn { axis } => view(parent.turn_over_about(*axis)),
-        Op::Rotate { rotate } => view(parent.rotate(rotate.angle()?)),
-        Op::CpJump(jump) => land_jump(StateRef::Spatial(parent), jump),
-        Op::Unfold(_)
-        | Op::Refold(_)
-        | Op::AdjustOrder(_)
-        | Op::Collapse(_)
-        | Op::InsideReverse(_)
+        Op::InsideReverse(_)
         | Op::OutsideReverse(_)
         | Op::Crimp(_)
         | Op::Tuck(_)
@@ -976,7 +945,21 @@ fn apply_placed(
         | Op::Swivel(_)
         | Op::OpenSink(_)
         | Op::ClosedSink(_)
-        | Op::Unsink(_) => Err(placed_parent(op)),
+        | Op::Unsink(_)
+        | Op::Squash(_) => settle(
+            crate::spatial::compound::PlacedCompound::new(parent, op, choices)
+                .and_then(|s| s.land()),
+        )?
+        .map(|folded| Held::PlacedCompound {
+            folded: Box::new(folded),
+            parent: handle,
+        }),
+        Op::Turn { axis } => view(parent.turn_over_about(*axis)),
+        Op::Rotate { rotate } => view(parent.rotate(rotate.angle()?)),
+        Op::CpJump(jump) => land_jump(StateRef::Spatial(parent), jump),
+        Op::Unfold(_) | Op::Refold(_) | Op::AdjustOrder(_) | Op::Collapse(_) => {
+            Err(placed_parent(op))
+        }
     })
 }
 

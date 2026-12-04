@@ -62,6 +62,7 @@ import {
   retakesLastPick,
   swivelMeetingLine,
   takesFoldAngle,
+  takenPlanePick,
   takesLocatedLine,
   type FoldTools,
   type FoldToolState,
@@ -783,7 +784,8 @@ export function useFoldCanvasVerbs(
       const placed = live.current.placed;
       if (!placed) return hitIn(null, pane, at, radii, tool, retaking);
       const resolve = (index: FoldPickIndex) => hitIn(index, pane, at, radii, tool, retaking);
-      const hit = foldPlacedHitTest(placed, pane, at, tool.picks, radii.point, resolve, locatesLineAfterFirst(tool));
+      const taken = takenPlanePick(tool);
+      const hit = foldPlacedHitTest(placed, pane, at, taken ? [taken] : tool.picks, radii.point, resolve, !taken && locatesLineAfterFirst(tool));
       // Repeat's axes need no plane's landmarks: before a line is begun, one is under the pointer where no index is.
       if (!hit && tool.tool === 'repeat' && tool.picks.length === 0) return repeatAxisHit(live.current.preview.repeat ?? null, pane, at, radii);
       // A crease taken as a fold that stands's own (Existing crease mode)

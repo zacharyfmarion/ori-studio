@@ -49,6 +49,8 @@ export const FOLD_SPATIAL_REFUSAL_CODES = [
   'edit_seed',
   'edit_crossing',
   'needs_up',
+  'compound_working_plane',
+  'compound_clearance',
   'squash_working_plane',
   'squash_clearance',
   'up_not_in_face',

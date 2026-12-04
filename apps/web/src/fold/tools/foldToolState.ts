@@ -276,7 +276,7 @@ export interface FoldToolState {
    * and mountain's valley, its picks then locating the mountain; a squash's
    * drawn hinge, its pick then the flap's end.
    */
-  takenLine?: FoldLocatedLine & { sceneLine: FoldModelLine };
+  takenLine?: FoldTakenLine;
   /**
    * A swivel by its valley and mountain whose other end is being located
    * (`FoldSwivelOtherEnd`): the first swivel's two lines, taken, which of its
@@ -362,7 +362,12 @@ export interface FoldToolState {
 }
 
 /** A line a construction took: as a step stores it, and on the folded pane. */
-export type FoldTakenLine = FoldLocatedLine & { sceneLine: FoldModelLine };
+export type FoldTakenLine = FoldLocatedLine & { sceneLine: FoldModelLine; firstPick?: FoldPick };
+
+/** Keep using the first plane and side after taking a line clears the click list. */
+export function takenPlanePick(state: Pick<FoldToolState, 'takenLine' | 'otherEnd'>): FoldPick | undefined {
+  return state.otherEnd?.valley.firstPick ?? state.takenLine?.firstPick;
+}
 
 /** The first swivel of two made together, taken while the other end is located (`FoldToolState.otherEnd`). */
 export interface FoldSwivelOtherEndTaken {
@@ -1199,7 +1204,11 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
 
     takeLine(line) {
       // At a swivel's other end, its first swivel stays taken.
-      set(state => ({ ...restart(state), takenLine: line, otherEnd: state.otherEnd }));
+      set(state => ({
+        ...restart(state),
+        takenLine: state.picks[0]?.placed ? { ...line, firstPick: state.picks[0] } : line,
+        otherEnd: state.otherEnd,
+      }));
     },
     takeOtherEnd(first) {
       set(state => ({ ...restart(state), otherEnd: first, takenLine: first.shared === 'valley' ? first.valley : undefined }));

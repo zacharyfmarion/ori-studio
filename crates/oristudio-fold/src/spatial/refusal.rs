@@ -30,6 +30,12 @@ pub enum SpatialRefusal {
     /// (the sheet checks, the root's rigidity, `State::make`).
     #[error("{0}")]
     Flat(FoldRefusal),
+    /// The selected material must form a single flat working patch.
+    #[error("pick paper on one flat or raised panel")]
+    CompoundWorkingPlane,
+    /// The swept paper reaches a stationary panel, or clearance cannot be certified.
+    #[error("the moving paper has too little clearance beside face {}", .faces[1])]
+    CompoundClearance { faces: [FaceId; 2] },
     /// The selected material must form one sheet patch with a two-layer flap.
     #[error("pick a two-layer flap with a folded hinge on a single flat or raised panel")]
     SquashWorkingPlane,
@@ -252,6 +258,8 @@ impl SpatialRefusal {
             SpatialRefusal::Seed { .. } => "edit_seed",
             SpatialRefusal::Crossing { .. } => "edit_crossing",
             SpatialRefusal::NeedsUp => "needs_up",
+            SpatialRefusal::CompoundWorkingPlane => "compound_working_plane",
+            SpatialRefusal::CompoundClearance { .. } => "compound_clearance",
             SpatialRefusal::SquashWorkingPlane => "squash_working_plane",
             SpatialRefusal::SquashClearance { .. } => "squash_clearance",
             SpatialRefusal::UpNotInFace { .. } => "up_not_in_face",
@@ -286,6 +294,7 @@ impl SpatialRefusal {
             }
             SpatialRefusal::Interleaving { faces, .. } => faces.to_vec(),
             SpatialRefusal::FacesCross { faces, .. }
+            | SpatialRefusal::CompoundClearance { faces }
             | SpatialRefusal::SquashClearance { faces }
             | SpatialRefusal::PaperHeld { faces, .. }
             | SpatialRefusal::SweepsThroughPaper { faces, .. }

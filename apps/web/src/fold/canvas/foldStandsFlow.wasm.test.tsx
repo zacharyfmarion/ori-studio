@@ -123,7 +123,11 @@ async function openedAt(step: number, eye: Vec3 = EYE, example = 'raise-flap-3d.
   const document = openedExample(example);
   const id = document.steps[step - 1]?.id ?? null;
   useWorkspaceStore.getState().installFoldSequences([{ document, readOnlyRaw: null }], withFoldCursor(initialFoldReaderState(document.id), document, id));
-  await untilFlow(() => snapshot().cursor === id && cursor().status === 'ok' && cursor().summary, `step ${step}`);
+  await untilFlow(() => {
+    const node = cursor();
+    if (node.status === 'broken' || node.status === 'changed') throw new Error(`step ${step} ${node.status}: ${JSON.stringify(node)}`);
+    return snapshot().cursor === id && node.status === 'ok' && node.summary;
+  }, `step ${step}`);
   const tools = createFoldTools();
   tools.selectTool('valley');
   tools.selectLineMode('crease');
@@ -254,6 +258,25 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     await untilFlow(() => snapshot().cursor === before && cursor().status === 'ok', 'undo of both legs');
     act(() => { expect(useWorkspaceStore.getState().redoFold()).toBe(true); });
     await untilFlow(() => cursor().fingerprint === step.fingerprint, 'redo of both legs');
+  });
+
+  it('locates both lines of a crimp beside a standing corner and commits the preview', async () => {
+    const flow = await openedAt(16, EYE, 'compound-folds-on-standing-paper.osf');
+    const expected = exampleStep(flow.document, 16);
+    const op = expected.op;
+    if (op.kind !== 'crimp' || op.line.via !== 'free' || op.second.via !== 'free') throw new Error('expected two crimp lines');
+    act(() => {
+      flow.tools.selectTool('crimp');
+      flow.tools.selectLineMode('free');
+      flow.tools.setFreeLineSnap(false);
+    });
+    for (const p of [...op.line.through, ...op.second.through]) {
+      expect((await clickSheet(flow, p))?.pick?.placed).toBeDefined();
+    }
+    await untilFlow(() => flow.seen.current?.preview.landedPlaced, 'the crimp landing');
+    const step = await commitPreviewed(session, flow.seen);
+    expect(step.op).toMatchObject({kind: 'crimp', crimp: 'inside', plane: {on: expect.any(Array)}});
+    expect(step.fingerprint).toBe(expected.expect);
   });
 
   it('authors the squash by picking the flap on the upright panel', async () => {

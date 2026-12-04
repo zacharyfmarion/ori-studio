@@ -310,24 +310,12 @@ export function foldReadOnlyReason(t: TFunction, reason: FoldReadOnlyReason): st
 }
 
 /**
- * The engine resolves these tools on standing paper. Pleat and Squash work
+ * The engine resolves the compound tools on standing paper. They work
  * in the plane fixed by the first material pick. The line modes and Turn
  * over also work there through their own controls.
  */
-const FOLD_PLACED_TOOLS: ReadonlySet<FoldToolId> = new Set<FoldToolId>([
-  'valley',
-  'mountain',
-  'precrease',
-  'pleat',
-  'squash',
-  'divide-line',
-  'rotate',
-  'unfold-to',
-  'repeat',
-]);
-
 export function worksOnPlacedState(id: FoldToolId): boolean {
-  return FOLD_PLACED_TOOLS.has(id);
+  return id !== 'adjust-order' && id !== 'collapse';
 }
 
 /** Why a tool cannot be used on a 3D state: the words the rail and a key say it in. */

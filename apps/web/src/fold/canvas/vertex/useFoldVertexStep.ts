@@ -1,3 +1,4 @@
+import { takenPlanePick } from '../../tools/foldToolState';
 import { useEffect, useMemo, useRef } from 'react';
 import { trackFoldChoiceOffered } from '../../../analytics';
 import {
@@ -146,6 +147,7 @@ export function useFoldVertexStep(
   const reach = useFoldSwivelReach(session, stateKey, index, tools, enabled && tool === 'swivel' && swivelInput !== 'valley-mountain');
   const landing = swivelPickedLanding(reach, picks);
   const direction = vertexDirection;
+  const plane = takenPlanePick(tools)?.placed;
   const swivelKind = compound.swivelKind ?? 'open';
   // The line taken — a swivel's valley, a squash's drawn hinge — as the op stores it: its scene line is the canvas's.
   const line = useMemo(() => storedLine(takenLine), [takenLine]);
@@ -159,6 +161,7 @@ export function useFoldVertexStep(
       enabled && isVertexTool(tool)
         ? {
             tool,
+            plane,
             petalHinge,
             swivelTarget,
             swivelInput,
@@ -170,7 +173,7 @@ export function useFoldVertexStep(
             swivelKind,
           }
         : null,
-    [enabled, tool, petalHinge, swivelTarget, swivelInput, squashHinge, line, swivelLines, picks, direction, fanLayers, swivelKind]
+    [enabled, tool, plane, petalHinge, swivelTarget, swivelInput, squashHinge, line, swivelLines, picks, direction, fanLayers, swivelKind]
   );
   const taken = useMemo<FoldVertexTaken>(
     () => ({ squashTarget, squashOpening, emergent: chosenEmergent, order: chosenOrder }),

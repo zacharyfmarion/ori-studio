@@ -1301,7 +1301,7 @@ fn the_obstructed_squash_crosses_standing_paper_during_its_close() {
         panic!("expected a standing model")
     };
     let at = [0.1, 0.9];
-    let patch = parent.squash_plane(at, UpSide::Back).unwrap();
+    let patch = parent.compound_plane(at, UpSide::Back).unwrap();
     let op = Squash {
         flap: at,
         target: None,

@@ -55,6 +55,10 @@ const EXAMPLE_FILES = [
   'pleat-on-standing-paper.osf',
   'squash-on-standing-paper.osf',
   'squash-beside-raised-corner.osf',
+  'compound-folds-on-standing-paper.osf',
+  'sinks-on-standing-paper.osf',
+  'pockets-on-standing-paper.osf',
+  'closed-squash-on-standing-paper.osf',
 ];
 
 /**

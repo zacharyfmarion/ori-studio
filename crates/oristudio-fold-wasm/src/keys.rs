@@ -175,12 +175,12 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
         "adjust-order" => &[&["kind", "orderJson"]],
         "collapse" => &[&["kind", "creases", "orderJson"]],
         "inside-reverse" | "outside-reverse" | "open-sink" | "closed-sink" | "unsink" => {
-            &[ALONG_LINE, &["side"]]
+            &[ALONG_LINE, &["plane", "side"]]
         }
-        "crimp" => &[ALONG_LINE, &["side", "second", "crimp"]],
+        "crimp" => &[ALONG_LINE, &["plane", "side", "second", "crimp"]],
         "tuck" => &[
             ALONG_LINE,
-            &["side", "direction", "target", "additionalTargets"],
+            &["plane", "side", "direction", "target", "additionalTargets"],
         ],
         "squash" => &[&[
             "kind",
@@ -191,10 +191,11 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
             "opening",
             "plane",
         ]],
-        "petal" => &[&["kind", "crease", "ends", "petal", "direction"]],
+        "petal" => &[&["plane", "kind", "crease", "ends", "petal", "direction"]],
         // An older rabbit ear's `ridge` is stored and not read.
         "rabbit-ear" => &[&[
             "kind",
+            "plane",
             "corners",
             "emergent",
             "seed",
@@ -205,6 +206,7 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
         "swivel" => match via {
             None => &[&[
                 "kind",
+                "plane",
                 "vertex",
                 "toward",
                 "emergent",
@@ -212,11 +214,12 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
                 "stayer",
                 "direction",
             ]],
-            Some("valley-mountain") => {
-                &[&["kind", "via", "valley", "mountain", "swivel", "otherEnd"]]
-            }
+            Some("valley-mountain") => &[&[
+                "plane", "kind", "via", "valley", "mountain", "swivel", "otherEnd",
+            ]],
             Some(_) => &[&[
                 "kind",
+                "plane",
                 "via",
                 "pivot",
                 "fold",

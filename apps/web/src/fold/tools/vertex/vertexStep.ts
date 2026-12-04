@@ -57,6 +57,7 @@
  */
 import type { Point } from '../../../lib/geometry';
 import {
+  workingPlaneFields,
   type FoldWorkingPlane,
   FOLD_SWIVEL_KINDS,
   isSwivelEdgeOp,
@@ -90,6 +91,7 @@ import { lineByClicks, SWIVEL_TARGET_FROM, type FoldSquashHinge, type FoldSwivel
 
 /** What the tools have picked for a vertex fold, and every choice made of what the engine lists. */
 export interface FoldVertexIntent {
+  plane?: FoldWorkingPlane;
   tool: FoldVertexToolId;
   /** How a petal fold's hinge is named: a precrease, or its two ends. */
   petalHinge: FoldLineBy;
@@ -281,7 +283,7 @@ export function swivelLinesOf(
 
 /** A squash of the flap a sheet point names, about the hinge the intent takes: the drawn one, when it is. */
 function squashOp(flap: SheetPoint, intent: Pick<FoldVertexIntent, 'direction' | 'hinge'>, plane?: FoldWorkingPlane): FoldVertexOp {
-  return { kind: 'squash', flap, direction: intent.direction, ...(plane ? { plane: { on: plane.on, seen: plane.seen } } : {}), ...(intent.hinge ? { hinge: intent.hinge } : {}) };
+  return { kind: 'squash', flap, direction: intent.direction, ...workingPlaneFields(plane), ...(intent.hinge ? { hinge: intent.hinge } : {}) };
 }
 
 /**
@@ -462,6 +464,11 @@ function fanAnchors(intent: FoldVertexIntent, index: FoldPickIndex, fan: FoldFan
  * the engine: a click that names no paper.
  */
 export function vertexAskedOp(intent: FoldVertexIntent, index: FoldPickIndex): FoldVertexOp | FoldEngineRefused | null {
+  const op = vertexInputsOp(intent, index);
+  return op && 'kind' in op ? { ...op, ...workingPlaneFields(intent.plane ?? intent.picks[0]?.placed) } : op;
+}
+
+function vertexInputsOp(intent: FoldVertexIntent, index: FoldPickIndex): FoldVertexOp | FoldEngineRefused | null {
   const { picks, direction } = intent;
   const layer = (pick: FoldPick | undefined) => {
     const scene = sceneOf(pick);
@@ -474,7 +481,7 @@ export function vertexAskedOp(intent: FoldVertexIntent, index: FoldPickIndex): F
       if (picks.length < 1) return null;
       const flap = layer(picks[0]);
       if (!flap) return offPaper(null);
-      return squashOp(flap, intent, picks[0]?.placed);
+      return squashOp(flap, intent);
     }
     case 'petal': {
       const clicks = petalHingeClicks(intent);

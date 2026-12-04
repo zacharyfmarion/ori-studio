@@ -534,7 +534,7 @@ export function useFoldToolPreview(
   const collapseStep = creaseCollapse?.step ?? null;
   const unfolding = tools.tool === 'unfold-to';
   const repeating = tools.tool === 'repeat';
-  const showPlacedLanding = repeating || tools.tool === 'pleat' || tools.tool === 'squash';
+  const showPlacedLanding = repeating || compounding || vertexing;
   const unfoldStep = unfold?.step ?? null;
   const repeatStep = repeat?.step ?? null;
   // Rotate's step is its rotation, from the moment it is in hand: it locates nothing.

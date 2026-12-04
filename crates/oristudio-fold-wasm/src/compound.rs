@@ -132,6 +132,23 @@ pub enum CompoundStepReport {
     Sink(Box<SinkReport>),
 }
 
+impl CompoundStepReport {
+    pub(crate) fn parts_mut(
+        &mut self,
+    ) -> (
+        &mut oristudio_fold::CompoundReport,
+        &mut oristudio_fold::StepMotion,
+    ) {
+        match self {
+            Self::Reverse(r) => (&mut r.fold, &mut r.motion),
+            Self::Crimp(r) => (&mut r.fold, &mut r.motion),
+            Self::Tuck(r) => (&mut r.fold, &mut r.motion),
+            Self::Vertex(r) => (&mut r.fold, &mut r.motion),
+            Self::Sink(r) => (&mut r.fold, &mut r.motion),
+        }
+    }
+}
+
 /// What a tool learns of a compound fold before it lands, tagged by its
 /// family: each family's own answer.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -287,16 +304,15 @@ impl Bridge {
                 op.kind()
             ))
         };
-        if matches!(op, Op::Squash(_))
+        if op.is_compound()
             && let oristudio_fold::reversal::StateRef::Spatial(parent) = self.state(state)?
         {
             return Ok(settle(
-                crate::spatial::squash::PlacedSquash::new(parent, op, choices)
+                crate::spatial::compound::PlacedCompound::new(parent, op, choices)
                     .and_then(|s| s.ask()),
             )?
             .into());
         }
-        // The other compound families operate on the full flat state.
         let parent = match self.flat_parent(state, op.kind())? {
             Ok(parent) => parent,
             Err(_) if !op.is_compound() => return Err(not_compound()),

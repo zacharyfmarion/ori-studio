@@ -181,6 +181,7 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
       };
     // A 3D fold's pick on paper outside the plane it folds in: the plane of
     // the paper its line was picked on (plan, "Folding a 3D model").
+    case 'compound_working_plane':
     case 'not_in_plane':
       return {
         title: t('tools:fold.refusal.pickAgain.title', 'Pick again'),
@@ -624,6 +625,7 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
           'This part is still joined along the marked crease, so it can’t fold on this line.'
         ),
       };
+    case 'compound_clearance':
     case 'fold_sweeps_through_paper':
     case 'standing_paper_pierces':
     case 'edge_on_contact':

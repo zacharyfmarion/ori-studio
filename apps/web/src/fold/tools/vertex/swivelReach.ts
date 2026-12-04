@@ -21,6 +21,7 @@
  *
  * Pure: the compound question is handed in.
  */
+import { workingPlaneFields, type FoldWorkingPlane } from '../../document/foldSequenceDocument';
 import {
   withSwivelKind,
   type FoldDirection,
@@ -52,6 +53,7 @@ export interface FoldSwivelReachLine {
 
 /** What is asked: where the creases meet, the folder's way, the edges a click can take and the lines they may land on. */
 export interface FoldSwivelReachAsk {
+  plane?: FoldWorkingPlane;
   /** A pivot through every layer, or a point on a folded edge (`FoldSwivelOnFoldOp`'s `fold`). */
   at: { pivot: SheetPoint } | { fold: SheetPoint };
   /** The way the folder would fold it, when it lands that way. */
@@ -116,7 +118,7 @@ export function swivelReach(ask: FoldSwivelAsk, request: FoldSwivelReachAsk): Fo
   for (const edge of edges) {
     for (const target of targets) {
       if (target.id === edge.id) continue;
-      const base = { kind: 'swivel', via: 'edge', edge: edge.at, target: { via: 'crease', at: target.at } } as const;
+      const base = { ...workingPlaneFields(request.plane), kind: 'swivel', via: 'edge', edge: edge.at, target: { via: 'crease', at: target.at } } as const;
       if ('fold' in at) {
         // On a folded edge the answer says which kinds and ways land.
         const described = describedOf(ask, withSwivelKind({ ...base, fold: at.fold, direction }, kind));
@@ -183,6 +185,7 @@ export function swivelReachAsk(
     if (segment.segment === 'raw_edge' || segment.segment === 'bend') edges.set(segment.edge, line);
   }
   return {
+    ...workingPlaneFields(meet.placed),
     at: swivelFoldPick(tools) ? { fold: meet.sheet } : { pivot: meet.sheet },
     direction: tools.vertexDirection,
     edges: [...edges.values()],

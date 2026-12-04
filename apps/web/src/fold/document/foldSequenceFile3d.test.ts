@@ -112,6 +112,9 @@ describe('a 3D step’s fields in the file', () => {
     LINKED_SPATIAL_JUMP,
     PLEAT,
     SQUASH,
+    ...['inside-reverse', 'outside-reverse', 'open-sink', 'closed-sink', 'unsink'].map(kind => ({
+      kind, line: LINE, moving: [0.5, 0.75], seed: ALL, plane: PLANE,
+    })),
   ];
 
   it('reads each on the ops that take it, and writes the op back byte for byte', () => {
@@ -214,7 +217,7 @@ describe('a 3D step’s fields in the file', () => {
       { ...SQUASH, plane: null },
       { ...SQUASH, plane: { ...PLANE, seen: 'left' } },
       { ...SQUASH, plane: { ...PLANE, depth: 1 } },
-      { ...reverse, plane: PLANE },
+      { ...reverse, plane: { ...PLANE, seen: 1 } },
       { kind: 'adjust-order', orderJson: '[]', spatial: true },
       { ...refold, angle: 90 },
       { ...refold, on: [0.5, 0.75] },

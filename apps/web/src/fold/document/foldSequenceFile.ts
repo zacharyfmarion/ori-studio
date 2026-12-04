@@ -99,6 +99,7 @@ import {
   type FoldPaper,
   type FoldPaperShape,
   type FoldPaperSide,
+  workingPlaneFields,
   type FoldWorkingPlane,
   type FoldPlainOp,
   type FoldPointRef,
@@ -369,6 +370,7 @@ const ALONG_LINE_KEYS = new Set(['kind', 'line', 'moving', 'seed']);
  * fold it flat.
  */
 const PLAIN_3D_KEYS = ['angle', 'on', 'up'];
+const COMPOUND_LINE_KEYS = new Set([...ALONG_LINE_KEYS, 'plane']);
 const OP_KEYS = new Map<string, ReadonlySet<string>>([
   ['repeat', new Set(['kind', 'source', 'parentState', 'axis', 'side', 'steps'])],
   ['valley', new Set([...ALONG_LINE_KEYS, 'landing', ...PLAIN_3D_KEYS])],
@@ -387,21 +389,21 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
   ['adjust-order', new Set(['kind', 'orderJson'])],
   ['collapse', new Set(['kind', 'creases', 'orderJson'])],
   // Compound folds (plan D4), one block per family.
-  ['inside-reverse', ALONG_LINE_KEYS],
-  ['outside-reverse', ALONG_LINE_KEYS],
+  ['inside-reverse', COMPOUND_LINE_KEYS],
+  ['outside-reverse', COMPOUND_LINE_KEYS],
   // `end`, which no build before it knew: the end beyond the mountain line moves.
   ['pleat', new Set([...ALONG_LINE_KEYS, 'second', 'secondRoot', 'end', 'resolved', 'plane'])],
-  ['crimp', new Set([...ALONG_LINE_KEYS, 'second', 'crimp'])],
-  ['tuck', new Set([...ALONG_LINE_KEYS, 'direction', 'target', 'additionalTargets'])],
+  ['crimp', new Set(['plane', ...ALONG_LINE_KEYS, 'second', 'crimp'])],
+  ['tuck', new Set(['plane', ...ALONG_LINE_KEYS, 'direction', 'target', 'additionalTargets'])],
   ['squash', new Set(['kind', 'flap', 'target', 'direction', 'hinge', 'opening', 'plane'])],
   // H by `crease` or by `ends`, one of the two (`FoldPetalOp`).
-  ['petal', new Set(['kind', 'crease', 'ends', 'petal', 'direction'])],
-  ['rabbit-ear', new Set(['kind', 'corners', 'emergent', 'seed', 'stayer', 'direction', 'ridge'])],
-  ['swivel', new Set(['kind', 'vertex', 'toward', 'emergent', 'seed', 'stayer', 'direction'])],
+  ['petal', new Set(['plane', 'kind', 'crease', 'ends', 'petal', 'direction'])],
+  ['rabbit-ear', new Set(['plane', 'kind', 'corners', 'emergent', 'seed', 'stayer', 'direction', 'ridge'])],
+  ['swivel', new Set(['plane', 'kind', 'vertex', 'toward', 'emergent', 'seed', 'stayer', 'direction'])],
   // Sinks: a fold along a line's fields.
-  ['open-sink', ALONG_LINE_KEYS],
-  ['closed-sink', ALONG_LINE_KEYS],
-  ['unsink', ALONG_LINE_KEYS],
+  ['open-sink', COMPOUND_LINE_KEYS],
+  ['closed-sink', COMPOUND_LINE_KEYS],
+  ['unsink', COMPOUND_LINE_KEYS],
 ]);
 
 /**
@@ -410,6 +412,7 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
  * inside kind, which none before that knew); its rays form's are `OP_KEYS`'.
  */
 const SWIVEL_EDGE_KEYS = new Set([
+  'plane',
   'kind',
   'via',
   'pivot',
@@ -426,7 +429,7 @@ const SWIVEL_EDGE_KEYS = new Set([
  * A swivel by its valley and mountain's keys (`FoldSwivelValleyMountainOp`):
  * no direction; `otherEnd`, which no build before it knew, its second swivel.
  */
-const SWIVEL_VALLEY_MOUNTAIN_KEYS = new Set(['kind', 'via', 'valley', 'mountain', 'swivel', 'otherEnd']);
+const SWIVEL_VALLEY_MOUNTAIN_KEYS = new Set(['plane', 'kind', 'via', 'valley', 'mountain', 'swivel', 'otherEnd']);
 
 /** The keys of a swivel's other end (`FoldSwivelOtherEnd`): its own two lines; its kind is the first's. */
 const SWIVEL_OTHER_END_KEYS = new Set(['valley', 'mountain']);
@@ -450,6 +453,9 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
   if (!isRecord(value) || typeof value.kind !== 'string') return null;
   const keys = opKeys(value, value.kind);
   if (!keys || hasNewerKey(value, keys)) return null;
+  const plane = readWorkingPlane(value.plane);
+  if (plane === null) return null;
+  const placed = workingPlaneFields(plane);
   const kind = value.kind;
   switch (kind) {
     case 'repeat': {
@@ -573,11 +579,9 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
     case 'inside-reverse':
     case 'outside-reverse': {
       const along = readAlongLine(value);
-      return along && { kind, ...along };
+      return along && { kind, ...placed, ...along };
     }
     case 'pleat': {
-      const plane = readWorkingPlane(value.plane);
-      if (plane === null) return null;
       const along = readAlongLine(value);
       const second = readLine(value.second);
       const resolved = value.resolved === undefined ? undefined : readList(value.resolved, (entry) => {
@@ -590,7 +594,7 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       // Only the mountain's end is ever written: any other value is a newer build's.
       if (value.end !== undefined && value.end !== 'mountain') return null;
       if (!along || !second || secondRoot === null || (secondRoot && second.via !== 'axiom') || (second.via === 'axiom' && !secondRoot) || resolved === null || (resolved && resolved.length !== 2)) return null;
-      return { kind, ...along, second, ...(plane ? { plane } : {}), ...(secondRoot ? { secondRoot } : {}), ...(value.end === 'mountain' ? { end: 'mountain' as const } : {}),
+      return { kind, ...along, second, ...placed, ...(secondRoot ? { secondRoot } : {}), ...(value.end === 'mountain' ? { end: 'mountain' as const } : {}),
         ...(resolved ? { resolved: [resolved[0]!, resolved[1]!] as const } : {}) };
     }
     case 'crimp': {
@@ -598,7 +602,7 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       const second = readLine(value.second);
       const crimp = FOLD_CRIMP_KINDS.find((known) => known === value.crimp);
       // ℓ2 has no root of its own to replay: an axiom there does not read.
-      return along && second && second.via !== 'axiom' && crimp ? { kind, second, crimp, ...along } : null;
+      return along && second && second.via !== 'axiom' && crimp ? { kind, second, crimp, ...along, ...placed } : null;
     }
     case 'tuck': {
       const along = readAlongLine(value);
@@ -606,18 +610,23 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       const target = readPoint(value.target);
       const additionalTargets = value.additionalTargets === undefined ? undefined : readTuckTargets(value.additionalTargets);
       if (additionalTargets === null) return null;
-      return along && direction && target && { kind: direction, ...along, landing: { kind: 'against', targets: [target, ...(additionalTargets ?? [])] } };
+      if (!along || !direction || !target) return null;
+      return plane
+        ? { kind, plane, direction, target, ...along, ...(additionalTargets ? { additionalTargets } : {}) }
+        : { kind: direction, ...along, landing: { kind: 'against', targets: [target, ...(additionalTargets ?? [])] } };
     }
     case 'squash':
     case 'petal':
     case 'rabbit-ear':
-    case 'swivel':
-      return readVertexOp(kind, value);
+    case 'swivel': {
+      const vertex = readVertexOp(kind, value);
+      return vertex && { ...vertex, ...placed };
+    }
     case 'open-sink':
     case 'closed-sink':
     case 'unsink': {
       const along = readAlongLine(value);
-      return along && { kind, ...along };
+      return along && { kind, ...placed, ...along };
     }
     default:
       return null;
@@ -653,8 +662,6 @@ function readVertexOp(kind: FoldVertexOpKind, value: Record<string, unknown>): F
     value[key] === undefined ? undefined : readModelDirection(value[key]);
   switch (kind) {
     case 'squash': {
-      const plane = readWorkingPlane(value.plane);
-      if (plane === null) return null;
       const flap = readPoint(value.flap);
       const target = optional('target');
       // A drawn hinge, when one is spelled; one that does not read locks the step.
@@ -667,7 +674,6 @@ function readVertexOp(kind: FoldVertexOpKind, value: Record<string, unknown>): F
       return {
         kind,
         flap,
-        ...(plane ? { plane } : {}),
         ...(target ? { target } : {}),
         direction,
         ...(hinge ? { hinge } : {}),
@@ -1302,7 +1308,7 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
     case 'open-sink':
     case 'closed-sink':
     case 'unsink':
-      return { kind: op.kind, line: writeLine(op.line), ...writeMotion(op) };
+      return { kind: op.kind, line: writeLine(op.line), ...writeMotion(op), ...workingPlaneFields(op.plane) };
     case 'pleat':
       return { kind: op.kind, line: writeLine(op.line), second: writeLine(op.second), ...(op.secondRoot ? { secondRoot: { n: [...op.secondRoot.n], d: op.secondRoot.d } } : {}),
         ...(op.end ? { end: op.end } : {}), ...writeMotion(op),
@@ -1316,9 +1322,19 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
         line: writeLine(op.line),
         second: writeLine(op.second),
         crimp: op.crimp,
+        ...workingPlaneFields(op.plane),
         ...writeMotion(op),
       };
     case 'tuck':
+      if (op.plane) return {
+        kind: op.kind,
+        line: writeLine(op.line),
+        direction: op.direction,
+        ...writeMotion(op),
+        target: writePoint(op.target),
+        ...(op.additionalTargets ? { additionalTargets: op.additionalTargets.map(writePoint) } : {}),
+        ...workingPlaneFields(op.plane),
+      };
       return {
         kind: op.direction,
         line: writeLine(op.line),
@@ -1326,10 +1342,11 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
         landing: { kind: 'against', targets: [op.target, ...(op.additionalTargets ?? [])].map(writePoint) },
       };
     case 'squash':
+      return writeVertexOp(op);
     case 'petal':
     case 'rabbit-ear':
     case 'swivel':
-      return writeVertexOp(op);
+      return { ...writeVertexOp(op), ...workingPlaneFields(op.plane) };
   }
 }
 
@@ -1342,7 +1359,7 @@ function writeVertexOp(op: FoldVertexOp): Record<string, unknown> {
       return {
         kind: op.kind,
         flap: writePoint(op.flap),
-        ...(op.plane ? { plane: { on: writePoint(op.plane.on), seen: op.plane.seen } } : {}),
+        ...workingPlaneFields(op.plane),
         ...optional('target', op.target),
         direction: op.direction,
         ...(op.hinge ? { hinge: writeLocatedLine(op.hinge) } : {}),

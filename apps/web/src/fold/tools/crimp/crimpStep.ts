@@ -19,6 +19,7 @@
  *
  * Pure: no React, no store, no engine.
  */
+import { workingPlaneFields } from '../../document/foldSequenceDocument';
 import type {
   FoldChoices,
   FoldCompletionChoice,
@@ -66,7 +67,7 @@ export function buildCrimpStep(intent: FoldCrimpIntent, index: FoldPickIndex): F
   const second = locateSecondLine(intent.secondLineMode, secondPicks, index);
   if ('status' in second) return second;
   const { line, choices: rooted, along, sceneLine, movingSign, acrossLayers } = first;
-  const op: FoldCrimpOp = { kind: 'crimp', line, second: second.line, crimp: intent.kind, ...along };
+  const op: FoldCrimpOp = { ...workingPlaneFields(intent.picks[0]?.placed), kind: 'crimp', line, second: second.line, crimp: intent.kind, ...along };
   const choices: FoldChoices = {
     ...rooted,
     ...(intent.completion ? { completion: intent.completion } : {}),

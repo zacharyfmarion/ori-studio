@@ -69,5 +69,11 @@ Most work belongs in `oristudio-fold`, its WASM bridge, and the shared Fold fron
 - [x] Deliver Pleat as a single, replayable 3D step.
 - [x] Demonstrate a free raised Squash and the held and obstructed counterexamples.
 - [x] Reproduce the opposite-corner squash in both orders and verify its projected crease and hinge guides.
-- [ ] Enable the remaining compound families with their query, replay and Repeat coverage.
+- [x] Enable the remaining compound families with their query, replay and Repeat coverage.
+  - [x] Share the material-plane extraction, landing and swept clearance checks across compound steps.
+  - [x] Route reverse, crimp, vertex and sink queries, stored choices and commits through that plane.
+  - [x] Capture and persist the plane in the authoring tools and mirror it when repeating a step.
+  - [x] Exercise the enabled families on standing paper and compare their geometry with flat controls.
 - [ ] Deliver plane-specific Adjust order and establish the supported Collapse behavior.
+
+The standing-paper examples cover both orientations, both reverse and crimp kinds, fan and crease-pair swivels, drawn and multi-ply squashes, the closed hat pocket, a multi-target tuck, both sink pockets and unsink. The hat has four orders on its flat patch and two that clear its standing brim corner. The order chooser tests the whole assembly before numbering those choices.
