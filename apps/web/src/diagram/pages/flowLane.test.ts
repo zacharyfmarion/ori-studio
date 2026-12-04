@@ -258,6 +258,48 @@ const SHAPED: readonly (readonly [Partial<DiagramPageSetup>, string])[] = [
 const SETUPS = SHAPED.map(([setup]) => setup);
 
 describe('stacked pages', () => {
+  it.each([false, true])('rounds the exit under the last model (right to left: %s)', (rightToLeft) => {
+    const x = (value: number) => rightToLeft ? 210 - value : value;
+    const stops = [65, 118, 174].map((position): LaneStop => ({ x: x(position), y: 230, row: 0, rightToLeft }));
+    const last = stops.at(-1)!;
+    const picture = { left: last.x - 18, right: last.x + 18, top: last.y - 20, bottom: last.y + 20 };
+    const input = {
+      stops, plan: flowPagePlan(0, 2, DEFAULT_PAGE_SETUP, 1), pageWidth: 210, pageHeight: 297,
+      margin: 12, halfWidth: 10, offPage: 10, handoverIn: null, handoverOut: null,
+    };
+    // With no picture bounds, the original route through the exact centre is the reference.
+    const centred = flowLane(input)!;
+    const rounded = flowLane({ ...input, stops: [...stops.slice(0, -1), { ...last, placed: true, picture }] })!;
+    const end = rounded.into.at(-1)!;
+    const at = rounded.lane.curves[end]!.to;
+    expect(at.x).toBeGreaterThan(picture.left);
+    expect(at.x).toBeLessThan(picture.right);
+    expect(at.y).toBeGreaterThan(last.y);
+    expect(at.y).toBeLessThan(picture.bottom);
+    expect(tightestOver(rounded.lane, end, end + 1)).toBeGreaterThan(1.25 * tightestOver(centred.lane, end, end + 1));
+    expect(rounded.lane.curves[end + 1]!.to).toEqual(centred.lane.curves[end + 1]!.to);
+    expect(rounded.lane.curves[end + 1]!.c2.x).toBeCloseTo(centred.lane.curves[end + 1]!.to.x, 9);
+
+    // Without a page break, the diagram finishes through the centre as before.
+    const final = flowLane({ ...input, plan: flowPagePlan(0, 1, DEFAULT_PAGE_SETUP, 1), stops: [...stops.slice(0, -1), { ...last, picture }], tail: 5 })!;
+    expect(final.lane.curves[final.into.at(-1)!]!.to).toEqual({ x: last.x, y: last.y });
+  });
+
+  it('keeps the exit inside a narrow picture and a coincident pair of steps together', () => {
+    const last = { x: 174, y: 230, row: 0, rightToLeft: false, picture: { left: 173, right: 175, top: 200, bottom: 260 } };
+    const through = (stops: LaneStop[]) => flowLane({
+      stops, plan: flowPagePlan(0, 2, DEFAULT_PAGE_SETUP, 1), pageWidth: 210, pageHeight: 297,
+      margin: 12, halfWidth: 10, offPage: 10, handoverIn: null, handoverOut: null,
+    })!;
+    const narrow = through([{ x: 100, y: last.y, row: 0, rightToLeft: false }, last]);
+    const at = narrow.lane.curves[narrow.into.at(-1)!]!.to;
+    expect(at.x).toBeGreaterThanOrEqual(173.5);
+    expect(at.x).toBeLessThan(174);
+    const coincident = through([last, last]);
+    expect(coincident.into).toEqual([-1, -1]);
+    expect(coincident.lane.from).toEqual({ x: last.x, y: last.y });
+  });
+
   it.each([2, 3] as const)('continues a %i-band page on the same side of the next sheet', (flowBands) => {
     for (const orientation of ['portrait', 'landscape'] as const) {
       const setup = { ...DEFAULT_PAGE_SETUP, orientation, flowBands, stepsPerPage: 9, flowBendSteps: false };
@@ -283,6 +325,13 @@ describe('stacked pages', () => {
         expect(next.cells[0]!.rightToLeft).toBe(startsRight);
         expect(next.cells[0]!.drawMm.x > widthMm / 2).toBe(startsRight);
         expect(page.cells[0]!.drawMm.y).toBeLessThan(page.cells.at(-1)!.drawMm.y);
+        const solved = flowLane(page.flow!)!;
+        const crossing = solved.lane.curves[solved.into.at(-1)!]!.to;
+        const picture = lanePicture(page.cells.at(-1)!);
+        expect(crossing.x).toBeGreaterThanOrEqual(picture.left);
+        expect(crossing.x).toBeLessThanOrEqual(picture.right);
+        expect(crossing.y).toBeGreaterThanOrEqual(picture.top);
+        expect(crossing.y).toBeLessThanOrEqual(picture.bottom);
         // Both tangents point straight down at the trim, including the bleed.
         expect(page.band!.curves.at(-1)!.to).toEqual({ x: exit.x, y: heightMm + page.flow!.offPage });
         expect(next.band!.from).toEqual({ x: exit.x, y: -next.flow!.offPage });
