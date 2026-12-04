@@ -1,4 +1,10 @@
-import { applyPleat, pleatAction, pleatFirst, pleatFirstChoices, type PleatEngine } from '../tools/pleat/pleatEngine';
+import {
+  applyPleat,
+  pleatAction,
+  pleatFirst,
+  pleatFirstChoices,
+  type PleatEngine,
+} from '../tools/pleat/pleatEngine';
 /**
  * The Fold engine's calls, over one wasm `FoldEngine`: what
  * `workers/foldSequenceWorker.ts` exposes, kept apart from the worker so the
@@ -21,7 +27,12 @@ import { applyPleat, pleatAction, pleatFirst, pleatFirstChoices, type PleatEngin
 import type { WasmErrorEnvelope } from '../../engine/types';
 import { createRepeatExecution } from '../repeat/repeatExecution';
 import { foldStateFingerprint, type FoldStateFingerprint } from '../document/foldDigest';
-import type { FoldChoices, FoldModelLine, FoldPaper, SheetPoint } from '../document/foldSequenceDocument';
+import type {
+  FoldChoices,
+  FoldModelLine,
+  FoldPaper,
+  SheetPoint,
+} from '../document/foldSequenceDocument';
 import type {
   FoldActed,
   FoldAnalysed,
@@ -120,10 +131,18 @@ export interface FoldEngineCalls {
   /** One step, for a preview: no fingerprint. The parent stays held. */
   apply(state: number, op: FoldEngineOp, choices?: FoldChoices): FoldEngineOutcome<FoldStepLanded>;
   /** One step with the landed state's fingerprint: what a replay and a commit take. */
-  step(state: number, op: FoldEngineOp, choices?: FoldChoices): FoldEngineOutcome<FoldStepFingerprinted>;
+  step(
+    state: number,
+    op: FoldEngineOp,
+    choices?: FoldChoices
+  ): FoldEngineOutcome<FoldStepFingerprinted>;
   summary(state: number): FoldStateSummary;
   fingerprint(state: number): FoldStateFingerprint;
-  returnTo(current: number, target: number, history: readonly number[]): FoldEngineOutcome<FoldStepFingerprinted>;
+  returnTo(
+    current: number,
+    target: number,
+    history: readonly number[]
+  ): FoldEngineOutcome<FoldStepFingerprinted>;
   /** Let states go; how many were held. */
   release(states: readonly number[]): number;
   clear(): void;
@@ -147,9 +166,17 @@ export interface FoldEngineCalls {
    * crease together, each with the creases that join it: its Layers
    * section's picks. A precrease op only; its seed is not read.
    */
-  chosenLayerGroups(state: number, op: FoldEngineOp, choices?: FoldChoices): FoldEngineOutcome<FoldLayerGrouped>;
+  chosenLayerGroups(
+    state: number,
+    op: FoldEngineOp,
+    choices?: FoldChoices
+  ): FoldEngineOutcome<FoldLayerGrouped>;
   /** The layers along a model line on one side of it (against its normal as given), with their joins. */
-  crossSection(state: number, line: FoldModelLine, side: FoldSide): FoldEngineOutcome<FoldSectioned>;
+  crossSection(
+    state: number,
+    line: FoldModelLine,
+    side: FoldSide
+  ): FoldEngineOutcome<FoldSectioned>;
   /** An axiom line's folds here, for the candidate chooser. */
   axiomCandidates(state: number, line: FoldAxiomLine): FoldEngineOutcome<FoldAxiomCandidates>;
   /** The summary of the step that landed `state`; its parent must still be held. */
@@ -179,7 +206,10 @@ export interface FoldEngineCalls {
 export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
   // A native state remembers only the last leg. Keep the composite's original
   // input so queries describe the whole saved step, just as its preview does.
-  const pleats = new Map<number, { parent: number; op: Extract<FoldEngineOp, { kind: 'pleat' }>; choices?: FoldChoices }>();
+  const pleats = new Map<
+    number,
+    { parent: number; op: Extract<FoldEngineOp, { kind: 'pleat' }>; choices?: FoldChoices }
+  >();
   const fingerprint = (state: number): FoldStateFingerprint =>
     foldStateFingerprint({ keys: engine.canonical_keys(state) });
   const apply = (state: number, op: FoldEngineOp, choices?: FoldChoices) => {
@@ -197,7 +227,9 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
     }
     return engine.apply(handle, op, requireChoices(choices)) as FoldEngineOutcome<FoldStepLanded>;
   };
-  const repeats = createRepeatExecution(engine, fingerprint, apply, (states) => states.forEach((state) => pleats.delete(state)));
+  const repeats = createRepeatExecution(engine, fingerprint, apply, (states) =>
+    states.forEach((state) => pleats.delete(state))
+  );
 
   return {
     sheet(paper) {
@@ -210,13 +242,20 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
 
     step(state, op, choices) {
       const landed = apply(state, op, choices);
-      return landed.status === 'ok' ? { ...landed, fingerprint: fingerprint(landed.state) } : landed;
+      return landed.status === 'ok'
+        ? { ...landed, fingerprint: fingerprint(landed.state) }
+        : landed;
     },
 
     returnTo(current, target, history) {
-      const landed = engine.return_to(requireHandle('current', current), requireHandle('target', target),
-        Uint32Array.from(history.flatMap((id) => repeats.history(requireHandle('history', id))))) as FoldEngineOutcome<FoldStepLanded>;
-      return landed.status === 'ok' ? { ...landed, fingerprint: fingerprint(landed.state) } : landed;
+      const landed = engine.return_to(
+        requireHandle('current', current),
+        requireHandle('target', target),
+        Uint32Array.from(history.flatMap((id) => repeats.history(requireHandle('history', id))))
+      ) as FoldEngineOutcome<FoldStepLanded>;
+      return landed.status === 'ok'
+        ? { ...landed, fingerprint: fingerprint(landed.state) }
+        : landed;
     },
 
     summary(state) {
@@ -246,7 +285,11 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
     analyse(state, op, choices) {
       const handle = requireHandle('state', state);
       requireObject('op', op);
-      return engine.analyse(handle, op.kind === 'pleat' ? pleatFirst(op) : op, requireChoices(op.kind === 'pleat' ? pleatFirstChoices(choices, op) : choices)) as FoldEngineOutcome<FoldAnalysed>;
+      return engine.analyse(
+        handle,
+        op.kind === 'pleat' ? pleatFirst(op) : op,
+        requireChoices(op.kind === 'pleat' ? pleatFirstChoices(choices, op) : choices)
+      ) as FoldEngineOutcome<FoldAnalysed>;
     },
 
     action(state, op, choices) {
@@ -270,13 +313,21 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
     chosenLayerGroups(state, op, choices) {
       const handle = requireHandle('state', state);
       requireObject('op', op);
-      return engine.chosen_layer_groups(handle, op, requireChoices(choices)) as FoldEngineOutcome<FoldLayerGrouped>;
+      return engine.chosen_layer_groups(
+        handle,
+        op,
+        requireChoices(choices)
+      ) as FoldEngineOutcome<FoldLayerGrouped>;
     },
 
     crossSection(state, line, side) {
       const handle = requireHandle('state', state);
       requireObject('line', line);
-      return engine.cross_section(handle, line, requireSide(side)) as FoldEngineOutcome<FoldSectioned>;
+      return engine.cross_section(
+        handle,
+        line,
+        requireSide(side)
+      ) as FoldEngineOutcome<FoldSectioned>;
     },
 
     axiomCandidates(state, line) {
@@ -287,12 +338,20 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
 
     stepSummary(state) {
       if (repeats.has(state)) return { status: 'ok', summary: null };
-      return engine.step_summary(requireHandle('state', state)) as FoldEngineOutcome<FoldStepSummarised>;
+      return engine.step_summary(
+        requireHandle('state', state)
+      ) as FoldEngineOutcome<FoldStepSummarised>;
     },
 
     stepAction(state) {
       const composite = pleats.get(requireHandle('state', state));
-      if (composite) return pleatAction(engine as PleatEngine, composite.parent, composite.op, composite.choices);
+      if (composite)
+        return pleatAction(
+          engine as PleatEngine,
+          composite.parent,
+          composite.op,
+          composite.choices
+        );
       if (repeats.has(state)) return { status: 'ok', action: null };
       return engine.step_action(requireHandle('state', state)) as FoldEngineOutcome<FoldStepActed>;
     },

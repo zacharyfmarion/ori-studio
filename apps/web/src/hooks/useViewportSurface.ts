@@ -267,7 +267,12 @@ export function useViewportSurface({
       const { positionX, positionY, scale: from } = api.instance.transformState;
       const middleX = (viewport.width / 2 - positionX) / from;
       const middleY = (viewport.height / 2 - positionY) / from;
-      api.setTransform(viewport.width / 2 - middleX * scale, viewport.height / 2 - middleY * scale, scale, CENTER_ANIMATION_MS);
+      api.setTransform(
+        viewport.width / 2 - middleX * scale,
+        viewport.height / 2 - middleY * scale,
+        scale,
+        CENTER_ANIMATION_MS
+      );
     },
     [fitAnchor]
   );
@@ -311,7 +316,10 @@ export function useViewportSurface({
   );
 
   useEffect(
-    () => (surface === null ? undefined : registerViewportShortcutExecutor(surface, handleViewportShortcut)),
+    () =>
+      surface === null
+        ? undefined
+        : registerViewportShortcutExecutor(surface, handleViewportShortcut),
     [surface, handleViewportShortcut]
   );
 
@@ -448,7 +456,9 @@ export function useViewportSurface({
 
     const onWheel = (event: WheelEvent) => {
       // A plain wheel still belongs to panning, the library's.
-      const gesture = resolveWheelGesture(event, 'pan', { pinchSensitivity: PINCH_ZOOM_SENSITIVITY });
+      const gesture = resolveWheelGesture(event, 'pan', {
+        pinchSensitivity: PINCH_ZOOM_SENSITIVITY,
+      });
       if (gesture.kind !== 'zoom') return;
       const api = transformRef.current;
       if (!api) return;

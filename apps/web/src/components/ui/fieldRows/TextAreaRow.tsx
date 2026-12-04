@@ -66,7 +66,15 @@ export function TextAreaRow({
 }) {
   const fieldId = useId();
   return (
-    <StackedRow label={label} labelFor={fieldId} labelHidden={labelHidden} help={help} nested={nested} disabled={disabled} title={title}>
+    <StackedRow
+      label={label}
+      labelFor={fieldId}
+      labelHidden={labelHidden}
+      help={help}
+      nested={nested}
+      disabled={disabled}
+      title={title}
+    >
       <TextField
         id={fieldId}
         value={value}

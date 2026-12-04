@@ -87,7 +87,10 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
       if (!arena.live.has(handle)) throw new Error(`no folded figure in slot ${handle}`);
       return renderSnapshot();
     },
-    setOristudioCpFoldedFigureModel: async (handle: number, model: OristudioCpFoldedFigureSnapshot['model']) => {
+    setOristudioCpFoldedFigureModel: async (
+      handle: number,
+      model: OristudioCpFoldedFigureSnapshot['model']
+    ) => {
       if (!arena.live.has(handle)) throw new Error(`no folded figure in slot ${handle}`);
       return { ...snapshot(), model };
     },
@@ -160,11 +163,26 @@ function folded3d(): OristudioCpFolded3dSnapshot {
   } as unknown as OristudioCpFolded3dSnapshot;
 }
 
-function line(a: { x: number; y: number }, b: { x: number; y: number }, color: 'Red1' | 'Blue2'): OristudioCpLineSegment {
-  return { a, b, color, active: 'Inactive0', selected: 0, customized: 0, customized_color: { red: 0, green: 0, blue: 0 } };
+function line(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  color: 'Red1' | 'Blue2'
+): OristudioCpLineSegment {
+  return {
+    a,
+    b,
+    color,
+    active: 'Inactive0',
+    selected: 0,
+    customized: 0,
+    customized_color: { red: 0, green: 0, blue: 0 },
+  };
 }
 
-const LINES = [line({ x: 0, y: 0 }, { x: 1, y: 1 }, 'Red1'), line({ x: 1, y: 0 }, { x: 0, y: 1 }, 'Blue2')];
+const LINES = [
+  line({ x: 0, y: 0 }, { x: 1, y: 1 }, 'Red1'),
+  line({ x: 1, y: 0 }, { x: 0, y: 1 }, 'Blue2'),
+];
 /** The same creases folded part way, which routes a fold to 3D. */
 const LINES_3D = LINES.map((segment) => ({ ...segment, fold_magnitude: FOLD_MAGNITUDE_FULL / 2 }));
 
@@ -260,7 +278,11 @@ describe('a folded figure’s handle across Delete, Refold and undo', () => {
     await state().undo();
     expect(figures().map((entry) => entry.handle)).toEqual([figure.handle]);
     expect(foldedFigureHandleRefCount(figure.handle!)).toBe(1);
-    expect(await restyle(figure.id)).toMatchObject({ status: 'ready', displayStyle: 'Transparent3', error: null });
+    expect(await restyle(figure.id)).toMatchObject({
+      status: 'ready',
+      displayStyle: 'Transparent3',
+      error: null,
+    });
     expect(arena.freed).toEqual([]);
 
     // Redo deletes it again; the redo entry keeps the fold.
@@ -274,7 +296,9 @@ describe('a folded figure’s handle across Delete, Refold and undo', () => {
     const figure = await foldAsEntry('generated-1');
     const before = figure.handle!;
 
-    await foldedFigureGesture.run('verb', 'Refold folded model', () => state().refoldOristudioCpFoldedFigure(figure.id));
+    await foldedFigureGesture.run('verb', 'Refold folded model', () =>
+      state().refoldOristudioCpFoldedFigure(figure.id)
+    );
     const after = figures()[0]!.handle!;
     expect(after).not.toBe(before);
     expect(arena.freed).toEqual([]);
@@ -336,7 +360,8 @@ describe('a fold that lands after its figure moved on', () => {
     const references = new Map<number, number>();
     for (const list of lists) {
       for (const figure of list) {
-        if (figure.handle != null) references.set(figure.handle, (references.get(figure.handle) ?? 0) + 1);
+        if (figure.handle != null)
+          references.set(figure.handle, (references.get(figure.handle) ?? 0) + 1);
       }
     }
     for (const [handle, count] of references) {
@@ -349,7 +374,11 @@ describe('a fold that lands after its figure moved on', () => {
   }
 
   /** `verb` through the folded layer's bracket, its fold held in the kernel while `meanwhile` runs. */
-  async function whileFolding(label: string, verb: () => Promise<unknown>, meanwhile: () => Promise<unknown>) {
+  async function whileFolding(
+    label: string,
+    verb: () => Promise<unknown>,
+    meanwhile: () => Promise<unknown>
+  ) {
     gate.close();
     const taken = arena.live.size;
     const running = foldedFigureGesture.run('verb', label, verb);
@@ -374,7 +403,9 @@ describe('a fold that lands after its figure moved on', () => {
   it('a Refold over an undo of the fold that made its figure frees its fold, and keeps the old one for the redo', async () => {
     const figure = await foldAsEntry('generated-1');
 
-    await expect(whileFolding('Refold folded model', refold(figure.id), undoAsMenu)).resolves.toBe(false);
+    await expect(whileFolding('Refold folded model', refold(figure.id), undoAsMenu)).resolves.toBe(
+      false
+    );
     expect(figures()).toEqual([]);
     const refolded = arena.freed;
     expect(refolded).toHaveLength(1);
@@ -392,7 +423,11 @@ describe('a fold that lands after its figure moved on', () => {
 
     await whileFolding('Refold folded model', refold(figure.id), undoAsMenu);
     // Back before the turn, on the fold it had: the refold landed on nothing.
-    expect(figures()[0]).toMatchObject({ handle: figure.handle, status: 'ready', placement: IDENTITY_FOLDED_PLACEMENT });
+    expect(figures()[0]).toMatchObject({
+      handle: figure.handle,
+      status: 'ready',
+      placement: IDENTITY_FOLDED_PLACEMENT,
+    });
     expect(arena.freed).toHaveLength(1);
     expectEachFoldHeldOnce();
     expect(await restyle(figure.id)).toMatchObject({ status: 'ready', error: null });
@@ -404,14 +439,20 @@ describe('a fold that lands after its figure moved on', () => {
     gate.fails = true;
 
     await whileFolding('Refold folded model', refold(figure.id), undoAsMenu);
-    expect(figures()[0]).toMatchObject({ handle: figure.handle, status: 'ready', placement: IDENTITY_FOLDED_PLACEMENT });
+    expect(figures()[0]).toMatchObject({
+      handle: figure.handle,
+      status: 'ready',
+      placement: IDENTITY_FOLDED_PLACEMENT,
+    });
     expectEachFoldHeldOnce();
   });
 
   it('a Refold over a Delete frees its fold, and the Delete’s undo puts back a figure that still draws', async () => {
     const figure = await foldAsEntry('generated-1');
 
-    await whileFolding('Refold folded model', refold(figure.id), () => deleteFoldedFigure(figure.id, t));
+    await whileFolding('Refold folded model', refold(figure.id), () =>
+      deleteFoldedFigure(figure.id, t)
+    );
     expect(figures()).toEqual([]);
     expect(arena.freed).toHaveLength(1);
     expect(arena.freed).not.toContain(figure.handle);
@@ -448,8 +489,14 @@ describe('a fold that lands after its figure moved on', () => {
     const figure = await foldAsEntry('generated-1');
     await rotate(figure.id);
 
-    await whileFolding('Duplicate folded model', () => state().duplicateOristudioCpFoldedFigure(figure.id), undoAsMenu);
-    expect(figures().map((entry) => [entry.id, entry.handle])).toEqual([[figure.id, figure.handle]]);
+    await whileFolding(
+      'Duplicate folded model',
+      () => state().duplicateOristudioCpFoldedFigure(figure.id),
+      undoAsMenu
+    );
+    expect(figures().map((entry) => [entry.id, entry.handle])).toEqual([
+      [figure.id, figure.handle],
+    ]);
     expect(arena.freed).toHaveLength(1);
     expect(arena.freed).not.toContain(figure.handle);
     expectEachFoldHeldOnce();

@@ -61,12 +61,15 @@ describe('the Hold still command', () => {
   it('reaches the crease pattern’s executor when its chord is pressed on the Edit canvas', () => {
     const cpAction = vi.fn();
     disposers.push(registerCpActionShortcutExecutor(cpAction));
-    handleShortcutRuntimeKeyDown(new KeyboardEvent('keydown', { key: 'h', altKey: true, bubbles: true, cancelable: true }), {
-      context: { activeEditingContext: 'crease-pattern' },
-      defaultsSource: 'ori-studio',
-      overrides: { [ID]: [{ alt: true, key: 'h' }] },
-      menu: vi.fn(),
-    });
+    handleShortcutRuntimeKeyDown(
+      new KeyboardEvent('keydown', { key: 'h', altKey: true, bubbles: true, cancelable: true }),
+      {
+        context: { activeEditingContext: 'crease-pattern' },
+        defaultsSource: 'ori-studio',
+        overrides: { [ID]: [{ alt: true, key: 'h' }] },
+        menu: vi.fn(),
+      }
+    );
     expect(cpAction.mock.calls).toEqual([[ID]]);
   });
 });

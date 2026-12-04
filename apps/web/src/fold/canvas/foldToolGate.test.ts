@@ -60,7 +60,23 @@ describe('selectFoldTool', () => {
   it('takes the tools that work on a 3D step in hand there', () => {
     onStep(true);
     const tools = createFoldTools();
-    for (const id of ['mountain', 'precrease', 'divide-line', 'pleat', 'squash', 'inside-reverse', 'crimp', 'tuck', 'open-sink', 'closed-sink', 'unsink', 'petal', 'rabbit-ear', 'swivel', 'valley'] as const) {
+    for (const id of [
+      'mountain',
+      'precrease',
+      'divide-line',
+      'pleat',
+      'squash',
+      'inside-reverse',
+      'crimp',
+      'tuck',
+      'open-sink',
+      'closed-sink',
+      'unsink',
+      'petal',
+      'rabbit-ear',
+      'swivel',
+      'valley',
+    ] as const) {
       expect(selectFoldTool(tools, id)).toBe(true);
       expect(tools.store.getState().tool).toBe(id);
     }

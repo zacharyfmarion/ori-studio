@@ -91,7 +91,13 @@ export function LayerOrderPaneToolbar({
             <IconButton size="sm" variant="toolbar" aria-label={zoomOutLabel} onClick={onZoomOut}>
               <ZoomOut size={14} />
             </IconButton>
-            <button type="button" className={styles.percent} aria-label={resetLabel} title={resetLabel} onClick={onReset}>
+            <button
+              type="button"
+              className={styles.percent}
+              aria-label={resetLabel}
+              title={resetLabel}
+              onClick={onReset}
+            >
               {Math.round(zoomPercent)}%
             </button>
             <IconButton size="sm" variant="toolbar" aria-label={zoomInLabel} onClick={onZoomIn}>
@@ -108,10 +114,20 @@ export function LayerOrderPaneToolbar({
             <>
               <ToolbarSeparator />
               <ToolbarGroup>
-                <IconButton size="sm" variant="toolbar" aria-label={rotate.leftLabel} onClick={() => rotate.onTurn('left')}>
+                <IconButton
+                  size="sm"
+                  variant="toolbar"
+                  aria-label={rotate.leftLabel}
+                  onClick={() => rotate.onTurn('left')}
+                >
                   <RotateCcw size={14} />
                 </IconButton>
-                <IconButton size="sm" variant="toolbar" aria-label={rotate.rightLabel} onClick={() => rotate.onTurn('right')}>
+                <IconButton
+                  size="sm"
+                  variant="toolbar"
+                  aria-label={rotate.rightLabel}
+                  onClick={() => rotate.onTurn('right')}
+                >
                   <RotateCw size={14} />
                 </IconButton>
               </ToolbarGroup>

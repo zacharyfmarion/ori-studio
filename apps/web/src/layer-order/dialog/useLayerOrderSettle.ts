@@ -32,7 +32,10 @@ import type { LayerOrderSession } from './useLayerOrderSession';
  * A hold the pin moved, as the host hears it: the face as the kernel numbers
  * it (from 1) and the order on screen, `relations`, read as Apply saved.
  */
-export function layerOrderHeldAnswer(moved: LayerHeldMove, relations: Uint32Array): LayerOrderHeldAnswer {
+export function layerOrderHeldAnswer(
+  moved: LayerHeldMove,
+  relations: Uint32Array
+): LayerOrderHeldAnswer {
   return {
     spot: { x: moved.spot.x, y: moved.spot.y },
     startingFaceId: moved.face + 1,
@@ -52,14 +55,20 @@ export type LayerOrderApplyOutcome = 'applied' | 'unchanged' | 'refused' | 'skip
 export interface LayerOrderSettle {
   readonly cancel: () => void;
   /** Apply what the model decided Apply writes, and the turn it hands back, if any. Resolves how it went. */
-  readonly apply: (result: LayerOrderApplyResult, turnDeg?: number | null) => Promise<LayerOrderApplyOutcome>;
+  readonly apply: (
+    result: LayerOrderApplyResult,
+    turnDeg?: number | null
+  ) => Promise<LayerOrderApplyOutcome>;
   /** An Apply is saving: Apply waits, Cancel still closes. */
   readonly applying: boolean;
   /** Why the last Apply could not save, until the next. */
   readonly applyRefusal: LayerRefusal | null;
 }
 
-export function useLayerOrderSettle(opening: LayerOrderDialogOpening, session: LayerOrderSession): LayerOrderSettle {
+export function useLayerOrderSettle(
+  opening: LayerOrderDialogOpening,
+  session: LayerOrderSession
+): LayerOrderSettle {
   const [applying, setApplying] = useState(false);
   const [applyRefusal, setApplyRefusal] = useState<LayerRefusal | null>(null);
   const { id } = opening;
@@ -70,7 +79,10 @@ export function useLayerOrderSettle(opening: LayerOrderDialogOpening, session: L
   }, [id]);
 
   const apply = useCallback(
-    async (result: LayerOrderApplyResult, turnDeg: number | null = null): Promise<LayerOrderApplyOutcome> => {
+    async (
+      result: LayerOrderApplyResult,
+      turnDeg: number | null = null
+    ): Promise<LayerOrderApplyOutcome> => {
       if (applying || status.kind !== 'ready') return 'skipped';
       const turn = turnDeg === null ? {} : { turnDeg };
       if (result.kind === 'no_change') {

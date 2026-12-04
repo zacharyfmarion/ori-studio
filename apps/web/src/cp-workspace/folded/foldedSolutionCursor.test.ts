@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { OristudioCpDocumentSnapshot, OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpDocumentSnapshot,
+  OristudioCpFoldedFigureEntry,
+} from '../../engine/oristudioCpTypes';
 import { FAKE_LAYER_ORDER_SOURCE } from '../../layer-order/engine/layerOrderEngine.fixtures';
 import { foldedFigureLayerOrder } from '../../lib/layerOrder/foldedFigureLayerOrder';
 import { twoConstraintRecord } from '../../lib/layerOrder/layerOrderRecord.fixtures';
@@ -17,7 +20,10 @@ import {
   subscribeFoldedSolutionCursor,
 } from './foldedSolutionCursor';
 import { scriptedSolutionCursor, solutionPosition } from './foldedSolutionCursor.fixtures';
-import type { LayerOrderSolutionCursor, LayerOrderSolutionPlace } from '../../layer-order/host/hostEngineGateway';
+import type {
+  LayerOrderSolutionCursor,
+  LayerOrderSolutionPlace,
+} from '../../layer-order/host/hostEngineGateway';
 
 /**
  * Edit's one solutions cursor (row H6) on its own: the rules a press and the
@@ -60,7 +66,11 @@ const MOVED = {
   counted: true,
 } as const;
 
-const ask = { direction: 'next', source: async () => FAKE_LAYER_ORDER_SOURCE, record: RECORD } as const;
+const ask = {
+  direction: 'next',
+  source: async () => FAKE_LAYER_ORDER_SOURCE,
+  record: RECORD,
+} as const;
 
 describe('a press', () => {
   it('makes the cursor only when it steps, and reads where the step landed once the figure shows it', async () => {
@@ -75,10 +85,17 @@ describe('a press', () => {
     // Not yet the figure's: nothing to read.
     expect(foldedSolutionPlace(FIGURE_HELD)).toBeNull();
 
-    const landed = { ...FIGURE_HELD, handle: 9, layerOrder: { ...held, json: '{"landed":1}' } } as OristudioCpFoldedFigureEntry;
+    const landed = {
+      ...FIGURE_HELD,
+      handle: 9,
+      layerOrder: { ...held, json: '{"landed":1}' },
+    } as OristudioCpFoldedFigureEntry;
     turn.landed(9, '{"landed":1}');
     turn.end([landed], null, FIGURE_HELD.id);
-    expect(foldedSolutionPlace(landed)).toEqual({ position: solutionPosition(2, 3), counted: true });
+    expect(foldedSolutionPlace(landed)).toEqual({
+      position: solutionPosition(2, 3),
+      counted: true,
+    });
     expect(cursor.closed).toBe(false);
   });
 
@@ -93,7 +110,9 @@ describe('a press', () => {
   });
 
   it('that moved nothing, while the selection moved off its figure, lets the cursor go as it ends', async () => {
-    const cursor = scriptedSolutionCursor([{ outcome: 'end', position: solutionPosition(1, 3), counted: true }]);
+    const cursor = scriptedSolutionCursor([
+      { outcome: 'end', position: solutionPosition(1, 3), counted: true },
+    ]);
     gateway.open.mockReturnValue(cursor);
     const turn = beginFoldedSolutionStep(FIGURE_HELD, null);
     await turn.step(ask);
@@ -115,7 +134,9 @@ describe('a press', () => {
   });
 
   it('on another figure lets the first one’s cursor go', async () => {
-    const first = scriptedSolutionCursor([{ outcome: 'end', position: solutionPosition(1, 3), counted: true }]);
+    const first = scriptedSolutionCursor([
+      { outcome: 'end', position: solutionPosition(1, 3), counted: true },
+    ]);
     gateway.open.mockReturnValueOnce(first);
     const one = beginFoldedSolutionStep(FIGURE_HELD, null);
     await one.step(ask);
@@ -129,7 +150,9 @@ describe('a press', () => {
 
 describe('the store’s subscription', () => {
   async function seated(document: OristudioCpDocumentSnapshot | null = null, figure = FIGURE_HELD) {
-    const cursor = scriptedSolutionCursor([{ outcome: 'end', position: solutionPosition(1, 3), counted: true }]);
+    const cursor = scriptedSolutionCursor([
+      { outcome: 'end', position: solutionPosition(1, 3), counted: true },
+    ]);
     gateway.open.mockReturnValueOnce(cursor);
     const turn = beginFoldedSolutionStep(figure, document);
     await turn.step(ask);
@@ -187,9 +210,16 @@ describe('the store’s subscription', () => {
     await turn.step(ask);
     turn.end([FIGURE_HELD], null, FIGURE_HELD.id);
     const withSide = (state: 'Front0' | 'Back1') =>
-      ({ ...FIGURE_HELD, snapshot: { model: { state }, shown_order: 'given' } }) as unknown as OristudioCpFoldedFigureEntry;
+      ({
+        ...FIGURE_HELD,
+        snapshot: { model: { state }, shown_order: 'given' },
+      }) as unknown as OristudioCpFoldedFigureEntry;
     // The › that found nothing proved that way ends (E9).
-    const front = { position: solutionPosition(2, 3), counted: true, ended: { previous: false, next: true } };
+    const front = {
+      position: solutionPosition(2, 3),
+      counted: true,
+      ended: { previous: false, next: true },
+    };
     expect(foldedSolutionPlace(FIGURE_HELD)).toEqual(front);
 
     // Turned over: asked for the back. Then back again before the back's answer came.
@@ -219,9 +249,14 @@ describe('the store’s subscription', () => {
 
 describe('what a figure steps by', () => {
   it('is every layer order in X-ray (D5), else the pictures of the side it shows', () => {
-    expect(foldedFigureStepBy({ ...FIGURE_HELD, displayStyle: 'Transparent3' })).toBe('layer_order');
+    expect(foldedFigureStepBy({ ...FIGURE_HELD, displayStyle: 'Transparent3' })).toBe(
+      'layer_order'
+    );
     expect(foldedFigureStepBy(FIGURE_HELD)).toEqual({ picture: 'front' });
-    const back = { ...FIGURE_HELD, snapshot: { ...FIGURE_HELD.snapshot!, model: { state: 'Back1' } } };
+    const back = {
+      ...FIGURE_HELD,
+      snapshot: { ...FIGURE_HELD.snapshot!, model: { state: 'Back1' } },
+    };
     expect(foldedFigureStepBy(back as OristudioCpFoldedFigureEntry)).toEqual({ picture: 'back' });
   });
 });

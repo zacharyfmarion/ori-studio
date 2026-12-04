@@ -48,7 +48,11 @@ import { foldedFigurePivot } from '../adapters/cpFoldedToScene';
 import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
 import { settledFolded3dFigureScene, folded3dStoredSceneInCssPx } from './folded3dStoredScene';
 import { foldedFigureExportDocument } from './foldedFigureExport';
-import { folded3dFigureObjExport, foldedFigureObjSpread, foldedFlatFigureObjExport } from './foldedFigureObj';
+import {
+  folded3dFigureObjExport,
+  foldedFigureObjSpread,
+  foldedFlatFigureObjExport,
+} from './foldedFigureObj';
 import { foldedFigureSpreadOptions } from './foldedFigureSpread';
 import { foldedFigureSpreadExport, scaledSpreadFrame } from './foldedFigureSpreadExport';
 import { foldedFigureSpreadFrame } from './foldedFigureSpreadFrame';
@@ -70,7 +74,12 @@ export type FoldedFigureExportPicture =
     }
   | { kind: 'stored-3d'; scene: PaperScene }
   | { kind: 'flat'; kernel: OristudioCpFoldedPaperScene; cssPerUserUnit: number }
-  | { kind: 'spread'; kernel: OristudioCpFoldedPaperScene; spread: LayerSpreadOptions; cssPerUserUnit: number }
+  | {
+      kind: 'spread';
+      kernel: OristudioCpFoldedPaperScene;
+      spread: LayerSpreadOptions;
+      cssPerUserUnit: number;
+    }
   | { kind: 'fixed'; svg: string; widthPx: number; heightPx: number };
 
 export interface FoldedFigureExportCapture {
@@ -107,7 +116,8 @@ export function foldedFigureExportPicture(
   if (spread && foldedFigureSpreadDrawable(figure)) {
     // The scene the canvas spreads: the live fold's, or the one a reopened figure's file carried.
     const kernel = figure.handle != null ? runtime.kernel : (figure.spreadScene ?? null);
-    if (kernel && kernel.faces.length > 0) return { kind: 'spread', kernel, spread, cssPerUserUnit: runtime.cssPerUserUnit };
+    if (kernel && kernel.faces.length > 0)
+      return { kind: 'spread', kernel, spread, cssPerUserUnit: runtime.cssPerUserUnit };
   }
   if (figure.folded3d) {
     // Carried into the space the live path builds at, so the same figure
@@ -125,7 +135,14 @@ export function foldedFigureExportPicture(
     return { kind: 'flat', kernel: runtime.kernel, cssPerUserUnit: runtime.cssPerUserUnit };
   }
   const document = foldedFigureExportDocument(figure.renderSnapshot);
-  return document && { kind: 'fixed', svg: document.svg, widthPx: document.width, heightPx: document.height };
+  return (
+    document && {
+      kind: 'fixed',
+      svg: document.svg,
+      widthPx: document.width,
+      heightPx: document.height,
+    }
+  );
 }
 
 export function foldedFigureExportTarget({
@@ -167,13 +184,19 @@ export function foldedFigureExportTarget({
         sceneKey: ({ style, markHidden }) => `${folded3dSceneStyleKey(style)}|${markHidden}`,
         release: () => controller.abort(),
         buildScene: async ({ style, markHidden }) => {
-          const scene = await settledFolded3dFigureScene(figure, picture.model, {
-            style,
-            space: picture.cssPerUserUnit,
-            markHidden,
-            aux: picture.aux,
-          }, controller.signal);
-          if ((spatialAmount(figure) ?? 0) > 0 && !scene) throw new Error('Spatial spread has no settled picture');
+          const scene = await settledFolded3dFigureScene(
+            figure,
+            picture.model,
+            {
+              style,
+              space: picture.cssPerUserUnit,
+              markHidden,
+              aux: picture.aux,
+            },
+            controller.signal
+          );
+          if ((spatialAmount(figure) ?? 0) > 0 && !scene)
+            throw new Error('Spatial spread has no settled picture');
           return scene ?? picture.stored;
         },
       };
@@ -222,12 +245,17 @@ export function foldedFigureExportTarget({
       const controller = new AbortController();
       return {
         ...base,
-        obj: foldedFlatFigureObjExport(async () => picture.kernel, foldedFigureObjSpread(picture.spread), controller.signal),
+        obj: foldedFlatFigureObjExport(
+          async () => picture.kernel,
+          foldedFigureObjSpread(picture.spread),
+          controller.signal
+        ),
         // Spread apart, a buried layer shows what it shows: every face is kept, and none is hidden.
         buriesFaces: false,
         // A bitmap, if the spread needs one, is drawn in the page's pens and size.
         sceneKey: ({ style, sheet }) => `spread|${sheet.mm}|${JSON.stringify(style)}`,
-        buildScene: async ({ style, sheet }) => exported.scene({ style: base.paintStyle(style), mm: sheet.mm }),
+        buildScene: async ({ style, sheet }) =>
+          exported.scene({ style: base.paintStyle(style), mm: sheet.mm }),
         release: () => {
           exported.release();
           controller.abort();
@@ -241,7 +269,11 @@ export function foldedFigureExportTarget({
         ...base,
         ...(objScene && !figure.folded3d
           ? {
-              obj: foldedFlatFigureObjExport(objScene, foldedFigureObjSpread(foldedFigureSpreadOptions(figure)), controller.signal),
+              obj: foldedFlatFigureObjExport(
+                objScene,
+                foldedFigureObjSpread(foldedFigureSpreadOptions(figure)),
+                controller.signal
+              ),
               release: () => controller.abort(),
             }
           : {}),

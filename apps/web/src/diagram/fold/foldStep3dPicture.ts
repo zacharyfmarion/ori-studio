@@ -31,9 +31,17 @@ import { foldPlacedSpreadAmount } from '../../fold/canvas/placed/foldPlacedSprea
 import { isPlacedFoldScene, type FoldStateScene } from '../../fold/engine/foldEngineWire';
 import { reportError } from '../../monitoring';
 import { capture3dPicture } from '../capture/captureFolded';
-import type { DiagramCpRender, DiagramLayerSpread, DiagramStyle } from '../document/diagramDocument';
+import type {
+  DiagramCpRender,
+  DiagramLayerSpread,
+  DiagramStyle,
+} from '../document/diagramDocument';
 import { foldStateDiagramCamera, type FoldStateView } from './foldStep3dCamera';
-import { foldStepThumbnail, type FoldStepPicture, type FoldStepPictureInput } from './foldStepPicture';
+import {
+  foldStepThumbnail,
+  type FoldStepPicture,
+  type FoldStepPictureInput,
+} from './foldStepPicture';
 
 /** A Fold step's 3D render. */
 export type FoldStep3dRender = Extract<DiagramCpRender, { mode: 'folded-3d' }>;
@@ -62,7 +70,13 @@ export function foldStepRenderFor(
   if (asked.mode === 'crease-pattern') return asked;
   if (!isPlacedFoldScene(shown)) {
     if (asked.mode !== 'folded-3d') return asked;
-    return { mode: 'folded-flat', side: asked.side, rotationDeg: 0, foldCase: 1, spread: flatSpread() };
+    return {
+      mode: 'folded-flat',
+      side: asked.side,
+      rotationDeg: 0,
+      foldCase: 1,
+      spread: flatSpread(),
+    };
   }
   if (asked.mode === 'folded-3d') {
     return view ? { ...asked, camera: foldStateDiagramCamera(shown, view, asked.side) } : asked;
@@ -116,12 +130,14 @@ export async function foldStep3dPicture(
   const fold = { snapshot: FOLD_STATE_FOLD, render: spatial.render };
   const draw = (spread: FoldStep3dRender['spread']) =>
     capture3dPicture(fold, render.camera, style, spatial.aux_lines, spread, signal);
-  if (!render.spread) return { picture: { captured: await draw(undefined), marks: [], thumbnail }, render };
+  if (!render.spread)
+    return { picture: { captured: await draw(undefined), marks: [], thumbnail }, render };
   try {
     return { picture: { captured: await draw(render.spread), marks: [], thumbnail }, render };
   } catch (error) {
     // Stopped, not failed: nothing to report, and nothing to draw.
-    if (error instanceof DOMException && error.name === 'AbortError' && signal?.aborted) throw error;
+    if (error instanceof DOMException && error.name === 'AbortError' && signal?.aborted)
+      throw error;
     // Not the author's to act on: the step shows its layers at rest, and says so by keeping no spread.
     reportSpreadFailure(error);
     const { spread: _spread, ...atRest } = render;

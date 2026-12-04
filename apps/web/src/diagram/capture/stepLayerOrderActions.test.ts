@@ -7,7 +7,11 @@ import '../../layer-spread/captureWorker.testSupport';
  * fixture's fake.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OristudioCpDocumentState, OristudioCpFoldSource, OristudioCpHeldSource } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpDocumentState,
+  OristudioCpFoldSource,
+  OristudioCpHeldSource,
+} from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { NEW_LINK_HOLD } from './stepHold';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
@@ -102,11 +106,17 @@ beforeEach(() => {
   vi.clearAllMocks();
   useWorkspaceStore.setState(initialState, true);
   useWorkspaceStore.setState({
-    oristudioCpDocument: { handle: 1, document: cpDocument(), geometry: null } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 1,
+      document: cpDocument(),
+      geometry: null,
+    } as unknown as OristudioCpDocumentState,
   });
   bindings.runtime = fakeCaptureRuntime();
   dialog.outcome = () => ({ kind: 'cancelled' });
-  dialog.openLayerOrderDialog.mockImplementation(async (request: LayerOrderRequest) => dialog.outcome!(request));
+  dialog.openLayerOrderDialog.mockImplementation(async (request: LayerOrderRequest) =>
+    dialog.outcome!(request)
+  );
 });
 
 describe('opening the Layer order dialog on a step', () => {
@@ -114,12 +124,21 @@ describe('opening the Layer order dialog on a step', () => {
     const stepId = await flatStep();
     // Edit's view draws its creases in black and white, thicker, a 3D crease's angle in hue.
     useWorkspaceStore.setState({
-      oristudioCpViewport: { ...state().oristudioCpViewport, lineStyle: 'black-white', lineWidth: 2, foldAngleDisplay: 'color' },
+      oristudioCpViewport: {
+        ...state().oristudioCpViewport,
+        lineStyle: 'black-white',
+        lineWidth: 2,
+        foldAngleDisplay: 'color',
+      },
     });
     const entries = state().diagramHistory.past.length;
     expect(await openDiagramStepLayerOrder(stepId)).toBe(false);
     const request = asked();
-    expect(request.source).toMatchObject({ segments: fakeFoldSource().segments, startingFaceId: 1, digest: 'fixture-digest' });
+    expect(request.source).toMatchObject({
+      segments: fakeFoldSource().segments,
+      startingFaceId: 1,
+      digest: 'fixture-digest',
+    });
     // The look: its paper, the Diagram's policy, the step's turn and side (its model's too), no X-ray,
     // and the crease pattern's lines as Edit's view draws them.
     expect(request.source.model.state).toBe('Back1');
@@ -133,7 +152,9 @@ describe('opening the Layer order dialog on a step', () => {
       lineWidth: 2,
       foldAngleDisplay: 'color',
     });
-    expect(request.look).toEqual(diagramStepLayerOrderLook(DEFAULT_DIAGRAM_STYLE, FLAT, state().oristudioCpViewport));
+    expect(request.look).toEqual(
+      diagramStepLayerOrderLook(DEFAULT_DIAGRAM_STYLE, FLAT, state().oristudioCpViewport)
+    );
     // Edit's view with none set: its defaults.
     expect(diagramStepLayerOrderLook(DEFAULT_DIAGRAM_STYLE, FLAT, {})).toMatchObject({
       lineStyle: 'color',
@@ -147,7 +168,10 @@ describe('opening the Layer order dialog on a step', () => {
     expect(request.surface).toBe('diagram_step');
     // The step's sheet alone, as its crease-pattern picture draws it: the left square's
     // paper and its aux line (10), nothing of the right square.
-    expect(request.region).toEqual({ paper: left!.boundary, auxSegments: [cpDocument().crease_pattern.line_segments[9]] });
+    expect(request.region).toEqual({
+      paper: left!.boundary,
+      auxSegments: [cpDocument().crease_pattern.line_segments[9]],
+    });
     // Folded for the request and freed; nothing written for a Cancel.
     expect(bindings.runtime!.free).toHaveBeenCalledWith(7);
     expect(state().diagramHistory.past).toHaveLength(entries);
@@ -161,7 +185,8 @@ describe('opening the Layer order dialog on a step', () => {
     await openDiagramStepLayerOrder(stepId);
     expect(bindings.runtime!.foldToCase).toHaveBeenCalledWith(7, 2);
     expect(bindings.runtime!.paperScene).toHaveBeenCalledOnce();
-    const order = (spy: unknown) => (spy as { mock: { invocationCallOrder: number[] } }).mock.invocationCallOrder[0]!;
+    const order = (spy: unknown) =>
+      (spy as { mock: { invocationCallOrder: number[] } }).mock.invocationCallOrder[0]!;
     expect(order(bindings.runtime!.foldToCase)).toBeLessThan(order(bindings.runtime!.paperScene));
     expect(asked().shown).toBeDefined();
   });
@@ -188,7 +213,11 @@ describe('opening the Layer order dialog on a step', () => {
       new Uint32Array([1, 0]),
       expect.objectContaining({ state: 'Back1' })
     );
-    expect(state().diagramHistory.past.slice(entries).map((entry) => entry.label)).toEqual(['Change layer order']);
+    expect(
+      state()
+        .diagramHistory.past.slice(entries)
+        .map((entry) => entry.label)
+    ).toEqual(['Change layer order']);
     expect(stepLayerOrderOf(source(stepId).layerOrder)?.record).toEqual(STEP_LAYER_ORDER);
     expect(step(stepId).picture?.key).not.toBe(before.picture?.key);
     expect(bindings.runtime!.free).toHaveBeenCalledWith(ORDERED_HANDLE);
@@ -207,8 +236,16 @@ describe('opening the Layer order dialog on a step', () => {
     });
     const entries = state().diagramHistory.past.length;
     expect(await openDiagramStepLayerOrder(stepId)).toBe(true);
-    expect(source(stepId).render).toMatchObject({ mode: 'folded-flat', side: 'back', rotationDeg: 75 });
-    expect(state().diagramHistory.past.slice(entries).map((entry) => entry.label)).toEqual(['Change layer order']);
+    expect(source(stepId).render).toMatchObject({
+      mode: 'folded-flat',
+      side: 'back',
+      rotationDeg: 75,
+    });
+    expect(
+      state()
+        .diagramHistory.past.slice(entries)
+        .map((entry) => entry.label)
+    ).toEqual(['Change layer order']);
     state().undoDiagram();
     expect(source(stepId).render).toEqual(FLAT);
     expect(source(stepId).layerOrder).toBeUndefined();
@@ -222,10 +259,18 @@ describe('opening the Layer order dialog on a step', () => {
     const entries = state().diagramHistory.past.length;
     expect(await openDiagramStepLayerOrder(stepId)).toBe(false);
     expect([toasts.error.mock.calls, toasts.message.mock.calls]).toEqual([[], []]);
-    expect(source(stepId).render).toMatchObject({ mode: 'folded-flat', side: 'back', rotationDeg: 345 });
+    expect(source(stepId).render).toMatchObject({
+      mode: 'folded-flat',
+      side: 'back',
+      rotationDeg: 345,
+    });
     expect(source(stepId).layerOrder).toBeUndefined();
     expect(bindings.runtime!.foldWithOrder).not.toHaveBeenCalled();
-    expect(state().diagramHistory.past.slice(entries).map((entry) => entry.label)).toEqual(['Adjust pose']);
+    expect(
+      state()
+        .diagramHistory.past.slice(entries)
+        .map((entry) => entry.label)
+    ).toEqual(['Adjust pose']);
     state().undoDiagram();
     expect(step(stepId)).toEqual(before);
   });
@@ -257,7 +302,10 @@ describe('opening the Layer order dialog on a step', () => {
           geometry: null,
         } as unknown as OristudioCpDocumentState,
       });
-      return { kind: 'applied', applied: { record: inSource, relations: new Uint32Array([1, 0]), source: request.source } };
+      return {
+        kind: 'applied',
+        applied: { record: inSource, relations: new Uint32Array([1, 0]), source: request.source },
+      };
     };
     const entries = state().diagramHistory.past.length;
     expect(await openDiagramStepLayerOrder(stepId)).toBe(false);
@@ -269,11 +317,18 @@ describe('opening the Layer order dialog on a step', () => {
     const stepId = await flatStep();
     useWorkspaceStore.setState({ diagram: setLinkedLayerOrder(state().diagram!, stepId, json) });
     bindings.runtime = fakeCaptureRuntime({
-      foldWithOrder: vi.fn(async () => ({ status: 'refused' as const, refusal: { code: 'not_found' as const } })),
+      foldWithOrder: vi.fn(async () => ({
+        status: 'refused' as const,
+        refusal: { code: 'not_found' as const },
+      })),
     });
     dialog.outcome = (request) => ({
       kind: 'applied',
-      applied: { record: { ...inSource, constraints: [] }, relations: new Uint32Array([1, 0]), source: request.source },
+      applied: {
+        record: { ...inSource, constraints: [] },
+        relations: new Uint32Array([1, 0]),
+        source: request.source,
+      },
     });
     const diagram = state().diagram;
     const entries = state().diagramHistory.past.length;
@@ -284,12 +339,17 @@ describe('opening the Layer order dialog on a step', () => {
     expect(source(stepId).layerOrder).toBe(json);
     expect(state().diagramHistory.past).toHaveLength(entries);
     expect(state().dirty).toBe(false);
-    expect(toasts.error).toHaveBeenCalledWith('This layer order couldn’t be drawn, so nothing was changed.');
+    expect(toasts.error).toHaveBeenCalledWith(
+      'This layer order couldn’t be drawn, so nothing was changed.'
+    );
   });
 
   it('Review… opens a flagged step shown as its crease pattern on the flat fold it would show, and Apply folds it', async () => {
     const stepId = await flatStep({ mode: 'crease-pattern', rotationDeg: 0 });
-    const flagged = stepLayerOrderJson({ ...STEP_LAYER_ORDER, attention: { reason: 'conflict', count: 1 } });
+    const flagged = stepLayerOrderJson({
+      ...STEP_LAYER_ORDER,
+      attention: { reason: 'conflict', count: 1 },
+    });
     useWorkspaceStore.setState({ diagram: setLinkedLayerOrder(state().diagram!, stepId, flagged) });
     // Edit… is the Layer order row's, which a crease pattern has none of.
     expect(await openDiagramStepLayerOrder(stepId, 'edit')).toBe(false);
@@ -305,7 +365,11 @@ describe('opening the Layer order dialog on a step', () => {
     expect(asked().record).toEqual({ ...inSource, attention: { reason: 'conflict', count: 1 } });
     // From the flag: the dialog opens on the rows that need attention (D14).
     expect(asked().review).toBe(true);
-    expect(source(stepId).render).toMatchObject({ mode: 'folded-flat', side: 'front', rotationDeg: 0 });
+    expect(source(stepId).render).toMatchObject({
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 0,
+    });
     expect(stepLayerOrderOf(source(stepId).layerOrder)?.record).toEqual(STEP_LAYER_ORDER);
   });
 
@@ -318,7 +382,10 @@ describe('opening the Layer order dialog on a step', () => {
     useWorkspaceStore.setState({ diagramReadOnly: false });
     const locked = { ...step(flat), unknown: { raw: {} } };
     useWorkspaceStore.setState({
-      diagram: { ...state().diagram!, steps: state().diagram!.steps.map((entry) => (entry.id === flat ? locked : entry)) },
+      diagram: {
+        ...state().diagram!,
+        steps: state().diagram!.steps.map((entry) => (entry.id === flat ? locked : entry)),
+      },
     });
     expect(await openDiagramStepLayerOrder(flat)).toBe(false);
     expect(dialog.openLayerOrderDialog).not.toHaveBeenCalled();
@@ -329,7 +396,9 @@ describe('opening the Layer order dialog on a step', () => {
     useWorkspaceStore.setState({
       oristudioCpDocument: {
         handle: 1,
-        document: cpDocument(undefined, (cp, id) => (id === 8 ? { ...cp, fold_magnitude: 90 } : cp)),
+        document: cpDocument(undefined, (cp, id) =>
+          id === 8 ? { ...cp, fold_magnitude: 90 } : cp
+        ),
         geometry: null,
       } as unknown as OristudioCpDocumentState,
     });
@@ -357,7 +426,10 @@ describe('the Hold still pin on a step', () => {
   /** The kernel's re-hold: the same creases from `face` (2, the one picked), their digest recomputed; across the paper unless said. */
   const rehold = (otherSide = true, face = 2) =>
     vi.fn(
-      async (source: OristudioCpFoldSource, spot: Point | null): Promise<OristudioCpHeldSource | null> => ({
+      async (
+        source: OristudioCpFoldSource,
+        spot: Point | null
+      ): Promise<OristudioCpHeldSource | null> => ({
         source: { ...source, starting_face_id: face, digest: 'reheld-digest' },
         held: { starting_face_id: face, point: spot ?? { x: 0, y: 0 }, found: 'spot', ring: [] },
         other_side: otherSide,
@@ -384,7 +456,10 @@ describe('the Hold still pin on a step', () => {
     expect(asked().held).toEqual({ spot: null, restTurnDeg: 0 });
     for (const [held, spot] of [
       [{ at: [25, 75] }, { x: 175, y: 75 }],
-      [{ at: [50, 30], own: true }, { x: 200, y: 30 }],
+      [
+        { at: [50, 30], own: true },
+        { x: 200, y: 30 },
+      ],
       ['middle', null],
       // Captured before held faces, folded from face 1: no spot either.
       [undefined, null],
@@ -429,16 +504,28 @@ describe('the Hold still pin on a step', () => {
     );
     // Its own hold, measured from its sheet's least corner; its pose started over from the front, at the turn.
     expect(source(stepId).held).toEqual({ at: [50, 30], own: true });
-    expect(source(stepId).render).toEqual({ mode: 'folded-flat', side: 'front', rotationDeg: 75, foldCase: 1 });
+    expect(source(stepId).render).toEqual({
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 75,
+      foldCase: 1,
+    });
     // The dialog's record, through the step's frame, as any Apply saves it.
     expect(stepLayerOrderOf(source(stepId).layerOrder)?.record).toEqual(STEP_LAYER_ORDER);
     expect(step(stepId).picture?.key).not.toBe(before.picture?.key);
-    expect(state().diagramHistory.past.slice(entries).map((entry) => entry.label)).toEqual(['Change layer order']);
+    expect(
+      state()
+        .diagramHistory.past.slice(entries)
+        .map((entry) => entry.label)
+    ).toEqual(['Change layer order']);
     // The sheet's spot, and so Edit's figures and the sheet's other steps, untouched.
     expect(state().oristudioCpHeldSpots).toBe(spots);
     // Counted once, with the dialog's word for the side.
     expect(analytics.trackHeldFaceChanged).toHaveBeenCalledOnce();
-    expect(analytics.trackHeldFaceChanged).toHaveBeenCalledWith({ via: 'dialog_diagram_step', side_changed: true });
+    expect(analytics.trackHeldFaceChanged).toHaveBeenCalledWith({
+      via: 'dialog_diagram_step',
+      side_changed: true,
+    });
     expect([toasts.error.mock.calls, toasts.message.mock.calls]).toEqual([[], []]);
     // One undo takes the face, the pose and the order back together.
     state().undoDiagram();
@@ -455,14 +542,20 @@ describe('the Hold still pin on a step', () => {
       SHOWN,
       expect.objectContaining({ state: 'Front0' })
     );
-    expect(analytics.trackHeldFaceChanged).toHaveBeenCalledWith({ via: 'dialog_diagram_step', side_changed: false });
+    expect(analytics.trackHeldFaceChanged).toHaveBeenCalledWith({
+      via: 'dialog_diagram_step',
+      side_changed: false,
+    });
   });
 
   it.each([
     ['the kernel traces no face there', { holdSourceAt: vi.fn(async () => null) }],
     ['the runtime cannot hold a source anew', {}],
     // A sliver whose middle lies within the kernel's tolerance of an edge: the spot resolves to its neighbour.
-    ['the kernel holds the spot by another face than the one the dialog held', { holdSourceAt: rehold(true, 3) }],
+    [
+      'the kernel holds the spot by another face than the one the dialog held',
+      { holdSourceAt: rehold(true, 3) },
+    ],
   ])('writes nothing and says why when %s', async (_case, overrides) => {
     bindings.runtime = fakeCaptureRuntime(overrides);
     const stepId = await flatStep();
@@ -475,21 +568,28 @@ describe('the Hold still pin on a step', () => {
     expect(state().diagram).toBe(diagram);
     expect(state().diagramHistory.past).toHaveLength(entries);
     expect(state().dirty).toBe(false);
-    expect(toasts.error).toHaveBeenCalledWith('The step couldn’t be folded holding that face still, so nothing changed.');
+    expect(toasts.error).toHaveBeenCalledWith(
+      'The step couldn’t be folded holding that face still, so nothing changed.'
+    );
     expect(analytics.trackHeldFaceChanged).not.toHaveBeenCalled();
   });
 
   it('writes nothing when the kernel cannot draw the order from the face picked, and says so (D3)', async () => {
     bindings.runtime = fakeCaptureRuntime({
       holdSourceAt: rehold(),
-      foldWithOrder: vi.fn(async () => ({ status: 'refused' as const, refusal: { code: 'not_found' as const } })),
+      foldWithOrder: vi.fn(async () => ({
+        status: 'refused' as const,
+        refusal: { code: 'not_found' as const },
+      })),
     });
     const stepId = await flatStep();
     const diagram = state().diagram;
     dialog.outcome = heldApply();
     expect(await openDiagramStepLayerOrder(stepId)).toBe(false);
     expect(state().diagram).toBe(diagram);
-    expect(toasts.error).toHaveBeenCalledWith('This layer order couldn’t be drawn, so nothing was changed.');
+    expect(toasts.error).toHaveBeenCalledWith(
+      'This layer order couldn’t be drawn, so nothing was changed.'
+    );
     expect(analytics.trackHeldFaceChanged).not.toHaveBeenCalled();
   });
 

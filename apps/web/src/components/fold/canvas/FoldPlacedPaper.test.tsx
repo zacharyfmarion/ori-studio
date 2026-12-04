@@ -21,7 +21,9 @@ const runtime = vi.hoisted(() => ({
   invalidate: vi.fn(),
 }));
 vi.mock('../../../paper3d/useFolded3dMeshRuntime', () => ({
-  useFolded3dMeshRuntime: (options: { onFrame: (bitmap: ImageBitmap, camera: CameraUniforms) => void }) => {
+  useFolded3dMeshRuntime: (options: {
+    onFrame: (bitmap: ImageBitmap, camera: CameraUniforms) => void;
+  }) => {
     runtime.mounted += 1;
     runtime.onFrame = options.onFrame;
     return {
@@ -34,7 +36,9 @@ vi.mock('../../../paper3d/useFolded3dMeshRuntime', () => ({
     };
   },
 }));
-vi.mock('../../../analytics/useFold3dViewShownEvent', () => ({ useFold3dViewShownEvent: () => undefined }));
+vi.mock('../../../analytics/useFold3dViewShownEvent', () => ({
+  useFold3dViewShownEvent: () => undefined,
+}));
 
 const { FoldPlacedPaper } = await import('./FoldPlacedPaper');
 
@@ -59,7 +63,11 @@ afterEach(() => {
   host?.remove();
 });
 
-function layerOf(drawer: FoldPlacedLayer['drawer'], failed = vi.fn(), paint = vi.fn()): FoldPlacedLayer {
+function layerOf(
+  drawer: FoldPlacedLayer['drawer'],
+  failed = vi.fn(),
+  paint = vi.fn()
+): FoldPlacedLayer {
   return {
     canvasRef: { current: null },
     onFrame: () => undefined,
@@ -76,7 +84,9 @@ function layerOf(drawer: FoldPlacedLayer['drawer'], failed = vi.fn(), paint = vi
 
 function mount(layer: FoldPlacedLayer) {
   const statuses: Folded3dMeshStatus[] = [];
-  act(() => root?.render(<FoldPlacedPaper layer={layer} onStatus={(status) => statuses.push(status)} />));
+  act(() =>
+    root?.render(<FoldPlacedPaper layer={layer} onStatus={(status) => statuses.push(status)} />)
+  );
   return statuses;
 }
 
@@ -121,7 +131,9 @@ describe('FoldPlacedPaper', () => {
     expect(runtime.invalidate).toHaveBeenCalledOnce();
     expect(attach).toHaveBeenCalledTimes(2);
     expect(attach.mock.calls[1]![0]).toBe(attached);
-    expect(runtime.invalidate.mock.invocationCallOrder[0]!).toBeLessThan(attach.mock.invocationCallOrder[1]!);
+    expect(runtime.invalidate.mock.invocationCallOrder[0]!).toBeLessThan(
+      attach.mock.invocationCallOrder[1]!
+    );
     // Gone with the runtime: a restore after it is not its to answer.
     mount({ ...layer, drawer: 'cpu' });
     act(() => {

@@ -18,7 +18,10 @@
  *
  * Store and runtime reads, React-free.
  */
-import type { OristudioCpFoldedFigureEntry, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedFigureEntry,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import { hasFoldedLayerOrder } from '../../lib/cpFoldRuntime';
 import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
 import { FoldedObjUnavailableError } from '../../lib/foldedExport';
@@ -40,7 +43,9 @@ function withPaper(scene: OristudioCpFoldedPaperScene | null): OristudioCpFolded
  * same creases, the same starting face and view, the solution it shows.
  */
 async function refoldedPaperScene(
-  figure: OristudioCpFoldedFigureEntry & { snapshot: NonNullable<OristudioCpFoldedFigureEntry['snapshot']> }
+  figure: OristudioCpFoldedFigureEntry & {
+    snapshot: NonNullable<OristudioCpFoldedFigureEntry['snapshot']>;
+  }
 ): Promise<OristudioCpFoldedPaperScene> {
   const loaded = useWorkspaceStore.getState().oristudioCpDocument;
   const shown = figure.snapshot;
@@ -48,7 +53,10 @@ async function refoldedPaperScene(
   if (!loaded || shown.shown_order === 'given' || isFoldedFigureStale(loaded.document, figure)) {
     throw new FoldedObjUnavailableError('needs-refold');
   }
-  const route = resolveFoldRoute(loaded.document, reselectFoldableLineIds(loaded.document, figure.sourceBounds ?? null));
+  const route = resolveFoldRoute(
+    loaded.document,
+    reselectFoldableLineIds(loaded.document, figure.sourceBounds ?? null)
+  );
   if (route.kind !== 'flat') throw new FoldedObjUnavailableError('needs-refold');
   // Unbound: nobody can see this fold, so no Stop is aimed at it.
   const runtime = createCpFoldRuntime(FOLD_RUN_NONE);
@@ -81,7 +89,10 @@ export function foldedFigureObjScene(
     const handle = figure.handle;
     return async () =>
       withPaper(
-        await getOristudioCpFoldedFigurePaperScene(handle, useWorkspaceStore.getState().oristudioCpDocument?.handle ?? null)
+        await getOristudioCpFoldedFigurePaperScene(
+          handle,
+          useWorkspaceStore.getState().oristudioCpDocument?.handle ?? null
+        )
       );
   }
   const carried = figure.spreadScene;

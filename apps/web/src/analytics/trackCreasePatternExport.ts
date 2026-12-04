@@ -17,8 +17,12 @@ export interface CreasePatternSpreadDrawn {
  * shared`: `folded_figure_spread`, and `spread_render` beside it only for a
  * spread. Enums only — never an amount, a reveal or a direction.
  */
-export function creasePatternSpreadProperties(spread: CreasePatternSpreadDrawn | null): Record<string, string> {
-  return spread ? { folded_figure_spread: spread.kind, spread_render: spread.render } : { folded_figure_spread: 'none' };
+export function creasePatternSpreadProperties(
+  spread: CreasePatternSpreadDrawn | null
+): Record<string, string> {
+  return spread
+    ? { folded_figure_spread: spread.kind, spread_render: spread.render }
+    : { folded_figure_spread: 'none' };
 }
 
 /**

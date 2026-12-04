@@ -9,7 +9,13 @@ import {
   type DiagramPaperFaces,
 } from '../document/diagramDocument';
 import { cpStep, scenePicture } from '../document/diagramSteps.fixtures';
-import { carriedFlatPose, foldOfScene, pageOfPaperFaces, poseCarryFor, type PaperMap } from './poseCarry';
+import {
+  carriedFlatPose,
+  foldOfScene,
+  pageOfPaperFaces,
+  poseCarryFor,
+  type PaperMap,
+} from './poseCarry';
 
 type Point = [number, number];
 type Place = (point: Point) => Point;
@@ -33,8 +39,18 @@ interface Face {
   place: Place;
 }
 
-const LEFT: Point[] = [[-50, -50], [0, -50], [0, 50], [-50, 50]];
-const RIGHT: Point[] = [[0, -50], [50, -50], [50, 50], [0, 50]];
+const LEFT: Point[] = [
+  [-50, -50],
+  [0, -50],
+  [0, 50],
+  [-50, 50],
+];
+const RIGHT: Point[] = [
+  [0, -50],
+  [50, -50],
+  [50, 50],
+  [0, 50],
+];
 
 /**
  * A 100-unit square folded in half along x = 0, as the kernel holds it from
@@ -42,8 +58,14 @@ const RIGHT: Point[] = [[0, -50], [50, -50], [50, 50], [0, 50]];
  */
 function bookFold(held: 'left' | 'right'): Face[] {
   return held === 'left'
-    ? [{ paper: LEFT, place: (p) => p }, { paper: RIGHT, place: mirrored }]
-    : [{ paper: LEFT, place: mirrored }, { paper: RIGHT, place: (p) => p }];
+    ? [
+        { paper: LEFT, place: (p) => p },
+        { paper: RIGHT, place: mirrored },
+      ]
+    : [
+        { paper: LEFT, place: mirrored },
+        { paper: RIGHT, place: (p) => p },
+      ];
 }
 
 /** Faces as a flat capture keeps them on its picture: the paper, then the posed, unspread picture. */
@@ -84,8 +106,12 @@ function fold(faces: Face[]): PaperMap {
   return foldOfScene(scene)!;
 }
 
-const carry = (from: PaperMap, into: PaperMap, turns: TurnKind[] = [], held: 'front' | 'back' = 'front') =>
-  carriedFlatPose({ page: from, turns }, into, held);
+const carry = (
+  from: PaperMap,
+  into: PaperMap,
+  turns: TurnKind[] = [],
+  held: 'front' | 'back' = 'front'
+) => carriedFlatPose({ page: from, turns }, into, held);
 
 describe('carriedFlatPose', () => {
   it('keeps the pose the step before had, when the same paper is held', () => {
@@ -106,7 +132,9 @@ describe('carriedFlatPose', () => {
       kept: 1,
     });
     // Read on the rear pass, the same pose is the front.
-    expect(carry(page(bookFold('left'), turned(30)), fold(bookFold('right')), [], 'back')).toMatchObject({
+    expect(
+      carry(page(bookFold('left'), turned(30)), fold(bookFold('right')), [], 'back')
+    ).toMatchObject({
       side: 'front',
       rotationDeg: 30,
     });
@@ -115,13 +143,23 @@ describe('carriedFlatPose', () => {
   it('applies the cards between the steps, in order', () => {
     const before = page(bookFold('left'));
     const now = fold(bookFold('left'));
-    expect(carry(before, now, [{ kind: 'turn-over', axis: 'vertical' }])).toMatchObject({ side: 'back', rotationDeg: 0 });
-    expect(carry(before, now, [{ kind: 'turn-over', axis: 'horizontal' }])).toMatchObject({ side: 'back', rotationDeg: 180 });
-    expect(carry(before, now, [{ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } }])).toMatchObject({
+    expect(carry(before, now, [{ kind: 'turn-over', axis: 'vertical' }])).toMatchObject({
+      side: 'back',
+      rotationDeg: 0,
+    });
+    expect(carry(before, now, [{ kind: 'turn-over', axis: 'horizontal' }])).toMatchObject({
+      side: 'back',
+      rotationDeg: 180,
+    });
+    expect(
+      carry(before, now, [{ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } }])
+    ).toMatchObject({
       side: 'front',
       rotationDeg: 90,
     });
-    expect(carry(before, now, [{ kind: 'rotate', rotate: { amount: 'eighth', direction: 'ccw' } }])).toMatchObject({
+    expect(
+      carry(before, now, [{ kind: 'rotate', rotate: { amount: 'eighth', direction: 'ccw' } }])
+    ).toMatchObject({
       side: 'front',
       rotationDeg: 315,
     });
@@ -135,7 +173,11 @@ describe('carriedFlatPose', () => {
 
   it('keeps the paper that did not move still when a flap moves, at any angle', () => {
     // Step two: the left half's lower corner folded up along a 53.13° line (3-4-5), the rest as it was.
-    const corner: Point[] = [[-50, -50], [-20, -50], [-50, -10]];
+    const corner: Point[] = [
+      [-50, -50],
+      [-20, -50],
+      [-50, -10],
+    ];
     const angle = Math.atan2(40, -30);
     const reflect: Place = ([x, y]) => {
       // About the line through (-20, -50) at `angle`.
@@ -143,7 +185,13 @@ describe('carriedFlatPose', () => {
       const [c, s] = [Math.cos(2 * angle), Math.sin(2 * angle)];
       return [-20 + dx * c + dy * s, -50 + dx * s - dy * c];
     };
-    const rest: Point[] = [[-20, -50], [0, -50], [0, 50], [-50, 50], [-50, -10]];
+    const rest: Point[] = [
+      [-20, -50],
+      [0, -50],
+      [0, 50],
+      [-50, 50],
+      [-50, -10],
+    ];
     const flapped: Face[] = [
       { paper: corner, place: reflect },
       { paper: rest, place: (p) => p },
@@ -160,22 +208,58 @@ describe('carriedFlatPose', () => {
 
   it('takes the half the vote finds first when a fold in half leaves half where it was', () => {
     // A flat square, then folded in half: either half could be the one that stayed.
-    const square: Face[] = [{ paper: [...LEFT.slice(0, 1), [50, -50], [50, 50], LEFT[3]!], place: (p) => p }];
+    const square: Face[] = [
+      { paper: [...LEFT.slice(0, 1), [50, -50], [50, 50], LEFT[3]!], place: (p) => p },
+    ];
     const carried = carry(page(square), fold(bookFold('left')));
     expect(carried.status).toBe('carried');
     expect(carried.kept).toBeCloseTo(0.5, 1);
   });
 
   it('carries nothing between papers of another size, or when too little stays where it was', () => {
-    const wider: Face[] = [{ paper: [[-60, -50], [60, -50], [60, 50], [-60, 50]], place: (p) => p }];
-    expect(carry(page(bookFold('left')), fold(wider))).toEqual({ status: 'not-carried', why: 'paper-size', kept: 0 });
+    const wider: Face[] = [
+      {
+        paper: [
+          [-60, -50],
+          [60, -50],
+          [60, 50],
+          [-60, 50],
+        ],
+        place: (p) => p,
+      },
+    ];
+    expect(carry(page(bookFold('left')), fold(wider))).toEqual({
+      status: 'not-carried',
+      why: 'paper-size',
+      kept: 0,
+    });
     // Each quarter turned its own way: no pose keeps more than a quarter of the paper.
     const quarters = (turn: (index: number) => number): Face[] =>
       [
-        [[-50, -50], [0, -50], [0, 0], [-50, 0]],
-        [[0, -50], [50, -50], [50, 0], [0, 0]],
-        [[0, 0], [50, 0], [50, 50], [0, 50]],
-        [[-50, 0], [0, 0], [0, 50], [-50, 50]],
+        [
+          [-50, -50],
+          [0, -50],
+          [0, 0],
+          [-50, 0],
+        ],
+        [
+          [0, -50],
+          [50, -50],
+          [50, 0],
+          [0, 0],
+        ],
+        [
+          [0, 0],
+          [50, 0],
+          [50, 50],
+          [0, 50],
+        ],
+        [
+          [-50, 0],
+          [0, 0],
+          [0, 50],
+          [-50, 50],
+        ],
       ].map((paper, index) => ({ paper: paper as Point[], place: turned(turn(index)) }));
     expect(carry(page(quarters((index) => index * 90)), fold(quarters(() => 0)))).toMatchObject({
       status: 'not-carried',
@@ -191,9 +275,13 @@ describe('foldOfScene', () => {
     expect(map.height).toBe(100);
     // The near half lies where it is; the far half is laid over it, mirrored top to bottom.
     const near = map.faces[0]!.map!;
-    expect([near[0][0], near[0][1], near[1][0], near[1][1]].map((value) => value + 0)).toEqual([1, 0, 0, 1]);
+    expect([near[0][0], near[0][1], near[1][0], near[1][1]].map((value) => value + 0)).toEqual([
+      1, 0, 0, 1,
+    ]);
     const far = map.faces[1]!.map!;
-    expect([far[0][0], far[0][1], far[1][0], far[1][1]].map((value) => Math.round(value * 1e9) / 1e9 + 0)).toEqual([1, 0, 0, -1]);
+    expect(
+      [far[0][0], far[0][1], far[1][0], far[1][1]].map((value) => Math.round(value * 1e9) / 1e9 + 0)
+    ).toEqual([1, 0, 0, -1]);
     expect(map.faces[1]!.ring).toEqual([
       [-50, 50],
       [50, 50],
@@ -204,16 +292,30 @@ describe('foldOfScene', () => {
 });
 
 describe('poseCarryFor', () => {
-  const FLAT: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 30, foldCase: 1 };
+  const FLAT: DiagramCpRender = {
+    mode: 'folded-flat',
+    side: 'front',
+    rotationDeg: 30,
+    foldCase: 1,
+  };
   const withFaces = (id: string) =>
-    cpStep(id, FLAT, { ...scenePicture(`scene-${id}`), paperFaces: JSON.stringify(storedFaces(bookFold('left'), turned(30))) });
-  const diagramOf = (steps: DiagramEntry[]) => ({ ...createDiagram({ newId: () => 'diagram-1' }), steps });
+    cpStep(id, FLAT, {
+      ...scenePicture(`scene-${id}`),
+      paperFaces: JSON.stringify(storedFaces(bookFold('left'), turned(30))),
+    });
+  const diagramOf = (steps: DiagramEntry[]) => ({
+    ...createDiagram({ newId: () => 'diagram-1' }),
+    steps,
+  });
 
   it('carries from the step right before, through the cards between, in order', () => {
     const document = diagramOf([
       withFaces('a'),
       createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn-1'),
-      createTurn({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } }, () => 'turn-2'),
+      createTurn(
+        { kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } },
+        () => 'turn-2'
+      ),
       cpStep('b'),
     ]);
     const found = poseCarryFor(document, 'b');
@@ -223,18 +325,46 @@ describe('poseCarryFor', () => {
       { kind: 'turn-over', axis: 'vertical' },
       { kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } },
     ]);
-    expect(carriedFlatPose(found.source, fold(bookFold('left')), 'front')).toMatchObject({ side: 'back', rotationDeg: 60 });
+    expect(carriedFlatPose(found.source, fold(bookFold('left')), 'front')).toMatchObject({
+      side: 'back',
+      rotationDeg: 60,
+    });
   });
 
   it('has nothing to carry from for the first step, after a step drawn another way, or past a newer build’s card', () => {
     expect(poseCarryFor(diagramOf([cpStep('a')]), 'a')).toEqual({ status: 'none', why: 'first' });
-    expect(poseCarryFor(diagramOf([cpStep('a'), cpStep('b')]), 'b')).toEqual({ status: 'none', why: 'not-flat' });
-    expect(poseCarryFor(diagramOf([cpStep('a', FLAT), cpStep('b')]), 'b')).toEqual({ status: 'none', why: 'no-faces' });
-    const unknown = { ...createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn-1'), unknown: { kind: 'spin' } };
-    expect(poseCarryFor(diagramOf([withFaces('a'), unknown, cpStep('b')]), 'b')).toEqual({ status: 'none', why: 'unknown-turn' });
-    const perspective: DiagramCpRender = { ...FLAT, spread: { kind: 'connected', version: 1, amount: 0.3 }, presentation: { kind: 'perspective' } } as never;
+    expect(poseCarryFor(diagramOf([cpStep('a'), cpStep('b')]), 'b')).toEqual({
+      status: 'none',
+      why: 'not-flat',
+    });
+    expect(poseCarryFor(diagramOf([cpStep('a', FLAT), cpStep('b')]), 'b')).toEqual({
+      status: 'none',
+      why: 'no-faces',
+    });
+    const unknown = {
+      ...createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn-1'),
+      unknown: { kind: 'spin' },
+    };
+    expect(poseCarryFor(diagramOf([withFaces('a'), unknown, cpStep('b')]), 'b')).toEqual({
+      status: 'none',
+      why: 'unknown-turn',
+    });
+    const perspective: DiagramCpRender = {
+      ...FLAT,
+      spread: { kind: 'connected', version: 1, amount: 0.3 },
+      presentation: { kind: 'perspective' },
+    } as never;
     expect(
-      poseCarryFor(diagramOf([{ ...withFaces('a'), source: { ...withFaces('a').source!, render: perspective } } as never, cpStep('b')]), 'b')
+      poseCarryFor(
+        diagramOf([
+          {
+            ...withFaces('a'),
+            source: { ...withFaces('a').source!, render: perspective },
+          } as never,
+          cpStep('b'),
+        ]),
+        'b'
+      )
     ).toEqual({ status: 'none', why: 'not-flat' });
   });
 });

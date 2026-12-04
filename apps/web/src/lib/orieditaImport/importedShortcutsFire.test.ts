@@ -214,8 +214,7 @@ beforeAll(async () => {
 });
 
 describe.each(CASES)('imported bindings fire — $name', (planCase) => {
-  const plan = (): OrieditaImportPlan =>
-    buildOrieditaImportPlan({ hotkeys: planCase.hotkeys() });
+  const plan = (): OrieditaImportPlan => buildOrieditaImportPlan({ hotkeys: planCase.hotkeys() });
 
   it('runs the action the preview named, for every applied row', () => {
     const built = plan();

@@ -36,7 +36,10 @@ export function DiagramReferencesShowMenu({
     {
       mark: 'highlights',
       label: t('panels:diagram.references.showReferenceLines', 'Reference lines'),
-      hint: t('panels:diagram.references.showReferenceLinesHint', 'The lines a step lines up against.'),
+      hint: t(
+        'panels:diagram.references.showReferenceLinesHint',
+        'The lines a step lines up against.'
+      ),
     },
   ];
   return (

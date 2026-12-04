@@ -20,7 +20,11 @@ export type SpreadResponse = SolveResponse<SpreadSolution>;
  * input's geometry (`SpreadError::Invalid`), its size (`SpreadError::Limit`),
  * and the flat bridge's reading of it (`crates/oristudio-layer-spread-wasm`).
  */
-const INPUT_REFUSALS = ['Invalid spread geometry:', 'Spread resource limit exceeded:', 'Invalid spread input:'];
+const INPUT_REFUSALS = [
+  'Invalid spread geometry:',
+  'Spread resource limit exceeded:',
+  'Invalid spread input:',
+];
 
 /**
  * Whether a solve threw a refusal it would throw again on any try: one of
@@ -58,7 +62,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 /** A spread worker's answer to `request`, from `solver`: its solution, its refusal, or none (`SolveResponse`). */
 export async function answerSolve<I, S>(
   { generation, input }: SolveRequest<I>,
-  solver: SpreadSolver<I, S>,
+  solver: SpreadSolver<I, S>
 ): Promise<SolveResponse<S>> {
   try {
     await solver.ready;
@@ -69,9 +73,14 @@ export async function answerSolve<I, S>(
   try {
     solution = solver.solve(input);
   } catch (error) {
-    return { generation, kind: isSolverRefusal(error) ? 'refused' : 'unavailable', message: messageOf(error) };
+    return {
+      generation,
+      kind: isSolverRefusal(error) ? 'refused' : 'unavailable',
+      message: messageOf(error),
+    };
   }
-  if (!solver.valid(solution, input)) return { generation, kind: solver.failedCheck, message: solver.failedCheckMessage };
+  if (!solver.valid(solution, input))
+    return { generation, kind: solver.failedCheck, message: solver.failedCheckMessage };
   return { generation, kind: 'ready', solution };
 }
 
@@ -89,7 +98,7 @@ export function validSolution(value: SpreadSolution, input: SpreadInput): boolea
         value.shifts.every(
           (shift) =>
             (shift.length === 0 || shift.length === 2 * input.xy.length) &&
-            shift.every((v) => Number.isFinite(v) && Math.abs(v) <= 1),
+            shift.every((v) => Number.isFinite(v) && Math.abs(v) <= 1)
         ))) &&
     value.diagnostics.max_relative_warp <= 0.051 &&
     value.diagnostics.max_slope <= 0.351

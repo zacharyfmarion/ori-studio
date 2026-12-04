@@ -17,27 +17,50 @@ describe('sameTurnKind', () => {
   const sideToSide: TurnKind = { kind: 'turn-over', axis: 'vertical' };
   const topToBottom: TurnKind = { kind: 'turn-over', axis: 'horizontal' };
   const quarterCw: TurnKind = { kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } };
-  const thirtyCw: TurnKind = { kind: 'rotate', rotate: { amount: 'degrees', degrees: 30, direction: 'cw' } };
+  const thirtyCw: TurnKind = {
+    kind: 'rotate',
+    rotate: { amount: 'degrees', degrees: 30, direction: 'cw' },
+  };
 
   it('matches a turn field by field, not by identity', () => {
     expect(sameTurnKind(sideToSide, { kind: 'turn-over', axis: 'vertical' })).toBe(true);
-    expect(sameTurnKind(quarterCw, { kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } })).toBe(true);
-    expect(sameTurnKind(thirtyCw, { kind: 'rotate', rotate: { amount: 'degrees', degrees: 30, direction: 'cw' } })).toBe(true);
+    expect(
+      sameTurnKind(quarterCw, { kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } })
+    ).toBe(true);
+    expect(
+      sameTurnKind(thirtyCw, {
+        kind: 'rotate',
+        rotate: { amount: 'degrees', degrees: 30, direction: 'cw' },
+      })
+    ).toBe(true);
   });
 
   it('tells turns apart by kind, axis, amount, angle and direction', () => {
     expect(sameTurnKind(sideToSide, topToBottom)).toBe(false);
     expect(sameTurnKind(sideToSide, quarterCw)).toBe(false);
     expect(sameTurnKind(quarterCw, sideToSide)).toBe(false);
-    expect(sameTurnKind(quarterCw, { kind: 'rotate', rotate: { amount: 'half', direction: 'cw' } })).toBe(false);
-    expect(sameTurnKind(quarterCw, { kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } })).toBe(false);
-    expect(sameTurnKind(thirtyCw, { kind: 'rotate', rotate: { amount: 'degrees', degrees: 31, direction: 'cw' } })).toBe(false);
+    expect(
+      sameTurnKind(quarterCw, { kind: 'rotate', rotate: { amount: 'half', direction: 'cw' } })
+    ).toBe(false);
+    expect(
+      sameTurnKind(quarterCw, { kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } })
+    ).toBe(false);
+    expect(
+      sameTurnKind(thirtyCw, {
+        kind: 'rotate',
+        rotate: { amount: 'degrees', degrees: 31, direction: 'cw' },
+      })
+    ).toBe(false);
     expect(sameTurnKind(thirtyCw, quarterCw)).toBe(false);
   });
 });
 
 describe('a rotation by an exact angle', () => {
-  const exact = (degrees: number, direction: 'cw' | 'ccw' = 'cw'): TurnRotation => ({ amount: 'degrees', degrees, direction });
+  const exact = (degrees: number, direction: 'cw' | 'ccw' = 'cw'): TurnRotation => ({
+    amount: 'degrees',
+    degrees,
+    direction,
+  });
 
   it('is a finite angle that turns the model at all: none for no number, 0 or a whole turn', () => {
     expect(turnRotationOfDegrees(30, 'cw')).toEqual(exact(30));
@@ -72,15 +95,29 @@ describe('a rotation by an exact angle', () => {
     expect(turnRotationDegrees({ amount: 'eighth', direction: 'cw' })).toBe(45);
     expect(turnRotationDegrees({ amount: 'half', direction: 'ccw' })).toBe(180);
     expect(turnRotationDegrees(exact(22.5))).toBe(22.5);
-    expect(withTurnPreset(exact(30, 'ccw'), 'quarter')).toEqual({ amount: 'quarter', direction: 'ccw' });
+    expect(withTurnPreset(exact(30, 'ccw'), 'quarter')).toEqual({
+      amount: 'quarter',
+      direction: 'ccw',
+    });
     expect(withTurnDirection(exact(30), 'ccw')).toEqual(exact(30, 'ccw'));
-    expect(withTurnDirection({ amount: 'half', direction: 'cw' }, 'ccw')).toEqual({ amount: 'half', direction: 'ccw' });
+    expect(withTurnDirection({ amount: 'half', direction: 'cw' }, 'ccw')).toEqual({
+      amount: 'half',
+      direction: 'ccw',
+    });
   });
 
   it('is written with its degrees between, a preset exactly as before, and read back only as written', () => {
-    expect(JSON.stringify(writeTurnRotation({ amount: 'quarter', direction: 'cw' }))).toBe('{"amount":"quarter","direction":"cw"}');
-    expect(JSON.stringify(writeTurnRotation(exact(30, 'ccw')))).toBe('{"amount":"degrees","degrees":30,"direction":"ccw"}');
-    for (const rotation of [{ amount: 'eighth', direction: 'ccw' } as const, exact(30), exact(179.25, 'ccw')]) {
+    expect(JSON.stringify(writeTurnRotation({ amount: 'quarter', direction: 'cw' }))).toBe(
+      '{"amount":"quarter","direction":"cw"}'
+    );
+    expect(JSON.stringify(writeTurnRotation(exact(30, 'ccw')))).toBe(
+      '{"amount":"degrees","degrees":30,"direction":"ccw"}'
+    );
+    for (const rotation of [
+      { amount: 'eighth', direction: 'ccw' } as const,
+      exact(30),
+      exact(179.25, 'ccw'),
+    ]) {
       expect(readTurnRotation(writeTurnRotation(rotation))).toEqual(rotation);
     }
     // Not as this build writes one: no rotation.

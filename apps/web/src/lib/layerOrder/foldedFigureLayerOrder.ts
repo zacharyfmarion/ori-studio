@@ -57,7 +57,9 @@ export interface DetachedFigureLayerOrder {
  */
 export function foldedFigureLayerOrder(
   record: LayerOrderRecord
-): { ok: true; layerOrder: FoldedFigureLayerOrder } | Extract<LayerOrderRecordEncoding, { ok: false }> {
+):
+  | { ok: true; layerOrder: FoldedFigureLayerOrder }
+  | Extract<LayerOrderRecordEncoding, { ok: false }> {
   const encoded = encodeLayerOrderRecord(record);
   if (!encoded.ok) return encoded;
   return { ok: true, layerOrder: { kind: 'record', record, json: encoded.json } };

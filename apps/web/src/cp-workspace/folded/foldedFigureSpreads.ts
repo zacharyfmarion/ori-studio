@@ -143,14 +143,27 @@ export function readFoldedFigureSpreadScene(value: unknown): OristudioCpFoldedPa
   } catch {
     return null;
   }
-  if (!isRecord(parsed) || typeof parsed.schema_version !== 'number' || typeof parsed.flipped !== 'boolean') return null;
+  if (
+    !isRecord(parsed) ||
+    typeof parsed.schema_version !== 'number' ||
+    typeof parsed.flipped !== 'boolean'
+  )
+    return null;
   if (typeof parsed.sheet !== 'number' || !Number.isFinite(parsed.sheet)) return null;
-  if (![parsed.faces, parsed.subfaces, parsed.aux_lines, parsed.sheet_points].every(Array.isArray)) return null;
+  if (![parsed.faces, parsed.subfaces, parsed.aux_lines, parsed.sheet_points].every(Array.isArray))
+    return null;
   const faces = (parsed.faces as unknown[]).every(
-    (face) => isRecord(face) && Array.isArray(face.outline) && Array.isArray(face.points) && Array.isArray(face.edges)
+    (face) =>
+      isRecord(face) &&
+      Array.isArray(face.outline) &&
+      Array.isArray(face.points) &&
+      Array.isArray(face.edges)
   );
   const subfaces = (parsed.subfaces as unknown[]).every(
-    (subface) => isRecord(subface) && Array.isArray(subface.polygon) && Array.isArray(subface.faces_top_to_bottom)
+    (subface) =>
+      isRecord(subface) &&
+      Array.isArray(subface.polygon) &&
+      Array.isArray(subface.faces_top_to_bottom)
   );
   if (!faces || !subfaces) return null;
   const read = parsed as unknown as OristudioCpFoldedPaperScene;
@@ -175,22 +188,34 @@ export function linkFoldedFigureSpreads(
   if (!isRecord(value)) return { figures, extensions };
   const { figures: saved, ...rest } = value;
   const byId = new Map(figures.map((figure) => [figure.id, figure]));
-  const attached = new Map<string, { spread: FoldedFigureSpread; scene: OristudioCpFoldedPaperScene | null }>();
+  const attached = new Map<
+    string,
+    { spread: FoldedFigureSpread; scene: OristudioCpFoldedPaperScene | null }
+  >();
   const left: [string, unknown][] = [];
   for (const [figureId, entry] of Object.entries(isRecord(saved) ? saved : {})) {
     // Damage: not an entry at all.
-    if (!isRecord(entry) || typeof entry.figureKey !== 'string' || typeof entry.refoldKey !== 'string') continue;
+    if (
+      !isRecord(entry) ||
+      typeof entry.figureKey !== 'string' ||
+      typeof entry.refoldKey !== 'string'
+    )
+      continue;
     const held = heldSpread(entry);
     if (!held) continue;
     const figure = byId.get(figureId);
-    const sameFold = figure !== undefined && foldedFigureSpreadFigureKey(figure) === entry.figureKey;
+    const sameFold =
+      figure !== undefined && foldedFigureSpreadFigureKey(figure) === entry.figureKey;
     const sameFigure = figure !== undefined && foldedFigureRefoldKey(figure) === entry.refoldKey;
     if (!figure || (!sameFold && !sameFigure)) {
       left.push([figureId, entry]);
       continue;
     }
     // A newer build's spread is that build's to draw: its scene stays in the entry it carries.
-    const scene = held.kind === 'record' && sameFold && figure.folded3d == null ? readFoldedFigureSpreadScene(entry.scene) : null;
+    const scene =
+      held.kind === 'record' && sameFold && figure.folded3d == null
+        ? readFoldedFigureSpreadScene(entry.scene)
+        : null;
     attached.set(figureId, { spread: held, scene });
   }
   return {
@@ -201,7 +226,10 @@ export function linkFoldedFigureSpreads(
     }),
     extensions: {
       ...extensions,
-      [FOLDED_FIGURE_SPREADS_KEY]: { ...(left.length > 0 ? { figures: Object.fromEntries(left) } : {}), ...rest },
+      [FOLDED_FIGURE_SPREADS_KEY]: {
+        ...(left.length > 0 ? { figures: Object.fromEntries(left) } : {}),
+        ...rest,
+      },
     },
   };
 }
@@ -230,11 +258,15 @@ export function withFoldedFigureSpreads(
   }
   const { figures: saved, ...rest } = value;
   const claimed = new Set(live.map(([figureId]) => figureId));
-  const unclaimed = Object.entries(isRecord(saved) ? saved : {}).filter(([figureId]) => !claimed.has(figureId));
+  const unclaimed = Object.entries(isRecord(saved) ? saved : {}).filter(
+    ([figureId]) => !claimed.has(figureId)
+  );
   const written = [...live, ...unclaimed];
   const ours = { ...(written.length > 0 ? { figures: Object.fromEntries(written) } : {}), ...rest };
   if (Object.keys(ours).length > 0) return { ...extensions, [FOLDED_FIGURE_SPREADS_KEY]: ours };
-  return Object.fromEntries(Object.entries(extensions).filter(([key]) => key !== FOLDED_FIGURE_SPREADS_KEY));
+  return Object.fromEntries(
+    Object.entries(extensions).filter(([key]) => key !== FOLDED_FIGURE_SPREADS_KEY)
+  );
 }
 
 /**
@@ -252,10 +284,15 @@ export function foldedFigureSpreadsAfterSave(
   if (!isRecord(value)) return written;
   const own = new Set(figures.flatMap((figure) => (figure.spread ? [figure.id] : [])));
   const { figures: saved, ...rest } = value;
-  const left = Object.entries(isRecord(saved) ? saved : {}).filter(([figureId]) => !own.has(figureId));
+  const left = Object.entries(isRecord(saved) ? saved : {}).filter(
+    ([figureId]) => !own.has(figureId)
+  );
   return {
     ...written,
-    [FOLDED_FIGURE_SPREADS_KEY]: { ...(left.length > 0 ? { figures: Object.fromEntries(left) } : {}), ...rest },
+    [FOLDED_FIGURE_SPREADS_KEY]: {
+      ...(left.length > 0 ? { figures: Object.fromEntries(left) } : {}),
+      ...rest,
+    },
   };
 }
 
@@ -284,7 +321,8 @@ export async function foldedFiguresWithLiveSpreadScenes(
       let scene: OristudioCpFoldedPaperScene | null = null;
       try {
         const shown = shows ? await shows(figure.handle) : figure.snapshot;
-        if (shown && figure.snapshot && sameFoldedPaperScene(shown, figure.snapshot)) scene = await read(figure.handle);
+        if (shown && figure.snapshot && sameFoldedPaperScene(shown, figure.snapshot))
+          scene = await read(figure.handle);
       } catch (error) {
         failed(error);
       }
@@ -310,7 +348,7 @@ function heldSpread(entry: Record<string, unknown>): FoldedFigureSpread | null {
   const spatial = entry.spread;
   if (isRecord(spatial) && spatial.kind === 'spatial') {
     const read = readSpatialSpread(spatial);
-    return read === NEWER ? { kind: 'newer', saved: entry } : read ?? null;
+    return read === NEWER ? { kind: 'newer', saved: entry } : (read ?? null);
   }
   const read = readLayerSpread(entry.spread);
   if (read === NEWER) return { kind: 'newer', saved: entry };
@@ -327,11 +365,17 @@ function savedSpreadEntry(
   spread: FoldedFigureSpread
 ): Readonly<Record<string, unknown>> {
   if (spread.kind === 'newer') return isRecord(spread.saved) ? spread.saved : {};
-  const scene = figure.spreadScene && figure.folded3d == null ? foldedFigureSpreadSceneJson(figure.spreadScene) : null;
+  const scene =
+    figure.spreadScene && figure.folded3d == null
+      ? foldedFigureSpreadSceneJson(figure.spreadScene)
+      : null;
   return {
     figureKey: foldedFigureSpreadFigureKey(figure),
     refoldKey: foldedFigureRefoldKey(figure),
-    spread: spread.kind === 'spatial' ? { kind: 'spatial', version: spread.version, amount: spread.amount } : writeLayerSpread(spread.spread),
+    spread:
+      spread.kind === 'spatial'
+        ? { kind: 'spatial', version: spread.version, amount: spread.amount }
+        : writeLayerSpread(spread.spread),
     ...(scene !== null ? { scene } : {}),
   };
 }

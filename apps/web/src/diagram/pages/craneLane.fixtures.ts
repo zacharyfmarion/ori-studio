@@ -1,4 +1,10 @@
-import { handoverHeight, type flowLane, type FlowPagePlan, type LanePage, type LaneStop } from './flowLane';
+import {
+  handoverHeight,
+  type flowLane,
+  type FlowPagePlan,
+  type LanePage,
+  type LaneStop,
+} from './flowLane';
 
 /**
  * Zach's crane_final (A4, a 12 mm margin, a 25 mm band), as the layout hands
@@ -11,7 +17,13 @@ import { handoverHeight, type flowLane, type FlowPagePlan, type LanePage, type L
  * round; on page 3, 23→24 bows 0.75 mm under step 25, and 26→27 is 29.8 mm
  * round with no bow.
  */
-export const CRANE = { pageWidth: 210, pageHeight: 297, margin: 12, halfWidth: 12.5, offPage: 10 } as const;
+export const CRANE = {
+  pageWidth: 210,
+  pageHeight: 297,
+  margin: 12,
+  halfWidth: 12.5,
+  offPage: 10,
+} as const;
 
 /** One stop: x, y, row, read right to left, placed, and its picture's left, right, top and bottom; then its step's number. */
 type Row = [number, number, number, boolean, boolean, number, number, number, number, number];
@@ -75,7 +87,9 @@ const PAGES: { plan: FlowPagePlan; tail: number; rows: Row[] }[] = [
 ];
 
 /** The step numbers on each of the crane's pages, in reading order. */
-export const CRANE_STEPS: readonly (readonly number[])[] = PAGES.map((page) => page.rows.map((row) => row[9]));
+export const CRANE_STEPS: readonly (readonly number[])[] = PAGES.map((page) =>
+  page.rows.map((row) => row[9])
+);
 
 /** The crane's `index`th page as the lane on the page beside it meets it. */
 const lanePage = (index: number): LanePage | null => {
@@ -92,7 +106,14 @@ const handover = (index: number): number | null => {
 /** The lane's input for the crane's `index`th page. */
 export function craneFlow(index: number): Parameters<typeof flowLane>[0] {
   const page = PAGES[index]!;
-  return { ...CRANE, plan: page.plan, handoverIn: handover(index - 1), handoverOut: handover(index), tail: page.tail, stops: page.rows.map(stop) };
+  return {
+    ...CRANE,
+    plan: page.plan,
+    handoverIn: handover(index - 1),
+    handoverOut: handover(index),
+    tail: page.tail,
+    stops: page.rows.map(stop),
+  };
 }
 
 export const CRANE_PAGES = PAGES.length;

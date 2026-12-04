@@ -43,7 +43,9 @@ export function useCreasePatternSide(step: DiagramStep | null): CreasePatternSid
         ? {
             side: creasePatternSide(render),
             choose: (side: 'front' | 'back') =>
-              void (fold ? showFoldStepPaperSide(stepId, side) : showCreasePatternSide(stepId, side)),
+              void (fold
+                ? showFoldStepPaperSide(stepId, side)
+                : showCreasePatternSide(stepId, side)),
             flipCreases: render.flipCreases === true,
             setFlipCreases: (on: boolean) =>
               void (fold ? flipFoldStepCreases(stepId, on) : flipCreasePatternCreases(stepId, on)),

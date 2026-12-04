@@ -341,11 +341,7 @@ describe('turning a folded figure', () => {
     act(() => {
       root.render(
         <Profiled>
-          <Folded3dWindowLayer
-            figures={[figure(), second]}
-            focusedId={null}
-            staleIds={new Set()}
-          />
+          <Folded3dWindowLayer figures={[figure(), second]} focusedId={null} staleIds={new Set()} />
         </Profiled>
       );
     });

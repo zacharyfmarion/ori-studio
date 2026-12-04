@@ -20,7 +20,11 @@ import { statusRecords } from './datasetStatus';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export async function runCase(dir: string, kase: CorpusCase, writer: ResultsWriter): Promise<CaseResult> {
+export async function runCase(
+  dir: string,
+  kase: CorpusCase,
+  writer: ResultsWriter
+): Promise<CaseResult> {
   const started = performance.now();
   const failed = (error: unknown, partial: Partial<CaseResult> = {}): CaseResult => ({
     slug: kase.slug,
@@ -38,9 +42,12 @@ export async function runCase(dir: string, kase: CorpusCase, writer: ResultsWrit
   try {
     const text = caseText(dir, kase);
     const opened = openCorpusProject(text);
-    const file = checkFile(text, opened, kase, (name, contents) => writer.writeGz(`cases/${kase.slug}/${name}`, contents));
+    const file = checkFile(text, opened, kase, (name, contents) =>
+      writer.writeGz(`cases/${kase.slug}/${name}`, contents)
+    );
     const diagram = opened.diagram;
-    if (!diagram) return failed(new Error('the file holds no diagram this build can read'), { file });
+    if (!diagram)
+      return failed(new Error('the file holds no diagram this build can read'), { file });
     pattern = opened.creasePattern ? await loadPattern(opened.creasePattern) : null;
     const loadMs = Math.round(performance.now() - started);
     const statuses = statusRecords({
@@ -60,8 +67,13 @@ export async function runCase(dir: string, kase: CorpusCase, writer: ResultsWrit
       try {
         const painted = repaintStep(step, diagram);
         const record = (svg: string | null, name: string) =>
-          svg === null ? null : { svg: writer.writeGz(`${folder(step)}/${name}.svg`, svg), sha256: sha256(svg) };
-        repaint = { picture: record(painted.svg, 'repaint'), zoomed: record(painted.zoomed, 'zoomed') };
+          svg === null
+            ? null
+            : { svg: writer.writeGz(`${folder(step)}/${name}.svg`, svg), sha256: sha256(svg) };
+        repaint = {
+          picture: record(painted.svg, 'repaint'),
+          zoomed: record(painted.zoomed, 'zoomed'),
+        };
       } catch (error) {
         repaint = { error: message(error) };
       }
@@ -72,7 +84,9 @@ export async function runCase(dir: string, kase: CorpusCase, writer: ResultsWrit
       } else if (!pattern) {
         capture = { outcome: 'skipped', reason: captureSkipReason(step) ?? 'nothing to capture' };
       } else {
-        const captured = await captureRecord(pattern, diagram, step, (json) => writer.writeGz(`${folder(step)}/capture.json`, json));
+        const captured = await captureRecord(pattern, diagram, step, (json) =>
+          writer.writeGz(`${folder(step)}/capture.json`, json)
+        );
         capture = captured.record;
         if (captured.record.outcome === 'captured') {
           try {
@@ -83,9 +97,13 @@ export async function runCase(dir: string, kase: CorpusCase, writer: ResultsWrit
         }
       }
       const source = step.unknown ? 'locked' : (step.source?.kind ?? 'empty');
-      const render = step.source && 'render' in step.source ? (step.source.render?.mode ?? null) : null;
+      const render =
+        step.source && 'render' in step.source ? (step.source.render?.mode ?? null) : null;
       const spread =
-        step.source && 'render' in step.source && step.source.render && 'spread' in step.source.render
+        step.source &&
+        'render' in step.source &&
+        step.source.render &&
+        'spread' in step.source.render
           ? (step.source.render.spread?.kind ?? null)
           : null;
       steps.push({

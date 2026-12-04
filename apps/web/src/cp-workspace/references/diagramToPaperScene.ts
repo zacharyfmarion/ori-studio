@@ -44,7 +44,11 @@ import {
   type DiagramRenderContext,
 } from '../../lib/stepDiagram/DiagramPrimitives';
 import { diagramInlineInk, type DiagramMarkupTokens } from '../../lib/stepDiagram/diagramColors';
-import { placeLabels, type LabelLayoutOptions, type LabelPlacement } from '../../lib/stepDiagram/labelLayout';
+import {
+  placeLabels,
+  type LabelLayoutOptions,
+  type LabelPlacement,
+} from '../../lib/stepDiagram/labelLayout';
 import { penInk } from '../../lib/stepDiagram/diagramInk';
 import { isDiagramMark, markReach } from '../../lib/stepDiagram/markReach';
 import { seenFromTheBack } from '../../lib/stepDiagram/diagramModel';
@@ -201,9 +205,7 @@ export function diagramToPaperScene(
     a: point(from),
     b: point(to),
     onBoundary:
-      role === 'aux'
-        ? [onSheetBoundary(from, sheet), onSheetBoundary(to, sheet)]
-        : [false, false],
+      role === 'aux' ? [onSheetBoundary(from, sheet), onSheetBoundary(to, sheet)] : [false, false],
     face: 0,
     hidden: false,
   });
@@ -298,7 +300,10 @@ export function diagramScenePaintStyle(style: PaperStyle, surface: PaperSurface)
 const LETTER_LAYOUT: LabelLayoutOptions = {};
 
 /** What a step's drawing on its page is made from: its style read through its surface, and its projector. */
-type SceneDrawingOptions = Pick<DiagramToPaperSceneOptions, 'style' | 'surface' | 'project' | 'mirrored'>;
+type SceneDrawingOptions = Pick<
+  DiagramToPaperSceneOptions,
+  'style' | 'surface' | 'project' | 'mirrored'
+>;
 
 /**
  * What a step is drawn through on its page: the style as the surface sees

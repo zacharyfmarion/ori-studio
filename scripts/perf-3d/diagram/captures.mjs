@@ -36,27 +36,57 @@ const opt = options();
 const label = opt.get('label');
 const osf = opt.get('osf');
 if (!label || label === true || !osf || osf === true) {
-  throw new Error('usage: node captures.mjs --label <name> --osf <model> [--out <file.json>] [--rests 3] [--scenes [<dir>]] [--all-steps]');
+  throw new Error(
+    'usage: node captures.mjs --label <name> --osf <model> [--out <file.json>] [--rests 3] [--scenes [<dir>]] [--all-steps]'
+  );
 }
 const name = modelName(osf);
 const buildDir = perfDir(label, 'diagram-build');
 const outFile = resolve(opt.get('out') ?? perfDir(label, 'diagram', `${name}.json`));
 const rests = Number(opt.get('rests', 3));
 const scenesOpt = opt.get('scenes');
-const scenesDir = scenesOpt === null ? null : scenesOpt === true ? perfDir(label, 'diagram', `${name}-scenes`) : resolve(scenesOpt);
+const scenesDir =
+  scenesOpt === null
+    ? null
+    : scenesOpt === true
+      ? perfDir(label, 'diagram', `${name}-scenes`)
+      : resolve(scenesOpt);
 const allSteps = opt.get('all-steps', false) !== false;
 const loadStart = load();
 const build = JSON.parse(readFileSync(join(buildDir, 'build.json'), 'utf8'));
 
 const app = await import(pathToFileURL(join(buildDir, 'app.mjs')).href);
-const foldWasm = await import(pathToFileURL(join(buildDir, 'fold-wasm', 'oristudio_fold_wasm.js')).href);
-foldWasm.initSync({ module: readFileSync(join(buildDir, 'fold-wasm', 'oristudio_fold_wasm_bg.wasm')) });
-const spreadWasm = await import(pathToFileURL(join(buildDir, 'spread-wasm', 'oristudio_layer_spread_wasm.js')).href);
-spreadWasm.initSync({ module: readFileSync(join(buildDir, 'spread-wasm', 'oristudio_layer_spread_wasm_bg.wasm')) });
+const foldWasm = await import(
+  pathToFileURL(join(buildDir, 'fold-wasm', 'oristudio_fold_wasm.js')).href
+);
+foldWasm.initSync({
+  module: readFileSync(join(buildDir, 'fold-wasm', 'oristudio_fold_wasm_bg.wasm')),
+});
+const spreadWasm = await import(
+  pathToFileURL(join(buildDir, 'spread-wasm', 'oristudio_layer_spread_wasm.js')).href
+);
+spreadWasm.initSync({
+  module: readFileSync(join(buildDir, 'spread-wasm', 'oristudio_layer_spread_wasm_bg.wasm')),
+});
 
 // What every phase is charged with.
-const counts = { scenes: 0, sceneMs: 0, stepActions: 0, summaries: 0, solves: 0, solveMs: 0, captures: 0, captureMs: 0, solveOutcomes: [], reports: [] };
-const snapshot = () => ({ ...counts, solveOutcomes: [...counts.solveOutcomes], reports: [...counts.reports] });
+const counts = {
+  scenes: 0,
+  sceneMs: 0,
+  stepActions: 0,
+  summaries: 0,
+  solves: 0,
+  solveMs: 0,
+  captures: 0,
+  captureMs: 0,
+  solveOutcomes: [],
+  reports: [],
+};
+const snapshot = () => ({
+  ...counts,
+  solveOutcomes: [...counts.solveOutcomes],
+  reports: [...counts.reports],
+});
 
 // Each worker's solver, as its worker file sets it up.
 const solvers = {
@@ -85,7 +115,11 @@ async function answer(kind, request) {
     if (!solver.valid(solution, request.input)) throw new Error(solver.failedCheckMessage);
     return { generation: request.generation, kind: 'ready', solution };
   } catch (error) {
-    return { generation: request.generation, kind: 'unavailable', message: error instanceof Error ? error.message : String(error) };
+    return {
+      generation: request.generation,
+      kind: 'unavailable',
+      message: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
@@ -151,7 +185,10 @@ app.setMonitoringEnabled(true);
 app.setMonitoringClient({
   init() {},
   captureException(error, hint) {
-    counts.reports.push({ surface: hint?.captureContext?.tags?.surface ?? null, message: String(error?.message ?? error).slice(0, 100) });
+    counts.reports.push({
+      surface: hint?.captureContext?.tags?.surface ?? null,
+      message: String(error?.message ?? error).slice(0, 100),
+    });
     return 'bench';
   },
   setUser() {},
@@ -159,7 +196,8 @@ app.setMonitoringClient({
 });
 
 // i18next's `t`, English defaults only: an "after" picture has no words.
-const t = (key, fallback) => (typeof fallback === 'string' ? fallback : (fallback?.defaultValue ?? key));
+const t = (key, fallback) =>
+  typeof fallback === 'string' ? fallback : (fallback?.defaultValue ?? key);
 
 // The model, as the app reads it.
 const model = readModel(osf);
@@ -199,7 +237,8 @@ session.retain();
 for (;;) {
   const node = app.selectFoldNode(session.store.getState(), last);
   if (node?.state) break;
-  if (node?.status === 'broken' || node?.status === 'locked') throw new Error(`the last step is ${node.status}`);
+  if (node?.status === 'broken' || node?.status === 'locked')
+    throw new Error(`the last step is ${node.status}`);
   if (now() - replayStarted > 600_000) throw new Error('replay timeout');
   await new Promise((done) => setTimeout(done, 5));
 }
@@ -210,7 +249,11 @@ const scenes = {};
 const keep = (key, captured) => {
   if (captured?.kind !== 'picture' || captured.picture.kind !== 'scene') return null;
   const json = captured.picture.sceneJson;
-  scenes[key] = { chars: json.length, sha256: createHash('sha256').update(json).digest('hex'), key: captured.picture.key };
+  scenes[key] = {
+    chars: json.length,
+    sha256: createHash('sha256').update(json).digest('hex'),
+    key: captured.picture.key,
+  };
   if (scenesDir) writeFileSync(join(scenesDir, `${key}.json`), json);
   return scenes[key];
 };
@@ -243,10 +286,18 @@ const target = { kind: 'step', step: last, moment: 'after' };
 
 // The import: the From Fold… card's capture, then Add's.
 const card = await phase('import: card (From Fold…)', () =>
-  app.captureFoldTarget(session, document.id, target, app.foldPullRender(document, document.id, target), { t, style })
+  app.captureFoldTarget(
+    session,
+    document.id,
+    target,
+    app.foldPullRender(document, document.id, target),
+    { t, style }
+  )
 );
 if (card.status === 'captured') keep('card', card.captured);
-const added = await phase('import: Add', () => app.pullFoldTargets(session, document.id, [target], { t, style }));
+const added = await phase('import: Add', () =>
+  app.pullFoldTargets(session, document.id, [target], { t, style })
+);
 const sent = added.sent.find((entry) => !('kind' in entry));
 if (sent) keep('add', { kind: 'picture', picture: sent.picture });
 const pulled = sent?.source ?? null;
@@ -256,7 +307,9 @@ if (pulled?.render.mode === 'folded-3d') {
   const view = await phase('pose open: read', () => app.readFoldStep3dView(session, pulled, t));
   if (!view) throw new Error('pose: no view');
   const skins = await phase('pose open: skins mesh', () =>
-    build.sharedMesh ? app.folded3dSceneMesh(view.view.model, view.view.aux) : app.folded3dMesh(view.view.model, view.view.aux)
+    build.sharedMesh
+      ? app.folded3dSceneMesh(view.view.model, view.view.aux)
+      : app.folded3dMesh(view.view.model, view.view.aux)
   );
   // What the mesh holds in typed arrays: what a kept mesh costs while its model is kept.
   const typedBytes = (value, seen = new Set()) => {
@@ -272,7 +325,16 @@ if (pulled?.render.mode === 'folded-3d') {
   for (let k = 1; k <= rests; k += 1) {
     const camera = { ...home, yaw: home.yaw + 0.35 * k, pitch: home.pitch - 0.05 * k };
     const rested = await phase(`pose rest ${k}`, () =>
-      app.captureFoldStep(session, { sequence: document.id, step: last, moment: 'after', render: { ...pulled.render, camera } }, { t, style })
+      app.captureFoldStep(
+        session,
+        {
+          sequence: document.id,
+          step: last,
+          moment: 'after',
+          render: { ...pulled.render, camera },
+        },
+        { t, style }
+      )
     );
     if (rested.status !== 'captured') throw new Error(`rest ${k}: ${rested.status}`);
     keep(`rest${k}`, rested.captured);
@@ -283,7 +345,12 @@ if (pulled?.render.mode === 'folded-3d') {
     const spread = await phase(`spread layers ${k}`, () =>
       app.captureFoldStep(
         session,
-        { sequence: document.id, step: last, moment: 'after', render: { ...pulled.render, spread: { kind: 'spatial', version: 1, amount: 1 } } },
+        {
+          sequence: document.id,
+          step: last,
+          moment: 'after',
+          render: { ...pulled.render, spread: { kind: 'spatial', version: 1, amount: 1 } },
+        },
         { t, style }
       )
     );
@@ -298,7 +365,8 @@ const sweep = [];
 if (allSteps) {
   const byId = new Map(document.steps.map((step) => [step.id, step]));
   const path = [];
-  for (let at = byId.get(last); at; at = at.parent ? byId.get(at.parent) : undefined) path.unshift(at.id);
+  for (let at = byId.get(last); at; at = at.parent ? byId.get(at.parent) : undefined)
+    path.unshift(at.id);
   for (const id of path) {
     for (const moment of ['before', 'after']) {
       const each = { kind: 'step', step: id, moment };
@@ -310,7 +378,12 @@ if (allSteps) {
       try {
         result = await app.captureFoldStep(
           session,
-          { sequence: document.id, step: id, moment, render: app.foldPullRender(document, document.id, each) },
+          {
+            sequence: document.id,
+            step: id,
+            moment,
+            render: app.foldPullRender(document, document.id, each),
+          },
           { t, style, newId }
         );
       } catch (error) {
@@ -324,15 +397,27 @@ if (allSteps) {
         render: captured ? result.source.render.mode : null,
         scene: captured ? (keep(key, result.captured)?.sha256 ?? result.captured.kind) : null,
         sentence: captured ? (result.source.sentence ?? null) : null,
-        marks: captured ? createHash('sha256').update(JSON.stringify(result.marks)).digest('hex').slice(0, 16) : null,
+        marks: captured
+          ? createHash('sha256').update(JSON.stringify(result.marks)).digest('hex').slice(0, 16)
+          : null,
       });
       if (captured && result.source.render.mode === 'folded-3d') {
-        const camera = { ...result.source.render.camera, yaw: result.source.render.camera.yaw + 0.5 };
-        const orbited = await app.captureFoldStep(session, { sequence: document.id, step: id, moment, render: { ...result.source.render, camera } }, { t, style });
+        const camera = {
+          ...result.source.render.camera,
+          yaw: result.source.render.camera.yaw + 0.5,
+        };
+        const orbited = await app.captureFoldStep(
+          session,
+          { sequence: document.id, step: id, moment, render: { ...result.source.render, camera } },
+          { t, style }
+        );
         sweep.push({
           name: `${key}-orbit`,
           status: orbited.status,
-          scene: orbited.status === 'captured' ? (keep(`${key}-orbit`, orbited.captured)?.sha256 ?? orbited.captured.kind) : null,
+          scene:
+            orbited.status === 'captured'
+              ? (keep(`${key}-orbit`, orbited.captured)?.sha256 ?? orbited.captured.kind)
+              : null,
         });
       }
     }
@@ -359,4 +444,6 @@ for (const p of phases) {
     `${p.name.padEnd(28)} ${String(p.ms).padStart(8)} ms  scenes ${p.scenes} (${p.sceneMs} ms)  actions ${p.stepActions}  summaries ${p.summaries}  solves ${p.solves} (${p.solveMs} ms ${p.solveOutcomes.join(',')})  reports ${p.reports.length}`
   );
 }
-console.log(`replay ${out.replayMs} ms; load ${loadStart.join(' ')} -> ${out.loadEnd.join(' ')}; wrote ${outFile}`);
+console.log(
+  `replay ${out.replayMs} ms; load ${loadStart.join(' ')} -> ${out.loadEnd.join(' ')}; wrote ${outFile}`
+);

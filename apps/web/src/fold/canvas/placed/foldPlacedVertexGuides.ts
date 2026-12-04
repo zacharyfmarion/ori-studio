@@ -1,5 +1,12 @@
 import type { Point } from '../../../lib/geometry';
-import { alongLine, applyIsometry, chordOfConvex, invertIsometry, lineThrough, pointOnLine } from '../foldCanvasGeometry';
+import {
+  alongLine,
+  applyIsometry,
+  chordOfConvex,
+  invertIsometry,
+  lineThrough,
+  pointOnLine,
+} from '../foldCanvasGeometry';
 import type { FoldOverlayMarks } from '../foldPaneOverlays';
 import type { FoldPaneCreaseLine } from '../foldPaneScenes';
 import type { FoldPickIndex } from '../foldPicking';
@@ -20,7 +27,9 @@ export function foldPlacedVertexGuides(
   const walls = index.scene.lineage.flatMap(({ id }, face) => {
     const transform = index.scene.face_transforms[face];
     if (!transform || !ids.has(id)) return [];
-    return [{ face, outline: index.scene.faces[face]!.outline, toSheet: invertIsometry(transform) }];
+    return [
+      { face, outline: index.scene.faces[face]!.outline, toSheet: invertIsometry(transform) },
+    ];
   });
   function visible(a: Point, b: Point): [Point, Point][] {
     const axis = lineThrough(a, b);
@@ -39,10 +48,12 @@ export function foldPlacedVertexGuides(
     });
   }
   return {
-    creases: creases.flatMap(crease => visible(...crease.line).map(line => ({ ...crease, line }))),
+    creases: creases.flatMap((crease) =>
+      visible(...crease.line).map((line) => ({ ...crease, line }))
+    ),
     marks: marks && {
-      strokes: marks.strokes.flatMap(s => visible(s.a, s.b).map(([a, b]) => ({ ...s, a, b }))),
-      dots: marks.dots.flatMap(dot => {
+      strokes: marks.strokes.flatMap((s) => visible(s.a, s.b).map(([a, b]) => ({ ...s, a, b }))),
+      dots: marks.dots.flatMap((dot) => {
         for (const { face, toSheet } of walls) {
           const { x, y } = applyIsometry(toSheet, dot.at);
           if (!map.visibleOn(face, [x, y])) continue;

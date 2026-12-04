@@ -84,7 +84,10 @@ export interface FoldLineSectionProbe {
 }
 
 /** What the probe reads of the tools: the tool, the picks and the choices of line and side. */
-export type FoldLineSectionTools = Pick<FoldToolState, 'tool' | 'lineMode' | 'picks' | 'swapped' | 'override'> & { secondLineMode?: FoldToolState['secondLineMode'] };
+export type FoldLineSectionTools = Pick<
+  FoldToolState,
+  'tool' | 'lineMode' | 'picks' | 'swapped' | 'override'
+> & { secondLineMode?: FoldToolState['secondLineMode'] };
 
 /**
  * The line and side the picks locate, for a fold that takes the top flap,
@@ -109,11 +112,23 @@ export function lineSectionProbe(
   secondCandidate: FoldAxiomCandidate | null = null
 ): FoldLineSectionProbe | null {
   const { tool, lineMode, picks, swapped, override } = tools;
-  if ((!takesTopFlap(tool) && reverseMaterialPoint(tools) === null && reverseDrawnSegment(tools) === null) || override) return null;
+  if (
+    (!takesTopFlap(tool) &&
+      reverseMaterialPoint(tools) === null &&
+      reverseDrawnSegment(tools) === null) ||
+    override
+  )
+    return null;
   // A valley or mountain along a bend unfolds it; a precrease or a tuck never does.
   const unfolds = tool === 'valley' || tool === 'mountain';
   const intent = { lineMode, picks, candidate, swapped, seed: FOLD_EVERY_LAYER };
-  const located = tool === 'pleat' ? locatePleatFirst({ ...intent, secondCandidate, secondLineMode: tools.secondLineMode ?? 'free' }, index) : locateAlongLine(intent, index, unfolds);
+  const located =
+    tool === 'pleat'
+      ? locatePleatFirst(
+          { ...intent, secondCandidate, secondLineMode: tools.secondLineMode ?? 'free' },
+          index
+        )
+      : locateAlongLine(intent, index, unfolds);
   if ('status' in located || located.unfolding) return null;
   const { sceneLine, movingSign } = located;
   return {

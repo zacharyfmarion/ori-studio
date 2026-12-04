@@ -36,7 +36,10 @@ export interface PathModifiers {
  * little off it does not make it jump to the pointer. Null when the arrow
  * has no such part.
  */
-export function pathGripAnchor(annotation: KnownDiagramAnnotation, grip: PathGripPart): PicturePoint | null {
+export function pathGripAnchor(
+  annotation: KnownDiagramAnnotation,
+  grip: PathGripPart
+): PicturePoint | null {
   const nodes = pathNodesOf(annotation);
   if (!nodes) return null;
   switch (grip.part) {
@@ -85,12 +88,18 @@ export function dragPath(
       return movePathHandle(base, grip.node, grip.side, point);
     }
     case 'segment':
-      return bendPathSegment(annotation, grip.segment, grip.t, [anchor[0] + travel[0], anchor[1] + travel[1]]);
+      return bendPathSegment(annotation, grip.segment, grip.t, [
+        anchor[0] + travel[0],
+        anchor[1] + travel[1],
+      ]);
   }
 }
 
 /** A drag's undo step, and the gesture it counts as when it shapes an arc for the first time. */
-export function pathDragEdit(grip: PathGripPart): { label: string; gesture: DiagramArrowShapeGesture } {
+export function pathDragEdit(grip: PathGripPart): {
+  label: string;
+  gesture: DiagramArrowShapeGesture;
+} {
   switch (grip.part) {
     case 'node':
       return { label: 'Move node', gesture: 'drag_node' };

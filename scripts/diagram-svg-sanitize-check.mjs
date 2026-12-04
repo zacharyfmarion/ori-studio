@@ -97,13 +97,17 @@ async function bundleSanitizer() {
  * upload does (decode, cap at 2048 px, re-encode), and re-sanitize the result.
  */
 const PAGE_RUN = async ({ files, prefix }) => {
-  const { sanitizeSvg, finishRasters, browserSanitizeEnv, EMBEDDED_RASTER_MAX_SIDE } = window.OriSanitize;
+  const { sanitizeSvg, finishRasters, browserSanitizeEnv, EMBEDDED_RASTER_MAX_SIDE } =
+    window.OriSanitize;
   const env = browserSanitizeEnv();
   const reencode = (raster) =>
     new Promise((resolve) => {
       const image = new Image();
       image.onload = () => {
-        const scale = Math.min(1, EMBEDDED_RASTER_MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
+        const scale = Math.min(
+          1,
+          EMBEDDED_RASTER_MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight)
+        );
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
@@ -150,7 +154,8 @@ const PAGE_SHOW = async ({ svg, settleMs }) => {
   window.addEventListener('error', (event) => errors.push(String(event.message)));
   const bytes = new TextEncoder().encode(svg);
   let binary = '';
-  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
   await new Promise((resolve) => {
     const image = new Image();
     image.onload = image.onerror = resolve;
@@ -208,8 +213,11 @@ async function runEngine(engineName, browserType, sanitizer, files) {
     for (const name of LIVE_CONTROLS) {
       const file = files.find((candidate) => candidate.name === name);
       const before = { requests: requests.length, dialogs: dialogs.length };
-      const errors = file ? await page.evaluate(PAGE_SHOW, { svg: file.text, settleMs: SETTLE_MS }) : [];
-      const quiet = requests.length === before.requests && dialogs.length === before.dialogs && !errors.length;
+      const errors = file
+        ? await page.evaluate(PAGE_SHOW, { svg: file.text, settleMs: SETTLE_MS })
+        : [];
+      const quiet =
+        requests.length === before.requests && dialogs.length === before.dialogs && !errors.length;
       if (!file || quiet) silentControls.push(name);
       await page.evaluate(() => {
         document.body.replaceChildren();
@@ -223,13 +231,17 @@ async function runEngine(engineName, browserType, sanitizer, files) {
 }
 
 function runJsdom(sanitizer, files) {
-  const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+    runScripts: 'outside-only',
+  });
   dom.window.eval(sanitizer);
   const { sanitizeSvg, browserSanitizeEnv } = dom.window.OriSanitize;
   const env = browserSanitizeEnv();
   return files.map((file) => {
     const result = sanitizeSvg(file.text, { idPrefix: ID_PREFIX, mode: 'import', env });
-    return result.ok ? { name: file.name, ok: true, raw: result.svg } : { name: file.name, ok: false };
+    return result.ok
+      ? { name: file.name, ok: true, raw: result.svg }
+      : { name: file.name, ok: false };
   });
 }
 
@@ -250,7 +262,9 @@ try {
 
   for (const engine of engines) {
     for (const name of engine.silentControls) {
-      problem(`${engine.engineName}: the raw control ${name} did not fire, so this check sees nothing`);
+      problem(
+        `${engine.engineName}: the raw control ${name} did not fire, so this check sees nothing`
+      );
     }
     for (const hit of engine.fired) {
       problem(`${engine.engineName}: ${hit.name} fired: ${JSON.stringify(hit)}`);
@@ -268,7 +282,9 @@ try {
     for (const engine of engines) {
       const result = engine.results[index];
       if (result.ok !== reference.ok) {
-        problem(`${file.name}: ${engine.engineName} ${result.ok ? 'accepts' : 'refuses'} it, jsdom does not`);
+        problem(
+          `${file.name}: ${engine.engineName} ${result.ok ? 'accepts' : 'refuses'} it, jsdom does not`
+        );
       } else if (result.ok && result.raw !== reference.raw) {
         problem(`${file.name}: ${engine.engineName}'s output differs from jsdom's`);
       }
@@ -279,11 +295,15 @@ try {
   for (const from of engines) {
     for (const into of engines) {
       if (from === into) continue;
-      const outputs = from.results.filter((result) => result.ok).map(({ name, stored }) => ({ name, svg: stored }));
+      const outputs = from.results
+        .filter((result) => result.ok)
+        .map(({ name, stored }) => ({ name, svg: stored }));
       const reloaded = await into.page.evaluate(PAGE_RELOAD, { outputs, prefix: ID_PREFIX });
       for (const [index, entry] of reloaded.entries()) {
         if (entry.svg !== outputs[index].svg) {
-          problem(`${entry.name}: saved in ${from.engineName}, changes when ${into.engineName} loads it`);
+          problem(
+            `${entry.name}: saved in ${from.engineName}, changes when ${into.engineName} loads it`
+          );
         }
       }
     }

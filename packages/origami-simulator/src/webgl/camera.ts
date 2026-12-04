@@ -393,13 +393,23 @@ export function cursorRay(
   const x = (point.x - px - camera.width / 2) / camera.scale;
   const y = -(point.y - py - camera.height / 2) / camera.scale;
   const viewOrigin: [number, number, number] = perspective ? [0, 0, camera.camDist] : [x, y, 0];
-  const viewDirection: [number, number, number] = perspective ? [x, y, -camera.camDist] : [0, 0, -1];
+  const viewDirection: [number, number, number] = perspective
+    ? [x, y, -camera.camDist]
+    : [0, 0, -1];
   const length = Math.hypot(viewDirection[0], viewDirection[1], viewDirection[2]);
   const back = transposeMat3(camera.rotation);
   const origin = applyMat3(back, viewOrigin);
-  const direction = applyMat3(back, [viewDirection[0] / length, viewDirection[1] / length, viewDirection[2] / length]);
+  const direction = applyMat3(back, [
+    viewDirection[0] / length,
+    viewDirection[1] / length,
+    viewDirection[2] / length,
+  ]);
   return {
-    origin: [origin[0] + camera.center[0], origin[1] + camera.center[1], origin[2] + camera.center[2]],
+    origin: [
+      origin[0] + camera.center[0],
+      origin[1] + camera.center[1],
+      origin[2] + camera.center[2],
+    ],
     direction,
   };
 }
@@ -433,7 +443,11 @@ export function boundingRadius(positions: Float32Array, center: [number, number,
   for (let i = 0; i < positions.length; i += 3) {
     radius = Math.max(
       radius,
-      Math.hypot(positions[i]! - center[0], positions[i + 1]! - center[1], positions[i + 2]! - center[2])
+      Math.hypot(
+        positions[i]! - center[0],
+        positions[i + 1]! - center[1],
+        positions[i + 2]! - center[2]
+      )
     );
   }
   return Math.max(1e-3, radius);

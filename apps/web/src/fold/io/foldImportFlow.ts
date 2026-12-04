@@ -80,7 +80,11 @@ import { flatSceneOf, type FoldEngineOutcome, type FoldScene } from '../engine/f
 import type { FoldSession, FoldSessionWorker } from '../session/foldSession';
 import { foldImportFaceCapRefusal, foldOverFaceCap } from '../foldFaceCap';
 import { foldSample, foldSampleSource } from './foldImportFiles';
-import { unreadFileCode, type FoldImportLocalCode, type FoldImportRefusal } from './foldImportRefusal';
+import {
+  unreadFileCode,
+  type FoldImportLocalCode,
+  type FoldImportRefusal,
+} from './foldImportRefusal';
 import { sameFoldState, selectFoldCursorNode } from '../session/foldSessionState';
 import { foldCursorReady, type FoldCursorReady } from './foldSessionWaits';
 
@@ -181,10 +185,19 @@ export type FoldImportFlowState =
   | { readonly phase: 'idle' }
   /** Reading the file, completing its order, or landing and committing it. */
   | { readonly phase: 'working'; readonly request: FoldImportRequest }
-  | { readonly phase: 'refused'; readonly request: FoldImportRequest; readonly refusal: FoldImportRefusal; readonly searchLimited?: boolean }
+  | {
+      readonly phase: 'refused';
+      readonly request: FoldImportRequest;
+      readonly refusal: FoldImportRefusal;
+      readonly searchLimited?: boolean;
+    }
   /** The Layer order dialog is choosing the import's order: the import's own dialog steps aside. */
   | { readonly phase: 'ordering'; readonly request: FoldImportRequest }
-  | { readonly phase: 'failed'; readonly request: FoldImportRequest; readonly error: WasmErrorEnvelope }
+  | {
+      readonly phase: 'failed';
+      readonly request: FoldImportRequest;
+      readonly error: WasmErrorEnvelope;
+    }
   | {
       readonly phase: 'choosing';
       readonly request: FoldImportRequest;
@@ -203,7 +216,12 @@ export type FoldImportFlowState =
       readonly confirmed: readonly boolean[];
       readonly component: number;
     }
-  | { readonly phase: 'done'; readonly request: FoldImportRequest; readonly stepId: string; readonly origin: FoldCpOrigin };
+  | {
+      readonly phase: 'done';
+      readonly request: FoldImportRequest;
+      readonly stepId: string;
+      readonly origin: FoldCpOrigin;
+    };
 
 /**
  * What an imported step landed: a flat state, or a 3D one for a pattern with
@@ -223,7 +241,11 @@ export interface FoldImportFlowOptions {
   editFoldedFigure: () => Promise<FoldEditFigureImport | null>;
   projectCp?: (stepId?: string, region?: RegionReference) => Promise<FoldProjectCpImport | null>;
   /** A step was imported: the analytics event, by the step's closed origin, and what it landed. */
-  onImported?: (origin: FoldCpOrigin, action: 'insert' | 'update', landed: FoldImportLandedAs) => void;
+  onImported?: (
+    origin: FoldCpOrigin,
+    action: 'insert' | 'update',
+    landed: FoldImportLandedAs
+  ) => void;
   /** The chooser asks about a part with `orders` layer orders: once per such part, as the import opens. */
   onChoiceOffered?: (orders: number) => void;
   onOrderResolved?: (result: 'accepted' | 'canceled', count: number) => void;
@@ -236,7 +258,10 @@ export interface FoldImportFlowOptions {
    * (a reset, a dispose, a newer request, or the step it goes after moved):
    * the dialog closes then, and its answer lands nothing.
    */
-  chooseLayerOrder?: (ask: FoldImportLayerOrderAsk, signal: AbortSignal) => Promise<FoldImportLayerOrderAnswer>;
+  chooseLayerOrder?: (
+    ask: FoldImportLayerOrderAsk,
+    signal: AbortSignal
+  ) => Promise<FoldImportLayerOrderAnswer>;
   /**
    * An import reported several orders, so `chooseLayerOrder` is about to be
    * asked: the dialog's code can start loading beside the engine's opening.
@@ -285,13 +310,18 @@ export function foldOrderChoiceKey(choice: readonly number[]): string {
 }
 
 /** `choice` with component `component` at `order`. */
-export function withFoldOrder(choice: readonly number[], component: number, order: number): number[] {
+export function withFoldOrder(
+  choice: readonly number[],
+  component: number,
+  order: number
+): number[] {
   return choice.map((value, index) => (index === component ? order : value));
 }
 
 /** How many components the chooser has to ask about: the ones with more than one order. */
 export function foldOrderChoices(opened: Pick<FoldImportOpened, 'components'>): number {
-  return opened.components.filter((component) => (component.orders > 1 || component.truncated)).length;
+  return opened.components.filter((component) => component.orders > 1 || component.truncated)
+    .length;
 }
 
 /**
@@ -302,7 +332,9 @@ export function foldOrderChoices(opened: Pick<FoldImportOpened, 'components'>): 
  * with no area. What an import of Edit's figure into an empty sequence adopts,
  * since that call says no sheet of its own.
  */
-export function foldShapeOfOutline(outline: readonly (readonly [number, number])[]): FoldPaperShape | null {
+export function foldShapeOfOutline(
+  outline: readonly (readonly [number, number])[]
+): FoldPaperShape | null {
   if (outline.length < 3) return null;
   const xs = outline.map(([x]) => x);
   const ys = outline.map(([, y]) => y);
@@ -322,7 +354,9 @@ export function foldShapeOfOutline(outline: readonly (readonly [number, number])
 
 /** How many corners an adopted polygon has when the document cannot keep that many; null otherwise. */
 function sidesOverCap(adopt: FoldPaperShape | null): number | null {
-  return adopt?.kind === 'polygon' && adopt.points.length > FOLD_POLYGON_MAX_SIDES ? adopt.points.length : null;
+  return adopt?.kind === 'polygon' && adopt.points.length > FOLD_POLYGON_MAX_SIDES
+    ? adopt.points.length
+    : null;
 }
 
 function errorEnvelope(error: unknown): WasmErrorEnvelope {
@@ -385,7 +419,11 @@ export function createFoldImportFlow({
     const now = store.getState();
     const choosing = now.phase === 'choosing' && !now.committing;
     if ((!choosing && now.phase !== 'ordering') || !context) return;
-    if (snapshot.cursor === context.cursor && sameFoldState(selectFoldCursorNode(snapshot).state, context.state)) return;
+    if (
+      snapshot.cursor === context.cursor &&
+      sameFoldState(selectFoldCursorNode(snapshot).state, context.state)
+    )
+      return;
     ticket += 1;
     withdraw();
     letGo();
@@ -393,7 +431,11 @@ export function createFoldImportFlow({
     store.setState(IDLE, true);
   });
 
-  const local = (request: FoldImportRequest, code: FoldImportLocalCode, sides?: number): FoldImportFlowState => ({
+  const local = (
+    request: FoldImportRequest,
+    code: FoldImportLocalCode,
+    sides?: number
+  ): FoldImportFlowState => ({
     phase: 'refused',
     request,
     refusal: {
@@ -405,7 +447,10 @@ export function createFoldImportFlow({
   });
 
   /** Ask the engine with `state` as the call's anchor; null when the state is no longer held. */
-  const ask = async <T>(state: FoldEngineStateHandle, call: (engine: FoldSessionWorker, id: number) => Promise<T>) => {
+  const ask = async <T>(
+    state: FoldEngineStateHandle,
+    call: (engine: FoldSessionWorker, id: number) => Promise<T>
+  ) => {
     const answer = await session.withState(state, call);
     return answer.status === 'answered' ? answer.value : null;
   };
@@ -414,14 +459,20 @@ export function createFoldImportFlow({
     const import_ = held;
     held = null;
     if (!import_) return;
-    void ask(import_.where.state, (engine) => engine.releaseImports([import_.handle])).catch(() => {});
+    void ask(import_.where.state, (engine) => engine.releaseImports([import_.handle])).catch(
+      () => {}
+    );
   };
 
   /**
    * Where an import after `where` lands, holding `held` when it lands on the
    * flat sheet (see the module docs): after a step the model continues.
    */
-  const targetOf = (where: FoldCursorReady, id: number, held?: FoldHeldOnPaper): FoldImportTarget => {
+  const targetOf = (
+    where: FoldCursorReady,
+    id: number,
+    held?: FoldHeldOnPaper
+  ): FoldImportTarget => {
     const holding = held && where.cursor === null ? { held } : {};
     return where.empty
       ? { kind: 'empty', startSide: where.paper.startSide, ...holding }
@@ -444,7 +495,10 @@ export function createFoldImportFlow({
     spatial?: FoldImportOpenedSpatial
   ): Promise<boolean> => {
     const landedAs: FoldImportLandedAs = landed.op.spatial
-      ? { state: '3d', ...(spatial?.order === 'searched' && spatial.others ? { firstOfSeveral: true } : {}) }
+      ? {
+          state: '3d',
+          ...(spatial?.order === 'searched' && spatial.others ? { firstOfSeveral: true } : {}),
+        }
       : { state: 'flat' };
     const over = where.empty ? sidesOverCap(adopt) : null;
     if (over !== null) {
@@ -464,7 +518,15 @@ export function createFoldImportFlow({
           return false;
         }
         letGo();
-        store.setState({ phase: 'done', request, stepId: request.kind === 'project-cp' ? request.stepId! : '', origin: 'project_cp' }, true);
+        store.setState(
+          {
+            phase: 'done',
+            request,
+            stepId: request.kind === 'project-cp' ? request.stepId! : '',
+            origin: 'project_cp',
+          },
+          true
+        );
         onImported?.('project_cp', 'update', landedAs);
         return true;
       }
@@ -484,11 +546,17 @@ export function createFoldImportFlow({
     switch (outcome.status) {
       case 'committed':
         letGo();
-        store.setState({ phase: 'done', request, stepId: outcome.stepId, origin: landed.op.origin }, true);
+        store.setState(
+          { phase: 'done', request, stepId: outcome.stepId, origin: landed.op.origin },
+          true
+        );
         onImported?.(landed.op.origin, 'insert', landedAs);
         return true;
       case 'refused':
-        store.setState({ phase: 'refused', request, refusal: { kind: 'engine', refused: outcome.refused } }, true);
+        store.setState(
+          { phase: 'refused', request, refusal: { kind: 'engine', refused: outcome.refused } },
+          true
+        );
         return false;
       case 'failed':
         store.setState({ phase: 'failed', request, error: outcome.error }, true);
@@ -497,7 +565,10 @@ export function createFoldImportFlow({
         store.setState(local(request, 'changed'), true);
         return false;
       case 'unavailable':
-        store.setState(local(request, outcome.reason === 'read-only' ? 'read_only' : 'no_state'), true);
+        store.setState(
+          local(request, outcome.reason === 'read-only' ? 'read_only' : 'no_state'),
+          true
+        );
         return false;
     }
   };
@@ -526,7 +597,11 @@ export function createFoldImportFlow({
       return false;
     }
     if (picked.status !== 'ok') {
-      const refusal: FoldImportRefusal = { kind: 'engine', refused: picked, ...(via ? { via } : {}) };
+      const refusal: FoldImportRefusal = {
+        kind: 'engine',
+        refused: picked,
+        ...(via ? { via } : {}),
+      };
       store.setState({ phase: 'refused', request, refusal }, true);
       return false;
     }
@@ -560,8 +635,12 @@ export function createFoldImportFlow({
         };
 
   /** Land `choice` of the held import and commit it. */
-  const pickAndCommit = (request: FoldImportRequest, import_: Held, choice: readonly number[], mine: number) =>
-    landAndCommit(request, import_, (engine) => engine.importPick(import_.handle, choice), mine);
+  const pickAndCommit = (
+    request: FoldImportRequest,
+    import_: Held,
+    choice: readonly number[],
+    mine: number
+  ) => landAndCommit(request, import_, (engine) => engine.importPick(import_.handle, choice), mine);
 
   /**
    * Choose the held import's order in the Layer order dialog (row H10), and
@@ -576,9 +655,9 @@ export function createFoldImportFlow({
     choice: readonly number[],
     mine: number
   ): Promise<boolean> => {
-    const opening = await ask(import_.where.state, (engine) => engine.importLayerOpening(import_.handle, choice)).catch(
-      () => null
-    );
+    const opening = await ask(import_.where.state, (engine) =>
+      engine.importLayerOpening(import_.handle, choice)
+    ).catch(() => null);
     if (mine !== ticket) return true;
     // The engine can't open this import onto the dialog's faces: its own chooser can.
     if (opening?.status !== 'ok') return false;
@@ -601,7 +680,9 @@ export function createFoldImportFlow({
       case 'unchanged': {
         // The dialog opened on the default choice and Apply kept it, turned as its Rotate left it.
         store.setState({ phase: 'working', request }, true);
-        const land = turnedFirst(import_, answer.turnDeg, (engine) => engine.importPick(import_.handle, choice));
+        const land = turnedFirst(import_, answer.turnDeg, (engine) =>
+          engine.importPick(import_.handle, choice)
+        );
         await landAndCommit(request, import_, land, mine);
         return true;
       }
@@ -612,13 +693,26 @@ export function createFoldImportFlow({
           // The pin moved the face held: the engine lands the import holding that face, turned
           // as the dialog left it, in one call, so no turn goes first.
           const { held, turnDeg } = answer;
-          const moved: FoldImportHeldMove = { spot: [held.spot.x, held.spot.y], turnDeg, startingFaceId: held.startingFaceId };
-          const pick = (engine: FoldSessionWorker) => engine.importPickLayerOrder(import_.handle, digest, relations, moved);
-          if (await landAndCommit(request, import_, pick, mine, 'layer_order')) onHeldFaceChanged?.(held.sideChanged);
+          const moved: FoldImportHeldMove = {
+            spot: [held.spot.x, held.spot.y],
+            turnDeg,
+            startingFaceId: held.startingFaceId,
+          };
+          const pick = (engine: FoldSessionWorker) =>
+            engine.importPickLayerOrder(import_.handle, digest, relations, moved);
+          if (await landAndCommit(request, import_, pick, mine, 'layer_order'))
+            onHeldFaceChanged?.(held.sideChanged);
           return true;
         }
-        const pick = (engine: FoldSessionWorker) => engine.importPickLayerOrder(import_.handle, digest, relations);
-        await landAndCommit(request, import_, turnedFirst(import_, answer.turnDeg, pick), mine, 'layer_order');
+        const pick = (engine: FoldSessionWorker) =>
+          engine.importPickLayerOrder(import_.handle, digest, relations);
+        await landAndCommit(
+          request,
+          import_,
+          turnedFirst(import_, answer.turnDeg, pick),
+          mine,
+          'layer_order'
+        );
         return true;
       }
     }
@@ -662,10 +756,23 @@ export function createFoldImportFlow({
     const previews = new Map(now.previews);
     previews.set(key, preview);
     if (previews.size > 16) previews.delete(previews.keys().next().value!);
-    store.setState({ ...now, previews, ...(preview.status === 'ready' && key === foldOrderChoiceKey(now.choice) ? { displayed: preview.scene } : {}) }, true);
+    store.setState(
+      {
+        ...now,
+        previews,
+        ...(preview.status === 'ready' && key === foldOrderChoiceKey(now.choice)
+          ? { displayed: preview.scene }
+          : {}),
+      },
+      true
+    );
   };
 
-  const open = async (request: FoldImportRequest, limits?: FoldImportLimits, batch?: number): Promise<void> => {
+  const open = async (
+    request: FoldImportRequest,
+    limits?: FoldImportLimits,
+    batch?: number
+  ): Promise<void> => {
     if (disposed) return;
     const mine = ++ticket;
     withdraw();
@@ -678,7 +785,10 @@ export function createFoldImportFlow({
       return;
     }
     try {
-      const project = request.kind === 'project-cp' ? await projectCp?.(request.stepId, request.region) : undefined;
+      const project =
+        request.kind === 'project-cp'
+          ? await projectCp?.(request.stepId, request.region)
+          : undefined;
       if (mine !== ticket) return;
       if (request.kind === 'project-cp' && !project) {
         store.setState(local(request, 'no_project_cp'), true);
@@ -687,7 +797,10 @@ export function createFoldImportFlow({
       const where = await foldCursorReady(session, project?.at);
       if (mine !== ticket) return;
       if (where.status !== 'ready') {
-        store.setState(local(request, where.reason === 'read-only' ? 'read_only' : 'no_state'), true);
+        store.setState(
+          local(request, where.reason === 'read-only' ? 'read_only' : 'no_state'),
+          true
+        );
         return;
       }
 
@@ -703,14 +816,22 @@ export function createFoldImportFlow({
         // engine would refuse it, before the figure crosses to the worker.
         const over = foldOverFaceCap(scene.faces.length);
         if (over) {
-          store.setState({ phase: 'refused', request, refusal: { kind: 'engine', refused: { refusal: foldImportFaceCapRefusal(over) } } }, true);
+          store.setState(
+            {
+              phase: 'refused',
+              request,
+              refusal: { kind: 'engine', refused: { refusal: foldImportFaceCapRefusal(over) } },
+            },
+            true
+          );
           return;
         }
         const landed = await ask(where.state, (engine, id) =>
           engine.importEditFoldedFigure(scene, targetOf(where, id, figure.held), limits)
         );
         if (mine !== ticket) {
-          if (landed?.status === 'ok') void ask(where.state, (engine) => engine.release([landed.state])).catch(() => {});
+          if (landed?.status === 'ok')
+            void ask(where.state, (engine) => engine.release([landed.state])).catch(() => {});
           return;
         }
         if (!landed) {
@@ -718,20 +839,37 @@ export function createFoldImportFlow({
           return;
         }
         if (landed.status !== 'ok') {
-          store.setState({ phase: 'refused', request, refusal: { kind: 'engine', refused: landed } }, true);
+          store.setState(
+            { phase: 'refused', request, refusal: { kind: 'engine', refused: landed } },
+            true
+          );
           return;
         }
-        await commitLandedStep(request, where, landed, foldShapeOfOutline(landed.summary.sheet), mine, undefined, batch);
+        await commitLandedStep(
+          request,
+          where,
+          landed,
+          foldShapeOfOutline(landed.summary.sheet),
+          mine,
+          undefined,
+          batch
+        );
         return;
       }
 
-      const source = request.kind === 'sample' ? sampleSource(request.sample) : request.kind === 'project-cp' ? project?.source : request.source;
+      const source =
+        request.kind === 'sample'
+          ? sampleSource(request.sample)
+          : request.kind === 'project-cp'
+            ? project?.source
+            : request.source;
       if (!source) {
         store.setState(local(request, 'unsupported_file'), true);
         return;
       }
-      const opened: FoldEngineOutcome<FoldImportOpened> | null = await ask(where.state, (engine, id) =>
-        engine.importCp(source, targetOf(where, id, project?.held), limits)
+      const opened: FoldEngineOutcome<FoldImportOpened> | null = await ask(
+        where.state,
+        (engine, id) => engine.importCp(source, targetOf(where, id, project?.held), limits)
       );
       if (mine !== ticket || disposed) {
         if (opened?.status === 'ok') {
@@ -744,7 +882,15 @@ export function createFoldImportFlow({
         return;
       }
       if (opened.status !== 'ok') {
-        store.setState({ phase: 'refused', request, refusal: { kind: 'engine', refused: opened }, searchLimited: (limits?.maxNodes ?? 0) >= 12_800_000 }, true);
+        store.setState(
+          {
+            phase: 'refused',
+            request,
+            refusal: { kind: 'engine', refused: opened },
+            searchLimited: (limits?.maxNodes ?? 0) >= 12_800_000,
+          },
+          true
+        );
         return;
       }
       // Said before any order is chosen: a sheet the document cannot keep never lands.
@@ -768,15 +914,36 @@ export function createFoldImportFlow({
         return;
       }
       if (chooseLayerOrder) prefetchLayerOrder?.();
-      if (chooseLayerOrder && (await chooseInDialog(chooseLayerOrder, request, import_, choice, mine))) return;
+      if (
+        chooseLayerOrder &&
+        (await chooseInDialog(chooseLayerOrder, request, import_, choice, mine))
+      )
+        return;
       if (mine !== ticket) return;
-      for (const component of opened.components) if (component.orders > 1) onChoiceOffered?.(component.orders);
+      for (const component of opened.components)
+        if (component.orders > 1) onChoiceOffered?.(component.orders);
       const snapshot = session.store.getState();
       context = { cursor: snapshot.cursor, state: selectFoldCursorNode(snapshot).state };
-      store.setState({ phase: 'choosing', request, opened, choice, previews: new Map(), committing: false, confirmed: opened.components.map((c) => c.orders === 1 && !c.truncated), component: Math.max(0, opened.components.findIndex((c) => c.orders > 1 || c.truncated)) }, true);
+      store.setState(
+        {
+          phase: 'choosing',
+          request,
+          opened,
+          choice,
+          previews: new Map(),
+          committing: false,
+          confirmed: opened.components.map((c) => c.orders === 1 && !c.truncated),
+          component: Math.max(
+            0,
+            opened.components.findIndex((c) => c.orders > 1 || c.truncated)
+          ),
+        },
+        true
+      );
       void runPreviews();
     } catch (error) {
-      if (mine === ticket) store.setState({ phase: 'failed', request, error: errorEnvelope(error) }, true);
+      if (mine === ticket)
+        store.setState({ phase: 'failed', request, error: errorEnvelope(error) }, true);
     }
   };
 
@@ -788,20 +955,47 @@ export function createFoldImportFlow({
       const now = store.getState();
       if (now.phase !== 'choosing' || now.committing || now.searching) return;
       const listed = now.opened.components[component]?.orders ?? 0;
-      if (!Number.isInteger(order) || order < 0 || order >= listed || now.choice[component] === order) return;
-      store.setState({ ...now, choice: withFoldOrder(now.choice, component, order), confirmed: now.confirmed.map((value, i) => i === component ? false : value), component }, true);
+      if (
+        !Number.isInteger(order) ||
+        order < 0 ||
+        order >= listed ||
+        now.choice[component] === order
+      )
+        return;
+      store.setState(
+        {
+          ...now,
+          choice: withFoldOrder(now.choice, component, order),
+          confirmed: now.confirmed.map((value, i) => (i === component ? false : value)),
+          component,
+        },
+        true
+      );
       void runPreviews();
     },
 
     region(component) {
       const now = store.getState();
-      if (now.phase !== 'choosing' || now.committing || now.searching || !now.opened.components[component]) return;
+      if (
+        now.phase !== 'choosing' ||
+        now.committing ||
+        now.searching ||
+        !now.opened.components[component]
+      )
+        return;
       store.setState({ ...now, component }, true);
     },
 
     async accept(component) {
       const now = store.getState();
-      if (now.phase !== 'choosing' || now.committing || now.searching || now.component !== component || now.previews.get(foldOrderChoiceKey(now.choice))?.status !== 'ready') return;
+      if (
+        now.phase !== 'choosing' ||
+        now.committing ||
+        now.searching ||
+        now.component !== component ||
+        now.previews.get(foldOrderChoiceKey(now.choice))?.status !== 'ready'
+      )
+        return;
       onOrderResolved?.('accepted', now.opened.components[component]?.orders ?? 1);
       const confirmed = now.confirmed.map((value, i) => value || i === component);
       const next = confirmed.findIndex((value) => !value);
@@ -812,13 +1006,25 @@ export function createFoldImportFlow({
     async commit() {
       const now = store.getState();
       const import_ = held;
-      if (now.phase !== 'choosing' || now.committing || now.searching || !import_ || now.confirmed.some((value) => !value) || now.previews.get(foldOrderChoiceKey(now.choice))?.status !== 'ready') return;
+      if (
+        now.phase !== 'choosing' ||
+        now.committing ||
+        now.searching ||
+        !import_ ||
+        now.confirmed.some((value) => !value) ||
+        now.previews.get(foldOrderChoiceKey(now.choice))?.status !== 'ready'
+      )
+        return;
       const mine = ticket;
       store.setState({ ...now, committing: true }, true);
       try {
         await pickAndCommit(now.request, import_, now.choice, mine);
       } catch (error) {
-        if (mine === ticket) store.setState({ phase: 'failed', request: now.request, error: errorEnvelope(error) }, true);
+        if (mine === ticket)
+          store.setState(
+            { phase: 'failed', request: now.request, error: errorEnvelope(error) },
+            true
+          );
       }
     },
 
@@ -827,13 +1033,18 @@ export function createFoldImportFlow({
       if (now.phase === 'choosing' && !now.committing && !now.opened.count.exact) {
         const import_ = held;
         if (!import_ || now.searching || now.searchLimited) return;
-        const limits = { perComponent: Math.min(64_000, (lastLimits?.perComponent ?? 1000) * 4), maxNodes: Math.min(12_800_000, (lastLimits?.maxNodes ?? 200_000) * 4) };
+        const limits = {
+          perComponent: Math.min(64_000, (lastLimits?.perComponent ?? 1000) * 4),
+          maxNodes: Math.min(12_800_000, (lastLimits?.maxNodes ?? 200_000) * 4),
+        };
         const mine = ticket;
         const searchLimited = limits.perComponent >= 64_000 && limits.maxNodes >= 12_800_000;
         lastLimits = limits;
         store.setState({ ...now, searching: true, searchFailed: false, searchLimited }, true);
         try {
-          const result = await ask(import_.where.state, (engine) => engine.importSearch(import_.handle, now.choice, limits));
+          const result = await ask(import_.where.state, (engine) =>
+            engine.importSearch(import_.handle, now.choice, limits)
+          );
           if (mine !== ticket) return;
           if (!result || result.status !== 'ok') {
             store.setState({ ...now, searching: false, searchFailed: true, searchLimited }, true);
@@ -842,23 +1053,47 @@ export function createFoldImportFlow({
           lastLimits = limits;
           held = { ...import_, opened: result.opened };
           const previous = now.previews.get(foldOrderChoiceKey(now.choice));
-          store.setState({ ...now, opened: result.opened, choice: result.choice,
-            previews: new Map(previous ? [[foldOrderChoiceKey(result.choice), previous]] : []), searching: false,
-            searchLimited,
-          }, true);
+          store.setState(
+            {
+              ...now,
+              opened: result.opened,
+              choice: result.choice,
+              previews: new Map(previous ? [[foldOrderChoiceKey(result.choice), previous]] : []),
+              searching: false,
+              searchLimited,
+            },
+            true
+          );
           void runPreviews();
         } catch {
-          if (mine === ticket) store.setState({ ...now, searching: false, searchFailed: true, searchLimited }, true);
+          if (mine === ticket)
+            store.setState({ ...now, searching: false, searchFailed: true, searchLimited }, true);
         }
         return;
       }
       // The Layer order dialog's order refused has nothing to search again: the order was the dialog's.
-      if (now.phase !== 'refused' || now.searchLimited || now.refusal.kind !== 'engine' || now.refusal.via) return;
+      if (
+        now.phase !== 'refused' ||
+        now.searchLimited ||
+        now.refusal.kind !== 'engine' ||
+        now.refusal.via
+      )
+        return;
       const { refusal } = now.refusal.refused;
       if (refusal.code !== 'import_budget_exceeded') return;
       const spent = (refusal as Readonly<Record<string, unknown>>).nodes;
       const nodes = typeof spent === 'number' && spent > 0 ? spent : 1;
-      await open(now.request, { ...lastLimits, maxNodes: Math.min(12_800_000, Math.ceil(Math.max(nodes, lastLimits?.maxNodes ?? 0) * SEARCH_LONGER_FACTOR)) }, lastBatch);
+      await open(
+        now.request,
+        {
+          ...lastLimits,
+          maxNodes: Math.min(
+            12_800_000,
+            Math.ceil(Math.max(nodes, lastLimits?.maxNodes ?? 0) * SEARCH_LONGER_FACTOR)
+          ),
+        },
+        lastBatch
+      );
     },
 
     reset() {

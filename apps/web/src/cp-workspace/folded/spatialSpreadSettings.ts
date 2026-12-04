@@ -11,9 +11,7 @@ export const spatialSpreadPercent = (amount: number): number =>
 export const spatialSpreadFromPercent = (percent: number): number =>
   (percent / 100) * MAX_SPATIAL_SPREAD_AMOUNT;
 
-export function readSpatialSpread(
-  value: unknown
-): SpatialSpread | undefined | null | typeof NEWER {
+export function readSpatialSpread(value: unknown): SpatialSpread | undefined | null | typeof NEWER {
   if (value === undefined) return undefined;
   if (!isRecord(value)) return null;
   if (
@@ -22,11 +20,7 @@ export function readSpatialSpread(
     value.version !== 1
   )
     return NEWER;
-  if (
-    typeof value.amount !== 'number' ||
-    !Number.isFinite(value.amount) ||
-    value.amount < 0
-  )
+  if (typeof value.amount !== 'number' || !Number.isFinite(value.amount) || value.amount < 0)
     return null;
   if (value.amount > MAX_SPATIAL_SPREAD_AMOUNT) return NEWER;
   return { kind: 'spatial', version: 1, amount: value.amount };

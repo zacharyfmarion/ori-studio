@@ -42,16 +42,13 @@ import {
   toPoint,
   transformLine,
 } from '../../canvas/foldCanvasGeometry';
-import {
-  faceAt,
-  modelMap,
-  reflection,
-  RepeatFailure,
-} from '../../repeat/repeatGeometry';
+import { faceAt, modelMap, reflection, RepeatFailure } from '../../repeat/repeatGeometry';
 
 import { pleatArrow, pleatReturnSpans } from './pleatActionGeometry';
 
-export type PleatEngine = FoldWasmEngine & FoldWasmCompoundEngine & Pick<FoldWasmPlaneEngine, 'plane_action' | 'plane_axiom_candidates'>;
+export type PleatEngine = FoldWasmEngine &
+  FoldWasmCompoundEngine &
+  Pick<FoldWasmPlaneEngine, 'plane_action' | 'plane_axiom_candidates'>;
 export type PleatInput = Extract<FoldEngineOp, { kind: 'pleat' }>;
 const fail = (reason: string): FoldEngineRefused => ({
   status: 'refused',
@@ -108,10 +105,7 @@ export function pleatFirst(op: PleatInput): FoldEngineOp {
   };
 }
 /** The first fold's choices: its line's root — the step's own, or the valley's (`secondRoot`) when it folds first — and its completion. */
-export function pleatFirstChoices(
-  choices?: FoldChoices,
-  op?: PleatInput,
-): FoldChoices | undefined {
+export function pleatFirstChoices(choices?: FoldChoices, op?: PleatInput): FoldChoices | undefined {
   const root = op && pleatMovesMountainEnd(op) ? op.secondRoot : choices?.root;
   const completion = op?.resolved?.[0].completion;
   return root || completion
@@ -119,7 +113,15 @@ export function pleatFirstChoices(
     : undefined;
 }
 function pointInModel(scene: FoldScene, at: SheetPoint) {
-  const face = scene.faces.findIndex(f => f.points.length >= 3 && insideConvex(f.points.map(v => scene.sheet_points[v]!), toPoint(at), 1e-6));
+  const face = scene.faces.findIndex(
+    (f) =>
+      f.points.length >= 3 &&
+      insideConvex(
+        f.points.map((v) => scene.sheet_points[v]!),
+        toPoint(at),
+        1e-6
+      )
+  );
   if (face < 0) throw new RepeatFailure('repeat_reference');
   return applyIsometry(modelMap(scene, face), toPoint(at));
 }
@@ -134,16 +136,22 @@ function secondLine(
   scene: FoldScene,
   root: FoldModelLine | undefined,
   second: PleatInput['line'],
-  plane?: FoldWorkingPlane,
+  plane?: FoldWorkingPlane
 ): FoldModelLine {
   if (second.via === 'model') return second.line;
   if (second.via === 'axiom') {
-    const result = take((plane ? raw.plane_axiom_candidates(parent, plane.on, second) : raw.axiom_candidates(parent, second)) as FoldEngineOutcome<FoldAxiomCandidates>);
+    const result = take(
+      (plane
+        ? raw.plane_axiom_candidates(parent, plane.on, second)
+        : raw.axiom_candidates(parent, second)) as FoldEngineOutcome<FoldAxiomCandidates>
+    );
     if (!root) throw new Refused(fail('reference'));
     const match = result.candidates.find(({ line }) => {
       const sign = line.n[0] * root.n[0] + line.n[1] * root.n[1] < 0 ? -1 : 1;
-      return Math.hypot(line.n[0] - sign * root.n[0], line.n[1] - sign * root.n[1]) < 1e-6
-        && Math.abs(line.d - sign * root.d) < 1e-6;
+      return (
+        Math.hypot(line.n[0] - sign * root.n[0], line.n[1] - sign * root.n[1]) < 1e-6 &&
+        Math.abs(line.d - sign * root.d) < 1e-6
+      );
     });
     if (!match) throw new Refused(fail('reference'));
     return match.line;
@@ -156,8 +164,7 @@ function secondLine(
       const dx = c.to.x - c.from.x,
         dy = c.to.y - c.from.y,
         length = Math.hypot(dx, dy);
-      const u =
-        ((p.x - c.from.x) * dx + (p.y - c.from.y) * dy) / (length * length);
+      const u = ((p.x - c.from.x) * dx + (p.y - c.from.y) * dy) / (length * length);
       return (
         c.letter !== null &&
         u >= -1e-7 &&
@@ -168,27 +175,22 @@ function secondLine(
     if (!c) throw new Refused(fail('reference'));
     ends = [toPair(c.from), toPair(c.to)];
   }
-  const line = lineThrough(
-    pointInModel(scene, ends[0]),
-    pointInModel(scene, ends[1]),
-  );
+  const line = lineThrough(pointInModel(scene, ends[0]), pointInModel(scene, ends[1]));
   if (!line) throw new Refused(fail('lines'));
   return line;
 }
-function geometry(
-  raw: PleatEngine,
-  parent: number,
-  op: PleatInput,
-  choices?: FoldChoices,
-) {
+function geometry(raw: PleatEngine, parent: number, op: PleatInput, choices?: FoldChoices) {
   const mountainEnd = pleatMovesMountainEnd(op);
   const first = pleatFirst(op),
     rooted = pleatFirstChoices(choices, op);
-  const { analysis, spatial } = take(raw.analyse(parent, first, rooted) as FoldEngineOutcome<FoldAnalysed>);
+  const { analysis, spatial } = take(
+    raw.analyse(parent, first, rooted) as FoldEngineOutcome<FoldAnalysed>
+  );
   const scene = raw.scene(parent) as FoldStateScene;
-  const source = scene.spatial && spatial && op.plane
-    ? pleatPlanePaper(scene, raw.poses(parent) as FoldStatePoses, spatial, op.plane)
-    : flatSceneOf(scene);
+  const source =
+    scene.spatial && spatial && op.plane
+      ? pleatPlanePaper(scene, raw.poses(parent) as FoldStatePoses, spatial, op.plane)
+      : flatSceneOf(scene);
   if (!source) throw new Refused(fail('reference'));
   const second = mountainEnd
       ? secondLine(raw, parent, source, choices?.root, op.line, spatial ? op.plane : undefined)
@@ -202,8 +204,7 @@ function geometry(
   };
   const side = analysis.side === 'positive' ? 1 : -1;
   // The line folded second must lie on the side that moves, apart from the first.
-  if (parallel && (aligned.d - a.d) * side <= 1e-6)
-    throw new Refused(fail('lines'));
+  if (parallel && (aligned.d - a.d) * side <= 1e-6) throw new Refused(fail('lines'));
   return {
     first,
     rooted,
@@ -220,11 +221,18 @@ function returnFold(
   parent: number,
   op: PleatInput,
   choices: FoldChoices | undefined,
-  first: FoldStepLanded,
+  first: FoldStepLanded
 ) {
   const g = geometry(raw, parent, op, choices);
   if (g.spatial) {
-    const back = spatialPleatReturn(g.source, g.analysis, g.second, g.side, raw.poses(first.state) as FoldStatePoses, g.mountainEnd ? 'mountain' : 'valley');
+    const back = spatialPleatReturn(
+      g.source,
+      g.analysis,
+      g.second,
+      g.side,
+      raw.poses(first.state) as FoldStatePoses,
+      g.mountainEnd ? 'mountain' : 'valley'
+    );
     if (!back) throw new Refused(fail('tip'));
     return back;
   }
@@ -239,9 +247,7 @@ function returnFold(
       original = pointInModel(g.source, at);
     if (
       !g.analysis.moving.includes(g.source.lineage[owner]!.id) ||
-      (g.analysis.line.n[0] * original.x +
-        g.analysis.line.n[1] * original.y -
-        g.analysis.line.d) *
+      (g.analysis.line.n[0] * original.x + g.analysis.line.n[1] * original.y - g.analysis.line.d) *
         g.side <=
         1e-8
     )
@@ -251,12 +257,10 @@ function returnFold(
     const tip = clipConvex(
       sheet.map((p) => applyIsometry(transform, p)),
       line,
-      g.side,
+      g.side
     );
     if (tip.length >= 3 && Math.abs(polygonArea(tip)) > 1e-10)
-      witnesses.push(
-        toPair(applyIsometry(invertIsometry(transform), polygonCentroid(tip))),
-      );
+      witnesses.push(toPair(applyIsometry(invertIsometry(transform), polygonCentroid(tip))));
   }
   if (!witnesses.length) throw new Refused(fail('tip'));
   // The first fold turned the flap over. A mountain as seen now makes the
@@ -272,7 +276,7 @@ function returnFold(
 }
 function choiceFor(
   rooted: FoldChoices | undefined,
-  p: FoldPleatPlacement,
+  p: FoldPleatPlacement
 ): FoldChoices | undefined {
   return rooted || p.completion
     ? { ...rooted, ...(p.completion ? { completion: p.completion } : {}) }
@@ -289,14 +293,14 @@ function* placements(
   state: number,
   op: FoldEngineOp,
   choices: FoldChoices | undefined,
-  query: FoldOrderQuery,
+  query: FoldOrderQuery
 ): FoldSearch<FoldPleatPlacement[]> {
   let result = take(
     raw.order_selection(state, op, choices, {
       ...query,
       index: 0,
       batch: 0,
-    }) as FoldEngineOutcome<FoldOrderSelection>,
+    }) as FoldEngineOutcome<FoldOrderSelection>
   );
   for (let batch = 1; !result.count.exact && batch <= 8; batch++) {
     yield;
@@ -305,11 +309,10 @@ function* placements(
         ...query,
         index: 0,
         batch,
-      }) as FoldEngineOutcome<FoldOrderSelection>,
+      }) as FoldEngineOutcome<FoldOrderSelection>
     );
   }
-  if (!result.count.exact || result.count.orders > 64)
-    throw new Refused(fail('limit'));
+  if (!result.count.exact || result.count.orders > 64) throw new Refused(fail('limit'));
   const entries: FoldPleatPlacement[] = [];
   for (let i = 0; i < result.count.orders; i++) {
     if (i > 0) yield;
@@ -321,7 +324,7 @@ function* placements(
               ...query,
               index: i,
               batch: 8,
-            }) as FoldEngineOutcome<FoldOrderSelection>,
+            }) as FoldEngineOutcome<FoldOrderSelection>
           );
     entries.push({
       landing: item.landing ?? { kind: 'outer' },
@@ -336,17 +339,21 @@ function verifySecond(
   state: number,
   op: FoldEngineOp,
   choices: FoldChoices | undefined,
-  allowed: Set<number>,
+  allowed: Set<number>
 ) {
-  const a = take(
-    raw.analyse(state, op, choices) as FoldEngineOutcome<FoldAnalysed>,
-  ).analysis;
+  const a = take(raw.analyse(state, op, choices) as FoldEngineOutcome<FoldAnalysed>).analysis;
   const extra = a.moving.filter((face) => !allowed.has(face));
   if (extra.length) throw new Refused({ ...fail('material'), faces: extra });
 }
 
 /** A rejected return is shown on the original paper, before the first leg split it. */
-function rejectedReturn(raw: PleatEngine, parent: number, first: number, op: PleatInput, detail: FoldEngineRefused): FoldEngineRefused {
+function rejectedReturn(
+  raw: PleatEngine,
+  parent: number,
+  first: number,
+  op: PleatInput,
+  detail: FoldEngineRefused
+): FoldEngineRefused {
   const refusal = fail('return');
   if (!op.plane || (!detail.faces.length && !detail.edges?.length)) return refusal;
   const before = raw.poses(parent) as FoldStatePoses;
@@ -356,11 +363,20 @@ function rejectedReturn(raw: PleatEngine, parent: number, first: number, op: Ple
     const piece = after.faces.find((face) => face.id === id);
     if (!piece) continue;
     const inside = polygonCentroid(piece.ring.map((v) => after.sheet_points[v]!));
-    const original = before.faces.find((face) => insideConvex(face.ring.map((v) => before.sheet_points[v]!), inside));
+    const original = before.faces.find((face) =>
+      insideConvex(
+        face.ring.map((v) => before.sheet_points[v]!),
+        inside
+      )
+    );
     if (original) faces.add(original.id);
   }
   const edges = detail.edges?.filter((id) => before.creases.some((crease) => crease.id === id));
-  return { ...refusal, faces: [...faces].sort((a, b) => a - b), ...(edges?.length ? { edges } : {}) };
+  return {
+    ...refusal,
+    faces: [...faces].sort((a, b) => a - b),
+    ...(edges?.length ? { edges } : {}),
+  };
 }
 /**
  * How long a pleat's order search may run: two legs whose placement searches
@@ -404,14 +420,18 @@ export function pleatOrders(
   parent: number,
   op: PleatInput,
   choices: FoldChoices | undefined,
-  query: FoldOrderQuery,
+  query: FoldOrderQuery
 ): FoldEngineOutcome<FoldOrderSelection> {
   return runFoldSearch(pleatOrderSearch(raw, parent, op, choices, query), pleatSearchBudget(query));
 }
 
 type PleatFound = { resolved: NonNullable<FoldPleatOp['resolved']>; key: string }[];
 
-function pleatAnswer(results: PleatFound, query: FoldOrderQuery, exact: boolean): FoldEngineOutcome<FoldOrderSelection> {
+function pleatAnswer(
+  results: PleatFound,
+  query: FoldOrderQuery,
+  exact: boolean
+): FoldEngineOutcome<FoldOrderSelection> {
   const index = query.index % results.length;
   return {
     status: 'ok',
@@ -435,7 +455,7 @@ export function* pleatOrderSearch(
   parent: number,
   op: PleatInput,
   choices: FoldChoices | undefined,
-  query: FoldOrderQuery,
+  query: FoldOrderQuery
 ): FoldSearch<FoldEngineOutcome<FoldOrderSelection>> {
   const owned: number[] = [];
   const results: PleatFound = [];
@@ -450,19 +470,13 @@ export function* pleatOrderSearch(
         raw.apply(
           parent,
           placed(g.first, p),
-          choiceFor(g.rooted, p),
-        ) as FoldEngineOutcome<FoldStepLanded>,
+          choiceFor(g.rooted, p)
+        ) as FoldEngineOutcome<FoldStepLanded>
       );
       owned.push(one.state);
       try {
         const firstOp = { ...input, resolved: [p, p] as const };
-        const { second, allowed } = returnFold(
-          raw,
-          parent,
-          firstOp,
-          choices,
-          one,
-        );
+        const { second, allowed } = returnFold(raw, parent, firstOp, choices, one);
         yield;
         for (const q of yield* placements(raw, one.state, second, undefined, query)) {
           if (++attempts > 256) throw new Refused(fail('limit'));
@@ -472,16 +486,11 @@ export function* pleatOrderSearch(
               twoChoices = choiceFor(undefined, q);
             verifySecond(raw, one.state, twoOp, twoChoices, allowed);
             const two = take(
-              raw.apply(
-                one.state,
-                twoOp,
-                twoChoices,
-              ) as FoldEngineOutcome<FoldStepLanded>,
+              raw.apply(one.state, twoOp, twoChoices) as FoldEngineOutcome<FoldStepLanded>
             );
             owned.push(two.state);
             const key = [...raw.canonical_keys(two.state)].sort().join('\n');
-            if (!results.some((r) => r.key === key))
-              results.push({ resolved: [p, q], key });
+            if (!results.some((r) => r.key === key)) results.push({ resolved: [p, q], key });
           } catch (error) {
             if (!(error instanceof Refused)) throw error;
             refusal = rejectedReturn(raw, parent, one.state, input, error.result);
@@ -489,10 +498,7 @@ export function* pleatOrderSearch(
         }
       } catch (error) {
         if (!(error instanceof Refused)) throw error;
-        if (
-          'reason' in error.result.refusal &&
-          error.result.refusal.reason === 'limit'
-        )
+        if ('reason' in error.result.refusal && error.result.refusal.reason === 'limit')
           throw error;
         refusal = rejectedReturn(raw, parent, one.state, input, error.result);
       }
@@ -515,7 +521,7 @@ export function applyPleat(
   parent: number,
   input: PleatInput,
   choices: FoldChoices | undefined,
-  hold: (state: number, children: number[]) => void,
+  hold: (state: number, children: number[]) => void
 ): FoldEngineOutcome<FoldStepLanded> {
   const owned: number[] = [];
   try {
@@ -539,24 +545,25 @@ export function applyPleat(
       raw.apply(
         parent,
         placed(g.first, p),
-        choiceFor(g.rooted, p),
-      ) as FoldEngineOutcome<FoldStepLanded>,
+        choiceFor(g.rooted, p)
+      ) as FoldEngineOutcome<FoldStepLanded>
     );
     owned.push(first.state);
     const { second, allowed } = returnFold(raw, parent, op, choices, first),
       two = placed(second, q),
       chosen = choiceFor(undefined, q);
     verifySecond(raw, first.state, two, chosen, allowed);
-    const last = take(
-      raw.apply(first.state, two, chosen) as FoldEngineOutcome<FoldStepLanded>,
-    );
+    const last = take(raw.apply(first.state, two, chosen) as FoldEngineOutcome<FoldStepLanded>);
     owned.push(last.state);
     hold(last.state, [first.state]);
     owned.length = 0;
     // The final leg's tuck/compound report describes only half of the pleat.
     return { status: 'ok', state: last.state, summary: last.summary, report: null };
   } catch (error) {
-    if (error instanceof Refused) return owned.length ? rejectedReturn(raw, parent, owned[0]!, input, error.result) : error.result;
+    if (error instanceof Refused)
+      return owned.length
+        ? rejectedReturn(raw, parent, owned[0]!, input, error.result)
+        : error.result;
     if (error instanceof RepeatFailure) return fail('reference');
     throw error;
   } finally {
@@ -567,24 +574,38 @@ export function pleatAction(
   raw: PleatEngine,
   parent: number,
   op: PleatInput,
-  choices?: FoldChoices,
+  choices?: FoldChoices
 ): FoldEngineOutcome<FoldActed> {
   try {
     const g = geometry(raw, parent, op, choices),
       original = take(
-        (op.plane && g.spatial ? raw.plane_action(parent, g.first, g.rooted, op.plane.seen) : raw.action(parent, g.first, g.rooted)) as FoldEngineOutcome<FoldActed>,
+        (op.plane && g.spatial
+          ? raw.plane_action(parent, g.first, g.rooted, op.plane.seen)
+          : raw.action(parent, g.first, g.rooted)) as FoldEngineOutcome<FoldActed>
       );
     // The first fold's spans are its own letter's: the return's are the other.
-    const spans = pleatReturnSpans(g.source, g.analysis.moving, g.analysis.line, g.second, g.side,
-      g.mountainEnd ? 'mountain' : 'valley');
-    const view = original.spatial?.flipped ? [-1, 0, 0, 0, 1, 0] as const : g.source.view_transform;
+    const spans = pleatReturnSpans(
+      g.source,
+      g.analysis.moving,
+      g.analysis.line,
+      g.second,
+      g.side,
+      g.mountainEnd ? 'mountain' : 'valley'
+    );
+    const view = original.spatial?.flipped
+      ? ([-1, 0, 0, 0, 1, 0] as const)
+      : g.source.view_transform;
     const returned = original.spatial?.flipped
-      ? spans.map(s => ({ ...s, from: applyIsometry(view, s.from), to: applyIsometry(view, s.to) }))
+      ? spans.map((s) => ({
+          ...s,
+          from: applyIsometry(view, s.from),
+          to: applyIsometry(view, s.to),
+        }))
       : spans;
     const arrow = pleatArrow(
       transformLine(view, g.analysis.line),
       transformLine(view, g.second),
-      returned,
+      returned
     );
     return {
       status: 'ok',

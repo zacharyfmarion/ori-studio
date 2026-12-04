@@ -271,7 +271,9 @@ describe('CommandDialogModal', () => {
       });
       // Destructive: Cancel, so Enter cannot delete by accident.
       expect(document.activeElement).toBe(findButton('Cancel'));
-      expect(container?.querySelector('[role="dialog"]')?.hasAttribute('data-shortcut-barrier')).toBe(true);
+      expect(
+        container?.querySelector('[role="dialog"]')?.hasAttribute('data-shortcut-barrier')
+      ).toBe(true);
       await act(async () => {
         findButton('Cancel').click();
         await result;
@@ -279,7 +281,11 @@ describe('CommandDialogModal', () => {
       expect(document.activeElement).toBe(before);
 
       act(() => {
-        result = requestConfirmation({ title: 'Reset Layout', message: '?', confirmLabel: 'Reset' });
+        result = requestConfirmation({
+          title: 'Reset Layout',
+          message: '?',
+          confirmLabel: 'Reset',
+        });
       });
       expect(document.activeElement).toBe(findButton('Reset'));
     } finally {
@@ -548,8 +554,8 @@ describe('CommandDialogModal', () => {
       (rendered.querySelector('[aria-label="Include folded figure"]') as HTMLButtonElement).click();
     });
     // The section opens with the switch.
-    const sectionToggle = Array.from(rendered.querySelectorAll('button[aria-expanded]')).find((button) =>
-      button.textContent?.includes('Folded figure')
+    const sectionToggle = Array.from(rendered.querySelectorAll('button[aria-expanded]')).find(
+      (button) => button.textContent?.includes('Folded figure')
     );
     expect(sectionToggle?.getAttribute('aria-expanded')).toBe('true');
 
@@ -639,9 +645,9 @@ describe('CommandDialogModal', () => {
       });
     });
 
-    expect(
-      rendered.querySelector('[aria-label="Show grid lines"]')?.hasAttribute('disabled')
-    ).toBe(true);
+    expect(rendered.querySelector('[aria-label="Show grid lines"]')?.hasAttribute('disabled')).toBe(
+      true
+    );
     expect(rendered.textContent).toContain('Open an editable crease pattern to draw its grid');
   });
 
@@ -831,8 +837,9 @@ describe('CommandDialogModal', () => {
     const styleTrigger = () =>
       container?.querySelector<HTMLButtonElement>('button[aria-label="Style"]') ?? null;
     const colourField = (label: 'Front' | 'Back') =>
-      container?.querySelector<HTMLInputElement>(`input[type="color"][aria-label="${label} color"]`) ??
-      null;
+      container?.querySelector<HTMLInputElement>(
+        `input[type="color"][aria-label="${label} color"]`
+      ) ?? null;
     const preview = () =>
       decodeURIComponent(
         container?.querySelector('.export-modal__preview img')?.getAttribute('src') ?? ''
@@ -910,13 +917,17 @@ describe('CommandDialogModal', () => {
       });
       const option = document.querySelector<HTMLElement>('[role="option"]')!;
       await act(async () => {
-        option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        option.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        );
       });
       expect(document.querySelector('[role="option"]')).toBeNull();
       expect(styleTrigger()).not.toBeNull();
 
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        );
         await result;
       });
       await expect(result).resolves.toBeNull();
@@ -1000,12 +1011,16 @@ describe('CommandDialogModal', () => {
 
   describe('folded figure layer spread', () => {
     const DEPTH = { kind: 'depth', amount: 0.05, toward: 'down' } as const;
-    const spreadSwitch = () => container?.querySelector<HTMLButtonElement>('[aria-label="Spread layers"]') ?? null;
+    const spreadSwitch = () =>
+      container?.querySelector<HTMLButtonElement>('[aria-label="Spread layers"]') ?? null;
     const preview = () =>
-      decodeURIComponent(container?.querySelector('.export-modal__preview img')?.getAttribute('src') ?? '');
+      decodeURIComponent(
+        container?.querySelector('.export-modal__preview img')?.getAttribute('src') ?? ''
+      );
     const rowLabels = () =>
       Array.from(
-        spreadSwitch()?.closest('.export-modal__section')?.querySelectorAll('[data-field-label]') ?? []
+        spreadSwitch()?.closest('.export-modal__section')?.querySelectorAll('[data-field-label]') ??
+          []
       ).map((label) => label.textContent);
 
     afterEach(() => {
@@ -1034,7 +1049,9 @@ describe('CommandDialogModal', () => {
         });
       });
       await act(async () => {
-        (rendered.querySelector('[aria-label="Include folded figure"]') as HTMLButtonElement).click();
+        (
+          rendered.querySelector('[aria-label="Include folded figure"]') as HTMLButtonElement
+        ).click();
       });
       return { result };
     }
@@ -1049,7 +1066,14 @@ describe('CommandDialogModal', () => {
 
     it('puts Spread layers after Layer order, off the first time, and exports as before', async () => {
       const { result } = await openWithFigure();
-      expect(rowLabels()).toEqual(['Style', 'Side', 'Front color', 'Back color', 'Layer order', 'Spread layers']);
+      expect(rowLabels()).toEqual([
+        'Style',
+        'Side',
+        'Front color',
+        'Back color',
+        'Layer order',
+        'Spread layers',
+      ]);
       expect(spreadSwitch()?.getAttribute('aria-checked')).toBe('false');
       // No Presentation row: the figure is head-on.
       expect(container?.textContent).not.toContain('Presentation');
@@ -1076,7 +1100,10 @@ describe('CommandDialogModal', () => {
       const shown = preview();
       const resolved = await submit(result);
       expect(resolved?.options.foldedFigure.spread).toEqual(DEPTH);
-      expect(resolved?.content.foldedFigureSpread).toMatchObject({ kind: 'scene', spread: 'depth' });
+      expect(resolved?.content.foldedFigureSpread).toMatchObject({
+        kind: 'scene',
+        spread: 'depth',
+      });
       // The file is the preview: the content painted is the content resolved.
       expect(shown).toContain('<path');
     });

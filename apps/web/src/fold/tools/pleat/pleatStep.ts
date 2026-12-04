@@ -21,7 +21,12 @@ export interface FoldPleatIntent extends FoldLocateIntent {
 
 /** The valley line's own construction, made on the same starting pose. */
 function valleyIntent(intent: FoldPleatIntent): FoldLocateIntent {
-  return { ...intent, lineMode: intent.secondLineMode, picks: crimpPicks(intent).second, candidate: intent.secondCandidate ?? null };
+  return {
+    ...intent,
+    lineMode: intent.secondLineMode,
+    picks: crimpPicks(intent).second,
+    candidate: intent.secondCandidate ?? null,
+  };
 }
 
 /** A second independent construction, made on the same starting pose. */
@@ -68,24 +73,24 @@ export type FoldPleatFirst = FoldAlongLocated & { mountainEnd?: true };
  */
 export function locatePleatFirst(
   intent: FoldPleatIntent,
-  index: FoldPickIndex,
+  index: FoldPickIndex
 ): FoldPleatFirst | Exclude<ReturnType<typeof locateAlongLine>, FoldAlongLocated> {
   const firstIntent = { ...intent, picks: crimpPicks(intent).first };
   const mountain = locateAlongLine({ ...firstIntent, swapped: false }, index, false);
   const valley = locateValley(intent, index);
-  if ('status' in mountain || 'status' in valley)
-    return locateAlongLine(firstIntent, index, false);
+  if ('status' in mountain || 'status' in valley) return locateAlongLine(firstIntent, index, false);
   if (intent.swapped) {
-    const first = locateToward({ ...valleyIntent(intent), swapped: false }, index, mountain.sceneLine);
+    const first = locateToward(
+      { ...valleyIntent(intent), swapped: false },
+      index,
+      mountain.sceneLine
+    );
     return 'status' in first ? first : { ...first, mountainEnd: true };
   }
   return locateToward(firstIntent, index, valley.sceneLine);
 }
 
-export function buildPleatStep(
-  intent: FoldPleatIntent,
-  index: FoldPickIndex,
-): FoldStepBuild {
+export function buildPleatStep(intent: FoldPleatIntent, index: FoldPickIndex): FoldStepBuild {
   const first = locatePleatFirst(intent, index);
   if ('status' in first) return first;
   const second = locateValley(intent, index);
@@ -120,12 +125,12 @@ export function buildPleatStep(
 /** The two lines as drawn: the mountain and the valley, whichever folds first. */
 export function pleatLines(intent: FoldPleatIntent, index: FoldPickIndex) {
   const first = locatePleatFirst(intent, index);
-  const mountain = 'status' in first ? null : first.mountainEnd ? locateMountain(intent, index) : first;
+  const mountain =
+    'status' in first ? null : first.mountainEnd ? locateMountain(intent, index) : first;
   const second = locateValley(intent, index);
   return {
     first: mountain ? lineAcrossPaper(index, mountain.sceneLine) : null,
-    second:
-      'status' in second ? null : lineAcrossPaper(index, second.sceneLine),
+    second: 'status' in second ? null : lineAcrossPaper(index, second.sceneLine),
   };
 }
 
@@ -136,7 +141,7 @@ export function pleatLines(intent: FoldPleatIntent, index: FoldPickIndex) {
  */
 export function pleatMaterialPoint(
   tools: Pick<FoldToolState, 'tool' | 'lineMode' | 'picks' | 'swapped'>,
-  index: FoldPickIndex,
+  index: FoldPickIndex
 ) {
   if (tools.tool !== 'pleat') return null;
   const picks = crimpPicks(tools);

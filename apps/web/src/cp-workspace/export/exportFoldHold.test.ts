@@ -31,7 +31,9 @@ describe('exportFoldHold', () => {
 
   it('holds the middle of the paper for a sheet with no spot, lines across sheets, or nothing picked', async () => {
     expect(await exportFoldHold(at.document, at.right, picked)).toBe(MIDDLE_OF_THE_PAPER);
-    expect(await exportFoldHold(at.document, [...at.left, ...at.right], picked)).toBe(MIDDLE_OF_THE_PAPER);
+    expect(await exportFoldHold(at.document, [...at.left, ...at.right], picked)).toBe(
+      MIDDLE_OF_THE_PAPER
+    );
     expect(await exportFoldHold(at.document, at.left, NO_HELD_SPOTS)).toBe(MIDDLE_OF_THE_PAPER);
     expect(await exportFoldHold(at.document, [], picked)).toBe(MIDDLE_OF_THE_PAPER);
   });
@@ -39,7 +41,9 @@ describe('exportFoldHold', () => {
   it('follows a sheet moved since the spot was picked: the spot where the sheet is now', async () => {
     const moved = heldCanvas({ x: 40, y: -7 }, RIGHT);
     sheetIndex.index = moved.index;
-    expect(await exportFoldHold(moved.document, moved.left, picked)).toEqual(holdAt({ x: 41, y: -4 }));
+    expect(await exportFoldHold(moved.document, moved.left, picked)).toEqual(
+      holdAt({ x: 41, y: -4 })
+    );
   });
 
   it('holds the middle while the sheets cannot be worked out', async () => {

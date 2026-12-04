@@ -53,7 +53,9 @@ export function selectFoldTool(
 ): boolean {
   const state = tools.store?.getState();
   const made = tool === 'precrease' && state !== undefined && locatesFoldThatStands(state);
-  const why = foldToolPlacedBlock(t, tool, placed) ?? (made ? t('tools:fold.window.creaseMade', 'The crease is made already') : null);
+  const why =
+    foldToolPlacedBlock(t, tool, placed) ??
+    (made ? t('tools:fold.window.creaseMade', 'The crease is made already') : null);
   if (why !== null) {
     refused(why);
     return false;
@@ -71,13 +73,20 @@ export function selectFoldTool(
  * and the sequence tools, Unfold to step and Repeat, work on a 3D state and
  * stay in hand (`implementation-plans/fold-3d-repeat.md`, R1).
  */
-export function foldPlacedToolDrop(state: Pick<FoldToolState, 'tool' | 'resume'>, placed: boolean): FoldToolId | null {
+export function foldPlacedToolDrop(
+  state: Pick<FoldToolState, 'tool' | 'resume'>,
+  placed: boolean
+): FoldToolId | null {
   if (!placed || worksOnPlacedState(state.tool)) return null;
   const { resume } = state;
-  return isOneStepTool(state.tool) && !isOneStepTool(resume) && worksOnPlacedState(resume) ? resume : 'valley';
+  return isOneStepTool(state.tool) && !isOneStepTool(resume) && worksOnPlacedState(resume)
+    ? resume
+    : 'valley';
 }
 
 /** What a toast says when a tool is put down for a 3D state: which tool, and why. */
 export function foldPlacedToolDropped(t: TFunction, tool: FoldToolId): string {
-  return t('tools:fold.placed.putDown', '{{tool}} needs flat paper, so it was put down.', { tool: foldToolLabel(t, tool) });
+  return t('tools:fold.placed.putDown', '{{tool}} needs flat paper, so it was put down.', {
+    tool: foldToolLabel(t, tool),
+  });
 }

@@ -112,7 +112,11 @@ export interface PageJsonLdMeta {
  * without the page restating the homepage's data. `inLanguage` says which of the nine
  * copies this is.
  */
-export function pageJsonLd(page: SitePage, locale: string, meta: PageJsonLdMeta): Record<string, unknown> {
+export function pageJsonLd(
+  page: SitePage,
+  locale: string,
+  meta: PageJsonLdMeta
+): Record<string, unknown> {
   const url = siteUrl(pagePath(page, locale));
   return {
     '@context': 'https://schema.org',

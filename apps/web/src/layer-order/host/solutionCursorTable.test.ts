@@ -31,7 +31,12 @@ interface Thing {
   holds: string;
 }
 function toyTable() {
-  return createSolutionCursorTable<Thing, number, { holds: string; world: number }, SolutionCursorOpening>({
+  return createSolutionCursorTable<
+    Thing,
+    number,
+    { holds: string; world: number },
+    SolutionCursorOpening
+  >({
     idOf: (thing) => thing.id,
     markOf: (thing, world) => ({ holds: thing.holds, world }),
     inStep: (mark, thing) => mark.holds === thing.holds,
@@ -51,7 +56,10 @@ const END = { outcome: 'end', position: solutionPosition(1, 3, false), counted: 
 const NEXT = { previous: false, next: true } as const;
 const PREVIOUS = { previous: true, next: false } as const;
 const BOTH = { previous: true, next: true } as const;
-const ask = { direction: 'next', open: async () => ({ source: FAKE_LAYER_ORDER_SOURCE, record: RECORD }) } as const;
+const ask = {
+  direction: 'next',
+  open: async () => ({ source: FAKE_LAYER_ORDER_SOURCE, record: RECORD }),
+} as const;
 
 async function seat(table: (typeof tables)[number], thing: Thing) {
   const cursor = scriptedSolutionCursor([END]);
@@ -113,7 +121,12 @@ describe('the hosts’ solutions-cursor table', () => {
   it('lets it go when a Layer order dialog opens, and as its host says (the workspace switching)', async () => {
     let hostDrop: (() => void) | null = null;
     const unwatched = vi.fn();
-    const watched = createSolutionCursorTable<Thing, number, { holds: string }, SolutionCursorOpening>({
+    const watched = createSolutionCursorTable<
+      Thing,
+      number,
+      { holds: string },
+      SolutionCursorOpening
+    >({
       idOf: (thing) => thing.id,
       markOf: (thing) => ({ holds: thing.holds }),
       inStep: (mark, thing) => mark.holds === thing.holds,
@@ -181,7 +194,9 @@ describe('the hosts’ solutions-cursor table', () => {
       expect(table.heldId()).toBeNull();
       // A press that has not answered yet still reads where the thing was.
       let answer: (step: typeof END) => void = () => {};
-      gateway.open.mockReturnValueOnce(scriptedSolutionCursor([() => new Promise((resolve) => (answer = resolve as never))]));
+      gateway.open.mockReturnValueOnce(
+        scriptedSolutionCursor([() => new Promise((resolve) => (answer = resolve as never))])
+      );
       const turn = table.begin(thing, 0);
       const stepped = turn.step(ask);
       await vi.waitFor(() => expect(table.heldId()).toBe('step'));
@@ -198,7 +213,9 @@ describe('the hosts’ solutions-cursor table', () => {
     const [table] = tables;
     const thing = { id: 'step', holds: 'a' };
     gateway.open.mockReturnValueOnce(
-      scriptedSolutionCursor([{ outcome: 'end', position: solutionPosition(2, 5, false), counted: true }])
+      scriptedSolutionCursor([
+        { outcome: 'end', position: solutionPosition(2, 5, false), counted: true },
+      ])
     );
     const turn = table.begin(thing, 0);
     await turn.step({ ...ask, direction: 'previous' });
@@ -249,7 +266,11 @@ describe('the hosts’ solutions-cursor table', () => {
       await turn.step({ ...ask, direction });
       turn.end(() => thing, 0);
     }
-    expect(table.place(thing)).toEqual({ position: solutionPosition(8, 8, false), counted: true, ended: BOTH });
+    expect(table.place(thing)).toEqual({
+      position: solutionPosition(8, 8, false),
+      counted: true,
+      ended: BOTH,
+    });
     expect(solutionPlaceEnds(table.place(thing)!)).toMatchObject({ first: true, last: true });
   });
 
@@ -261,7 +282,11 @@ describe('the hosts’ solutions-cursor table', () => {
         { outcome: 'end', position: solutionPosition(2, 3, false), counted: true },
         {
           outcome: 'moved',
-          applied: { record: RECORD, relations: new Uint32Array(), source: FAKE_LAYER_ORDER_SOURCE },
+          applied: {
+            record: RECORD,
+            relations: new Uint32Array(),
+            source: FAKE_LAYER_ORDER_SOURCE,
+          },
           position: solutionPosition(3, 3, false),
           counted: true,
         },
@@ -280,8 +305,15 @@ describe('the hosts’ solutions-cursor table', () => {
   });
 
   it('keeps the readout of the side shown when its thing turns over and straight back', async () => {
-    const answers: ((place: { position: ReturnType<typeof solutionPosition>; counted: boolean } | null) => void)[] = [];
-    const sided = createSolutionCursorTable<Thing & { side: 'front' | 'back' }, number, null, SolutionCursorOpening>({
+    const answers: ((
+      place: { position: ReturnType<typeof solutionPosition>; counted: boolean } | null
+    ) => void)[] = [];
+    const sided = createSolutionCursorTable<
+      Thing & { side: 'front' | 'back' },
+      number,
+      null,
+      SolutionCursorOpening
+    >({
       idOf: (thing) => thing.id,
       markOf: () => null,
       inStep: () => true,
@@ -329,7 +361,9 @@ describe('the hosts’ solutions-cursor table', () => {
   it('lets the cursor go when the press was given up on before its step moved (the host’s engine lost under it)', async () => {
     const [table] = tables;
     let answer: (step: { outcome: 'moved' } & Record<string, unknown>) => void = () => {};
-    const cursor = scriptedSolutionCursor([() => new Promise((resolve) => (answer = resolve as never))]);
+    const cursor = scriptedSolutionCursor([
+      () => new Promise((resolve) => (answer = resolve as never)),
+    ]);
     gateway.open.mockReturnValueOnce(cursor);
     const thing = { id: 'step', holds: 'a' };
     const turn = table.begin(thing, 0);
@@ -353,7 +387,16 @@ describe('the hosts’ solutions-cursor table', () => {
     const [table] = tables;
     gateway.open.mockReturnValueOnce(
       scriptedSolutionCursor([
-        { outcome: 'moved', applied: { record: RECORD, relations: new Uint32Array(), source: FAKE_LAYER_ORDER_SOURCE }, position: solutionPosition(2, 3), counted: true },
+        {
+          outcome: 'moved',
+          applied: {
+            record: RECORD,
+            relations: new Uint32Array(),
+            source: FAKE_LAYER_ORDER_SOURCE,
+          },
+          position: solutionPosition(2, 3),
+          counted: true,
+        },
       ])
     );
     const turn = table.begin({ id: 'step', holds: 'a' }, 0);
@@ -362,14 +405,18 @@ describe('the hosts’ solutions-cursor table', () => {
     expect(turn.mark()).toEqual({ holds: 'a', world: 0 });
     turn.landed((mark) => ({ ...mark, holds: 'b' }));
     turn.end(() => ({ id: 'step', holds: 'b' }), 0);
-    expect(table.place({ id: 'step', holds: 'b' })).toEqual({ position: solutionPosition(2, 3), counted: true });
+    expect(table.place({ id: 'step', holds: 'b' })).toEqual({
+      position: solutionPosition(2, 3),
+      counted: true,
+    });
     expect(table.place({ id: 'step', holds: 'a' })).toBeNull();
   });
 });
 
 describe('what every host’s pager and press read', () => {
   it('waits at the ends of a fixed order once the count is final: ‹ on the first, › on the last', () => {
-    const at = (index: number, n: number, exact: boolean) => solutionPlaceEnds({ position: solutionPosition(index, n, exact), counted: true });
+    const at = (index: number, n: number, exact: boolean) =>
+      solutionPlaceEnds({ position: solutionPosition(index, n, exact), counted: true });
     expect(at(1, 3, true)).toEqual({ first: true, last: false, only: false });
     expect(at(2, 3, true)).toEqual({ first: false, last: false, only: false });
     expect(at(3, 3, true)).toEqual({ first: false, last: true, only: false });
@@ -377,7 +424,8 @@ describe('what every host’s pager and press read', () => {
   });
 
   it('keeps ‹ at 1 until the count is final: the index counts the solutions found, not their rank (E9)', () => {
-    const at = (index: number, n: number) => solutionPlaceEnds({ position: solutionPosition(index, n, false), counted: true });
+    const at = (index: number, n: number) =>
+      solutionPlaceEnds({ position: solutionPosition(index, n, false), counted: true });
     expect(at(1, 3)).toEqual({ first: false, last: false, only: false });
     expect(at(1, 1)).toEqual({ first: false, last: false, only: false });
     expect(at(3, 3)).toEqual({ first: false, last: false, only: false });
@@ -394,7 +442,9 @@ describe('what every host’s pager and press read', () => {
     // Both ways proved: the one there is, the count unfinished.
     expect(at(1, 1, BOTH)).toEqual({ first: true, last: true, only: true });
     // Once final, the one there is.
-    expect(solutionPlaceEnds({ position: solutionPosition(1, 1, true), counted: true, ended: NEXT })).toEqual({
+    expect(
+      solutionPlaceEnds({ position: solutionPosition(1, 1, true), counted: true, ended: NEXT })
+    ).toEqual({
       first: true,
       last: true,
       only: true,
@@ -409,12 +459,26 @@ describe('what every host’s pager and press read', () => {
   });
 
   it('says what a press that moved nothing came to: an end is proved, however far the count got', () => {
-    expect(solutionPressOf({ outcome: 'end', position: solutionPosition(3, 3, false), counted: true })).toEqual({ status: 'end' });
-    expect(solutionPressOf({ outcome: 'timed_out', stage: 'restore' })).toEqual({ status: 'timed_out', stage: 'restore' });
-    expect(solutionPressOf({ outcome: 'timed_out', stage: 'step' })).toEqual({ status: 'timed_out', stage: 'step' });
-    expect(solutionPressOf({ outcome: 'unrestored', why: 'clash' })).toEqual({ status: 'unrestored', why: 'clash' });
+    expect(
+      solutionPressOf({ outcome: 'end', position: solutionPosition(3, 3, false), counted: true })
+    ).toEqual({ status: 'end' });
+    expect(solutionPressOf({ outcome: 'timed_out', stage: 'restore' })).toEqual({
+      status: 'timed_out',
+      stage: 'restore',
+    });
+    expect(solutionPressOf({ outcome: 'timed_out', stage: 'step' })).toEqual({
+      status: 'timed_out',
+      stage: 'step',
+    });
+    expect(solutionPressOf({ outcome: 'unrestored', why: 'clash' })).toEqual({
+      status: 'unrestored',
+      why: 'clash',
+    });
     expect(solutionPressOf({ outcome: 'too_large' })).toEqual({ status: 'too-large' });
-    expect(solutionPressOf({ outcome: 'lost', cause: 'load' })).toEqual({ status: 'lost', cause: 'load' });
+    expect(solutionPressOf({ outcome: 'lost', cause: 'load' })).toEqual({
+      status: 'lost',
+      cause: 'load',
+    });
     expect(solutionPressOf({ outcome: 'cancelled' })).toEqual({ status: 'stopped' });
   });
 });

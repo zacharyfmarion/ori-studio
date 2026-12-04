@@ -11,7 +11,9 @@ function sameTargets(a: readonly SnapTarget[], b: readonly SnapTarget[]): boolea
     a.length === b.length &&
     a.every((target, index) => {
       const other = b[index]!;
-      return target.kind === other.kind && target.at[0] === other.at[0] && target.at[1] === other.at[1];
+      return (
+        target.kind === other.kind && target.at[0] === other.at[0] && target.at[1] === other.at[1]
+      );
     })
   );
 }
@@ -58,7 +60,9 @@ export function useAnnotateSnap({
   /** Show these targets — none to clear them — re-rendering only for a change. */
   const show = useCallback((next: readonly (SnapTarget | null)[]) => {
     const shown = next.filter((target): target is SnapTarget => target !== null);
-    setTargets((current) => (sameTargets(current, shown) ? current : shown.length === 0 ? NO_TARGETS : shown));
+    setTargets((current) =>
+      sameTargets(current, shown) ? current : shown.length === 0 ? NO_TARGETS : shown
+    );
   }, []);
 
   return { enabled, context, targets, show };

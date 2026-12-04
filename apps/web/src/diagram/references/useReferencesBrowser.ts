@@ -1,7 +1,10 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { reportError } from '../../monitoring';
-import { referencesResultsSnapshot, subscribeReferencesResults } from '../../cp-workspace/references/referencesResults';
+import {
+  referencesResultsSnapshot,
+  subscribeReferencesResults,
+} from '../../cp-workspace/references/referencesResults';
 import type { PrecreaseComponent, SheetAnalysis } from '../../cp-workspace/references/sheetFrames';
 import type { PaperExportMark, PaperExportMarks } from '../../lib/paperExportSettings';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -25,7 +28,11 @@ import {
 } from './referencesBrowserPlans';
 import { toggleReferencesMark } from './referencesBrowserActions';
 import { pullFromReferences, type PulledCard } from './referencesPulledSteps';
-import { useDecodedPlan, useReferencesSheets, type BrowserPatternsState } from './useReferencesSheets';
+import {
+  useDecodedPlan,
+  useReferencesSheets,
+  type BrowserPatternsState,
+} from './useReferencesSheets';
 import { pullableCards, sameLine, shownCardIn } from './referencesBrowserSelection';
 import { usePullSelection, type PullSelection } from './usePullSelection';
 
@@ -38,7 +45,12 @@ export type BrowserCardsState =
   /** A plan this build cannot read, or a Find answer for another state of the pattern. */
   | { status: 'unreadable' }
   | { status: 'stale' }
-  | { status: 'ready'; cards: BrowserCard[]; finished: boolean; settings: BrowserPlan['settings'] | null };
+  | {
+      status: 'ready';
+      cards: BrowserCard[];
+      finished: boolean;
+      settings: BrowserPlan['settings'] | null;
+    };
 
 export interface ReferencesBrowser extends PullSelection {
   state: DiagramReferencesBrowserState;
@@ -109,20 +121,31 @@ export function useReferencesBrowser(state: DiagramReferencesBrowserState): Refe
   // References' sheets and the planned patterns, held while the browser is open.
   const { geometry, revision, analysis, patterns } = useReferencesSheets();
   const listed = patterns.status === 'ready' ? patterns.patterns : [];
-  const named = listed.find((candidate) => candidate.id === state.pattern) ?? sheetPattern(listed, state.sheet) ?? null;
+  const named =
+    listed.find((candidate) => candidate.id === state.pattern) ??
+    sheetPattern(listed, state.sheet) ??
+    null;
   const pattern = named ?? listed[0] ?? null;
 
   // The shown pattern's plan, unpacked once.
   const decoded = useDecodedPlan(state.mode === 'sequence' ? pattern : null);
 
-  const findResults = useSyncExternalStore(subscribeReferencesResults, () => referencesResultsSnapshot().results);
+  const findResults = useSyncExternalStore(
+    subscribeReferencesResults,
+    () => referencesResultsSnapshot().results
+  );
   const sequenceCards = useMemo((): BrowserCardsState => {
     if (!pattern || !geometry) return { status: 'none' };
     if (!decoded) return { status: 'loading' };
     if (!decoded.plan) return { status: 'unreadable' };
     try {
       const plan = browserPlanCards(t, decoded.plan, pattern, geometry, landmarksFirst, revision);
-      return { status: 'ready', cards: plan.cards, finished: plan.finished, settings: plan.settings };
+      return {
+        status: 'ready',
+        cards: plan.cards,
+        finished: plan.finished,
+        settings: plan.settings,
+      };
     } catch (error) {
       reportError(error, { surface: 'diagram:references-browser' });
       return { status: 'unreadable' };
@@ -133,7 +156,12 @@ export function useReferencesBrowser(state: DiagramReferencesBrowserState): Refe
     if (findResults.revision !== revision) return { status: 'stale' };
     const candidate = findResults.candidates[activeCandidate] ?? findResults.candidates[0];
     if (!candidate) return { status: 'none' };
-    return { status: 'ready', cards: browserFindCards(t, findResults, candidate), finished: false, settings: null };
+    return {
+      status: 'ready',
+      cards: browserFindCards(t, findResults, candidate),
+      finished: false,
+      settings: null,
+    };
   }, [findResults, revision, activeCandidate, t]);
   const cards = state.mode === 'sequence' ? sequenceCards : findCards;
   const shownList = cards.status === 'ready' ? cards.cards : NO_CARDS;
@@ -144,7 +172,8 @@ export function useReferencesBrowser(state: DiagramReferencesBrowserState): Refe
     [diagram, state.mode, pattern, shownList]
   );
   const shownCard = useMemo(
-    () => (state.mode === 'sequence' ? shownCardIn(shownList, pattern?.id ?? null, state.shown) : null),
+    () =>
+      state.mode === 'sequence' ? shownCardIn(shownList, pattern?.id ?? null, state.shown) : null,
     [state.mode, state.shown, pattern, shownList]
   );
 
@@ -160,14 +189,22 @@ export function useReferencesBrowser(state: DiagramReferencesBrowserState): Refe
   const [withTurnOver, setWithTurnOver] = useState(true);
 
   const outline = useMemo(
-    () => sheetOutline(state.mode === 'sequence' ? (pattern?.component ?? null) : findComponent(analysis, findResults)),
+    () =>
+      sheetOutline(
+        state.mode === 'sequence'
+          ? (pattern?.component ?? null)
+          : findComponent(analysis, findResults)
+      ),
     [state.mode, pattern, analysis, findResults]
   );
   // A replaced card is one step's picture: no turn-over comes with it.
   const offersTurnOver = state.anchor.kind !== 'replace';
   const { pullable, turnOverBefore } = useMemo(() => {
     if (!outline) return { pullable: [], turnOverBefore: null };
-    const pulled = pullableCards(shownList, selection.indices, { finished, withTurnOver: withTurnOver && offersTurnOver });
+    const pulled = pullableCards(shownList, selection.indices, {
+      finished,
+      withTurnOver: withTurnOver && offersTurnOver,
+    });
     return offersTurnOver ? pulled : { ...pulled, turnOverBefore: null };
   }, [outline, shownList, selection.indices, finished, withTurnOver, offersTurnOver]);
   // A pull finds its sheet in the segmentation first: held meanwhile, so a
@@ -230,9 +267,6 @@ export function useReferencesBrowser(state: DiagramReferencesBrowserState): Refe
 
 const NO_CARDS: readonly BrowserCard[] = [];
 
-
-
-
 /**
  * The steps made from the shown pattern's plan (its cache key, recorded as a
  * step is pulled), by the card each was made from — a fold by its line, which
@@ -253,7 +287,9 @@ function diagramUse(
     if (source?.kind !== 'references-step' || source.plan === undefined) return;
     patternUse.set(source.plan, (patternUse.get(source.plan) ?? 0) + 1);
     if (!pattern || source.plan !== pattern.id || !source.line) return;
-    const card = cards.find((candidate) => sameLine(candidate.step?.card.line ?? null, source.line));
+    const card = cards.find((candidate) =>
+      sameLine(candidate.step?.card.line ?? null, source.line)
+    );
     if (card && !inDiagram.has(card.index)) inDiagram.set(card.index, numbers.get(step.id)!);
   });
   return { inDiagram, patternUse };
@@ -268,6 +304,8 @@ function findComponent(
   return analysis.components.find((component) => component.id === results.target.component) ?? null;
 }
 
-function sheetOutline(component: PrecreaseComponent | null): readonly (readonly [number, number])[] | null {
+function sheetOutline(
+  component: PrecreaseComponent | null
+): readonly (readonly [number, number])[] | null {
   return component && component.outline.length > 0 ? component.outline : null;
 }

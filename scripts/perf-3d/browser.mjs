@@ -53,18 +53,45 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CAMERA_ORBITS, launchBrowser, load, machine, options, perfDir, readModel, REPO_ROOT } from './lib.mjs';
+import {
+  CAMERA_ORBITS,
+  launchBrowser,
+  load,
+  machine,
+  options,
+  perfDir,
+  readModel,
+  REPO_ROOT,
+} from './lib.mjs';
 import { traceBusy, traceSummary } from './trace.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const PHASES = ['open', 'orbit', 'zoom', 'pan', 'gl', 'trace', 'settle', 'pick', 'hover', 'switch', 'pixels', 'diagram'];
+const PHASES = [
+  'open',
+  'orbit',
+  'zoom',
+  'pan',
+  'gl',
+  'trace',
+  'settle',
+  'pick',
+  'hover',
+  'switch',
+  'pixels',
+  'diagram',
+];
 const opt = options();
-if (!opt.get('url') || !opt.get('osf')) throw new Error('usage: node scripts/perf-3d/browser.mjs --url <preview url> --osf <model.osf> --engine chromium|webkit [--run 1] [--label <label>]');
+if (!opt.get('url') || !opt.get('osf'))
+  throw new Error(
+    'usage: node scripts/perf-3d/browser.mjs --url <preview url> --osf <model.osf> --engine chromium|webkit [--run 1] [--label <label>]'
+  );
 const engine = opt.get('engine', 'chromium');
 if (!['chromium', 'webkit'].includes(engine)) throw new Error('--engine is chromium or webkit');
 const only = opt.get('only') ? String(opt.get('only')).split(',') : PHASES;
-for (const phase of only) if (!PHASES.includes(phase)) throw new Error(`unknown phase ${phase}; one of ${PHASES.join(', ')}`);
+for (const phase of only)
+  if (!PHASES.includes(phase))
+    throw new Error(`unknown phase ${phase}; one of ${PHASES.join(', ')}`);
 const runs = (phase) => only.includes(phase);
 const [vw, vh] = String(opt.get('viewport', '1440x900')).split('x').map(Number);
 const dpr = Number(opt.get('dpr', 2));
@@ -101,7 +128,11 @@ const results = {
   buildStamp: stamp,
   url: opt.get('url'),
   machine: machine(),
-  model: { name: modelName, bytes: model.bytes, ...(importing ? { opened: 'Import CP on Fold' } : {}) },
+  model: {
+    name: modelName,
+    bytes: model.bytes,
+    ...(importing ? { opened: 'Import CP on Fold' } : {}),
+  },
   viewport: { width: vw, height: vh, dpr },
   control,
   controlDraw,
@@ -109,14 +140,19 @@ const results = {
   load: { start: load() },
   phases: {},
 };
-const save = () => writeFileSync(join(out, 'results.json'), JSON.stringify(results, null, 1) + '\n');
+const save = () =>
+  writeFileSync(join(out, 'results.json'), JSON.stringify(results, null, 1) + '\n');
 
 const headed = opt.has('headed');
 const browser = await launchBrowser(engine, { headed });
 results.browserVersion = browser.version();
 results.headless = !headed;
 // No service worker: one could serve a previous build's files on the same port.
-const context = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: dpr, serviceWorkers: 'block' });
+const context = await browser.newContext({
+  viewport: { width: vw, height: vh },
+  deviceScaleFactor: dpr,
+  serviceWorkers: 'block',
+});
 await context.addInitScript({ path: join(here, 'browser', 'inject.js') });
 // The simulator worker's script, served through a route with the WebGL wrapper
 // in front of it: the worker starts from its own URL, as the app starts it (a
@@ -150,7 +186,11 @@ const POSE = 'canvas[aria-label="Folded model in 3D: drag to turn it"]';
 const PREVIEW = 'canvas[data-picture-preview]';
 const STEP_CARD = '[role="option"][data-step-id]';
 const CARD = (index) => `[data-fold-strip] [role="listitem"][data-index="${index}"] > button`;
-const measure = (name, run, opts) => page.evaluate(([n, r, o]) => window.__perf3d.measure(n, () => window.__perf3d[r.fn](r.args), o), [name, run, opts]);
+const measure = (name, run, opts) =>
+  page.evaluate(
+    ([n, r, o]) => window.__perf3d.measure(n, () => window.__perf3d[r.fn](r.args), o),
+    [name, run, opts]
+  );
 const sleep = (ms) => page.waitForTimeout(ms);
 /**
  * With --max-load, a phase starts only once the 1-minute load is at or under
@@ -160,7 +200,8 @@ const sleep = (ms) => page.waitForTimeout(ms);
 const maxLoad = opt.has('max-load') ? Number(opt.get('max-load')) : null;
 const loadWait = async () => {
   const started = Date.now();
-  while (maxLoad !== null && load()[0] > maxLoad && Date.now() - started < 20 * 60_000) await sleep(5000);
+  while (maxLoad !== null && load()[0] > maxLoad && Date.now() - started < 20 * 60_000)
+    await sleep(5000);
   return Math.round((Date.now() - started) / 1000);
 };
 /** A phase writes into `entry` as it goes, so a failure keeps what it measured before it. */
@@ -226,19 +267,32 @@ const paperBox = () =>
     if (maxX < 0) return null;
     const sx = r.width / W;
     const sy = r.height / H;
-    const box = [r.left + minX * sx, r.top + minY * sy, r.left + maxX * sx, r.top + maxY * sy].map(Math.round);
-    return { box, centre: [Math.round((box[0] + box[2]) / 2), Math.round((box[1] + box[3]) / 2)], pane: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)] };
+    const box = [r.left + minX * sx, r.top + minY * sy, r.left + maxX * sx, r.top + maxY * sy].map(
+      Math.round
+    );
+    return {
+      box,
+      centre: [Math.round((box[0] + box[2]) / 2), Math.round((box[1] + box[3]) / 2)],
+      pane: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)],
+    };
   }, FOLD_3D);
 const pressKey = async (key) => {
-  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+  await page.evaluate(
+    () => document.activeElement instanceof HTMLElement && document.activeElement.blur()
+  );
   await page.keyboard.press(key);
 };
 
 // ---- Open the model through the drop path, then the Fold workspace -----------------
-log(`${engine} ${results.browserVersion}${headed ? ' headed' : ' headless'}, ${label}, ${modelName}, viewport ${vw}x${vh}@${dpr}, out ${out}`);
+log(
+  `${engine} ${results.browserVersion}${headed ? ' headed' : ' headless'}, ${label}, ${modelName}, viewport ${vw}x${vh}@${dpr}, out ${out}`
+);
 await page.goto(new URL('edit', opt.get('url')).href, { waitUntil: 'load' });
 await page.waitForSelector('.file-drop-region', { timeout: 60_000 });
-await page.evaluate((selectors) => window.__perf3d.watch.push(...selectors), [FOLD_3D, POSE, PREVIEW]);
+await page.evaluate(
+  (selectors) => window.__perf3d.watch.push(...selectors),
+  [FOLD_3D, POSE, PREVIEW]
+);
 await sleep(1500);
 // With --import, Fold's empty sequence first: the drop on it is Import CP.
 if (importing) {
@@ -257,7 +311,10 @@ const dropped = await page.evaluate(
     const transfer = new DataTransfer();
     transfer.items.add(new File([text], name, { type: 'application/json' }));
     const t = performance.now();
-    for (const type of ['dragenter', 'dragover', 'drop']) region.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    for (const type of ['dragenter', 'dragover', 'drop'])
+      region.dispatchEvent(
+        new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer })
+      );
     return t;
   },
   importing
@@ -266,7 +323,10 @@ const dropped = await page.evaluate(
 );
 // A document opened names the page; an import adds its step after the sheet.
 if (importing) await page.waitForSelector(CARD(1), { timeout: 120_000 });
-else await page.waitForFunction((before) => document.title !== before, titleBefore, { timeout: 120_000 });
+else
+  await page.waitForFunction((before) => document.title !== before, titleBefore, {
+    timeout: 120_000,
+  });
 results.openDocumentMs = Date.now() - openStarted;
 log(`document open in ${results.openDocumentMs} ms`);
 await sleep(1000);
@@ -282,34 +342,61 @@ const foldEntered = results.workspaceAfterOpen.startsWith('/fold')
       return t;
     });
 await page.waitForSelector(CARD(0), { timeout: 120_000 });
-const cards = await page.$$eval('[data-fold-strip] [role="listitem"][data-index] > button', (buttons) =>
-  buttons.map((b) => ({ index: Number(b.parentElement.dataset.index), state: b.dataset.state ?? null, current: b.getAttribute('aria-current') === 'step', text: b.textContent.trim().slice(0, 40) }))
+const cards = await page.$$eval(
+  '[data-fold-strip] [role="listitem"][data-index] > button',
+  (buttons) =>
+    buttons.map((b) => ({
+      index: Number(b.parentElement.dataset.index),
+      state: b.dataset.state ?? null,
+      current: b.getAttribute('aria-current') === 'step',
+      text: b.textContent.trim().slice(0, 40),
+    }))
 );
 const step3d = opt.has('step') ? Number(opt.get('step')) : cards.at(-1).index;
 if (!cards.find((c) => c.index === step3d)?.current) await page.click(CARD(step3d));
 await page.waitForSelector('[data-fold-3d-drawer]', { timeout: 180_000 });
-results.drawer = await page.$eval('[data-fold-3d-drawer]', (el) => el.getAttribute('data-fold-3d-drawer'));
+results.drawer = await page.$eval('[data-fold-3d-drawer]', (el) =>
+  el.getAttribute('data-fold-3d-drawer')
+);
 results.cards = cards;
 await phase('open', async () => {
-  const first = await page.evaluate(async ([t0, sel]) => {
-    const P = window.__perf3d;
-    for (let i = 0; i < 1200 && !P.presentsOn(sel, t0).length; i++) await P.sleep(50);
-    const present = P.presentsOn(sel, t0)[0];
-    await P.sleep(3000);
-    return {
-      firstFrameMs: present ? Math.round(present.t - t0) : null,
-      blocks: P.blocks(t0, performance.now(), 50).map(([s, d]) => [Math.round(s - t0), Math.round(d)]),
-      longtasks: P.hasLongtask ? P.longtasks.filter((e) => e.s > t0).map((e) => [Math.round(e.s - t0), Math.round(e.d)]) : null,
-    };
-  }, [foldEntered ?? dropped, FOLD_3D]);
-  const from = importing ? 'drop on Fold (Import CP)' : foldEntered === null ? 'drop (the document opens in Fold)' : 'Fold workspace click';
+  const first = await page.evaluate(
+    async ([t0, sel]) => {
+      const P = window.__perf3d;
+      for (let i = 0; i < 1200 && !P.presentsOn(sel, t0).length; i++) await P.sleep(50);
+      const present = P.presentsOn(sel, t0)[0];
+      await P.sleep(3000);
+      return {
+        firstFrameMs: present ? Math.round(present.t - t0) : null,
+        blocks: P.blocks(t0, performance.now(), 50).map(([s, d]) => [
+          Math.round(s - t0),
+          Math.round(d),
+        ]),
+        longtasks: P.hasLongtask
+          ? P.longtasks.filter((e) => e.s > t0).map((e) => [Math.round(e.s - t0), Math.round(e.d)])
+          : null,
+      };
+    },
+    [foldEntered ?? dropped, FOLD_3D]
+  );
+  const from = importing
+    ? 'drop on Fold (Import CP)'
+    : foldEntered === null
+      ? 'drop (the document opens in Fold)'
+      : 'Fold workspace click';
   return { from, ...first };
 });
 results.gl = await page.evaluate(() => window.__perf3d.winfo);
 results.routedWorkers = routed.count;
-if (!routed.count) log('no simulator worker script matched the route: no per-frame counts, and no 3D view in WebKit (did the worker file name change?)');
-results.drawer = await page.$eval('[data-fold-3d-drawer]', (el) => el.getAttribute('data-fold-3d-drawer'));
-if (results.drawer !== 'gpu') log(`the 3D state is drawn by "${results.drawer}", not the worker's GPU`);
+if (!routed.count)
+  log(
+    'no simulator worker script matched the route: no per-frame counts, and no 3D view in WebKit (did the worker file name change?)'
+  );
+results.drawer = await page.$eval('[data-fold-3d-drawer]', (el) =>
+  el.getAttribute('data-fold-3d-drawer')
+);
+if (results.drawer !== 'gpu')
+  log(`the 3D state is drawn by "${results.drawer}", not the worker's GPU`);
 await settle(1000, 2000);
 /** The model fitted to the pane, in the state's default view. */
 const fitView = async () => {
@@ -323,10 +410,27 @@ results.paper = paper;
 log(`paper ${JSON.stringify(paper)}`);
 const fold = { selector: FOLD_INPUT };
 
-await phase('orbit', async () => ({ rows: await repeat(3, 'fold orbit', () => ({ fn: 'drag', args: { ...fold, ms: 3000 } }), { canvas: FOLD_3D, tailMs: 1500 }) }));
-await phase('zoom', async () => ({ rows: await repeat(3, 'fold zoom', () => ({ fn: 'wheel', args: { ...fold, ms: 3000, delta: 4 } }), { canvas: FOLD_3D, tailMs: 1000 }) }));
+await phase('orbit', async () => ({
+  rows: await repeat(3, 'fold orbit', () => ({ fn: 'drag', args: { ...fold, ms: 3000 } }), {
+    canvas: FOLD_3D,
+    tailMs: 1500,
+  }),
+}));
+await phase('zoom', async () => ({
+  rows: await repeat(
+    3,
+    'fold zoom',
+    () => ({ fn: 'wheel', args: { ...fold, ms: 3000, delta: 4 } }),
+    { canvas: FOLD_3D, tailMs: 1000 }
+  ),
+}));
 await phase('pan', async () => ({
-  rows: await repeat(3, 'fold pan', () => ({ fn: 'drag', args: { ...fold, ms: 3000, button: 1, buttons: 4, ampX: 60, ampY: 30 } }), { canvas: FOLD_3D, tailMs: 1000 }),
+  rows: await repeat(
+    3,
+    'fold pan',
+    () => ({ fn: 'drag', args: { ...fold, ms: 3000, button: 1, buttons: 4, ampX: 60, ampY: 30 } }),
+    { canvas: FOLD_3D, tailMs: 1000 }
+  ),
 }));
 await phase('gl', async (entry) => {
   entry.rows = [];
@@ -336,14 +440,37 @@ await phase('gl', async (entry) => {
     ['draws made no-ops', { skip: true }],
     ['readback before the snapshot', { sync: true }],
   ]) {
-    await page.evaluate((v) => window.__perf3d.setShim({ all: false, byName: false, timer: false, skip: false, sync: false, ...v }), value);
+    await page.evaluate(
+      (v) =>
+        window.__perf3d.setShim({
+          all: false,
+          byName: false,
+          timer: false,
+          skip: false,
+          sync: false,
+          ...v,
+        }),
+      value
+    );
     await sleep(200);
-    entry.rows.push({ ...(await measure(`orbit, ${name}`, { fn: 'drag', args: { ...fold, ms: 1500 } }, { canvas: FOLD_3D, tailMs: 800 })), shim: value });
+    entry.rows.push({
+      ...(await measure(
+        `orbit, ${name}`,
+        { fn: 'drag', args: { ...fold, ms: 1500 } },
+        { canvas: FOLD_3D, tailMs: 800 }
+      )),
+      shim: value,
+    });
     // The calls of one whole frame with every method counted, by method.
-    if (value.all) entry.callsByName = await page.evaluate(() => window.__perf3d.wframes.filter((f) => f.mode.all && f.byName).at(-1)?.byName ?? null);
+    if (value.all)
+      entry.callsByName = await page.evaluate(
+        () => window.__perf3d.wframes.filter((f) => f.mode.all && f.byName).at(-1)?.byName ?? null
+      );
     await settle();
   }
-  await page.evaluate(() => window.__perf3d.setShim({ all: false, byName: false, timer: false, skip: false, sync: false }));
+  await page.evaluate(() =>
+    window.__perf3d.setShim({ all: false, byName: false, timer: false, skip: false, sync: false })
+  );
   return {};
 });
 // One orbit under a Chrome trace of every process: whether a frame waits on
@@ -351,8 +478,15 @@ await phase('gl', async (entry) => {
 await phase('trace', async () => {
   if (engine !== 'chromium') return { skipped: 'a Chrome trace is Chromium only' };
   const path = join(out, 'trace.json');
-  await browser.startTracing(page, { path, categories: ['toplevel', 'gpu', 'disabled-by-default-devtools.timeline', '__metadata'] });
-  const row = await measure('orbit, traced', { fn: 'drag', args: { ...fold, ms: 3000 } }, { canvas: FOLD_3D, tailMs: 300 });
+  await browser.startTracing(page, {
+    path,
+    categories: ['toplevel', 'gpu', 'disabled-by-default-devtools.timeline', '__metadata'],
+  });
+  const row = await measure(
+    'orbit, traced',
+    { fn: 'drag', args: { ...fold, ms: 3000 } },
+    { canvas: FOLD_3D, tailMs: 300 }
+  );
   await browser.stopTracing();
   const busy = traceBusy(JSON.parse(readFileSync(path, 'utf8')));
   await settle();
@@ -375,7 +509,12 @@ if (runs('settle') || runs('pick') || runs('hover')) {
 // plane's pick index.
 const off = paper ? [paper.pane[0] + 12, paper.pane[1] + 12] : null;
 await phase('settle', async () => ({
-  rows: await repeat(3, 'release off the paper', () => ({ fn: 'drag', args: { ...fold, ms: 1200, at: off, ampX: 6, ampY: 6 } }), { canvas: FOLD_3D, tailMs: 2500 }),
+  rows: await repeat(
+    3,
+    'release off the paper',
+    () => ({ fn: 'drag', args: { ...fold, ms: 1200, at: off, ampX: 6, ampY: 6 } }),
+    { canvas: FOLD_3D, tailMs: 2500 }
+  ),
 }));
 await phase('pick', async (entry) => {
   entry.rows = [];
@@ -389,8 +528,15 @@ await phase('pick', async (entry) => {
         await P.sleep(300);
         const tHover = P.hoverAt(opts.selector, drag.end, 2);
         await P.sleep(6000);
-        const blocks = P.blocks(drag.tUp, performance.now(), 50).map(([s, d]) => [Math.round(s - drag.tUp), Math.round(d)]);
-        return { hoverAfterUpMs: Math.round(tHover - drag.tUp), blocksOver50: blocks, longestMs: Math.max(0, ...blocks.map((b) => b[1])) };
+        const blocks = P.blocks(drag.tUp, performance.now(), 50).map(([s, d]) => [
+          Math.round(s - drag.tUp),
+          Math.round(d),
+        ]);
+        return {
+          hoverAfterUpMs: Math.round(tHover - drag.tUp),
+          blocksOver50: blocks,
+          longestMs: Math.max(0, ...blocks.map((b) => b[1])),
+        };
       },
       { ...fold, ms: 1200, at: paper?.centre ?? null, ampX: 30, ampY: 12 }
     );
@@ -404,7 +550,12 @@ await phase('hover', async (entry) => {
   const hover = { ...fold, hover: true, at: paper?.centre ?? null, ampX: 25, ampY: 12 };
   await page.evaluate((args) => window.__perf3d.drag(args), { ...hover, ms: 1500 });
   await settle();
-  entry.rows = await repeat(3, 'hover over the paper', () => ({ fn: 'drag', args: { ...hover, ms: 3000 } }), { canvas: FOLD_3D, tailMs: 300 });
+  entry.rows = await repeat(
+    3,
+    'hover over the paper',
+    () => ({ fn: 'drag', args: { ...hover, ms: 3000 } }),
+    { canvas: FOLD_3D, tailMs: 300 }
+  );
   return {};
 });
 await phase('switch', async () => {
@@ -425,7 +576,10 @@ await phase('switch', async () => {
           const present = P.presentsOn(sel, t0)[0];
           return {
             firstPresentMs: present ? Math.round(present.t - t0) : null,
-            blocksOver50: P.blocks(t0, performance.now(), 50).map(([s, d]) => [Math.round(s - t0), Math.round(d)]),
+            blocksOver50: P.blocks(t0, performance.now(), 50).map(([s, d]) => [
+              Math.round(s - t0),
+              Math.round(d),
+            ]),
           };
         },
         [FOLD_3D, CARD(to), watch]
@@ -437,7 +591,11 @@ await phase('switch', async () => {
   return { rows };
 });
 await phase('pixels', async (entry) => {
-  if (controlled) await page.evaluate((value) => window.__perf3d.setShim(value), { controlGroup: control, skipDraw: controlDraw });
+  if (controlled)
+    await page.evaluate((value) => window.__perf3d.setShim(value), {
+      controlGroup: control,
+      skipDraw: controlDraw,
+    });
   const rows = (entry.rows = []);
   // The same 2D frame whatever ran before (zoom and pan move it): Top view, then Fit.
   await pressKey('Home');
@@ -458,8 +616,15 @@ await phase('pixels', async (entry) => {
     const dx = -yaw / 0.01;
     const dy = angles.pitch / 0.01;
     const from = [Math.round((pane[0] + pane[2]) / 2), Math.round(pane[3] - 40)];
-    const points = Array.from({ length: 17 }, (_, k) => [from[0] + (dx * k) / 16, from[1] + (dy * k) / 16]);
-    await page.evaluate((args) => window.__perf3d.dragPath(args), { selector: FOLD_INPUT, points, stepMs: 16 });
+    const points = Array.from({ length: 17 }, (_, k) => [
+      from[0] + (dx * k) / 16,
+      from[1] + (dy * k) / 16,
+    ]);
+    await page.evaluate((args) => window.__perf3d.dragPath(args), {
+      selector: FOLD_INPUT,
+      points,
+      stepMs: 16,
+    });
     const quietMs = await settle(900, 1500);
     // The worker's last frame as the WebGL wrapper counted it: its draws and
     // clears, and the draws a control skipped (one per run of the group's
@@ -472,10 +637,21 @@ await phase('pixels', async (entry) => {
       const c = document.querySelector(sel);
       return { data: c.toDataURL('image/png').split(',')[1], width: c.width, height: c.height };
     }, FOLD_3D);
-    writeFileSync(join(out, 'pixels', `fold-camera-${String(i).padStart(2, '0')}.png`), Buffer.from(png.data, 'base64'));
-    rows.push({ camera: i, angles, drag: [Math.round(dx), Math.round(dy)], size: [png.width, png.height], quietMs, frame });
+    writeFileSync(
+      join(out, 'pixels', `fold-camera-${String(i).padStart(2, '0')}.png`),
+      Buffer.from(png.data, 'base64')
+    );
+    rows.push({
+      camera: i,
+      angles,
+      drag: [Math.round(dx), Math.round(dy)],
+      size: [png.width, png.height],
+      quietMs,
+      frame,
+    });
   }
-  if (controlled) await page.evaluate(() => window.__perf3d.setShim({ controlGroup: -1, skipDraw: -1 }));
+  if (controlled)
+    await page.evaluate(() => window.__perf3d.setShim({ controlGroup: -1, skipDraw: -1 }));
   return {};
 });
 
@@ -500,13 +676,21 @@ await phase('diagram', async (entry) => {
     const row = await page.evaluate(
       async ([before, card]) => {
         const P = window.__perf3d;
-        const add = [...document.querySelectorAll('[role="dialog"] button')].find((b) => /^Add step/.test(b.textContent.trim()));
+        const add = [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+          /^Add step/.test(b.textContent.trim())
+        );
         const t0 = performance.now();
         add.click();
         let fresh = null;
         for (let i = 0; i < 4800; i++) {
-          const el = [...document.querySelectorAll(card)].find((c) => !before.includes(c.dataset.stepId));
-          if (el && el.querySelector('[data-picture]') && el.querySelector('[data-tone="progress"]') === null) {
+          const el = [...document.querySelectorAll(card)].find(
+            (c) => !before.includes(c.dataset.stepId)
+          );
+          if (
+            el &&
+            el.querySelector('[data-picture]') &&
+            el.querySelector('[data-tone="progress"]') === null
+          ) {
             fresh = el.dataset.stepId;
             break;
           }
@@ -517,7 +701,10 @@ await phase('diagram', async (entry) => {
         return {
           storedMs: fresh ? storedMs : null,
           step: fresh,
-          blocksOver50: P.blocks(t0, performance.now(), 50).map(([s, d]) => [Math.round(s - t0), Math.round(d)]),
+          blocksOver50: P.blocks(t0, performance.now(), 50).map(([s, d]) => [
+            Math.round(s - t0),
+            Math.round(d),
+          ]),
         };
       },
       [ids, STEP_CARD]
@@ -536,19 +723,41 @@ await phase('diagram', async (entry) => {
       for (let i = 0; i < 1200 && !P.presentsOn(pose, t0).length; i++) await P.sleep(25);
       const present = P.presentsOn(pose, t0)[0];
       await P.sleep(3000);
-      return { firstFrameMs: present ? Math.round(present.t - t0) : null, blocksOver50: P.blocks(t0, performance.now(), 50).map(([s, d]) => [Math.round(s - t0), Math.round(d)]) };
+      return {
+        firstFrameMs: present ? Math.round(present.t - t0) : null,
+        blocksOver50: P.blocks(t0, performance.now(), 50).map(([s, d]) => [
+          Math.round(s - t0),
+          Math.round(d),
+        ]),
+      };
     },
     [`${STEP_CARD}[data-step-id="${posed}"]`, POSE]
   );
   await settle(1000, 2000);
   const pose = { selector: POSE };
-  entry.poseOrbit = await repeat(3, 'pose orbit', () => ({ fn: 'drag', args: { ...pose, ms: 3000, ampX: 150, ampY: 60 } }), { canvas: POSE, tailMs: 3500 });
-  entry.poseRest = await repeat(1, 'pose drag resting 800 ms with the button down', () => ({ fn: 'drag', args: { ...pose, ms: 2500, ampX: 150, ampY: 60, pauseAt: 1000, pauseMs: 800 } }), { canvas: POSE, tailMs: 3500 });
+  entry.poseOrbit = await repeat(
+    3,
+    'pose orbit',
+    () => ({ fn: 'drag', args: { ...pose, ms: 3000, ampX: 150, ampY: 60 } }),
+    { canvas: POSE, tailMs: 3500 }
+  );
+  entry.poseRest = await repeat(
+    1,
+    'pose drag resting 800 ms with the button down',
+    () => ({
+      fn: 'drag',
+      args: { ...pose, ms: 2500, ampX: 150, ampY: 60, pauseAt: 1000, pauseMs: 800 },
+    }),
+    { canvas: POSE, tailMs: 3500 }
+  );
   // The stored picture after a fixed drag from the view cube's Front, as the
   // Steps view paints it. The control ends the drag a pixel further (0.01 rad),
   // to show the diff sees a change in the stored picture too.
   // A click on the face itself: the cube is turned, so another face's corner may cover its middle.
-  await page.getByRole('group', { name: 'View cube' }).getByRole('button', { name: 'Front', exact: true }).dispatchEvent('click');
+  await page
+    .getByRole('group', { name: 'View cube' })
+    .getByRole('button', { name: 'Front', exact: true })
+    .dispatchEvent('click');
   await settle(1500, 3000);
   const box = await page.$eval(POSE, (el) => {
     const r = el.getBoundingClientRect();
@@ -556,13 +765,21 @@ await phase('diagram', async (entry) => {
   });
   const points = Array.from({ length: 17 }, (_, k) => [box[0] + 5 * k, box[1] - 2 * k]);
   if (controlled) points.push([points.at(-1)[0] + 1, points.at(-1)[1]]);
-  await page.evaluate((args) => window.__perf3d.dragPath(args), { selector: POSE, points, stepMs: 16 });
+  await page.evaluate((args) => window.__perf3d.dragPath(args), {
+    selector: POSE,
+    points,
+    stepMs: 16,
+  });
   await settle(1500, 3000);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   const picture = `${STEP_CARD}[data-step-id="${posed}"] ${PREVIEW}`;
   await page.waitForSelector(picture, { timeout: 60_000 });
   await settle(1000, 2000);
-  const png = await page.$eval(picture, (c) => ({ data: c.toDataURL('image/png').split(',')[1], width: c.width, height: c.height }));
+  const png = await page.$eval(picture, (c) => ({
+    data: c.toDataURL('image/png').split(',')[1],
+    width: c.width,
+    height: c.height,
+  }));
   writeFileSync(join(out, 'pixels', 'diagram-pose-picture.png'), Buffer.from(png.data, 'base64'));
   entry.posePicture = { size: [png.width, png.height] };
   // Pages: open (the tab takes a real press), then zoom (ctrl+wheel) and scroll (wheel), 3 s each.
@@ -573,10 +790,25 @@ await phase('diagram', async (entry) => {
   entry.pagesOpen = await page.evaluate(async (since) => {
     const P = window.__perf3d;
     await P.sleep(5000);
-    return { blocksOver50: P.blocks(since, performance.now(), 50).map(([s, d]) => [Math.round(s - since), Math.round(d)]) };
+    return {
+      blocksOver50: P.blocks(since, performance.now(), 50).map(([s, d]) => [
+        Math.round(s - since),
+        Math.round(d),
+      ]),
+    };
   }, t0);
-  entry.pagesZoom = await repeat(2, 'pages zoom', () => ({ fn: 'wheel', args: { ...pages, ms: 3000, delta: 4 } }), { tailMs: 500 });
-  entry.pagesScroll = await repeat(2, 'pages scroll', () => ({ fn: 'wheel', args: { ...pages, ms: 3000, delta: 20, ctrlKey: false } }), { tailMs: 500 });
+  entry.pagesZoom = await repeat(
+    2,
+    'pages zoom',
+    () => ({ fn: 'wheel', args: { ...pages, ms: 3000, delta: 4 } }),
+    { tailMs: 500 }
+  );
+  entry.pagesScroll = await repeat(
+    2,
+    'pages scroll',
+    () => ({ fn: 'wheel', args: { ...pages, ms: 3000, delta: 20, ctrlKey: false } }),
+    { tailMs: 500 }
+  );
   return {};
 });
 

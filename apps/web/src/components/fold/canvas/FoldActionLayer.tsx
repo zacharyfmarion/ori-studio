@@ -9,7 +9,10 @@ import type { FoldActionGeometry } from '../../../fold/engine/foldEngineWire';
 import { convexHull, type Point } from '../../../lib/geometry';
 import { applyPaperStylePolicy, PAPER_STYLE_POLICIES } from '../../../lib/paper/paperStyleResolve';
 import { PT_TO_CSS_PX, type PaperStyle } from '../../../lib/paper/paperStyle';
-import { createDiagramRenderContext, diagramShapes } from '../../../lib/stepDiagram/DiagramPrimitives';
+import {
+  createDiagramRenderContext,
+  diagramShapes,
+} from '../../../lib/stepDiagram/DiagramPrimitives';
 import { diagramInlineInk } from '../../../lib/stepDiagram/diagramColors';
 import { DEFAULT_ORISTUDIO_CP_LINE_WIDTH } from '../../../lib/creasePatternViewport';
 import {
@@ -96,29 +99,45 @@ export function FoldActionLayer({
   const seen = useMemo(() => applyPaperStylePolicy(style, PAPER_STYLE_POLICIES.fold), [style]);
   const model = useMemo(() => {
     // On a 3D picture the arrow is the picture's own (projected from its working plane).
-    const grip = placed === undefined ? action?.grip ?? null : null;
+    const grip = placed === undefined ? (action?.grip ?? null) : null;
     const push = placed === undefined ? action?.push : placed?.push;
     const pleat = placed === undefined ? action?.pleat : placed?.pleat;
     if (!grip && !push && !pleat && !placed && letters.length === 0) return null;
     const hull = convexHull(placed ? placed.outline : outline);
     const centre: SheetPoint | null = hull.length
-      ? [hull.reduce((sum, p) => sum + p.x, 0) / hull.length, hull.reduce((sum, p) => sum + p.y, 0) / hull.length]
+      ? [
+          hull.reduce((sum, p) => sum + p.x, 0) / hull.length,
+          hull.reduce((sum, p) => sum + p.y, 0) / hull.length,
+        ]
       : grip
         ? [grip.at.x, grip.at.y]
         : placed
-          ? placed.out?.center ?? null
+          ? (placed.out?.center ?? null)
           : null;
     if (!centre) return null;
     const primitives: StepDiagramPrimitive[] = [];
-    const out = placed ? placed.out : grip ? foldArrowArc([grip.at.x, grip.at.y], [grip.image.x, grip.image.y], centre) : null;
+    const out = placed
+      ? placed.out
+      : grip
+        ? foldArrowArc([grip.at.x, grip.at.y], [grip.image.x, grip.image.y], centre)
+        : null;
     if (action && out) {
       const fold = placed ? placed.direction : action.direction;
-      primitives.push(action.kind === 'precrease' ? { kind: 'fold-arrow', out } : { kind: 'one-way-arrow', out, fold });
+      primitives.push(
+        action.kind === 'precrease'
+          ? { kind: 'fold-arrow', out }
+          : { kind: 'one-way-arrow', out, fold }
+      );
     }
     // A compound fold's push — a reverse fold's, the hollow arrow at the
     // spine, pushing it in — and its pleat, the lightning bolt across a
     // crimp's or a pleat's lines: whichever its engine fills.
-    if (push) primitives.push({ kind: 'push-arrow', from: [push.at.x, push.at.y], to: [push.toward.x, push.toward.y] });
+    if (push)
+      primitives.push({
+        kind: 'push-arrow',
+        from: [push.at.x, push.at.y],
+        to: [push.toward.x, push.toward.y],
+      });
     if (pleat) {
       primitives.push({
         kind: 'pleat-arrow',
@@ -129,7 +148,8 @@ export function FoldActionLayer({
       });
     }
     for (const { kind, at, letter } of letters) {
-      if (kind === 'point') primitives.push({ kind: 'point', at: [at.x, at.y], style: 'highlight' });
+      if (kind === 'point')
+        primitives.push({ kind: 'point', at: [at.x, at.y], style: 'highlight' });
       primitives.push({ kind: 'label', at: [at.x, at.y], text: letter, style: 'highlight' });
     }
     if (primitives.length === 0) return null;
@@ -143,7 +163,12 @@ export function FoldActionLayer({
   const project = useMemo(() => {
     const lineWidth = (seen.edges.width * PT_TO_CSS_PX) / CP_CREASE_WIDTH_FACTOR;
     const ink = canvasDiagramInk(lineWidth);
-    return createOverlayProjector(view, ink, canvasDiagramPens(lineWidth, seen.arrows.width * PT_TO_CSS_PX), foldActionMarks(ink));
+    return createOverlayProjector(
+      view,
+      ink,
+      canvasDiagramPens(lineWidth, seen.arrows.width * PT_TO_CSS_PX),
+      foldActionMarks(ink)
+    );
   }, [view, seen]);
   const context = useMemo(() => {
     if (!model) return null;
@@ -163,7 +188,17 @@ export function FoldActionLayer({
         const from = project([a.x, a.y]);
         const to = project([b.x, b.y]);
         const pen = letter === 'valley' ? seen.valleyDiagramCreases : seen.mountainDiagramCreases;
-        return <line key={i} data-fold-preview-crease={letter} x1={from.x} y1={from.y} x2={to.x} y2={to.y} {...penSvgStroke(pen)} />;
+        return (
+          <line
+            key={i}
+            data-fold-preview-crease={letter}
+            x1={from.x}
+            y1={from.y}
+            x2={to.x}
+            y2={to.y}
+            {...penSvgStroke(pen)}
+          />
+        );
       })}
       {model && context && diagramShapes(model.primitives, context)}
     </svg>

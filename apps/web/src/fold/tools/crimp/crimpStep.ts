@@ -51,7 +51,9 @@ export interface FoldCrimpIntent extends FoldLocateIntent {
 }
 
 /** The picks that locate the first line, and the ones past them that locate the second. */
-export function crimpPicks<T>(intent: Pick<FoldCrimpIntent, 'lineMode'> & { picks: readonly T[] }): {
+export function crimpPicks<T>(
+  intent: Pick<FoldCrimpIntent, 'lineMode'> & { picks: readonly T[] }
+): {
   first: readonly T[];
   second: readonly T[];
 } {
@@ -67,7 +69,14 @@ export function buildCrimpStep(intent: FoldCrimpIntent, index: FoldPickIndex): F
   const second = locateSecondLine(intent.secondLineMode, secondPicks, index);
   if ('status' in second) return second;
   const { line, choices: rooted, along, sceneLine, movingSign, acrossLayers } = first;
-  const op: FoldCrimpOp = { ...workingPlaneFields(intent.picks[0]?.placed), kind: 'crimp', line, second: second.line, crimp: intent.kind, ...along };
+  const op: FoldCrimpOp = {
+    ...workingPlaneFields(intent.picks[0]?.placed),
+    kind: 'crimp',
+    line,
+    second: second.line,
+    crimp: intent.kind,
+    ...along,
+  };
   const choices: FoldChoices = {
     ...rooted,
     ...(intent.completion ? { completion: intent.completion } : {}),
@@ -107,8 +116,10 @@ export function crimpLines(intent: FoldCrimpIntent, index: FoldPickIndex): FoldC
   };
 }
 
-
 /** Crimp keeps its feasible-choice behavior; explicit preselection belongs to Reverse. */
-export function crimpKindToFold(chosen: FoldCrimpKind | null, kinds: readonly FoldCrimpKind[]): FoldCrimpKind {
+export function crimpKindToFold(
+  chosen: FoldCrimpKind | null,
+  kinds: readonly FoldCrimpKind[]
+): FoldCrimpKind {
   return kinds.length === 1 ? kinds[0]! : (chosen ?? 'inside');
 }

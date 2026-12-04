@@ -15,8 +15,20 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, it } from 'vitest';
 import { runCase } from './datasetCase';
-import { DATASET_ENV, corpusDir, datasetRequired, outputDir, selectCases, sha256 } from './datasetCorpus';
-import { RESULTS_FORMAT, RESULTS_VERSION, ResultsWriter, type DatasetResults } from './datasetResults';
+import {
+  DATASET_ENV,
+  corpusDir,
+  datasetRequired,
+  outputDir,
+  selectCases,
+  sha256,
+} from './datasetCorpus';
+import {
+  RESULTS_FORMAT,
+  RESULTS_VERSION,
+  ResultsWriter,
+  type DatasetResults,
+} from './datasetResults';
 
 /** A case that runs this long is worth knowing about, but the run goes on. */
 const CASE_TIMEOUT_MS = 45 * 60_000;
@@ -28,7 +40,12 @@ const selection = DIR ? selectCases(DIR) : null;
 function bridgeDigests(): Record<string, string> {
   const digests: Record<string, string> = {};
   for (const name of ['oristudio-cp-wasm', 'oristudio-layer-spread-wasm']) {
-    const path = resolve(process.cwd(), 'src/generated', name, `${name.replaceAll('-', '_')}_bg.wasm`);
+    const path = resolve(
+      process.cwd(),
+      'src/generated',
+      name,
+      `${name.replaceAll('-', '_')}_bg.wasm`
+    );
     digests[name] = existsSync(path) ? sha256(readFileSync(path)) : 'missing';
   }
   return digests;

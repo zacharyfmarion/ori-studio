@@ -43,7 +43,11 @@ export interface FoldEngineTrapped extends WasmErrorEnvelope {
 const RECURSIVE_USE = 'recursive use of an object detected';
 
 export function isFoldEngineTrapped(error: unknown): error is FoldEngineTrapped {
-  return !!error && typeof error === 'object' && (error as { code?: unknown }).code === FOLD_ENGINE_TRAPPED;
+  return (
+    !!error &&
+    typeof error === 'object' &&
+    (error as { code?: unknown }).code === FOLD_ENGINE_TRAPPED
+  );
 }
 
 /** A `{ code, message }` the bridge or the calls threw on purpose. */
@@ -57,7 +61,8 @@ function isEnvelope(error: unknown): boolean {
 }
 
 function trapKindOf(error: unknown): FoldEngineTrapKind {
-  if (typeof WebAssembly !== 'undefined' && error instanceof WebAssembly.RuntimeError) return 'wasm_trap';
+  if (typeof WebAssembly !== 'undefined' && error instanceof WebAssembly.RuntimeError)
+    return 'wasm_trap';
   if (error instanceof Error && error.message.includes(RECURSIVE_USE)) return 'engine_poisoned';
   return 'unexpected_error';
 }

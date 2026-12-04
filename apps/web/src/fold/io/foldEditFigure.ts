@@ -32,7 +32,9 @@ export function isFoldStartingFigure(
 }
 
 /** The figure a sequence starts from, or null when Edit has none. */
-export function foldStartingFigure(state: FoldStartingFigureSource): (OristudioCpFoldedFigureEntry & { handle: number }) | null {
+export function foldStartingFigure(
+  state: FoldStartingFigureSource
+): (OristudioCpFoldedFigureEntry & { handle: number }) | null {
   const figures = state.oristudioCpFoldedFigures;
   const active = figures.find((figure) => figure.id === state.oristudioCpActiveFoldedFigureId);
   if (active && isFoldStartingFigure(active)) return active;
@@ -78,10 +80,14 @@ export const FOLD_CARRIED_ORDERS_MAX = 8;
  * creases costs nothing. A figure searched rather than given keeps none,
  * and one that does not read is left out.
  */
-export function foldEditGivenOrders(state: FoldStartingFigureSource): OristudioCpFold3dGivenOrder[] {
+export function foldEditGivenOrders(
+  state: FoldStartingFigureSource
+): OristudioCpFold3dGivenOrder[] {
   const figures = state.oristudioCpFoldedFigures;
   const active = figures.filter((figure) => figure.id === state.oristudioCpActiveFoldedFigureId);
-  const rest = figures.filter((figure) => figure.id !== state.oristudioCpActiveFoldedFigureId).reverse();
+  const rest = figures
+    .filter((figure) => figure.id !== state.oristudioCpActiveFoldedFigureId)
+    .reverse();
   const orders: OristudioCpFold3dGivenOrder[] = [];
   for (const figure of [...active, ...rest]) {
     const text = figure.folded3d?.given_order;

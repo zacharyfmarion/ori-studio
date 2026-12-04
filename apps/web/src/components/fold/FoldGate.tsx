@@ -15,7 +15,11 @@ import styles from './FoldGate.module.css';
  */
 
 /** Fold's code for a surface that needs it, asked for as the surface mounts; whether the ask failed. */
-function useFoldCode(onFailed: (() => void) | undefined): { fold: Fold | null; failed: boolean; retry: () => void } {
+function useFoldCode(onFailed: (() => void) | undefined): {
+  fold: Fold | null;
+  failed: boolean;
+  retry: () => void;
+} {
   const fold = useLoadedFold();
   const [attempt, setAttempt] = useState(0);
   const [failedAttempt, setFailedAttempt] = useState<number | null>(null);
@@ -56,7 +60,11 @@ export function FoldGate({
   const { fold, failed, retry } = useFoldCode(onFailed);
   if (fold) return children(fold);
   if (pending === 'none') return null;
-  return <div className={styles.pane}>{failed ? <FoldLoadFailure retry={retry} /> : <FoldLoading />}</div>;
+  return (
+    <div className={styles.pane}>
+      {failed ? <FoldLoadFailure retry={retry} /> : <FoldLoading />}
+    </div>
+  );
 }
 
 function FoldLoading() {

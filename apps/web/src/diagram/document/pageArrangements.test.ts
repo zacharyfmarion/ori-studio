@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createDiagram, withPageArrangements, withoutPageArrangements, type DiagramPageArrangement } from './diagramDocument';
+import {
+  createDiagram,
+  withPageArrangements,
+  withoutPageArrangements,
+  type DiagramPageArrangement,
+} from './diagramDocument';
 import { readPageArrangement, roundPageArrangement, samePageArrangement } from './pageArrangements';
 
 /**
@@ -14,7 +19,13 @@ const RAW: DiagramPageArrangement = {
   k: 1.23456789,
   steps: {
     a: { box: [12.3456, -0.004, 0.001, 80.107], scale: { mmPerUnit: 0.123456789 }, band: 1 },
-    b: { box: [99.999, 40, 30, 20], scale: { frameMm: 41.23456789 }, band: 0, bend: true, zoomScale: 2.123456789 },
+    b: {
+      box: [99.999, 40, 30, 20],
+      scale: { frameMm: 41.23456789 },
+      band: 0,
+      bend: true,
+      zoomScale: 2.123456789,
+    },
   },
 };
 
@@ -26,7 +37,13 @@ describe('roundPageArrangement', () => {
       steps: {
         // Never a negative zero, never a box of no width.
         a: { box: [12.35, 0, 0.01, 80.11], scale: { mmPerUnit: 0.123457 }, band: 1 },
-        b: { box: [100, 40, 30, 20], scale: { frameMm: 41.2346 }, band: 0, bend: true, zoomScale: 2.12346 },
+        b: {
+          box: [100, 40, 30, 20],
+          scale: { frameMm: 41.2346 },
+          band: 0,
+          bend: true,
+          zoomScale: 2.12346,
+        },
       },
     });
     expect(Object.is(roundPageArrangement(RAW).steps.a!.box[1], 0)).toBe(true);
@@ -56,13 +73,15 @@ describe('samePageArrangement', () => {
     expect(samePageArrangement(rounded, reordered)).toBe(true);
     expect(samePageArrangement(undefined, undefined)).toBe(true);
     expect(samePageArrangement(rounded, undefined)).toBe(false);
-    const changed = (patch: Partial<DiagramPageArrangement>) => samePageArrangement(rounded, { ...rounded, ...patch });
+    const changed = (patch: Partial<DiagramPageArrangement>) =>
+      samePageArrangement(rounded, { ...rounded, ...patch });
     expect(changed({ signature: 'pack-1:abd' })).toBe(false);
     expect(changed({ packer: 'pack-3' })).toBe(false);
     expect(changed({ k: 1.2 })).toBe(false);
     expect(changed({ steps: { a: rounded.steps.a! } })).toBe(false);
     expect(changed({ steps: { ...rounded.steps, c: rounded.steps.a! } })).toBe(false);
-    const step = (patch: object) => changed({ steps: { ...rounded.steps, a: { ...rounded.steps.a!, ...patch } } });
+    const step = (patch: object) =>
+      changed({ steps: { ...rounded.steps, a: { ...rounded.steps.a!, ...patch } } });
     expect(step({ box: [12.35, 0, 0.02, 80.11] })).toBe(false);
     expect(step({ band: 2 })).toBe(false);
     expect(step({ bend: true })).toBe(false);
@@ -96,8 +115,14 @@ describe('withPageArrangements / withoutPageArrangements', () => {
   });
 
   it('lets go of a newer build’s for the pages it names, and keeps the rest of what that build wrote', () => {
-    const document = { ...createDiagram(), newer: { pageArrangements: { a: { tilt: 1 }, b: { tilt: 2 } }, hanStyle: 'xx' } };
-    expect(withoutPageArrangements(document, ['a']).newer).toEqual({ pageArrangements: { b: { tilt: 2 } }, hanStyle: 'xx' });
+    const document = {
+      ...createDiagram(),
+      newer: { pageArrangements: { a: { tilt: 1 }, b: { tilt: 2 } }, hanStyle: 'xx' },
+    };
+    expect(withoutPageArrangements(document, ['a']).newer).toEqual({
+      pageArrangements: { b: { tilt: 2 } },
+      hanStyle: 'xx',
+    });
     expect(withoutPageArrangements(document, null).newer).toEqual({ hanStyle: 'xx' });
     const only = { ...createDiagram(), newer: { pageArrangements: { a: { tilt: 1 } } } };
     expect('newer' in withoutPageArrangements(only, ['a'])).toBe(false);

@@ -29,7 +29,11 @@ export function isAngleShortOfFlat(angle: number): boolean {
 
 /** A valley or mountain that leaves paper standing: an angle short of flat ({@link isAngleShortOfFlat}). */
 export function isAngledFoldOp(op: FoldOp): boolean {
-  return (op.kind === 'valley' || op.kind === 'mountain') && op.angle !== undefined && isAngleShortOfFlat(op.angle);
+  return (
+    (op.kind === 'valley' || op.kind === 'mountain') &&
+    op.angle !== undefined &&
+    isAngleShortOfFlat(op.angle)
+  );
 }
 
 /** Whether a step's path, the first step first, holds an angled op; a locked step holds none it can read. */

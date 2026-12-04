@@ -42,7 +42,10 @@ export function useFoldSwivelReach(
         : null,
     [enabled, index, tool, swivelTarget, meet, vertexDirection]
   );
-  const key = ask && stateKey ? `${stateKey}|${canonicalJson([ask.at, ask.plane ?? null])}|${ask.direction}` : null;
+  const key =
+    ask && stateKey
+      ? `${stateKey}|${canonicalJson([ask.at, ask.plane ?? null])}|${ask.direction}`
+      : null;
   const [answer, setAnswer] = useState<{ key: string; reach: FoldSwivelReach } | null>(null);
   useEffect(() => {
     if (key === null || !ask || answer?.key === key) return undefined;
@@ -60,5 +63,8 @@ export function useFoldSwivelReach(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [withCursor, key, answer?.key]);
   const reach = answer && answer.key === key ? answer.reach : null;
-  return useMemo(() => (key === null ? null : reach ? swivelReachView(reach) : SWIVEL_REACH_ASKING), [key, reach]);
+  return useMemo(
+    () => (key === null ? null : reach ? swivelReachView(reach) : SWIVEL_REACH_ASKING),
+    [key, reach]
+  );
 }

@@ -37,19 +37,36 @@ import { poseMove } from './annotationCarry';
 import { rightAngleAt, rightAngleDiagonal } from './annotationModel';
 import { compiledAnnotation } from './annotationPrimitives';
 
-const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
-const ASSET = { id: 'asset-1', kind: 'svg' as const, svg: SVG, widthPx: 400, heightPx: 300, bytes: SVG.length };
+const SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
+const ASSET = {
+  id: 'asset-1',
+  kind: 'svg' as const,
+  svg: SVG,
+  widthPx: 400,
+  heightPx: 300,
+  bytes: SVG.length,
+};
 
 const POSES = [0, 1, 2, 3].flatMap((turns) =>
   [false, true].map((mirrored) => ({ rotationQuarterTurns: turns as QuarterTurns, mirrored }))
 );
 
-const ARROW: KnownDiagramAnnotation = { id: 'a-1', kind: 'valley-arrow', from: [0.1, 0.2], to: [0.5, 0.2], bend: 0.1 };
+const ARROW: KnownDiagramAnnotation = {
+  id: 'a-1',
+  kind: 'valley-arrow',
+  from: [0.1, 0.2],
+  to: [0.5, 0.2],
+  bend: 0.1,
+};
 
 /** A document of one step, its annotations drawn on the picture it has. */
 function annotated(step: DiagramStep, annotations: DiagramAnnotation[] = [ARROW]): DiagramDocument {
   const drawn = { ...step, annotations, annotatedPictureKey: step.picture?.key ?? null };
-  return { ...insertSteps(createDiagram({ title: 'Crane' }), [drawn], 0), assets: { [ASSET.id]: ASSET } };
+  return {
+    ...insertSteps(createDiagram({ title: 'Crane' }), [drawn], 0),
+    assets: { [ASSET.id]: ASSET },
+  };
 }
 
 function uploadStep(): DiagramStep {
@@ -71,7 +88,10 @@ describe('an upload re-posed', () => {
     close(right.point([0, 0]), [0.75, 0]);
     close(right.point([1, 0.75]), [0, 1]);
     expect(right).toMatchObject({ mirrors: false, turnDeg: 90 });
-    close(poseMove(400, 300, upright, { rotationQuarterTurns: 0, mirrored: true }).point([0.1, 0.2]), [0.9, 0.2]);
+    close(
+      poseMove(400, 300, upright, { rotationQuarterTurns: 0, mirrored: true }).point([0.1, 0.2]),
+      [0.9, 0.2]
+    );
   });
 
   it('comes back to where it was from any pose, through any other', () => {
@@ -87,12 +107,16 @@ describe('an upload re-posed', () => {
 
   it('carries the annotations, and keeps them in step with the picture', () => {
     const document = annotated(uploadStep());
-    const turned = stepsIn(setUploadPose(document, 'step-1', { rotationQuarterTurns: 1, mirrored: false }))[0]!;
+    const turned = stepsIn(
+      setUploadPose(document, 'step-1', { rotationQuarterTurns: 1, mirrored: false })
+    )[0]!;
     const arrow = turned.annotations[0] as KnownDiagramAnnotation;
     close(arrow.from, [0.75 - 0.2, 0.1]);
     expect(arrow.bend).toBe(0.1);
     expect(annotationsOutOfStep(turned)).toBe(false);
-    const flipped = stepsIn(setUploadPose(document, 'step-1', { rotationQuarterTurns: 0, mirrored: true }))[0]!;
+    const flipped = stepsIn(
+      setUploadPose(document, 'step-1', { rotationQuarterTurns: 0, mirrored: true })
+    )[0]!;
     expect((flipped.annotations[0] as KnownDiagramAnnotation).bend).toBe(-0.1);
     // A picture flipped is the same side of the paper: its folds keep their names (17c).
     expect((flipped.annotations[0] as KnownDiagramAnnotation).kind).toBe('valley-arrow');
@@ -114,19 +138,31 @@ describe('equal divisions carried (Revision 2)', () => {
 
   it('keep their line on the paper’s same side through a mirror, and their print sizes through a turn', () => {
     const document = annotated(uploadStep(), [DIVISIONS]);
-    const flipped = stepsIn(setUploadPose(document, 'step-1', { rotationQuarterTurns: 0, mirrored: true }))[0]!;
+    const flipped = stepsIn(
+      setUploadPose(document, 'step-1', { rotationQuarterTurns: 0, mirrored: true })
+    )[0]!;
     const mirrored = flipped.annotations[0] as KnownDiagramAnnotation;
     close(mirrored.from, [1, 0]);
     close(mirrored.to, [0, 0]);
     // Its side turned over with the picture: still off the top edge.
     expect(mirrored.mirrored).toBeUndefined();
     expect(mirrored).toMatchObject({ parts: 5, offset: 2.5, ticks: 2, numbered: true });
-    const turned = stepsIn(setUploadPose(document, 'step-1', { rotationQuarterTurns: 1, mirrored: false }))[0]!;
-    expect(turned.annotations[0]).toMatchObject({ parts: 5, offset: 2.5, mirrored: true, ticks: 2, numbered: true });
+    const turned = stepsIn(
+      setUploadPose(document, 'step-1', { rotationQuarterTurns: 1, mirrored: false })
+    )[0]!;
+    expect(turned.annotations[0]).toMatchObject({
+      parts: 5,
+      offset: 2.5,
+      mirrored: true,
+      ticks: 2,
+      numbered: true,
+    });
   });
 
   it('turn their side over on a References step turned over', () => {
-    const back = stepsIn(setReferencesSide(annotated(referencesStep('step-1'), [DIVISIONS]), 'step-1', true))[0]!;
+    const back = stepsIn(
+      setReferencesSide(annotated(referencesStep('step-1'), [DIVISIONS]), 'step-1', true)
+    )[0]!;
     expect((back.annotations[0] as KnownDiagramAnnotation).mirrored).toBeUndefined();
   });
 });
@@ -145,7 +181,13 @@ describe('a References step turned over', () => {
   /** Marks drawn by hand on a References card, a fold of every kind among them (17c). */
   const DRAWN: KnownDiagramAnnotation[] = [
     { id: 'valley', kind: 'valley-line', from: [0.1, 0.3], to: [0.9, 0.3] },
-    { id: 'mountain', kind: 'mountain-line', from: [0.1, 0.4], to: [0.9, 0.4], behind: { from: 1 } },
+    {
+      id: 'mountain',
+      kind: 'mountain-line',
+      from: [0.1, 0.4],
+      to: [0.9, 0.4],
+      behind: { from: 1 },
+    },
     { id: 'arrow', kind: 'valley-arrow', from: [0.1, 0.6], to: [0.4, 0.6], bend: 0.1 },
     {
       id: 'shaped',
@@ -161,7 +203,16 @@ describe('a References step turned over', () => {
     { id: 'solid', kind: 'solid-line', from: [0.1, 0.5], to: [0.9, 0.5], color: '#c91d87' },
     { id: 'hidden', kind: 'hidden-line', from: [0.1, 0.2], to: [0.9, 0.2] },
     { id: 'ring', kind: 'circle', from: [0, 1], to: [0, 1] },
-    { id: 'letter', kind: 'label', from: [0, 1], to: [0, 1], text: 'P', bold: true, sizePt: 9, offsetPt: [-6, 4] },
+    {
+      id: 'letter',
+      kind: 'label',
+      from: [0, 1],
+      to: [0, 1],
+      text: 'P',
+      bold: true,
+      sizePt: 9,
+      offsetPt: [-6, 4],
+    },
   ];
 
   it('names every fold from the other side, drawn by hand or not, as the card names its own (RM7)', () => {
@@ -187,7 +238,11 @@ describe('a References step turned over', () => {
     close(marks[8]!.offsetPt!, [6, 4]);
     // A shaped arrow's head is its kind's: the mountain drawn on the front is a valley from the back.
     const shaped = compiledAnnotation(marks[3]!);
-    expect(shaped?.kind === 'mark' && shaped.primitive.kind === 'path-arrow' ? shaped.primitive.fold : null).toBe('valley');
+    expect(
+      shaped?.kind === 'mark' && shaped.primitive.kind === 'path-arrow'
+        ? shaped.primitive.fold
+        : null
+    ).toBe('valley');
     expect(annotationsOutOfStep(back)).toBe(false);
 
     // Turned back, each is named as it was drawn, where it was drawn.
@@ -201,7 +256,11 @@ describe('a References step turned over', () => {
   });
 
   it('leaves them out of step if they already were', () => {
-    const step = { ...referencesStep('step-1'), annotations: [ARROW], annotatedPictureKey: 'another-picture' };
+    const step = {
+      ...referencesStep('step-1'),
+      annotations: [ARROW],
+      annotatedPictureKey: 'another-picture',
+    };
     const document = { ...insertSteps(createDiagram(), [step], 0) };
     const back = stepsIn(setReferencesSide(document, 'step-1', true))[0]!;
     // Drawn on another picture, never placed on this one: not moved, and still out of step.
@@ -221,7 +280,11 @@ describe('a crease pattern put on its back’s colour (Front | Back)', () => {
       { id: 'valley', kind: 'valley-line', from: [0.1, 0.3], to: [0.9, 0.3] },
       { id: 'arrow', kind: 'mountain-arrow', from: [0.1, 0.6], to: [0.4, 0.6], bend: 0.1 },
     ];
-    const front = cpStep('step-1', { mode: 'crease-pattern', rotationDeg: 0 }, scenePicture('scene-front'));
+    const front = cpStep(
+      'step-1',
+      { mode: 'crease-pattern', rotationDeg: 0 },
+      scenePicture('scene-front')
+    );
     const back = stepsIn(
       setLinkedPicture(annotated(front, marks), 'step-1', {
         source: cpSource({ mode: 'crease-pattern', rotationDeg: 0, side: 'back' }),
@@ -231,7 +294,6 @@ describe('a crease pattern put on its back’s colour (Front | Back)', () => {
     expect(back.annotations).toEqual(marks);
     expect(back.annotatedPictureKey).toBe('scene-back');
   });
-
 });
 
 /** A scene mirrored side to side about its origin, as a crease pattern turned over is drawn. */
@@ -252,7 +314,12 @@ function mirrored(scene: PaperScene): PaperScene {
 describe('a crease pattern turned over on its back (Flip creases)', () => {
   /** The crane's step 4, on its back, and turned over: its turn run the other way. */
   const BACK = { mode: 'crease-pattern' as const, rotationDeg: 315, side: 'back' as const };
-  const OVER = { mode: 'crease-pattern' as const, rotationDeg: 45, side: 'back' as const, flipCreases: true as const };
+  const OVER = {
+    mode: 'crease-pattern' as const,
+    rotationDeg: 45,
+    side: 'back' as const,
+    flipCreases: true as const,
+  };
   const DRAWN: KnownDiagramAnnotation[] = [
     { id: 'valley', kind: 'valley-line', from: [0.1, 0.3], to: [0.7, 0.3] },
     { id: 'arrow', kind: 'mountain-arrow', from: [0.1, 0.6], to: [0.4, 0.6], bend: 0.1 },
@@ -271,11 +338,19 @@ describe('a crease pattern turned over on its back (Flip creases)', () => {
   it('mirrors every mark with the picture, side to side as it is shown, and names its folds from the other side', () => {
     const { before, after, scene } = pictures();
     const over = stepsIn(
-      setLinkedPicture(annotated(cpStep('step-1', BACK, before), DRAWN), 'step-1', { source: cpSource(OVER), picture: after })
+      setLinkedPicture(annotated(cpStep('step-1', BACK, before), DRAWN), 'step-1', {
+        source: cpSource(OVER),
+        picture: after,
+      })
     )[0]!;
     const marks = over.annotations as KnownDiagramAnnotation[];
     // A valley is a mountain from the back, and a mountain a valley; a turn-over and words keep their kind.
-    expect(marks.map((mark) => mark.kind)).toEqual(['mountain-line', 'valley-arrow', 'turn-over', 'label']);
+    expect(marks.map((mark) => mark.kind)).toEqual([
+      'mountain-line',
+      'valley-arrow',
+      'turn-over',
+      'label',
+    ]);
     // Where each was on the paper, mirrored within the picture's frame.
     const { minX, minY, maxX, maxY } = scene.bounds;
     const width = (maxX - minX) / Math.max(maxX - minX, maxY - minY);
@@ -294,10 +369,19 @@ describe('a crease pattern turned over on its back (Flip creases)', () => {
   it('brings every mark back, named as it was drawn, when it is turned back', () => {
     const { before, after } = pictures();
     const document = annotated(cpStep('step-1', BACK, before), DRAWN);
-    const over = stepsIn(setLinkedPicture(document, 'step-1', { source: cpSource(OVER), picture: after }))[0]!;
-    const back = stepsIn(setLinkedPicture({ ...document, steps: [over] }, 'step-1', { source: cpSource(BACK), picture: before }))[0]!;
+    const over = stepsIn(
+      setLinkedPicture(document, 'step-1', { source: cpSource(OVER), picture: after })
+    )[0]!;
+    const back = stepsIn(
+      setLinkedPicture({ ...document, steps: [over] }, 'step-1', {
+        source: cpSource(BACK),
+        picture: before,
+      })
+    )[0]!;
     const marks = back.annotations as KnownDiagramAnnotation[];
-    expect(marks.map(({ from: _from, to: _to, ...rest }) => rest)).toEqual(DRAWN.map(({ from: _from, to: _to, ...rest }) => rest));
+    expect(marks.map(({ from: _from, to: _to, ...rest }) => rest)).toEqual(
+      DRAWN.map(({ from: _from, to: _to, ...rest }) => rest)
+    );
     marks.forEach((mark, index) => {
       close(mark.from, DRAWN[index]!.from);
       close(mark.to, DRAWN[index]!.to);
@@ -310,14 +394,21 @@ describe('a crease pattern turned over on its back (Flip creases)', () => {
     // The front, Flip creases kept and drawing nothing, at the turn the back undoes.
     const front = { mode: 'crease-pattern' as const, rotationDeg: 315, flipCreases: true as const };
     const document = annotated(cpStep('step-1', front, before), DRAWN);
-    const over = stepsIn(setLinkedPicture(document, 'step-1', { source: cpSource(OVER), picture: after }))[0]!;
+    const over = stepsIn(
+      setLinkedPicture(document, 'step-1', { source: cpSource(OVER), picture: after })
+    )[0]!;
     expect((over.annotations as KnownDiagramAnnotation[]).map((mark) => mark.kind)).toEqual([
       'mountain-line',
       'valley-arrow',
       'turn-over',
       'label',
     ]);
-    const again = stepsIn(setLinkedPicture({ ...document, steps: [over] }, 'step-1', { source: cpSource(front), picture: before }))[0]!;
+    const again = stepsIn(
+      setLinkedPicture({ ...document, steps: [over] }, 'step-1', {
+        source: cpSource(front),
+        picture: before,
+      })
+    )[0]!;
     (again.annotations as KnownDiagramAnnotation[]).forEach((mark, index) => {
       expect(mark.kind).toBe(DRAWN[index]!.kind);
       close(mark.from, DRAWN[index]!.from);
@@ -326,12 +417,18 @@ describe('a crease pattern turned over on its back (Flip creases)', () => {
 
   it('turns no turn-over’s axis through a turn-over and back at any turn, and turns it with a quarter turn after', () => {
     const { before, after, scene } = pictures();
-    const turn = { ...before, sceneJson: storedSceneJson(turned(mirrored(scene), 90))!, key: 'scene-over-turned' };
+    const turn = {
+      ...before,
+      sceneJson: storedSceneJson(turned(mirrored(scene), 90))!,
+      key: 'scene-over-turned',
+    };
     for (const rotationDeg of [0, 30, 45, 135, 225, 315]) {
       const was = { ...BACK, rotationDeg };
       const is = { ...OVER, rotationDeg: (360 - rotationDeg) % 360 };
       const document = annotated(cpStep('step-1', was, before), [DRAWN[2]!]);
-      const over = stepsIn(setLinkedPicture(document, 'step-1', { source: cpSource(is), picture: after }))[0]!;
+      const over = stepsIn(
+        setLinkedPicture(document, 'step-1', { source: cpSource(is), picture: after })
+      )[0]!;
       expect((over.annotations[0] as KnownDiagramAnnotation).axis).toBe('vertical');
       // A quarter turn of the turned-over picture turns it as a quarter turn of any picture does.
       const quarter = stepsIn(
@@ -359,12 +456,21 @@ function turned(scene: PaperScene, degrees: number): PaperScene {
         ? { ...item, a: point(item.a), b: point(item.b) }
         : item
   );
-  const xs = items.flatMap((item) => (item.kind === 'face' ? item.rings.flat().map(([x]) => x) : []));
-  const ys = items.flatMap((item) => (item.kind === 'face' ? item.rings.flat().map(([, y]) => y) : []));
+  const xs = items.flatMap((item) =>
+    item.kind === 'face' ? item.rings.flat().map(([x]) => x) : []
+  );
+  const ys = items.flatMap((item) =>
+    item.kind === 'face' ? item.rings.flat().map(([, y]) => y) : []
+  );
   return {
     ...scene,
     items,
-    bounds: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },
+    bounds: {
+      minX: Math.min(...xs),
+      minY: Math.min(...ys),
+      maxX: Math.max(...xs),
+      maxY: Math.max(...ys),
+    },
   };
 }
 
@@ -372,7 +478,11 @@ describe('a linked picture turned about its middle', () => {
   it('turns its annotations with it, through the two pictures’ frames', () => {
     const before = scenePicture();
     const sceneBefore = storedScene(before)!;
-    const after = { ...before, sceneJson: storedSceneJson(turned(sceneBefore, 90))!, key: 'scene-turned' };
+    const after = {
+      ...before,
+      sceneJson: storedSceneJson(turned(sceneBefore, 90))!,
+      key: 'scene-turned',
+    };
     const document = annotated(cpStep('step-1'));
     const moved = setLinkedPicture(document, 'step-1', {
       source: cpSource({ mode: 'crease-pattern', rotationDeg: 90 }),
@@ -381,8 +491,12 @@ describe('a linked picture turned about its middle', () => {
     // Where the arrow's tail was on the paper, turned, in the new frame.
     const { bounds: was } = sceneBefore;
     const { bounds: is } = storedScene(after)!;
-    const span = (bounds: typeof was) => Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
-    const scenePoint = turnClockwise(90)({ x: was.minX + 0.1 * span(was), y: was.minY + 0.2 * span(was) });
+    const span = (bounds: typeof was) =>
+      Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
+    const scenePoint = turnClockwise(90)({
+      x: was.minX + 0.1 * span(was),
+      y: was.minY + 0.2 * span(was),
+    });
     close((moved.annotations[0] as KnownDiagramAnnotation).from, [
       (scenePoint.x - is.minX) / span(is),
       (scenePoint.y - is.minY) / span(is),
@@ -391,7 +505,12 @@ describe('a linked picture turned about its middle', () => {
   });
 
   describe('its layers spread (Phase 13)', () => {
-    const FLAT = { mode: 'folded-flat' as const, side: 'front' as const, rotationDeg: 0, foldCase: 1 };
+    const FLAT = {
+      mode: 'folded-flat' as const,
+      side: 'front' as const,
+      rotationDeg: 0,
+      foldCase: 1,
+    };
     const SPREAD = { kind: 'depth' as const, amount: 0.05, toward: 'up-left' as const };
 
     /** The scene with a deeper layer stepped up and to the left: the nearest layer stays where it is. */
@@ -405,15 +524,28 @@ describe('a linked picture turned about its middle', () => {
       };
       const items = [deeper, ...scene.items];
       const { bounds } = scene;
-      return { ...scene, items, bounds: { ...bounds, minX: bounds.minX - 30, minY: bounds.minY - 30 } };
+      return {
+        ...scene,
+        items,
+        bounds: { ...bounds, minX: bounds.minX - 30, minY: bounds.minY - 30 },
+      };
     }
 
     /** Where a picture point of `before` lands in `after`, carried as a scene point turned by `degrees`. */
-    function expectedFrom(before: PaperScene, after: PaperScene, point: [number, number], degrees: number) {
-      const span = (bounds: PaperScene['bounds']) => Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
+    function expectedFrom(
+      before: PaperScene,
+      after: PaperScene,
+      point: [number, number],
+      degrees: number
+    ) {
+      const span = (bounds: PaperScene['bounds']) =>
+        Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
       const { bounds: was } = before;
       const { bounds: is } = after;
-      const at = turnClockwise(degrees)({ x: was.minX + point[0] * span(was), y: was.minY + point[1] * span(was) });
+      const at = turnClockwise(degrees)({
+        x: was.minX + point[0] * span(was),
+        y: was.minY + point[1] * span(was),
+      });
       return [(at.x - is.minX) / span(is), (at.y - is.minY) / span(is)];
     }
 
@@ -442,13 +574,20 @@ describe('a linked picture turned about its middle', () => {
     it('turns them with a turn that came with a spread', () => {
       const before = scenePicture();
       const sceneBefore = storedScene(before)!;
-      const after = { ...before, sceneJson: storedSceneJson(turned(spreadScene(sceneBefore), 90))!, key: 'scene-both' };
+      const after = {
+        ...before,
+        sceneJson: storedSceneJson(turned(spreadScene(sceneBefore), 90))!,
+        key: 'scene-both',
+      };
       const document = annotated(cpStep('step-1', FLAT));
       const moved = setLinkedPicture(document, 'step-1', {
         source: cpSource({ ...FLAT, rotationDeg: 90, spread: SPREAD }),
         picture: after,
       }).steps[0] as DiagramStep;
-      close((moved.annotations[0] as KnownDiagramAnnotation).from, expectedFrom(sceneBefore, storedScene(after)!, [0.1, 0.2], 90));
+      close(
+        (moved.annotations[0] as KnownDiagramAnnotation).from,
+        expectedFrom(sceneBefore, storedScene(after)!, [0.1, 0.2], 90)
+      );
     });
 
     it('moves a mark with the face under it, where the spread stepped that face’s corners unequally', () => {
@@ -457,20 +596,27 @@ describe('a linked picture turned about its middle', () => {
       // The face's corner at the sheet's far corner meets a deeper layer, and steps half its way.
       const top = sceneBefore.items.find((item) => item.kind === 'face')!;
       if (top.kind !== 'face') throw new Error('a face');
-      const ring = top.rings[0]!.map(([x, y], corner): ScenePoint => (corner === 2 ? [x - 20, y - 20] : [x, y]));
+      const ring = top.rings[0]!.map(([x, y], corner): ScenePoint =>
+        corner === 2 ? [x - 20, y - 20] : [x, y]
+      );
       const sceneAfter: PaperScene = {
         ...sceneBefore,
         items: sceneBefore.items.map((item) => (item === top ? { ...top, rings: [ring] } : item)),
       };
       const after = { ...before, sceneJson: storedSceneJson(sceneAfter)!, key: 'scene-unequal' };
-      const document = annotated(cpStep('step-1', FLAT), [{ ...ARROW, from: [0.5, 0.5], to: [0.9, 0.5] }]);
+      const document = annotated(cpStep('step-1', FLAT), [
+        { ...ARROW, from: [0.5, 0.5], to: [0.9, 0.5] },
+      ]);
       const moved = setLinkedPicture(document, 'step-1', {
         source: cpSource({ ...FLAT, spread: SPREAD }),
         picture: after,
       }).steps[0] as DiagramStep;
       const arrow = moved.annotations[0] as KnownDiagramAnnotation;
       // The square's middle weighs its four corners alike: a quarter of the corner's step.
-      const span = Math.max(sceneBefore.bounds.maxX - sceneBefore.bounds.minX, sceneBefore.bounds.maxY - sceneBefore.bounds.minY);
+      const span = Math.max(
+        sceneBefore.bounds.maxX - sceneBefore.bounds.minX,
+        sceneBefore.bounds.maxY - sceneBefore.bounds.minY
+      );
       close(arrow.from, [0.5 - 5 / span, 0.5 - 5 / span]);
       // Nearer that corner, more of its step; never more than all of it.
       const shift = 0.9 - arrow.to[0];
@@ -486,10 +632,19 @@ describe('a linked picture turned about its middle', () => {
         [hi, hi],
         [lo, hi],
       ];
-      const sheet = (step: number) => face([square(0, 100).map(([x, y]): ScenePoint => [x - step, y - step])], { face: 0 });
+      const sheet = (step: number) =>
+        face([square(0, 100).map(([x, y]): ScenePoint => [x - step, y - step])], { face: 0 });
       const flap = face([square(20, 60)], { face: 1 });
-      const before = { ...scenePicture(), sceneJson: storedSceneJson(sceneOf([sheet(0), flap]))!, key: 'scene-flat' };
-      const after = { ...before, sceneJson: storedSceneJson(sceneOf([sheet(30), flap]))!, key: 'scene-spread' };
+      const before = {
+        ...scenePicture(),
+        sceneJson: storedSceneJson(sceneOf([sheet(0), flap]))!,
+        key: 'scene-flat',
+      };
+      const after = {
+        ...before,
+        sceneJson: storedSceneJson(sceneOf([sheet(30), flap]))!,
+        key: 'scene-spread',
+      };
       // A mark in each of the flap's corners, opening into it; a circle on its far corner.
       const corners: [number, number][] = [
         [0.2, 0.2],
@@ -502,7 +657,12 @@ describe('a linked picture turned about its middle', () => {
         kind: 'right-angle',
         ...rightAngleAt([x, y], [0.4 - x, 0.4 - y]),
       }));
-      const circle: KnownDiagramAnnotation = { id: 'c', kind: 'circle', from: [0.6, 0.6], to: [0.6, 0.6] };
+      const circle: KnownDiagramAnnotation = {
+        id: 'c',
+        kind: 'circle',
+        from: [0.6, 0.6],
+        to: [0.6, 0.6],
+      };
       const document = annotated(cpStep('step-1', FLAT, before), [...marks, circle]);
       const moved = setLinkedPicture(document, 'step-1', {
         source: cpSource({ ...FLAT, spread: SPREAD }),
@@ -518,10 +678,32 @@ describe('a linked picture turned about its middle', () => {
 
       // A flap thinner than the way a mark's `to` is written along: `to` lies on the sheet under it, the
       // mark on the flap. Carried with the flap, its opening kept.
-      const sliver = face([[[20, 20], [60, 20], [60, 21], [20, 21]]], { face: 1 });
-      const thin = { ...before, sceneJson: storedSceneJson(sceneOf([sheet(0), sliver]))!, key: 'scene-thin' };
-      const thinAfter = { ...before, sceneJson: storedSceneJson(sceneOf([sheet(30), sliver]))!, key: 'scene-thin-spread' };
-      const mark: KnownDiagramAnnotation = { id: 'r', kind: 'right-angle', ...rightAngleAt([0.2, 0.2], [1, 1]) };
+      const sliver = face(
+        [
+          [
+            [20, 20],
+            [60, 20],
+            [60, 21],
+            [20, 21],
+          ],
+        ],
+        { face: 1 }
+      );
+      const thin = {
+        ...before,
+        sceneJson: storedSceneJson(sceneOf([sheet(0), sliver]))!,
+        key: 'scene-thin',
+      };
+      const thinAfter = {
+        ...before,
+        sceneJson: storedSceneJson(sceneOf([sheet(30), sliver]))!,
+        key: 'scene-thin-spread',
+      };
+      const mark: KnownDiagramAnnotation = {
+        id: 'r',
+        kind: 'right-angle',
+        ...rightAngleAt([0.2, 0.2], [1, 1]),
+      };
       const carried = (
         setLinkedPicture(annotated(cpStep('step-1', FLAT, thin), [mark]), 'step-1', {
           source: cpSource({ ...FLAT, spread: SPREAD }),
@@ -541,13 +723,21 @@ describe('a linked picture turned about its middle', () => {
         [lo, hi],
       ];
       const turn = turnClockwise(90);
-      const turnedRing = (ring: ScenePoint[]) => ring.map(([x, y]): ScenePoint => [turn({ x, y }).x, turn({ x, y }).y]);
+      const turnedRing = (ring: ScenePoint[]) =>
+        ring.map(([x, y]): ScenePoint => [turn({ x, y }).x, turn({ x, y }).y]);
       const spreadOn = (sheet: ScenePoint[], flap: ScenePoint[]) =>
-        sceneOf([face([sheet.map(([x, y]): ScenePoint => [x - 30, y - 30])], { face: 0 }), face([flap], { face: 1 })]);
+        sceneOf([
+          face([sheet.map(([x, y]): ScenePoint => [x - 30, y - 30])], { face: 0 }),
+          face([flap], { face: 1 }),
+        ]);
       const [sheet, flap] = [square(0, 100), square(20, 60)];
       const sceneBefore = spreadOn(sheet, flap);
       const sceneAfter = spreadOn(turnedRing(sheet), turnedRing(flap));
-      const before = { ...scenePicture(), sceneJson: storedSceneJson(sceneBefore)!, key: 'scene-0' };
+      const before = {
+        ...scenePicture(),
+        sceneJson: storedSceneJson(sceneBefore)!,
+        key: 'scene-0',
+      };
       const after = { ...before, sceneJson: storedSceneJson(sceneAfter)!, key: 'scene-90' };
       const picturePoint = ({ bounds }: PaperScene, [x, y]: ScenePoint): [number, number] => {
         const span = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
@@ -555,8 +745,18 @@ describe('a linked picture turned about its middle', () => {
       };
       // A circle on the sheet's corner past the flap, and one on the flap's.
       const marks: KnownDiagramAnnotation[] = [
-        { id: 'sheet', kind: 'circle', from: picturePoint(sceneBefore, [70, -30]), to: picturePoint(sceneBefore, [70, -30]) },
-        { id: 'flap', kind: 'circle', from: picturePoint(sceneBefore, [60, 60]), to: picturePoint(sceneBefore, [60, 60]) },
+        {
+          id: 'sheet',
+          kind: 'circle',
+          from: picturePoint(sceneBefore, [70, -30]),
+          to: picturePoint(sceneBefore, [70, -30]),
+        },
+        {
+          id: 'flap',
+          kind: 'circle',
+          from: picturePoint(sceneBefore, [60, 60]),
+          to: picturePoint(sceneBefore, [60, 60]),
+        },
       ];
       const spread = { ...FLAT, spread: SPREAD };
       const moved = setLinkedPicture(annotated(cpStep('step-1', spread, before), marks), 'step-1', {
@@ -566,8 +766,14 @@ describe('a linked picture turned about its middle', () => {
       // Each on the same corner of its face in the turned picture: the sheet's turned, then stepped as before.
       const [sheetCorner] = turnedRing([[100, 0]]);
       const [flapCorner] = turnedRing([[60, 60]]);
-      close((moved.annotations[0] as KnownDiagramAnnotation).from, picturePoint(sceneAfter, [sheetCorner![0] - 30, sheetCorner![1] - 30]));
-      close((moved.annotations[1] as KnownDiagramAnnotation).from, picturePoint(sceneAfter, flapCorner!));
+      close(
+        (moved.annotations[0] as KnownDiagramAnnotation).from,
+        picturePoint(sceneAfter, [sheetCorner![0] - 30, sheetCorner![1] - 30])
+      );
+      close(
+        (moved.annotations[1] as KnownDiagramAnnotation).from,
+        picturePoint(sceneAfter, flapCorner!)
+      );
       expect(moved.annotatedPictureKey).toBe('scene-90');
     });
 
@@ -584,10 +790,23 @@ describe('a linked picture turned about its middle', () => {
         const turn = turnClockwise(degrees);
         const point = ([x, y]: ScenePoint): ScenePoint => [turn({ x, y }).x, turn({ x, y }).y];
         const stepped = ([x, y]: ScenePoint): ScenePoint => [x - step, y - step];
-        const scene = storableScene(sceneOf([face([sheet.map(point).map(stepped)], { face: 0 }), face([flap.map(point)], { face: 1 })]));
-        return { scene, sheetCorner: (corner: ScenePoint) => stepped(point(corner)), flapCorner: point };
+        const scene = storableScene(
+          sceneOf([
+            face([sheet.map(point).map(stepped)], { face: 0 }),
+            face([flap.map(point)], { face: 1 }),
+          ])
+        );
+        return {
+          scene,
+          sheetCorner: (corner: ScenePoint) => stepped(point(corner)),
+          flapCorner: point,
+        };
       };
-      const picture = (scene: PaperScene, key: string) => ({ ...scenePicture(), sceneJson: storedSceneJson(scene)!, key });
+      const picture = (scene: PaperScene, key: string) => ({
+        ...scenePicture(),
+        sceneJson: storedSceneJson(scene)!,
+        key,
+      });
       const picturePoint = ({ bounds }: PaperScene, [x, y]: ScenePoint): [number, number] => {
         const span = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
         return [(x - bounds.minX) / span, (y - bounds.minY) / span];
@@ -611,7 +830,10 @@ describe('a linked picture turned about its middle', () => {
         })),
       ];
       const document = annotated(cpStep('step-1', FLAT, picture(flat.scene, 'flat')), marks);
-      const spreadOn = { source: cpSource({ ...FLAT, rotationDeg: 15, spread: SPREAD }), picture: picture(spread15.scene, 'both') };
+      const spreadOn = {
+        source: cpSource({ ...FLAT, rotationDeg: 15, spread: SPREAD }),
+        picture: picture(spread15.scene, 'both'),
+      };
       const once = setLinkedPicture(document, 'step-1', spreadOn).steps[0] as DiagramStep;
       const turnedFirst = setLinkedPicture(document, 'step-1', {
         source: cpSource({ ...FLAT, rotationDeg: 15 }),
@@ -620,19 +842,41 @@ describe('a linked picture turned about its middle', () => {
       const twice = setLinkedPicture(turnedFirst, 'step-1', spreadOn).steps[0] as DiagramStep;
       // Within the stored grid's rounding of the corners: a quarter of a thousandth of the picture.
       const near = (point: readonly number[], expected: readonly number[], what: string) =>
-        point.forEach((value, index) => expect(Math.abs(value - expected[index]!), what).toBeLessThan(2.5e-4));
+        point.forEach((value, index) =>
+          expect(Math.abs(value - expected[index]!), what).toBeLessThan(2.5e-4)
+        );
       const turn = turnClockwise(15);
-      for (const [path, step] of [['once', once], ['twice', twice]] as const) {
-        const carried = (id: string) => step.annotations.find((it) => it.id === id) as KnownDiagramAnnotation;
+      for (const [path, step] of [
+        ['once', once],
+        ['twice', twice],
+      ] as const) {
+        const carried = (id: string) =>
+          step.annotations.find((it) => it.id === id) as KnownDiagramAnnotation;
         flap.forEach((corner, index) => {
-          near(carried(`flap-${index}`).from, picturePoint(spread15.scene, spread15.flapCorner(corner)), `${path} flap ${index}`);
-          near(carried(`angle-${index}`).from, picturePoint(spread15.scene, spread15.flapCorner(corner)), `${path} angle ${index}`);
+          near(
+            carried(`flap-${index}`).from,
+            picturePoint(spread15.scene, spread15.flapCorner(corner)),
+            `${path} flap ${index}`
+          );
+          near(
+            carried(`angle-${index}`).from,
+            picturePoint(spread15.scene, spread15.flapCorner(corner)),
+            `${path} angle ${index}`
+          );
           const way = turn({ x: opening(corner)[0], y: opening(corner)[1] });
           const length = Math.hypot(way.x, way.y);
-          near(rightAngleDiagonal(carried(`angle-${index}`)), [way.x / length, way.y / length], `${path} angle ${index} opening`);
+          near(
+            rightAngleDiagonal(carried(`angle-${index}`)),
+            [way.x / length, way.y / length],
+            `${path} angle ${index} opening`
+          );
         });
         sheet.forEach((corner, index) => {
-          near(carried(`sheet-${index}`).from, picturePoint(spread15.scene, spread15.sheetCorner(corner)), `${path} sheet ${index}`);
+          near(
+            carried(`sheet-${index}`).from,
+            picturePoint(spread15.scene, spread15.sheetCorner(corner)),
+            `${path} sheet ${index}`
+          );
         });
       }
     });
@@ -646,7 +890,10 @@ describe('a linked picture turned about its middle', () => {
         [lo, hi],
       ];
       const scene = (step: number) =>
-        sceneOf([face([square(0, 40).map(([x, y]): ScenePoint => [x - step, y - step])], { face: 0 }), face([square(30, 70)], { face: 1 })]);
+        sceneOf([
+          face([square(0, 40).map(([x, y]): ScenePoint => [x - step, y - step])], { face: 0 }),
+          face([square(30, 70)], { face: 1 }),
+        ]);
       const before = { ...scenePicture(), sceneJson: storedSceneJson(scene(0))!, key: 'scene-0' };
       const after = { ...before, sceneJson: storedSceneJson(scene(10))!, key: 'scene-10' };
       const picturePoint = ({ bounds }: PaperScene, [x, y]: ScenePoint): [number, number] => {
@@ -660,28 +907,53 @@ describe('a linked picture turned about its middle', () => {
         { id: 'corner', kind: 'circle', from: corner, to: corner },
         { id: 'inside', kind: 'circle', from: inside, to: inside },
       ];
-      const moved = setLinkedPicture(annotated(cpStep('step-1', { ...FLAT, spread: SPREAD }, before), marks), 'step-1', {
-        source: cpSource({ ...FLAT, spread: { ...SPREAD, amount: 0.1 } }),
-        picture: after,
-      }).steps[0] as DiagramStep;
-      close((moved.annotations[0] as KnownDiagramAnnotation).from, picturePoint(scene(10), [30, 30]));
-      close((moved.annotations[1] as KnownDiagramAnnotation).from, picturePoint(scene(10), [40.5, 40.5]));
+      const moved = setLinkedPicture(
+        annotated(cpStep('step-1', { ...FLAT, spread: SPREAD }, before), marks),
+        'step-1',
+        {
+          source: cpSource({ ...FLAT, spread: { ...SPREAD, amount: 0.1 } }),
+          picture: after,
+        }
+      ).steps[0] as DiagramStep;
+      close(
+        (moved.annotations[0] as KnownDiagramAnnotation).from,
+        picturePoint(scene(10), [30, 30])
+      );
+      close(
+        (moved.annotations[1] as KnownDiagramAnnotation).from,
+        picturePoint(scene(10), [40.5, 40.5])
+      );
 
       // Where the face over it has an edge through that corner, the corner is still what it was put on.
       const edged = (step: number) =>
         sceneOf([
           face([square(0, 40).map(([x, y]): ScenePoint => [x - step, y - step])], { face: 0 }),
-          face([[[40, 20], [80, 20], [80, 60], [40, 60]]], { face: 1 }),
+          face(
+            [
+              [
+                [40, 20],
+                [80, 20],
+                [80, 60],
+                [40, 60],
+              ],
+            ],
+            { face: 1 }
+          ),
         ]);
       const edgedBefore = { ...before, sceneJson: storedSceneJson(edged(0))!, key: 'edged-0' };
       const edgedAfter = { ...before, sceneJson: storedSceneJson(edged(10))!, key: 'edged-10' };
       const onEdge = picturePoint(edged(0), [40, 40]);
       const carried = setLinkedPicture(
-        annotated(cpStep('step-1', { ...FLAT, spread: SPREAD }, edgedBefore), [{ id: 'corner', kind: 'circle', from: onEdge, to: onEdge }]),
+        annotated(cpStep('step-1', { ...FLAT, spread: SPREAD }, edgedBefore), [
+          { id: 'corner', kind: 'circle', from: onEdge, to: onEdge },
+        ]),
         'step-1',
         { source: cpSource({ ...FLAT, spread: { ...SPREAD, amount: 0.1 } }), picture: edgedAfter }
       ).steps[0] as DiagramStep;
-      close((carried.annotations[0] as KnownDiagramAnnotation).from, picturePoint(edged(10), [30, 30]));
+      close(
+        (carried.annotations[0] as KnownDiagramAnnotation).from,
+        picturePoint(edged(10), [30, 30])
+      );
     });
 
     it('keeps a right angle in its face’s corner when a face without a corner there has since come over the angle (review)', () => {
@@ -693,7 +965,10 @@ describe('a linked picture turned about its middle', () => {
         [lo, hi],
       ];
       const scene = (step: number) =>
-        sceneOf([face([square(0, 40).map(([x, y]): ScenePoint => [x - step, y - step])], { face: 0 }), face([square(30, 70)], { face: 1 })]);
+        sceneOf([
+          face([square(0, 40).map(([x, y]): ScenePoint => [x - step, y - step])], { face: 0 }),
+          face([square(30, 70)], { face: 1 }),
+        ]);
       const before = { ...scenePicture(), sceneJson: storedSceneJson(scene(0))!, key: 'scene-0' };
       const after = { ...before, sceneJson: storedSceneJson(scene(10))!, key: 'scene-10' };
       const picturePoint = ({ bounds }: PaperScene, [x, y]: ScenePoint): [number, number] => {
@@ -702,13 +977,25 @@ describe('a linked picture turned about its middle', () => {
       };
       // In the deeper face's corner, opening into it; and in the face over it, whose corner it is not.
       const marks: KnownDiagramAnnotation[] = [
-        { id: 'deeper', kind: 'right-angle', ...rightAngleAt(picturePoint(scene(0), [40, 40]), [-1, -1]) },
-        { id: 'over', kind: 'right-angle', ...rightAngleAt(picturePoint(scene(0), [40, 40]), [1, 1]) },
+        {
+          id: 'deeper',
+          kind: 'right-angle',
+          ...rightAngleAt(picturePoint(scene(0), [40, 40]), [-1, -1]),
+        },
+        {
+          id: 'over',
+          kind: 'right-angle',
+          ...rightAngleAt(picturePoint(scene(0), [40, 40]), [1, 1]),
+        },
       ];
-      const moved = setLinkedPicture(annotated(cpStep('step-1', { ...FLAT, spread: SPREAD }, before), marks), 'step-1', {
-        source: cpSource({ ...FLAT, spread: { ...SPREAD, amount: 0.1 } }),
-        picture: after,
-      }).steps[0] as DiagramStep;
+      const moved = setLinkedPicture(
+        annotated(cpStep('step-1', { ...FLAT, spread: SPREAD }, before), marks),
+        'step-1',
+        {
+          source: cpSource({ ...FLAT, spread: { ...SPREAD, amount: 0.1 } }),
+          picture: after,
+        }
+      ).steps[0] as DiagramStep;
       const [deeper, over] = moved.annotations as KnownDiagramAnnotation[];
       close(deeper!.from, picturePoint(scene(10), [30, 30]));
       close(rightAngleDiagonal(deeper!), [-Math.SQRT1_2, -Math.SQRT1_2]);
@@ -726,8 +1013,15 @@ describe('a linked picture turned about its middle', () => {
         [lo, hi],
       ];
       const scene = (step: number) =>
-        sceneOf([face([square(30, 70).map(([x, y]): ScenePoint => [x - step, y - step])], { face: 0 }), face([square(0, 40)], { face: 1 })]);
-      const picture = (step: number) => ({ ...scenePicture(), sceneJson: storedSceneJson(scene(step))!, key: `scene-${step}` });
+        sceneOf([
+          face([square(30, 70).map(([x, y]): ScenePoint => [x - step, y - step])], { face: 0 }),
+          face([square(0, 40)], { face: 1 }),
+        ]);
+      const picture = (step: number) => ({
+        ...scenePicture(),
+        sceneJson: storedSceneJson(scene(step))!,
+        key: `scene-${step}`,
+      });
       const picturePoint = ({ bounds }: PaperScene, [x, y]: ScenePoint): [number, number] => {
         const span = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
         return [(x - bounds.minX) / span, (y - bounds.minY) / span];
@@ -736,14 +1030,22 @@ describe('a linked picture turned about its middle', () => {
       const near = { ...FLAT, spread: SPREAD };
       const far = { ...FLAT, spread: { ...SPREAD, amount: 0.1 } };
       const there = setLinkedPicture(
-        annotated(cpStep('step-1', near, picture(0)), [{ id: 'circle', kind: 'circle', from: home, to: home }]),
+        annotated(cpStep('step-1', near, picture(0)), [
+          { id: 'circle', kind: 'circle', from: home, to: home },
+        ]),
         'step-1',
         { source: cpSource(far), picture: picture(10) }
       );
       // With its face, under the one drawn over it now.
-      close(((there.steps[0] as DiagramStep).annotations[0] as KnownDiagramAnnotation).from, picturePoint(scene(10), [35, 35]));
+      close(
+        ((there.steps[0] as DiagramStep).annotations[0] as KnownDiagramAnnotation).from,
+        picturePoint(scene(10), [35, 35])
+      );
       // A new capture of the same pose, as the app makes one.
-      const back = setLinkedPicture(there, 'step-1', { source: cpSource(near), picture: picture(0) }).steps[0] as DiagramStep;
+      const back = setLinkedPicture(there, 'step-1', {
+        source: cpSource(near),
+        picture: picture(0),
+      }).steps[0] as DiagramStep;
       close((back.annotations[0] as KnownDiagramAnnotation).from, home);
     });
 
@@ -756,16 +1058,27 @@ describe('a linked picture turned about its middle', () => {
         [lo, hi],
       ];
       const turn = (degrees: number) => (ring: ScenePoint[]) =>
-        ring.map(([x, y]): ScenePoint => [turnClockwise(degrees)({ x, y }).x, turnClockwise(degrees)({ x, y }).y]);
-      const stepped = (step: number) => (ring: ScenePoint[]) => ring.map(([x, y]): ScenePoint => [x - step, y - step]);
+        ring.map(([x, y]): ScenePoint => [
+          turnClockwise(degrees)({ x, y }).x,
+          turnClockwise(degrees)({ x, y }).y,
+        ]);
+      const stepped = (step: number) => (ring: ScenePoint[]) =>
+        ring.map(([x, y]): ScenePoint => [x - step, y - step]);
       const [deeper, over] = [square(0, 40), square(20, 60)];
       const scenes = {
         spread: sceneOf([face([stepped(10)(deeper)], { face: 0 }), face([over], { face: 1 })]),
         off: sceneOf([face([over], { face: 1 })]),
         offTurned: sceneOf([face([turn(90)(over)], { face: 1 })]),
-        spreadTurned: sceneOf([face([stepped(20)(turn(90)(deeper))], { face: 0 }), face([turn(90)(over)], { face: 1 })]),
+        spreadTurned: sceneOf([
+          face([stepped(20)(turn(90)(deeper))], { face: 0 }),
+          face([turn(90)(over)], { face: 1 }),
+        ]),
       };
-      const picture = (name: keyof typeof scenes) => ({ ...scenePicture(), sceneJson: storedSceneJson(scenes[name])!, key: name });
+      const picture = (name: keyof typeof scenes) => ({
+        ...scenePicture(),
+        sceneJson: storedSceneJson(scenes[name])!,
+        key: name,
+      });
       const picturePoint = ({ bounds }: PaperScene, [x, y]: ScenePoint): [number, number] => {
         const span = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
         return [(x - bounds.minX) / span, (y - bounds.minY) / span];
@@ -775,8 +1088,14 @@ describe('a linked picture turned about its middle', () => {
       let document = annotated(cpStep('step-1', { ...FLAT, spread: SPREAD }, picture('spread')), [
         { id: 'circle', kind: 'circle', from: at, to: at },
       ]);
-      document = setLinkedPicture(document, 'step-1', { source: cpSource(FLAT), picture: picture('off') });
-      document = setLinkedPicture(document, 'step-1', { source: cpSource({ ...FLAT, rotationDeg: 90 }), picture: picture('offTurned') });
+      document = setLinkedPicture(document, 'step-1', {
+        source: cpSource(FLAT),
+        picture: picture('off'),
+      });
+      document = setLinkedPicture(document, 'step-1', {
+        source: cpSource({ ...FLAT, rotationDeg: 90 }),
+        picture: picture('offTurned'),
+      });
       document = setLinkedPicture(document, 'step-1', {
         source: cpSource({ ...FLAT, rotationDeg: 90, spread: { ...SPREAD, amount: 0.1 } }),
         picture: picture('spreadTurned'),
@@ -796,7 +1115,16 @@ describe('a linked picture turned about its middle', () => {
       ];
       const scene = (step: number) =>
         sceneOf([
-          face([[[0, 0], [100, 0], [100, 100]].map(([x, y]): ScenePoint => [x! - step, y! - step])], { face: 0 }),
+          face(
+            [
+              [
+                [0, 0],
+                [100, 0],
+                [100, 100],
+              ].map(([x, y]): ScenePoint => [x! - step, y! - step]),
+            ],
+            { face: 0 }
+          ),
           face([square(20, 60)], { face: 1 }),
         ]);
       const before = { ...scenePicture(), sceneJson: storedSceneJson(scene(0))!, key: 'scene-0' };
@@ -807,8 +1135,17 @@ describe('a linked picture turned about its middle', () => {
       };
       // A right angle in the flap's corner, opening along the fold under it, and a circle on the fold inside the flap.
       const marks: KnownDiagramAnnotation[] = [
-        { id: 'angle', kind: 'right-angle', ...rightAngleAt(picturePoint(scene(0), [20, 20]), [1, 1]) },
-        { id: 'circle', kind: 'circle', from: picturePoint(scene(0), [40, 40]), to: picturePoint(scene(0), [40, 40]) },
+        {
+          id: 'angle',
+          kind: 'right-angle',
+          ...rightAngleAt(picturePoint(scene(0), [20, 20]), [1, 1]),
+        },
+        {
+          id: 'circle',
+          kind: 'circle',
+          from: picturePoint(scene(0), [40, 40]),
+          to: picturePoint(scene(0), [40, 40]),
+        },
       ];
       const moved = setLinkedPicture(annotated(cpStep('step-1', FLAT, before), marks), 'step-1', {
         source: cpSource({ ...FLAT, spread: SPREAD }),
@@ -826,20 +1163,32 @@ describe('a linked picture turned about its middle', () => {
       // The face's far corner steps, so the end nearer it is carried farther.
       const top = sceneBefore.items.find((item) => item.kind === 'face')!;
       if (top.kind !== 'face') throw new Error('a face');
-      const ring = top.rings[0]!.map(([x, y], corner): ScenePoint => (corner === 2 ? [x - 20, y - 20] : [x, y]));
+      const ring = top.rings[0]!.map(([x, y], corner): ScenePoint =>
+        corner === 2 ? [x - 20, y - 20] : [x, y]
+      );
       const sceneAfter: PaperScene = {
         ...sceneBefore,
         items: sceneBefore.items.map((item) => (item === top ? { ...top, rings: [ring] } : item)),
       };
       const after = { ...before, sceneJson: storedSceneJson(sceneAfter)!, key: 'scene-divisions' };
-      const divisions: KnownDiagramAnnotation = { id: 'd-1', kind: 'divisions', from: [0.5, 0.5], to: [0.9, 0.5], parts: 4, offset: 2.5 };
+      const divisions: KnownDiagramAnnotation = {
+        id: 'd-1',
+        kind: 'divisions',
+        from: [0.5, 0.5],
+        to: [0.9, 0.5],
+        parts: 4,
+        offset: 2.5,
+      };
       const document = annotated(cpStep('step-1', FLAT), [divisions]);
       const moved = setLinkedPicture(document, 'step-1', {
         source: cpSource({ ...FLAT, spread: SPREAD }),
         picture: after,
       }).steps[0] as DiagramStep;
       const carried = moved.annotations[0] as KnownDiagramAnnotation;
-      const span = Math.max(sceneBefore.bounds.maxX - sceneBefore.bounds.minX, sceneBefore.bounds.maxY - sceneBefore.bounds.minY);
+      const span = Math.max(
+        sceneBefore.bounds.maxX - sceneBefore.bounds.minX,
+        sceneBefore.bounds.maxY - sceneBefore.bounds.minY
+      );
       // Each end as a line's: the middle a quarter of the corner's step, the far end more.
       close(carried.from, [0.5 - 5 / span, 0.5 - 5 / span]);
       expect(0.9 - carried.to[0]).toBeGreaterThan(5 / span);
@@ -853,20 +1202,31 @@ describe('a linked picture turned about its middle', () => {
       // As above: the face's far corner steps, so a box farther along it would be carried farther.
       const top = sceneBefore.items.find((item) => item.kind === 'face')!;
       if (top.kind !== 'face') throw new Error('a face');
-      const ring = top.rings[0]!.map(([x, y], corner): ScenePoint => (corner === 2 ? [x - 20, y - 20] : [x, y]));
+      const ring = top.rings[0]!.map(([x, y], corner): ScenePoint =>
+        corner === 2 ? [x - 20, y - 20] : [x, y]
+      );
       const sceneAfter: PaperScene = {
         ...sceneBefore,
         items: sceneBefore.items.map((item) => (item === top ? { ...top, rings: [ring] } : item)),
       };
       const after = { ...before, sceneJson: storedSceneJson(sceneAfter)!, key: 'scene-callout' };
-      const callout: KnownDiagramAnnotation = { id: 'c-1', kind: 'callout', from: [0.5, 0.5], to: [0.9, 0.6], text: 'Repeat behind' };
+      const callout: KnownDiagramAnnotation = {
+        id: 'c-1',
+        kind: 'callout',
+        from: [0.5, 0.5],
+        to: [0.9, 0.6],
+        text: 'Repeat behind',
+      };
       const document = annotated(cpStep('step-1', FLAT), [callout]);
       const moved = setLinkedPicture(document, 'step-1', {
         source: cpSource({ ...FLAT, spread: SPREAD }),
         picture: after,
       }).steps[0] as DiagramStep;
       const carried = moved.annotations[0] as KnownDiagramAnnotation;
-      const span = Math.max(sceneBefore.bounds.maxX - sceneBefore.bounds.minX, sceneBefore.bounds.maxY - sceneBefore.bounds.minY);
+      const span = Math.max(
+        sceneBefore.bounds.maxX - sceneBefore.bounds.minX,
+        sceneBefore.bounds.maxY - sceneBefore.bounds.minY
+      );
       // Its point as any mark's on that face: a quarter of the corner's step.
       close(carried.from, [0.5 - 5 / span, 0.5 - 5 / span]);
       // Its box where it was beside the point, not stretched with the face under it.
@@ -884,12 +1244,22 @@ describe('a linked picture turned about its middle', () => {
       const shear = ([x, y]: ScenePoint): ScenePoint => [x + 0.2 * (y - y0), y];
       const sceneAfter: PaperScene = {
         ...sceneBefore,
-        items: sceneBefore.items.map((item) => (item === top ? { ...top, rings: [top.rings[0]!.map(shear)] } : item)),
+        items: sceneBefore.items.map((item) =>
+          item === top ? { ...top, rings: [top.rings[0]!.map(shear)] } : item
+        ),
       };
       const after = { ...before, sceneJson: storedSceneJson(sceneAfter)!, key: 'scene-affine' };
-      const AFFINE = { kind: 'affine' as const, amount: 0.03, keep: 'top' as const, skew: 1, axisDeg: 81 };
+      const AFFINE = {
+        kind: 'affine' as const,
+        amount: 0.03,
+        keep: 'top' as const,
+        skew: 1,
+        axisDeg: 81,
+      };
       // Only its skew changed: the same amount, the same kind.
-      const document = annotated(cpStep('step-1', { ...FLAT, spread: { ...AFFINE, skew: 0.5 } }), [{ ...ARROW, from: [0.5, 0.5], to: [0.6, 0.4] }]);
+      const document = annotated(cpStep('step-1', { ...FLAT, spread: { ...AFFINE, skew: 0.5 } }), [
+        { ...ARROW, from: [0.5, 0.5], to: [0.6, 0.4] },
+      ]);
       const moved = setLinkedPicture(document, 'step-1', {
         source: cpSource({ ...FLAT, spread: AFFINE }),
         picture: after,
@@ -909,13 +1279,20 @@ describe('a linked picture turned about its middle', () => {
 
     it('leaves them where they were when the spread came with another side or layer order', () => {
       const before = scenePicture();
-      const after = { ...before, sceneJson: storedSceneJson(spreadScene(storedScene(before)!))!, key: 'scene-other' };
+      const after = {
+        ...before,
+        sceneJson: storedSceneJson(spreadScene(storedScene(before)!))!,
+        key: 'scene-other',
+      };
       for (const render of [
         { ...FLAT, side: 'back' as const, spread: SPREAD },
         { ...FLAT, foldCase: 2, spread: SPREAD },
       ]) {
         const document = annotated(cpStep('step-1', FLAT));
-        const moved = setLinkedPicture(document, 'step-1', { source: cpSource(render), picture: after }).steps[0] as DiagramStep;
+        const moved = setLinkedPicture(document, 'step-1', {
+          source: cpSource(render),
+          picture: after,
+        }).steps[0] as DiagramStep;
         expect(moved.annotations).toEqual([ARROW]);
         expect(annotationsOutOfStep(moved)).toBe(true);
       }
@@ -923,7 +1300,11 @@ describe('a linked picture turned about its middle', () => {
 
     // A chosen layer order is the record's, whatever case the render says (layer order H7).
     describe('with a layer order record', () => {
-      const record = (constraints: LayerOrderRecord['constraints'], order: LayerOrderRecord['order'], attention?: LayerOrderAttention) =>
+      const record = (
+        constraints: LayerOrderRecord['constraints'],
+        order: LayerOrderRecord['order'],
+        attention?: LayerOrderAttention
+      ) =>
         encodeLayerOrderRecord({
           faces: [
             { at: [0.2, 0.2], area: 0.5 },
@@ -940,9 +1321,16 @@ describe('a linked picture turned about its middle', () => {
       };
       const respread = (from: string | undefined, to: string | undefined) => {
         const before = scenePicture();
-        const after = { ...before, sceneJson: storedSceneJson(spreadScene(storedScene(before)!))!, key: 'scene-respread' };
+        const after = {
+          ...before,
+          sceneJson: storedSceneJson(spreadScene(storedScene(before)!))!,
+          key: 'scene-respread',
+        };
         const step = cpStep('step-1', FLAT);
-        const document = annotated({ ...step, source: { ...cpSource(FLAT), ...(from ? { layerOrder: from } : {}) } });
+        const document = annotated({
+          ...step,
+          source: { ...cpSource(FLAT), ...(from ? { layerOrder: from } : {}) },
+        });
         return setLinkedPicture(document, 'step-1', {
           source: { ...cpSource({ ...FLAT, spread: SPREAD }), ...(to ? { layerOrder: to } : {}) },
           picture: after,
@@ -953,9 +1341,10 @@ describe('a linked picture turned about its middle', () => {
         const shown = json([[0, 1, 1]], [[0, 1, 1]]);
         expect(respread(shown, shown).annotatedPictureKey).toBe('scene-respread');
         // The same order, another constraint list and a flag: the same picture.
-        expect(respread(shown, json([], [[0, 1, 1]], { reason: 'unresolved', count: 1 })).annotatedPictureKey).toBe(
-          'scene-respread'
-        );
+        expect(
+          respread(shown, json([], [[0, 1, 1]], { reason: 'unresolved', count: 1 }))
+            .annotatedPictureKey
+        ).toBe('scene-respread');
       });
 
       it('never mistakes a change of order for a turn: another order, or a record put on or taken off', () => {
@@ -974,7 +1363,12 @@ describe('a linked picture turned about its middle', () => {
   });
 
   it('leaves them where they were on a picture kept as a bitmap, which knows no turn (a deviation from D8)', () => {
-    const raster = (key: string) => ({ kind: 'asset' as const, assetId: ASSET.id, paperScale: 100, key });
+    const raster = (key: string) => ({
+      kind: 'asset' as const,
+      assetId: ASSET.id,
+      paperScale: 100,
+      key,
+    });
     const document = annotated({ ...cpStep('step-1'), picture: raster('raster-0') });
     const turnedRaster = setLinkedPicture(document, 'step-1', {
       source: cpSource({ mode: 'crease-pattern', rotationDeg: 15 }),
@@ -986,8 +1380,14 @@ describe('a linked picture turned about its middle', () => {
 
   it('turns a Fold step’s with its picture, as a linked pattern’s (D17), but not across another state', () => {
     const before = scenePicture();
-    const after = { ...before, sceneJson: storedSceneJson(turned(storedScene(before)!, 90))!, key: 'scene-turned' };
-    const document = annotated(foldStepStep('step-1', { render: { mode: 'crease-pattern', rotationDeg: 0 } }));
+    const after = {
+      ...before,
+      sceneJson: storedSceneJson(turned(storedScene(before)!, 90))!,
+      key: 'scene-turned',
+    };
+    const document = annotated(
+      foldStepStep('step-1', { render: { mode: 'crease-pattern', rotationDeg: 0 } })
+    );
     const turn = (patch: Parameters<typeof foldStepSource>[0]) =>
       setLinkedPicture(document, 'step-1', {
         source: foldStepSource({ render: { mode: 'crease-pattern', rotationDeg: 90 }, ...patch }),
@@ -1021,8 +1421,13 @@ describe('a linked picture turned about its middle', () => {
     expect(replaced.annotations).toEqual([ARROW]);
     expect(annotationsOutOfStep(replaced)).toBe(true);
 
-    const carried = annotated(uploadStep(), [ARROW, { id: 'n-1', unknown: { id: 'n-1', kind: 'spiral' } }]);
+    const carried = annotated(uploadStep(), [
+      ARROW,
+      { id: 'n-1', unknown: { id: 'n-1', kind: 'spiral' } },
+    ]);
     // A pose is refused outright for a step carrying one (`poseBlocker`).
-    expect(setUploadPose(carried, 'step-1', { rotationQuarterTurns: 1, mirrored: false })).toBe(carried);
+    expect(setUploadPose(carried, 'step-1', { rotationQuarterTurns: 1, mirrored: false })).toBe(
+      carried
+    );
   });
 });

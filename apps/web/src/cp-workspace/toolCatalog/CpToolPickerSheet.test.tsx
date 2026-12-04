@@ -266,9 +266,7 @@ describe('CpToolPickerSheet favorites', () => {
   it('shows the shipped defaults, in order', () => {
     const sheet = renderSheet();
     expect(favoriteRows(sheet)).toHaveLength(CP_DEFAULT_FAVORITE_ACTION_IDS.length);
-    expect(favoriteLabels(sheet)).toEqual(
-      cpFavoriteToolActions().map((action) => action.label)
-    );
+    expect(favoriteLabels(sheet)).toEqual(cpFavoriteToolActions().map((action) => action.label));
   });
 
   // Between the crease types and every tool group. The types are the one group
@@ -276,9 +274,7 @@ describe('CpToolPickerSheet favorites', () => {
   it('sits directly below the crease types', () => {
     const sheet = renderSheet();
     const sections = [...sheet.querySelectorAll('[data-tool-group]')];
-    const titles = sections.map((node) =>
-      node.querySelector('h3')?.textContent
-    );
+    const titles = sections.map((node) => node.querySelector('h3')?.textContent);
     expect(titles[0]).toBe('Line type');
     expect(titles[1]).toBe('Favorites');
     expect(sections[1].querySelectorAll('[data-cp-favorite]')).toHaveLength(
@@ -320,9 +316,7 @@ describe('CpToolPickerSheet favorites', () => {
     const [firstFavorite] = cpFavoriteToolActions();
 
     act(() => {
-      favoriteRows(sheet)[0]
-        .querySelector<HTMLElement>('[data-favorite-toggle]')
-        ?.click();
+      favoriteRows(sheet)[0].querySelector<HTMLElement>('[data-favorite-toggle]')?.click();
     });
 
     expect(cpToolFavoriteIds()).not.toContain(firstFavorite.id);
@@ -373,9 +367,9 @@ describe('CpToolPickerSheet favorites', () => {
 
     expect(cpToolFavoriteIds()).toEqual([]);
     expect(favoriteRows(sheet)).toHaveLength(0);
-    expect(
-      [...sheet.querySelectorAll('h3')].map((node) => node.textContent)
-    ).not.toContain('Favorites');
+    expect([...sheet.querySelectorAll('h3')].map((node) => node.textContent)).not.toContain(
+      'Favorites'
+    );
   });
 
   /*
@@ -386,7 +380,9 @@ describe('CpToolPickerSheet favorites', () => {
   it('carries neither a shortcut badge nor move buttons', () => {
     const sheet = renderSheet();
     expect(sheet.querySelector('kbd')).toBeNull();
-    const buttonNames = [...sheet.querySelectorAll('button')].map((node) => node.getAttribute('aria-label') ?? '');
+    const buttonNames = [...sheet.querySelectorAll('button')].map(
+      (node) => node.getAttribute('aria-label') ?? ''
+    );
     expect(buttonNames.filter((name) => /^Move /.test(name))).toEqual([]);
   });
 

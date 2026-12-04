@@ -22,15 +22,18 @@ export function bounds(points: readonly (readonly number[])[]): Box {
   }
   return box;
 }
-export const overlap = (a: Box, b: Box) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-export const value = (line: Plane, p: Point) => line.x * (p[0] - line.origin[0]) + line.y * (p[1] - line.origin[1]) + line.z;
+export const overlap = (a: Box, b: Box) =>
+  a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+export const value = (line: Plane, p: Point) =>
+  line.x * (p[0] - line.origin[0]) + line.y * (p[1] - line.origin[1]) + line.z;
 export const difference = (a: Plane, b: Plane): Plane => ({
   x: a.x - b.x,
   y: a.y - b.y,
   z: value(a, b.origin) - b.z,
   origin: b.origin,
 });
-export const coincident = (plane: Plane) => Math.max(Math.abs(plane.x), Math.abs(plane.y), Math.abs(plane.z)) < EPS;
+export const coincident = (plane: Plane) =>
+  Math.max(Math.abs(plane.x), Math.abs(plane.y), Math.abs(plane.z)) < EPS;
 export function area(p: readonly Point[]): number {
   if (!p.length) return 0;
   const [x, y] = p[0];
@@ -42,7 +45,14 @@ export function area(p: readonly Point[]): number {
   );
 }
 /** `area` of the triangle a, b, c, step for step. */
-export function triangleArea(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {
+export function triangleArea(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number
+): number {
   let s = 0;
   s = s + (ax - ax) * (by - ay) - (ay - ay) * (bx - ax);
   s = s + (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
@@ -50,13 +60,22 @@ export function triangleArea(ax: number, ay: number, bx: number, by: number, cx:
   return s / 2;
 }
 /** Whether `clean` keeps the triangle a, b, c, which it keeps whole or not at all; step for step. */
-export function keepsTriangle(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): boolean {
+export function keepsTriangle(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number
+): boolean {
   let magnitude = 1;
   magnitude = Math.max(magnitude, Math.abs(ax), Math.abs(ay));
   magnitude = Math.max(magnitude, Math.abs(bx), Math.abs(by));
   magnitude = Math.max(magnitude, Math.abs(cx), Math.abs(cy));
   const tolerance = 32 * Number.EPSILON * magnitude;
-  const ab = Math.hypot(ax - bx, ay - by), bc = Math.hypot(bx - cx, by - cy), ca = Math.hypot(cx - ax, cy - ay);
+  const ab = Math.hypot(ax - bx, ay - by),
+    bc = Math.hypot(bx - cx, by - cy),
+    ca = Math.hypot(cx - ax, cy - ay);
   if (!(ab > tolerance && bc > tolerance && ca > tolerance)) return false;
   const perimeter = 0 + ab + bc + ca;
   return Math.abs(triangleArea(ax, ay, bx, by, cx, cy)) > tolerance * perimeter;
@@ -104,7 +123,10 @@ export function edges(polygon: readonly Point[]): Plane[] {
     })
     .filter((line) => Math.hypot(line.x, line.y) > 1e-14);
 }
-export function partition(subject: Point[], mask: readonly Point[]): { outside: Point[][]; inside: Point[] } {
+export function partition(
+  subject: Point[],
+  mask: readonly Point[]
+): { outside: Point[][]; inside: Point[] } {
   return partitionBy(subject, edges(mask));
 }
 /**
@@ -122,7 +144,10 @@ export function separated(subject: readonly Point[], halfplanes: readonly Plane[
   return false;
 }
 /** `partition` by a mask's `edges`, for a mask that cuts many subjects. */
-export function partitionBy(subject: Point[], halfplanes: readonly Plane[]): { outside: Point[][]; inside: Point[] } {
+export function partitionBy(
+  subject: Point[],
+  halfplanes: readonly Plane[]
+): { outside: Point[][]; inside: Point[] } {
   let intersection = subject;
   for (const edge of halfplanes) {
     intersection = clip(intersection, edge);
@@ -145,9 +170,19 @@ export function depthPlane(points: Point3[]): Plane | null {
   return { x: planeRow[0], y: planeRow[1], z: planeRow[2], origin: [planeRow[3], planeRow[4]] };
 }
 /** `depthPlane` of corners a, b, c as `out[at..at + 5)`: x, y, z, origin x, y; false where that is null. */
-export function depthPlaneInto(a: Point3, b: Point3, c: Point3, out: Float64Array, at: number): boolean {
-  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-  const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+export function depthPlaneInto(
+  a: Point3,
+  b: Point3,
+  c: Point3,
+  out: Float64Array,
+  at: number
+): boolean {
+  const ux = b[0] - a[0],
+    uy = b[1] - a[1],
+    uz = b[2] - a[2];
+  const vx = c[0] - a[0],
+    vy = c[1] - a[1],
+    vz = c[2] - a[2];
   const determinant = ux * vy - uy * vx;
   if (Math.abs(determinant) < 1e-16) return false;
   out[at] = (uz * vy - uy * vz) / determinant;

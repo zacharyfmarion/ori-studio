@@ -1,4 +1,9 @@
-import { canCopyDiagramAnnotation, canPasteDiagramAnnotations, diagramDeleteTarget, isDiagramAnnotating } from './diagramState';
+import {
+  canCopyDiagramAnnotation,
+  canPasteDiagramAnnotations,
+  diagramDeleteTarget,
+  isDiagramAnnotating,
+} from './diagramState';
 import { bpSheetCanSubdivide, bpSheetCanUnsubdivide } from './bpSheetCapabilities';
 import {
   activeDesignTab,
@@ -64,7 +69,9 @@ export function historyCountForContext(
   if (context === 'crease-pattern') return counts.cp;
   if (context === 'diagram') return counts.diagram;
   if (context === 'fold') return counts.fold;
-  const kind = kinds ? designKindRegistry(kinds).forContext(context) : designKindForContext(context);
+  const kind = kinds
+    ? designKindRegistry(kinds).forContext(context)
+    : designKindForContext(context);
   if (!kind) return 0;
   return kind.history(tab)[which];
 }
@@ -82,7 +89,9 @@ export function historyCountForContext(
  * the crease-pattern kernel that had nothing to do with it.
  */
 function anyDesignIsSavable(state: WorkspaceState): boolean {
-  return state.designTabs.some((tab) => (tab.kind ? designKind(tab.kind)?.isSavable(tab) : false) ?? false);
+  return state.designTabs.some(
+    (tab) => (tab.kind ? designKind(tab.kind)?.isSavable(tab) : false) ?? false
+  );
 }
 
 /**
@@ -92,7 +101,8 @@ function anyDesignIsSavable(state: WorkspaceState): boolean {
  */
 export function hasDeletableDiagramSelection(state: WorkspaceState): boolean {
   const { diagram, diagramSelectedStepId } = state;
-  if (state.activeEditingContext !== 'diagram' || state.diagramReadOnly || diagram === null) return false;
+  if (state.activeEditingContext !== 'diagram' || state.diagramReadOnly || diagram === null)
+    return false;
   if (diagramSelectedStepId === null) return false;
   // A turn goes with Delete as a step does (D22).
   if (turnById(diagram, diagramSelectedStepId)) return true;
@@ -100,7 +110,9 @@ export function hasDeletableDiagramSelection(state: WorkspaceState): boolean {
   if (!step) return false;
   if (!isDiagramAnnotating(state)) return true;
   const annotationId = state.diagramSelectedAnnotationId;
-  return annotationId !== null && step.annotations.some((annotation) => annotation.id === annotationId);
+  return (
+    annotationId !== null && step.annotations.some((annotation) => annotation.id === annotationId)
+  );
 }
 
 /**
@@ -127,9 +139,14 @@ export function cpSolvablePatternCount(state: WorkspaceState): number {
 }
 
 /** Whether the Fold reader is on a step of the shown sequence, not its flat sheet. */
-export function foldStepAtCursor(state: Pick<WorkspaceState, 'foldReader' | 'foldSequences'>): boolean {
+export function foldStepAtCursor(
+  state: Pick<WorkspaceState, 'foldReader' | 'foldSequences'>
+): boolean {
   const cursor = state.foldReader?.cursor ?? null;
-  return cursor !== null && state.foldSequences[0]?.document.steps.some((node) => node.id === cursor) === true;
+  return (
+    cursor !== null &&
+    state.foldSequences[0]?.document.steps.some((node) => node.id === cursor) === true
+  );
 }
 
 /** Each sequence's step tree, built once per edit: the selector below runs on every change to the store. */
@@ -140,7 +157,9 @@ const foldTrees = new WeakMap<readonly FoldStepNode[], FoldStepTree>();
  * path: the page Export Step opens on. Not with the sheet on screen, nor on
  * a turn before the first step, which takes no number and gets no page.
  */
-export function foldPageAtCursor(state: Pick<WorkspaceState, 'foldReader' | 'foldSequences'>): boolean {
+export function foldPageAtCursor(
+  state: Pick<WorkspaceState, 'foldReader' | 'foldSequences'>
+): boolean {
   const cursor = state.foldReader?.cursor ?? null;
   const steps = state.foldSequences[0]?.document.steps;
   if (cursor === null || !steps) return false;
@@ -198,8 +217,7 @@ export function workspaceCapabilityInput(state: WorkspaceState): WorkspaceCapabi
     oristudioCpSelectedPointCount: state.oristudioCpSelection.points.length,
     oristudioCpSelectedCircleCount: state.oristudioCpSelection.circles.length,
     oristudioCpSolvablePatternCount: cpSolvablePatternCount(state),
-    hasDeletableDesignSelection:
-      activeKind?.deletableTarget?.(activeDesignTab(state)) != null,
+    hasDeletableDesignSelection: activeKind?.deletableTarget?.(activeDesignTab(state)) != null,
     canSaveDesign: anyDesignIsSavable(state),
     hasProjectDocument: hasProjectDocument(state),
     diagramStepCount: state.diagram?.steps.length ?? 0,
@@ -218,7 +236,9 @@ export function workspaceCapabilityInput(state: WorkspaceState): WorkspaceCapabi
 }
 
 /** The Fold sequence on screen, as its imports and hand-offs are gated by it. */
-function foldSequenceCapabilityInput(state: WorkspaceState): WorkspaceCapabilityInput['foldSequence'] {
+function foldSequenceCapabilityInput(
+  state: WorkspaceState
+): WorkspaceCapabilityInput['foldSequence'] {
   const shown = shownFoldSequence(state);
   return {
     stepCount: shown?.document.steps.length ?? 0,

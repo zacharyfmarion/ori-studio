@@ -5,7 +5,11 @@ import { isCpDetectBuildEnabled } from '../../platform/features';
 import { Button } from '../ui/Button';
 import { useSettingsStore } from '../../store/settingsStore';
 import { SettingsToggleRow } from './SettingsToggleRow';
-import { useDetectorModels, type DetectorModelsDeps, type DetectorModelRow } from './useDetectorModels';
+import {
+  useDetectorModels,
+  type DetectorModelsDeps,
+  type DetectorModelRow,
+} from './useDetectorModels';
 
 /**
  * Settings ▸ Models: what the detector's models are, which this device holds,
@@ -23,7 +27,10 @@ export function ModelsSection({ deps }: { deps?: DetectorModelsDeps } = {}) {
 
   const newestInstalled = models.rows.find((row) => row.installed);
   const updateFor = (row: DetectorModelRow) =>
-    row.current && !row.installed && newestInstalled !== undefined && newestInstalled.version.version < row.version.version;
+    row.current &&
+    !row.installed &&
+    newestInstalled !== undefined &&
+    newestInstalled.version.version < row.version.version;
 
   return (
     <section className="settings-section" data-testid="settings-models">
@@ -47,13 +54,19 @@ export function ModelsSection({ deps }: { deps?: DetectorModelsDeps } = {}) {
         onChange={setCpDetectSuggestions}
       />
       {models.status === 'loading' && (
-        <p className="settings-toggle-row__desc">{t('dialogs:settings.models.loading', 'Reading the model registry…')}</p>
+        <p className="settings-toggle-row__desc">
+          {t('dialogs:settings.models.loading', 'Reading the model registry…')}
+        </p>
       )}
       {models.status === 'unavailable' && (
         <p className="settings-toggle-row__desc" role="status">
-          {t('dialogs:settings.models.unavailable', 'The model registry could not be read: {{reason}}', {
-            reason: models.reason ?? '',
-          })}
+          {t(
+            'dialogs:settings.models.unavailable',
+            'The model registry could not be read: {{reason}}',
+            {
+              reason: models.reason ?? '',
+            }
+          )}
         </p>
       )}
       {models.rows.map((row) => {
@@ -84,11 +97,21 @@ export function ModelsSection({ deps }: { deps?: DetectorModelsDeps } = {}) {
               </span>
             </div>
             {row.installed ? (
-              <Button size="sm" variant="secondary" onClick={() => void models.remove(row.version.id)} disabled={models.downloading !== null}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void models.remove(row.version.id)}
+                disabled={models.downloading !== null}
+              >
                 {t('dialogs:settings.models.remove', 'Remove')}
               </Button>
             ) : (
-              <Button size="sm" variant={row.current ? 'primary' : 'secondary'} onClick={() => void models.download(row.version)} disabled={models.downloading !== null}>
+              <Button
+                size="sm"
+                variant={row.current ? 'primary' : 'secondary'}
+                onClick={() => void models.download(row.version)}
+                disabled={models.downloading !== null}
+              >
                 {updateFor(row)
                   ? t('dialogs:settings.models.update', 'Update')
                   : t('dialogs:settings.models.download', 'Download')}
@@ -136,7 +159,9 @@ function rowLabel(t: TFunction, row: DetectorModelRow): string {
   if (isLocalDevModel(row)) {
     return t('dialogs:settings.models.localRow', 'Development detector');
   }
-  return t('dialogs:settings.models.row', 'Detector v{{version}}', { version: row.version.version });
+  return t('dialogs:settings.models.row', 'Detector v{{version}}', {
+    version: row.version.version,
+  });
 }
 
 /** What follows the state: "Current" on the version the detector offers, and the publisher's note. */

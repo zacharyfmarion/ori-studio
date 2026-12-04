@@ -125,7 +125,10 @@ interface Placed {
 }
 
 /** A frame of a WebGL2 stream: see the module comment. */
-export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height: number }): GlRaster {
+export function createGlRaster(
+  mesh: GlRasterMesh,
+  size: { width: number; height: number }
+): GlRaster {
   const W = size.width;
   const H = size.height;
   const frames = new Map<unknown, GlRasterFrame>();
@@ -133,7 +136,11 @@ export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height
     const key = framebuffer ?? null;
     let frame = frames.get(key);
     if (!frame) {
-      frame = { color: new Array<string>(W * H).fill(''), depth: new Float64Array(W * H).fill(Infinity), stencil: new Uint8Array(W * H) };
+      frame = {
+        color: new Array<string>(W * H).fill(''),
+        depth: new Float64Array(W * H).fill(Infinity),
+        stencil: new Uint8Array(W * H),
+      };
       frames.set(key, frame);
     }
     return frame;
@@ -149,20 +156,32 @@ export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height
   const { vertexStart } = buildEdgeQuads(mesh.topology);
   const ribbonEdge: number[] = [];
   for (let e = 0; e + 1 < vertexStart.length; e += 1) {
-    for (let v = vertexStart[e]!; v < vertexStart[e + 1]!; v += EDGE_QUAD_VERTICES) ribbonEdge[v / EDGE_QUAD_VERTICES] = e;
+    for (let v = vertexStart[e]!; v < vertexStart[e + 1]!; v += EDGE_QUAD_VERTICES)
+      ribbonEdge[v / EDGE_QUAD_VERTICES] = e;
   }
 
   const placements = new Map<string, Placed>();
   /** The vertices placed by a draw's camera uniforms and viewport. */
   const place = (draw: GlDraw): Placed => {
-    const uniform = (name: string): readonly unknown[] => draw.uniforms.get(name) ?? fail(`a draw with no ${name}`);
+    const uniform = (name: string): readonly unknown[] =>
+      draw.uniforms.get(name) ?? fail(`a draw with no ${name}`);
     const number = (name: string, i = 0) => uniform(name)[i] as number;
     const view = uniform('u_view');
     const values = view.slice(1) as number[];
     // Uploaded transposed, as the renderer does, the values are the rotation's rows.
     const rotation = (view[0] === true
       ? values
-      : [values[0], values[3], values[6], values[1], values[4], values[7], values[2], values[5], values[8]]) as unknown as Mat3;
+      : [
+          values[0],
+          values[3],
+          values[6],
+          values[1],
+          values[4],
+          values[7],
+          values[2],
+          values[5],
+          values[8],
+        ]) as unknown as Mat3;
     const principal: [number, number] = [number('u_principal', 0), number('u_principal', 1)];
     const camera: CameraUniforms = {
       center: [number('u_center', 0), number('u_center', 1), number('u_center', 2)],
@@ -179,11 +198,21 @@ export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height
     let placed = placements.get(key);
     if (placed) return placed;
     const n = mesh.positions.length / 3;
-    placed = { x: new Float64Array(n), y: new Float64Array(n), depth: new Float64Array(n), w: new Float64Array(n) };
+    placed = {
+      x: new Float64Array(n),
+      y: new Float64Array(n),
+      depth: new Float64Array(n),
+      w: new Float64Array(n),
+    };
     const [vx, vy, vw, vh] = draw.state.viewport;
     const whole = vx === 0 && vy === 0 && vw === camera.width && vh === camera.height && vh === H;
     for (let v = 0; v < n; v += 1) {
-      const p = toViewSpace(mesh.positions[3 * v]!, mesh.positions[3 * v + 1]!, mesh.positions[3 * v + 2]!, camera);
+      const p = toViewSpace(
+        mesh.positions[3 * v]!,
+        mesh.positions[3 * v + 1]!,
+        mesh.positions[3 * v + 2]!,
+        camera
+      );
       const [x, y] = projectViewPoint(p, camera);
       // The viewport transform: the identity for a viewport that is the frame.
       placed.x[v] = whole ? x : vx + (x * vw) / camera.width;
@@ -198,14 +227,22 @@ export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height
   };
 
   /** One fragment through the per-fragment operations, in GL's order. */
-  const fragment = (frame: GlRasterFrame, state: Readonly<GlFixedState>, i: number, depth: number, label: string, alpha: number) => {
+  const fragment = (
+    frame: GlRasterFrame,
+    state: Readonly<GlFixedState>,
+    i: number,
+    depth: number,
+    label: string,
+    alpha: number
+  ) => {
     if (state.scissorTest && !inScissor(state, i)) return;
     const stencil = frame.stencil[i]!;
     const [func, ref, readMask] = state.stencilFunc;
     const clampedRef = Math.min(255, Math.max(0, ref));
     const write = (op: number) => {
       const next = stencilOp(op, stencil, clampedRef);
-      frame.stencil[i] = ((stencil & ~state.stencilWriteMask) | (next & state.stencilWriteMask)) & 0xff;
+      frame.stencil[i] =
+        ((stencil & ~state.stencilWriteMask) | (next & state.stencilWriteMask)) & 0xff;
     };
     if (state.stencilTest && !compare(func, clampedRef & readMask, stencil & readMask)) {
       write(state.stencilOp[0]);
@@ -218,7 +255,9 @@ export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height
     if (state.stencilTest) write(state.stencilOp[2]);
     if (state.depthTest && state.depthMask) frame.depth[i] = depth;
     const old = frame.color[i]!;
-    const drawn = state.blend ? `blend(${state.blendFunc.join(',')})[${label}@${alpha}|${old}]` : label;
+    const drawn = state.blend
+      ? `blend(${state.blendFunc.join(',')})[${label}@${alpha}|${old}]`
+      : label;
     frame.color[i] = masked(state.colorMask, drawn, old);
   };
   const inScissor = (state: Readonly<GlFixedState>, i: number) => {
@@ -228,7 +267,11 @@ export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height
     return x >= sx && x < sx + sw && y >= sy && y < sy + sh;
   };
   const masked = (mask: readonly boolean[], drawn: string, old: string) =>
-    mask.every(Boolean) ? drawn : mask.some(Boolean) ? `mask(${mask.map(Number).join('')})[${drawn}|${old}]` : old;
+    mask.every(Boolean)
+      ? drawn
+      : mask.some(Boolean)
+        ? `mask(${mask.map(Number).join('')})[${drawn}|${old}]`
+        : old;
   const box = (xs: number[], ys: number[], pad: number) => [
     Math.max(0, Math.floor(Math.min(...xs) - pad)),
     Math.min(W - 1, Math.ceil(Math.max(...xs) + pad)),
@@ -240,13 +283,20 @@ export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height
     if (draw.mode !== GL_ENUMS.TRIANGLES) fail(`face draw mode ${draw.mode}`);
     const elements = draw.elements ?? fail('a face draw with no element buffer');
     const data = elements.data ?? fail('a face draw from an empty element buffer');
-    if (draw.first + draw.count > data.length) fail('a face draw past the end of its element buffer');
-    const kind = elements.buffer.source === faceIndices ? 'face' : maskIndices && elements.buffer.source === maskIndices ? 'mask' : 'other';
+    if (draw.first + draw.count > data.length)
+      fail('a face draw past the end of its element buffer');
+    const kind =
+      elements.buffer.source === faceIndices
+        ? 'face'
+        : maskIndices && elements.buffer.source === maskIndices
+          ? 'mask'
+          : 'other';
     const frame = frameOf(draw.state.framebuffer);
     const placed = place(draw);
     const { x: vx, y: vy, depth: vd, w: vw } = placed;
     const scalar = (name: string) => (draw.uniforms.get(name)?.[0] as number | undefined) ?? 0;
-    const vector = (name: string) => (draw.uniforms.get(name) as number[] | undefined) ?? [0, 0, 0, 0];
+    const vector = (name: string) =>
+      (draw.uniforms.get(name) as number[] | undefined) ?? [0, 0, 0, 0];
     const tintMix = scalar('u_tintMix');
     const tintColor = vector('u_tintColor');
     const tint = tintMix > 0 ? `:${tintColor.slice(0, 3).join(',')},${tintMix}` : '';
@@ -262,7 +312,11 @@ export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height
       const c = data[k + 2]!;
       const t = k / 3;
       const name =
-        kind === 'face' ? faceLabel(t) : kind === 'mask' ? `m${t}` : `h:${faceLabel(triangleOf.get(`${a},${b},${c}`) ?? -1)}`;
+        kind === 'face'
+          ? faceLabel(t)
+          : kind === 'mask'
+            ? `m${t}`
+            : `h:${faceLabel(triangleOf.get(`${a},${b},${c}`) ?? -1)}`;
       const area = (vx[b]! - vx[a]!) * (vy[c]! - vy[a]!) - (vy[b]! - vy[a]!) * (vx[c]! - vx[a]!);
       if (area === 0) continue;
       const [x0, x1, y0, y1] = box([vx[a]!, vx[b]!, vx[c]!], [vy[a]!, vy[b]!, vy[c]!], 0.5);
@@ -281,12 +335,23 @@ export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height
             const sum = p0 + p1 + p2;
             let side = clipPlane[3]!;
             for (let axis = 0; axis < 3; axis += 1) {
-              const rest = (p0 * positions[3 * a + axis]! + p1 * positions[3 * b + axis]! + p2 * positions[3 * c + axis]!) / sum;
+              const rest =
+                (p0 * positions[3 * a + axis]! +
+                  p1 * positions[3 * b + axis]! +
+                  p2 * positions[3 * c + axis]!) /
+                sum;
               side += clipPlane[axis]! * rest;
             }
             if (side > 0) label = name + clipped;
           }
-          fragment(frame, draw.state, y * W + x, w0 * vd[a]! + w1 * vd[b]! + w2 * vd[c]!, label, alpha);
+          fragment(
+            frame,
+            draw.state,
+            y * W + x,
+            w0 * vd[a]! + w1 * vd[b]! + w2 * vd[c]!,
+            label,
+            alpha
+          );
         }
     }
   }
@@ -307,11 +372,14 @@ export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height
     const showAux = ((draw.uniforms.get('u_showAux')?.[0] as number | undefined) ?? 0) > 0.5;
     const alphas = (draw.uniforms.get('u_creaseAlpha') as number[] | undefined) ?? [];
     for (let v = draw.first; v < draw.first + draw.count; v += EDGE_QUAD_VERTICES) {
-      const edge = ribbonEdge[v / EDGE_QUAD_VERTICES] ?? fail(`a crease draw past the ribbons, at vertex ${v}`);
+      const edge =
+        ribbonEdge[v / EDGE_QUAD_VERTICES] ??
+        fail(`a crease draw past the ribbons, at vertex ${v}`);
       const a = attribute('a_a', v);
       const b = attribute('a_b', v);
       const assignment = attribute('a_assignment', v);
-      if (a !== edgeIndices[2 * edge] || b !== edgeIndices[2 * edge + 1]) fail('the bound crease buffer is not this mesh’s');
+      if (a !== edgeIndices[2 * edge] || b !== edgeIndices[2 * edge + 1])
+        fail('the bound crease buffer is not this mesh’s');
       if (assignment === EDGE_CODE.aux && !showAux) continue;
       const alpha = alphas[assignment] ?? fail(`no alpha for crease kind ${assignment}`);
       const dx = vx[b]! - vx[a]!;
@@ -322,11 +390,20 @@ export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height
         for (let x = x0!; x <= x1!; x += 1) {
           const px = x + 0.5;
           const py = y + 0.5;
-          const t = length2 ? Math.max(0, Math.min(1, ((px - vx[a]!) * dx + (py - vy[a]!) * dy) / length2)) : 0;
+          const t = length2
+            ? Math.max(0, Math.min(1, ((px - vx[a]!) * dx + (py - vy[a]!) * dy) / length2))
+            : 0;
           const qx = vx[a]! + t * dx - px;
           const qy = vy[a]! + t * dy - py;
           if (qx * qx + qy * qy > 0.5625) continue;
-          fragment(frame, draw.state, y * W + x, vd[a]! + t * (vd[b]! - vd[a]!) - 1e-4, `e${edge}`, alpha);
+          fragment(
+            frame,
+            draw.state,
+            y * W + x,
+            vd[a]! + t * (vd[b]! - vd[a]!) - 1e-4,
+            `e${edge}`,
+            alpha
+          );
         }
     }
   }
@@ -339,11 +416,13 @@ export function createGlRaster(mesh: GlRasterMesh, size: { width: number; height
     }
     for (let i = 0; i < W * H; i += 1) {
       if (state.scissorTest && !inScissor(state, i)) continue;
-      if (mask & GL_ENUMS.COLOR_BUFFER_BIT) frame.color[i] = masked(state.colorMask, colour, frame.color[i]!);
+      if (mask & GL_ENUMS.COLOR_BUFFER_BIT)
+        frame.color[i] = masked(state.colorMask, colour, frame.color[i]!);
       if (mask & GL_ENUMS.DEPTH_BUFFER_BIT && state.depthMask) frame.depth[i] = Infinity;
       if (mask & GL_ENUMS.STENCIL_BUFFER_BIT) {
         const held = frame.stencil[i]!;
-        frame.stencil[i] = ((held & ~state.stencilWriteMask) | (state.clearStencil & state.stencilWriteMask)) & 0xff;
+        frame.stencil[i] =
+          ((held & ~state.stencilWriteMask) | (state.clearStencil & state.stencilWriteMask)) & 0xff;
       }
     }
   }

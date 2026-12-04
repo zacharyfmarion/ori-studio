@@ -98,11 +98,7 @@ import {
   type ReachBox,
   type SheetHaloAcross,
 } from '../../lib/stepDiagram/sheetHalo';
-import {
-  canvasDiagramInk,
-  canvasDiagramPens,
-  penInk,
-} from '../../lib/stepDiagram/diagramInk';
+import { canvasDiagramInk, canvasDiagramPens, penInk } from '../../lib/stepDiagram/diagramInk';
 import {
   arcThroughPoints,
   createOverlayProjector,
@@ -112,7 +108,12 @@ import {
   type PathArrowFold,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { referencesPaperTokens } from '../../cp-workspace/references/usePaperStyleTokens';
-import type { PaperItem, PaperLineItem, PaperLineRole, PaperScene } from '../../lib/paper/paperScene';
+import type {
+  PaperItem,
+  PaperLineItem,
+  PaperLineRole,
+  PaperScene,
+} from '../../lib/paper/paperScene';
 import { mmToCssPx, penForRole } from '../../lib/paper/paperSvg';
 import { PT_TO_CSS_PX, type PaperStyle } from '../../lib/paper/paperStyle';
 import { applyPaperStylePolicy, PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
@@ -328,8 +329,18 @@ export type AnnotationPrimitive = DiagramMarkPrimitive | LinePrimitive;
  */
 export type CompiledAnnotation =
   | { kind: 'line'; role: PaperLineRole; from: PicturePoint; to: PicturePoint }
-  | { kind: 'label'; at: PicturePoint; runs: { key: DiagramFontKey; text: string }[]; style: CompiledTextStyle }
-  | { kind: 'callout'; shape: CalloutShape; at: PicturePoint; runs: { key: DiagramFontKey; text: string }[] }
+  | {
+      kind: 'label';
+      at: PicturePoint;
+      runs: { key: DiagramFontKey; text: string }[];
+      style: CompiledTextStyle;
+    }
+  | {
+      kind: 'callout';
+      shape: CalloutShape;
+      at: PicturePoint;
+      runs: { key: DiagramFontKey; text: string }[];
+    }
   | { kind: 'close-up'; shape: CloseUpShape }
   | { kind: 'zoom'; outline: DiagramZoomOutline }
   | { kind: 'area'; outline: AreaOutline }
@@ -420,13 +431,12 @@ export function calloutPen(style: DiagramStyle): number {
 const PAGE_GROUND = '#ffffff';
 
 /** The marks' colours as a References step's are given them in a file, before an annotation's own are made of them. */
-const seenInk = perSeenStyle(
-  (seen): DiagramInlineInk =>
-    diagramInlineInk({
-      ...referencesPaperTokens(seen),
-      '--cp-reference-input': REFERENCE_COLORS.light.input,
-      '--bg-primary': PAGE_GROUND,
-    })
+const seenInk = perSeenStyle((seen): DiagramInlineInk =>
+  diagramInlineInk({
+    ...referencesPaperTokens(seen),
+    '--cp-reference-input': REFERENCE_COLORS.light.input,
+    '--bg-primary': PAGE_GROUND,
+  })
 );
 
 /**
@@ -512,8 +522,19 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
         const cubics = (nodes: readonly DiagramPathNode[]) =>
           pathCubics(nodes).map(([a, b, c, d]) => [up(a), up(b), up(c), up(d)] as const);
         // A return shaped by hand is its own path; one never shaped is derived where it is drawn.
-        const back = annotation.kind === 'fold-unfold-arrow' && annotation.back ? { back: cubics(annotation.back) } : {};
-        return { kind: 'mark', primitive: { kind: 'path-arrow', path: cubics(shape.path), fold: PATH_FOLD[annotation.kind], ...back } };
+        const back =
+          annotation.kind === 'fold-unfold-arrow' && annotation.back
+            ? { back: cubics(annotation.back) }
+            : {};
+        return {
+          kind: 'mark',
+          primitive: {
+            kind: 'path-arrow',
+            path: cubics(shape.path),
+            fold: PATH_FOLD[annotation.kind],
+            ...back,
+          },
+        };
       }
       const out = arcThroughPoints(up(from), up(arrowApex(from, to, shape.bend)), up(to));
       if (!out) return null;
@@ -522,7 +543,11 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
         primitive:
           annotation.kind === 'fold-unfold-arrow'
             ? { kind: 'fold-arrow', out }
-            : { kind: 'one-way-arrow', out, fold: annotation.kind === 'valley-arrow' ? 'valley' : 'mountain' },
+            : {
+                kind: 'one-way-arrow',
+                out,
+                fold: annotation.kind === 'valley-arrow' ? 'valley' : 'mountain',
+              },
       };
     }
     case 'push-arrow':
@@ -556,7 +581,10 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
       };
     }
     case 'turn-over':
-      return { kind: 'mark', primitive: { kind: 'turn-over', at: up(from), axis: annotation.axis ?? 'vertical' } };
+      return {
+        kind: 'mark',
+        primitive: { kind: 'turn-over', at: up(from), axis: annotation.axis ?? 'vertical' },
+      };
     case 'rotate':
       return {
         kind: 'mark',
@@ -566,7 +594,15 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
       };
     case 'circle':
       // No letter (decision 8): a label names it, if anything does.
-      return { kind: 'mark', primitive: { kind: 'point', at: up(from), style: 'highlight', ...(annotation.radius !== undefined ? { radius: annotation.radius } : {}) } };
+      return {
+        kind: 'mark',
+        primitive: {
+          kind: 'point',
+          at: up(from),
+          style: 'highlight',
+          ...(annotation.radius !== undefined ? { radius: annotation.radius } : {}),
+        },
+      };
     case 'star':
       // Its fill as a white arrow's; its turn and size its own, on the page (Revision 3).
       return {
@@ -583,7 +619,12 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
       // The way it looks, the picture's — the sheet's as `up` turns it — and its size its own (Revision 3).
       return {
         kind: 'mark',
-        primitive: { kind: 'eye', at: up(from), angle: glyphAngleOf(annotation), scale: glyphScaleOf(annotation) },
+        primitive: {
+          kind: 'eye',
+          at: up(from),
+          angle: glyphAngleOf(annotation),
+          scale: glyphScaleOf(annotation),
+        },
       };
     case 'right-angle':
       // `to` says only which way it opens: the drawing sizes it.
@@ -593,13 +634,21 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
       if (!annotation.other || annotation.hidden) return null;
       return {
         kind: 'mark',
-        primitive: { kind: 'angle-mark', at: up(from), arms: [up(to), up(annotation.other)], ticks: annotation.ticks ?? 1, ...(annotation.radiusMm !== undefined ? { radiusInk: angleRadiusInk(annotation) } : {}) },
+        primitive: {
+          kind: 'angle-mark',
+          at: up(from),
+          arms: [up(to), up(annotation.other)],
+          ticks: annotation.ticks ?? 1,
+          ...(annotation.radiusMm !== undefined ? { radiusInk: angleRadiusInk(annotation) } : {}),
+        },
       };
     }
     case 'callout': {
       // As a label with no words draws nothing, so does a callout: an empty box says nothing.
       const text = annotation.text ?? '';
-      return text.trim() === '' ? null : { kind: 'callout', shape: calloutShape(annotation), at: to, runs: labelRuns(text) };
+      return text.trim() === ''
+        ? null
+        : { kind: 'callout', shape: calloutShape(annotation), at: to, runs: labelRuns(text) };
     }
     case 'divisions':
       // Their side is the picture's, which the y-up sheet and the drawing's
@@ -670,7 +719,10 @@ export function annotationTextRuns(
     if (!isKnownAnnotation(annotation) || !carriesText(annotation.kind)) continue;
     const weight = annotation.kind === 'label' && annotation.bold ? 700 : 400;
     for (const run of labelRuns(annotation.text ?? '')) {
-      runs.push({ face: { key: run.key === UPLOAD_HAN_KEY ? hanStyle : run.key, weight }, text: run.text });
+      runs.push({
+        face: { key: run.key === UPLOAD_HAN_KEY ? hanStyle : run.key, weight },
+        text: run.text,
+      });
     }
   }
   return runs;
@@ -682,11 +734,18 @@ export function annotationTextRuns(
  * along: a fold arrow's arc or path, a pleat arrow's or a line's chord.
  * Nothing for a mark in front, or of a kind no end of which is ever behind.
  */
-function behindStretches(annotation: KnownDiagramAnnotation, layers: PictureLayers, ringRadius: number): HiddenStretches | undefined {
+function behindStretches(
+  annotation: KnownDiagramAnnotation,
+  layers: PictureLayers,
+  ringRadius: number
+): HiddenStretches | undefined {
   const { behind } = annotation;
   if (!behind || behindEnds(annotation.kind).length === 0) return undefined;
-  if (annotation.kind === 'circle') return behind.from ? hiddenArcs(annotation.from, ringRadius, behind.from, layers) : undefined;
-  const line = isArrowKind(annotation.kind) ? arrowPolyline(annotation) : [annotation.from, annotation.to];
+  if (annotation.kind === 'circle')
+    return behind.from ? hiddenArcs(annotation.from, ringRadius, behind.from, layers) : undefined;
+  const line = isArrowKind(annotation.kind)
+    ? arrowPolyline(annotation)
+    : [annotation.from, annotation.to];
   return hiddenStretches(line, behind, layers);
 }
 
@@ -734,11 +793,15 @@ export function annotationDrawing(
   // The arrow is the style's pen, at its pt width, as on a References step's
   // page; and a solid line (17a), References' reference line, the arrow's
   // weight with no floor, as the baked scene draws it (`diagramToPaperScene`).
-  const project = createOverlayProjector({ origin: [0, 0], ex: [framePx, 0], ey: [0, -framePx] }, ink, {
-    ...pens,
-    arrow: penInk(seen.arrows, arrowCss / ink),
-    highlight: { ...pens.highlight, width: arrowCss / ink },
-  });
+  const project = createOverlayProjector(
+    { origin: [0, 0], ex: [framePx, 0], ey: [0, -framePx] },
+    ink,
+    {
+      ...pens,
+      arrow: penInk(seen.arrows, arrowCss / ink),
+      highlight: { ...pens.highlight, width: arrowCss / ink },
+    }
+  );
   // The pens the lines are painted in, as `paintAnnotations` and the canvas paint them.
   const surface = diagramSurfaceStyle(style);
   const lines: AnnotationLine[] = [];
@@ -749,7 +812,10 @@ export function annotationDrawing(
   const areas: AnnotationArea[] = [];
   const xRays: AnnotationXRay[] = [];
   // An x-ray's rim (R3-15b (ii)): 1.5 × the edges' pen, in its ink.
-  const rim = { width: XRAY_RIM_EDGES * surface.edges.width * PT_TO_CSS_PX, color: surface.edges.color };
+  const rim = {
+    width: XRAY_RIM_EDGES * surface.edges.width * PT_TO_CSS_PX,
+    color: surface.edges.color,
+  };
   const callouts: AnnotationCallout[] = [];
   const labels: AnnotationLabel[] = [];
   const at = ([u, v]: PicturePoint): [number, number] => [u * framePx, v * framePx];
@@ -763,12 +829,25 @@ export function annotationDrawing(
     const compiled = compiledAnnotation(annotation);
     if (!compiled) continue;
     // Behind a flap, on a picture that knows its layers.
-    const hidden = layers && annotation.behind ? behindStretches(annotation, layers, annotation.kind === 'circle' ? annotation.radius ?? ringRadius : ringRadius) : undefined;
+    const hidden =
+      layers && annotation.behind
+        ? behindStretches(
+            annotation,
+            layers,
+            annotation.kind === 'circle' ? (annotation.radius ?? ringRadius) : ringRadius
+          )
+        : undefined;
     switch (compiled.kind) {
       case 'line': {
         const [a, b] = [at(compiled.from), at(compiled.to)];
         if (!hidden?.length) {
-          lines.push({ id: annotation.id, role: compiled.role, a, b, halfWidth: ((penForRole(surface, compiled.role)?.width ?? 0) * PT_TO_CSS_PX) / 2 });
+          lines.push({
+            id: annotation.id,
+            role: compiled.role,
+            a,
+            b,
+            halfWidth: ((penForRole(surface, compiled.role)?.width ?? 0) * PT_TO_CSS_PX) / 2,
+          });
           break;
         }
         // A line behind a flap is a drawn piece and a hidden-line piece, each its role's pen.
@@ -787,34 +866,60 @@ export function annotationDrawing(
       }
       case 'label': {
         const [ax, ay] = at(compiled.at);
-        const runs = compiled.runs.map((run) => ({ family: uploadTextFamily(run.key), text: run.text }));
+        const runs = compiled.runs.map((run) => ({
+          family: uploadTextFamily(run.key),
+          text: run.text,
+        }));
         const { color, bold, halo, sizePt, offsetPt } = compiled.style;
         // Its options (17b): words hung off its anchor by a print length, a size
         // in pt, its own colour; each, unset, as a label was drawn before them.
         const x = offsetPt ? ax + offsetPt[0] * PT_TO_CSS_PX : ax;
         const y = offsetPt ? ay + offsetPt[1] * PT_TO_CSS_PX : ay;
         const size = sizePt !== undefined ? sizePt * PT_TO_CSS_PX : LABEL_SIZE * framePx;
-        const drawn: AnnotationLabel = { id: annotation.id, x, y, size, fill: color ?? seen.arrows.color, runs, ...(bold ? { bold } : {}) };
+        const drawn: AnnotationLabel = {
+          id: annotation.id,
+          x,
+          y,
+          size,
+          fill: color ?? seen.arrows.color,
+          runs,
+          ...(bold ? { bold } : {}),
+        };
         labels.push(halo ? { ...drawn, halo: haloOf(drawn, TEXT_HALO_EMS * size) } : drawn);
         break;
       }
       case 'callout': {
         const { line, box } = compiled.shape;
         const [x, y] = at(compiled.at);
-        const runs = compiled.runs.map((run) => ({ family: uploadTextFamily(run.key), text: run.text }));
+        const runs = compiled.runs.map((run) => ({
+          family: uploadTextFamily(run.key),
+          text: run.text,
+        }));
         callouts.push({
           id: annotation.id,
           line: line ? { a: at(line[0]), b: at(line[1]) } : null,
           linePen,
           // The pen outside the box the words were measured for: a heavy one never covers them.
           box: calloutDrawnBox(
-            { x: box.x * framePx, y: box.y * framePx, width: box.width * framePx, height: box.height * framePx },
+            {
+              x: box.x * framePx,
+              y: box.y * framePx,
+              width: box.width * framePx,
+              height: box.height * framePx,
+            },
             boxPen
           ),
           boxPen,
           ink: seen.arrows.color,
           ground: PAGE_GROUND,
-          label: { id: annotation.id, x, y, size: CALLOUT_TEXT_SIZE * framePx, fill: seen.arrows.color, runs },
+          label: {
+            id: annotation.id,
+            x,
+            y,
+            size: CALLOUT_TEXT_SIZE * framePx,
+            fill: seen.arrows.color,
+            runs,
+          },
         });
         break;
       }
@@ -823,14 +928,27 @@ export function annotationDrawing(
         const box = closeUpFrame(compiled.shape, frame);
         closeUps.push({
           id: annotation.id,
-          area: { x: area.centre[0] * framePx, y: area.centre[1] * framePx, r: area.radius * framePx },
-          inset: { x: inset.centre[0] * framePx, y: inset.centre[1] * framePx, r: inset.radius * framePx },
+          area: {
+            x: area.centre[0] * framePx,
+            y: area.centre[1] * framePx,
+            r: area.radius * framePx,
+          },
+          inset: {
+            x: inset.centre[0] * framePx,
+            y: inset.centre[1] * framePx,
+            r: inset.radius * framePx,
+          },
           line: line ? { a: at(line[0]), b: at(line[1]) } : null,
           pen: linePen,
           ink: seen.arrows.color,
           ground: PAGE_GROUND,
           scale,
-          frame: { x: box.x * framePx, y: box.y * framePx, width: box.width * framePx, height: box.height * framePx },
+          frame: {
+            x: box.x * framePx,
+            y: box.y * framePx,
+            width: box.width * framePx,
+            height: box.height * framePx,
+          },
         });
         break;
       }
@@ -842,7 +960,9 @@ export function annotationDrawing(
           outline: {
             centre: at(centre),
             ...(radius !== undefined ? { radius: radius * framePx } : {}),
-            ...(size !== undefined ? { size: [size[0] * framePx, size[1] * framePx] as [number, number] } : {}),
+            ...(size !== undefined
+              ? { size: [size[0] * framePx, size[1] * framePx] as [number, number] }
+              : {}),
             ...(angle ? { angle } : {}),
           },
           pen: linePen,
@@ -857,7 +977,11 @@ export function annotationDrawing(
         const { outline } = compiled;
         areas.push({
           id: annotation.id,
-          outline: { ...outline, centre: at(outline.centre), size: [outline.size[0] * framePx, outline.size[1] * framePx] },
+          outline: {
+            ...outline,
+            centre: at(outline.centre),
+            size: [outline.size[0] * framePx, outline.size[1] * framePx],
+          },
           pen: linePen,
           ink: seen.arrows.color,
         });
@@ -865,16 +989,26 @@ export function annotationDrawing(
       }
       case 'x-ray': {
         const { centre, radius } = compiled.outline;
-        xRays.push({ id: annotation.id, window: { x: centre[0] * framePx, y: centre[1] * framePx, r: (radius ?? 0) * framePx }, rim });
+        xRays.push({
+          id: annotation.id,
+          window: { x: centre[0] * framePx, y: centre[1] * framePx, r: (radius ?? 0) * framePx },
+          rim,
+        });
         break;
       }
       case 'mark':
-        primitives.push(hidden?.length ? withHidden(compiled.primitive, hidden) : compiled.primitive);
+        primitives.push(
+          hidden?.length ? withHidden(compiled.primitive, hidden) : compiled.primitive
+        );
         primitiveIds.push(annotation.id);
         break;
     }
   }
-  const sheet = { width: frame.width, height: frame.height, centre: [frame.width / 2, -frame.height / 2] as const };
+  const sheet = {
+    width: frame.width,
+    height: frame.height,
+    centre: [frame.width / 2, -frame.height / 2] as const,
+  };
   const context = createDiagramRenderContext(primitives, sheet, project, {
     layout: {},
     // No paper to clip to: every mark is in its one ink.
@@ -929,8 +1063,17 @@ function haloPaint(seen: PaperStyle, paper: AnnotationPaper | null, framePx: num
  */
 function labelReach(label: AnnotationLabel, haloWidth: number): ReachBox {
   const halo = haloWidth / 2;
-  const half = labelHalfWidth(label.runs.map((run) => run.text).join(''), { bold: label.bold, size: label.size }) + halo;
-  return { minX: label.x - half, maxX: label.x + half, minY: label.y - label.size - halo, maxY: label.y + label.size + halo };
+  const half =
+    labelHalfWidth(label.runs.map((run) => run.text).join(''), {
+      bold: label.bold,
+      size: label.size,
+    }) + halo;
+  return {
+    minX: label.x - half,
+    maxX: label.x + half,
+    minY: label.y - label.size - halo,
+    maxY: label.y + label.size + halo,
+  };
 }
 
 /**
@@ -948,7 +1091,10 @@ export function divisionsCrowded(
   const drawing = annotationDrawing([annotation], frame, mmToCssPx(frameMm), style);
   const primitive = drawing.primitives[0];
   if (primitive?.kind !== 'divisions') return false;
-  return divisionsDrawn(primitive.from, primitive.to, primitive, drawing.context.project)?.crowded ?? false;
+  return (
+    divisionsDrawn(primitive.from, primitive.to, primitive, drawing.context.project)?.crowded ??
+    false
+  );
 }
 
 /**
@@ -956,7 +1102,9 @@ export function divisionsCrowded(
  * close-ups, which never show in each other.
  */
 export function closeUpMarks(annotations: readonly DiagramAnnotation[]): DiagramAnnotation[] {
-  return annotations.filter((annotation) => !isKnownAnnotation(annotation) || annotation.kind !== 'close-up');
+  return annotations.filter(
+    (annotation) => !isKnownAnnotation(annotation) || annotation.kind !== 'close-up'
+  );
 }
 
 /**
@@ -997,7 +1145,8 @@ export function annotationReach(
   // cap reaches, and its sides.
   for (const primitive of drawing.primitives) {
     if (primitive.kind === 'line') {
-      const half = strokeAttributes(primitive.style, ink, project.dashScale, project.pens).strokeWidth / 2;
+      const half =
+        strokeAttributes(primitive.style, ink, project.dashScale, project.pens).strokeWidth / 2;
       for (const end of [primitive.from, primitive.to]) {
         const { x, y } = project(end);
         take(x, y, half);
@@ -1033,7 +1182,8 @@ export function annotationReach(
     take(box.x + box.width, box.y + box.height, half);
   }
   // An x-ray's window, its rim and half its pen round it (Revision 3), where it is drawn.
-  if (xRays) for (const { window, rim } of drawing.xRays) take(window.x, window.y, window.r + rim.width / 2);
+  if (xRays)
+    for (const { window, rim } of drawing.xRays) take(window.x, window.y, window.r + rim.width / 2);
   // A close-up, its two rings and half their pen round them: its line runs
   // between their rims, and its inside is drawn within the outer one.
   for (const { area, inset, pen } of drawing.closeUps) {
@@ -1168,7 +1318,16 @@ export function zoomAreaElement(area: AnnotationZoomArea): ReactNode {
   const [cx, cy] = outline.centre;
   const shape = (paint: { stroke: string; strokeWidth: number }, key: string) => {
     if (zoomShapeOf(outline) === 'circle') {
-      return <circle key={key} cx={round(cx)} cy={round(cy)} r={round(outline.radius!)} fill="none" {...paint} />;
+      return (
+        <circle
+          key={key}
+          cx={round(cx)}
+          cy={round(cy)}
+          r={round(outline.radius!)}
+          fill="none"
+          {...paint}
+        />
+      );
     }
     const [width, height] = outline.size!;
     const r = round(zoomCornerRadius(outline));
@@ -1182,14 +1341,17 @@ export function zoomAreaElement(area: AnnotationZoomArea): ReactNode {
         rx={r}
         ry={r}
         fill="none"
-        transform={outline.angle ? `rotate(${round(outline.angle)} ${round(cx)} ${round(cy)})` : undefined}
+        transform={
+          outline.angle ? `rotate(${round(outline.angle)} ${round(cx)} ${round(cy)})` : undefined
+        }
         {...paint}
       />
     );
   };
   return (
     <g key={area.id}>
-      {area.casing !== null && shape({ stroke: area.ground, strokeWidth: round(area.casing) }, 'casing')}
+      {area.casing !== null &&
+        shape({ stroke: area.ground, strokeWidth: round(area.casing) }, 'casing')}
       {shape({ stroke: area.ink, strokeWidth: round(area.pen) }, 'outline')}
     </g>
   );
@@ -1208,7 +1370,9 @@ export function areaElement(area: AnnotationArea): ReactNode {
     fill: 'none',
     stroke: area.ink,
     strokeWidth: round(area.pen),
-    transform: outline.angle ? `rotate(${round(outline.angle)} ${round(cx)} ${round(cy)})` : undefined,
+    transform: outline.angle
+      ? `rotate(${round(outline.angle)} ${round(cx)} ${round(cy)})`
+      : undefined,
   };
   return outline.kind === 'rectangle' ? (
     <rect
@@ -1221,7 +1385,14 @@ export function areaElement(area: AnnotationArea): ReactNode {
       {...paint}
     />
   ) : (
-    <ellipse key={area.id} cx={round(cx)} cy={round(cy)} rx={round(width / 2)} ry={round(height / 2)} {...paint} />
+    <ellipse
+      key={area.id}
+      cx={round(cx)}
+      cy={round(cy)}
+      rx={round(width / 2)}
+      ry={round(height / 2)}
+      {...paint}
+    />
   );
 }
 
@@ -1230,7 +1401,10 @@ export function areaElement(area: AnnotationArea): ReactNode {
  * lines and every mark (R3-11d B), which a surface draws after them. `wrap`
  * puts each in a group of the caller's, by its annotation's id.
  */
-export function annotationAreas(drawing: AnnotationDrawing, wrap?: (shape: ReactNode, annotationId: string) => ReactNode): ReactNode {
+export function annotationAreas(
+  drawing: AnnotationDrawing,
+  wrap?: (shape: ReactNode, annotationId: string) => ReactNode
+): ReactNode {
   return drawing.areas.map((area) => (wrap ? wrap(areaElement(area), area.id) : areaElement(area)));
 }
 
@@ -1255,10 +1429,18 @@ export function annotationMarks(
   return (
     <>
       {shapes}
-      {drawing.zoomAreas.map((area) => (wrap ? wrap(zoomAreaElement(area), area.id) : zoomAreaElement(area)))}
-      {drawing.closeUps.map((closeUp) => (wrap ? wrap(closeUpElement(closeUp), closeUp.id) : closeUpElement(closeUp)))}
-      {drawing.callouts.map((callout) => (wrap ? wrap(calloutElement(callout), callout.id) : calloutElement(callout)))}
-      {drawing.labels.map((label) => (wrap ? wrap(labelElement(label, scope), label.id) : labelElement(label, scope)))}
+      {drawing.zoomAreas.map((area) =>
+        wrap ? wrap(zoomAreaElement(area), area.id) : zoomAreaElement(area)
+      )}
+      {drawing.closeUps.map((closeUp) =>
+        wrap ? wrap(closeUpElement(closeUp), closeUp.id) : closeUpElement(closeUp)
+      )}
+      {drawing.callouts.map((callout) =>
+        wrap ? wrap(calloutElement(callout), callout.id) : calloutElement(callout)
+      )}
+      {drawing.labels.map((label) =>
+        wrap ? wrap(labelElement(label, scope), label.id) : labelElement(label, scope)
+      )}
     </>
   );
 }

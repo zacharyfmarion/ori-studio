@@ -10,7 +10,8 @@ import { isPlacedFoldScene, type FoldScene, type FoldStateScene } from './foldEn
 
 /** A scene a test expects flat. */
 export function flatScene(scene: FoldStateScene): FoldScene {
-  if (isPlacedFoldScene(scene)) throw new Error('a 3D state’s scene where the test reads a flat one');
+  if (isPlacedFoldScene(scene))
+    throw new Error('a 3D state’s scene where the test reads a flat one');
   return scene;
 }
 
@@ -21,6 +22,8 @@ export type FlatScenes<C> = Omit<C, 'scene'> & { scene(state: number): FoldScene
 export type FlatFoldEngineCalls = FlatScenes<FoldEngineCalls>;
 
 /** `calls`, its `scene` narrowed by {@link flatScene}. */
-export function withFlatScenes<C extends { scene(state: number): FoldStateScene }>(calls: C): FlatScenes<C> {
+export function withFlatScenes<C extends { scene(state: number): FoldStateScene }>(
+  calls: C
+): FlatScenes<C> {
   return { ...calls, scene: (state: number) => flatScene(calls.scene(state)) };
 }

@@ -25,14 +25,38 @@ import { meshTopologyFor } from '../src/webgl/meshRenderer.js';
 function fan(spokes: { toCorner1: number; toCorner2: number; toCorner0: number }) {
   return {
     edgeIndices: new Uint32Array([
-      0, 4, 4, 1, 1, 2, 2, 3, 3, 0, // border
-      4, 5, // the aux line
-      1, 5, 2, 5, 3, 5, 0, 5, // spokes
+      0,
+      4,
+      4,
+      1,
+      1,
+      2,
+      2,
+      3,
+      3,
+      0, // border
+      4,
+      5, // the aux line
+      1,
+      5,
+      2,
+      5,
+      3,
+      5,
+      0,
+      5, // spokes
     ]),
     edgeAssignments: new Uint8Array([
-      EDGE_CODE.border, EDGE_CODE.border, EDGE_CODE.border, EDGE_CODE.border, EDGE_CODE.border,
+      EDGE_CODE.border,
+      EDGE_CODE.border,
+      EDGE_CODE.border,
+      EDGE_CODE.border,
+      EDGE_CODE.border,
       EDGE_CODE.aux,
-      spokes.toCorner1, spokes.toCorner2, EDGE_CODE.facet, spokes.toCorner0,
+      spokes.toCorner1,
+      spokes.toCorner2,
+      EDGE_CODE.facet,
+      spokes.toCorner0,
     ]),
   };
 }
@@ -106,7 +130,11 @@ describe('edgeBoundaryFlags', () => {
     });
     const repeated = {
       edgeIndices: new Uint32Array([...single.edgeIndices, 2, 5, 5, 2]),
-      edgeAssignments: new Uint8Array([...single.edgeAssignments, EDGE_CODE.mountain, EDGE_CODE.mountain]),
+      edgeAssignments: new Uint8Array([
+        ...single.edgeAssignments,
+        EDGE_CODE.mountain,
+        EDGE_CODE.mountain,
+      ]),
     };
     expect([...outlineVertexCounts(repeated, 6)]).toEqual([...outlineVertexCounts(single, 6)]);
     const thrice = edgeBoundaryFlags(repeated);
@@ -121,9 +149,17 @@ describe('edgeBoundaryFlags', () => {
     const topology = {
       edgeIndices: new Uint32Array([0, 1, 2, 3, 4, 5, 6, 7]),
       edgeAssignments: new Uint8Array([
-        EDGE_CODE.aux, EDGE_CODE.aux, EDGE_CODE.mountain, EDGE_CODE.border,
+        EDGE_CODE.aux,
+        EDGE_CODE.aux,
+        EDGE_CODE.mountain,
+        EDGE_CODE.border,
       ]),
-      auxEnds: new Uint8Array([EDGE_BOUNDARY_B, 0, EDGE_BOUNDARY_A, EDGE_BOUNDARY_A | EDGE_BOUNDARY_B]),
+      auxEnds: new Uint8Array([
+        EDGE_BOUNDARY_B,
+        0,
+        EDGE_BOUNDARY_A,
+        EDGE_BOUNDARY_A | EDGE_BOUNDARY_B,
+      ]),
     };
     expect([...edgeBoundaryFlags(topology)]).toEqual([EDGE_BOUNDARY_B, 0, 0, 0]);
     // Without them, nothing meets anything here.
@@ -152,13 +188,16 @@ describe('auxEndsOnOutline', () => {
   const SQUARE = {
     edgeIndices: new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0, 0, 2, 4, 5]),
     edgeAssignments: new Uint8Array([
-      EDGE_CODE.border, EDGE_CODE.border, EDGE_CODE.border, EDGE_CODE.border,
-      EDGE_CODE.mountain, EDGE_CODE.aux,
+      EDGE_CODE.border,
+      EDGE_CODE.border,
+      EDGE_CODE.border,
+      EDGE_CODE.border,
+      EDGE_CODE.mountain,
+      EDGE_CODE.aux,
     ]),
   };
   const FLAT = new Float32Array([
-    -200, 0, -200, 200, 0, -200, 200, 0, 200, -200, 0, 200,
-    -200, 0, 0, 200, 0, 0,
+    -200, 0, -200, 200, 0, -200, 200, 0, 200, -200, 0, 200, -200, 0, 0, 200, 0, 0,
   ]);
 
   it('finds a free aux end on the paper’s edge, which no shared vertex could say', () => {
@@ -177,7 +216,11 @@ describe('auxEndsOnOutline', () => {
     // The fan's aux line shares its vertices with the border and the spokes.
     expect(
       auxEndsOnOutline(
-        fan({ toCorner1: EDGE_CODE.valley, toCorner2: EDGE_CODE.mountain, toCorner0: EDGE_CODE.aux }),
+        fan({
+          toCorner1: EDGE_CODE.valley,
+          toCorner2: EDGE_CODE.mountain,
+          toCorner0: EDGE_CODE.aux,
+        }),
         new Float32Array(6 * 3),
         1e-3
       )
@@ -187,7 +230,14 @@ describe('auxEndsOnOutline', () => {
   it('is what the renderers’ topology carries, from the flat sheet', () => {
     const topology = meshTopologyFor({
       indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
-      edgesVertices: [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [4, 5]],
+      edgesVertices: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+        [0, 2],
+        [4, 5],
+      ],
       edgesAssignment: ['B', 'B', 'B', 'B', 'M', 'F'],
       originalPositions: FLAT,
     });

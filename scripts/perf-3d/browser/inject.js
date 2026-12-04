@@ -34,7 +34,8 @@
   });
 
   // ---- presents
-  const kindOf = (canvas) => (canvas ? (P.watch.find((selector) => canvas.matches(selector)) ?? null) : null);
+  const kindOf = (canvas) =>
+    canvas ? (P.watch.find((selector) => canvas.matches(selector)) ?? null) : null;
   const drawImage0 = CanvasRenderingContext2D.prototype.drawImage;
   CanvasRenderingContext2D.prototype.drawImage = function (image) {
     if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) {
@@ -62,16 +63,22 @@
   P.presentsOn = (selector, since = 0) => P.presents.filter((p) => p.k === selector && p.t > since);
   /** When a watched canvas was last presented to (0 for never). */
   P.lastPresent = () => {
-    for (let i = P.presents.length - 1; i >= 0; i--) if (P.presents[i].k !== null) return P.presents[i].t;
+    for (let i = P.presents.length - 1; i >= 0; i--)
+      if (P.presents[i].k !== null) return P.presents[i].t;
     return 0;
   };
 
   // ---- timers a busy main thread cannot hold up: a dedicated worker's
   const Worker0 = window.Worker;
-  const blobWorker = (source) => new Worker0(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+  const blobWorker = (source) =>
+    new Worker0(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
   P.ticker = (intervalMs) =>
-    blobWorker(`let id = null; onmessage = (e) => { if (e.data === 'stop') { clearInterval(id); close(); return; } id = setInterval(() => postMessage(0), ${intervalMs}); };`);
-  const sleeper = blobWorker('onmessage = (e) => setTimeout(() => postMessage(e.data.id), e.data.ms);');
+    blobWorker(
+      `let id = null; onmessage = (e) => { if (e.data === 'stop') { clearInterval(id); close(); return; } id = setInterval(() => postMessage(0), ${intervalMs}); };`
+    );
+  const sleeper = blobWorker(
+    'onmessage = (e) => setTimeout(() => postMessage(e.data.id), e.data.ms);'
+  );
   let sleepId = 0;
   const sleeps = new Map();
   sleeper.onmessage = (e) => {
@@ -165,17 +172,34 @@
 
   // ---- statistics
   const r1 = (x) => (x === null || x === undefined ? null : Math.round(x * 10) / 10);
-  const pct = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))] : null);
+  const pct = (sorted, p) =>
+    sorted.length
+      ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))]
+      : null;
   P.stat = (xs) => {
     const v = xs.filter((x) => typeof x === 'number' && Number.isFinite(x));
     if (!v.length) return { n: 0 };
     const s = [...v].sort((a, b) => a - b);
-    return { n: v.length, p50: r1(pct(s, 0.5)), p95: r1(pct(s, 0.95)), max: r1(s.at(-1)), mean: r1(v.reduce((a, b) => a + b, 0) / v.length) };
+    return {
+      n: v.length,
+      p50: r1(pct(s, 0.5)),
+      p95: r1(pct(s, 0.95)),
+      max: r1(s.at(-1)),
+      mean: r1(v.reduce((a, b) => a + b, 0) / v.length),
+    };
   };
   const gaps = (ts) => ts.slice(1).map((t, i) => t - ts[i]);
 
   // ---- input, paced by a worker ticker
-  const pointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true, composed: true, view: window };
+  const pointer = {
+    pointerId: 1,
+    pointerType: 'mouse',
+    isPrimary: true,
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    view: window,
+  };
   const fire = (el, type, x, y, extra) => {
     const t = now();
     el.dispatchEvent(new PointerEvent(type, { ...pointer, clientX: x, clientY: y, ...extra }));
@@ -192,7 +216,21 @@
    * `hover` moves with no button. `pauseAt`/`pauseMs` hold the pointer still,
    * button down, partway through.
    */
-  P.drag = async ({ selector, ms = 3000, hz = 120, ampX = 120, ampY = 40, periodX = 1800, periodY = 2600, button = 0, buttons = 1, hover = false, at = null, pauseAt = null, pauseMs = 0 }) => {
+  P.drag = async ({
+    selector,
+    ms = 3000,
+    hz = 120,
+    ampX = 120,
+    ampY = 40,
+    periodX = 1800,
+    periodY = 2600,
+    button = 0,
+    buttons = 1,
+    hover = false,
+    at = null,
+    pauseAt = null,
+    pauseMs = 0,
+  }) => {
     const el = P.element(selector);
     const r = el.getBoundingClientRect();
     const cx = at ? at[0] : r.left + r.width / 2;
@@ -242,7 +280,14 @@
     return { tUp: now() };
   };
   /** Wheel events at `hz` about the element's centre for `ms`, in and out every `periodMs` (ctrlKey: a pinch zoom). */
-  P.wheel = async ({ selector, ms = 3000, hz = 120, delta = 4, periodMs = 1000, ctrlKey = true }) => {
+  P.wheel = async ({
+    selector,
+    ms = 3000,
+    hz = 120,
+    delta = 4,
+    periodMs = 1000,
+    ctrlKey = true,
+  }) => {
     const el = P.element(selector);
     const r = el.getBoundingClientRect();
     const cx = r.left + r.width / 2;
@@ -260,7 +305,19 @@
         }
         const dir = Math.sin((2 * Math.PI * elapsed) / periodMs) >= 0 ? 1 : -1;
         const t = now();
-        el.dispatchEvent(new WheelEvent('wheel', { deltaY: dir * delta, deltaMode: 0, ctrlKey, clientX: cx, clientY: cy, bubbles: true, cancelable: true, composed: true, view: window }));
+        el.dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaY: dir * delta,
+            deltaMode: 0,
+            ctrlKey,
+            clientX: cx,
+            clientY: cy,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            view: window,
+          })
+        );
         costs.push(now() - t);
       };
       ticker.postMessage('start');
@@ -270,7 +327,8 @@
   /** Hover moves (no button) at one point, nudged by a pixel each time. */
   P.hoverAt = (selector, [x, y], count = 1) => {
     const el = P.element(selector);
-    for (let i = 0; i < count; i++) fire(el, 'pointermove', x + (i % 2), y, { button: -1, buttons: 0 });
+    for (let i = 0; i < count; i++)
+      fire(el, 'pointermove', x + (i % 2), y, { button: -1, buttons: 0 });
     return now();
   };
 
@@ -282,7 +340,11 @@
    */
   P.measure = async (name, run, { canvas = null, tailMs = 1500 } = {}) => {
     await P.workerStats(); // read and reset
-    const i0 = { presents: P.presents.length, longtasks: P.longtasks.length, wframes: P.wframes.length };
+    const i0 = {
+      presents: P.presents.length,
+      longtasks: P.longtasks.length,
+      wframes: P.wframes.length,
+    };
     const rafs = [];
     let recording = true;
     const loop = (ts) => {
@@ -311,7 +373,9 @@
     const arrived = P.wframes.slice(i0.wframes);
     const offsets = arrived.map((f) => f.rt - f.t - (f.snapMs ?? 0)).sort((a, b) => a - b);
     const skewMs = offsets.length ? offsets[offsets.length >> 1] : 0;
-    const frames = arrived.map((f) => ({ ...f, t: f.t + skewMs })).filter((f) => f.t >= t0 - 50 && f.t <= tStop);
+    const frames = arrived
+      .map((f) => ({ ...f, t: f.t + skewMs }))
+      .filter((f) => f.t >= t0 - 50 && f.t <= tStop);
     const rafDuring = rafs.filter((ts) => ts >= t0 && ts <= tUp);
     const blocksDuring = P.blocks(t0, tUp);
     const blocksAfter = P.blocks(tUp, tStop);
@@ -321,7 +385,9 @@
     return {
       name,
       activeMs: Math.round(tUp - t0),
-      driver: Object.fromEntries(Object.entries(driven).filter(([k]) => !['tUp', 'tDown'].includes(k))),
+      driver: Object.fromEntries(
+        Object.entries(driven).filter(([k]) => !['tUp', 'tDown'].includes(k))
+      ),
       present: {
         count: during.length,
         fps: r1(during.length / span),
@@ -372,7 +438,9 @@
           n: blocksAfter.length,
           busyMs: Math.round(sum(blocksAfter.map((b) => b[1]))),
           longestMs: r1(Math.max(0, ...blocksAfter.map((b) => b[1]))),
-          over50: blocksAfter.filter((b) => b[1] > 50).map(([s, d]) => [Math.round(s - tUp), Math.round(d)]),
+          over50: blocksAfter
+            .filter((b) => b[1] > 50)
+            .map(([s, d]) => [Math.round(s - tUp), Math.round(d)]),
         },
         longtasks: P.hasLongtask
           ? P.longtasks

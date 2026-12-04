@@ -1,6 +1,10 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { LayerStatusText, LayerStatusView, LayerStepperWait } from '../../layer-order/model/layerOrderSelectors';
+import type {
+  LayerStatusText,
+  LayerStatusView,
+  LayerStepperWait,
+} from '../../layer-order/model/layerOrderSelectors';
 import type { LayerSide } from '../../layer-order/engine/layerOrderEngine';
 import { Pager } from '../ui/Pager';
 import type { LayerOrderCopy } from './layerOrderInspectorCopy';
@@ -24,8 +28,14 @@ export interface LayerOrderStatusProps {
  * queued up line after line.
  */
 function spokenStatus(text: LayerStatusText, countDone: boolean): LayerStatusText {
-  if ((text.key === 'solutions' || text.key === 'layer_orders') && !text.count.exact && !countDone) return { key: 'none' };
-  if (text.key === 'pictures_and_orders' && !(text.pictures.exact && text.orders.exact) && !countDone) return { key: 'none' };
+  if ((text.key === 'solutions' || text.key === 'layer_orders') && !text.count.exact && !countDone)
+    return { key: 'none' };
+  if (
+    text.key === 'pictures_and_orders' &&
+    !(text.pictures.exact && text.orders.exact) &&
+    !countDone
+  )
+    return { key: 'none' };
   return text;
 }
 
@@ -76,7 +86,10 @@ export const LayerOrderStatus = memo(function LayerOrderStatus({
     }
   };
   return (
-    <section className={styles.status} aria-label={t('dialogs:layerOrder.status.label', 'Solutions')}>
+    <section
+      className={styles.status}
+      aria-label={t('dialogs:layerOrder.status.label', 'Solutions')}
+    >
       <p className={styles.line} title={copy.statusTitle(status)}>
         <span className={styles.dot} data-state={status.dot} aria-hidden="true" />
         <span aria-hidden="true" data-status-shown="">

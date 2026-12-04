@@ -72,7 +72,9 @@ describe('foldedFigureMenuItems', () => {
           holdingStill: () => armed,
         })
       );
-      const ids = items.flatMap((item) => (item.kind === 'action' || item.kind === 'checkbox' ? [item.id] : []));
+      const ids = items.flatMap((item) =>
+        item.kind === 'action' || item.kind === 'checkbox' ? [item.id] : []
+      );
       expect(ids.slice(0, 2)).toEqual(['flip', 'hold-still']);
       const row = items.find((item) => item.kind === 'checkbox' && item.id === 'hold-still');
       if (row?.kind !== 'checkbox') throw new Error('no Hold still row');
@@ -104,7 +106,10 @@ describe('foldedFigureMenuItems', () => {
     const openLayerOrder = vi.fn();
     const items = foldedFigureMenuItems(solved, makeDeps({ openLayerOrder }));
     const ids = items.flatMap((item) => (item.kind === 'action' ? [item.id] : []));
-    expect(ids.slice(ids.indexOf('another'), ids.indexOf('another') + 2)).toEqual(['another', 'layer-order']);
+    expect(ids.slice(ids.indexOf('another'), ids.indexOf('another') + 2)).toEqual([
+      'another',
+      'layer-order',
+    ]);
     const row = items.find((item) => item.kind === 'action' && item.id === 'layer-order');
     if (row?.kind !== 'action') throw new Error('no Layer order… row');
     expect(row).toMatchObject({ label: 'Layer order…', disabled: false, icon: null });
@@ -114,12 +119,19 @@ describe('foldedFigureMenuItems', () => {
 
     // Held on a fold that found no layer order: the row's tooltip says why.
     const none = makeFigure({
-      snapshot: { model: { state: 'Front0' }, display_style: 'Transparent3', discovered_fold_cases: 0 },
+      snapshot: {
+        model: { state: 'Front0' },
+        display_style: 'Transparent3',
+        discovered_fold_cases: 0,
+      },
     } as unknown as Partial<OristudioCpFoldedFigureEntry>);
     const held = foldedFigureMenuItems(none, makeDeps({ openLayerOrder })).find(
       (item) => item.kind === 'action' && item.id === 'layer-order'
     );
-    expect(held).toMatchObject({ disabled: true, hint: 'Layer order couldn’t be determined for this figure.' });
+    expect(held).toMatchObject({
+      disabled: true,
+      hint: 'Layer order couldn’t be determined for this figure.',
+    });
   });
 
   it('renders commands as actions and choice groups as submenus', () => {
@@ -139,7 +151,9 @@ describe('foldedFigureMenuItems', () => {
   it('nests the Style group as one submenu: two picks, three colours, two switches', () => {
     // Re-pinned for Phase 5: the existing-crease switch follows the shadow.
     const items = styleMenu(foldedFigureMenuItems(makeFigure(), makeDeps())).items;
-    expect(items.map((item) => (item.kind === 'separator' ? '—' : `${item.kind}:${item.id}`))).toEqual([
+    expect(
+      items.map((item) => (item.kind === 'separator' ? '—' : `${item.kind}:${item.id}`))
+    ).toEqual([
       'submenu:display-style',
       'submenu:side',
       '—',
@@ -154,7 +168,9 @@ describe('foldedFigureMenuItems', () => {
   });
 
   it('gives an exclusive choice radio items, so the current mode is checked', () => {
-    const items = styleMenu(foldedFigureMenuItems(makeFigure({ displayStyle: 'Wire2' }), makeDeps())).items;
+    const items = styleMenu(
+      foldedFigureMenuItems(makeFigure({ displayStyle: 'Wire2' }), makeDeps())
+    ).items;
     const renderAs = items.find((item) => item.kind === 'submenu' && item.id === 'display-style');
 
     expect(renderAs?.kind).toBe('submenu');

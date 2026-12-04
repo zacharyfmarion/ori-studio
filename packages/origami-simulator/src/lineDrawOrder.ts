@@ -125,7 +125,8 @@ export function linesAsLateAsUncovered<T>(
     }
     // Only past a cover's own earlier pieces: a face the line stays under is
     // ordered against it by the caller, piece by piece.
-    before[index] = reach === undefined || !covered ? first : runStartFor(shapes, index, first, shape, reach);
+    before[index] =
+      reach === undefined || !covered ? first : runStartFor(shapes, index, first, shape, reach);
   }
 
   const moved = new Map<number, T[]>();
@@ -251,15 +252,25 @@ function reachesUncoveredInk(
 ): boolean {
   const box = ringsBox(piece);
   const line = segmentBox(a, b, reach);
-  if (!box || box.minX > line.maxX || box.maxX < line.minX || box.minY > line.maxY || box.maxY < line.minY) {
+  if (
+    !box ||
+    box.minX > line.maxX ||
+    box.maxX < line.minX ||
+    box.minY > line.maxY ||
+    box.maxY < line.minY
+  ) {
     return false;
   }
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const steps = Math.max(1, Math.min(MAX_INK_SAMPLES, Math.ceil(length / Math.max(reach / 2, 1e-9))));
+  const steps = Math.max(
+    1,
+    Math.min(MAX_INK_SAMPLES, Math.ceil(length / Math.max(reach / 2, 1e-9)))
+  );
   for (let step = 0; step <= steps; step += 1) {
     const t = step / steps;
     const point: Point = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    if (distanceToShape(piece, point) <= reach && distanceToShape(cover, point) > reach) return true;
+    if (distanceToShape(piece, point) <= reach && distanceToShape(cover, point) > reach)
+      return true;
   }
   return false;
 }
@@ -362,13 +373,16 @@ function faceGrid(shapes: readonly DrawShape[]): FaceGrid | null {
   const side = Math.max(1, Math.min(MAX_GRID_CELLS, Math.ceil(Math.sqrt(faces))));
   const width = Math.max(maxX - minX, 1e-9);
   const height = Math.max(maxY - minY, 1e-9);
-  const column = (x: number) => Math.max(0, Math.min(side - 1, Math.floor(((x - minX) / width) * side)));
-  const row = (y: number) => Math.max(0, Math.min(side - 1, Math.floor(((y - minY) / height) * side)));
+  const column = (x: number) =>
+    Math.max(0, Math.min(side - 1, Math.floor(((x - minX) / width) * side)));
+  const row = (y: number) =>
+    Math.max(0, Math.min(side - 1, Math.floor(((y - minY) / height) * side)));
   const cells: number[][] = Array.from({ length: side * side }, () => []);
   boxes.forEach((box, index) => {
     if (!box) return;
     for (let r = row(box.minY); r <= row(box.maxY); r += 1) {
-      for (let c = column(box.minX); c <= column(box.maxX); c += 1) cells[r * side + c]!.push(index);
+      for (let c = column(box.minX); c <= column(box.maxX); c += 1)
+        cells[r * side + c]!.push(index);
     }
   });
   return {

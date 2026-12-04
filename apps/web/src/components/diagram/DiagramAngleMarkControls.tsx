@@ -1,5 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { ANGLE_RADIUS_MM, angleRadiusMm, angleRadiusWithin } from '../../diagram/annotate/angleMarkStyle';
+import {
+  ANGLE_RADIUS_MM,
+  angleRadiusMm,
+  angleRadiusWithin,
+} from '../../diagram/annotate/angleMarkStyle';
 import type { KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
 import { NumberRow, ToggleRow } from '../ui/fieldRows';
 

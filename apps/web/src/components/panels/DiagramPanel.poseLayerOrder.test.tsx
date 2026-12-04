@@ -21,7 +21,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { NEW_LINK_HOLD } from '../../diagram/capture/stepHold';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
-import { resetFoldedFigureHandles, setFoldedFigureHandleFree } from '../../cp-workspace/folded/foldedFigureHandles';
+import {
+  resetFoldedFigureHandles,
+  setFoldedFigureHandleFree,
+} from '../../cp-workspace/folded/foldedFigureHandles';
 import {
   cpDocument,
   fakeCaptureRuntime,
@@ -29,10 +32,20 @@ import {
   twoSquaresIndex,
 } from '../../diagram/capture/capture.fixtures';
 import type { CpCaptureRuntime } from '../../diagram/capture/captureFolded';
-import { stepById, type DiagramCpRender, type DiagramCpSource } from '../../diagram/document/diagramDocument';
-import type { OristudioCpDocumentState, OristudioCpFoldSource } from '../../engine/oristudioCpTypes';
+import {
+  stepById,
+  type DiagramCpRender,
+  type DiagramCpSource,
+} from '../../diagram/document/diagramDocument';
+import type {
+  OristudioCpDocumentState,
+  OristudioCpFoldSource,
+} from '../../engine/oristudioCpTypes';
 import { isShortcutBarrierOpen } from '../../keyboard/shortcutDispatcher';
-import { FakeLayerOrderWorker, createFakeLayerOrderBackend } from '../../layer-order/engine/layerOrderEngine.fixtures';
+import {
+  FakeLayerOrderWorker,
+  createFakeLayerOrderBackend,
+} from '../../layer-order/engine/layerOrderEngine.fixtures';
 import {
   resetLayerOrderDialogStoreForTest,
   settleLayerOrderDialog,
@@ -89,14 +102,20 @@ beforeEach(async () => {
       disconnect() {}
     }
   );
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
     return this.hasAttribute('data-index') ? 100 : 1000;
   });
   setFoldedFigureHandleFree(() => {});
   await resetFoldedFigureHandles();
   useWorkspaceStore.setState(initialState, true);
   useWorkspaceStore.setState({
-    oristudioCpDocument: { handle: 1, document: cpDocument(), geometry: null } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 1,
+      document: cpDocument(),
+      geometry: null,
+    } as unknown as OristudioCpDocumentState,
   });
   bindings.runtime = fakeCaptureRuntime();
   host = document.createElement('div');
@@ -159,7 +178,8 @@ async function until(check: () => boolean, what: string) {
 const toolbar = () => byRole(host!, 'toolbar', 'Pose');
 const toolbarButton = (name: string) => byRole(toolbar(), 'button', name);
 const dialog = () => queryByRole(document, 'dialog', 'Layer order');
-const click = (element: Element) => act(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+const click = (element: Element) =>
+  act(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 
 /** A key as the app's one keydown listener hands it on, aimed at `target`; whether anything took it. */
 function press(key: string, target: EventTarget) {
@@ -195,7 +215,11 @@ describe('Pose’s Edit order…', () => {
     // A Pose verb first, so Pose holds the step's fold.
     await act(async () => {
       toolbarButton('Rotate Right').click();
-      await vi.waitFor(() => expect((stepById(state().diagram!, first)!.source as DiagramCpSource).render).toMatchObject({ rotationDeg: 15 }));
+      await vi.waitFor(() =>
+        expect((stepById(state().diagram!, first)!.source as DiagramCpSource).render).toMatchObject(
+          { rotationDeg: 15 }
+        )
+      );
     });
     const folds = vi.mocked(bindings.runtime!.fold).mock.calls.length;
     const entries = state().diagramHistory.past.length;
@@ -216,7 +240,9 @@ describe('Pose’s Edit order…', () => {
     click(byRole(dialog()!, 'button', 'Cancel'));
     await until(() => dialog() === null, 'the dialog closed');
     expect(state().diagramHistory.past).toHaveLength(entries);
-    expect((stepById(state().diagram!, first)!.source as DiagramCpSource).layerOrder).toBeUndefined();
+    expect(
+      (stepById(state().diagram!, first)!.source as DiagramCpSource).layerOrder
+    ).toBeUndefined();
     expect(spawned[0]!.terminated).toBe(true);
   });
 
@@ -259,7 +285,8 @@ describe('Pose’s Edit order…', () => {
       })),
     });
     const [first, second] = await twoFlatSteps();
-    const sourceOf = (stepId: string) => stepById(state().diagram!, stepId)!.source as DiagramCpSource;
+    const sourceOf = (stepId: string) =>
+      stepById(state().diagram!, stepId)!.source as DiagramCpSource;
     const secondBefore = sourceOf(second);
     click(toolbarButton('Edit order…'));
     await until(() => dialog() !== null, 'the dialog opened');
@@ -272,21 +299,38 @@ describe('Pose’s Edit order…', () => {
     act(() => {
       settleLayerOrderDialog(opening.id, {
         kind: 'applied',
-        applied: { record: STEP_LAYER_ORDER_IN_SOURCE, relations: Uint32Array.of(1, 0), source: opening.request.source },
+        applied: {
+          record: STEP_LAYER_ORDER_IN_SOURCE,
+          relations: Uint32Array.of(1, 0),
+          source: opening.request.source,
+        },
         turnDeg: 45,
-        held: { spot: { x: 60, y: 30 }, startingFaceId: 2, sideChanged: true, relations: Uint32Array.of(1, 0) },
+        held: {
+          spot: { x: 60, y: 30 },
+          startingFaceId: 2,
+          sideChanged: true,
+          relations: Uint32Array.of(1, 0),
+        },
       });
     });
     await until(() => sourceOf(first).held !== 'middle', 'the face picked is held');
     expect(dialog()).toBeNull();
     expect(sourceOf(first).held).toEqual({ at: [60, 30], own: true });
-    expect(sourceOf(first).render).toMatchObject({ mode: 'folded-flat', side: 'front', rotationDeg: 45 });
+    expect(sourceOf(first).render).toMatchObject({
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 45,
+    });
     expect(bindings.runtime!.foldWithOrder).toHaveBeenCalledWith(
       expect.objectContaining({ digest: 'reheld-digest' }),
       Uint32Array.of(0, 1),
       expect.objectContaining({ state: 'Front0' })
     );
-    expect(state().diagramHistory.past.slice(entries).map((entry) => entry.label)).toEqual(['Change layer order']);
+    expect(
+      state()
+        .diagramHistory.past.slice(entries)
+        .map((entry) => entry.label)
+    ).toEqual(['Change layer order']);
     // That step alone: the sheet's spot and the other step as they were.
     expect(state().oristudioCpHeldSpots).toBe(spots);
     expect(sourceOf(second)).toBe(secondBefore);

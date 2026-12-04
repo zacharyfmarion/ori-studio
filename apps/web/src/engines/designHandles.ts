@@ -60,7 +60,10 @@ export async function withDesignHandle<T>(
 }
 
 /** Serialize a design, whether or not it currently holds a handle. */
-export async function serializeDesign(designId: string, kind: DesignKindId): Promise<string | null> {
+export async function serializeDesign(
+  designId: string,
+  kind: DesignKindId
+): Promise<string | null> {
   const document = documentFor(designId, kind);
   if (!document) return null;
   try {

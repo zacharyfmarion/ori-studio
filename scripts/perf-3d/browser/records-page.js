@@ -22,7 +22,10 @@ const VIEWPORT = { width: 1600, height: 1000, dpr: 2 };
 function fittedFrame(pivot, orbit) {
   const at = (scale) => ({
     view: {
-      origin: [VIEWPORT.width / 2 - scale * pivot.display[0], VIEWPORT.height / 2 + scale * pivot.display[1]],
+      origin: [
+        VIEWPORT.width / 2 - scale * pivot.display[0],
+        VIEWPORT.height / 2 + scale * pivot.display[1],
+      ],
       ex: [scale, 0],
       ey: [0, -scale],
     },
@@ -78,21 +81,36 @@ async function load(index) {
   const canvas = new OffscreenCanvas(VIEWPORT.width, VIEWPORT.height);
   const source = app.FoldedMeshSource.create(canvas, payload);
   const t3 = now();
-  if (!source) throw new Error(`record ${index}: the mesh did not load (FoldedMeshSource.create refused it)`);
-  const kernel = app.foldKernelFrame({ model_to_kernel: [[1, 0, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0]] });
+  if (!source)
+    throw new Error(`record ${index}: the mesh did not load (FoldedMeshSource.create refused it)`);
+  const kernel = app.foldKernelFrame({
+    model_to_kernel: [
+      [1, 0, 0, 0],
+      [0, -1, 0, 0],
+      [0, 0, 1, 0],
+    ],
+  });
   const home = app.foldHomeRotation({ flipped: false, rotation: 0 });
   const orient = app.foldHomeOrient(home, kernel);
   const pivot = app.foldPlacedPivot(kernel, home, app.modelCentroid(render), mesh.radius);
   const frame = fittedFrame(pivot, app.foldOrbitView({ yaw: 0, pitch: 0, roll: 0 }, orient));
   const settings = {
-    ...app.folded3dWindowRenderSettings({ style: app.DEFAULT_PAPER_STYLE, displayStyle: 'Paper5', devicePixelRatio: VIEWPORT.dpr }),
+    ...app.folded3dWindowRenderSettings({
+      style: app.DEFAULT_PAPER_STYLE,
+      displayStyle: 'Paper5',
+      devicePixelRatio: VIEWPORT.dpr,
+    }),
     displacementScale: 0,
   };
   state = {
     canvas,
     source,
     settings,
-    camera: (angles) => app.foldPlacedCameraUniforms(app.foldPlacedCamera(frame, pivot, app.foldOrbitView(angles, orient)), mesh),
+    camera: (angles) =>
+      app.foldPlacedCameraUniforms(
+        app.foldPlacedCamera(frame, pivot, app.foldOrbitView(angles, orient)),
+        mesh
+      ),
   };
   return {
     campaign: record.campaign,
@@ -117,7 +135,13 @@ async function frame(camera) {
   const t0 = now();
   state.source.render(camera, state.settings, null);
   const t1 = now();
-  const bitmap = await createImageBitmap(state.canvas, 0, state.canvas.height - camera.height, camera.width, camera.height);
+  const bitmap = await createImageBitmap(
+    state.canvas,
+    0,
+    state.canvas.height - camera.height,
+    camera.width,
+    camera.height
+  );
   return { bitmap, issueMs: t1 - t0, frameMs: now() - t0 };
 }
 
@@ -129,11 +153,18 @@ async function capture(angles) {
   out.getContext('2d').drawImage(bitmap, 0, 0);
   const size = [bitmap.width, bitmap.height];
   bitmap.close();
-  const bytes = new Uint8Array(await (await out.convertToBlob({ type: 'image/png' })).arrayBuffer());
+  const bytes = new Uint8Array(
+    await (await out.convertToBlob({ type: 'image/png' })).arrayBuffer()
+  );
   let text = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   const [record] = await framesSince(from, 1);
-  return { png: btoa(text), size, frame: record ? { draws: record.draws, clears: record.clears, skipped: record.skipped } : null };
+  return {
+    png: btoa(text),
+    size,
+    frame: record ? { draws: record.draws, clears: record.clears, skipped: record.skipped } : null,
+  };
 }
 
 /**

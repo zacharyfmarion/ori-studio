@@ -31,16 +31,16 @@ describe('the Fold tool catalog', () => {
   });
 
   it('asks for as many clicks as each line mode takes references', () => {
-    expect(FOLD_LINE_MODES.map((mode) => lineModeSteps(t, mode).length)).toEqual([2, 2, 2, 2, 3, 4, 3, 2, 1]);
+    expect(FOLD_LINE_MODES.map((mode) => lineModeSteps(t, mode).length)).toEqual([
+      2, 2, 2, 2, 3, 4, 3, 2, 1,
+    ]);
   });
 
   it('knows a plain fold from the other tools', () => {
-    expect((['valley', 'mountain', 'precrease', 'inside-reverse', 'divide-line'] as const).map(isFoldKind)).toEqual([
-      true,
-      true,
-      true,
-      false,
-      false,
-    ]);
+    expect(
+      (['valley', 'mountain', 'precrease', 'inside-reverse', 'divide-line'] as const).map(
+        isFoldKind
+      )
+    ).toEqual([true, true, true, false, false]);
   });
 });

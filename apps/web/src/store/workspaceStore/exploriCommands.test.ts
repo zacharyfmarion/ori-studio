@@ -73,14 +73,18 @@ describe('ExplOri — Edit menu verbs are enabled', () => {
     expect(empty['edit.undo'].enabled).toBe(false);
 
     const edited = getWorkspaceCapabilities(
-      workspaceCapabilityInput(stateWith(exploriTab({ historyPast: [JSON.stringify(createExploriDocument())] })))
+      workspaceCapabilityInput(
+        stateWith(exploriTab({ historyPast: [JSON.stringify(createExploriDocument())] }))
+      )
     );
     expect(edited['edit.undo'].enabled).toBe(true);
   });
 
   it('enables Redo once something has been undone', () => {
     const capabilities = getWorkspaceCapabilities(
-      workspaceCapabilityInput(stateWith(exploriTab({ historyFuture: [JSON.stringify(createExploriDocument())] })))
+      workspaceCapabilityInput(
+        stateWith(exploriTab({ historyFuture: [JSON.stringify(createExploriDocument())] }))
+      )
     );
     expect(capabilities['edit.redo'].enabled).toBe(true);
   });

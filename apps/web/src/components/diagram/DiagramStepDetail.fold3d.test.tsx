@@ -2,7 +2,12 @@ import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiagramPoseSpatialView } from '../../diagram/capture/poseController';
-import { createDiagram, DEFAULT_DIAGRAM_STYLE, insertSteps, type DiagramStep } from '../../diagram/document/diagramDocument';
+import {
+  createDiagram,
+  DEFAULT_DIAGRAM_STYLE,
+  insertSteps,
+  type DiagramStep,
+} from '../../diagram/document/diagramDocument';
 import { foldStepStep } from '../../diagram/document/diagramSteps.fixtures';
 import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
 import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
@@ -23,7 +28,12 @@ import { DiagramStepDetail } from './DiagramStepDetail';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** The state's default view, as `foldStateDiagramCamera` answers it: where Reset Pose turns the step. */
-const HOME: FoldedFigureCamera = { yaw: 2.356, pitch: -0.654, zoom: 1, orient: [0, 1, 0, -1, 0, 0, 0, 0, 1] };
+const HOME: FoldedFigureCamera = {
+  yaw: 2.356,
+  pitch: -0.654,
+  zoom: 1,
+  orient: [0, 1, 0, -1, 0, 0, 0, 0, 1],
+};
 const VIEW = { model: { cell_points: [] }, aux: [] } as unknown as DiagramPoseSpatialView;
 
 const fold = vi.hoisted(() => ({
@@ -49,7 +59,13 @@ vi.mock('../../workspaces/foldGateway', async (importOriginal) => ({
 /** The live view, as the detail mounts it: what it is handed, and its camera callback. */
 const live = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
 vi.mock('./DiagramPose3dView', () => ({
-  DiagramPose3dView: ({ view, camera, spread, onCamera, onOrbitGesture }: Record<string, unknown>) => {
+  DiagramPose3dView: ({
+    view,
+    camera,
+    spread,
+    onCamera,
+    onOrbitGesture,
+  }: Record<string, unknown>) => {
     live.props = { view, camera, spread, onCamera, onOrbitGesture };
     return <div data-pose-3d="" />;
   },
@@ -92,14 +108,18 @@ function standingStep(camera: FoldedFigureCamera, amount?: number): DiagramStep 
       mode: 'folded-3d',
       side: 'front',
       camera,
-      ...(amount !== undefined ? { spread: { kind: 'spatial' as const, version: 1 as const, amount } } : {}),
+      ...(amount !== undefined
+        ? { spread: { kind: 'spatial' as const, version: 1 as const, amount } }
+        : {}),
     },
   });
 }
 
 /** Open `step` in the detail, in Pose, as the Diagram panel does for a Fold step: no linked pattern's Pose. */
 async function show(step: DiagramStep) {
-  useWorkspaceStore.setState({ diagram: insertSteps(createDiagram({ title: 'Raise' }), [step], 0) });
+  useWorkspaceStore.setState({
+    diagram: insertSteps(createDiagram({ title: 'Raise' }), [step], 0),
+  });
   host ??= document.body.appendChild(document.createElement('div'));
   root ??= createRoot(host);
   await act(async () => {
@@ -218,7 +238,12 @@ describe('DiagramStepDetail, Pose of a Fold step’s 3D state', () => {
       await new Promise((resolve) => setTimeout(resolve, 600));
     });
     expect(captures.orbit).toHaveBeenCalledOnce();
-    const [, , current, signal] = captures.orbit.mock.calls[0] as unknown as [string, FoldedFigureCamera, () => boolean, AbortSignal];
+    const [, , current, signal] = captures.orbit.mock.calls[0] as unknown as [
+      string,
+      FoldedFigureCamera,
+      () => boolean,
+      AbortSignal,
+    ];
     expect(signal.aborted).toBe(false);
     // A press while it runs: stopped, and what it finishes is not the step's.
     await act(async () => onOrbitGesture(true));
@@ -280,7 +305,11 @@ describe('DiagramStepDetail, Pose of a Fold step’s 3D state', () => {
           rotationDeg: 0,
           foldCase: 1,
           spread: DEFAULT_CONNECTED_SPREAD,
-          presentation: { kind: 'perspective', camera: DEFAULT_FOLDED_3D_CAMERA, orderSide: 'front' },
+          presentation: {
+            kind: 'perspective',
+            camera: DEFAULT_FOLDED_3D_CAMERA,
+            orderSide: 'front',
+          },
         },
       })
     );

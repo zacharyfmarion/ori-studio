@@ -23,7 +23,10 @@ import { foldEngineTrapOf } from '../fold/engine/foldEngineTrap';
  * Skipped when the bridge has not been built (a fresh worktree before
  * `build:wasm`); CI builds it before the web tests run.
  */
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 const available = existsSync(WASM);
 
 type Api = Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -38,10 +41,13 @@ vi.mock('comlink', () => ({
 
 // The real module, started from the file as the other wasm tests start it.
 vi.mock('../generated/oristudio-fold-wasm/oristudio_fold_wasm', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../generated/oristudio-fold-wasm/oristudio_fold_wasm')>();
+  const real =
+    await importOriginal<typeof import('../generated/oristudio-fold-wasm/oristudio_fold_wasm')>();
   const { readFileSync } = await import('node:fs');
   const { resolve: resolvePath } = await import('node:path');
-  const bytes = readFileSync(resolvePath(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'));
+  const bytes = readFileSync(
+    resolvePath(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm')
+  );
   return { ...real, default: async () => real.initSync({ module: bytes }) };
 });
 
@@ -91,7 +97,10 @@ describe.skipIf(!available)('a Fold engine that fails mid-call, on the real brid
     }
     expect(poisoned).toBeInstanceOf(Error);
     expect((poisoned as Error).message).toMatch(/^recursive use of an object detected/);
-    expect(foldEngineTrapOf(poisoned)).toMatchObject({ code: 'fold_engine_trapped', trap: 'engine_poisoned' });
+    expect(foldEngineTrapOf(poisoned)).toMatchObject({
+      code: 'fold_engine_trapped',
+      trap: 'engine_poisoned',
+    });
     expect(() => engine.clear()).toThrow(/recursive use/);
 
     const fresh = new wasm.FoldEngine();
@@ -109,7 +118,11 @@ describe.skipIf(!available)('a Fold engine that fails mid-call, on the real brid
       trapped = error;
     }
     expect(trapped).toBeInstanceOf(WebAssembly.RuntimeError);
-    expect(foldEngineTrapOf(trapped)).toMatchObject({ code: 'fold_engine_trapped', trap: 'wasm_trap', message: 'unreachable' });
+    expect(foldEngineTrapOf(trapped)).toMatchObject({
+      code: 'fold_engine_trapped',
+      trap: 'wasm_trap',
+      message: 'unreachable',
+    });
   });
 
   it('the worker answers the call that broke the engine, and every call after it, without asking the instance again', async () => {
@@ -120,7 +133,11 @@ describe.skipIf(!available)('a Fold engine that fails mid-call, on the real brid
     await expect(api.live!()).resolves.toBe(1);
 
     const trapped = await api.sheet!(throwingPaper()).catch((error: unknown) => error);
-    expect(trapped).toMatchObject({ code: 'fold_engine_trapped', trap: 'unexpected_error', message: 'getter threw' });
+    expect(trapped).toMatchObject({
+      code: 'fold_engine_trapped',
+      trap: 'unexpected_error',
+      message: 'getter threw',
+    });
     // The instance would answer "recursive use"; it is not asked, so the answer is still the first failure.
     await expect(api.live!()).rejects.toBe(trapped);
     await expect(api.engineVersion!()).rejects.toBe(trapped);

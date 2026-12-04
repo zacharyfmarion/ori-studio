@@ -12,7 +12,10 @@ import {
   type DiagramExportDependencies,
 } from '../../diagram/export/useDiagramExport';
 import { DIAGRAM_PAGE_PANE_ID, showDiagramPane } from '../../diagram/useDiagramPaneReveal';
-import { useDiagramExportUiStore, type DiagramExportRequest } from '../../store/diagramExportUiStore';
+import {
+  useDiagramExportUiStore,
+  type DiagramExportRequest,
+} from '../../store/diagramExportUiStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { ExportModalFrame } from '../paperExport/ExportModalFrame';
 import { formatPageMm } from '../paperExport/PaperExportPreview';
@@ -70,7 +73,8 @@ export function DiagramExportDialog({
     if (focusedExport.current || !binding.canExport) return;
     focusedExport.current = true;
     const active = window.document.activeElement;
-    if (active instanceof HTMLElement && active.getAttribute('role') === 'document') exportRef.current?.focus();
+    if (active instanceof HTMLElement && active.getAttribute('role') === 'document')
+      exportRef.current?.focus();
   }, [binding.canExport]);
 
   const title = t('dialogs:diagramExport.title', 'Export diagram');
@@ -97,7 +101,9 @@ export function DiagramExportDialog({
         <>
           {binding.saveError ? (
             <span className={styles.saveError} role="alert">
-              {t('dialogs:diagramExport.saveFailed', 'Couldn’t export: {{message}}', { message: binding.saveError })}
+              {t('dialogs:diagramExport.saveFailed', 'Couldn’t export: {{message}}', {
+                message: binding.saveError,
+              })}
             </span>
           ) : (
             <span className={styles.filename} title={binding.filename}>
@@ -109,7 +115,13 @@ export function DiagramExportDialog({
               ? t('dialogs:diagramExport.stop', 'Stop')
               : t('dialogs:common.cancel', 'Cancel')}
           </Button>
-          <Button ref={exportRef} size="sm" variant="primary" type="submit" disabled={!binding.canExport}>
+          <Button
+            ref={exportRef}
+            size="sm"
+            variant="primary"
+            type="submit"
+            disabled={!binding.canExport}
+          >
             {exportLabel(t, binding)}
           </Button>
         </>
@@ -140,7 +152,9 @@ function exportLabel(t: TFunction, binding: DiagramExportBinding): string {
   if (binding.phase !== null) return t('dialogs:diagramExport.exporting', 'Exporting…');
   if (binding.draft.kind === 'pdf') return t('dialogs:diagramExport.confirmPdf', 'Export PDF');
   if (binding.draft.kind === 'svg') return t('dialogs:diagramExport.confirmSvg', 'Export SVG');
-  return t('dialogs:diagramExport.confirmZip', 'Export {{format}}s as ZIP', { format: binding.draft.format.toUpperCase() });
+  return t('dialogs:diagramExport.confirmZip', 'Export {{format}}s as ZIP', {
+    format: binding.draft.format.toUpperCase(),
+  });
 }
 
 /** The page, spread or file the export will write, how big it is, and how many there are. */
@@ -193,16 +207,27 @@ function DiagramExportPreview({ binding }: { binding: DiagramExportBinding }) {
           })
     );
     if (pdf && draft.pdf === 'print-shop') {
-      parts.push(t('dialogs:diagramExport.bleedNote', 'with {{bleed}} mm bleed', { bleed: PRINT_SHOP_BLEED_MM }));
+      parts.push(
+        t('dialogs:diagramExport.bleedNote', 'with {{bleed}} mm bleed', {
+          bleed: PRINT_SHOP_BLEED_MM,
+        })
+      );
     }
   }
 
   let state: string | null = null;
-  if (binding.status === 'loading') state = t('dialogs:diagramExport.preparing', 'Preparing preview…');
+  if (binding.status === 'loading')
+    state = t('dialogs:diagramExport.preparing', 'Preparing preview…');
   else if (binding.status === 'failed') {
-    state = t('dialogs:diagramExport.fontsFailed', 'The diagram’s fonts couldn’t be loaded. Check your connection and try again.');
+    state = t(
+      'dialogs:diagramExport.fontsFailed',
+      'The diagram’s fonts couldn’t be loaded. Check your connection and try again.'
+    );
   } else if (!preview && !sheet) {
-    state = t('dialogs:diagramExport.nothing', 'No step has a picture yet: there is nothing to export.');
+    state = t(
+      'dialogs:diagramExport.nothing',
+      'No step has a picture yet: there is nothing to export.'
+    );
   }
 
   return (
@@ -217,7 +242,9 @@ function DiagramExportPreview({ binding }: { binding: DiagramExportBinding }) {
             className={styles.spread}
             style={
               {
-                '--page-aspect': String((sheet.spread.length * sheet.pageMm.width) / sheet.pageMm.height),
+                '--page-aspect': String(
+                  (sheet.spread.length * sheet.pageMm.width) / sheet.pageMm.height
+                ),
                 '--spread-across': String(sheet.spread.length),
               } as CSSProperties
             }
@@ -237,13 +264,20 @@ function DiagramExportPreview({ binding }: { binding: DiagramExportBinding }) {
           <div
             className={styles.sheet}
             data-transparent={(!pdf && draft.transparent) || undefined}
-            style={{ '--page-aspect': String(preview.page.widthPt / preview.page.heightPt) } as CSSProperties}
+            style={
+              {
+                '--page-aspect': String(preview.page.widthPt / preview.page.heightPt),
+              } as CSSProperties
+            }
           >
             <img src={preview.url} alt="" />
           </div>
         )}
         {state && (
-          <span className={styles.state} data-tone={binding.status === 'failed' ? 'error' : undefined}>
+          <span
+            className={styles.state}
+            data-tone={binding.status === 'failed' ? 'error' : undefined}
+          >
             {state}
             {binding.status === 'failed' && (
               <Button size="sm" variant="secondary" onClick={binding.retry}>
@@ -292,7 +326,11 @@ function DiagramExportPreview({ binding }: { binding: DiagramExportBinding }) {
           </IconButton>
         </div>
       )}
-      <p className={styles.caption} data-tone={binding.pngTooLarge ? 'error' : undefined} aria-live="polite">
+      <p
+        className={styles.caption}
+        data-tone={binding.pngTooLarge ? 'error' : undefined}
+        aria-live="polite"
+      >
         {binding.pngTooLarge && binding.pngSize
           ? t(
               'dialogs:diagramExport.pngTooLarge',

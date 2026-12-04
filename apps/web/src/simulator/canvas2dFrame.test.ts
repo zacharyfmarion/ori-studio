@@ -218,12 +218,26 @@ describe('drawFrame', () => {
   it('shades a face from the light direction on the settings, with the shared band', () => {
     // Light along the line of sight: the face is square to it, so the band tops
     // out (0.74 + 0.3 + 0.04 = 1.08) and the grey lifts to 0.54.
-    drawFrame(canvas, MODEL, FACING_SHEET, VIEW, paintWith({ lightDir: [0, 0, 1] }), EMPTY_HIGHLIGHTS);
+    drawFrame(
+      canvas,
+      MODEL,
+      FACING_SHEET,
+      VIEW,
+      paintWith({ lightDir: [0, 0, 1] }),
+      EMPTY_HIGHLIGHTS
+    );
     expect(centrePixel()).toEqual([138, 138, 138]);
 
     // Light in the screen plane: no diffuse term, only the ambient and the
     // facing lift (0.78), so the same grey darkens to 0.39.
-    drawFrame(canvas, MODEL, FACING_SHEET, VIEW, paintWith({ lightDir: [1, 0, 0] }), EMPTY_HIGHLIGHTS);
+    drawFrame(
+      canvas,
+      MODEL,
+      FACING_SHEET,
+      VIEW,
+      paintWith({ lightDir: [1, 0, 0] }),
+      EMPTY_HIGHLIGHTS
+    );
     expect(centrePixel()).toEqual([99, 99, 99]);
   });
 
@@ -250,7 +264,10 @@ describe('drawFrame', () => {
 
   it('tints a pinned face toward the highlight colour, by the mix the GPU pass uses', () => {
     const tint = paintWith({ lighting: false, highlightColor: [0, 0, 1], highlightMix: 0.5 });
-    drawFrame(canvas, MODEL, FACING_SHEET, VIEW, tint, { ...EMPTY_HIGHLIGHTS, pinned: new Set([0]) });
+    drawFrame(canvas, MODEL, FACING_SHEET, VIEW, tint, {
+      ...EMPTY_HIGHLIGHTS,
+      pinned: new Set([0]),
+    });
     // Half way from the 128 grey to pure blue.
     expect(centrePixel()).toEqual([64, 64, 192]);
 
@@ -465,7 +482,14 @@ describe('drawFrame framing', () => {
     const before = drawnCameraOf(canvas);
 
     now.mockReturnValue(1000);
-    drawFrame(canvas, MODEL, { ...GROWN, framingHeld: true }, VIEW, paintWith({}), EMPTY_HIGHLIGHTS);
+    drawFrame(
+      canvas,
+      MODEL,
+      { ...GROWN, framingHeld: true },
+      VIEW,
+      paintWith({}),
+      EMPTY_HIGHLIGHTS
+    );
     expect(drawnCameraOf(canvas)).toEqual(before);
 
     now.mockReturnValue(2000);

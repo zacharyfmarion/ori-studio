@@ -37,7 +37,11 @@ import {
   type FoldToolWindowVerbs,
   type FoldToolWindowView,
 } from '../foldToolWindow';
-import { acceptsRotationDegrees, FOLD_ROTATE_DEGREES_STEP, rotationWithDegrees } from './rotateTool';
+import {
+  acceptsRotationDegrees,
+  FOLD_ROTATE_DEGREES_STEP,
+  rotationWithDegrees,
+} from './rotateTool';
 
 /** What the Rotate tool's window is drawn from, beside every tool's view. */
 export interface FoldRotateWindowView {
@@ -146,14 +150,18 @@ export function rotateToolWindow(
         t('tools:fold.steps.rotateHowFar', 'Choose how far to turn the model.'),
         t('tools:fold.steps.rotateDirection', 'Choose which way it turns.'),
         host.coarse
-          ? t('tools:fold.steps.rotateCommitTouch', 'Tap {{action}} to add the turn.', { action: title })
+          ? t('tools:fold.steps.rotateCommitTouch', 'Tap {{action}} to add the turn.', {
+              action: title,
+            })
           : t('tools:fold.steps.rotateCommit', 'Press Enter to add the turn.'),
       ],
       // Every choice is optional: the model is shown turned from the start.
       current: 0,
       notes: [
         t('tools:fold.note.rotatePreview', 'The folded pane shows the model turned as it will be.'),
-        ...(host.coarse ? [] : [t('tools:fold.note.rotateCancel', 'Esc puts Rotate down without adding the turn.')]),
+        ...(host.coarse
+          ? []
+          : [t('tools:fold.note.rotateCancel', 'Esc puts Rotate down without adding the turn.')]),
         ...(refused ? [t('tools:fold.note.rotateRefused', 'This turn cannot be added here.')] : []),
         ...(preview ? queuedNote(t, preview) : []),
       ],

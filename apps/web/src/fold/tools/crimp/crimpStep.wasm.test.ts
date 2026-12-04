@@ -3,15 +3,31 @@ import { resolve } from 'node:path';
 import type { TFunction } from 'i18next';
 import { describe, expect, it, vi } from 'vitest';
 import type { Point } from '../../../lib/geometry';
-import { foldPickIndex, resolveFoldPick, type FoldPick, type FoldPickIndex } from '../../canvas/foldPicking';
+import {
+  foldPickIndex,
+  resolveFoldPick,
+  type FoldPick,
+  type FoldPickIndex,
+} from '../../canvas/foldPicking';
 import { createFoldReplayer } from '../../document/foldReplay';
 import { sequenceOf, step } from '../../document/foldSequence.fixtures';
-import type { FoldChoices, FoldCrimpKind, FoldOp, FoldStep } from '../../document/foldSequenceDocument';
+import type {
+  FoldChoices,
+  FoldCrimpKind,
+  FoldOp,
+  FoldStep,
+} from '../../document/foldSequenceDocument';
 import { readFoldSequence, writeFoldSequence } from '../../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../../engine/foldEngineCompoundCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from '../../engine/foldEngineCompoundCalls';
 import type { FoldCompoundAnalysisOf } from '../../engine/foldEngineCompoundWire';
-import { createFoldEngineCrimpTuckCalls, type FoldEngineCrimpTuckCalls } from '../../engine/foldEngineCrimpTuckCalls';
+import {
+  createFoldEngineCrimpTuckCalls,
+  type FoldEngineCrimpTuckCalls,
+} from '../../engine/foldEngineCrimpTuckCalls';
 import { createFoldEnginePort, type FoldEngineSource } from '../../engine/foldEnginePort';
 import type { FoldEngineOutcome } from '../../engine/foldEngineWire';
 import { flatScene } from '../../engine/foldFlatScenes.fixtures';
@@ -73,7 +89,13 @@ function freeLine(index: FoldPickIndex, from: Point, to: Point): FoldPick[] {
   const model = lineModeInput('free');
   return [from, to].map((point, k) => {
     const click = nextStep(model, k);
-    const pick = click && resolveFoldPick(index, 'folded', point, RADII, { snap: click.snap, edges: click.edges, free: false });
+    const pick =
+      click &&
+      resolveFoldPick(index, 'folded', point, RADII, {
+        snap: click.snap,
+        edges: click.edges,
+        free: false,
+      });
     if (!pick) throw new Error(`nothing to pick at ${point.x}, ${point.y}`);
     return pick;
   });
@@ -122,7 +144,8 @@ function crimpAlong(
     seed: { scope: 'all' as const },
   };
   const tip = buildCrimpStep({ ...intent, kind: 'inside', openings: [], completion: null }, index);
-  if (tip.status !== 'built' || tip.op.kind !== 'crimp') throw new Error(`no tip: ${JSON.stringify(tip)}`);
+  if (tip.status !== 'built' || tip.op.kind !== 'crimp')
+    throw new Error(`no tip: ${JSON.stringify(tip)}`);
   const op = tip.op;
   const ask = (choices: FoldChoices | undefined): FoldCompoundAnalysisOf<'crimp'> => {
     const answer = landed(compound.compoundAnalysis(state, op, choices));
@@ -135,22 +158,41 @@ function crimpAlong(
   const kinds = asked.kinds ?? [];
   const kind = crimpKindToFold(chosen, kinds);
   // The orders, from the crimp's own call; every state it landed let go.
-  const tried = landed(crimpTuck.crimp(state, { ...op, crimp: kind }, way ? { opening: way.stored } : undefined));
+  const tried = landed(
+    crimpTuck.crimp(state, { ...op, crimp: kind }, way ? { opening: way.stored } : undefined)
+  );
   const listed =
-    tried.outcome === 'choose_order' ? tried.candidates.flatMap((candidate) => candidate.stored.completion ?? []) : [];
-  calls.release(tried.outcome === 'landed' ? [tried.state] : tried.outcome === 'choose_order' ? tried.candidates.map((c) => c.state) : []);
+    tried.outcome === 'choose_order'
+      ? tried.candidates.flatMap((candidate) => candidate.stored.completion ?? [])
+      : [];
+  calls.release(
+    tried.outcome === 'landed'
+      ? [tried.state]
+      : tried.outcome === 'choose_order'
+        ? tried.candidates.map((c) => c.state)
+        : []
+  );
   const built = buildCrimpStep(
     { ...intent, kind, openings: way?.stored ?? [], completion: chosenAt(listed, 0) },
     index
   );
   if (built.status !== 'built') throw new Error(`not built: ${JSON.stringify(built)}`);
-  return { op: built.op, ...(built.choices ? { choices: built.choices } : {}), kinds, orders: listed.length };
+  return {
+    op: built.op,
+    ...(built.choices ? { choices: built.choices } : {}),
+    kinds,
+    orders: listed.length,
+  };
 }
 
 /** A `t` that answers with the English default, interpolated: the notice's words as a folder reads them. */
 const t = ((key: string, second?: unknown, third?: unknown) => {
-  const options = (typeof second === 'object' && second !== null ? second : third) as Record<string, unknown> | undefined;
-  const text = typeof second === 'string' ? second : String(options?.defaultValue_other ?? options?.defaultValue ?? key);
+  const options = (typeof second === 'object' && second !== null ? second : third) as
+    Record<string, unknown> | undefined;
+  const text =
+    typeof second === 'string'
+      ? second
+      : String(options?.defaultValue_other ?? options?.defaultValue ?? key);
   return text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options?.[name] ?? ''));
 }) as unknown as TFunction;
 
@@ -163,7 +205,12 @@ describe.skipIf(!available)('the crimp over the real bridge', () => {
 
     // The first line square to the spine, the second parallel beyond it, the
     // smaller side — the corner d — the tip: both kinds land, inside taken.
-    const crimp = crimpAlong(engined, tri.state, [p(0.45, 0.65), p(0.75, 0.95)], [p(0.3, 0.8), p(0.45, 0.95)]);
+    const crimp = crimpAlong(
+      engined,
+      tri.state,
+      [p(0.45, 0.65), p(0.75, 0.95)],
+      [p(0.3, 0.8), p(0.45, 0.95)]
+    );
     expect(crimp.kinds).toEqual(['inside', 'outside']);
     expect(crimp.orders).toBe(0);
     expect(crimp.op).toMatchObject({
@@ -191,22 +238,36 @@ describe.skipIf(!available)('the crimp over the real bridge', () => {
     expect(landed(calls.stepAction(folded.state)).action).toEqual(pictured);
     expect(landed(calls.stepSummary(folded.state)).summary?.diff.added.length).toBe(4);
     // Its sentence names both lines, and the layers it takes.
-    expect(foldStepSentence(t, foldSentenceStepOf(crimp.op, { parent: null, child: null, report: null }))).toBe(
+    expect(
+      foldStepSentence(t, foldSentenceStepOf(crimp.op, { parent: null, child: null, report: null }))
+    ).toBe(
       'Inside crimp along the line drawn, then back along a second line drawn beyond it, through all layers.'
     );
 
     // The outside crimp lands too, as the other kind the control offers.
-    const outside = crimpAlong(engined, tri.state, [p(0.45, 0.65), p(0.75, 0.95)], [p(0.3, 0.8), p(0.45, 0.95)], {
-      chosen: 'outside',
+    const outside = crimpAlong(
+      engined,
+      tri.state,
+      [p(0.45, 0.65), p(0.75, 0.95)],
+      [p(0.3, 0.8), p(0.45, 0.95)],
+      {
+        chosen: 'outside',
+      }
+    );
+    expect(landed(calls.step(tri.state, outside.op, outside.choices)).compound).toMatchObject({
+      kind: 'outside',
     });
-    expect(landed(calls.step(tri.state, outside.op, outside.choices)).compound).toMatchObject({ kind: 'outside' });
 
     // Stored as the document stores it, written and read back, and replayed.
     const steps: FoldStep[] = [
       step('fstep-1', null, tri.op),
       step('fstep-2', 'fstep-1', crimp.op, crimp.choices ? { choices: crimp.choices } : {}),
     ];
-    const held = readFoldSequence(JSON.parse(JSON.stringify(writeFoldSequence({ document: sequenceOf(steps), readOnlyRaw: null }))));
+    const held = readFoldSequence(
+      JSON.parse(
+        JSON.stringify(writeFoldSequence({ document: sequenceOf(steps), readOnlyRaw: null }))
+      )
+    );
     if (!held) throw new Error('not read back');
     const source: FoldEngineSource = {
       generation: () => 0,
@@ -214,7 +275,10 @@ describe.skipIf(!available)('the crimp over the real bridge', () => {
       step: async (state, op, choices) => calls.step(state, op, choices),
       release: async (states) => calls.release(states),
     };
-    const done = await createFoldReplayer(createFoldEnginePort(source, version)).run({ loadId: 1, sequence: held.document });
+    const done = await createFoldReplayer(createFoldEnginePort(source, version)).run({
+      loadId: 1,
+      sequence: held.document,
+    });
     const replayed = done?.steps.get('fstep-2');
     expect(replayed?.status).toBe('ok');
     expect(replayed?.fingerprint).toBe(calls.fingerprint(folded.state));
@@ -228,14 +292,22 @@ describe.skipIf(!available)('the crimp over the real bridge', () => {
     // (0.62, 0.38), the corner b the tip (swapped to it): only inside lands.
     const angle = (36.87 * Math.PI) / 180;
     const along = (t0: number) => p(0.62 + t0 * Math.cos(angle), 0.38 + t0 * Math.sin(angle));
-    const crimp = crimpAlong(engined, tri.state, [p(0.45, 0.65), p(0.75, 0.95)], [along(0.05), along(0.3)], {
-      chosen: 'outside',
-      swapped: true,
-    });
+    const crimp = crimpAlong(
+      engined,
+      tri.state,
+      [p(0.45, 0.65), p(0.75, 0.95)],
+      [along(0.05), along(0.3)],
+      {
+        chosen: 'outside',
+        swapped: true,
+      }
+    );
     expect(crimp.kinds).toEqual(['inside']);
     // The folder's outside does not land, so the one that does is taken.
     expect(crimp.op).toMatchObject({ kind: 'crimp', crimp: 'inside' });
-    expect(landed(calls.step(tri.state, crimp.op, crimp.choices)).compound).toMatchObject({ family: 'crimp' });
+    expect(landed(calls.step(tri.state, crimp.op, crimp.choices)).compound).toMatchObject({
+      family: 'crimp',
+    });
 
     // Asked for outside regardless, it is refused, offering the inside crimp.
     if (crimp.op.kind !== 'crimp') throw new Error('not a crimp');
@@ -247,10 +319,18 @@ describe.skipIf(!available)('the crimp over the real bridge', () => {
       t,
       refused,
       { kind: 'crimp', readOnly: false, flapNumber: (flap) => flap + 1, flapOf: null },
-      { includeFlaps: vi.fn(), foldOtherWay: vi.fn(), pickFlap: vi.fn(), useLine: vi.fn(), otherKind }
+      {
+        includeFlaps: vi.fn(),
+        foldOtherWay: vi.fn(),
+        pickFlap: vi.fn(),
+        useLine: vi.fn(),
+        otherKind,
+      }
     );
     expect(notice.title).toBe('It cannot crimp round the outside');
-    expect(notice.text).toBe('No way of stacking the layers lets the tip turn this way on both lines. The other kind of crimp may fit.');
+    expect(notice.text).toBe(
+      'No way of stacking the layers lets the tip turn this way on both lines. The other kind of crimp may fit.'
+    );
     expect(notice.actions.map((action) => action.label)).toEqual(['Inside crimp instead']);
     notice.actions[0]?.run();
     expect(otherKind).toHaveBeenCalledWith('inside');
@@ -265,7 +345,10 @@ describe.skipIf(!available)('the crimp over the real bridge', () => {
       {
         lineMode: 'free',
         secondLineMode: 'free',
-        picks: [...freeLine(index, p(0.45, 0.65), p(0.75, 0.95)), ...freeLine(index, p(0.3, 0.9), p(0.95, 0.85))],
+        picks: [
+          ...freeLine(index, p(0.45, 0.65), p(0.75, 0.95)),
+          ...freeLine(index, p(0.3, 0.9), p(0.95, 0.85)),
+        ],
         candidate: null,
         swapped: false,
         seed: { scope: 'all' },
@@ -276,7 +359,10 @@ describe.skipIf(!available)('the crimp over the real bridge', () => {
       index
     );
     if (built.status !== 'built') throw new Error('no crimp');
-    const asked = engined.compound.compoundAnalysis(tri.state, built.op as FoldOp & { kind: 'crimp' });
+    const asked = engined.compound.compoundAnalysis(
+      tri.state,
+      built.op as FoldOp & { kind: 'crimp' }
+    );
     if (asked.status !== 'refused') throw new Error('the crossing lines were asked about');
     expect(asked.refusal.code).toBe('crimp_lines_meet');
     const notice = foldRefusalNotice(

@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { foldStepKey } from './foldDigest';
-import { isLockedStep, type FoldLockedStep, type FoldOp, type FoldStep } from './foldSequenceDocument';
+import {
+  isLockedStep,
+  type FoldLockedStep,
+  type FoldOp,
+  type FoldStep,
+} from './foldSequenceDocument';
 import { appendFoldStep } from './foldSequenceEdits';
-import { readBackFoldStep, readFoldSequence, writeFoldOp, writeFoldSequence, type HeldFoldSequence } from './foldSequenceFile';
+import {
+  readBackFoldStep,
+  readFoldSequence,
+  writeFoldOp,
+  writeFoldSequence,
+  type HeldFoldSequence,
+} from './foldSequenceFile';
 import { sequenceOf, step } from './foldSequence.fixtures';
 import { foldStepTree, lockedIds } from './foldStepTree';
 
@@ -18,12 +29,28 @@ import { foldStepTree, lockedIds } from './foldStepTree';
  * version moves: the sequence's `formatVersion` stays 2.
  */
 
-const LINE = { via: 'free', through: [[0, 0.5], [1, 0.5]] };
+const LINE = {
+  via: 'free',
+  through: [
+    [0, 0.5],
+    [1, 0.5],
+  ],
+};
 const ALL = { scope: 'all' };
 const PLANE = { on: [0.1, 0.9], seen: 'back' };
 const PLEAT = {
-  kind: 'pleat', line: LINE, second: { via: 'free', through: [[0, 0.75], [1, 0.75]] },
-  moving: [0.5, 0.65], seed: ALL, plane: PLANE,
+  kind: 'pleat',
+  line: LINE,
+  second: {
+    via: 'free',
+    through: [
+      [0, 0.75],
+      [1, 0.75],
+    ],
+  },
+  moving: [0.5, 0.65],
+  seed: ALL,
+  plane: PLANE,
 };
 const SQUASH = { kind: 'squash', flap: [0.1, 0.9], plane: PLANE, direction: 'valley' };
 
@@ -41,7 +68,13 @@ const RAISE = {
 /** A precrease on the raised flap, read on the flap's front. */
 const PRECREASE = {
   kind: 'precrease',
-  line: { via: 'free', through: [[0.5, 0.5], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0.5],
+      [0.5, 1],
+    ],
+  },
   direction: 'mountain',
   moving: [0.75, 0.75],
   seed: ALL,
@@ -56,16 +89,32 @@ const PINCH = {
 };
 
 /** An import after a 3D state: the side of the root face that faces the viewer. */
-const JUMP = { kind: 'cp-jump', cpJson: '{"vertices_coords":[]}', orderJson: '[]', origin: 'cp', up: 'back' };
+const JUMP = {
+  kind: 'cp-jump',
+  cpJson: '{"vertices_coords":[]}',
+  orderJson: '[]',
+  origin: 'cp',
+  up: 'back',
+};
 
 /** An import from a project crease pattern, turned in the Layer order dialog, after a 3D state. */
-const LINKED_JUMP = { ...without(JUMP, 'up'), source: { documentId: 'cp-1', revision: 'r2' }, turnDeg: -90, up: 'front' };
+const LINKED_JUMP = {
+  ...without(JUMP, 'up'),
+  source: { documentId: 'cp-1', revision: 'r2' },
+  turnDeg: -90,
+  up: 'front',
+};
 
 /** An import of a pattern with creases folded short of flat: it lands a 3D state. */
 const SPATIAL_JUMP = { ...without(JUMP, 'up'), spatial: true };
 
 /** The same from the project's Edit pattern, after a 3D state. */
-const LINKED_SPATIAL_JUMP = { ...without(JUMP, 'up'), source: { documentId: 'cp-1', revision: 'r3' }, up: 'back', spatial: true };
+const LINKED_SPATIAL_JUMP = {
+  ...without(JUMP, 'up'),
+  source: { documentId: 'cp-1', revision: 'r3' },
+  up: 'back',
+  spatial: true,
+};
 
 /** A fold on flat paper, as every build writes it. */
 const FLAT = without(without(RAISE, 'angle'), 'on');
@@ -112,8 +161,12 @@ describe('a 3D step’s fields in the file', () => {
     LINKED_SPATIAL_JUMP,
     PLEAT,
     SQUASH,
-    ...['inside-reverse', 'outside-reverse', 'open-sink', 'closed-sink', 'unsink'].map(kind => ({
-      kind, line: LINE, moving: [0.5, 0.75], seed: ALL, plane: PLANE,
+    ...['inside-reverse', 'outside-reverse', 'open-sink', 'closed-sink', 'unsink'].map((kind) => ({
+      kind,
+      line: LINE,
+      moving: [0.5, 0.75],
+      seed: ALL,
+      plane: PLANE,
     })),
   ];
 
@@ -132,15 +185,42 @@ describe('a 3D step’s fields in the file', () => {
   it('writes each last, and only when present: an op on flat paper is written as it always was', () => {
     const keys = (op: Record<string, unknown>) => Object.keys(writeFoldOp(readOne(op).op));
     expect(keys(FLAT)).toEqual(['kind', 'line', 'moving', 'seed', 'landing']);
-    expect(keys({ ...RAISE, up: 'front' })).toEqual(['kind', 'line', 'moving', 'seed', 'landing', 'angle', 'on', 'up']);
+    expect(keys({ ...RAISE, up: 'front' })).toEqual([
+      'kind',
+      'line',
+      'moving',
+      'seed',
+      'landing',
+      'angle',
+      'on',
+      'up',
+    ]);
     expect(keys(without(PRECREASE, 'on'))).toEqual(['kind', 'line', 'direction', 'moving', 'seed']);
     expect(keys(PINCH)).toEqual(['kind', 'line', 'direction', 'moving', 'seed', 'extent', 'on']);
     expect(keys(without(JUMP, 'up'))).toEqual(['kind', 'cpJson', 'orderJson', 'origin']);
-    expect(keys(LINKED_JUMP)).toEqual(['kind', 'cpJson', 'orderJson', 'origin', 'source', 'turnDeg', 'up']);
-    expect(keys(LINKED_SPATIAL_JUMP)).toEqual(['kind', 'cpJson', 'orderJson', 'origin', 'source', 'up', 'spatial']);
+    expect(keys(LINKED_JUMP)).toEqual([
+      'kind',
+      'cpJson',
+      'orderJson',
+      'origin',
+      'source',
+      'turnDeg',
+      'up',
+    ]);
+    expect(keys(LINKED_SPATIAL_JUMP)).toEqual([
+      'kind',
+      'cpJson',
+      'orderJson',
+      'origin',
+      'source',
+      'up',
+      'spatial',
+    ]);
     // An import that lands flat is written as it always was: an unset `spatial` is none.
     const jump = readOne(without(JUMP, 'up')).op;
-    expect(JSON.stringify(writeFoldOp({ ...jump, spatial: undefined } as FoldOp))).toBe(JSON.stringify(writeFoldOp(jump)));
+    expect(JSON.stringify(writeFoldOp({ ...jump, spatial: undefined } as FoldOp))).toBe(
+      JSON.stringify(writeFoldOp(jump))
+    );
     // A field a document holds as undefined is none: the same bytes, the same fh1.
     const flat = readOne(FLAT).op;
     const unset = { ...flat, angle: undefined, on: undefined, up: undefined } as FoldOp;
@@ -152,23 +232,60 @@ describe('a 3D step’s fields in the file', () => {
     // A 3D precrease as this branch writes it, and a chosen-layer precrease as flat paper's build writes it.
     const chosen = { ...without(PINCH, 'on'), layers: 'chosen' };
     const keys = (op: Record<string, unknown>) => Object.keys(writeFoldOp(readOne(op).op));
-    for (const op of [PRECREASE, PINCH, chosen, { ...without(PRECREASE, 'on'), layers: 'chosen' }]) {
+    for (const op of [
+      PRECREASE,
+      PINCH,
+      chosen,
+      { ...without(PRECREASE, 'on'), layers: 'chosen' },
+    ]) {
       const held = readSteps([node('a', null, op)]);
       expect(isLockedStep(held.document.steps[0]!), JSON.stringify(op)).toBe(false);
-      expect(JSON.stringify((writeFoldSequence(held).steps as { op: unknown }[])[0]!.op)).toBe(JSON.stringify(op));
+      expect(JSON.stringify((writeFoldSequence(held).steps as { op: unknown }[])[0]!.op)).toBe(
+        JSON.stringify(op)
+      );
     }
-    expect(keys(chosen)).toEqual(['kind', 'line', 'direction', 'moving', 'seed', 'extent', 'layers']);
+    expect(keys(chosen)).toEqual([
+      'kind',
+      'line',
+      'direction',
+      'moving',
+      'seed',
+      'extent',
+      'layers',
+    ]);
     // Both on one op is read and written back as it came, `layers` last: the
     // engine refuses it on a 3D parent (`placed_parent`), and no tool makes one.
     const both = { ...PINCH, layers: 'chosen' };
     expect(readOne(both).op).toEqual(both);
-    expect(keys(both)).toEqual(['kind', 'line', 'direction', 'moving', 'seed', 'extent', 'on', 'layers']);
+    expect(keys(both)).toEqual([
+      'kind',
+      'line',
+      'direction',
+      'moving',
+      'seed',
+      'extent',
+      'on',
+      'layers',
+    ]);
   });
 
   it('locks a step whose field does not read, with its subtree, and writes it back as it came', () => {
-    const refold = { kind: 'refold', crease: [0.5, 0.5], direction: 'valley', moving: [0.5, 0.75], seed: ALL };
+    const refold = {
+      kind: 'refold',
+      crease: [0.5, 0.5],
+      direction: 'valley',
+      moving: [0.5, 0.75],
+      seed: ALL,
+    };
     const reverse = { kind: 'inside-reverse', line: LINE, moving: [0.5, 0.75], seed: ALL };
-    const tuck = { kind: 'tuck', line: LINE, direction: 'valley', moving: [0.5, 0.75], seed: ALL, target: [0.5, 0.25] };
+    const tuck = {
+      kind: 'tuck',
+      line: LINE,
+      direction: 'valley',
+      moving: [0.5, 0.75],
+      seed: ALL,
+      target: [0.5, 0.25],
+    };
     const malformed = [
       // An angle that is no number of degrees from 0 to 180, or not its one spelling.
       { ...RAISE, angle: '90' },
@@ -228,16 +345,26 @@ describe('a 3D step’s fields in the file', () => {
       const entry = node('a', null, op);
       const held = readSteps([entry, node('b', 'a', FLAT)]);
       expect(isLockedStep(held.document.steps[0]!), JSON.stringify(op)).toBe(true);
-      expect([...lockedIds(foldStepTree(held.document.steps))].sort(), JSON.stringify(op)).toEqual(['a', 'b']);
+      expect([...lockedIds(foldStepTree(held.document.steps))].sort(), JSON.stringify(op)).toEqual([
+        'a',
+        'b',
+      ]);
       expect((writeFoldSequence(held).steps as unknown[])[0], JSON.stringify(op)).toBe(entry);
     }
   });
 
   it('keeps an op through a commit only as the file spells it', () => {
-    const commit = (op: Record<string, unknown>) => appendFoldStep(sequenceOf([]), { parent: null, op: op as unknown as FoldOp });
-    for (const op of [RAISE, PRECREASE, JUMP]) expect(commit(op), JSON.stringify(op)).not.toBeNull();
+    const commit = (op: Record<string, unknown>) =>
+      appendFoldStep(sequenceOf([]), { parent: null, op: op as unknown as FoldOp });
+    for (const op of [RAISE, PRECREASE, JUMP])
+      expect(commit(op), JSON.stringify(op)).not.toBeNull();
     // An angle the tool has not rounded to Edit's unit, or one read on no face, would come back locked.
-    const unkept = [{ ...RAISE, angle: 33.33333333 }, { ...RAISE, angle: Number.NaN }, without(RAISE, 'on'), { ...RAISE, on: [0.5, Number.NaN] }];
+    const unkept = [
+      { ...RAISE, angle: 33.33333333 },
+      { ...RAISE, angle: Number.NaN },
+      without(RAISE, 'on'),
+      { ...RAISE, on: [0.5, Number.NaN] },
+    ];
     for (const op of unkept) {
       expect(commit(op), JSON.stringify(op)).toBeNull();
       expect(readBackFoldStep(op as unknown as FoldOp), JSON.stringify(op)).toBeNull();
@@ -252,7 +379,12 @@ describe('a 3D step in a build from before its fields', () => {
     // `direction` and `extent`; an import's, none of them `up` — and locked a
     // step with any other: an angled step there is never folded flat. This
     // build applies the same rule to a key newer than it.
-    const newer = { id: 'a', parent: null, op: { ...RAISE, bend: 'curved' }, note: 'Curve the flap.' };
+    const newer = {
+      id: 'a',
+      parent: null,
+      op: { ...RAISE, bend: 'curved' },
+      note: 'Curve the flap.',
+    };
     const child = node('b', 'a', FLAT);
     const sibling = node('c', null, FLAT);
     const held = readSteps([newer, child, sibling]);

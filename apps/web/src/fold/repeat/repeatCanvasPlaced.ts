@@ -32,7 +32,12 @@
  * Pure: no React, no store, no engine.
  */
 import type { Point } from '../../lib/geometry';
-import { chordOfConvex, nearestOnSegment, pointOnLine, toPoint } from '../canvas/foldCanvasGeometry';
+import {
+  chordOfConvex,
+  nearestOnSegment,
+  pointOnLine,
+  toPoint,
+} from '../canvas/foldCanvasGeometry';
 import type { FoldPickIndex } from '../canvas/foldPicking';
 import type { FoldPlacedMap } from '../canvas/placed/foldPlacedMap';
 import { foldPlacedLocatedLines } from '../canvas/placed/foldPlacedOverlays';
@@ -118,6 +123,10 @@ export function repeatAxisAtPlaced(
  * is, and is drawn cell by cell on the face the eye sees there. Empty off the
  * paper, and without that plane's index.
  */
-export function repeatDrawnLinePlaced(index: FoldPickIndex | null, map: FoldPlacedMap, drawn: FoldModelLine): Stroke[] {
+export function repeatDrawnLinePlaced(
+  index: FoldPickIndex | null,
+  map: FoldPlacedMap,
+  drawn: FoldModelLine
+): Stroke[] {
   return index?.placed ? (foldPlacedLocatedLines(index, map, drawn) ?? []) : [];
 }

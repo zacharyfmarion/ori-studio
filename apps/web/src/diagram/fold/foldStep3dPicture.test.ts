@@ -8,7 +8,11 @@ import { foldPlacedSpreadAmount } from '../../fold/canvas/placed/foldPlacedSprea
 import type { FoldPlacedScene } from '../../fold/engine/foldEngineWire';
 import { diagonalHalfScene, diagonalStandingScene } from '../../fold/sequence/foldScene.fixtures';
 import { antipodalCamera } from '../../paper3d/folded3dCamera';
-import { DEFAULT_DIAGRAM_STYLE, DEFAULT_LAYER_SPREAD, type DiagramCpRender } from '../document/diagramDocument';
+import {
+  DEFAULT_DIAGRAM_STYLE,
+  DEFAULT_LAYER_SPREAD,
+  type DiagramCpRender,
+} from '../document/diagramDocument';
 import { foldStateDiagramCamera } from './foldStep3dCamera';
 import { foldStep3dPicture, foldStepRenderFor, type FoldStep3dRender } from './foldStep3dPicture';
 import type { FoldStepPictureInput } from './foldStepPicture';
@@ -25,17 +29,34 @@ vi.mock('../../monitoring', async (importOriginal) => ({
  * the kernel's own two-face hinge payload (`paper3d/__fixtures__`).
  */
 const HINGE = JSON.parse(
-  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'paper3d', '__fixtures__', 'hinge_90.rendermodel.json'), 'utf8')
+  readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      '..',
+      '..',
+      'paper3d',
+      '__fixtures__',
+      'hinge_90.rendermodel.json'
+    ),
+    'utf8'
+  )
 ) as OristudioCpFolded3dRenderModel;
 
 function standing(): FoldPlacedScene {
   const scene = diagonalStandingScene();
-  return { ...scene, spatial: { ...scene.spatial, render: HINGE, face_ids: [0, 1], edge_ids: [0, 1, 2, 3, 4] } };
+  return {
+    ...scene,
+    spatial: { ...scene.spatial, render: HINGE, face_ids: [0, 1], edge_ids: [0, 1, 2, 3, 4] },
+  };
 }
 
 const FLAT: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 90, foldCase: 1 };
 const PATTERN: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 };
-const POSED: FoldStep3dRender = { mode: 'folded-3d', side: 'front', camera: { yaw: 0.2, pitch: -0.3, zoom: 1.4 } };
+const POSED: FoldStep3dRender = {
+  mode: 'folded-3d',
+  side: 'front',
+  camera: { yaw: 0.2, pitch: -0.3, zoom: 1.4 },
+};
 const flatSpread = () => DEFAULT_LAYER_SPREAD;
 
 describe('the render a Fold step is captured in, by the state it shows', () => {
@@ -46,7 +67,11 @@ describe('the render a Fold step is captured in, by the state it shows', () => {
 
   it('draws a flat fold of a 3D state in 3D at its default view, spread by the same share of the spatial control', () => {
     const scene = standing();
-    expect(foldStepRenderFor(FLAT, scene, { flatSpread })).toEqual({ mode: 'folded-3d', side: 'front', camera: foldStateDiagramCamera(scene) });
+    expect(foldStepRenderFor(FLAT, scene, { flatSpread })).toEqual({
+      mode: 'folded-3d',
+      side: 'front',
+      camera: foldStateDiagramCamera(scene),
+    });
     const spread = DEFAULT_CONNECTED_SPREAD;
     const amount = foldPlacedSpreadAmount(spread);
     expect(amount).toBeGreaterThan(0);
@@ -65,7 +90,9 @@ describe('the render a Fold step is captured in, by the state it shows', () => {
   });
 
   it('draws a 3D render of a state now flat flat, unturned, on its side, spread as a pull spreads it', () => {
-    expect(foldStepRenderFor({ ...POSED, side: 'back' }, diagonalHalfScene(), { flatSpread })).toEqual({
+    expect(
+      foldStepRenderFor({ ...POSED, side: 'back' }, diagonalHalfScene(), { flatSpread })
+    ).toEqual({
       mode: 'folded-flat',
       side: 'back',
       rotationDeg: 0,
@@ -79,7 +106,9 @@ describe('the render a Fold step is captured in, by the state it shows', () => {
   it('keeps a 3D render’s own camera, or turns it to a view the state names, from its side', () => {
     const scene = standing();
     expect(foldStepRenderFor(POSED, scene, { flatSpread })).toBe(POSED);
-    expect(foldStepRenderFor({ ...POSED, side: 'back' }, scene, { flatSpread, view: 'top' })).toEqual({
+    expect(
+      foldStepRenderFor({ ...POSED, side: 'back' }, scene, { flatSpread, view: 'top' })
+    ).toEqual({
       ...POSED,
       side: 'back',
       camera: foldStateDiagramCamera(scene, 'top', 'back'),
@@ -94,7 +123,16 @@ describe('the render a Fold step is captured in, by the state it shows', () => {
 describe('a Fold step’s 3D picture', () => {
   const input = (shown: FoldStepPictureInput['shown']): FoldStepPictureInput => ({
     shown,
-    own: { scene: standing(), step: 1, sheet: [[0, 0], [1, 0], [1, 1], [0, 1]] },
+    own: {
+      scene: standing(),
+      step: 1,
+      sheet: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+    },
     moment: 'after',
     action: null,
   });
@@ -103,7 +141,11 @@ describe('a Fold step’s 3D picture', () => {
     monitoring.reportError.mockClear();
     const spread = { kind: 'spatial', version: 1, amount: 0.5 } as const;
     // No spread worker here: the solve fails, as one that is refused does.
-    const drawn = await foldStep3dPicture(input(standing()), { ...POSED, spread }, DEFAULT_DIAGRAM_STYLE);
+    const drawn = await foldStep3dPicture(
+      input(standing()),
+      { ...POSED, spread },
+      DEFAULT_DIAGRAM_STYLE
+    );
     expect(drawn.render).toEqual(POSED);
     expect(drawn.picture.captured).toMatchObject({ kind: 'picture', picture: { kind: 'scene' } });
     expect(drawn.picture.marks).toEqual([]);
@@ -114,6 +156,8 @@ describe('a Fold step’s 3D picture', () => {
   });
 
   it('refuses a flat state: one is never drawn in 3D', async () => {
-    await expect(foldStep3dPicture(input(diagonalHalfScene()), POSED, DEFAULT_DIAGRAM_STYLE)).rejects.toThrow(/flat/);
+    await expect(
+      foldStep3dPicture(input(diagonalHalfScene()), POSED, DEFAULT_DIAGRAM_STYLE)
+    ).rejects.toThrow(/flat/);
   });
 });

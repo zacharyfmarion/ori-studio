@@ -124,7 +124,9 @@ export function boundsFromPoints(points: Point[]): CpDiagnosticBounds | null {
   };
 }
 
-export function diagnosticEntryBounds(entry: OristudioCpDiagnosticEntry): CpDiagnosticBounds | null {
+export function diagnosticEntryBounds(
+  entry: OristudioCpDiagnosticEntry
+): CpDiagnosticBounds | null {
   return boundsFromPoints(diagnosticEntryPoints(entry));
 }
 
@@ -165,7 +167,9 @@ export function cpDiagnosticMarkerTone(entry: OristudioCpDiagnosticEntry): CpDia
   }
 }
 
-export function cpDiagnosticMarkerStyle(entry: OristudioCpDiagnosticEntry): CpDiagnosticMarkerStyle {
+export function cpDiagnosticMarkerStyle(
+  entry: OristudioCpDiagnosticEntry
+): CpDiagnosticMarkerStyle {
   // The paper passing through itself is its own failure, distinct from the
   // vertex not closing — the angles agree, the result is just not reachable.
   if (entry.rule === 'SelfIntersection') {
@@ -268,9 +272,7 @@ export function buildCpDiagnosticMarkers(
     markers.push({
       center,
       shape,
-      sizePx: isQuietMarker(style.shape)
-        ? CP_DIAGNOSTIC_QUIET_MARKER_PX
-        : CP_DIAGNOSTIC_MARKER_PX,
+      sizePx: isQuietMarker(style.shape) ? CP_DIAGNOSTIC_QUIET_MARKER_PX : CP_DIAGNOSTIC_MARKER_PX,
       fill: hollow ? [base[0], base[1], base[2], 0] : withAlpha(base, 0.18),
       stroke: withAlpha(base, 0.7),
     });

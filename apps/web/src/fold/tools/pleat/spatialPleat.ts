@@ -2,27 +2,56 @@ import { faceNormal, planeFrame } from '../../../paper3d/folded3dModelReader';
 import { dot, foldKernelFrame } from '../../canvas/placed/foldPlacedCamera';
 import { foldPlaneScene } from '../../canvas/placed/foldPlaneScene';
 import {
-  applyIsometry, chordOfConvex, clipConvex, insideConvex, invertIsometry, pointOnLine,
-  polygonArea, polygonCentroid, sideOf, toPair, toPoint,
+  applyIsometry,
+  chordOfConvex,
+  clipConvex,
+  insideConvex,
+  invertIsometry,
+  pointOnLine,
+  polygonArea,
+  polygonCentroid,
+  sideOf,
+  toPair,
+  toPoint,
 } from '../../canvas/foldCanvasGeometry';
-import type { FoldDirection, FoldModelLine, FoldWorkingPlane, SheetPoint } from '../../document/foldSequenceDocument';
+import type {
+  FoldDirection,
+  FoldModelLine,
+  FoldWorkingPlane,
+  SheetPoint,
+} from '../../document/foldSequenceDocument';
 import type { FoldPlaneAnalysed, FoldStatePoses } from '../../engine/foldEngineSpatialWire';
-import type { FoldAnalysis, FoldEngineOp, FoldPlacedScene, FoldScene } from '../../engine/foldEngineWire';
+import type {
+  FoldAnalysis,
+  FoldEngineOp,
+  FoldPlacedScene,
+  FoldScene,
+} from '../../engine/foldEngineWire';
 import { frontRelativeLetter } from '../foldStepBuilder';
 
 /** Read construction coordinates from the engine's poses. Only the painted spans need the render cells. */
 export function pleatPlanePaper(
-  scene: FoldPlacedScene, poses: FoldStatePoses, plane: FoldPlaneAnalysed, pick: FoldWorkingPlane
+  scene: FoldPlacedScene,
+  poses: FoldStatePoses,
+  plane: FoldPlaneAnalysed,
+  pick: FoldWorkingPlane
 ): FoldScene | null {
   const members = poses.faces.filter((face) => face.plane === plane.plane);
-  const reference = members.find((face) => insideConvex(face.ring.map((v) => poses.sheet_points[v]!), toPoint(pick.on)));
+  const reference = members.find((face) =>
+    insideConvex(
+      face.ring.map((v) => poses.sheet_points[v]!),
+      toPoint(pick.on)
+    )
+  );
   if (!reference) return null;
   const spatial = scene.spatial;
   const up = planeFrame(spatial.render, plane.plane).up;
   const frontUp = (i: number) => dot(faceNormal(spatial.render, i), up) > 0;
   const seesUp = frontUp(spatial.face_ids.indexOf(reference.id)) === (pick.seen === 'front');
   const paper = foldPlaneScene(scene, foldKernelFrame(spatial), {
-    ...plane, seesUp, seen: (i) => frontUp(i) === seesUp ? 'front' : 'back',
+    ...plane,
+    seesUp,
+    seen: (i) => (frontUp(i) === seesUp ? 'front' : 'back'),
   });
   const byId = new Map(members.map((face) => [face.id, face]));
   paper.sheet_points = poses.sheet_points;
@@ -37,16 +66,23 @@ export function pleatPlanePaper(
 
 /** The return line and its tips on material that actually moved on leg one. Sheet anchors survive a change of plane frame. */
 export function spatialPleatReturn(
-  source: FoldScene, analysis: FoldAnalysis, secondLine: FoldModelLine, side: 1 | -1, child: FoldStatePoses, letter: FoldDirection
+  source: FoldScene,
+  analysis: FoldAnalysis,
+  secondLine: FoldModelLine,
+  side: 1 | -1,
+  child: FoldStatePoses,
+  letter: FoldDirection
 ): { second: FoldEngineOp; allowed: Set<number> } | null {
   const moving = new Set(analysis.moving);
   const candidates = source.faces.flatMap((face, i) => {
     if (!moving.has(source.lineage[i]!.id) || !face.points.length) return [];
-    return [{
-      ring: face.points.map((v) => source.sheet_points[v]!),
-      map: source.face_transforms[i]!,
-      seen: face.front_up ? 'front' as const : 'back' as const,
-    }];
+    return [
+      {
+        ring: face.points.map((v) => source.sheet_points[v]!),
+        map: source.face_transforms[i]!,
+        seen: face.front_up ? ('front' as const) : ('back' as const),
+      },
+    ];
   });
   const allowed = new Set<number>();
   const witnesses: SheetPoint[] = [];
@@ -68,7 +104,8 @@ export function spatialPleatReturn(
     const chord = chordOfConvex(image, secondLine, 1e-9);
     if (!through && chord && chord[1] - chord[0] > 1e-8) {
       const [start, end] = chord;
-      const along = (fraction: number) => toPair(applyIsometry(inverse, pointOnLine(secondLine, start + fraction * (end - start))));
+      const along = (fraction: number) =>
+        toPair(applyIsometry(inverse, pointOnLine(secondLine, start + fraction * (end - start))));
       through = [along(0.25), along(0.75)];
       on = witness;
       kind = frontRelativeLetter(letter, owner.seen);
@@ -76,7 +113,13 @@ export function spatialPleatReturn(
   }
   if (!through || !on) return null;
   return {
-    second: { kind, on, moving: on, line: { via: 'free', through }, seed: { scope: 'flaps', at: witnesses } },
+    second: {
+      kind,
+      on,
+      moving: on,
+      line: { via: 'free', through },
+      seed: { scope: 'flaps', at: witnesses },
+    },
     allowed,
   };
 }

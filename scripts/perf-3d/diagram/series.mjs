@@ -21,7 +21,9 @@ const base = opt.get('base');
 const after = opt.get('after');
 const osf = opt.get('osf');
 if (!base || !after || !osf || [base, after, osf].includes(true)) {
-  throw new Error('usage: node series.mjs --base <label> --after <label> --osf <model> [--runs 3] [--rests 3] [--max-load 4] [--out <dir>]');
+  throw new Error(
+    'usage: node series.mjs --base <label> --after <label> --osf <model> [--runs 3] [--rests 3] [--max-load 4] [--out <dir>]'
+  );
 }
 const runs = Number(opt.get('runs', 3));
 const rests = String(opt.get('rests', 3));
@@ -38,7 +40,8 @@ const one = () => Math.round(loadavg()[0] * 100) / 100;
 async function quiet() {
   const started = Date.now();
   while (one() >= maxLoad) {
-    if (Date.now() - started > waitMaxMs) throw new Error(`load stayed at or above ${maxLoad} for ${waitMaxMs / 60_000} min`);
+    if (Date.now() - started > waitMaxMs)
+      throw new Error(`load stayed at or above ${maxLoad} for ${waitMaxMs / 60_000} min`);
     await new Promise((done) => setTimeout(done, 10_000));
   }
   return one();
@@ -52,7 +55,17 @@ for (let run = 1; run <= runs; run += 1) {
     const file = join(outDir, `${side}.${run}.json`);
     const child = spawnSync(
       process.execPath,
-      [join(here, 'captures.mjs'), '--label', label, '--osf', resolve(osf), '--out', file, '--rests', rests],
+      [
+        join(here, 'captures.mjs'),
+        '--label',
+        label,
+        '--osf',
+        resolve(osf),
+        '--out',
+        file,
+        '--rests',
+        rests,
+      ],
       { encoding: 'utf8' }
     );
     if (child.status !== 0) throw new Error(`${side} run ${run}: ${child.stderr.slice(-400)}`);
@@ -73,7 +86,12 @@ const counted = (phase) => ({
 });
 const names = results.base[0].phases.map((phase) => phase.name);
 const summary = names.map((name) => {
-  const of = (side, field) => stats(results[side].map((result) => result.phases.find((phase) => phase.name === name)?.[field] ?? NaN));
+  const of = (side, field) =>
+    stats(
+      results[side].map(
+        (result) => result.phases.find((phase) => phase.name === name)?.[field] ?? NaN
+      )
+    );
   const first = (side) => results[side][0].phases.find((phase) => phase.name === name);
   return {
     name,
@@ -88,10 +106,15 @@ const summary = names.map((name) => {
     meshTypedBytes: first('after')?.meshTypedBytes ?? first('base')?.meshTypedBytes ?? null,
   };
 });
-writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ base, after, runs, maxLoad, log, summary }, null, 1) + '\n');
+writeFileSync(
+  join(outDir, 'summary.json'),
+  JSON.stringify({ base, after, runs, maxLoad, log, summary }, null, 1) + '\n'
+);
 for (const row of summary) {
   console.log(
     `${row.name.padEnd(28)} base ${String(row.base.median).padStart(8)} ms [${row.base.runs.join(', ')}]  after ${String(row.after.median).padStart(8)} ms [${row.after.runs.join(', ')}]`
   );
 }
-console.log(`loads: ${log.map((entry) => `${entry.side}${entry.run}:${entry.loadBefore}->${entry.loadAfter}`).join(' ')}`);
+console.log(
+  `loads: ${log.map((entry) => `${entry.side}${entry.run}:${entry.loadBefore}->${entry.loadAfter}`).join(' ')}`
+);

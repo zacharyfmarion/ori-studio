@@ -92,9 +92,7 @@ export const DEFAULT_QUERY_SETTINGS: ReferenceFinderQuerySettings = {
 export const EXACT_ERROR = 1e-9;
 
 export type ReferenceFinderProtocolErrorReason =
-  | 'invalid_settings'
-  | 'invalid_query'
-  | 'malformed_line';
+  'invalid_settings' | 'invalid_query' | 'malformed_line';
 
 /** A settings object or a module line that cannot be encoded or read. */
 export class ReferenceFinderProtocolError extends Error {
@@ -247,7 +245,12 @@ export function encodePointQuery(
   y: number,
   settings: ReferenceFinderQuerySettings = DEFAULT_QUERY_SETTINGS
 ): number[] {
-  return [1, ...encodeQuerySettings(settings), requireCoordinate('x', x), requireCoordinate('y', y)];
+  return [
+    1,
+    ...encodeQuerySettings(settings),
+    requireCoordinate('x', x),
+    requireCoordinate('y', y),
+  ];
 }
 
 /** Command 2: `[2, goodEnoughError, count, worstCase, x1, y1, x2, y2]`. */

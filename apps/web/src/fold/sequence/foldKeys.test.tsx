@@ -3,7 +3,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** The app's session is the worker-bound one; these tests hand the keys one over a fake engine. */
-const app = vi.hoisted(() => ({ session: null as import('../session/foldSession').FoldSession | null }));
+const app = vi.hoisted(() => ({
+  session: null as import('../session/foldSession').FoldSession | null,
+}));
 vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../store/workspaceStore/foldSession')>()),
   foldSession: () => {
@@ -56,7 +58,10 @@ function press(key: string, target: EventTarget = document) {
 }
 
 beforeEach(async () => {
-  useWorkspaceStore.setState({ ...useWorkspaceStore.getInitialState(), activePanelId: 'fold' }, true);
+  useWorkspaceStore.setState(
+    { ...useWorkspaceStore.getInitialState(), activePanelId: 'fold' },
+    true
+  );
   app.session = createFoldSession({
     document: foldSessionDocumentSource(useWorkspaceStore),
     runtime: inProcessFoldRuntime(() => fakeFoldEngine()),
@@ -149,8 +154,12 @@ describe('Fold’s keys', () => {
   it('runs Unfold to step on Shift+E and Repeat on the other side on Shift+R, through their menu rows', () => {
     menu.actions.length = 0;
     act(() => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'E', shiftKey: true, bubbles: true, cancelable: true }));
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'R', shiftKey: true, bubbles: true, cancelable: true }));
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'E', shiftKey: true, bubbles: true, cancelable: true })
+      );
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'R', shiftKey: true, bubbles: true, cancelable: true })
+      );
     });
     expect(menu.actions).toEqual(['fold.unfold-to', 'fold.repeat']);
   });

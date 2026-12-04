@@ -20,14 +20,28 @@
 import { transposeMat3 } from '@treemaker/origami-simulator';
 import type { FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldVec3 } from '../engine/foldEngineSpatialWire';
-import { isPlacedFoldScene, type FoldPlacedScene, type FoldStateScene } from '../engine/foldEngineWire';
-import { applyMat3, dot, foldHomeRotation, foldKernelFrame, kernelDirectionToModel, kernelToModel } from '../canvas/placed/foldPlacedCamera';
+import {
+  isPlacedFoldScene,
+  type FoldPlacedScene,
+  type FoldStateScene,
+} from '../engine/foldEngineWire';
+import {
+  applyMat3,
+  dot,
+  foldHomeRotation,
+  foldKernelFrame,
+  kernelDirectionToModel,
+  kernelToModel,
+} from '../canvas/placed/foldPlacedCamera';
 import { foldEyeDirection, foldStateDefaultView } from '../canvas/placed/foldPlacedViews';
 import { ringContains, type FoldStateFrame } from './foldStateFrame';
 
 /** A 3D state's faces as its default view shows them: each face's ring on the sheet, and the side the eye sees. */
 export interface FoldPlacedSides {
-  readonly faces: readonly { readonly sheet: readonly SheetPoint[]; readonly seen: FoldPaperSide | null }[];
+  readonly faces: readonly {
+    readonly sheet: readonly SheetPoint[];
+    readonly seen: FoldPaperSide | null;
+  }[];
 }
 
 /** Below this the eye looks along the face: neither side is shown. */
@@ -62,10 +76,15 @@ export function foldPlacedSides(scene: FoldPlacedScene): FoldPlacedSides | null 
     });
     const normal = applyMat3(
       home,
-      kernelDirectionToModel(kernel, [render.face_normals[face * 3] ?? 0, render.face_normals[face * 3 + 1] ?? 0, render.face_normals[face * 3 + 2] ?? 0])
+      kernelDirectionToModel(kernel, [
+        render.face_normals[face * 3] ?? 0,
+        render.face_normals[face * 3 + 1] ?? 0,
+        render.face_normals[face * 3 + 2] ?? 0,
+      ])
     );
     const facing = dot(normal, eye);
-    const seen: FoldPaperSide | null = facing > EDGE_ON ? 'front' : facing < -EDGE_ON ? 'back' : null;
+    const seen: FoldPaperSide | null =
+      facing > EDGE_ON ? 'front' : facing < -EDGE_ON ? 'back' : null;
     return { sheet, seen };
   });
   return { faces };

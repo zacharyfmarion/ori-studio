@@ -9,7 +9,12 @@ import {
   type DiagramEntry,
   type DiagramStep,
 } from '../../diagram/document/diagramDocument';
-import { cpStep, fixedPicture, foldStepStep, scenePicture } from '../../diagram/document/diagramSteps.fixtures';
+import {
+  cpStep,
+  fixedPicture,
+  foldStepStep,
+  scenePicture,
+} from '../../diagram/document/diagramSteps.fixtures';
 import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays';
 import type { DiagramCardLinks } from '../../diagram/capture/useCardLinks';
 import type { StepPageFit } from '../../diagram/pages/pageOverflow';
@@ -27,7 +32,9 @@ let host: HTMLDivElement | null = null;
 
 // Give the real virtualizer a viewport; jsdom otherwise measures every box as zero.
 beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
     return this.hasAttribute('data-index') ? 100 : 1000;
   });
   vi.stubGlobal(
@@ -155,7 +162,11 @@ describe('DiagramStepsGrid', () => {
 
   it('reveals a new selection, and stays put when another step is deleted', () => {
     const scrollTo = vi.fn();
-    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { value: scrollTo, configurable: true, writable: true });
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      value: scrollTo,
+      configurable: true,
+      writable: true,
+    });
     try {
       const many = Array.from({ length: 250 }, (_, index) => createStep(() => `step-${index}`));
       render('step-200', vi.fn(), { steps: many });
@@ -180,17 +191,27 @@ describe('DiagramStepsGrid', () => {
         : computed.call(window, element, pseudo)
     );
     // A 1000px viewport over the virtualizer's total height, so a scroll is not clamped to 0.
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
       return this === host ? 1000 : 0;
     });
-    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return this === host ? Number.parseFloat((listbox().firstElementChild as HTMLElement).style.height) : 0;
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this === host
+        ? Number.parseFloat((listbox().firstElementChild as HTMLElement).style.height)
+        : 0;
     });
     const scrollTo = vi.fn(function (this: HTMLElement, options: ScrollToOptions) {
       this.scrollTop = options.top ?? this.scrollTop;
       this.dispatchEvent(new Event('scroll'));
     });
-    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { value: scrollTo, configurable: true, writable: true });
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      value: scrollTo,
+      configurable: true,
+      writable: true,
+    });
     try {
       // Back from step detail, or Pages → Steps: the grid mounts with step 31 selected.
       const many = Array.from({ length: 60 }, (_, index) => createStep(() => `step-${index}`));
@@ -205,7 +226,9 @@ describe('DiagramStepsGrid', () => {
       const start = Number(/translateY\((-?[\d.]+)px\)/.exec(row.style.transform)![1]);
       const viewport = listbox().parentElement!;
       expect(start).toBeGreaterThanOrEqual(viewport.scrollTop);
-      expect(start + row.offsetHeight).toBeLessThanOrEqual(viewport.scrollTop + viewport.offsetHeight);
+      expect(start + row.offsetHeight).toBeLessThanOrEqual(
+        viewport.scrollTop + viewport.offsetHeight
+      );
       expect(document.activeElement).toBe(card);
     } finally {
       delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
@@ -260,7 +283,9 @@ describe('DiagramStepsGrid', () => {
       onInsertBefore,
     });
     // In order, in one listbox: a turn's card is an option as a step's is, named by what it is and where.
-    expect(options().map((option) => option.getAttribute('aria-label') ?? option.dataset.stepId)).toEqual([
+    expect(
+      options().map((option) => option.getAttribute('aria-label') ?? option.dataset.stepId)
+    ).toEqual([
       'Turn over, side to side, before step 1',
       'step-a',
       'step-b',
@@ -325,7 +350,10 @@ describe('DiagramStepsGrid', () => {
     render(null, vi.fn(), { steps: [over, createStep(() => 'step-empty')], onDelete, onAppend });
     const click = (target: Element, detail: number) =>
       act(
-        () => void target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+        () =>
+          void target.dispatchEvent(
+            new MouseEvent('click', { bubbles: true, cancelable: true, detail })
+          )
       );
     click(host!.querySelector('[data-step-id="turn-1"] button[data-danger]')!, 1);
     // The second click of the double-click, wherever it lands.
@@ -338,7 +366,10 @@ describe('DiagramStepsGrid', () => {
   it('marks a turn card where a dragged picture would land: a new step after it', () => {
     const over: DiagramEntry = { id: 'turn-1', kind: 'turn-over', axis: 'vertical' };
     render(null, vi.fn(), { steps: [steps[0]!, over], dropTarget: 'turn-1' });
-    expect(options().map((option) => option.hasAttribute('data-drop-target'))).toEqual([false, true]);
+    expect(options().map((option) => option.hasAttribute('data-drop-target'))).toEqual([
+      false,
+      true,
+    ]);
   });
 
   it('offers an empty card a turn instead of a picture (D24)', () => {
@@ -364,13 +395,17 @@ describe('DiagramStepsGrid', () => {
   it('puts Adjust pose and Annotate over a picture, for a pointer, and opens the step in each', () => {
     const onOpenIn = vi.fn();
     const onSelect = render(null, vi.fn(), {
-      steps: [cpStep('step-p'), cpStep('step-unposed', undefined, null), createStep(() => 'step-empty')],
+      steps: [
+        cpStep('step-p'),
+        cpStep('step-unposed', undefined, null),
+        createStep(() => 'step-empty'),
+      ],
       onOpenIn,
     });
     const verbs = (stepId: string) =>
-      [...host!.querySelectorAll<HTMLButtonElement>(`[data-step-id="${stepId}"] button[title]`)].filter(
-        (button) => button.title === 'Adjust Pose' || button.title === 'Annotate'
-      );
+      [
+        ...host!.querySelectorAll<HTMLButtonElement>(`[data-step-id="${stepId}"] button[title]`),
+      ].filter((button) => button.title === 'Adjust Pose' || button.title === 'Annotate');
     const [pose, annotate] = verbs('step-p');
     expect([pose?.title, annotate?.title]).toEqual(['Adjust Pose', 'Annotate']);
     // Out of the listbox's way: the same verbs are in the card's menu and the Step pane.
@@ -468,13 +503,19 @@ describe('DiagramStepsGrid', () => {
       source: { kind: 'upload', assetId, rotationQuarterTurns: 0, mirrored: false },
       picture: { kind: 'asset', assetId, paperScale: null, key: `asset:${assetId}` },
     });
-    render(null, vi.fn(), { steps: [upload('step-s', 'asset-s'), upload('step-r', 'asset-r')], assets });
+    render(null, vi.fn(), {
+      steps: [upload('step-s', 'asset-s'), upload('step-r', 'asset-r')],
+      assets,
+    });
     const pictures = [...(host?.querySelectorAll('img') ?? [])];
     expect(pictures).toHaveLength(2);
     expect(pictures[0].getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/);
     // An upright bitmap is shown from its own data, not wrapped and encoded again.
     expect(pictures[1].getAttribute('src')).toBe('data:image/png;base64,AAAA');
-    expect(options().map((option) => option.textContent?.slice(0, 9))).toEqual(['Step 1SVG', 'Step 2Ima']);
+    expect(options().map((option) => option.textContent?.slice(0, 9))).toEqual([
+      'Step 1SVG',
+      'Step 2Ima',
+    ]);
     // Each on the paper it prints on, not the theme's well.
     expect(host?.querySelectorAll('[data-picture]')).toHaveLength(2);
   });
@@ -488,7 +529,11 @@ describe('DiagramStepsGrid', () => {
           { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
           fixedPicture()
         ),
-        cpStep('step-3d', { mode: 'folded-3d', camera: { yaw: 0, pitch: 0, zoom: 1 }, side: 'front' }, null),
+        cpStep(
+          'step-3d',
+          { mode: 'folded-3d', camera: { yaw: 0, pitch: 0, zoom: 1 }, side: 'front' },
+          null
+        ),
       ],
     });
     const badges = options().map((option) => option.querySelector('[id$="-kind"]')?.textContent);
@@ -503,7 +548,10 @@ describe('DiagramStepsGrid', () => {
       steps: [
         foldStepStep('step-fold-pattern', { render: { mode: 'crease-pattern', rotationDeg: 0 } }),
         foldStepStep('step-fold-flat'),
-        foldStepStep('step-fold-3d', { moment: 'after', render: { mode: 'folded-3d', camera: { yaw: 0, pitch: 0, zoom: 1 }, side: 'front' } }),
+        foldStepStep('step-fold-3d', {
+          moment: 'after',
+          render: { mode: 'folded-3d', camera: { yaw: 0, pitch: 0, zoom: 1 }, side: 'front' },
+        }),
       ],
     });
     const badges = options().map((option) => option.querySelector('[id$="-kind"]')?.textContent);
@@ -527,7 +575,8 @@ describe('DiagramStepsGrid', () => {
     });
     const cards = options();
     // Every linked card shows its pattern in the corner.
-    for (const card of cards) expect(card.querySelector('canvas[data-sheet-thumbnail]')).not.toBeNull();
+    for (const card of cards)
+      expect(card.querySelector('canvas[data-sheet-thumbnail]')).not.toBeNull();
     const name = (card: HTMLElement) =>
       card
         .getAttribute('aria-labelledby')!
@@ -549,10 +598,22 @@ describe('DiagramStepsGrid', () => {
   });
 
   it('says a step whose layer constraints need a look needs attention, not that it is out of date (layer order D10)', () => {
-    const withRecord = (id: string, attention?: { reason: 'conflict' | 'route-3d'; count: number }): DiagramStep => {
+    const withRecord = (
+      id: string,
+      attention?: { reason: 'conflict' | 'route-3d'; count: number }
+    ): DiagramStep => {
       const step = cpStep(id);
-      const record = { v: 1, faces: [{ at: [0, 0], area: 1 }], constraints: [], order: [], ...(attention ? { attention } : {}) };
-      return { ...step, source: { ...(step.source as DiagramCpSource), layerOrder: JSON.stringify(record) } };
+      const record = {
+        v: 1,
+        faces: [{ at: [0, 0], area: 1 }],
+        constraints: [],
+        order: [],
+        ...(attention ? { attention } : {}),
+      };
+      return {
+        ...step,
+        source: { ...(step.source as DiagramCpSource), layerOrder: JSON.stringify(record) },
+      };
     };
     const chip = (card: HTMLElement) => card.querySelector('[data-tone]')?.textContent ?? null;
     render(null, vi.fn(), {
@@ -571,7 +632,12 @@ describe('DiagramStepsGrid', () => {
         ]),
       },
     });
-    expect(options().map(chip)).toEqual(['Needs attention', 'Needs attention', 'Out of date', 'Out of date']);
+    expect(options().map(chip)).toEqual([
+      'Needs attention',
+      'Needs attention',
+      'Out of date',
+      'Out of date',
+    ]);
   });
 
   it('says a 3D step was lit by another style and that the pages cut a step’s text, and nothing of a flow step past its place', () => {
@@ -608,7 +674,9 @@ describe('DiagramStepsGrid', () => {
     const onGoToEdit = vi.fn();
     render(null, vi.fn(), { onLink, onGoToEdit });
     const button = (name: string) =>
-      [...options()[1]!.querySelectorAll('button')].find((candidate) => candidate.textContent === name);
+      [...options()[1]!.querySelectorAll('button')].find(
+        (candidate) => candidate.textContent === name
+      );
     expect(button('Link…')).toBeUndefined();
     act(() => button('Go to Edit')?.click());
     expect(onGoToEdit).toHaveBeenCalledOnce();
@@ -640,7 +708,9 @@ describe('DiagramStepsGrid', () => {
   it('offers an empty card’s Import menu, whose every way fills that step, References with a pattern open and Fold with a step to take', () => {
     const onImport = vi.fn();
     render(null, vi.fn(), { onImport, patternOpen: true, foldSteps: true });
-    const trigger = [...options()[1]!.querySelectorAll('button')].find((button) => button.textContent === 'Import')!;
+    const trigger = [...options()[1]!.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Import'
+    )!;
     const choose = (name: string) => {
       act(() => trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })));
       const row = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
@@ -689,9 +759,9 @@ describe('DiagramStepsGrid', () => {
     expect(header.contains(chip())).toBe(true);
     // Named with it: a screen reader hears it as part of the card.
     const labelled = options()[1]!.getAttribute('aria-labelledby')!.split(' ');
-    expect(labelled.some((id) => host!.querySelector(`[id="${id}"]`)?.textContent === 'Enlarged · 1')).toBe(
-      true
-    );
+    expect(
+      labelled.some((id) => host!.querySelector(`[id="${id}"]`)?.textContent === 'Enlarged · 1')
+    ).toBe(true);
     render(null, vi.fn(), { steps: [{ ...areaStep, annotations: [] }, enlarged] });
     expect(chip()?.textContent).toBe('Enlarged');
   });
@@ -705,12 +775,18 @@ describe('DiagramStepsGrid', () => {
       radius: 0.1,
     };
     const areaStep: DiagramStep = { ...cpStep('step-area'), annotations: [area] };
-    const areaWas = { stepId: 'step-area', outline: { centre: [0.5, 0.5] as [number, number], radius: 0.1 } };
+    const areaWas = {
+      stepId: 'step-area',
+      outline: { centre: [0.5, 0.5] as [number, number], radius: 0.1 },
+    };
     const enlarged = (id: string, record = true): DiagramStep => ({
       ...cpStep(id),
       zoom: { from: 'area', shape: 'circle', ...(record ? { areaWas } : {}) },
     });
-    const moved: DiagramStep = { ...areaStep, annotations: [{ ...area, from: [0.6, 0.5], to: [0.6, 0.5] }] };
+    const moved: DiagramStep = {
+      ...areaStep,
+      annotations: [{ ...area, from: [0.6, 0.5], to: [0.6, 0.5] }],
+    };
     const chip = (card: HTMLElement) => card.querySelector('[data-tone]')?.textContent ?? null;
     render(null, vi.fn(), {
       steps: [areaStep, enlarged('step-big')],
@@ -730,14 +806,18 @@ describe('DiagramStepsGrid', () => {
     expect(options().map(chip)).toEqual([null, 'Area changed', 'Out of date', null]);
     // Named with it, as its picture's chip is.
     const labelled = options()[1]!.getAttribute('aria-labelledby')!.split(' ');
-    expect(labelled.some((id) => host!.querySelector(`[id="${id}"]`)?.textContent === 'Area changed')).toBe(
-      true
-    );
+    expect(
+      labelled.some((id) => host!.querySelector(`[id="${id}"]`)?.textContent === 'Area changed')
+    ).toBe(true);
   });
 
   it('shows where a dragged picture would land', () => {
     render(null, vi.fn(), { dropTarget: 'step-b' });
-    expect(options().map((option) => option.hasAttribute('data-drop-target'))).toEqual([false, true, false]);
+    expect(options().map((option) => option.hasAttribute('data-drop-target'))).toEqual([
+      false,
+      true,
+      false,
+    ]);
     expect(listbox().hasAttribute('data-drop-target')).toBe(false);
     render(null, vi.fn(), { dropTarget: 'grid' });
     expect(listbox().hasAttribute('data-drop-target')).toBe(true);

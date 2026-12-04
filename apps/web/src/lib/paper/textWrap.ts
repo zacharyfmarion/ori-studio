@@ -31,7 +31,8 @@ export function graphemesOf(text: string): string[] {
 
 // Script, not Script_Extensions: U+00B7 MIDDLE DOT lists Han among a dozen
 // scripts, and must stay with the run around it.
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u;
+const CJK =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u;
 const HANGUL = /\p{Script=Hangul}/u;
 
 /** Fullwidth and CJK punctuation: Script=Common, but set and broken as CJK. */
@@ -92,7 +93,8 @@ export function breakOpportunities(graphemes: readonly string[]): boolean[] {
     const before = classes[i - 1]!;
     const after = classes[i]!;
     let can: boolean;
-    if (after === 'space') can = false; // a space hangs at the end of its line
+    if (after === 'space')
+      can = false; // a space hangs at the end of its line
     else if (before === 'space') can = true;
     else if (after === 'close') can = false;
     else if (before === 'open') can = false;
@@ -158,7 +160,8 @@ export function wrapGraphemes(graphemes: readonly string[], options: WrapOptions
   const n = graphemes.length;
   let start = 0;
   while (start < n) {
-    if (!(keepIndent && start === 0)) while (start < n && isBreakSpace(graphemes[start]!)) start += 1;
+    if (!(keepIndent && start === 0))
+      while (start < n && isBreakSpace(graphemes[start]!)) start += 1;
     if (start >= n) break;
     let fit = -1;
     for (let at = start + 1; at <= n; at += 1) {
@@ -183,7 +186,11 @@ export function wrapGraphemes(graphemes: readonly string[], options: WrapOptions
   if (!last) return { lines: [], overflow: { linesNeeded: lines.length, hiddenStart: 0 } };
   const ellipsis = options.ellipsisWidth ?? (() => 0);
   let end = last.end;
-  while (end > last.start && measure(last.start, trimEnd(last.start, end)) + ellipsis(trimEnd(last.start, end)) > width + EPSILON) {
+  while (
+    end > last.start &&
+    measure(last.start, trimEnd(last.start, end)) + ellipsis(trimEnd(last.start, end)) >
+      width + EPSILON
+  ) {
     end -= 1;
   }
   end = trimEnd(last.start, end);

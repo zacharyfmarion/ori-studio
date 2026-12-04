@@ -97,14 +97,24 @@ export function tuckTargetsOf(analysis: FoldTuckAnalysis | null): FoldTuckTarget
  * The target taken: the face the folder chose while it is listed, else the
  * first listed; null when none is.
  */
-export function tuckTargetChosen(targets: readonly FoldTuckTarget[], face: number | null): FoldTuckTarget | null {
+export function tuckTargetChosen(
+  targets: readonly FoldTuckTarget[],
+  face: number | null
+): FoldTuckTarget | null {
   return targets.find((target) => target.face === face) ?? targets[0] ?? null;
 }
 
 /** The face `delta` places along the listed targets from `face`, wrapping round; null when none is listed. */
-export function steppedTuckTarget(targets: readonly FoldTuckTarget[], face: number | null, delta: number): number | null {
+export function steppedTuckTarget(
+  targets: readonly FoldTuckTarget[],
+  face: number | null,
+  delta: number
+): number | null {
   if (targets.length === 0) return null;
-  const at = Math.max(0, targets.findIndex((target) => target.face === face));
+  const at = Math.max(
+    0,
+    targets.findIndex((target) => target.face === face)
+  );
   const next = (((at + delta) % targets.length) + targets.length) % targets.length;
   return targets[next]!.face;
 }

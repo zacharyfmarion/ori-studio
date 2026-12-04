@@ -12,20 +12,40 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { TFunction } from 'i18next';
 import type { Point3, SpreadSolution } from '@oristudio/layer-spread';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OristudioCpFoldedPaperScene, OristudioCpFoldedRenderSnapshot } from '../../engine/oristudioCpTypes';
-import { connectedPaperScene, type ConnectedPaperScene, type PreparedConnectedSpread } from '../../layer-spread/connectedScene';
+import type {
+  OristudioCpFoldedPaperScene,
+  OristudioCpFoldedRenderSnapshot,
+} from '../../engine/oristudioCpTypes';
+import {
+  connectedPaperScene,
+  type ConnectedPaperScene,
+  type PreparedConnectedSpread,
+} from '../../layer-spread/connectedScene';
 import { DEFAULT_PAPER_STYLE, type PaperStyle } from '../../lib/paper/paperStyle';
 import { connectedSpreadSource } from '../folded/connectedSpreadSource';
 import { plainBook } from '../folded/foldedPrecrease.fixtures';
 import type { LayerSpreadOptions } from '../folded/foldedLayerSpread';
 import { DEFAULT_CONNECTED_SPREAD } from '../folded/layerSpreadSettings';
-import { useExportFoldedSpread, type ExportFoldedSpread, type ExportFoldedSpreadOptions } from './useExportFoldedSpread';
+import {
+  useExportFoldedSpread,
+  type ExportFoldedSpread,
+  type ExportFoldedSpreadOptions,
+} from './useExportFoldedSpread';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const workers = vi.hoisted(() => ({
-  leases: [] as Array<{ scene: unknown; released: boolean; resolve: (p: unknown) => void; reject: (e: unknown) => void }>,
-  captures: [] as Array<{ scene: unknown; resolve: (scene: unknown) => void; reject: (e: unknown) => void }>,
+  leases: [] as Array<{
+    scene: unknown;
+    released: boolean;
+    resolve: (p: unknown) => void;
+    reject: (e: unknown) => void;
+  }>,
+  captures: [] as Array<{
+    scene: unknown;
+    resolve: (scene: unknown) => void;
+    reject: (e: unknown) => void;
+  }>,
   rasters: [] as Array<{ style: unknown; policy: unknown; resolve: (raster: unknown) => void }>,
 }));
 vi.mock('../../layer-spread/prepareConnected', () => ({
@@ -53,8 +73,13 @@ vi.mock('../../layer-spread/captureConnected', () => ({
     new Promise((resolve, reject) => workers.captures.push({ scene, resolve, reject })),
 }));
 vi.mock('../../layer-spread/rasterConnected', () => ({
-  rasterConnected: (_scene: unknown, style: unknown, _mm: unknown, _signal: unknown, policy: unknown) =>
-    new Promise((resolve) => workers.rasters.push({ style, policy, resolve })),
+  rasterConnected: (
+    _scene: unknown,
+    style: unknown,
+    _mm: unknown,
+    _signal: unknown,
+    policy: unknown
+  ) => new Promise((resolve) => workers.rasters.push({ style, policy, resolve })),
 }));
 
 /** A solve by hand for the book: the folded-over leaf lifts toward its free edge. */
@@ -80,7 +105,8 @@ let root: Root | null = null;
 let shown: ExportFoldedSpread | null = null;
 const setSetting = vi.fn();
 const turnOff = { calls: () => setSetting.mock.calls.filter(([next]) => next === null).length };
-const t = ((key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key)) as unknown as TFunction;
+const t = ((key: string, fallback?: unknown) =>
+  typeof fallback === 'string' ? fallback : key) as unknown as TFunction;
 
 function Probe(props: ExportFoldedSpreadOptions) {
   const spread = useExportFoldedSpread(props);
@@ -92,8 +118,16 @@ function Probe(props: ExportFoldedSpreadOptions) {
 
 const kernel = plainBook();
 /** The fold's drawing, as the preview holds it beside its scene. */
-const DRAWING = { schema_version: 1, fixture: null, pass: null, primitives: [] } as unknown as OristudioCpFoldedRenderSnapshot;
-const base = (setting: LayerSpreadOptions | null, style: PaperStyle = DEFAULT_PAPER_STYLE): ExportFoldedSpreadOptions => ({
+const DRAWING = {
+  schema_version: 1,
+  fixture: null,
+  pass: null,
+  primitives: [],
+} as unknown as OristudioCpFoldedRenderSnapshot;
+const base = (
+  setting: LayerSpreadOptions | null,
+  style: PaperStyle = DEFAULT_PAPER_STYLE
+): ExportFoldedSpreadOptions => ({
   enabled: true,
   preview: { figure: DRAWING, scene: kernel, ordered: true },
   setting,
@@ -156,7 +190,12 @@ describe('a Default spread in an export', () => {
     await settle(() => workers.leases[0]!.resolve(solved(kernel)));
     await settle(() => workers.captures[0]!.resolve(resolvedOf(workers.captures[0]!.scene)));
     const picture = shown!.picture;
-    await render(base(DEFAULT_CONNECTED_SPREAD, { ...DEFAULT_PAPER_STYLE, paper: { ...DEFAULT_PAPER_STYLE.paper, front: '#123456' } }));
+    await render(
+      base(DEFAULT_CONNECTED_SPREAD, {
+        ...DEFAULT_PAPER_STYLE,
+        paper: { ...DEFAULT_PAPER_STYLE.paper, front: '#123456' },
+      })
+    );
     expect(workers.leases).toHaveLength(1);
     expect(workers.captures).toHaveLength(1);
     expect(workers.rasters).toHaveLength(0);
@@ -171,9 +210,15 @@ describe('a Default spread in an export', () => {
     expect(workers.rasters).toHaveLength(1);
     expect(workers.rasters[0]!.policy).toBe('folded-flat');
     await settle(() => workers.rasters[0]!.resolve(RASTER));
-    expect(shown!.picture).toMatchObject({ kind: 'raster', href: expect.stringMatching(/^data:image\/png;base64,/) });
+    expect(shown!.picture).toMatchObject({
+      kind: 'raster',
+      href: expect.stringMatching(/^data:image\/png;base64,/),
+    });
 
-    const recoloured = { ...DEFAULT_PAPER_STYLE, paper: { ...DEFAULT_PAPER_STYLE.paper, front: '#123456' } };
+    const recoloured = {
+      ...DEFAULT_PAPER_STYLE,
+      paper: { ...DEFAULT_PAPER_STYLE.paper, front: '#123456' },
+    };
     await render(base(DEFAULT_CONNECTED_SPREAD, recoloured));
     expect(workers.captures).toHaveLength(1);
     expect(workers.rasters).toHaveLength(2);
@@ -186,7 +231,9 @@ describe('a Default spread in an export', () => {
   it('stays on, drawn unspread and saying so, when its layers cannot be solved; Affine spreads them', async () => {
     const reason = 'These layers couldn’t be spread';
     await render(base(DEFAULT_CONNECTED_SPREAD));
-    await settle(() => workers.leases[0]!.reject(new Error('Spread resource limit exceeded: overlap regions')));
+    await settle(() =>
+      workers.leases[0]!.reject(new Error('Spread resource limit exceeded: overlap regions'))
+    );
     expect(turnOff.calls()).toBe(0);
     expect(shown).toMatchObject({ picture: null, busy: false, failed: true });
     expect(shown!.rows.toggle).toMatchObject({ pressed: true, note: reason });
@@ -197,14 +244,20 @@ describe('a Default spread in an export', () => {
     const affine = setSetting.mock.lastCall![0] as LayerSpreadOptions;
     expect(affine.kind).toBe('affine');
     await render(base(affine));
-    expect(shown).toMatchObject({ picture: { kind: 'scene', spread: 'affine' }, busy: false, failed: false });
+    expect(shown).toMatchObject({
+      picture: { kind: 'scene', spread: 'affine' },
+      busy: false,
+      failed: false,
+    });
     expect(shown!.rows.toggle.note).toBeUndefined();
 
     // Default again tries the solve again.
     await render(base(DEFAULT_CONNECTED_SPREAD));
     expect(workers.leases).toHaveLength(2);
     expect(shown).toMatchObject({ busy: true, failed: false });
-    await settle(() => workers.leases[1]!.reject(new Error('Spread resource limit exceeded: overlap regions')));
+    await settle(() =>
+      workers.leases[1]!.reject(new Error('Spread resource limit exceeded: overlap regions'))
+    );
     expect(shown).toMatchObject({ picture: null, busy: false, failed: true });
   });
 
@@ -219,13 +272,20 @@ describe('a Default spread in an export', () => {
     expect(workers.leases).toHaveLength(1);
     expect(workers.captures).toHaveLength(2);
     await settle(() => workers.captures[1]!.resolve(resolvedOf(workers.captures[1]!.scene)));
-    expect(shown).toMatchObject({ picture: { kind: 'scene', spread: 'connected' }, busy: false, failed: false });
+    expect(shown).toMatchObject({
+      picture: { kind: 'scene', spread: 'connected' },
+      busy: false,
+      failed: false,
+    });
   });
 
   it('lets its solve go with the fold, and prepares the next one', async () => {
     await render(base(DEFAULT_CONNECTED_SPREAD));
     const next = plainBook();
-    await render({ ...base(DEFAULT_CONNECTED_SPREAD), preview: { figure: DRAWING, scene: next, ordered: true } });
+    await render({
+      ...base(DEFAULT_CONNECTED_SPREAD),
+      preview: { figure: DRAWING, scene: next, ordered: true },
+    });
     expect(workers.leases[0]!.released).toBe(true);
     expect(workers.leases[1]!.scene).toBe(next);
   });
@@ -239,17 +299,26 @@ describe('a figure that spreads at once, or not at all', () => {
   });
 
   it('draws unspread, keeping its setting, when the fold has no layer order', async () => {
-    await render({ ...base(DEFAULT_CONNECTED_SPREAD), preview: { figure: DRAWING, scene: kernel, ordered: false } });
+    await render({
+      ...base(DEFAULT_CONNECTED_SPREAD),
+      preview: { figure: DRAWING, scene: kernel, ordered: false },
+    });
     expect(shown).toMatchObject({ picture: null, busy: false, spreadable: false, failed: false });
     // A fold that landed with no paper scene — its see-through development — has none either.
-    await render({ ...base(DEFAULT_CONNECTED_SPREAD), preview: { figure: DRAWING, scene: null, ordered: false } });
+    await render({
+      ...base(DEFAULT_CONNECTED_SPREAD),
+      preview: { figure: DRAWING, scene: null, ordered: false },
+    });
     expect(shown).toMatchObject({ picture: null, spreadable: false });
     expect(turnOff.calls()).toBe(0);
     expect(workers.leases).toHaveLength(0);
   });
 
   it('says nothing for or against a spread while no fold has landed, keeping its setting on', async () => {
-    await render({ ...base(DEFAULT_CONNECTED_SPREAD), preview: { figure: null, scene: null, ordered: null } });
+    await render({
+      ...base(DEFAULT_CONNECTED_SPREAD),
+      preview: { figure: null, scene: null, ordered: null },
+    });
     expect(shown).toMatchObject({ picture: null, busy: false, spreadable: null, failed: false });
     expect(shown!.rows.toggle).toMatchObject({ pressed: true, disabled: false });
     expect(shown!.rows.toggle.note).toBeUndefined();

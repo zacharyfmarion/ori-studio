@@ -40,9 +40,14 @@ const HAIR = 4 * PICTURE_POINT_EPSILON;
  * tolerance from its rim — on a rim it is under neither face that meets
  * there — unless `rims` counts a point on its rim as on it too.
  */
-function under({ ring, box: [minX, minY, maxX, maxY] }: PictureCover, [x, y]: PicturePoint, rims = false): boolean {
+function under(
+  { ring, box: [minX, minY, maxX, maxY] }: PictureCover,
+  [x, y]: PicturePoint,
+  rims = false
+): boolean {
   const reach = rims ? PICTURE_POINT_EPSILON : 0;
-  if (x <= minX - reach || x >= maxX + reach || y <= minY - reach || y >= maxY + reach) return false;
+  if (x <= minX - reach || x >= maxX + reach || y <= minY - reach || y >= maxY + reach)
+    return false;
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const [xi, yi] = ring[i]!;
@@ -53,7 +58,11 @@ function under({ ring, box: [minX, minY, maxX, maxY] }: PictureCover, [x, y]: Pi
   return inside;
 }
 
-function distanceToSegment([px, py]: PicturePoint, [ax, ay]: PicturePoint, [bx, by]: PicturePoint): number {
+function distanceToSegment(
+  [px, py]: PicturePoint,
+  [ax, ay]: PicturePoint,
+  [bx, by]: PicturePoint
+): number {
   const dx = bx - ax;
   const dy = by - ay;
   const length2 = dx * dx + dy * dy;
@@ -71,7 +80,12 @@ export function facesAt(layers: PictureLayers, at: PicturePoint, rims = false): 
  * null for segments that miss or run along one another, whose overlap a
  * point between the crossings either side of it tells.
  */
-function crossing(a: PicturePoint, b: PicturePoint, c: PicturePoint, d: PicturePoint): { t: number; u: number } | null {
+function crossing(
+  a: PicturePoint,
+  b: PicturePoint,
+  c: PicturePoint,
+  d: PicturePoint
+): { t: number; u: number } | null {
   const rx = b[0] - a[0];
   const ry = b[1] - a[1];
   const sx = d[0] - c[0];
@@ -104,7 +118,8 @@ function insidePoints(cover: PictureCover): PicturePoint[] {
   const my = ring.reduce((sum, [, y]) => sum + y, 0) / ring.length;
   for (const [x, y] of ring) {
     const length = Math.hypot(mx - x, my - y);
-    if (length > HAIR) points.push([x + ((mx - x) / length) * HAIR, y + ((my - y) / length) * HAIR]);
+    if (length > HAIR)
+      points.push([x + ((mx - x) / length) * HAIR, y + ((my - y) / length) * HAIR]);
   }
   return points.filter((point) => under(cover, point));
 }
@@ -128,7 +143,10 @@ function overlaps(a: PictureCover, b: PictureCover): boolean {
       if (met && through(met.t) && through(met.u)) return true;
     }
   }
-  return insidePoints(a).some((point) => under(b, point)) || insidePoints(b).some((point) => under(a, point));
+  return (
+    insidePoints(a).some((point) => under(b, point)) ||
+    insidePoints(b).some((point) => under(a, point))
+  );
 }
 
 /** `faces`, and every face over them: painted after one of them and overlapping it, and every face over those. */
@@ -151,10 +169,20 @@ export function facesOver(layers: PictureLayers, faces: readonly PictureCover[])
  * a hair along the mark toward `toward`, and every face over them. None for
  * an end on no face: nothing is over it.
  */
-export function facesOverEnd(layers: PictureLayers, end: PicturePoint, toward: PicturePoint, deep: number): PictureCover[] {
+export function facesOverEnd(
+  layers: PictureLayers,
+  end: PicturePoint,
+  toward: PicturePoint,
+  deep: number
+): PictureCover[] {
   const length = Math.hypot(toward[0] - end[0], toward[1] - end[1]);
   const at: PicturePoint =
-    length > 0 ? [end[0] + ((toward[0] - end[0]) / length) * HAIR, end[1] + ((toward[1] - end[1]) / length) * HAIR] : end;
+    length > 0
+      ? [
+          end[0] + ((toward[0] - end[0]) / length) * HAIR,
+          end[1] + ((toward[1] - end[1]) / length) * HAIR,
+        ]
+      : end;
   return over(layers, facesAt(layers, at), deep);
 }
 
@@ -249,7 +277,11 @@ function merged(stretches: HiddenStretch[]): HiddenStretch[] {
  * behind, to where it first comes out from under the layers over that end.
  * Both ends behind, two stretches, one where they meet.
  */
-export function hiddenStretches(line: readonly PicturePoint[], behind: BehindEnds, layers: PictureLayers): HiddenStretch[] {
+export function hiddenStretches(
+  line: readonly PicturePoint[],
+  behind: BehindEnds,
+  layers: PictureLayers
+): HiddenStretch[] {
   if (line.length < 2) return [];
   const stretches: HiddenStretch[] = [];
   if (behind.from) {
@@ -273,7 +305,12 @@ const RING_SIDES = 96;
  * of the ring from its rightmost point, the way the page's y-down picture
  * turns clockwise. An arc across that point is two.
  */
-export function hiddenArcs(centre: PicturePoint, radius: number, deep: number, layers: PictureLayers): HiddenStretch[] {
+export function hiddenArcs(
+  centre: PicturePoint,
+  radius: number,
+  deep: number,
+  layers: PictureLayers
+): HiddenStretch[] {
   // A circle is put on a point: its centre on the rims of the faces that meet there, it is on each of them.
   const faces = over(layers, facesAt(layers, centre, true), deep);
   if (faces.length === 0 || !(radius > 0)) return [];
@@ -283,5 +320,7 @@ export function hiddenArcs(centre: PicturePoint, radius: number, deep: number, l
   });
   const { pieces, length } = piecesUnder(ring, faces, { closed: true });
   if (!(length > 0)) return [];
-  return merged(pieces.filter((piece) => piece.under).map((piece) => [piece.start / length, piece.end / length]));
+  return merged(
+    pieces.filter((piece) => piece.under).map((piece) => [piece.start / length, piece.end / length])
+  );
 }

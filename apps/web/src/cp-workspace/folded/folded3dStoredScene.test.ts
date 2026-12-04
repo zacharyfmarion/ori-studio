@@ -73,10 +73,7 @@ function figure(
   } as unknown as OristudioCpFoldedFigureEntry;
 }
 
-function build(
-  entry = figure(),
-  space: 'document' | number = 'document'
-): PaperScene {
+function build(entry = figure(), space: 'document' | number = 'document'): PaperScene {
   const scene = folded3dFigureScene(entry, MODEL, { style: DEFAULT_PAPER_STYLE, space });
   if (!scene) throw new Error('expected a scene');
   return scene;
@@ -112,10 +109,7 @@ describe('a 3D figure’s stored picture', () => {
     const box = foldedFigureBox({ ...entry, scene })!;
     // Not merely inside it: the perspective silhouette of the bounding sphere
     // is exactly the frame, so a model that filled the sphere fills the box.
-    expect(Math.max(box.width, box.height)).toBeCloseTo(
-      folded3dLocalFrameSide(FRAME_RADIUS),
-      9
-    );
+    expect(Math.max(box.width, box.height)).toBeCloseTo(folded3dLocalFrameSide(FRAME_RADIUS), 9);
     expect(box.center).toEqual(FOLDED_3D_LOCAL_CENTER);
   });
 
@@ -123,9 +117,7 @@ describe('a 3D figure’s stored picture', () => {
     // The placement scales the stored picture every time it is drawn. A picture
     // built at the placed size would be scaled twice — a figure at 2× would
     // draw at 4× the moment it was turned.
-    const scaled = build(
-      figure({ placement: { ...IDENTITY_FOLDED_PLACEMENT, scale: 3 } })
-    );
+    const scaled = build(figure({ placement: { ...IDENTITY_FOLDED_PLACEMENT, scale: 3 } }));
     expect(scaled).toEqual(build());
   });
 
@@ -171,10 +163,9 @@ describe('a 3D figure’s box in CSS px', () => {
     expect(folded3dFigureBoxCssPx(entry)).toBeCloseTo(box.width, 9);
     // Scaled by the canvas: 100% is a CSS px per user unit.
     expect(folded3dFigureBoxCssPx(entry, 0.5)).toBeCloseTo(box.width / 2, 9);
-    expect(folded3dFigureBoxCssPx({ ...entry, placement: { ...entry.placement, scale: 2 } })).toBeCloseTo(
-      box.width * 2,
-      9
-    );
+    expect(
+      folded3dFigureBoxCssPx({ ...entry, placement: { ...entry.placement, scale: 2 } })
+    ).toBeCloseTo(box.width * 2, 9);
     // The frame is the model's silhouette, in the units the figure's
     // primitives are in — so the export at zoom 1 is the figure's on-screen size.
     expect(box.width).toBeGreaterThan(2 * folded3dFrameHalfSide(folded3dFrameRadius(model)) * 0.99);

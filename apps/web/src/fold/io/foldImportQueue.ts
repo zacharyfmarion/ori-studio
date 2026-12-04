@@ -113,8 +113,12 @@ export function createFoldImportQueue({
     if (run !== mine) return;
     run = null;
     const total = mine.files.length;
-    store.setState(outcome === 'finished' ? { status: 'finished', total, imported: mine.imported } : IDLE, true);
-    if (total > 1) onBatchEnded?.({ files: total, imported: mine.imported, outcome, via: mine.via });
+    store.setState(
+      outcome === 'finished' ? { status: 'finished', total, imported: mine.imported } : IDLE,
+      true
+    );
+    if (total > 1)
+      onBatchEnded?.({ files: total, imported: mine.imported, outcome, via: mine.via });
   };
 
   /** Read file `index` and open it in the flow, after the step on screen. */
@@ -123,9 +127,12 @@ export function createFoldImportQueue({
     if (!file) return;
     mine.request = null;
     store.setState(at('running', mine), true);
-    const request = await read(file).catch(
-      (): FoldImportRequest => ({ kind: 'file', name: file.name, source: null, unreadable: true })
-    );
+    const request = await read(file).catch((): FoldImportRequest => ({
+      kind: 'file',
+      name: file.name,
+      source: null,
+      unreadable: true,
+    }));
     if (run !== mine) return;
     mine.request = request;
     await flow.open(request, mine.files.length > 1 ? { batch: mine.batch } : undefined);
@@ -173,7 +180,14 @@ export function createFoldImportQueue({
       if (run) end(run, 'stopped');
       const ordered = foldImportFileOrder(files);
       if (ordered.length === 0) return;
-      const mine: Run = { files: ordered, via, batch: nextBatch++, index: 0, imported: 0, request: null };
+      const mine: Run = {
+        files: ordered,
+        via,
+        batch: nextBatch++,
+        index: 0,
+        imported: 0,
+        request: null,
+      };
       run = mine;
       void openAt(mine);
     },

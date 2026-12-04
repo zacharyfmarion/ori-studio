@@ -26,17 +26,13 @@
 
 /* A card behind it for two steps; two behind for more. Each a card's ground inside its edge, offset into the gap. */
 .card[data-stack='1'] {
-  --stack:
-    4px 4px 0 -1px var(--bg-primary),
-    4px 4px 0 0 var(--border-strong);
+  --stack: 4px 4px 0 -1px var(--bg-primary), 4px 4px 0 0 var(--border-strong);
 }
 
 .card[data-stack='2'] {
   --stack:
-    4px 4px 0 -1px var(--bg-primary),
-    4px 4px 0 0 var(--border-strong),
-    8px 8px 0 -1px var(--bg-primary),
-    8px 8px 0 0 var(--border-default);
+    4px 4px 0 -1px var(--bg-primary), 4px 4px 0 0 var(--border-strong),
+    8px 8px 0 -1px var(--bg-primary), 8px 8px 0 0 var(--border-default);
 }
 
 .card:hover {

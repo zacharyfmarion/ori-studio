@@ -48,7 +48,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderEraser(setOptions: (update: (current: OristudioCpToolOptions) => OristudioCpToolOptions) => void) {
+function renderEraser(
+  setOptions: (update: (current: OristudioCpToolOptions) => OristudioCpToolOptions) => void
+) {
   const action = cpActionByOperation('LineSegmentDelete');
   const command = cpCommandByOperation('LineSegmentDelete');
   if (!action || !command) throw new Error('no eraser');
@@ -77,7 +79,13 @@ function renderEraser(setOptions: (update: (current: OristudioCpToolOptions) => 
 }
 
 const pointer = (type: string) =>
-  new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: 'mouse' });
+  new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    pointerId: 1,
+    pointerType: 'mouse',
+  });
 const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
 
 /*
@@ -90,7 +98,9 @@ describe('CpContextToolPanel line-type filter', () => {
   it('is the app dropdown, not a native select', () => {
     renderEraser(() => {});
     expect(document.querySelector('select')).toBeNull();
-    const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="Erase line type"]');
+    const trigger = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Erase line type"]'
+    );
     expect(trigger?.getAttribute('role')).toBe('combobox');
     expect(trigger?.textContent).toBe('Mountain');
   });
@@ -98,7 +108,9 @@ describe('CpContextToolPanel line-type filter', () => {
   it('stays open when the press that opened it is released, then sets the filter', () => {
     const setOptions = vi.fn();
     renderEraser(setOptions);
-    const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="Erase line type"]')!;
+    const trigger = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Erase line type"]'
+    )!;
 
     act(() => {
       trigger.dispatchEvent(pointer('pointerdown'));
@@ -123,7 +135,9 @@ describe('CpContextToolPanel line-type filter', () => {
         .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
     expect(setOptions).toHaveBeenCalledTimes(1);
-    const update = setOptions.mock.calls[0][0] as (current: OristudioCpToolOptions) => OristudioCpToolOptions;
+    const update = setOptions.mock.calls[0][0] as (
+      current: OristudioCpToolOptions
+    ) => OristudioCpToolOptions;
     expect(update(DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS).customLineType).toBe('Aux');
   });
 });

@@ -92,9 +92,19 @@ export function titleBlockChoices(document: DiagramDocument): TitleBlockChoices 
   });
   const file = titleBlockPatternAsset(document);
   return {
-    model: part(resolved.model, autoModelStep(document), new Set(steps.filter(givesModel)), givesModel),
+    model: part(
+      resolved.model,
+      autoModelStep(document),
+      new Set(steps.filter(givesModel)),
+      givesModel
+    ),
     pattern: {
-      ...part(resolved.pattern, autoPatternStep(document), distinctPatterns(steps, resolved.pattern), givesPattern),
+      ...part(
+        resolved.pattern,
+        autoPatternStep(document),
+        distinctPatterns(steps, resolved.pattern),
+        givesPattern
+      ),
       ...(file ? { file: { name: file.name, gives: resolved.pattern.scene !== null } } : {}),
     },
   };
@@ -106,7 +116,10 @@ export function titleBlockChoices(document: DiagramDocument): TitleBlockChoices 
  * Edit's and a Fold step's state with one thumbnail are one pattern: the
  * block draws every link's lines alike (`patternScene`).
  */
-function distinctPatterns(steps: readonly DiagramStep[], chosen: TitleBlockPart): ReadonlySet<DiagramStep> {
+function distinctPatterns(
+  steps: readonly DiagramStep[],
+  chosen: TitleBlockPart
+): ReadonlySet<DiagramStep> {
   const named = new Map<string, DiagramStep>();
   for (const step of steps) {
     if (!givesPattern(step)) continue;
@@ -129,7 +142,11 @@ export function titleBlockChoiceSource(choice: string): DiagramTitleBlockSource 
 
 function choiceOf(part: TitleBlockPart): TitleBlockChoice {
   if (part.from === 'upload') return 'upload';
-  return part.from === 'step' && part.step ? stepChoice(part.step) : part.from === 'none' ? 'none' : 'auto';
+  return part.from === 'step' && part.step
+    ? stepChoice(part.step)
+    : part.from === 'none'
+      ? 'none'
+      : 'auto';
 }
 
 function stepChoice(step: DiagramStep): TitleBlockChoice {

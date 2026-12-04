@@ -64,7 +64,10 @@ function distanceToEdges(point: ProbePoint, ring: Ring): number {
     const dx = bx! - ax!;
     const dy = by! - ay!;
     const length = dx * dx + dy * dy;
-    const t = length > 0 ? Math.max(0, Math.min(1, ((point.x - ax!) * dx + (point.y - ay!) * dy) / length)) : 0;
+    const t =
+      length > 0
+        ? Math.max(0, Math.min(1, ((point.x - ax!) * dx + (point.y - ay!) * dy) / length))
+        : 0;
     nearest = Math.min(nearest, Math.hypot(point.x - (ax! + t * dx), point.y - (ay! + t * dy)));
   }
   return nearest;
@@ -75,7 +78,9 @@ function largestIncircle(ring: Ring): { centre: ProbePoint; radius: number } | n
   const triangles = earcut(ring.flat());
   let chosen: { centre: ProbePoint; radius: number } | null = null;
   for (let index = 0; index + 2 < triangles.length; index += 3) {
-    const [p, q, r] = [triangles[index]!, triangles[index + 1]!, triangles[index + 2]!].map((at) => ring[at]!);
+    const [p, q, r] = [triangles[index]!, triangles[index + 1]!, triangles[index + 2]!].map(
+      (at) => ring[at]!
+    );
     const side = (u: number[], v: number[]) => Math.hypot(u[0]! - v[0]!, u[1]! - v[1]!);
     const a = side(q!, r!);
     const b = side(p!, r!);
@@ -86,7 +91,10 @@ function largestIncircle(ring: Ring): { centre: ProbePoint; radius: number } | n
     const radius = (2 * size) / perimeter;
     if (chosen && radius <= chosen.radius) continue;
     chosen = {
-      centre: { x: (a * p![0]! + b * q![0]! + c * r![0]!) / perimeter, y: (a * p![1]! + b * q![1]! + c * r![1]!) / perimeter },
+      centre: {
+        x: (a * p![0]! + b * q![0]! + c * r![0]!) / perimeter,
+        y: (a * p![1]! + b * q![1]! + c * r![1]!) / perimeter,
+      },
       radius,
     };
   }
@@ -105,7 +113,12 @@ export function probeSegment(fold: FoldDocument): { a: ProbePoint; b: ProbePoint
     const middle = centroid(ring);
     const larger = !best || size > best.area * (1 + 1e-9);
     const tied = best && !larger && size >= best.area * (1 - 1e-9);
-    if (larger || (tied && (middle.x < best!.centroid.x || (middle.x === best!.centroid.x && middle.y < best!.centroid.y)))) {
+    if (
+      larger ||
+      (tied &&
+        (middle.x < best!.centroid.x ||
+          (middle.x === best!.centroid.x && middle.y < best!.centroid.y)))
+    ) {
       best = { ring, area: size, centroid: middle };
     }
   }

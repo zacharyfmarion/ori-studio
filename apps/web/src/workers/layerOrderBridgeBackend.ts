@@ -44,7 +44,11 @@ import type {
   LayerSolutionCaps,
 } from '../layer-order/engine/layerOrderWire';
 import { NEWER } from '../lib/documentFile';
-import { encodeLayerOrderRecord, readLayerOrderRecord, type LayerOrderRecord } from '../lib/layerOrder/layerOrderRecord';
+import {
+  encodeLayerOrderRecord,
+  readLayerOrderRecord,
+  type LayerOrderRecord,
+} from '../lib/layerOrder/layerOrderRecord';
 import { kernelFoldSourceOf } from '../lib/layerOrder/layerOrderSource';
 import type { LayerOrderBackend } from './layerOrderWorkerApi';
 
@@ -72,7 +76,9 @@ function recordJson(record: LayerOrderRecord): { json: string } | { refusal: Lay
   const encoded = encodeLayerOrderRecord(record);
   if (encoded.ok) return { json: encoded.json };
   if (encoded.reason === 'over-budget') {
-    return { refusal: { code: 'record_over_budget', bytes: encoded.bytes, budget: encoded.budget } };
+    return {
+      refusal: { code: 'record_over_budget', bytes: encoded.bytes, budget: encoded.budget },
+    };
   }
   return { refusal: { code: 'record_damaged', damage: encoded.part } };
 }
@@ -173,13 +179,18 @@ export function createLayerOrderBridgeBackend(
   return {
     open(source, limits) {
       closeSession();
-      return opened(hold(bridge.layer_open(kernelFoldSourceOf(source), limitsOf(limits)), source.model));
+      return opened(
+        hold(bridge.layer_open(kernelFoldSourceOf(source), limitsOf(limits)), source.model)
+      );
     },
 
     openShowing(source, relations, limits) {
       closeSession();
       return opened(
-        hold(bridge.layer_open_showing(kernelFoldSourceOf(source), relations, limitsOf(limits)), source.model)
+        hold(
+          bridge.layer_open_showing(kernelFoldSourceOf(source), relations, limitsOf(limits)),
+          source.model
+        )
       );
     },
 
@@ -187,7 +198,12 @@ export function createLayerOrderBridgeBackend(
       closeSession();
       const sent = recordJson(record);
       if ('refusal' in sent) return { status: 'refused', refusal: sent.refusal };
-      return restored(hold(bridge.layer_restore(kernelFoldSourceOf(source), sent.json, limitsOf(limits)), source.model));
+      return restored(
+        hold(
+          bridge.layer_restore(kernelFoldSourceOf(source), sent.json, limitsOf(limits)),
+          source.model
+        )
+      );
     },
 
     restoreRecord(record, limits) {
@@ -211,7 +227,11 @@ export function createLayerOrderBridgeBackend(
       bridge.layer_preview_list(current().handle, packConstraints(constraints), limitsOf(limits)),
 
     commit(constraints, limits) {
-      const committed = bridge.layer_commit(current().handle, packConstraints(constraints), limitsOf(limits));
+      const committed = bridge.layer_commit(
+        current().handle,
+        packConstraints(constraints),
+        limitsOf(limits)
+      );
       if (committed.verdict === 'committed') dropCursor();
       return committed;
     },
@@ -275,7 +295,11 @@ export function createLayerOrderBridgeBackend(
       const now = current();
       return candidate
         ? bridge.layer_explain(now.handle, packConstraints([candidate]), limitsOf(limits))
-        : bridge.layer_explain_list(now.handle, bridge.layer_constraints(now.handle), limitsOf(limits));
+        : bridge.layer_explain_list(
+            now.handle,
+            bridge.layer_constraints(now.handle),
+            limitsOf(limits)
+          );
     },
 
     explainList: (constraints, limits) =>
@@ -287,9 +311,12 @@ export function createLayerOrderBridgeBackend(
         count: bridge.layer_solutions_advance(now.handle, asked.handle, limitsOf(limits)),
       })),
 
-    position: (by) => withCursor((now, asked) => bridge.layer_solutions_position(now.handle, asked.handle, by)),
+    position: (by) =>
+      withCursor((now, asked) => bridge.layer_solutions_position(now.handle, asked.handle, by)),
 
     step: (by, direction, limits) =>
-      withCursor((now, asked) => bridge.layer_step(now.handle, asked.handle, by, direction, limitsOf(limits))),
+      withCursor((now, asked) =>
+        bridge.layer_step(now.handle, asked.handle, by, direction, limitsOf(limits))
+      ),
   };
 }

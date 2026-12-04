@@ -280,9 +280,7 @@ describe('CpToolRail line types', () => {
   const valley = ORISTUDIO_CP_LINE_TYPE_ACTIONS.find((action) => action.lineColor === 'Blue2');
 
   const lineTypes = (host: HTMLDivElement) =>
-    host.querySelectorAll<HTMLButtonElement>(
-      '#cp-tool-rail-group-line-type [role="group"] button'
-    );
+    host.querySelectorAll<HTMLButtonElement>('#cp-tool-rail-group-line-type [role="group"] button');
 
   it('are one labelled group that presses the active type', () => {
     const host = renderRail();

@@ -47,7 +47,14 @@ export function coveredLength(intervals) {
 export function traceBusy(trace, { from = null, to = null, category = 'toplevel' } = {}) {
   const events = Array.isArray(trace) ? trace : (trace.traceEvents ?? []);
   const { processes, threads } = names(events);
-  const tasks = events.filter((e) => e.ph === 'X' && typeof e.dur === 'number' && String(e.cat ?? '').split(',').includes(category));
+  const tasks = events.filter(
+    (e) =>
+      e.ph === 'X' &&
+      typeof e.dur === 'number' &&
+      String(e.cat ?? '')
+        .split(',')
+        .includes(category)
+  );
   const start = from ?? Math.min(...tasks.map((e) => e.ts));
   const end = to ?? Math.max(...tasks.map((e) => e.ts + e.dur));
   const byThread = new Map();
@@ -86,12 +93,23 @@ export function traceBusy(trace, { from = null, to = null, category = 'toplevel'
  */
 export function traceSummary(busy) {
   const first = (test) => busy.rows.find(test) ?? null;
-  const pick = (row) => (row ? { process: row.process, thread: row.thread, busyMs: row.busyMs, busyShare: row.busyShare, tasks: row.tasks } : null);
+  const pick = (row) =>
+    row
+      ? {
+          process: row.process,
+          thread: row.thread,
+          busyMs: row.busyMs,
+          busyShare: row.busyShare,
+          tasks: row.tasks,
+        }
+      : null;
   return {
     windowMs: busy.windowMs,
     gpuMain: pick(first((r) => /gpu/i.test(r.process) && /CrGpuMain/.test(r.thread))),
     worker: pick(first((r) => /renderer/i.test(r.process) && /DedicatedWorker/i.test(r.thread))),
-    rendererMain: pick(first((r) => /renderer/i.test(r.process) && /CrRendererMain/.test(r.thread))),
+    rendererMain: pick(
+      first((r) => /renderer/i.test(r.process) && /CrRendererMain/.test(r.thread))
+    ),
     compositor: pick(first((r) => /VizCompositor/i.test(r.thread))),
   };
 }
@@ -100,6 +118,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { readFileSync } = await import('node:fs');
   const busy = traceBusy(JSON.parse(readFileSync(process.argv[2], 'utf8')));
   console.log(`window ${busy.windowMs} ms`);
-  for (const row of busy.rows.slice(0, 15)) console.log(`${row.busyMs.toFixed(1).padStart(9)} ms  ${(row.busyShare * 100).toFixed(1).padStart(5)}%  ${row.process} / ${row.thread} (${row.tasks} tasks)`);
+  for (const row of busy.rows.slice(0, 15))
+    console.log(
+      `${row.busyMs.toFixed(1).padStart(9)} ms  ${(row.busyShare * 100).toFixed(1).padStart(5)}%  ${row.process} / ${row.thread} (${row.tasks} tasks)`
+    );
   console.log(JSON.stringify(traceSummary(busy), null, 1));
 }

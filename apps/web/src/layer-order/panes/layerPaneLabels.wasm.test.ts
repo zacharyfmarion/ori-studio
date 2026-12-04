@@ -16,7 +16,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { OristudioCpFoldedFigureResult, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedFigureResult,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import { initCpWasm } from '../../engine/oristudioCpTestSupport';
 import {
   folded_figure_fold,
@@ -26,7 +29,14 @@ import {
   load_fold_file,
 } from '../../generated/oristudio-cp-wasm/oristudio_cp_wasm';
 import type { Point } from '../../lib/geometry';
-import { foldedOutlinesOf, foldedPaneLines, paneFacesOf, ringArea, ringsBounds, type LayerPaneSegment } from './layerPaneFigure';
+import {
+  foldedOutlinesOf,
+  foldedPaneLines,
+  paneFacesOf,
+  ringArea,
+  ringsBounds,
+  type LayerPaneSegment,
+} from './layerPaneFigure';
 import {
   foldedLabelIndex,
   labelLineIndex,
@@ -54,7 +64,10 @@ const BOUND_TIMES_BARE = 5;
 
 /** The placing at `zoom` cost `ms`, and `bare` with no lines: within the bound. */
 function within(zoom: number, ms: number, bare: number) {
-  expect(ms, `zoom ${zoom}: ${ms.toFixed(3)} ms against ${bare.toFixed(3)} with no lines`).toBeLessThan(BOUND_TIMES_BARE * bare);
+  expect(
+    ms,
+    `zoom ${zoom}: ${ms.toFixed(3)} ms against ${bare.toFixed(3)} with no lines`
+  ).toBeLessThan(BOUND_TIMES_BARE * bare);
 }
 
 let scene: OristudioCpFoldedPaperScene;
@@ -65,7 +78,10 @@ function camera(rings: readonly (readonly Point[])[], zoom: number): (point: Poi
   const [width, height] = [bounds.maxX - bounds.minX, bounds.maxY - bounds.minY];
   const scale = FIT_FILL * Math.min(PANE.width / width, PANE.height / height) * zoom;
   const [mx, my] = [(bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2];
-  return ({ x, y }) => ({ x: PANE.width / 2 + (x - mx) * scale, y: PANE.height / 2 - (y - my) * scale });
+  return ({ x, y }) => ({
+    x: PANE.width / 2 + (x - mx) * scale,
+    y: PANE.height / 2 - (y - my) * scale,
+  });
 }
 
 /** The `LETTERS` smallest faces' letters, all of which must show. */
@@ -87,7 +103,8 @@ function timed(
   runs = 15
 ) {
   const letter = (face: number) => `F${face}`;
-  const place = () => placeLabels(labels, spotsOf, letter, project, { frame: PANE, linePx: 1.5, lines });
+  const place = () =>
+    placeLabels(labels, spotsOf, letter, project, { frame: PANE, linePx: 1.5, lines });
   for (let k = 0; k < 3; k += 1) place();
   const times: number[] = [];
   let placed = place();
@@ -103,8 +120,16 @@ function timed(
 describe.skipIf(!existsSync(CP_WASM))('what placing the letters costs on iguana-c0', () => {
   beforeAll(async () => {
     await initCpWasm();
-    const document = load_fold_file(readFileSync(resolve(FIXTURES, 'precrease/iguana-c0.fold'), 'utf8'));
-    const result = folded_figure_fold(document, 1, 'Order5', undefined, 0) as OristudioCpFoldedFigureResult;
+    const document = load_fold_file(
+      readFileSync(resolve(FIXTURES, 'precrease/iguana-c0.fold'), 'utf8')
+    );
+    const result = folded_figure_fold(
+      document,
+      1,
+      'Order5',
+      undefined,
+      0
+    ) as OristudioCpFoldedFigureResult;
     const drawn = folded_figure_paper_scene(result.handle) as OristudioCpFoldedPaperScene | null;
     free_folded_figure(result.handle);
     free_document(document);
@@ -125,7 +150,9 @@ describe.skipIf(!existsSync(CP_WASM))('what placing the letters costs on iguana-
       rows.push(
         `folded, X-ray, ${zoom === 1 ? 'Fit' : `${zoom} of Fit`}: ${ms.toFixed(3)} ms, ${bare.toFixed(3)} with no lines; ${placed.filter((l) => l.off).length} of ${placed.length} beside`
       );
-      expect(placed.filter((label) => label.off).length, `zoom ${zoom}`).toBeGreaterThanOrEqual(LETTERS - 2);
+      expect(placed.filter((label) => label.off).length, `zoom ${zoom}`).toBeGreaterThanOrEqual(
+        LETTERS - 2
+      );
       within(zoom, ms, bare);
     }
     console.info(rows.join('\n'));
@@ -149,7 +176,9 @@ function patternCosts(
   check: (zoom: number, ms: number, bare: number) => void
 ): string[] {
   const { pattern } = paneFacesOf(folded);
-  const sides: LayerPaneSegment[] = pattern.flatMap((ring) => ring.map((p, i): LayerPaneSegment => [p, ring[(i + 1) % ring.length]!]));
+  const sides: LayerPaneSegment[] = pattern.flatMap((ring) =>
+    ring.map((p, i): LayerPaneSegment => [p, ring[(i + 1) % ring.length]!])
+  );
   const lines = labelLineIndex(sides);
   const labels = smallest(pattern);
   const spotsOf = patternLabelIndex(pattern);
@@ -157,7 +186,10 @@ function patternCosts(
     const project = camera(pattern, zoom);
     const { ms, placed } = timed(labels, spotsOf, project, lines);
     const bare = timed(labels, spotsOf, project, null).ms;
-    expect(placed.filter((label) => label.off).length, `${name}, zoom ${zoom}`).toBeGreaterThanOrEqual(LETTERS - 2);
+    expect(
+      placed.filter((label) => label.off).length,
+      `${name}, zoom ${zoom}`
+    ).toBeGreaterThanOrEqual(LETTERS - 2);
     check(zoom, ms, bare);
     const at = zoom === 1 ? 'Fit' : `${zoom} of Fit`;
     return `${name} (${sides.length} sides), ${at}: ${ms.toFixed(3)} ms, ${bare.toFixed(3)} with no lines; ${placed.filter((l) => l.off).length} of ${placed.length} beside`;
@@ -171,26 +203,37 @@ function patternCosts(
  */
 const CORPUS = (process.env.LAYER_ORDER_CORPUS ?? '').split(',').filter((path) => path !== '');
 
-describe.skipIf(!existsSync(CP_WASM) || CORPUS.length === 0)('what placing the letters costs on a real crease pattern', () => {
-  it('a dozen letters beside their faces on each, at Fit and zoomed out', async () => {
-    await initCpWasm();
-    const rows: string[] = [];
-    for (const path of CORPUS) {
-      const name = path.split('/').at(-2) ?? path;
-      const document = load_fold_file(readFileSync(path, 'utf8'));
-      try {
-        const result = folded_figure_fold(document, 1, 'Order5', undefined, 0) as OristudioCpFoldedFigureResult;
-        const drawn = folded_figure_paper_scene(result.handle) as OristudioCpFoldedPaperScene | null;
-        free_folded_figure(result.handle);
-        if (drawn) rows.push(...patternCosts(name, drawn, () => undefined));
-        else rows.push(`${name}: the kernel drew nothing`);
-      } catch (error) {
-        rows.push(`${name}: did not fold (${String(error).slice(0, 80)})`);
-      } finally {
-        free_document(document);
+describe.skipIf(!existsSync(CP_WASM) || CORPUS.length === 0)(
+  'what placing the letters costs on a real crease pattern',
+  () => {
+    it('a dozen letters beside their faces on each, at Fit and zoomed out', async () => {
+      await initCpWasm();
+      const rows: string[] = [];
+      for (const path of CORPUS) {
+        const name = path.split('/').at(-2) ?? path;
+        const document = load_fold_file(readFileSync(path, 'utf8'));
+        try {
+          const result = folded_figure_fold(
+            document,
+            1,
+            'Order5',
+            undefined,
+            0
+          ) as OristudioCpFoldedFigureResult;
+          const drawn = folded_figure_paper_scene(
+            result.handle
+          ) as OristudioCpFoldedPaperScene | null;
+          free_folded_figure(result.handle);
+          if (drawn) rows.push(...patternCosts(name, drawn, () => undefined));
+          else rows.push(`${name}: the kernel drew nothing`);
+        } catch (error) {
+          rows.push(`${name}: did not fold (${String(error).slice(0, 80)})`);
+        } finally {
+          free_document(document);
+        }
       }
-    }
-    console.info(rows.join('\n'));
-    expect(rows.length).toBeGreaterThan(0);
-  }, 600_000);
-});
+      console.info(rows.join('\n'));
+      expect(rows.length).toBeGreaterThan(0);
+    }, 600_000);
+  }
+);

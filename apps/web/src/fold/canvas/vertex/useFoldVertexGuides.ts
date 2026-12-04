@@ -37,12 +37,22 @@ export function useFoldVertexGuides(
   const direction = vertex?.direction;
   return useMemo(() => {
     if (!index || !analysis) return { marks: null, placedCreases: NO_CREASES };
-    const marks = inks ? vertexOverlayMarks(index, { analysis, emergent, emergents, aimed: aimed && [aimed[0], aimed[1]] }, inks) : null;
+    const marks = inks
+      ? vertexOverlayMarks(
+          index,
+          { analysis, emergent, emergents, aimed: aimed && [aimed[0], aimed[1]] },
+          inks
+        )
+      : null;
     if (!index.placed) return { marks, placedCreases: NO_CREASES };
     if (!map || !direction) return { marks: null, placedCreases: NO_CREASES };
     const creases = vertexCreaseLines(index, { analysis, emergent }, direction);
-    const faces = analysis.kind === 'squash' ? [...analysis.lower, ...analysis.upper]
-      : analysis.kind === 'petal' ? [...analysis.top, ...analysis.second] : analysis.layers;
+    const faces =
+      analysis.kind === 'squash'
+        ? [...analysis.lower, ...analysis.upper]
+        : analysis.kind === 'petal'
+          ? [...analysis.top, ...analysis.second]
+          : analysis.layers;
     const placed = foldPlacedVertexGuides(index, map, faces, creases, marks);
     return { marks: placed.marks, placedCreases: placed.creases };
   }, [index, analysis, emergent, emergents, aimed, direction, inks, map]);
@@ -64,6 +74,8 @@ export function useFoldVertexCreases(
   const direction = vertex?.direction ?? null;
   return useMemo(() => {
     if (!vertexing) return null;
-    return index && analysis && direction ? vertexCreaseLines(index, { analysis, emergent }, direction) : NO_CREASES;
+    return index && analysis && direction
+      ? vertexCreaseLines(index, { analysis, emergent }, direction)
+      : NO_CREASES;
   }, [vertexing, index, analysis, emergent, direction]);
 }

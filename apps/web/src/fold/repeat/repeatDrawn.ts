@@ -67,7 +67,11 @@ export const drawnAxisSource = (drawn: Pick<RepeatDrawnLine, 'pane'>): RepeatAxi
  * off the paper there, where the line first crosses the paper beyond it.
  * Null when the line misses the paper.
  */
-export function sheetLineUnder(index: FoldPickIndex, line: FoldModelLine, near: Point): FoldModelLine | null {
+export function sheetLineUnder(
+  index: FoldPickIndex,
+  line: FoldModelLine,
+  near: Point
+): FoldModelLine | null {
   // The point of the line nearest `near`, and how far along the line each subface's stretch lies from it.
   const t0 = alongLine(line, near);
   let best: { top: number; off: number } | null = null;
@@ -122,7 +126,13 @@ export function repeatDrawnLines(
     if (!roots) return null;
     if (onCp) {
       const toSheet = roots.sheetOfModel;
-      return toSheet ? roots.lines.map((line) => ({ sheet: transformLine(toSheet, line), pane, drawn: transformLine(toSheet, line) })) : null;
+      return toSheet
+        ? roots.lines.map((line) => ({
+            sheet: transformLine(toSheet, line),
+            pane,
+            drawn: transformLine(toSheet, line),
+          }))
+        : null;
     }
     if (!index) return null;
     const near = middleOf(picks.flatMap(sceneOf));
@@ -141,25 +151,37 @@ export function repeatDrawnLines(
     }
     const drawn = lineThrough(p.scene, q.scene);
     if (!drawn || !index) return null;
-    const sheet = sheetLineUnder(index, drawn, { x: (p.scene.x + q.scene.x) / 2, y: (p.scene.y + q.scene.y) / 2 });
+    const sheet = sheetLineUnder(index, drawn, {
+      x: (p.scene.x + q.scene.x) / 2,
+      y: (p.scene.y + q.scene.y) / 2,
+    });
     return sheet ? [{ sheet, pane, drawn }] : null;
   }
   const [crease] = picks;
   if (crease?.kind !== 'segment') return null;
   const sheet = creaseSheetLine(crease);
-  const drawn = crease.pane === 'crease-pattern' || onCp ? sheet : lineThrough(crease.scene[0], crease.scene[1]);
+  const drawn =
+    crease.pane === 'crease-pattern' || onCp
+      ? sheet
+      : lineThrough(crease.scene[0], crease.scene[1]);
   return sheet && drawn ? [{ sheet, pane, drawn }] : null;
 }
 
 /** Where a pick is on the folded pane, when it is on the paper there. */
 function sceneOf(pick: FoldPick): Point[] {
-  if (pick.kind === 'segment') return [{ x: (pick.scene[0].x + pick.scene[1].x) / 2, y: (pick.scene[0].y + pick.scene[1].y) / 2 }];
+  if (pick.kind === 'segment')
+    return [
+      { x: (pick.scene[0].x + pick.scene[1].x) / 2, y: (pick.scene[0].y + pick.scene[1].y) / 2 },
+    ];
   return pick.scene ? [pick.scene] : [];
 }
 
 function middleOf(points: readonly Point[]): Point | null {
   if (points.length === 0) return null;
-  return { x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length };
+  return {
+    x: points.reduce((s, p) => s + p.x, 0) / points.length,
+    y: points.reduce((s, p) => s + p.y, 0) / points.length,
+  };
 }
 
 /** The model → sheet map of the flat sheet's one face: an axiom's roots asked of the sheet are in its model frame. */
@@ -168,7 +190,10 @@ export function sheetOfFlatModel(scene: Parameters<typeof modelMap>[0]): FoldIso
 }
 
 /** The verified axis the first drawn line that is one names, within Repeat's tolerance; -1 for none. */
-export function drawnRepeatAxis(axes: readonly RepeatSymmetry[], drawn: readonly Pick<RepeatDrawnLine, 'sheet'>[]): number {
+export function drawnRepeatAxis(
+  axes: readonly RepeatSymmetry[],
+  drawn: readonly Pick<RepeatDrawnLine, 'sheet'>[]
+): number {
   for (const line of drawn) {
     const found = axes.findIndex((axis) => sameRepeatLine(axis.sheet, line.sheet));
     if (found >= 0) return found;
@@ -267,7 +292,12 @@ export function repeatHit(
  * held, where the pane cannot say (`heldHit`). Null throughout on a model
  * flat throughout, which reads nothing without an index, as it always has.
  */
-export function repeatAxisHit(repeat: RepeatHitSource | null, pane: FoldPaneId, at: Point, radii: FoldHitRadii): FoldHit | null {
+export function repeatAxisHit(
+  repeat: RepeatHitSource | null,
+  pane: FoldPaneId,
+  at: Point,
+  radii: FoldHitRadii
+): FoldHit | null {
   if (!repeat?.placedOnScreen) return null;
   if (!repeat.view.drawing) return heldHit(repeat, pane, at);
   const axis = repeat.axisAt(pane, at, radii.line);
@@ -285,7 +315,11 @@ const NEAR_SHARE = 0.04;
  * and a few hundredths of the paper's span (`span`, in sheet units) —
  * offered to take in its place, never taken for it; -1 when none is.
  */
-export function nearestRepeatAxis(axes: readonly RepeatSymmetry[], drawn: readonly Pick<RepeatDrawnLine, 'sheet'>[], span: number): number {
+export function nearestRepeatAxis(
+  axes: readonly RepeatSymmetry[],
+  drawn: readonly Pick<RepeatDrawnLine, 'sheet'>[],
+  span: number
+): number {
   let best = -1;
   let score = Infinity;
   for (const { sheet } of drawn)

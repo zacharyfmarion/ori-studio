@@ -17,7 +17,12 @@ import { expect } from 'vitest';
 import { useStore } from 'zustand';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
-import { isLockedStep, type FoldOp, type FoldSequenceDocument, type FoldStep } from '../document/foldSequenceDocument';
+import {
+  isLockedStep,
+  type FoldOp,
+  type FoldSequenceDocument,
+  type FoldStep,
+} from '../document/foldSequenceDocument';
 import { readFoldSequences } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
 import { flatScene } from '../engine/foldFlatScenes.fixtures';
@@ -85,7 +90,8 @@ export async function foldFlowBridge() {
       ...createFoldEngineReachCalls(engine),
       // A 3D state's planes: their landmarks, sections and axiom roots, as the worker composes them.
       ...createFoldEnginePlaneCalls(engine),
-      swivelReach: (state: number, ask: FoldSwivelReachAsk) => swivelReach((op) => compound.compoundAnalysis(state, op), ask),
+      swivelReach: (state: number, ask: FoldSwivelReachAsk) =>
+        swivelReach((op) => compound.compoundAnalysis(state, op), ask),
     } as FoldEngineCalls;
   };
   return inProcessFoldRuntime(calls, wasm.fold_engine_version());
@@ -163,7 +169,12 @@ export interface FoldFlowPlacedSeen extends FoldFlowSeen {
   vertexGuides: ReturnType<typeof useFoldVertexGuides>;
 }
 
-const GUIDE_INKS: FoldOverlayInks = { accent: [0, 0.5, 1, 1], outline: [0, 0, 0, 1], mark: [0, 0, 1, 1], selection: [0, 1, 0, 1] };
+const GUIDE_INKS: FoldOverlayInks = {
+  accent: [0, 0.5, 1, 1],
+  outline: [0, 0, 0, 1],
+  mark: [0, 0, 1, 1],
+  selection: [0, 1, 0, 1],
+};
 
 export type FoldFlowPlacedSeenRef = { current: FoldFlowPlacedSeen | null };
 
@@ -187,13 +198,31 @@ export function FoldFlowPlacedCanvas({
   const state = useStore(tools.store);
   const placed = useFoldPlacedTools({ session: surface, view, toolState: state });
   const preview = useFoldToolPreview(surface, placed.toolView, state);
-  const { verbs } = useFoldCanvasVerbs(surface, tools, placed.toolView, preview, null, placed.picking);
+  const { verbs } = useFoldCanvasVerbs(
+    surface,
+    tools,
+    placed.toolView,
+    preview,
+    null,
+    placed.picking
+  );
   const squash = useFoldSquashMarks(surface, view.index, state, placed.picking);
   const { located } = useFoldPlacedOverlays({
-    placed: true, scene: view.placedScene ?? null, picks: placed.picks,
-    preview, hoveredFlap: null, squashWalls: squash.placedWalls, inks: null,
+    placed: true,
+    scene: view.placedScene ?? null,
+    picks: placed.picks,
+    preview,
+    hoveredFlap: null,
+    squashWalls: squash.placedWalls,
+    inks: null,
   });
-  const vertexGuides = useFoldVertexGuides(placed.toolView.index, preview.vertex, state.compound.squashTarget, GUIDE_INKS, placed.toolView.placedMap ?? null);
+  const vertexGuides = useFoldVertexGuides(
+    placed.toolView.index,
+    preview.vertex,
+    state.compound.squashTarget,
+    GUIDE_INKS,
+    placed.toolView.placedMap ?? null
+  );
   useEffect(() => {
     seenRef.current = { preview, verbs, placed, squash, located, vertexGuides };
   });
@@ -201,7 +230,10 @@ export function FoldFlowPlacedCanvas({
 }
 
 /** Let the session and the hooks answer until `ready` holds. */
-export async function untilFlow<T>(ready: () => T | null | undefined | false, what: string): Promise<T> {
+export async function untilFlow<T>(
+  ready: () => T | null | undefined | false,
+  what: string
+): Promise<T> {
   for (let round = 0; round < 400; round += 1) {
     const value = ready();
     if (value) return value;
@@ -248,7 +280,9 @@ export async function commitPreviewed(
   if (!verbs) throw new Error('no canvas');
   let taken = false;
   await act(async () => {
-    taken = seen.current?.preview.orderResolution?.required ? verbs.acceptOrder?.() ?? false : verbs.commit();
+    taken = seen.current?.preview.orderResolution?.required
+      ? (verbs.acceptOrder?.() ?? false)
+      : verbs.commit();
     await settle();
   });
   expect(taken).toBe(true);

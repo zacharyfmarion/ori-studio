@@ -2,10 +2,7 @@
 import init, {
   solve_spatial_spread,
 } from '../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm';
-import type {
-  SpatialSpreadInput,
-  SpatialSpreadSolution,
-} from '../paper3d/folded3dMaterial';
+import type { SpatialSpreadInput, SpatialSpreadSolution } from '../paper3d/folded3dMaterial';
 import { answerSolve, type SolveRequest, type SpreadSolver } from './protocol';
 import { validSpatialSolution } from './spatialProtocol';
 

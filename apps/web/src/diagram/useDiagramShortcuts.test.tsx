@@ -99,12 +99,17 @@ describe('moving a step with Alt+arrows past a turn (D22)', () => {
 
 describe('the anchor’s pick mode and the touch View sheet’s Escape (review of 16g)', () => {
   it('claims Escape while a pick is armed in the Diagram, and not once another workspace has the keys', () => {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
-    state().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length }]);
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
+    state().addDiagramPictures([
+      { id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length },
+    ]);
     const stepId = state().diagramSelectedStepId!;
     useWorkspaceStore.setState({ activePanelId: 'diagram' });
     state().openDiagramStep(stepId, 'annotate');
-    state().editDiagramAnnotations(stepId, 'Enlarge area', () => [{ id: 'area', kind: 'zoom', from: [0.5, 0.4], to: [0.5, 0.4], radius: 0.2 }]);
+    state().editDiagramAnnotations(stepId, 'Enlarge area', () => [
+      { id: 'area', kind: 'zoom', from: [0.5, 0.4], to: [0.5, 0.4], radius: 0.2 },
+    ]);
     state().selectDiagramAnnotation('area');
     expect(runtime.armed!()).toBe(false);
     state().setDiagramAnchorPick({ stepId, target: 'area' });
@@ -119,8 +124,11 @@ describe('the anchor’s pick mode and the touch View sheet’s Escape (review o
 describe('Edit Path’s arrow keys (decision 6)', () => {
   /** Two steps, the first with a picture, open in Annotate on a default valley arrow in Edit Path. */
   function shaping() {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
-    state().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length }]);
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
+    state().addDiagramPictures([
+      { id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length },
+    ]);
     const stepId = state().diagramSelectedStepId!;
     state().addDiagramStep();
     state().openDiagramStep(stepId, 'annotate');
@@ -174,12 +182,23 @@ describe('Edit Path’s arrow keys (decision 6)', () => {
 describe('F, Flip Arc (review)', () => {
   /** A step open in Annotate on one white arrow, selected. */
   function selected(path: KnownDiagramAnnotation['path']) {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
-    state().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length }]);
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
+    state().addDiagramPictures([
+      { id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length },
+    ]);
     const stepId = state().diagramSelectedStepId!;
     state().openDiagramStep(stepId, 'annotate');
     state().editDiagramAnnotations(stepId, 'Add annotation', () => [
-      { id: 'w', kind: 'white-arrow', from: [0.2, 0.5], to: [0.6, 0.5], path, width: 'regular', tail: 'pointed' },
+      {
+        id: 'w',
+        kind: 'white-arrow',
+        from: [0.2, 0.5],
+        to: [0.6, 0.5],
+        path,
+        width: 'regular',
+        tail: 'pointed',
+      },
     ]);
     state().selectDiagramAnnotation('w');
     return stepId;
@@ -201,7 +220,9 @@ describe('F, Flip Arc (review)', () => {
 
   it('is Flip Horizontal on an eye: it looks the other way and stays as upright, and is no key of one looking straight down (Revision 3, R3-9b A)', () => {
     const stepId = selected(undefined);
-    state().editDiagramAnnotations(stepId, 'Eye', () => [{ id: 'w', kind: 'eye', from: [0.4, 0.5], to: [0.4, 0.5], angle: 30 }]);
+    state().editDiagramAnnotations(stepId, 'Eye', () => [
+      { id: 'w', kind: 'eye', from: [0.4, 0.5], to: [0.4, 0.5], angle: 30 },
+    ]);
     state().selectDiagramAnnotation('w');
     expect(runtime.diagram!('diagram.flipArc')).toBe(true);
     // Down and to the left, not a half turn's up and to the left.

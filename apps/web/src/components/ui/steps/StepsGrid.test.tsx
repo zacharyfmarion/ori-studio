@@ -18,7 +18,12 @@ const entries: Entry[] = [
   { id: 'fold-1', text: 'Valley fold in half.' },
   { id: 'turn-1', kind: 'turn-over', axis: 'vertical' },
   { id: 'fold-2', text: 'Squash the flap.' },
-  { id: 'turn-2', kind: 'rotate', rotate: { amount: 'half', direction: 'cw' }, unknown: { kind: 'spin' } },
+  {
+    id: 'turn-2',
+    kind: 'rotate',
+    rotate: { amount: 'half', direction: 'cw' },
+    unknown: { kind: 'spin' },
+  },
 ];
 
 let root: Root | null = null;
@@ -26,7 +31,9 @@ let host: HTMLDivElement | null = null;
 
 // Give the grid's virtualizer a viewport (`useVirtualStepRows`); jsdom otherwise measures every box as zero.
 beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
     return this.hasAttribute('data-index') ? 100 : 1000;
   });
   vi.stubGlobal(
@@ -122,7 +129,12 @@ describe('StepsGrid', () => {
       'Fold 2',
       'Turn from a newer Ori Studio, after step 2',
     ]);
-    expect(options().map((option) => option.dataset.stepId)).toEqual(['fold-1', 'turn-1', 'fold-2', 'turn-2']);
+    expect(options().map((option) => option.dataset.stepId)).toEqual([
+      'fold-1',
+      'turn-1',
+      'fold-2',
+      'turn-2',
+    ]);
   });
 
   it('draws a turn’s glyph on the paper, and a newer build’s as a stand-in with no glyph', () => {
@@ -141,7 +153,9 @@ describe('StepsGrid', () => {
 
   it('makes the selected card the tab stop, the first while none is, and reports presses', () => {
     const onSelect = render({ selectedId: 'fold-2' });
-    expect(options().map((option) => [option.getAttribute('aria-selected'), option.tabIndex])).toEqual([
+    expect(
+      options().map((option) => [option.getAttribute('aria-selected'), option.tabIndex])
+    ).toEqual([
       ['false', -1],
       ['false', -1],
       ['true', 0],
@@ -196,7 +210,12 @@ describe('StepsGrid', () => {
 
   it('marks where something dragged over it would land: a card, or the grid', () => {
     render({ dropTarget: { kind: 'card', id: 'turn-1' } });
-    expect(options().map((option) => option.hasAttribute('data-drop-target'))).toEqual([false, true, false, false]);
+    expect(options().map((option) => option.hasAttribute('data-drop-target'))).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
     expect(listbox().hasAttribute('data-drop-target')).toBe(false);
     render({ dropTarget: { kind: 'grid' } });
     expect(options().some((option) => option.hasAttribute('data-drop-target'))).toBe(false);
@@ -207,7 +226,12 @@ describe('StepsGrid', () => {
     const onDelete = vi.fn();
     const onSelect = render({ onDelete });
     const deletes = [...host!.querySelectorAll<HTMLButtonElement>('button[data-danger]')];
-    expect(deletes.map((button) => [button.closest<HTMLElement>('[role="option"]')?.dataset.stepId, button.title])).toEqual([
+    expect(
+      deletes.map((button) => [
+        button.closest<HTMLElement>('[role="option"]')?.dataset.stepId,
+        button.title,
+      ])
+    ).toEqual([
       ['turn-1', 'Delete Turn'],
       ['turn-2', 'Delete Turn'],
     ]);

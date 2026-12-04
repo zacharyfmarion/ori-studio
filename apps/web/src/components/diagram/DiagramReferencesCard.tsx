@@ -57,7 +57,10 @@ export function DiagramReferencesCard({
   const near = useNearView(own);
   const { letters, highlights } = marks;
   const shown = card.step?.picture ?? null;
-  const picture = useMemo(() => (shown ? shownCardPicture(shown, { letters, highlights }) : null), [shown, letters, highlights]);
+  const picture = useMemo(
+    () => (shown ? shownCardPicture(shown, { letters, highlights }) : null),
+    [shown, letters, highlights]
+  );
   const url = useMemo(
     () => (near && picture ? stepPictureUrl({ kind: 'step-diagram', picture }, style) : null),
     [near, picture, style]
@@ -80,9 +83,15 @@ export function DiagramReferencesCard({
       unreadable={unreadable}
       why={
         unreadable
-          ? t('panels:diagram.references.unreadableCard', 'This card’s picture can’t be read, so it can’t be added.')
+          ? t(
+              'panels:diagram.references.unreadableCard',
+              'This card’s picture can’t be read, so it can’t be added.'
+            )
           : !choosable
-            ? t('panels:diagram.references.unfinishedCard', 'The plan stopped before its end, so it has no finished step to add.')
+            ? t(
+                'panels:diagram.references.unfinishedCard',
+                'The plan stopped before its end, so it has no finished step to add.'
+              )
             : undefined
       }
       sentence={card.sentence}
@@ -252,7 +261,9 @@ export const DiagramPullCard = forwardRef<
             <span className={styles.flag} data-shown={shownNow || undefined}>
               {shownNow
                 ? t('panels:diagram.references.shownNow', 'Shown now')
-                : t('panels:diagram.references.inDiagram', 'In diagram · step {{number}}', { number: inDiagram })}
+                : t('panels:diagram.references.inDiagram', 'In diagram · step {{number}}', {
+                    number: inDiagram,
+                  })}
             </span>
           )}
         </div>
@@ -263,11 +274,24 @@ export const DiagramPullCard = forwardRef<
 
 /** A pull card's picture: the step it would become, painted as a URL, fitted to the card's well. */
 export function DiagramPullCardPicture({ url }: { url: string }) {
-  return <img className={styles.picture} src={url} alt="" draggable={false} decoding="async" data-pull-picture="" />;
+  return (
+    <img
+      className={styles.picture}
+      src={url}
+      alt=""
+      draggable={false}
+      decoding="async"
+      data-pull-picture=""
+    />
+  );
 }
 
 /** What a pull card's well says when its picture failed to draw, or there is nothing to draw it from. */
 export function DiagramPullCardCantDraw() {
   const { t } = useTranslation();
-  return <span className={styles.placeholder}>{t('panels:diagram.references.cantDraw', 'Can’t be drawn')}</span>;
+  return (
+    <span className={styles.placeholder}>
+      {t('panels:diagram.references.cantDraw', 'Can’t be drawn')}
+    </span>
+  );
 }

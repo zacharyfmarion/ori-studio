@@ -78,7 +78,10 @@ export type CreaseExportSpreadPicture =
     };
 
 /** The frame of `kernel`'s figure turned by `turnDeg`, clockwise on the page. */
-export function creaseExportSpreadFrame(kernel: OristudioCpFoldedPaperScene, turnDeg = 0): CreaseExportSpreadFrame {
+export function creaseExportSpreadFrame(
+  kernel: OristudioCpFoldedPaperScene,
+  turnDeg = 0
+): CreaseExportSpreadFrame {
   const scale = kernel.sheet > 0 ? SPREAD_FRAME_SHEET / kernel.sheet : 1;
   const turn = turnClockwise(turnDeg);
   const toScenePx = (point: Point): ScenePoint => {
@@ -95,7 +98,11 @@ export function creaseExportSpreadFrame(kernel: OristudioCpFoldedPaperScene, tur
       flat.maxY = Math.max(flat.maxY, y);
     }
   }
-  return { toScenePx, scale, flat: Number.isFinite(flat.minX) ? flat : { minX: 0, minY: 0, maxX: 0, maxY: 0 } };
+  return {
+    toScenePx,
+    scale,
+    flat: Number.isFinite(flat.minX) ? flat : { minX: 0, minY: 0, maxX: 0, maxY: 0 },
+  };
 }
 
 /**
@@ -160,7 +167,13 @@ export function creaseExportSpreadPicture(
 ): CreaseExportSpreadPicture | null {
   if (settled.kind === 'flat') return null;
   if (settled.kind === 'scene') {
-    return { kind: 'scene', spread: spread.kind, scene: settled.scene, scale: frame.scale, flat: frame.flat };
+    return {
+      kind: 'scene',
+      spread: spread.kind,
+      scene: settled.scene,
+      scale: frame.scale,
+      flat: frame.flat,
+    };
   }
   return {
     kind: 'raster',

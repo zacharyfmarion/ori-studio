@@ -27,7 +27,15 @@ function render(props: Partial<Props> = {}) {
   const onPreview = vi.fn();
   const onCommit = vi.fn<Props['onCommit']>();
   const onCancel = vi.fn();
-  const all: Props = { turn: 30, stops: STOPS, disabled: false, onPreview, onCommit, onCancel, ...props };
+  const all: Props = {
+    turn: 30,
+    stops: STOPS,
+    disabled: false,
+    onPreview,
+    onCommit,
+    onCancel,
+    ...props,
+  };
   act(() => root?.render(<DiagramStepRotationRow {...all} />));
   const slider = container.querySelector<HTMLInputElement>('input[type="range"]');
   if (!slider) throw new Error('no slider');
@@ -38,7 +46,8 @@ function render(props: Partial<Props> = {}) {
     onPreview,
     onCommit,
     onCancel,
-    rerender: (next: Partial<Props>) => act(() => root?.render(<DiagramStepRotationRow {...all} {...next} />)),
+    rerender: (next: Partial<Props>) =>
+      act(() => root?.render(<DiagramStepRotationRow {...all} {...next} />)),
   };
 }
 
@@ -94,7 +103,10 @@ describe('DiagramStepRotationRow', () => {
   it('takes a straight stop a few thousandths from an upright one as it, as kept faces measure them', () => {
     const { view } = render({ stops: { straight: [45.001, 135.001], upright: [45.004] } });
     const ticks = [...view.querySelectorAll<HTMLElement>('[data-slider-detent]')];
-    expect(ticks.map((tick) => tick.getAttribute('data-slider-detent'))).toEqual(['45.004', '135.001']);
+    expect(ticks.map((tick) => tick.getAttribute('data-slider-detent'))).toEqual([
+      '45.004',
+      '135.001',
+    ]);
     expect(ticks[0]!.hasAttribute('data-strong')).toBe(true);
   });
 
@@ -102,8 +114,15 @@ describe('DiagramStepRotationRow', () => {
     const { view } = render();
     const ticks = [...view.querySelectorAll<HTMLElement>('[data-slider-detent]')];
     // 0° is both ends of the track, where no tick is drawn.
-    expect(ticks.map((tick) => tick.getAttribute('data-slider-detent'))).toEqual(['45', '90', '180', '270']);
-    expect(ticks.filter((tick) => tick.hasAttribute('data-strong')).map((tick) => tick.title)).toEqual(['Upright: 45°']);
+    expect(ticks.map((tick) => tick.getAttribute('data-slider-detent'))).toEqual([
+      '45',
+      '90',
+      '180',
+      '270',
+    ]);
+    expect(
+      ticks.filter((tick) => tick.hasAttribute('data-strong')).map((tick) => tick.title)
+    ).toEqual(['Upright: 45°']);
     expect(ticks[1]!.title).toBe('Straight: 90°');
   });
 
@@ -162,7 +181,14 @@ describe('DiagramStepRotationRow', () => {
   it('turns 15° with Shift and an arrow, coming round past 360°', () => {
     const { slider, onCommit } = render({ turn: 350 });
     act(() => {
-      slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true, cancelable: true }));
+      slider.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'ArrowRight',
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
     });
     expect(onCommit).toHaveBeenCalledExactlyOnceWith(5, 'slider');
   });

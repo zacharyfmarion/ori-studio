@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
-import { DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS, emptyOristudioCpSelection } from '../../lib/creasePatternViewport';
+import {
+  DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+  emptyOristudioCpSelection,
+} from '../../lib/creasePatternViewport';
 import { UNSEARCHED_FRONTIER } from '../../lib/layerOrderPlace';
 import {
   createNativeCreasePatternProjectFile,
@@ -59,7 +62,10 @@ describe('the layer-order search’s frontier, by handle', () => {
   it('lays a figure’s own report over its handle’s, and reads nothing for no handle', () => {
     noteSolutionFrontier(5, { discovered: 4, hasNext: false });
     expect(foldedFigureFrontier(FIGURE_ON_SECOND)).toEqual({ cases: 4, complete: true });
-    expect(foldedFigureFrontier({ ...FIGURE_ON_SECOND, handle: null })).toEqual({ cases: 2, complete: false });
+    expect(foldedFigureFrontier({ ...FIGURE_ON_SECOND, handle: null })).toEqual({
+      cases: 2,
+      complete: false,
+    });
   });
 
   it('is never written to a file, and a reopened figure reads only its snapshot', () => {
@@ -90,7 +96,8 @@ describe('the layer-order search’s frontier, by handle', () => {
     expect((figure.snapshot as { discovered_fold_cases: number }).discovered_fold_cases).toBe(2);
     expect(text).not.toMatch(/frontier/iu);
 
-    const reopened = parseNativeProjectFile(text).workspace.creasePattern?.viewState.foldedFigures[0];
+    const reopened =
+      parseNativeProjectFile(text).workspace.creasePattern?.viewState.foldedFigures[0];
     expect(reopened?.handle).toBeNull();
     // Reloaded, it has no search: it shows what its snapshot says.
     expect(foldedFigureFrontier(reopened)).toEqual({ cases: 2, complete: false });

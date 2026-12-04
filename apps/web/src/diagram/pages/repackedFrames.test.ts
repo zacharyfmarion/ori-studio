@@ -17,7 +17,12 @@ import { cpStep } from '../document/diagramSteps.fixtures';
 import type { DiagramPagesLayout, LayoutCell } from './diagramPageLayout';
 import { layoutDiagram } from './diagramPages';
 import { estimateTextSetter } from './estimateTextSetter';
-import { adoptPacking, adoptPageArrangements, followPageArrangements, repackPages } from './pageArrangements';
+import {
+  adoptPacking,
+  adoptPageArrangements,
+  followPageArrangements,
+  repackPages,
+} from './pageArrangements';
 import { pageOffset } from './pagePlacement';
 import { flowSlot, keepsMovedFrame, placedIn } from './repackedFrames';
 import { settlePlaces } from './stepPlaces';
@@ -37,11 +42,22 @@ const at = (band: number, x: number, bend = false): DiagramArrangedStep => ({
   band,
   ...(bend ? { bend: true as const } : {}),
 });
-const arrangement = (steps: Record<string, DiagramArrangedStep>): DiagramPageArrangement => ({ signature: 'pack-3:old', k: 1, steps });
+const arrangement = (steps: Record<string, DiagramArrangedStep>): DiagramPageArrangement => ({
+  signature: 'pack-3:old',
+  k: 1,
+  steps,
+});
 
 describe('flowSlot', () => {
   it('reads a step’s place along its band as the band reads: an even band from the left, an odd one from the right', () => {
-    const page = arrangement({ a: at(0, 0), b: at(0, 20), c: at(1, 40), d: at(1, 20), e: at(1, 0), f: at(0, 40, true) });
+    const page = arrangement({
+      a: at(0, 0),
+      b: at(0, 20),
+      c: at(1, 40),
+      d: at(1, 20),
+      e: at(1, 0),
+      f: at(0, 40, true),
+    });
     expect(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => flowSlot(page, id))).toEqual([
       { band: 0, bend: false, along: 0 },
       { band: 0, bend: false, along: 1 },
@@ -61,12 +77,25 @@ describe('keepsMovedFrame', () => {
   };
 
   it('keeps a step in the same place: its band, its place along it, in a bend there or not as before — wherever its home is now', () => {
-    const now = arrangement({ a: at(0, 3), b: at(0, 31), c: at(0, 44, true), f: at(1, 52), g: at(1, 17) });
-    for (const id of ['a', 'b', 'c', 'f', 'g']) expect(keepsMovedFrame(stored, 'a', id, now), id).toBe(true);
+    const now = arrangement({
+      a: at(0, 3),
+      b: at(0, 31),
+      c: at(0, 44, true),
+      f: at(1, 52),
+      g: at(1, 17),
+    });
+    for (const id of ['a', 'b', 'c', 'f', 'g'])
+      expect(keepsMovedFrame(stored, 'a', id, now), id).toBe(true);
   });
 
   it('sends home a step whose place along its band changed: a step put in before it, or one before it gone', () => {
-    const putIn = arrangement({ a: at(0, 0), n: at(0, 20), b: at(0, 40), f: at(1, 40), g: at(1, 20) });
+    const putIn = arrangement({
+      a: at(0, 0),
+      n: at(0, 20),
+      b: at(0, 40),
+      f: at(1, 40),
+      g: at(1, 20),
+    });
     expect(keepsMovedFrame(stored, 'a', 'a', putIn)).toBe(true);
     expect(keepsMovedFrame(stored, 'a', 'b', putIn)).toBe(false);
     const gone = arrangement({ b: at(0, 0), f: at(1, 40), g: at(1, 20) });
@@ -106,18 +135,33 @@ describe('keepsMovedFrame', () => {
 });
 
 /** The frame every step is moved by, its parts' offsets, its caption's measure and a size pin with it. */
-const PLACE: DiagramStepPlace = { frame: [3, -2], number: [1, 0], text: [0, 1.5], textWidth: 28, scale: { frameMm: 22 } };
+const PLACE: DiagramStepPlace = {
+  frame: [3, -2],
+  number: [1, 0],
+  text: [0, 1.5],
+  textWidth: 28,
+  scale: { frameMm: 22 },
+};
 const { frame: _frame, ...INSIDE } = PLACE;
 
 /** Nine crease-pattern steps on one flow page with no title block, packed and held, each step's frame moved by hand. */
 function heldPage(): DiagramDocument {
-  const steps = Array.from({ length: 9 }, (_, index) => ({ ...cpStep(`s${index}`), text: index % 2 ? 'Fold the corner up to the centre line.' : 'Fold.' }));
-  const base = setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
-    layout: 'flow',
-    stepsPerPage: 9,
-    titleBlock: PAGE_SETTINGS.titleBlock.legacy,
-  });
-  const placed = { ...base, steps: base.steps.map((entry) => (isTurn(entry) ? entry : { ...entry, place: PLACE })) };
+  const steps = Array.from({ length: 9 }, (_, index) => ({
+    ...cpStep(`s${index}`),
+    text: index % 2 ? 'Fold the corner up to the centre line.' : 'Fold.',
+  }));
+  const base = setPageSetup(
+    insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0),
+    {
+      layout: 'flow',
+      stepsPerPage: 9,
+      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+    }
+  );
+  const placed = {
+    ...base,
+    steps: base.steps.map((entry) => (isTurn(entry) ? entry : { ...entry, place: PLACE })),
+  };
   return adoptPageArrangements(placed, layoutDiagram(placed, estimateTextSetter).packed ?? {});
 }
 
@@ -133,13 +177,24 @@ function alongBand(document: DiagramDocument, band: number): string[] {
 }
 
 /** `document` with the places of `a` and `b` swapped in its page's arrangement, signed `signature` if given. */
-function withSwapped(document: DiagramDocument, a: string, b: string, signature?: string): DiagramDocument {
+function withSwapped(
+  document: DiagramDocument,
+  a: string,
+  b: string,
+  signature?: string
+): DiagramDocument {
   const [first, kept] = storedOf(document);
   const steps = { ...kept.steps, [a]: kept.steps[b]!, [b]: kept.steps[a]! };
-  return { ...document, pageArrangements: { [first]: { ...kept, ...(signature ? { signature } : {}), steps } } };
+  return {
+    ...document,
+    pageArrangements: { [first]: { ...kept, ...(signature ? { signature } : {}), steps } },
+  };
 }
 
-const framed = (document: DiagramDocument) => stepsOf(document).filter((step) => step.place?.frame).map((step) => step.id);
+const framed = (document: DiagramDocument) =>
+  stepsOf(document)
+    .filter((step) => step.place?.frame)
+    .map((step) => step.id);
 
 /** Each step drawn in its box, at its frame's offset (in its band's reading terms) or at home, the rest of its placement kept. */
 function expectDrawn(layout: DiagramPagesLayout, home: ReadonlySet<string>) {
@@ -147,15 +202,19 @@ function expectDrawn(layout: DiagramPagesLayout, home: ReadonlySet<string>) {
   const packed = Object.values(layout.packed ?? {})[0];
   for (const cell of page.cells) {
     const box = packed ? packed.steps[cell.stepId]!.box : null;
-    const [dx, dy] = home.has(cell.stepId) ? [0, 0] : pageOffset(PLACE, 'frame', Boolean(cell.rightToLeft));
-    if (box) expect([cell.cellMm.x, cell.cellMm.y], cell.stepId).toEqual([box[0] + dx, box[1] + dy]);
+    const [dx, dy] = home.has(cell.stepId)
+      ? [0, 0]
+      : pageOffset(PLACE, 'frame', Boolean(cell.rightToLeft));
+    if (box)
+      expect([cell.cellMm.x, cell.cellMm.y], cell.stepId).toEqual([box[0] + dx, box[1] + dy]);
     // A frame sent home leaves the rest of its placement: the layout says so as it will once adopted.
     expect(cell.placed?.offsets, cell.stepId).toEqual(home.has(cell.stepId) ? INSIDE : PLACE);
   }
 }
 
 /** A layout's cells, as compared between two diagrams that should draw the same. */
-const cellsOf = (layout: DiagramPagesLayout): LayoutCell[] => layout.pages.flatMap((page) => page.cells);
+const cellsOf = (layout: DiagramPagesLayout): LayoutCell[] =>
+  layout.pages.flatMap((page) => page.cells);
 
 describe('a flow page packed afresh with frames moved by hand', () => {
   it('opened with a stale arrangement: draws the two steps that swapped places along a band at home, before any adoption', () => {
@@ -228,13 +287,19 @@ function heldPages(): DiagramDocument {
     text: index % 2 ? 'Fold the corner up to the centre line.' : 'Fold.',
     breakBefore: index > 0 && index % 6 === 0,
   }));
-  const base = setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
-    layout: 'flow',
-    stepsPerPage: 6,
-    flowContinuation: 'spread',
-    titleBlock: PAGE_SETTINGS.titleBlock.legacy,
-  });
-  const placed = { ...base, steps: base.steps.map((entry) => (isTurn(entry) ? entry : { ...entry, place: PLACE })) };
+  const base = setPageSetup(
+    insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0),
+    {
+      layout: 'flow',
+      stepsPerPage: 6,
+      flowContinuation: 'spread',
+      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+    }
+  );
+  const placed = {
+    ...base,
+    steps: base.steps.map((entry) => (isTurn(entry) ? entry : { ...entry, place: PLACE })),
+  };
   return adoptPageArrangements(placed, layoutDiagram(placed, estimateTextSetter).packed ?? {});
 }
 
@@ -244,37 +309,58 @@ const stacksUp = (arrangement: DiagramPageArrangement, first: string, next: stri
 
 describe('a flow page whose rows now stack from its other end (Zach, 2026-10-15)', () => {
   it.each([
-    ['the title block turned on', (document: DiagramDocument) => setPageSetup(document, { titleBlock: { enabled: true, heightShare: 0.27 } })],
-    ['the first page’s side changed', (document: DiagramDocument) => setPageSetup(document, { firstPageSide: 'right' })],
-    ['a page break put in on the first page', (document: DiagramDocument) => setStepBreakBefore(document, 's3', true)],
-  ])('%s: every step on the pages it moves to the other side of their spread goes home, all inside its box kept', (_label, edit) => {
-    const held = heldPages();
-    // Pages s6, s12 and s18 start: a right page, its rows stacked from its foot, then a left one, then a right one.
-    const firsts = ['s6', 's12', 's18'];
-    expect(firsts.map((first) => stacksUp(held.pageArrangements![first]!, first, `s${Number(first.slice(1)) + 2}`))).toEqual([true, false, true]);
-    // The edit lands as the store lands it: arrangements following their pages, frames off their place home.
-    const edited = edit(held);
-    const landed = settlePlaces(held, followPageArrangements(held, edited));
-    const later = stepsOf(held)
-      .slice(6)
-      .map((step) => step.id);
-    expect(framed(landed.document).filter((id) => later.includes(id))).toEqual([]);
-    for (const id of later) expect(stepsOf(landed.document).find((step) => step.id === id)!.place, id).toEqual(INSIDE);
-    // Packed afresh, each of those pages stacks its rows from its other end: band 0 is where band 2 was. Each step on
-    // it keeps its band and its place along it, so an offset made against its old neighbours would land among new ones.
-    const layout = layoutDiagram(landed.document, estimateTextSetter);
-    for (const first of firsts) {
-      const packed = layout.packed![first]!;
-      const next = `s${Number(first.slice(1)) + 2}`;
-      expect(stacksUp(packed, first, next), first).toBe(!stacksUp(held.pageArrangements![first]!, first, next));
-      for (const id of later.filter((each) => Object.hasOwn(packed.steps, each)))
-        expect(flowSlot(packed, id), id).toEqual(flowSlot(held.pageArrangements![first]!, id));
+    [
+      'the title block turned on',
+      (document: DiagramDocument) =>
+        setPageSetup(document, { titleBlock: { enabled: true, heightShare: 0.27 } }),
+    ],
+    [
+      'the first page’s side changed',
+      (document: DiagramDocument) => setPageSetup(document, { firstPageSide: 'right' }),
+    ],
+    [
+      'a page break put in on the first page',
+      (document: DiagramDocument) => setStepBreakBefore(document, 's3', true),
+    ],
+  ])(
+    '%s: every step on the pages it moves to the other side of their spread goes home, all inside its box kept',
+    (_label, edit) => {
+      const held = heldPages();
+      // Pages s6, s12 and s18 start: a right page, its rows stacked from its foot, then a left one, then a right one.
+      const firsts = ['s6', 's12', 's18'];
+      expect(
+        firsts.map((first) =>
+          stacksUp(held.pageArrangements![first]!, first, `s${Number(first.slice(1)) + 2}`)
+        )
+      ).toEqual([true, false, true]);
+      // The edit lands as the store lands it: arrangements following their pages, frames off their place home.
+      const edited = edit(held);
+      const landed = settlePlaces(held, followPageArrangements(held, edited));
+      const later = stepsOf(held)
+        .slice(6)
+        .map((step) => step.id);
+      expect(framed(landed.document).filter((id) => later.includes(id))).toEqual([]);
+      for (const id of later)
+        expect(stepsOf(landed.document).find((step) => step.id === id)!.place, id).toEqual(INSIDE);
+      // Packed afresh, each of those pages stacks its rows from its other end: band 0 is where band 2 was. Each step on
+      // it keeps its band and its place along it, so an offset made against its old neighbours would land among new ones.
+      const layout = layoutDiagram(landed.document, estimateTextSetter);
+      for (const first of firsts) {
+        const packed = layout.packed![first]!;
+        const next = `s${Number(first.slice(1)) + 2}`;
+        expect(stacksUp(packed, first, next), first).toBe(
+          !stacksUp(held.pageArrangements![first]!, first, next)
+        );
+        for (const id of later.filter((each) => Object.hasOwn(packed.steps, each)))
+          expect(flowSlot(packed, id), id).toEqual(flowSlot(held.pageArrangements![first]!, id));
+      }
+      // Drawn at home before any adoption, and the adoption sends nothing more home there: the first page's own steps
+      // keep their offsets where they keep their places, s0 among them.
+      for (const cell of cellsOf(layout).filter((each) => later.includes(each.stepId)))
+        expect(cell.placed?.offsets, cell.stepId).toEqual(INSIDE);
+      const adopted = adoptPacking(landed.document, layout.packed!);
+      expect(framed(adopted.document).filter((id) => later.includes(id))).toEqual([]);
+      expect(framed(adopted.document)).toContain('s0');
     }
-    // Drawn at home before any adoption, and the adoption sends nothing more home there: the first page's own steps
-    // keep their offsets where they keep their places, s0 among them.
-    for (const cell of cellsOf(layout).filter((each) => later.includes(each.stepId))) expect(cell.placed?.offsets, cell.stepId).toEqual(INSIDE);
-    const adopted = adoptPacking(landed.document, layout.packed!);
-    expect(framed(adopted.document).filter((id) => later.includes(id))).toEqual([]);
-    expect(framed(adopted.document)).toContain('s0');
-  });
+  );
 });

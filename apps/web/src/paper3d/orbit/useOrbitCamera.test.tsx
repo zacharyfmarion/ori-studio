@@ -306,7 +306,14 @@ describe('useOrbitCamera orbit', () => {
       camera().pointer.cancel();
       camera().gesture.end();
     });
-    expect(onGesture.mock.calls.map(([active]) => active)).toEqual([true, false, true, false, true, false]);
+    expect(onGesture.mock.calls.map(([active]) => active)).toEqual([
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+    ]);
     // Unmounted mid-drag: no release will come, so it lets go then.
     act(() => {
       camera().pointer.down(pointer({ pointerId: 4 }));
@@ -456,7 +463,10 @@ describe('useOrbitCamera turntable', () => {
     for (const [dx, dy] of strokes) {
       act(() => {
         camera().pointer.down(pointer({ clientX: x, clientY: y }));
-        for (let step = 1; step <= 8; step += 1) camera().pointer.move(pointer({ clientX: x + (dx! * step) / 8, clientY: y + (dy! * step) / 8 }));
+        for (let step = 1; step <= 8; step += 1)
+          camera().pointer.move(
+            pointer({ clientX: x + (dx! * step) / 8, clientY: y + (dy! * step) / 8 })
+          );
         camera().pointer.up(pointer({ clientX: x + dx!, clientY: y + dy! }));
       });
       x += dx!;
@@ -500,7 +510,10 @@ describe('useOrbitCamera turntable', () => {
     vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {
       frames.length = 0;
     });
-    const { camera } = renderCamera({ initialView: { yaw: 0, pitch: -Math.PI, zoom: 1, roll: 0 }, turntable: TABLE });
+    const { camera } = renderCamera({
+      initialView: { yaw: 0, pitch: -Math.PI, zoom: 1, roll: 0 },
+      turntable: TABLE,
+    });
     act(() => camera().lookFrom(TOP));
     const seen: number[] = [];
     for (let i = 0; i < 60 && frames.length > 0; i += 1) {

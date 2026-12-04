@@ -2,7 +2,13 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from './Tooltip';
-import { revealScroll, ToolRail, ToolRailButtons, type ToolRailGroup, type ToolRailTool } from './ToolRail';
+import {
+  revealScroll,
+  ToolRail,
+  ToolRailButtons,
+  type ToolRailGroup,
+  type ToolRailTool,
+} from './ToolRail';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -31,7 +37,11 @@ function tool(id: string, overrides: Partial<ToolRailTool> = {}): ToolRailTool {
   };
 }
 
-function render(props: { groups: ToolRailGroup[]; header?: string; storageKey?: string }): HTMLDivElement {
+function render(props: {
+  groups: ToolRailGroup[];
+  header?: string;
+  storageKey?: string;
+}): HTMLDivElement {
   container?.remove();
   act(() => root?.unmount());
   container = document.createElement('div');
@@ -84,7 +94,14 @@ describe('ToolRail', () => {
 
   it('lays a control group out as one control, not grid cells', () => {
     const host = render({
-      groups: [{ id: 'type', label: 'Type', railLabel: 'Type', content: { control: <div role="group" /> } }],
+      groups: [
+        {
+          id: 'type',
+          label: 'Type',
+          railLabel: 'Type',
+          content: { control: <div role="group" /> },
+        },
+      ],
     });
     const list = host.querySelector('#test-rail-type')!;
     expect(list.hasAttribute('data-control')).toBe(true);
@@ -94,10 +111,14 @@ describe('ToolRail', () => {
   // The rail is a grid with one explicit row, so a header names both rows and
   // a rail without one gains no child at all.
   it('adds a header row only when it has one', () => {
-    const groups: ToolRailGroup[] = [{ id: 'a', label: 'A', railLabel: 'A', content: { tools: [tool('One')] } }];
+    const groups: ToolRailGroup[] = [
+      { id: 'a', label: 'A', railLabel: 'A', content: { tools: [tool('One')] } },
+    ];
     const bare = render({ groups }).querySelector('aside')!;
     expect(bare.hasAttribute('data-header')).toBe(false);
-    expect([...bare.children].map((node) => node.getAttribute('data-rail-part'))).toEqual(['groups']);
+    expect([...bare.children].map((node) => node.getAttribute('data-rail-part'))).toEqual([
+      'groups',
+    ]);
 
     const headed = render({ groups, header: 'Latch' }).querySelector('aside')!;
     expect(headed.hasAttribute('data-header')).toBe(true);
@@ -110,7 +131,13 @@ describe('ToolRail', () => {
   it('keeps its open groups for as long as it lives without a storage key, and across mounts with one', () => {
     const groups: ToolRailGroup[] = [
       { id: 'a', label: 'A', railLabel: 'A', content: { tools: [tool('One')] } },
-      { id: 'b', label: 'B', railLabel: 'B', collapsedByDefault: true, content: { tools: [tool('Two')] } },
+      {
+        id: 'b',
+        label: 'B',
+        railLabel: 'B',
+        collapsedByDefault: true,
+        content: { tools: [tool('Two')] },
+      },
     ];
     const toggle = (host: HTMLElement, id: string) =>
       host.querySelector<HTMLButtonElement>(`[aria-controls="test-rail-${id}"]`)!;
@@ -145,14 +172,37 @@ describe('ToolRail’s groups that come with a tool', () => {
 
   it('brings a group that appears below the fold into the column’s view, and scrolls nothing else', () => {
     // The column shows 0–300 px of the screen; a group comes in at 266–454, under the fold (an iPad on its side).
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 180, x: 0, y: top, width: 180, height: bottom - top }) as DOMRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const rect = (top: number, bottom: number) =>
+        ({
+          top,
+          bottom,
+          left: 0,
+          right: 180,
+          x: 0,
+          y: top,
+          width: 180,
+          height: bottom - top,
+        }) as DOMRect;
       if (this.dataset.railPart === 'groups') return rect(0, 300);
       if (this.getAttribute('aria-label') === 'Style') return rect(266, 454);
       return rect(0, 0);
     });
-    const tools: ToolRailGroup = { id: 'text', label: 'Text', railLabel: 'Text', content: { tools: [tool('Label')] } };
-    const style: ToolRailGroup = { id: 'style', label: 'Style', railLabel: 'Style', reveal: true, content: { control: <div /> } };
+    const tools: ToolRailGroup = {
+      id: 'text',
+      label: 'Text',
+      railLabel: 'Text',
+      content: { tools: [tool('Label')] },
+    };
+    const style: ToolRailGroup = {
+      id: 'style',
+      label: 'Style',
+      railLabel: 'Style',
+      reveal: true,
+      content: { control: <div /> },
+    };
     const quiet: ToolRailGroup = { ...style, id: 'quiet', label: 'Quiet', reveal: false };
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -169,7 +219,11 @@ describe('ToolRail’s groups that come with a tool', () => {
     const column = container.querySelector<HTMLDivElement>('[data-rail-part="groups"]')!;
     Object.defineProperty(column, 'clientHeight', { configurable: true, value: 300 });
     let scrolled = 0;
-    Object.defineProperty(column, 'scrollTop', { configurable: true, get: () => scrolled, set: (value: number) => (scrolled = value) });
+    Object.defineProperty(column, 'scrollTop', {
+      configurable: true,
+      get: () => scrolled,
+      set: (value: number) => (scrolled = value),
+    });
     // A group that does not ask to be revealed stays where it came in.
     show([tools, quiet]);
     expect(scrolled).toBe(0);
@@ -193,14 +247,29 @@ describe('ToolRail’s groups that come with a tool', () => {
             control: (
               <ToolRailButtons
                 tools={[
-                  tool('Bold', { toggle: true, active: true, tooltipSide: 'top', onSelect: () => toggled.push('Bold') }),
-                  tool('Halo', { toggle: true, active: false, available: false, onSelect: () => toggled.push('Halo') }),
+                  tool('Bold', {
+                    toggle: true,
+                    active: true,
+                    tooltipSide: 'top',
+                    onSelect: () => toggled.push('Bold'),
+                  }),
+                  tool('Halo', {
+                    toggle: true,
+                    active: false,
+                    available: false,
+                    onSelect: () => toggled.push('Halo'),
+                  }),
                 ]}
               />
             ),
           },
         },
-        { id: 'draw', label: 'Draw', railLabel: 'Draw', content: { tools: [tool('Line', { active: true })] } },
+        {
+          id: 'draw',
+          label: 'Draw',
+          railLabel: 'Draw',
+          content: { tools: [tool('Line', { active: true })] },
+        },
       ],
     });
     expect(button(host, 'Bold').getAttribute('aria-pressed')).toBe('true');

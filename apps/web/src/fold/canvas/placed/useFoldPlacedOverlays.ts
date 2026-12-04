@@ -99,9 +99,9 @@ export function useFoldPlacedOverlays(input: {
   const located = useMemo(() => {
     if (!index) return null;
     const lines = pleatLines
-      ? [pleatLines.first, pleatLines.second].map(span => span && lineThrough(...span))
+      ? [pleatLines.first, pleatLines.second].map((span) => span && lineThrough(...span))
       : [sceneLine];
-    const drawn = lines.flatMap(line => {
+    const drawn = lines.flatMap((line) => {
       if (!line) return [];
       const pieces = map ? foldPlacedLocatedLines(index, map, line) : null;
       if (pieces) return pieces;
@@ -118,7 +118,12 @@ export function useFoldPlacedOverlays(input: {
   const moving = useMemo(() => {
     if (!analysis || refused) return null;
     const hovered = hoveredFlap === null ? [] : (section?.flaps[hoveredFlap]?.faces ?? []);
-    return { line: analysis.line, sign: analysis.side === 'positive' ? (1 as const) : (-1 as const), faces: analysis.moving, hovered };
+    return {
+      line: analysis.line,
+      sign: analysis.side === 'positive' ? (1 as const) : (-1 as const),
+      faces: analysis.moving,
+      hovered,
+    };
   }, [analysis, refused, hoveredFlap, section]);
   // The picked plane and its frame: the same for every frame the camera settles on, so the fills are too.
   const pickedPlane = index?.placed?.plane ?? null;
@@ -127,15 +132,24 @@ export function useFoldPlacedOverlays(input: {
     if (!placed || !scene) return null;
     const clip =
       moving && frame
-        ? foldPlacedMovingClip(frame, moving.line, moving.sign, { kernel: foldKernelFrame(scene.spatial), centroid: modelCentroid(scene.spatial.render) })
+        ? foldPlacedMovingClip(frame, moving.line, moving.sign, {
+            kernel: foldKernelFrame(scene.spatial),
+            centroid: modelCentroid(scene.spatial.render),
+          })
         : null;
     return {
       walls: refused ? null : squashWalls,
-      moving: moving && pickedPlane !== null ? { faces: moving.faces, hovered: moving.hovered, plane: pickedPlane, clip } : null,
+      moving:
+        moving && pickedPlane !== null
+          ? { faces: moving.faces, hovered: moving.hovered, plane: pickedPlane, clip }
+          : null,
       targets: tuck
         ? {
             listed: tuck.targets.map((target) => target.face),
-            taken: [...(tuck.target ? [tuck.target.face] : []), ...(tuck.additional?.map((target) => target.face) ?? [])],
+            taken: [
+              ...(tuck.target ? [tuck.target.face] : []),
+              ...(tuck.additional?.map((target) => target.face) ?? []),
+            ],
           }
         : null,
     };
@@ -156,7 +170,10 @@ export function useFoldPlacedOverlays(input: {
     if (!danger) return null;
     const lines = foldPlacedHeldLines(scene, refused?.edges, spreadMap);
     if (lines.folded.length === 0 && lines.creasePattern.length === 0) return null;
-    return { folded: { lines: lines.folded, ink: danger }, 'crease-pattern': { lines: lines.creasePattern, ink: danger } };
+    return {
+      folded: { lines: lines.folded, ink: danger },
+      'crease-pattern': { lines: lines.creasePattern, ink: danger },
+    };
   }, [danger, scene, refused, spreadMap]);
   const [echo, setEcho] = useState<FoldPick | null>(null);
   const [retaken, setRetaken] = useState<readonly FoldPick[] | null>(null);

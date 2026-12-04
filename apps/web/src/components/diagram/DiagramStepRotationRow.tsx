@@ -32,7 +32,12 @@ function detentsOf(stops: RotationStops, t: TFunction): SliderRowDetent[] {
   }));
   for (const value of stops.straight) {
     if (detents.some((detent) => Math.abs(detent.value - value) < SAME_STOP_DEG)) continue;
-    detents.push({ value, title: t('panels:diagram.pose.stopStraight', 'Straight: {{angle}}', { angle: degrees(value) }) });
+    detents.push({
+      value,
+      title: t('panels:diagram.pose.stopStraight', 'Straight: {{angle}}', {
+        angle: degrees(value),
+      }),
+    });
   }
   const zero = detents.find((detent) => detent.value === 0);
   if (zero) detents.push({ ...zero, value: 360 });
@@ -109,7 +114,11 @@ export function DiagramStepRotationRow({
         wrap
         detents={detents}
         format={degrees}
-        valueText={(value) => t('panels:diagram.pose.degrees', '{{degrees}}° clockwise', { degrees: Number(value.toFixed(1)) })}
+        valueText={(value) =>
+          t('panels:diagram.pose.degrees', '{{degrees}}° clockwise', {
+            degrees: Number(value.toFixed(1)),
+          })
+        }
         exact={{
           label: t('panels:diagram.pose.rotationExact', 'Exact rotation, in degrees'),
           title: t('panels:diagram.pose.rotationExactHint', 'Type an exact angle'),
@@ -134,7 +143,12 @@ export function DiagramStepRotationRow({
             commit(Math.round(value * 10) / 10, 'typed');
             return;
           }
-          commit(value, detents.some((detent) => Math.abs(detent.value - value) < ON_STOP_DEG) ? 'stop' : 'slider');
+          commit(
+            value,
+            detents.some((detent) => Math.abs(detent.value - value) < ON_STOP_DEG)
+              ? 'stop'
+              : 'slider'
+          );
         }}
       />
     </div>

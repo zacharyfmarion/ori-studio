@@ -33,7 +33,10 @@ export function paperFrameAbout(origin: Point): PaperFrame {
 }
 
 /** A saved record with its points in the crease pattern's coordinates, as the dialog takes it. */
-export function layerOrderRecordToSource(record: LayerOrderRecord, frame: PaperFrame): LayerOrderRecord {
+export function layerOrderRecordToSource(
+  record: LayerOrderRecord,
+  frame: PaperFrame
+): LayerOrderRecord {
   return withPoints(record, (at) => {
     const { x, y } = frame.toSource(at);
     return [x, y];
@@ -41,10 +44,16 @@ export function layerOrderRecordToSource(record: LayerOrderRecord, frame: PaperF
 }
 
 /** A record the dialog applied, with its points in the host's frame, as the host saves it. */
-export function layerOrderRecordFromSource(record: LayerOrderRecord, frame: PaperFrame): LayerOrderRecord {
+export function layerOrderRecordFromSource(
+  record: LayerOrderRecord,
+  frame: PaperFrame
+): LayerOrderRecord {
   return withPoints(record, ([x, y]) => frame.fromSource({ x, y }));
 }
 
-function withPoints(record: LayerOrderRecord, move: (at: LayerOrderPoint) => LayerOrderPoint): LayerOrderRecord {
+function withPoints(
+  record: LayerOrderRecord,
+  move: (at: LayerOrderPoint) => LayerOrderPoint
+): LayerOrderRecord {
   return { ...record, faces: record.faces.map((face) => ({ ...face, at: move(face.at) })) };
 }

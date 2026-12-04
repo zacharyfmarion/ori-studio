@@ -28,14 +28,22 @@
  * Pure: no store, no DOM.
  */
 import { seenFromTheBack } from '../../lib/stepDiagram/diagramModel';
-import type { StepDiagramModel, StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
+import type {
+  StepDiagramModel,
+  StepDiagramPrimitive,
+} from '../../lib/stepDiagram/stepDiagramModel';
 import { referencesStepDiagramMarks } from '../../cp-workspace/references/referencesStepExport';
 import { arcExtent, type DiagramArc } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { DEFAULT_PAPER_SIZE_MM } from '../../lib/paper/paperPage';
 import { PT_TO_CSS_PX } from '../../lib/paper/paperStyle';
 import { DEFAULT_PAPER_EXPORT_MARKS, type PaperExportMarks } from '../../lib/paperExportSettings';
 import { REFERENCE_LINE_COLOR } from '../annotate/annotationColors';
-import { cleanAnnotation, MAX_STEP_ANNOTATIONS, textEms, type PicturePoint } from '../annotate/annotationModel';
+import {
+  cleanAnnotation,
+  MAX_STEP_ANNOTATIONS,
+  textEms,
+  type PicturePoint,
+} from '../annotate/annotationModel';
 import { LABEL_BASELINE } from '../annotate/annotationPrimitives';
 import { authorMarksOf, showsCard } from '../document/cardMarks';
 import {
@@ -129,12 +137,21 @@ export function liftCardMarks(
   });
 
   /** One primitive as a mark, a line as a piece to merge; null for what stays the paper. */
-  function liftedMark(primitive: StepDiagramPrimitive, index: number): LinePiece | Omit<KnownDiagramAnnotation, 'id'> | null {
+  function liftedMark(
+    primitive: StepDiagramPrimitive,
+    index: number
+  ): LinePiece | Omit<KnownDiagramAnnotation, 'id'> | null {
     switch (primitive.kind) {
       case 'line': {
         const lifts = LIFTED_LINES[primitive.style];
         if (!lifts) return null;
-        return { index, style: primitive.style, ...lifts, from: toPicture(primitive.from), to: toPicture(primitive.to) };
+        return {
+          index,
+          style: primitive.style,
+          ...lifts,
+          from: toPicture(primitive.from),
+          to: toPicture(primitive.to),
+        };
       }
       case 'point': {
         const at = toPicture(primitive.at);
@@ -179,28 +196,37 @@ export function liftCardMarks(
 
   // Every lifted mark in the card's order, each merged line where its first piece was.
   const ordered = [
-    ...mergedLines(pieces, Math.max(card.sheet.width, card.sheet.height)).map(({ index, kind, color, from, to }) => ({
-      index,
-      mark: { kind, from, to, ...(color !== undefined ? { color } : {}) },
-    })),
+    ...mergedLines(pieces, Math.max(card.sheet.width, card.sheet.height)).map(
+      ({ index, kind, color, from, to }) => ({
+        index,
+        mark: { kind, from, to, ...(color !== undefined ? { color } : {}) },
+      })
+    ),
     ...others,
   ].sort((a, b) => a.index - b.index);
   if (ordered.length > cap) return null;
   const annotations = storedAnnotations(
-    ordered.map(({ mark }) => cleanAnnotation({ ...mark, id: newId('annotation'), imported: 'untouched' }))
+    ordered.map(({ mark }) =>
+      cleanAnnotation({ ...mark, id: newId('annotation'), imported: 'untouched' })
+    )
   );
   // The paper as it stands: the card's own primitives, unflipped — the painter turns it over itself — less every one
   // lifted and every one the Show menu can hide, shown or not, so one card has one sheet whatever the menu says (§6):
   // a reference line drawn as an arc, which nothing draws today and nothing lifts, is never the paper.
   const taken = new Set(card.primitives.filter((_, index) => lifted.has(index)));
   for (const primitive of hideable(model)) taken.add(primitive);
-  const sheet: StepDiagramModel = { ...model, primitives: model.primitives.filter((primitive) => !taken.has(primitive)) };
+  const sheet: StepDiagramModel = {
+    ...model,
+    primitives: model.primitives.filter((primitive) => !taken.has(primitive)),
+  };
   return { sheet, annotations };
 }
 
 /** The pieces of a card the Show menu can hide: its letters and its reference lines. */
 function hideable(model: StepDiagramModel): StepDiagramPrimitive[] {
-  const shown = new Set(referencesStepDiagramMarks(model, { letters: false, highlights: false }).primitives);
+  const shown = new Set(
+    referencesStepDiagramMarks(model, { letters: false, highlights: false }).primitives
+  );
   return model.primitives.filter((primitive) => !shown.has(primitive));
 }
 
@@ -220,7 +246,12 @@ export function liftedCardPicture(
   const sheet = split && storedStepDiagramModel(split.sheet);
   if (!split || !sheet) return null;
   return {
-    picture: { kind: 'step-diagram', model: sheet, mirrored: picture.mirrored, key: liftedStepDiagramKey(picture.key, picture.mirrored) },
+    picture: {
+      kind: 'step-diagram',
+      model: sheet,
+      mirrored: picture.mirrored,
+      key: liftedStepDiagramKey(picture.key, picture.mirrored),
+    },
     annotations: split.annotations,
   };
 }
@@ -240,7 +271,10 @@ export interface EditableCardMarks {
   fits: boolean;
 }
 
-export function editableCardMarks(step: DiagramStep, style: DiagramStyle): EditableCardMarks | null {
+export function editableCardMarks(
+  step: DiagramStep,
+  style: DiagramStyle
+): EditableCardMarks | null {
   if (isLockedStep(step) || !showsCard(step) || step.picture?.kind !== 'step-diagram') return null;
   const lifted = liftableMarkCount(step.picture, style);
   if (lifted === 0) return null;
@@ -263,7 +297,14 @@ function liftableMarkCount(picture: DiagramStepDiagramPicture, style: DiagramSty
   let count = byStyle.get(key);
   if (count === undefined) {
     let ids = 0;
-    const split = liftCardMarks(picture.model, picture.mirrored, DEFAULT_PAPER_EXPORT_MARKS, style, () => `count-${(ids += 1)}`, Infinity);
+    const split = liftCardMarks(
+      picture.model,
+      picture.mirrored,
+      DEFAULT_PAPER_EXPORT_MARKS,
+      style,
+      () => `count-${(ids += 1)}`,
+      Infinity
+    );
     count = split?.annotations.length ?? 0;
     byStyle.set(key, count);
   }
@@ -279,7 +320,10 @@ const liftableCounts = new WeakMap<DiagramStepDiagramPicture, Map<string, number
  * itself when every mark shows. Keyed apart from the card's own, which is
  * never stored.
  */
-export function shownCardPicture(picture: DiagramStepDiagramPicture, marks: PaperExportMarks): DiagramStepDiagramPicture {
+export function shownCardPicture(
+  picture: DiagramStepDiagramPicture,
+  marks: PaperExportMarks
+): DiagramStepDiagramPicture {
   if (marks.letters && marks.highlights) return picture;
   return {
     ...picture,

@@ -6,7 +6,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { foldPickData, foldPickIndex, sheetToScene } from '../../../fold/canvas/foldPicking';
 import { prepareFoldSheetBindings } from '../../../fold/canvas/foldPickPreparation';
-import { foldHomeOrient, foldHomeRotation, foldOrbitView, foldPlacedCamera, type FoldPaneFrame } from '../../../fold/canvas/placed/foldPlacedCamera';
+import {
+  foldHomeOrient,
+  foldHomeRotation,
+  foldOrbitView,
+  foldPlacedCamera,
+  type FoldPaneFrame,
+} from '../../../fold/canvas/placed/foldPlacedCamera';
 import { foldPlacedMap } from '../../../fold/canvas/placed/foldPlacedMap';
 import { foldMeshPivot, foldPlacedMesh } from '../../../fold/canvas/placed/foldPlacedMesh';
 import { foldStateDefaultView } from '../../../fold/canvas/placed/foldPlacedViews';
@@ -15,7 +21,12 @@ import type { FoldPickingRequest } from '../../../fold/canvas/useFoldPickPrepara
 import { marksMadeAt } from '../../../fold/canvas/useFoldCanvasVerbs';
 import type { FoldToolPreview } from '../../../fold/canvas/useFoldToolPreview';
 import { initialFoldReaderState, withFoldCursor } from '../../../fold/document/foldReaderState';
-import type { FoldModelLine, FoldOp, FoldSequenceDocument, SheetPoint } from '../../../fold/document/foldSequenceDocument';
+import type {
+  FoldModelLine,
+  FoldOp,
+  FoldSequenceDocument,
+  SheetPoint,
+} from '../../../fold/document/foldSequenceDocument';
 import { readFoldSequences } from '../../../fold/document/foldSequenceFile';
 import { flatSceneOf, type FoldPlacedScene } from '../../../fold/engine/foldEngineWire';
 import { repeatAxisLinesPlaced } from '../../../fold/repeat/repeatCanvasPlaced';
@@ -87,10 +98,15 @@ vi.mock('comlink', async (importOriginal) => ({
   },
 }));
 vi.mock('../../../generated/oristudio-fold-wasm/oristudio_fold_wasm', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../../generated/oristudio-fold-wasm/oristudio_fold_wasm')>();
+  const real =
+    await importOriginal<
+      typeof import('../../../generated/oristudio-fold-wasm/oristudio_fold_wasm')
+    >();
   const { readFileSync: read } = await import('node:fs');
   const { resolve: resolvePath } = await import('node:path');
-  const bytes = read(resolvePath(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'));
+  const bytes = read(
+    resolvePath(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm')
+  );
   return { ...real, default: async () => real.initSync({ module: bytes }) };
 });
 vi.mock('../../../monitoring', async (importOriginal) => {
@@ -98,12 +114,16 @@ vi.mock('../../../monitoring', async (importOriginal) => {
   return {
     ...actual,
     reportError: (error: unknown, context?: { surface?: string }) => {
-      harness.reported.push({ error: error instanceof Error ? error.message : JSON.stringify(error), surface: context?.surface ?? '' });
+      harness.reported.push({
+        error: error instanceof Error ? error.message : JSON.stringify(error),
+        surface: context?.surface ?? '',
+      });
     },
   };
 });
 vi.mock('../../../fold/canvas/placed/useFoldPlacedPane', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../fold/canvas/placed/useFoldPlacedPane')>();
+  const actual =
+    await importOriginal<typeof import('../../../fold/canvas/placed/useFoldPlacedPane')>();
   return {
     ...actual,
     useFoldPlacedPane: (...args: Parameters<typeof actual.useFoldPlacedPane>) => {
@@ -139,7 +159,10 @@ import { FoldCanvas } from './FoldCanvas';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 const EXAMPLES = resolve(process.cwd(), '../../tests/fixtures/fold-examples');
 const available = existsSync(WASM) && existsSync(EXAMPLES);
 
@@ -209,7 +232,8 @@ function workerRuntime(): FoldSessionRuntime {
       generation: () => 0,
       sheet: (paper) => ask((engine) => engine.sheet(paper)),
       step: (state, op, choices) => ask((engine) => engine.step(state, op, choices)),
-      returnTo: (current, target, history) => ask((engine) => engine.returnTo(current, target, history)),
+      returnTo: (current, target, history) =>
+        ask((engine) => engine.returnTo(current, target, history)),
       release: (states) => ask((engine) => engine.release([...states])),
     },
   };
@@ -223,7 +247,8 @@ function workerRuntime(): FoldSessionRuntime {
  * point of the crease pattern's sheet, or on the folded pane where it shows
  * a point of the sheet (the top layer there).
  */
-type Click = { on: 'folded' | 'crease-pattern'; at: SheetPoint } | { on: 'folded'; paper: SheetPoint };
+type Click =
+  { on: 'folded' | 'crease-pattern'; at: SheetPoint } | { on: 'folded'; paper: SheetPoint };
 const folded = (x: number, y: number): Click => ({ on: 'folded', at: [x, y] });
 const sheet = (x: number, y: number): Click => ({ on: 'crease-pattern', at: [x, y] });
 const paper = (x: number, y: number): Click => ({ on: 'folded', paper: [x, y] });
@@ -262,13 +287,23 @@ interface Recipe {
  */
 const landed = ({ session, preview }: Shown) => {
   const pending = session.store.getState().pending;
-  return pending.status === 'landed' && preview.step !== null && foldStepInputKey(pending.request) === preview.step.key;
+  return (
+    pending.status === 'landed' &&
+    preview.step !== null &&
+    foldStepInputKey(pending.request) === preview.step.key
+  );
 };
 
 /** The square folded in half, its top half down onto the bottom: two layers joined along y = ½. */
 const BOOK: FoldOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0, 0.5], [1, 0.5]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.5],
+      [1, 0.5],
+    ],
+  },
   moving: [0.5, 0.9],
   seed: { scope: 'all' },
 };
@@ -276,7 +311,13 @@ const BOOK: FoldOp = {
 const DIAGONAL_PRECREASE: FoldOp = {
   kind: 'precrease',
   direction: 'valley',
-  line: { via: 'free', through: [[0, 0], [1, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0],
+      [1, 1],
+    ],
+  },
   moving: [0.75, 0.25],
   seed: { scope: 'all' },
 };
@@ -284,7 +325,13 @@ const DIAGONAL_PRECREASE: FoldOp = {
 /** The top right corner folded down flat: a step Repeat can mirror, and T12's first step. */
 const CORNER: FoldOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.6, 1], [1, 0.6]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.6, 1],
+      [1, 0.6],
+    ],
+  },
   moving: [0.95, 0.95],
   seed: { scope: 'all' },
 };
@@ -292,7 +339,13 @@ const CORNER: FoldOp = {
 /** The preliminary base's point open-sunk, as the Open sink recipe below previews it. */
 const OPEN_SINK: FoldOp = {
   kind: 'open-sink',
-  line: { via: 'free', through: [[0.485, 0.785], [0.215, 0.515]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.485, 0.785],
+      [0.215, 0.515],
+    ],
+  },
   moving: [0.45, 0.65],
   seed: { scope: 'all' },
 };
@@ -305,51 +358,89 @@ const freeLines = (tools: FoldTools) => {
 /** The plan's `raise(c, p, θ)` (`implementation-plans/fold-3d-repeat.md`, Cases): a valley along x = c to θ, `moving = on = p`. */
 const raise = (c: number, p: SheetPoint, angle: number): FoldOp => ({
   kind: 'valley',
-  line: { via: 'free', through: [[c, 0], [c, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [c, 0],
+      [c, 1],
+    ],
+  },
   moving: p,
   seed: { scope: 'all' },
   angle,
   on: p,
 });
 /** T5's second step: the wing raised at x = ¾ folded on down flat. */
-const WING_DOWN: FoldOp = { kind: 'valley', line: { via: 'crease', at: [0.75, 0.5] }, moving: [0.9, 0.5], seed: { scope: 'all' }, angle: 180, on: [0.9, 0.5] };
+const WING_DOWN: FoldOp = {
+  kind: 'valley',
+  line: { via: 'crease', at: [0.75, 0.5] },
+  moving: [0.9, 0.5],
+  seed: { scope: 'all' },
+  angle: 180,
+  on: [0.9, 0.5],
+};
 /** T6's second step: the rest folded up flat against the standing wing, which lays the model flat where the wing stood (re-based). */
-const REST_UP: FoldOp = { kind: 'valley', line: { via: 'crease', at: [0.75, 0.5] }, moving: [0.3, 0.5], seed: { scope: 'all' }, angle: 180, on: [0.3, 0.5], up: 'front' };
+const REST_UP: FoldOp = {
+  kind: 'valley',
+  line: { via: 'crease', at: [0.75, 0.5] },
+  moving: [0.3, 0.5],
+  seed: { scope: 'all' },
+  angle: 180,
+  on: [0.3, 0.5],
+  up: 'front',
+};
 const X_HALF: FoldModelLine = { n: [1, 0], d: 0.5 };
 const Y_HALF: FoldModelLine = { n: [0, 1], d: 0.5 };
 
 /** Repeat taken up across `axis`, its range the document's steps `first` through `last`, by their place in it. */
-const repeatAcross = (axis: FoldModelLine, first: number, last = first) => (tools: FoldTools, document: FoldSequenceDocument | null) => {
-  tools.selectTool('repeat');
-  tools.setRepeatAxis(axis);
-  tools.setRepeatFirst(document!.steps[first]!.id);
-  tools.setRepeatLast(document!.steps[last]!.id);
-};
+const repeatAcross =
+  (axis: FoldModelLine, first: number, last = first) =>
+  (tools: FoldTools, document: FoldSequenceDocument | null) => {
+    tools.selectTool('repeat');
+    tools.setRepeatAxis(axis);
+    tools.setRepeatFirst(document!.steps[first]!.id);
+    tools.setRepeatLast(document!.steps[last]!.id);
+  };
 /** Repeat's axis `axis` hovered, as the pointer over it on either pane hovers it: one offered, and not refused. */
-const hoverAxis = (axis: FoldModelLine) => ({ preview }: Shown) => {
-  const repeat = preview.repeat!;
-  const k = (repeat.view.axes ?? []).findIndex((each) => sameRepeatLine(each.sheet, axis));
-  expect(k, `the axis hovered is offered: ${JSON.stringify(repeat.view.axes?.map((each) => each.sheet))}`).toBeGreaterThanOrEqual(0);
-  expect(repeat.view.states?.[k]?.kind, `the axis hovered is a choice: ${JSON.stringify(repeat.view.states)}`).not.toBe('refused');
-  repeat.verbs.hoverAxis(k);
-};
+const hoverAxis =
+  (axis: FoldModelLine) =>
+  ({ preview }: Shown) => {
+    const repeat = preview.repeat!;
+    const k = (repeat.view.axes ?? []).findIndex((each) => sameRepeatLine(each.sheet, axis));
+    expect(
+      k,
+      `the axis hovered is offered: ${JSON.stringify(repeat.view.axes?.map((each) => each.sheet))}`
+    ).toBeGreaterThanOrEqual(0);
+    expect(
+      repeat.view.states?.[k]?.kind,
+      `the axis hovered is a choice: ${JSON.stringify(repeat.view.states)}`
+    ).not.toBe('refused');
+    repeat.verbs.hoverAxis(k);
+  };
 /** Repeat's axis `axis` hovered on the 3D pane: the pointer on its paper where the settled frame draws it (`repeatAxisAtPlaced`). */
-const hoverAxisOnPaper = (axis: FoldModelLine) => ({ preview }: Shown) => {
-  const repeat = preview.repeat!;
-  const frame = settledFrame!;
-  const map = foldPlacedMap(frame.scene.spatial, frame.built, frame)!;
-  const strokes = repeatAxisLinesPlaced(map, axis);
-  expect(strokes.length, 'the axis is drawn on the 3D paper').toBeGreaterThan(0);
-  const span = ([a, b]: (typeof strokes)[number]) => Math.hypot(b.x - a.x, b.y - a.y);
-  const [a, b] = strokes.reduce((longest, each) => (span(each) > span(longest) ? each : longest));
-  const at = { x: a.x + (b.x - a.x) * 0.3, y: a.y + (b.y - a.y) * 0.3 };
-  const k = repeat.axisAt('folded', at, 0.03);
-  expect(k, 'the axis under the pointer on the 3D paper').toBe((repeat.view.axes ?? []).findIndex((each) => sameRepeatLine(each.sheet, axis)));
-  repeat.verbs.hoverAxis(k!);
-};
+const hoverAxisOnPaper =
+  (axis: FoldModelLine) =>
+  ({ preview }: Shown) => {
+    const repeat = preview.repeat!;
+    const frame = settledFrame!;
+    const map = foldPlacedMap(frame.scene.spatial, frame.built, frame)!;
+    const strokes = repeatAxisLinesPlaced(map, axis);
+    expect(strokes.length, 'the axis is drawn on the 3D paper').toBeGreaterThan(0);
+    const span = ([a, b]: (typeof strokes)[number]) => Math.hypot(b.x - a.x, b.y - a.y);
+    const [a, b] = strokes.reduce((longest, each) => (span(each) > span(longest) ? each : longest));
+    const at = { x: a.x + (b.x - a.x) * 0.3, y: a.y + (b.y - a.y) * 0.3 };
+    const k = repeat.axisAt('folded', at, 0.03);
+    expect(k, 'the axis under the pointer on the 3D paper').toBe(
+      (repeat.view.axes ?? []).findIndex((each) => sameRepeatLine(each.sheet, axis))
+    );
+    repeat.verbs.hoverAxis(k!);
+  };
 
 /** The 2D camera the 3D pane is settled at: `foldPlacedPicks.fixtures`' frame. */
-const PANE_FRAME: FoldPaneFrame = { view: { origin: [180, 520], ex: [430, 0], ey: [0, -430] }, viewport: { width: 900, height: 640, dpr: 2 } };
+const PANE_FRAME: FoldPaneFrame = {
+  view: { origin: [180, 520], ex: [430, 0], ey: [0, -430] },
+  viewport: { width: 900, height: 640, dpr: 2 },
+};
 
 /** The frame the 3D pane would settle on, at the state's default view, as its GPU frame does: jsdom draws none. */
 function settledAt(scene: FoldPlacedScene): FoldPlacedSettled {
@@ -357,9 +448,27 @@ function settledAt(scene: FoldPlacedScene): FoldPlacedSettled {
   if (!built) throw new Error('the 3D state on screen builds no mesh');
   const home = foldHomeRotation(scene.view);
   const pivot = foldMeshPivot(built, home);
-  const request = foldPlacedCamera(PANE_FRAME, pivot, foldOrbitView(foldStateDefaultView(scene, home), foldHomeOrient(home, built.kernel)));
-  const camera = cameraUniforms(request.view, [0, 0, 0], built.mesh.radius, request.width, request.height, request.principal);
-  return { camera, pivot, turn: Math.atan2(PANE_FRAME.view.ex[1], PANE_FRAME.view.ex[0]), mesh: built.mesh, scene, built };
+  const request = foldPlacedCamera(
+    PANE_FRAME,
+    pivot,
+    foldOrbitView(foldStateDefaultView(scene, home), foldHomeOrient(home, built.kernel))
+  );
+  const camera = cameraUniforms(
+    request.view,
+    [0, 0, 0],
+    built.mesh.radius,
+    request.width,
+    request.height,
+    request.principal
+  );
+  return {
+    camera,
+    pivot,
+    turn: Math.atan2(PANE_FRAME.view.ex[1], PANE_FRAME.view.ex[0]),
+    mesh: built.mesh,
+    scene,
+    built,
+  };
 }
 
 /** The frame last settled by `settlePane`. */
@@ -368,7 +477,10 @@ let settledFrame: FoldPlacedSettled | null = null;
 /** The 3D pane's frame settled on the picture it shows, as its first GPU frame settles it; null while it shows a flat one. */
 function settlePane(): FoldPlacedSettled | null {
   const input = harness.paneInputs.at(-1) as
-    | { view: { placedShown?: boolean; placedScene?: FoldPlacedScene | null }; onSettled?: (frame: FoldPlacedSettled) => void }
+    | {
+        view: { placedShown?: boolean; placedScene?: FoldPlacedScene | null };
+        onSettled?: (frame: FoldPlacedSettled) => void;
+      }
     | undefined;
   const scene = input?.view.placedShown ? (input.view.placedScene ?? null) : null;
   if (scene && input?.onSettled && settledFrame?.scene === scene) return settledFrame;
@@ -383,9 +495,21 @@ function settlePane(): FoldPlacedSettled | null {
  * on the smallest state the tool works on.
  */
 const RECIPES: Record<FoldToolId, Recipe> = {
-  valley: { take: (tools) => (tools.selectTool('valley'), tools.selectLineMode('axiom-2')), clicks: [sheet(0, 0), sheet(1, 1)], swap: 'lands' },
-  mountain: { take: (tools) => (tools.selectTool('mountain'), tools.selectLineMode('axiom-2')), clicks: [sheet(0, 0), sheet(1, 1)], swap: 'lands' },
-  precrease: { take: (tools) => (tools.selectTool('precrease'), tools.selectLineMode('axiom-2')), clicks: [sheet(0, 0), sheet(1, 1)], swap: 'lands' },
+  valley: {
+    take: (tools) => (tools.selectTool('valley'), tools.selectLineMode('axiom-2')),
+    clicks: [sheet(0, 0), sheet(1, 1)],
+    swap: 'lands',
+  },
+  mountain: {
+    take: (tools) => (tools.selectTool('mountain'), tools.selectLineMode('axiom-2')),
+    clicks: [sheet(0, 0), sheet(1, 1)],
+    swap: 'lands',
+  },
+  precrease: {
+    take: (tools) => (tools.selectTool('precrease'), tools.selectLineMode('axiom-2')),
+    clicks: [sheet(0, 0), sheet(1, 1)],
+    swap: 'lands',
+  },
   'inside-reverse': {
     from: { example: 'swivel-on-edge.osf', steps: 2 },
     take: (tools) => (tools.selectTool('inside-reverse'), tools.selectLineMode('axiom-2')),
@@ -405,9 +529,18 @@ const RECIPES: Record<FoldToolId, Recipe> = {
     clicks: [folded(0.15, 0.64), folded(0.85, 0.64)],
     swap: 'refuses',
   },
-  pleat: { from: [BOOK], take: (tools) => (tools.selectTool('pleat'), tools.setFreeLineSnap(false)), clicks: [folded(0.3, 0.2), folded(0.7, 0.2), folded(0.3, 0.35), folded(0.7, 0.35)], swap: 'lands' },
+  pleat: {
+    from: [BOOK],
+    take: (tools) => (tools.selectTool('pleat'), tools.setFreeLineSnap(false)),
+    clicks: [folded(0.3, 0.2), folded(0.7, 0.2), folded(0.3, 0.35), folded(0.7, 0.35)],
+    swap: 'lands',
+  },
   // The example's own clicks (`tests/fixtures/fold-examples/README.md`), at the points its next step stores.
-  squash: { from: { example: 'petal-fold.osf', steps: 2 }, take: (tools) => tools.selectTool('squash'), clicks: [paper(0.5, 0.1)] },
+  squash: {
+    from: { example: 'petal-fold.osf', steps: 2 },
+    take: (tools) => tools.selectTool('squash'),
+    clicks: [paper(0.5, 0.1)],
+  },
   petal: {
     from: { example: 'petal-fold.osf', steps: 7 },
     take: (tools) => (tools.selectTool('petal'), tools.setPetalHinge('points')),
@@ -422,17 +555,35 @@ const RECIPES: Record<FoldToolId, Recipe> = {
   swivel: {
     from: { example: 'swivel-on-edge.osf', steps: 6 },
     take: (tools) => (tools.selectTool('swivel'), tools.setSwivelInput('edge')),
-    clicks: [paper(0.7250000003221826, 0.5931980516673988), paper(1, 0.8535533905932738), paper(0.75, 0.5)],
+    clicks: [
+      paper(0.7250000003221826, 0.5931980516673988),
+      paper(1, 0.8535533905932738),
+      paper(0.75, 0.5),
+    ],
   },
   'divide-line': {
     from: [BOOK],
     take: (tools) => tools.selectTool('divide-line'),
     clicks: [sheet(0.5, 0)],
-    answered: ({ session }) => marksMadeAt(useWorkspaceStore.getState().foldSequences[0]?.document ?? null, session.store.getState().cursor).length > 0,
+    answered: ({ session }) =>
+      marksMadeAt(
+        useWorkspaceStore.getState().foldSequences[0]?.document ?? null,
+        session.store.getState().cursor
+      ).length > 0,
   },
   // The preliminary base's point sunk along a line square to it, as the sink tools' own test sinks it.
-  'open-sink': { from: { example: 'petal-fold.osf', steps: 5 }, take: (tools) => (tools.selectTool('open-sink'), freeLines(tools)), clicks: [paper(0.35, 0.35), paper(0.2, 0.5)], swap: 'refuses' },
-  'closed-sink': { from: { example: 'petal-fold.osf', steps: 5 }, take: (tools) => (tools.selectTool('closed-sink'), freeLines(tools)), clicks: [paper(0.35, 0.35), paper(0.2, 0.5)], swap: 'refuses' },
+  'open-sink': {
+    from: { example: 'petal-fold.osf', steps: 5 },
+    take: (tools) => (tools.selectTool('open-sink'), freeLines(tools)),
+    clicks: [paper(0.35, 0.35), paper(0.2, 0.5)],
+    swap: 'refuses',
+  },
+  'closed-sink': {
+    from: { example: 'petal-fold.osf', steps: 5 },
+    take: (tools) => (tools.selectTool('closed-sink'), freeLines(tools)),
+    clicks: [paper(0.35, 0.35), paper(0.2, 0.5)],
+    swap: 'refuses',
+  },
   unsink: {
     from: { example: 'petal-fold.osf', steps: 5, then: [OPEN_SINK] },
     take: (tools) => (tools.selectTool('unsink'), freeLines(tools)),
@@ -440,16 +591,29 @@ const RECIPES: Record<FoldToolId, Recipe> = {
     clicks: [paper(0.485, 0.785), paper(0.215, 0.515)],
     swap: 'refuses',
   },
-  rotate: { from: [BOOK], take: (tools) => (tools.selectTool('rotate'), tools.setRotation({ amount: 'eighth', direction: 'ccw' })) },
+  rotate: {
+    from: [BOOK],
+    take: (tools) => (
+      tools.selectTool('rotate'),
+      tools.setRotation({ amount: 'eighth', direction: 'ccw' })
+    ),
+  },
   'adjust-order': {
     from: [BOOK],
     take: (tools) => tools.selectTool('adjust-order'),
     answered: ({ preview }) => preview.adjustOrder?.view.checking === false,
   },
-  collapse: { from: [DIAGONAL_PRECREASE], take: (tools) => tools.selectTool('collapse'), clicks: [sheet(0.5, 0.5)] },
+  collapse: {
+    from: [DIAGONAL_PRECREASE],
+    take: (tools) => tools.selectTool('collapse'),
+    clicks: [sheet(0.5, 0.5)],
+  },
   'unfold-to': {
     from: [DIAGONAL_PRECREASE, BOOK],
-    take: (tools, document) => (tools.selectTool('unfold-to'), tools.setUnfoldTarget(document?.steps[0]?.id ?? null)),
+    take: (tools, document) => (
+      tools.selectTool('unfold-to'),
+      tools.setUnfoldTarget(document?.steps[0]?.id ?? null)
+    ),
   },
   // Not the book: Repeat refuses its one fold across every axis it offers, so it would preview nothing.
   repeat: {
@@ -468,10 +632,17 @@ const RECIPES: Record<FoldToolId, Recipe> = {
  */
 const MORE: Record<string, Recipe> = {
   // 0.12.1 (#736): Pleat taken up on the flat sheet, as it opens, snapping on.
-  'pleat on the flat sheet': { take: (tools) => tools.selectTool('pleat'), clicks: [paper(0.3, 0.4), paper(0.7, 0.4), paper(0.3, 0.6), paper(0.7, 0.6)], swap: 'lands' },
+  'pleat on the flat sheet': {
+    take: (tools) => tools.selectTool('pleat'),
+    clicks: [paper(0.3, 0.4), paper(0.7, 0.4), paper(0.3, 0.6), paper(0.7, 0.6)],
+    swap: 'lands',
+  },
   // #740 (Repeat on 3D folded figures): every state below is one Repeat could not be taken up on before it.
   // T1: a 3D step on screen, its preview 3D.
-  'repeat on a 3D state, landing 3D (T1)': { from: [raise(0.75, [0.9, 0.5], 90)], take: repeatAcross(X_HALF, 0) },
+  'repeat on a 3D state, landing 3D (T1)': {
+    from: [raise(0.75, [0.9, 0.5], 90)],
+    take: repeatAcross(X_HALF, 0),
+  },
   // T12, then x = ½ hovered: another preview of the corner, landing 3D on the 3D step on screen.
   'repeat on a 3D state, another axis hovered (T12, x = ½)': {
     from: [CORNER, raise(0.5, [0.25, 0.5], 90)],
@@ -491,15 +662,30 @@ const MORE: Record<string, Recipe> = {
     next: { settle: true, act: hoverAxisOnPaper(X_HALF) },
   },
   // T10 at 90°: a 3D step on screen, its preview flat and re-based (asked again with `up`).
-  'repeat on a 3D state, landing flat off the table (T10)': { from: [raise(0.5, [0.75, 0.5], 90)], take: repeatAcross(X_HALF, 0) },
+  'repeat on a 3D state, landing flat off the table (T10)': {
+    from: [raise(0.5, [0.75, 0.5], 90)],
+    take: repeatAcross(X_HALF, 0),
+  },
   // T5: a flat step on screen, its range through 3D.
-  'repeat through a 3D step and back flat (T5)': { from: [raise(0.75, [0.9, 0.5], 90), WING_DOWN], take: repeatAcross(X_HALF, 0, 1) },
+  'repeat through a 3D step and back flat (T5)': {
+    from: [raise(0.75, [0.9, 0.5], 90), WING_DOWN],
+    take: repeatAcross(X_HALF, 0, 1),
+  },
   // T6: a flat step on screen that a re-base laid flat, its range through 3D.
-  'repeat back flat through a re-base (T6)': { from: [raise(0.75, [0.9, 0.5], 90), REST_UP], take: repeatAcross(X_HALF, 0, 1) },
+  'repeat back flat through a re-base (T6)': {
+    from: [raise(0.75, [0.9, 0.5], 90), REST_UP],
+    take: repeatAcross(X_HALF, 0, 1),
+  },
   // T12: a flat fold repeated onto a 3D step on screen.
-  'repeat of a flat fold onto a 3D state (T12)': { from: [CORNER, raise(0.5, [0.25, 0.5], 90)], take: repeatAcross(Y_HALF, 0) },
+  'repeat of a flat fold onto a 3D state (T12)': {
+    from: [CORNER, raise(0.5, [0.25, 0.5], 90)],
+    take: repeatAcross(Y_HALF, 0),
+  },
   // The example's two flaps standing (its own step on screen when it opens): the corner raised beside the half, repeated.
-  'repeat on the two flaps standing (raise-flap-3d)': { from: { example: 'raise-flap-3d.osf', steps: 4 }, take: repeatAcross(Y_HALF, 3) },
+  'repeat on the two flaps standing (raise-flap-3d)': {
+    from: { example: 'raise-flap-3d.osf', steps: 4 },
+    take: repeatAcross(Y_HALF, 3),
+  },
   // A control: a 3D state at rest, Valley in hand. No click: jsdom's 3D pane settles no frame of its own, so no pick is made on it.
   'valley in hand on a 3D state, at rest (control)': {
     from: [raise(0.75, [0.9, 0.5], 90)],
@@ -537,10 +723,17 @@ async function until(done: () => boolean, ms = 2000) {
   return done();
 }
 
-const shown = (): Shown => ({ session, preview: harness.previews.at(-1) as FoldToolPreview, tools: foldTools().store.getState() });
+const shown = (): Shown => ({
+  session,
+  preview: harness.previews.at(-1) as FoldToolPreview,
+  tools: foldTools().store.getState(),
+});
 const lastPane = (pane: Click['on']) =>
   harness.paneProps.filter((props) => props.pane === pane).at(-1) as {
-    hitTest: (at: { x: number; y: number }, radii: { point: number; line: number }) => { pick: unknown } | null;
+    hitTest: (
+      at: { x: number; y: number },
+      radii: { point: number; line: number }
+    ) => { pick: unknown } | null;
     onPick: (hit: unknown) => void;
   };
 const RADII = { point: 0.03, line: 0.03 };
@@ -552,7 +745,9 @@ function example(name: string, steps: number): FoldSequenceDocument {
   return {
     ...document,
     defaultSpread: 'off',
-    steps: document.steps.slice(0, steps).map((step) => ({ ...step, spread: undefined }) as typeof step),
+    steps: document.steps
+      .slice(0, steps)
+      .map((step) => ({ ...step, spread: undefined }) as typeof step),
   };
 }
 
@@ -568,9 +763,15 @@ async function open(from: Recipe['from']): Promise<FoldSequenceDocument | null> 
   if (from && 'example' in from) {
     const document = example(from.example, from.steps);
     const last = document.steps.at(-1)!.id;
-    useWorkspaceStore.getState().installFoldSequences([{ document, readOnlyRaw: null }], withFoldCursor(initialFoldReaderState(document.id), document, last));
+    useWorkspaceStore
+      .getState()
+      .installFoldSequences(
+        [{ document, readOnlyRaw: null }],
+        withFoldCursor(initialFoldReaderState(document.id), document, last)
+      );
     expect(await until(() => session.store.getState().cursor === last && cursorReady())).toBe(true);
-    for (const op of from.then ?? []) expect((await session.commitStep(op)).status).toBe('committed');
+    for (const op of from.then ?? [])
+      expect((await session.commitStep(op)).status).toBe('committed');
   } else {
     for (const op of from ?? []) expect((await session.commitStep(op)).status).toBe('committed');
   }
@@ -614,9 +815,15 @@ function expectRenderChangesNothing(stage: string) {
   expect(thrown.map(String), stage).toEqual([]);
   expect(harness.reported, stage).toEqual([]);
   // The view is made afresh each render, and read by its fields: those are what must hold.
-  expect(changed(before!.view, after!.view), `${stage}: the folded pane's view: fields rebuilt by a render that changed nothing`).toEqual([]);
+  expect(
+    changed(before!.view, after!.view),
+    `${stage}: the folded pane's view: fields rebuilt by a render that changed nothing`
+  ).toEqual([]);
   for (const key of ['flatScene', 'faceFills', 'style'] as const) {
-    expect(after![key], `${stage}: the folded pane's ${key}, rebuilt by a render that changed nothing`).toBe(before![key]);
+    expect(
+      after![key],
+      `${stage}: the folded pane's ${key}, rebuilt by a render that changed nothing`
+    ).toBe(before![key]);
   }
 }
 
@@ -635,13 +842,19 @@ describe.skipIf(!available)('every Fold tool on the canvas, over the real engine
 
   beforeEach(async () => {
     vi.stubGlobal('Worker', InProcessWorker);
-    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })));
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+    );
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
     // The tools are one store for every case: each starts with none in hand, not the last case's tool and its preview.
     foldTools().store.setState(FOLD_TOOL_INITIAL, true);
     settledFrame = null;
     await worker.clear();
-    session = createFoldSession({ document: foldSessionDocumentSource(useWorkspaceStore), runtime: workerRuntime() });
+    session = createFoldSession({
+      document: foldSessionDocumentSource(useWorkspaceStore),
+      runtime: workerRuntime(),
+    });
     harness.session = session;
     thrown.length = 0;
     harness.reported.length = 0;
@@ -660,72 +873,96 @@ describe.skipIf(!available)('every Fold tool on the canvas, over the real engine
     harness.previews.length = 0;
   });
 
-  it.each([...Object.entries(RECIPES), ...Object.entries(MORE)])('%s: answered, and a render that changes nothing changes nothing', async (tool, recipe) => {
-    session.retain();
-    const held = await open(recipe.from);
-    mount();
-    await until(() => lastPane('crease-pattern')?.hitTest({ x: 0, y: 0 }, RADII) != null);
-    act(() => recipe.take(foldTools(), held));
-    await tick();
-    for (const each of recipe.clicks ?? []) await click(each);
-    // Repeat searches every axis of the state before it lands, in about two seconds here: a slower machine gets five times that.
-    const answered = await until(() => (recipe.answered ?? landed)(shown()), 10_000);
-    const status = {
-      tool,
-      pending: session.store.getState().pending.status,
-      repeat: shown().preview.repeat ? { phase: shown().preview.repeat!.view.phase, states: shown().preview.repeat!.view.states } : null,
-      build: (shown().preview as { build?: { status?: string; refusal?: unknown } }).build,
-      picks: foldTools().store.getState().picks.length,
-      reported: harness.reported,
-      thrown: thrown.map(String),
-    };
-    expect(answered, JSON.stringify(status)).toBe(true);
-    if (recipe.next) {
-      const first = session.store.getState().pending;
-      if (recipe.next.settle) expect(settlePane(), 'the 3D pane shows a 3D picture to settle on').not.toBeNull();
-      if (recipe.next.act) act(() => recipe.next!.act!(shown()));
-      for (const each of recipe.next.clicks ?? []) await click(each);
-      const again = await until(() => session.store.getState().pending !== first && landed(shown()), 10_000);
-      expect(again, JSON.stringify({ ...status, pending: session.store.getState().pending.status, thrown: thrown.map(String), reported: harness.reported })).toBe(true);
-    }
-    // A 3D picture's frame settled, as its GPU frame settles it: its paper is read from then on, by the picks and by
-    // what is drawn on it. Repeat's, unread until then (null), is read at it.
-    const unread = shown().preview.repeat?.axisAt('folded', { x: 0, y: 0 }, 0.03) === null;
-    if (settlePane()) {
-      await tick(50);
-      if (unread) {
-        // The worker can deliver a replacement picture after the first frame.
-        // A real pane settles that scene too, then the tool can hit-test it.
-        const readable = await until(() => {
-          settlePane();
-          return shown().preview.repeat!.axisAt('folded', { x: 0, y: 0 }, 0.03) !== null;
-        });
-        expect(readable, "Repeat reads the settled frame's paper").toBe(true);
+  it.each([...Object.entries(RECIPES), ...Object.entries(MORE)])(
+    '%s: answered, and a render that changes nothing changes nothing',
+    async (tool, recipe) => {
+      session.retain();
+      const held = await open(recipe.from);
+      mount();
+      await until(() => lastPane('crease-pattern')?.hitTest({ x: 0, y: 0 }, RADII) != null);
+      act(() => recipe.take(foldTools(), held));
+      await tick();
+      for (const each of recipe.clicks ?? []) await click(each);
+      // Repeat searches every axis of the state before it lands, in about two seconds here: a slower machine gets five times that.
+      const answered = await until(() => (recipe.answered ?? landed)(shown()), 10_000);
+      const status = {
+        tool,
+        pending: session.store.getState().pending.status,
+        repeat: shown().preview.repeat
+          ? {
+              phase: shown().preview.repeat!.view.phase,
+              states: shown().preview.repeat!.view.states,
+            }
+          : null,
+        build: (shown().preview as { build?: { status?: string; refusal?: unknown } }).build,
+        picks: foldTools().store.getState().picks.length,
+        reported: harness.reported,
+        thrown: thrown.map(String),
+      };
+      expect(answered, JSON.stringify(status)).toBe(true);
+      if (recipe.next) {
+        const first = session.store.getState().pending;
+        if (recipe.next.settle)
+          expect(settlePane(), 'the 3D pane shows a 3D picture to settle on').not.toBeNull();
+        if (recipe.next.act) act(() => recipe.next!.act!(shown()));
+        for (const each of recipe.next.clicks ?? []) await click(each);
+        const again = await until(
+          () => session.store.getState().pending !== first && landed(shown()),
+          10_000
+        );
+        expect(
+          again,
+          JSON.stringify({
+            ...status,
+            pending: session.store.getState().pending.status,
+            thrown: thrown.map(String),
+            reported: harness.reported,
+          })
+        ).toBe(true);
       }
-    }
-    expectRenderChangesNothing('answered');
+      // A 3D picture's frame settled, as its GPU frame settles it: its paper is read from then on, by the picks and by
+      // what is drawn on it. Repeat's, unread until then (null), is read at it.
+      const unread = shown().preview.repeat?.axisAt('folded', { x: 0, y: 0 }, 0.03) === null;
+      if (settlePane()) {
+        await tick(50);
+        if (unread) {
+          // The worker can deliver a replacement picture after the first frame.
+          // A real pane settles that scene too, then the tool can hit-test it.
+          const readable = await until(() => {
+            settlePane();
+            return shown().preview.repeat!.axisAt('folded', { x: 0, y: 0 }, 0.03) !== null;
+          });
+          expect(readable, "Repeat reads the settled frame's paper").toBe(true);
+        }
+      }
+      expectRenderChangesNothing('answered');
 
-    // Swap, through the canvas's own key handler: X runs it, and the tool window's Swap button calls the same verb.
-    const answer = session.store.getState().pending;
-    let took = false;
-    act(() => {
-      took = runFoldKey('fold.swapSide');
-    });
-    if (!recipe.swap) {
-      expect(took, `${tool} has a side to swap: say in its recipe what Swap does`).toBe(false);
-      return;
-    }
-    expect(took, 'Swap took').toBe(true);
-    if (recipe.swap === 'lands') {
-      const swapped = () => session.store.getState().pending !== answer && landed(shown());
-      expect(await until(swapped, 10_000), "the other side's step landed").toBe(true);
-    } else {
-      expect(await until(() => session.store.getState().pending.status === 'idle'), 'Swap built no step').toBe(true);
-      // The other side's section is asked and answered well within this: the refusal is what stays.
-      await tick(100);
-      expect(session.store.getState().pending.status, 'Swap still built no step').toBe('idle');
-      expect(shown().preview.refused, 'Swap says why it built no step').not.toBeNull();
-    }
-    expectRenderChangesNothing('swapped');
-  }, 20_000);
+      // Swap, through the canvas's own key handler: X runs it, and the tool window's Swap button calls the same verb.
+      const answer = session.store.getState().pending;
+      let took = false;
+      act(() => {
+        took = runFoldKey('fold.swapSide');
+      });
+      if (!recipe.swap) {
+        expect(took, `${tool} has a side to swap: say in its recipe what Swap does`).toBe(false);
+        return;
+      }
+      expect(took, 'Swap took').toBe(true);
+      if (recipe.swap === 'lands') {
+        const swapped = () => session.store.getState().pending !== answer && landed(shown());
+        expect(await until(swapped, 10_000), "the other side's step landed").toBe(true);
+      } else {
+        expect(
+          await until(() => session.store.getState().pending.status === 'idle'),
+          'Swap built no step'
+        ).toBe(true);
+        // The other side's section is asked and answered well within this: the refusal is what stays.
+        await tick(100);
+        expect(session.store.getState().pending.status, 'Swap still built no step').toBe('idle');
+        expect(shown().preview.refused, 'Swap says why it built no step').not.toBeNull();
+      }
+      expectRenderChangesNothing('swapped');
+    },
+    20_000
+  );
 });

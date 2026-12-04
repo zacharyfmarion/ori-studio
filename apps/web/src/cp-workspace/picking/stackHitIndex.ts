@@ -94,7 +94,9 @@ function boxOf(polygon: readonly Point[]): Aabb {
     maxX = Math.max(maxX, x);
     maxY = Math.max(maxY, y);
   }
-  return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  return Number.isFinite(minX)
+    ? { minX, minY, maxX, maxY }
+    : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
 }
 
 function gridOf(cells: readonly StackHitCell[]): Grid | null {
@@ -153,7 +155,14 @@ function binAlong(value: number, min: number, size: number, bins: number): numbe
   return Math.min(bins - 1, Math.max(0, Math.floor((value - min) / size)));
 }
 
-function forEachBin(grid: Grid, minX: number, minY: number, maxX: number, maxY: number, visit: (bin: number) => void) {
+function forEachBin(
+  grid: Grid,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+  visit: (bin: number) => void
+) {
   const x0 = binAlong(minX, grid.minX, grid.size, grid.nx);
   const x1 = binAlong(maxX, grid.minX, grid.size, grid.nx);
   const y0 = binAlong(minY, grid.minY, grid.size, grid.ny);
@@ -188,7 +197,12 @@ export class StackHitIndex {
     const entry = this.cells[cell];
     if (!entry) return false;
     const { box, polygon } = entry;
-    if (p.x < box.minX - epsilon || p.x > box.maxX + epsilon || p.y < box.minY - epsilon || p.y > box.maxY + epsilon) {
+    if (
+      p.x < box.minX - epsilon ||
+      p.x > box.maxX + epsilon ||
+      p.y < box.minY - epsilon ||
+      p.y > box.maxY + epsilon
+    ) {
       return false;
     }
     return entry.convex ? insideConvex(polygon, p, epsilon) : insideEvenOdd(polygon, p, epsilon);
@@ -203,7 +217,8 @@ export class StackHitIndex {
   /** Every cell that holds `p`, or comes within `epsilon` of it, in the scene's order: the cells round a spot. */
   cellsAt(p: Point, epsilon = 0): number[] {
     const { grid } = this;
-    if (!grid) return this.cells.flatMap((_, cell) => (this.contains(cell, p, epsilon) ? [cell] : []));
+    if (!grid)
+      return this.cells.flatMap((_, cell) => (this.contains(cell, p, epsilon) ? [cell] : []));
     if (outside(grid, p, epsilon)) return [];
     const found = new Set<number>();
     forEachBin(grid, p.x - epsilon, p.y - epsilon, p.x + epsilon, p.y + epsilon, (bin) => {
@@ -218,7 +233,8 @@ export class StackHitIndex {
   private firstAt(p: Point, epsilon: number): number {
     const { grid } = this;
     if (!grid) {
-      for (let cell = 0; cell < this.cells.length; cell += 1) if (this.contains(cell, p, epsilon)) return cell;
+      for (let cell = 0; cell < this.cells.length; cell += 1)
+        if (this.contains(cell, p, epsilon)) return cell;
       return -1;
     }
     if (outside(grid, p, epsilon)) return -1;
@@ -241,6 +257,9 @@ export class StackHitIndex {
 
 function outside(grid: Grid, p: Point, epsilon: number): boolean {
   return (
-    p.x < grid.minX - epsilon || p.x > grid.maxX + epsilon || p.y < grid.minY - epsilon || p.y > grid.maxY + epsilon
+    p.x < grid.minX - epsilon ||
+    p.x > grid.maxX + epsilon ||
+    p.y < grid.minY - epsilon ||
+    p.y > grid.maxY + epsilon
   );
 }

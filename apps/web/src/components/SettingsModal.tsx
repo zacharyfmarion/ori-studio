@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useState,
-  type ReactElement,
-} from 'react';
+import { useEffect, useId, useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
@@ -27,12 +21,7 @@ import {
   SettingsNestedDialogContext,
   useSettingsNestedDialog,
 } from './settings/settingsNestedDialog';
-import {
-  ANALYTICS_EVENTS,
-  track,
-  useAnalytics,
-  useSettingsSectionViewedEvent,
-} from '../analytics';
+import { ANALYTICS_EVENTS, track, useAnalytics, useSettingsSectionViewedEvent } from '../analytics';
 import { detectSystemLocale, SUPPORTED_LOCALES, SYSTEM_LOCALE } from '../i18n/locales';
 import {
   CP_MAX_SNAP_RADIUS,
@@ -127,14 +116,18 @@ function LanguageSection() {
 
   // Annotate "System default" with the language it currently resolves to.
   const detected = detectSystemLocale();
-  const detectedName =
-    SUPPORTED_LOCALES.find((l) => l.code === detected)?.nativeName ?? detected;
+  const detectedName = SUPPORTED_LOCALES.find((l) => l.code === detected)?.nativeName ?? detected;
 
   return (
     <section className="settings-section">
-      <h3 className="settings-section__title">{t('dialogs:settings.language.title', 'Language')}</h3>
+      <h3 className="settings-section__title">
+        {t('dialogs:settings.language.title', 'Language')}
+      </h3>
       <Select value={preference} onValueChange={setLocale}>
-        <SelectTrigger className="settings-full-width" aria-label={t('dialogs:settings.language.title', 'Language')}>
+        <SelectTrigger
+          className="settings-full-width"
+          aria-label={t('dialogs:settings.language.title', 'Language')}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -168,7 +161,11 @@ function AppearanceTab() {
     );
     return [
       { key: 'dark', label: t('dialogs:settings.appearance.dark', 'Dark'), themes: grouped.dark },
-      { key: 'light', label: t('dialogs:settings.appearance.light', 'Light'), themes: grouped.light },
+      {
+        key: 'light',
+        label: t('dialogs:settings.appearance.light', 'Light'),
+        themes: grouped.light,
+      },
     ].filter((section) => section.themes.length > 0);
   }, [presetThemes, t]);
 
@@ -349,7 +346,9 @@ function WorkspaceTab() {
         </div>
       </section>
       <section className="settings-section">
-        <h3 className="settings-section__title">{t('dialogs:settings.workspace.layout', 'Layout')}</h3>
+        <h3 className="settings-section__title">
+          {t('dialogs:settings.workspace.layout', 'Layout')}
+        </h3>
         <Button
           size="md"
           variant="secondary"
@@ -357,7 +356,10 @@ function WorkspaceTab() {
           onClick={() => {
             void requestConfirmation({
               title: t('dialogs:settings.workspace.resetTitle', 'Reset Workspace Layout'),
-              message: t('dialogs:settings.workspace.resetMessage', 'Restore the default layout for the current workspace?'),
+              message: t(
+                'dialogs:settings.workspace.resetMessage',
+                'Restore the default layout for the current workspace?'
+              ),
               confirmLabel: t('dialogs:common.reset', 'Reset'),
               tone: 'danger',
             }).then((confirmed) => {
@@ -373,7 +375,6 @@ function WorkspaceTab() {
     </div>
   );
 }
-
 
 /** Chords as one comparable string, so two resolutions can be diffed by value. */
 function chordListId(chords: KeyChord[]): string {
@@ -436,8 +437,7 @@ function findChordCoClaimant(
     // blanket skip. Mirrors `mayNotAnswer` in findShortcutShadowing.
     if (
       candidate.scope !== definition.scope &&
-      (isConditionalShortcutScope(definition.scope) ||
-        isConditionalShortcutScope(candidate.scope))
+      (isConditionalShortcutScope(definition.scope) || isConditionalShortcutScope(candidate.scope))
     ) {
       continue;
     }
@@ -732,8 +732,7 @@ function ShortcutsTab() {
 
   useEffect(() => {
     if (!capturingId) return undefined;
-    const say = (text: string | null) =>
-      setFeedback(text ? { actionId: capturingId, text } : null);
+    const say = (text: string | null) => setFeedback(text ? { actionId: capturingId, text } : null);
     const onKeyDown = (event: KeyboardEvent) => {
       // Nothing outside the recorder may *act* on a key typed into it — without
       // this, rebinding onto an already-assigned chord would run that action on
@@ -771,16 +770,20 @@ function ShortcutsTab() {
       const decision = decideCapture(definition, chord, resolution);
       if (decision.kind === 'not-bindable') {
         say(
-          t(
-            'dialogs:settings.shortcuts.notBindable',
-            '{{label}} cannot take a shortcut yet.',
-            { label: shortcutActionLabel(t, definition) }
-          )
+          t('dialogs:settings.shortcuts.notBindable', '{{label}} cannot take a shortcut yet.', {
+            label: shortcutActionLabel(t, definition),
+          })
         );
         return;
       }
       if (decision.kind === 'refuse') {
-        say(t('dialogs:settings.shortcuts.alreadyAssigned', '{{chord}} is already assigned to {{label}}.', { chord: formatKeyChord(chord), label: shortcutActionLabel(t, decision.blocker) }));
+        say(
+          t(
+            'dialogs:settings.shortcuts.alreadyAssigned',
+            '{{chord}} is already assigned to {{label}}.',
+            { chord: formatKeyChord(chord), label: shortcutActionLabel(t, decision.blocker) }
+          )
+        );
         return;
       }
       if (decision.kind === 'unbind') {
@@ -792,7 +795,9 @@ function ShortcutsTab() {
         setCapturingId(null);
         setFeedback(null);
         void requestConfirmation({
-          title: t('dialogs:settings.shortcuts.unbindTitle', 'Unbind {{label}}?', { label: blockerLabel }),
+          title: t('dialogs:settings.shortcuts.unbindTitle', 'Unbind {{label}}?', {
+            label: blockerLabel,
+          }),
           message: t(
             'dialogs:settings.shortcuts.unbindMessage',
             '{{blocker}} uses {{chord}}. Assigning it to {{label}} leaves {{blocker}} unassigned.',
@@ -849,7 +854,10 @@ function ShortcutsTab() {
   const resetAll = () => {
     void requestConfirmation({
       title: t('dialogs:settings.shortcuts.resetAllTitle', 'Reset Shortcuts'),
-      message: t('dialogs:settings.shortcuts.resetAllMessage', 'Restore all keyboard shortcuts to their defaults?'),
+      message: t(
+        'dialogs:settings.shortcuts.resetAllMessage',
+        'Restore all keyboard shortcuts to their defaults?'
+      ),
       confirmLabel: t('dialogs:common.reset', 'Reset'),
       tone: 'danger',
     }).then((confirmed) => {
@@ -972,10 +980,7 @@ function ShortcutsTab() {
                 defaultChords.length > 0
                   ? defaultChords.map((chord) => formatKeyChord(chord)).join(' / ')
                   : '-';
-              const hasOverride = Object.prototype.hasOwnProperty.call(
-                overrides,
-                definition.id
-              );
+              const hasOverride = Object.prototype.hasOwnProperty.call(overrides, definition.id);
               // A chord this host never delivers. The row printed it like any
               // other, so File ▸ New advertised Cmd+N in a browser that takes it
               // before the page — a shortcut that has never once fired there.
@@ -1027,13 +1032,15 @@ function ShortcutsTab() {
                         ? currentLabel
                         : t('dialogs:settings.shortcuts.unassigned', 'Unassigned')}
                   </button>
-                  <span className="settings-shortcuts__default">
-                    {defaultLabel}
-                  </span>
+                  <span className="settings-shortcuts__default">{defaultLabel}</span>
                   <IconButton
                     size="sm"
-                    title={t('dialogs:settings.shortcuts.clear', 'Clear {{label}} shortcut', { label: actionLabel })}
-                    aria-label={t('dialogs:settings.shortcuts.clear', 'Clear {{label}} shortcut', { label: actionLabel })}
+                    title={t('dialogs:settings.shortcuts.clear', 'Clear {{label}} shortcut', {
+                      label: actionLabel,
+                    })}
+                    aria-label={t('dialogs:settings.shortcuts.clear', 'Clear {{label}} shortcut', {
+                      label: actionLabel,
+                    })}
                     onClick={() => {
                       clearShortcut(definition.id);
                       setCapturingId(null);
@@ -1044,8 +1051,12 @@ function ShortcutsTab() {
                   </IconButton>
                   <IconButton
                     size="sm"
-                    title={t('dialogs:settings.shortcuts.reset', 'Reset {{label}} shortcut', { label: actionLabel })}
-                    aria-label={t('dialogs:settings.shortcuts.reset', 'Reset {{label}} shortcut', { label: actionLabel })}
+                    title={t('dialogs:settings.shortcuts.reset', 'Reset {{label}} shortcut', {
+                      label: actionLabel,
+                    })}
+                    aria-label={t('dialogs:settings.shortcuts.reset', 'Reset {{label}} shortcut', {
+                      label: actionLabel,
+                    })}
                     disabled={!hasOverride}
                     onClick={() => {
                       resetShortcut(definition.id);
@@ -1059,7 +1070,11 @@ function ShortcutsTab() {
                     // `assertive`, not `polite`: this answers a key the user
                     // just pressed, and a polite region waits for a pause that
                     // someone trying chords in quick succession never gives.
-                    <p className="settings-shortcuts__rowMessage" role="alert" aria-live="assertive">
+                    <p
+                      className="settings-shortcuts__rowMessage"
+                      role="alert"
+                      aria-live="assertive"
+                    >
                       {feedback.text}
                     </p>
                   )}
@@ -1125,7 +1140,10 @@ function SettingsModalContent({
       >
         <aside className="settings-modal__sidebar">
           <div className="settings-modal__title">{t('dialogs:settings.title', 'Settings')}</div>
-          <nav className="settings-modal__tabs" aria-label={t('dialogs:settings.sections', 'Settings sections')}>
+          <nav
+            className="settings-modal__tabs"
+            aria-label={t('dialogs:settings.sections', 'Settings sections')}
+          >
             {TABS.map((tab) => {
               const Icon = tab.icon;
               return (

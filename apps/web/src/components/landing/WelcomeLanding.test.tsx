@@ -6,11 +6,7 @@ import { DISCORD_URL, REPOSITORY_URL } from '../../constants/release';
 import { RELEASES_LATEST_URL } from '../../platform/desktopDownload';
 import { PHONE_MEDIA_QUERY } from '../../platform/phoneLayout';
 import { resetDesktopReleaseCache } from '../../platform/desktopRelease';
-import {
-  FIRST_LANDING_SECTION_ID,
-  LANDING_SECTIONS,
-  WelcomeLanding,
-} from './WelcomeLanding';
+import { FIRST_LANDING_SECTION_ID, LANDING_SECTIONS, WelcomeLanding } from './WelcomeLanding';
 
 const track = vi.fn();
 vi.mock('../../analytics', async (importOriginal) => ({
@@ -217,8 +213,9 @@ describe('WelcomeLanding', () => {
 
   it('asks for a themed screenshot per figure', () => {
     const rendered = renderLanding();
-    const sources = Array.from(rendered.querySelectorAll<HTMLImageElement>('.landing-figure__image'))
-      .map((image) => image.getAttribute('src'));
+    const sources = Array.from(
+      rendered.querySelectorAll<HTMLImageElement>('.landing-figure__image')
+    ).map((image) => image.getAttribute('src'));
 
     // The Edit carousel mounts only its selected slide; the Design and Diagram
     // ones are scroll tracks, so all three of each one's slides are present —

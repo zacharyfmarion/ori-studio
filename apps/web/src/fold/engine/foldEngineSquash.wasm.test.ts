@@ -16,7 +16,10 @@ import {
 } from '../document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
 import { createFoldEnginePort } from './foldEnginePort';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from './foldEngineCompoundCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from './foldEngineCompoundCalls';
 import {
   compoundStoredChoices,
   type FoldCompoundAnalysisOf,
@@ -45,7 +48,10 @@ import {
  * Skipped when the bridge has not been built (a fresh worktree before
  * `build:wasm`); CI builds it before the web tests run.
  */
-const FOLD_WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const FOLD_WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 const available = existsSync(FOLD_WASM);
 
 interface Engine {
@@ -105,7 +111,10 @@ describe.skipIf(!available)('the vertex folds over the bridge', () => {
   });
 
   /** The compound question of a vertex op: its analysis. */
-  function analysed(state: number, op: FoldSquashOp | FoldRabbitEarOp): FoldCompoundAnalysisOf<'vertex'>['analysis'] {
+  function analysed(
+    state: number,
+    op: FoldSquashOp | FoldRabbitEarOp
+  ): FoldCompoundAnalysisOf<'vertex'>['analysis'] {
     const answer = landed(engine.question.compoundAnalysis(state, op));
     if (answer.family !== 'vertex') throw new Error(`answered for ${answer.family}`);
     return answer.analysis;
@@ -114,16 +123,38 @@ describe.skipIf(!available)('the vertex folds over the bridge', () => {
   /** The square folded on a diagonal: a two-layer triangle. */
   function triangle(): number {
     const sheet = landed(engine.calls.sheet(SQUARE_PAPER)).state;
-    return landed(engine.calls.step(sheet, valley([[1, 0], [0, 1]], [1, 1]))).state;
+    return landed(
+      engine.calls.step(
+        sheet,
+        valley(
+          [
+            [1, 0],
+            [0, 1],
+          ],
+          [1, 1]
+        )
+      )
+    ).state;
   }
 
   it('squashes a precreased flap from either side of its precrease and freshly replays both saved branches', async () => {
     // Its last two steps are the two squashes, each a branch from the precrease.
-    const sequence = JSON.parse(readFileSync(resolve(process.cwd(), '../../tests/fixtures/fold-examples/squash-precreased-flap.osf'), 'utf8'))
-      .workspace.foldSequences[0] as { paper: FoldPaper; steps: (FoldStep & { op: FoldSquashOp })[] };
-    const fixture = { paper: sequence.paper, steps: sequence.steps.slice(0, 3), picks: sequence.steps.slice(3).map((node) => node.op) };
+    const sequence = JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), '../../tests/fixtures/fold-examples/squash-precreased-flap.osf'),
+        'utf8'
+      )
+    ).workspace.foldSequences[0] as {
+      paper: FoldPaper;
+      steps: (FoldStep & { op: FoldSquashOp })[];
+    };
+    const fixture = {
+      paper: sequence.paper,
+      steps: sequence.steps.slice(0, 3),
+      picks: sequence.steps.slice(3).map((node) => node.op),
+    };
     let state = landed(engine.calls.sheet(fixture.paper)).state;
-    const nodes: FoldStep[] = fixture.steps.map(node => {
+    const nodes: FoldStep[] = fixture.steps.map((node) => {
       const result = landed(engine.calls.step(state, node.op, node.choices));
       state = result.state;
       return { ...node, expect: result.fingerprint };
@@ -135,7 +166,9 @@ describe.skipIf(!available)('the vertex folds over the bridge', () => {
       expect(preview.result).toBe('landed');
       const result = landed(engine.calls.step(state, op));
       if (preview.result === 'landed') expect(preview.fingerprint).toBe(result.fingerprint);
-      nodes.push(step(`fstep-pocket-${i}`, fixture.steps.at(-1)!.id, op, { expect: result.fingerprint }));
+      nodes.push(
+        step(`fstep-pocket-${i}`, fixture.steps.at(-1)!.id, op, { expect: result.fingerprint })
+      );
       return result;
     });
     expect(outcomes[1]!.fingerprint).toBe(outcomes[0]!.fingerprint);
@@ -143,14 +176,19 @@ describe.skipIf(!available)('the vertex folds over the bridge', () => {
     // not just the outline of the landed pocket.
     expect(engine.calls.scene(outcomes[1]!.state)).toEqual(engine.calls.scene(outcomes[0]!.state));
     const document = sequenceOf(nodes, fixture.paper);
-    const saved = readFoldSequence(JSON.parse(JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null }))))!;
+    const saved = readFoldSequence(
+      JSON.parse(JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null })))
+    )!;
     const fresh = await makeEngine();
-    const port = createFoldEnginePort({
-      generation: () => 0,
-      sheet: async paper => fresh.calls.sheet(paper),
-      step: async (parent, op, choices) => fresh.calls.step(parent, op, choices),
-      release: async states => fresh.calls.release(states),
-    }, fresh.version);
+    const port = createFoldEnginePort(
+      {
+        generation: () => 0,
+        sheet: async (paper) => fresh.calls.sheet(paper),
+        step: async (parent, op, choices) => fresh.calls.step(parent, op, choices),
+        release: async (states) => fresh.calls.release(states),
+      },
+      fresh.version
+    );
     const replay = await createFoldReplayer(port).run({ loadId: 1, sequence: saved.document });
     expect(replay?.steps.size).toBe(nodes.length);
     for (const node of nodes) {
@@ -161,7 +199,18 @@ describe.skipIf(!available)('the vertex folds over the bridge', () => {
 
   it('lands a stored squash through `step`, with its report and its staged motion', () => {
     const half = triangle();
-    const small = landed(engine.calls.step(half, valley([[0, 0], [0.5, 0.5]], [0.9, 0.1]))).state;
+    const small = landed(
+      engine.calls.step(
+        half,
+        valley(
+          [
+            [0, 0],
+            [0.5, 0.5],
+          ],
+          [0.9, 0.1]
+        )
+      )
+    ).state;
     const top = engine.calls.topVisibleAt(small, [0.1, 0.5]);
     if (!top) throw new Error('nothing on top');
     const op: FoldSquashOp = { kind: 'squash', flap: top.sheet, direction: 'valley' };
@@ -178,7 +227,12 @@ describe.skipIf(!available)('the vertex folds over the bridge', () => {
     expect(vertex.motion.kind).toBe('visual');
     // Two stages, a spread and a close leg each, every leg placing every
     // moving face.
-    expect(vertex.motion.legs.map((leg) => leg.stacking)).toEqual(['parent', 'parent', 'parent', 'landed']);
+    expect(vertex.motion.legs.map((leg) => leg.stacking)).toEqual([
+      'parent',
+      'parent',
+      'parent',
+      'landed',
+    ]);
     expect(vertex.stored).toEqual({});
     expect(compoundStoredChoices(vertex)).toEqual({});
 
@@ -226,7 +280,9 @@ describe.skipIf(!available)('the vertex folds over the bridge', () => {
         ] as const,
         orders: [[0, 1, s] as const],
       };
-      expect(landed(engine.calls.step(tri, older, { completion })).fingerprint).toEqual(tried.fingerprint);
+      expect(landed(engine.calls.step(tri, older, { completion })).fingerprint).toEqual(
+        tried.fingerprint
+      );
     }
   });
 
@@ -239,25 +295,37 @@ describe.skipIf(!available)('the vertex folds over the bridge', () => {
     const ops: FoldEngineOp[] = [
       {
         kind: 'mountain',
-        line: { via: 'model', line: { n: [0.7071067811865475, 0.7071067811865475], d: 0.7071067811865475 } },
+        line: {
+          via: 'model',
+          line: { n: [0.7071067811865475, 0.7071067811865475], d: 0.7071067811865475 },
+        },
         side: 'positive',
         seed: { scope: 'depth', at: [0.43337668012163094, 0.5851284708994908], layers: 1 },
       },
       {
         kind: 'mountain',
-        line: { via: 'model', line: { n: [0.16781781659920522, 0.9858180260229955], d: 0.45135725104893515 } },
+        line: {
+          via: 'model',
+          line: { n: [0.16781781659920522, 0.9858180260229955], d: 0.45135725104893515 },
+        },
         side: 'negative',
         seed: { scope: 'depth', at: [0.5245699051724596, 0.35004875043914585], layers: 1 },
       },
       {
         kind: 'valley',
-        line: { via: 'model', line: { n: [0.8089593525382522, -0.5878645812947841], d: -0.49423096652837356 } },
+        line: {
+          via: 'model',
+          line: { n: [0.8089593525382522, -0.5878645812947841], d: -0.49423096652837356 },
+        },
         side: 'negative',
         seed: { scope: 'all' },
       },
       {
         kind: 'mountain',
-        line: { via: 'model', line: { n: [0.943674360863751, -0.3308756573826353], d: -0.1514915767545033 } },
+        line: {
+          via: 'model',
+          line: { n: [0.943674360863751, -0.3308756573826353], d: -0.1514915767545033 },
+        },
         side: 'positive',
         seed: { scope: 'all' },
       },
@@ -315,12 +383,18 @@ describe.skipIf(!available)('the vertex folds over the bridge', () => {
 
   it('refuses by code, and throws a caller’s mistake', () => {
     const sheet = landed(engine.calls.sheet(SQUARE_PAPER)).state;
-    const flat = refused(engine.calls.step(sheet, { kind: 'squash', flap: [0.3, 0.3], direction: 'valley' }));
+    const flat = refused(
+      engine.calls.step(sheet, { kind: 'squash', flap: [0.3, 0.3], direction: 'valley' })
+    );
     expect(flat.refusal.code).toBe('squash_no_flap');
     expect(flat.faces).toEqual([0]);
     expect(thrown(() => engine.vertex.vertexPick(0, [0]))).toMatchObject({ code: 'invalid_input' });
-    expect(thrown(() => engine.vertex.vertexPick(1, [-1]))).toMatchObject({ code: 'invalid_input' });
-    expect(thrown(() => engine.vertex.vertexPick(77, [0]))).toMatchObject({ code: 'invalid_input' });
+    expect(thrown(() => engine.vertex.vertexPick(1, [-1]))).toMatchObject({
+      code: 'invalid_input',
+    });
+    expect(thrown(() => engine.vertex.vertexPick(77, [0]))).toMatchObject({
+      code: 'invalid_input',
+    });
     expect(engine.vertex.releaseVertexChoices([])).toBe(0);
   });
 });

@@ -1,12 +1,12 @@
-import type { Ref } from "react";
-import { useTranslation } from "react-i18next";
-import { Download, Loader2, Plus, Printer } from "lucide-react";
-import { Button } from "../ui/Button";
-import { SplitButton } from "../ui/SplitButton";
-import { TouchHistoryButtons } from "../ui/TouchHistoryButtons";
-import type { DiagramViewMode } from "../../store/workspaceStore/types";
-import { DiagramViewSwitch } from "./DiagramViewSwitch";
-import styles from "./DiagramHeader.module.css";
+import type { Ref } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Download, Loader2, Plus, Printer } from 'lucide-react';
+import { Button } from '../ui/Button';
+import { SplitButton } from '../ui/SplitButton';
+import { TouchHistoryButtons } from '../ui/TouchHistoryButtons';
+import type { DiagramViewMode } from '../../store/workspaceStore/types';
+import { DiagramViewSwitch } from './DiagramViewSwitch';
+import styles from './DiagramHeader.module.css';
 
 /**
  * The Diagram workspace's header: Steps | Pages at its left end, then the
@@ -61,7 +61,7 @@ export function DiagramHeader({
   /** Open the Fold browser, adding after the selected step or at the end. */
   onFromFold: () => void;
   /** Add a turn between steps (D22), after the selected step or at the end. */
-  onAddTurn: (kind: "turn-over" | "rotate") => void;
+  onAddTurn: (kind: 'turn-over' | 'rotate') => void;
   /** How many linked steps are out of date, and Refresh all would capture again. */
   staleCount: number;
   /** How many more are out of date but folded part way in the simulator: Pose captures those (D19). */
@@ -82,11 +82,7 @@ export function DiagramHeader({
   const { t } = useTranslation();
   return (
     <div className={`panel-toolbar ${styles.header}`}>
-      <DiagramViewSwitch
-        className={styles.views}
-        view={view}
-        onChange={onViewChange}
-      />
+      <DiagramViewSwitch className={styles.views} view={view} onChange={onViewChange} />
       <div className={styles.verbs}>
         <div className={`panel-toolbar__group ${styles.actions}`}>
           <TouchHistoryButtons />
@@ -94,118 +90,110 @@ export function DiagramHeader({
             size="sm"
             variant="secondary"
             icon={<Plus size={14} aria-hidden="true" />}
-            label={t("panels:diagram.header.addStep", "Add step")}
+            label={t('panels:diagram.header.addStep', 'Add step')}
             disabled={readOnly}
             onClick={onAddStep}
-            menuLabel={t(
-              "panels:diagram.header.moreAdd",
-              "More ways to add steps",
-            )}
+            menuLabel={t('panels:diagram.header.moreAdd', 'More ways to add steps')}
             actions={[
-              { id: "import-steps", label: t("panels:diagram.import.menu", "Import steps…"), onSelect: onImport },
               {
-                id: "upload-pictures",
-                label: t(
-                  "panels:diagram.header.uploadPictures",
-                  "Upload pictures…",
-                ),
+                id: 'import-steps',
+                label: t('panels:diagram.import.menu', 'Import steps…'),
+                onSelect: onImport,
+              },
+              {
+                id: 'upload-pictures',
+                label: t('panels:diagram.header.uploadPictures', 'Upload pictures…'),
                 onSelect: onUpload,
               },
               {
-                id: "link-pattern",
-                label: t("panels:diagram.header.linkPattern", "Link pattern…"),
+                id: 'link-pattern',
+                label: t('panels:diagram.header.linkPattern', 'Link pattern…'),
                 disabled: !patternOpen,
                 title: patternOpen
                   ? undefined
                   : t(
-                      "panels:diagram.actions.noPatternHint",
-                      "Open a crease pattern in Edit to link it",
+                      'panels:diagram.actions.noPatternHint',
+                      'Open a crease pattern in Edit to link it'
                     ),
                 onSelect: onLink,
               },
               {
-                id: "from-references",
-                label: t(
-                  "panels:diagram.header.fromReferences",
-                  "From References…",
-                ),
+                id: 'from-references',
+                label: t('panels:diagram.header.fromReferences', 'From References…'),
                 disabled: !patternOpen,
                 title: patternOpen
                   ? undefined
                   : t(
-                      "panels:diagram.actions.noPatternReferencesHint",
-                      "Open a crease pattern in Edit to plan its folds",
+                      'panels:diagram.actions.noPatternReferencesHint',
+                      'Open a crease pattern in Edit to plan its folds'
                     ),
                 opensDialog: true,
                 onSelect: onFromReferences,
               },
               {
-                id: "from-fold",
-                label: t("panels:diagram.fold.fromFold", "From Fold…"),
+                id: 'from-fold',
+                label: t('panels:diagram.fold.fromFold', 'From Fold…'),
                 disabled: !foldSteps,
                 title: foldSteps
                   ? undefined
                   : t(
-                      "panels:diagram.fold.noStepsHint",
-                      "Fold a step in Fold to take it from there",
+                      'panels:diagram.fold.noStepsHint',
+                      'Fold a step in Fold to take it from there'
                     ),
                 opensDialog: true,
                 onSelect: onFromFold,
               },
               {
-                id: "turn-over",
-                label: t("panels:diagram.header.addTurnOver", "Turn Over"),
+                id: 'turn-over',
+                label: t('panels:diagram.header.addTurnOver', 'Turn Over'),
                 title: t(
-                  "panels:diagram.header.addTurnHint",
-                  "Between steps, unnumbered: the model turned over or round",
+                  'panels:diagram.header.addTurnHint',
+                  'Between steps, unnumbered: the model turned over or round'
                 ),
                 disabled: readOnly,
-                onSelect: () => onAddTurn("turn-over"),
+                onSelect: () => onAddTurn('turn-over'),
               },
               {
-                id: "rotate",
-                label: t("panels:diagram.header.addRotate", "Rotate"),
+                id: 'rotate',
+                label: t('panels:diagram.header.addRotate', 'Rotate'),
                 title: t(
-                  "panels:diagram.header.addTurnHint",
-                  "Between steps, unnumbered: the model turned over or round",
+                  'panels:diagram.header.addTurnHint',
+                  'Between steps, unnumbered: the model turned over or round'
                 ),
                 disabled: readOnly,
-                onSelect: () => onAddTurn("rotate"),
+                onSelect: () => onAddTurn('rotate'),
               },
               refreshing
                 ? {
-                    id: "stop-refreshing",
+                    id: 'stop-refreshing',
                     label: t(
-                      "panels:diagram.header.stopRefreshing",
-                      "Stop refreshing ({{done}} of {{total}})",
+                      'panels:diagram.header.stopRefreshing',
+                      'Stop refreshing ({{done}} of {{total}})',
                       {
                         done: refreshing.done,
                         total: refreshing.total,
-                      },
+                      }
                     ),
                     onSelect: onStopRefreshing,
                   }
                 : {
-                    id: "refresh-all",
-                    label: t(
-                      "panels:diagram.header.refreshAll",
-                      "Refresh out-of-date steps",
-                    ),
+                    id: 'refresh-all',
+                    label: t('panels:diagram.header.refreshAll', 'Refresh out-of-date steps'),
                     disabled: staleCount === 0,
                     title:
                       staleCount > 0
                         ? undefined
                         : poseAgainCount > 0
-                          ? t("panels:diagram.header.onlyPoseAgain", {
+                          ? t('panels:diagram.header.onlyPoseAgain', {
                               count: poseAgainCount,
                               defaultValue_one:
-                                "1 step folded part way in the simulator needs Pose Again.",
+                                '1 step folded part way in the simulator needs Pose Again.',
                               defaultValue_other:
-                                "{{count}} steps folded part way in the simulator need Pose Again.",
+                                '{{count}} steps folded part way in the simulator need Pose Again.',
                             })
                           : t(
-                              "panels:diagram.header.nothingToRefresh",
-                              "No linked step is out of date. Steps from References aren’t refreshed.",
+                              'panels:diagram.header.nothingToRefresh',
+                              'No linked step is out of date. Steps from References aren’t refreshed.'
                             ),
                     onSelect: onRefreshAll,
                   },
@@ -218,10 +206,7 @@ export function DiagramHeader({
             aria-busy={printing || undefined}
             title={
               stepCount === 0
-                ? t(
-                    "panels:diagram.header.nothingToPrint",
-                    "Add a step to print the diagram",
-                  )
+                ? t('panels:diagram.header.nothingToPrint', 'Add a step to print the diagram')
                 : undefined
             }
             onClick={onPrint}
@@ -232,8 +217,8 @@ export function DiagramHeader({
               <Printer size={14} aria-hidden="true" />
             )}
             {printing
-              ? t("panels:diagram.header.preparingPrint", "Preparing…")
-              : t("panels:diagram.header.print", "Print…")}
+              ? t('panels:diagram.header.preparingPrint', 'Preparing…')
+              : t('panels:diagram.header.print', 'Print…')}
           </Button>
           <Button
             size="sm"
@@ -241,16 +226,13 @@ export function DiagramHeader({
             disabled={stepCount === 0}
             title={
               stepCount === 0
-                ? t(
-                    "panels:diagram.header.nothingToExport",
-                    "Add a step to export the diagram",
-                  )
+                ? t('panels:diagram.header.nothingToExport', 'Add a step to export the diagram')
                 : undefined
             }
             onClick={onExport}
           >
             <Download size={14} aria-hidden="true" />
-            {t("panels:diagram.header.export", "Export…")}
+            {t('panels:diagram.header.export', 'Export…')}
           </Button>
           <div className="panel-toolbar__pills" ref={drawerSlot} />
         </div>

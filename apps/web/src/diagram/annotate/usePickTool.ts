@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { trackDiagramAnnotationAdded } from '../../analytics';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { randomDiagramId, type DiagramAsset, type DiagramStep, type DiagramStyle, type KnownDiagramAnnotation } from '../document/diagramDocument';
+import {
+  randomDiagramId,
+  type DiagramAsset,
+  type DiagramStep,
+  type DiagramStyle,
+  type KnownDiagramAnnotation,
+} from '../document/diagramDocument';
 import {
   bisectorPick,
   bisectorPreview,
@@ -16,7 +22,14 @@ import {
 } from './angleBisector';
 import { ANGLE_BISECTOR, isPickTool, type AnnotateTool } from './annotateTools';
 import { placePoint, snapOutcome, type SnapContext } from './annotateSnap';
-import { angleMarkAt, cleanAnnotation, isDegenerate, MIN_ANNOTATION_LENGTH, withColor, type PicturePoint } from './annotationModel';
+import {
+  angleMarkAt,
+  cleanAnnotation,
+  isDegenerate,
+  MIN_ANNOTATION_LENGTH,
+  withColor,
+  type PicturePoint,
+} from './annotationModel';
 import { lineKindOf, type DiagramLineType } from './lineTypes';
 import { setPickProgress, type AngleMarkStep } from './pickProgress';
 import { nearestLine } from './nearestLine';
@@ -33,7 +46,11 @@ function pickWants(tool: AnnotateTool, picks: BisectorPicks): PickWants {
   if (tool !== ANGLE_BISECTOR) return 'point';
   switch (picks.kind) {
     case 'points':
-      return picks.points.length === 0 ? 'point-first' : picks.points.length < 3 ? 'point' : 'line-first';
+      return picks.points.length === 0
+        ? 'point-first'
+        : picks.points.length < 3
+          ? 'point'
+          : 'line-first';
     case 'lines':
       return picks.lines.length < 2 ? 'line' : 'line-first';
     case 'parallel':
@@ -118,7 +135,9 @@ export function usePickTool({
       const step =
         tool === ANGLE_BISECTOR
           ? bisectorStep(current)
-          : ((['arm', 'mark-vertex', 'other-arm'] as const)[current.kind === 'points' ? Math.min(current.points.length, 2) : 0] as AngleMarkStep);
+          : ((['arm', 'mark-vertex', 'other-arm'] as const)[
+              current.kind === 'points' ? Math.min(current.points.length, 2) : 0
+            ] as AngleMarkStep);
       setPickProgress({ step, refusal });
     },
     [tool]
@@ -167,35 +186,52 @@ export function usePickTool({
       const wants = pickWants(tool, picks.current);
       if (free) return { press: { point: null, line: null, at }, target: null };
       const line = wants === 'line' || wants === 'line-first' ? lineAt(at) : null;
-      if (wants === 'line' || (wants === 'line-first' && line)) return { press: { point: null, line, at }, target: null };
+      if (wants === 'line' || (wants === 'line-first' && line))
+        return { press: { point: null, line, at }, target: null };
       const placed = placePoint(snapContext(), at, { free });
       const under = !placed.target && wants === 'point-first' ? lineAt(at) : null;
-      return { press: { point: placed.target ? placed.at : null, line: under, at: placed.at }, target: placed.target };
+      return {
+        press: { point: placed.target ? placed.at : null, line: under, at: placed.at },
+        target: placed.target,
+      };
     },
     [tool, snapContext, lineAt]
   );
 
   /** The annotations a finished sequence puts down: the bisector's line and its mark, or the mark alone. */
   const finish = useCallback(
-    (drawn: Bisected | null, mark: { vertex: PicturePoint; arms: readonly [PicturePoint, PicturePoint] } | null) => {
+    (
+      drawn: Bisected | null,
+      mark: { vertex: PicturePoint; arms: readonly [PicturePoint, PicturePoint] } | null
+    ) => {
       const store = useWorkspaceStore.getState();
       const made: KnownDiagramAnnotation[] = [];
       if (drawn) {
         const line = cleanAnnotation(
-          withColor({ id: randomDiagramId('annotation'), kind: lineKindOf(lineType), ...drawn.line }, lineColor)
+          withColor(
+            { id: randomDiagramId('annotation'), kind: lineKindOf(lineType), ...drawn.line },
+            lineColor
+          )
         );
         if (!isDegenerate(line, MIN_ANNOTATION_LENGTH)) made.push(line);
       }
       const angle = drawn ? drawn.angle : mark;
       const placed = angle ? angleMarkAt(angle.vertex, angle.arms[0], angle.arms[1]) : null;
       if (placed && (made.length > 0 || !drawn)) {
-        made.push(cleanAnnotation({ id: randomDiagramId('annotation'), kind: 'angle-mark', ...placed }));
+        made.push(
+          cleanAnnotation({ id: randomDiagramId('annotation'), kind: 'angle-mark', ...placed })
+        );
       }
       if (made.length === 0) return;
-      const added = store.editDiagramAnnotations(step.id, drawn ? 'Bisect angle' : 'Add annotation', (list) => [...list, ...made], {
-        select: made[0]!.id,
-        loadId: store.diagramLoadId,
-      });
+      const added = store.editDiagramAnnotations(
+        step.id,
+        drawn ? 'Bisect angle' : 'Add annotation',
+        (list) => [...list, ...made],
+        {
+          select: made[0]!.id,
+          loadId: store.diagramLoadId,
+        }
+      );
       if (!added) return;
       const { vertex, free } = snapped.current;
       const snap =
@@ -214,9 +250,13 @@ export function usePickTool({
       const { press: offered, target } = pressAt(at, free);
       const before = picks.current;
       // The vertex is the second point picked: its snap is what the event counts.
-      if (before.kind === 'points' && before.points.length === 1) snapped.current = { vertex: target !== null, free };
+      if (before.kind === 'points' && before.points.length === 1)
+        snapped.current = { vertex: target !== null, free };
       if (tool === 'angle-mark') {
-        const points = before.kind === 'points' ? [...before.points, offered.point ?? offered.at] : [offered.point ?? offered.at];
+        const points =
+          before.kind === 'points'
+            ? [...before.points, offered.point ?? offered.at]
+            : [offered.point ?? offered.at];
         if (points.length < 3) {
           picks.current = { kind: 'points', points };
         } else {
@@ -258,16 +298,25 @@ export function usePickTool({
       }
       const { press: offered, target } = pressAt(at, free);
       showSnap([target]);
-      setPreview((current) => (sameLine(current.hovered, offered.line) ? current : { ...current, hovered: offered.line }));
+      setPreview((current) =>
+        sameLine(current.hovered, offered.line) ? current : { ...current, hovered: offered.line }
+      );
       if (tool !== ANGLE_BISECTOR) return;
       const drawn = bisectorPreview(picks.current, offered);
       if (!drawn) {
         setDrafts((current) => (current.length === 0 ? current : []));
         return;
       }
-      const line = withColor({ id: 'annotation-pick-line', kind: lineKindOf(lineType), ...drawn.line }, lineColor);
-      const placed = drawn.angle ? angleMarkAt(drawn.angle.vertex, drawn.angle.arms[0], drawn.angle.arms[1]) : null;
-      setDrafts(placed ? [line, { id: 'annotation-pick-mark', kind: 'angle-mark', ...placed }] : [line]);
+      const line = withColor(
+        { id: 'annotation-pick-line', kind: lineKindOf(lineType), ...drawn.line },
+        lineColor
+      );
+      const placed = drawn.angle
+        ? angleMarkAt(drawn.angle.vertex, drawn.angle.arms[0], drawn.angle.arms[1])
+        : null;
+      setDrafts(
+        placed ? [line, { id: 'annotation-pick-mark', kind: 'angle-mark', ...placed }] : [line]
+      );
     },
     [tool, readOnly, pressAt, showSnap, lineType, lineColor]
   );

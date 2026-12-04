@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
-import { foldRailGroups, foldRailTooltip, type FoldRailVerbs, type FoldToolsView } from './foldRailGroups';
+import {
+  foldRailGroups,
+  foldRailTooltip,
+  type FoldRailVerbs,
+  type FoldToolsView,
+} from './foldRailGroups';
 
 const t = i18n.t.bind(i18n);
 
@@ -33,10 +38,31 @@ describe('foldRailGroups', () => {
       ['sequence', 'Sequence'],
     ]);
     expect(groups.map((group) => group.items.map((each) => each.id))).toEqual([
-      ['valley', 'mountain', 'precrease', 'inside-reverse', 'crimp', 'pleat', 'squash', 'petal', 'rabbit-ear', 'swivel'],
+      [
+        'valley',
+        'mountain',
+        'precrease',
+        'inside-reverse',
+        'crimp',
+        'pleat',
+        'squash',
+        'petal',
+        'rabbit-ear',
+        'swivel',
+      ],
       ['open-sink', 'closed-sink', 'unsink'],
       ['divide-line'],
-      ['axiom-1', 'axiom-2', 'axiom-3', 'axiom-4', 'axiom-5', 'axiom-6', 'axiom-7', 'free', 'crease'],
+      [
+        'axiom-1',
+        'axiom-2',
+        'axiom-3',
+        'axiom-4',
+        'axiom-5',
+        'axiom-6',
+        'axiom-7',
+        'free',
+        'crease',
+      ],
       ['turn-over', 'rotate', 'adjust-order', 'collapse'],
       ['unfold-to', 'repeat'],
     ]);
@@ -68,7 +94,8 @@ describe('foldRailGroups', () => {
     expect(calls.selectTool).toHaveBeenCalledWith('inside-reverse');
     calls.selectTool.mockClear();
     // Every compound fold is a tool now: none is planned.
-    for (const id of ['crimp', 'squash', 'swivel', 'unsink']) expect(item(groups, id).kind).toBe('tool');
+    for (const id of ['crimp', 'squash', 'swivel', 'unsink'])
+      expect(item(groups, id).kind).toBe('tool');
     expect(groups.flatMap((group) => group.items.map((each) => each.id))).toContain('pleat');
   });
 
@@ -86,14 +113,18 @@ describe('foldRailGroups', () => {
     });
     item(groups, 'adjust-order').select();
     expect(calls.selectTool).toHaveBeenCalledWith('adjust-order');
-    expect(item(foldRailGroups(t, view({ tool: 'adjust-order' }), calls), 'adjust-order').active).toBe(true);
+    expect(
+      item(foldRailGroups(t, view({ tool: 'adjust-order' }), calls), 'adjust-order').active
+    ).toBe(true);
     // The flat sheet has no layers to order.
     expect(item(foldRailGroups(t, view({ atSheet: true }), calls), 'adjust-order')).toMatchObject({
       available: false,
       reason: 'Fold a step first.',
     });
     // A locked step refuses it as it refuses every tool.
-    expect(item(foldRailGroups(t, view({ readOnly: 'locked' }), calls), 'adjust-order').available).toBe(false);
+    expect(
+      item(foldRailGroups(t, view({ readOnly: 'locked' }), calls), 'adjust-order').available
+    ).toBe(false);
   });
 
   it('takes Collapse as a tool of the model, on Shift+D, refused at the flat sheet and while read-only', () => {
@@ -101,20 +132,25 @@ describe('foldRailGroups', () => {
     expect(item(foldRailGroups(t, view(), calls), 'collapse')).toMatchObject({
       kind: 'tool',
       label: 'Collapse',
-      description: 'Fold the model along creases it already has: set each to valley, mountain or open.',
+      description:
+        'Fold the model along creases it already has: set each to valley, mountain or open.',
       shortcut: 'fold.toolCollapse',
       available: true,
       active: false,
     });
     item(foldRailGroups(t, view(), calls), 'collapse').select();
     expect(calls.selectTool).toHaveBeenCalledWith('collapse');
-    expect(item(foldRailGroups(t, view({ tool: 'collapse' }), calls), 'collapse').active).toBe(true);
+    expect(item(foldRailGroups(t, view({ tool: 'collapse' }), calls), 'collapse').active).toBe(
+      true
+    );
     // The flat sheet has no crease to collapse along.
     expect(item(foldRailGroups(t, view({ atSheet: true }), calls), 'collapse')).toMatchObject({
       available: false,
       reason: 'Fold a step first.',
     });
-    expect(item(foldRailGroups(t, view({ readOnly: 'locked' }), calls), 'collapse').available).toBe(false);
+    expect(item(foldRailGroups(t, view({ readOnly: 'locked' }), calls), 'collapse').available).toBe(
+      false
+    );
   });
 
   it('takes Unfold to step and Repeat as tools, keyless, refused at the flat sheet and while read-only', () => {
@@ -137,7 +173,12 @@ describe('foldRailGroups', () => {
     item(groups, 'unfold-to').select();
     expect(calls.selectTool).toHaveBeenLastCalledWith('unfold-to');
     // No line mode is what the canvas is doing while either is in hand.
-    expect(groups.flatMap((group) => group.items).filter((each) => each.active).map((each) => each.id)).toEqual(['repeat']);
+    expect(
+      groups
+        .flatMap((group) => group.items)
+        .filter((each) => each.active)
+        .map((each) => each.id)
+    ).toEqual(['repeat']);
     const sheet = foldRailGroups(t, view({ atSheet: true }), verbs());
     for (const id of ['unfold-to', 'repeat']) {
       expect(item(sheet, id)).toMatchObject({ available: false, reason: 'Fold a step first.' });
@@ -178,7 +219,9 @@ describe('foldRailGroups', () => {
     expect(item(groups, 'closed-sink').active).toBe(true);
     // A sink locates its line as every fold does: the line mode is marked under it.
     expect(item(groups, 'axiom-4').active).toBe(true);
-    expect(item(groups, 'open-sink').description).toBe('Push a closed point’s tip in, turning every layer of it inside out.');
+    expect(item(groups, 'open-sink').description).toBe(
+      'Push a closed point’s tip in, turning every layer of it inside out.'
+    );
     // Locked, they are refused as every tool is.
     const locked = foldRailGroups(t, view({ readOnly: 'locked' }), verbs());
     expect(item(locked, 'unsink').available).toBe(false);
@@ -186,14 +229,19 @@ describe('foldRailGroups', () => {
 
   it('marks the tool in hand and the line mode chosen, but no line mode under the Divide line', () => {
     let groups = foldRailGroups(t, view({ tool: 'mountain', lineMode: 'axiom-5' }), verbs());
-    expect(groups.flatMap((group) => group.items).filter((each) => each.active).map((each) => each.id)).toEqual([
-      'mountain',
-      'axiom-5',
-    ]);
+    expect(
+      groups
+        .flatMap((group) => group.items)
+        .filter((each) => each.active)
+        .map((each) => each.id)
+    ).toEqual(['mountain', 'axiom-5']);
     groups = foldRailGroups(t, view({ tool: 'divide-line', lineMode: 'axiom-5' }), verbs());
-    expect(groups.flatMap((group) => group.items).filter((each) => each.active).map((each) => each.id)).toEqual([
-      'divide-line',
-    ]);
+    expect(
+      groups
+        .flatMap((group) => group.items)
+        .filter((each) => each.active)
+        .map((each) => each.id)
+    ).toEqual(['divide-line']);
   });
 
   it('binds each item to its call: a tool, a line mode, a turn as a step of its own', () => {
@@ -210,7 +258,11 @@ describe('foldRailGroups', () => {
     expect(calls.turn.mock.calls).toEqual([[{ kind: 'turn-over', axis: 'vertical' }]]);
     // Done at once: a verb is never the thing in hand; a tool is, while it is.
     expect(item(groups, 'turn-over').active).toBe(false);
-    expect(item(groups, 'rotate')).toMatchObject({ kind: 'tool', shortcut: 'fold.rotate', active: false });
+    expect(item(groups, 'rotate')).toMatchObject({
+      kind: 'tool',
+      shortcut: 'fold.rotate',
+      active: false,
+    });
     expect(item(foldRailGroups(t, view({ tool: 'rotate' }), calls), 'rotate').active).toBe(true);
   });
 
@@ -218,7 +270,9 @@ describe('foldRailGroups', () => {
     const groups = foldRailGroups(t, view({ readOnly: 'newer' }), verbs());
     for (const id of ['valley', 'divide-line', 'axiom-1', 'free', 'turn-over']) {
       expect(item(groups, id).available).toBe(false);
-      expect(item(groups, id).reason).toBe('This sequence is from a newer Ori Studio, so it opens read-only.');
+      expect(item(groups, id).reason).toBe(
+        'This sequence is from a newer Ori Studio, so it opens read-only.'
+      );
     }
     expect(item(groups, 'inside-reverse').available).toBe(false);
     expect(item(groups, 'crimp').available).toBe(false);
@@ -249,29 +303,55 @@ describe('foldRailGroups', () => {
       'Swivel fold - Swivel an edge onto a line, pivoting at a point.'
     );
     // A squash locates no line: no line mode is what the canvas is doing.
-    expect(groups.flatMap((group) => group.items).filter((each) => each.active).map((each) => each.id)).toEqual([
-      'squash',
-    ]);
+    expect(
+      groups
+        .flatMap((group) => group.items)
+        .filter((each) => each.active)
+        .map((each) => each.id)
+    ).toEqual(['squash']);
     item(groups, 'rabbit-ear').select();
     expect(calls.selectTool).toHaveBeenCalledWith('rabbit-ear');
     // A petal fold names its hinge in its own window, by a crease or by its two ends: no line mode is lit.
     groups = foldRailGroups(t, view({ tool: 'petal', lineMode: 'crease' }), calls);
-    expect(groups.flatMap((group) => group.items).filter((each) => each.active).map((each) => each.id)).toEqual(['petal']);
+    expect(
+      groups
+        .flatMap((group) => group.items)
+        .filter((each) => each.active)
+        .map((each) => each.id)
+    ).toEqual(['petal']);
   });
 });
 
 describe('the rail on a 3D state (fold-3d-folds D6)', () => {
   const needsFlat = 'Needs flat paper. Fold or unfold every flap until the model lies flat.';
   const flatOnly = ['adjust-order', 'collapse'];
-  const working = ['valley', 'mountain', 'precrease', 'pleat', 'inside-reverse', 'crimp', 'squash', 'petal',
-    'rabbit-ear', 'swivel', 'open-sink', 'closed-sink', 'unsink', 'divide-line', 'rotate', 'unfold-to', 'repeat'];
+  const working = [
+    'valley',
+    'mountain',
+    'precrease',
+    'pleat',
+    'inside-reverse',
+    'crimp',
+    'squash',
+    'petal',
+    'rabbit-ear',
+    'swivel',
+    'open-sink',
+    'closed-sink',
+    'unsink',
+    'divide-line',
+    'rotate',
+    'unfold-to',
+    'repeat',
+  ];
 
   it('offers each compound tool on a standing step and explains the two unavailable actions', () => {
     const groups = foldRailGroups(t, view({ placed: true }), verbs());
     for (const id of flatOnly) {
       expect(item(groups, id)).toMatchObject({ available: false, reason: needsFlat });
     }
-    for (const id of working) expect(item(groups, id)).toMatchObject({ available: true, reason: null });
+    for (const id of working)
+      expect(item(groups, id)).toMatchObject({ available: true, reason: null });
     // Repeat says what it does, and is taken in hand there.
     const calls = verbs();
     const repeat = item(foldRailGroups(t, view({ placed: true }), calls), 'repeat');
@@ -280,7 +360,8 @@ describe('the rail on a 3D state (fold-3d-folds D6)', () => {
     expect(calls.selectTool).toHaveBeenCalledExactlyOnceWith('repeat');
     // Turn over and every line mode work there too.
     expect(item(groups, 'turn-over')).toMatchObject({ available: true, reason: null });
-    for (const id of ['axiom-1', 'axiom-7', 'free', 'crease']) expect(item(groups, id).available).toBe(true);
+    for (const id of ['axiom-1', 'axiom-7', 'free', 'crease'])
+      expect(item(groups, id).available).toBe(true);
     // The tooltip says why in place of what it does, with no tool name but its own.
     expect(foldRailTooltip(item(groups, 'collapse'), undefined)).toContain(needsFlat);
     expect(foldRailTooltip(item(groups, 'squash'), 'Q')).not.toContain(needsFlat);
@@ -297,17 +378,29 @@ describe('the rail on a 3D state (fold-3d-folds D6)', () => {
 
   it('says a read-only sequence and the flat sheet first, as before', () => {
     const locked = foldRailGroups(t, view({ placed: true, readOnly: 'locked' }), verbs());
-    expect(item(locked, 'squash').reason).toBe('This step is from a newer Ori Studio, so nothing can be folded from it.');
-    expect(item(locked, 'repeat').reason).toBe('This step is from a newer Ori Studio, so nothing can be folded from it.');
+    expect(item(locked, 'squash').reason).toBe(
+      'This step is from a newer Ori Studio, so nothing can be folded from it.'
+    );
+    expect(item(locked, 'repeat').reason).toBe(
+      'This step is from a newer Ori Studio, so nothing can be folded from it.'
+    );
   });
 });
 
- describe('swivel line toolbar', () => {
+describe('swivel line toolbar', () => {
   it('highlights the chosen line mode only for a swivel by its valley and mountain', () => {
     for (const swivelInput of ['edge', 'valley-mountain'] as const) {
-      const groups = foldRailGroups(t, view({ tool: 'swivel', lineMode: 'axiom-1', construction: { swivelInput } }), verbs());
-      expect(groups.find(g => g.id === 'locate')!.items.filter(i => i.active).map(i => i.id))
-        .toEqual(swivelInput === 'valley-mountain' ? ['axiom-1'] : []);
+      const groups = foldRailGroups(
+        t,
+        view({ tool: 'swivel', lineMode: 'axiom-1', construction: { swivelInput } }),
+        verbs()
+      );
+      expect(
+        groups
+          .find((g) => g.id === 'locate')!
+          .items.filter((i) => i.active)
+          .map((i) => i.id)
+      ).toEqual(swivelInput === 'valley-mountain' ? ['axiom-1'] : []);
     }
   });
 });

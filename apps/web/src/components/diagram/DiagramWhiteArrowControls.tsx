@@ -1,6 +1,9 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DiagramWhiteArrowFill, DiagramWhiteArrowWidth } from '../../lib/stepDiagram/diagramInk';
+import type {
+  DiagramWhiteArrowFill,
+  DiagramWhiteArrowWidth,
+} from '../../lib/stepDiagram/diagramInk';
 import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { DEFAULT_WHITE_ARROW, type WhiteArrowLook } from '../../diagram/annotate/annotationModel';
 import type { KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
@@ -84,7 +87,9 @@ export function DiagramWhiteArrowControls({
     }
   };
   const fillLabel = (fill: DiagramWhiteArrowFill) =>
-    fill === 'black' ? t('panels:diagram.annotations.fillBlack', 'Black') : t('panels:diagram.annotations.fillWhite', 'White');
+    fill === 'black'
+      ? t('panels:diagram.annotations.fillBlack', 'Black')
+      : t('panels:diagram.annotations.fillWhite', 'White');
   const widthName = t('panels:diagram.annotations.width', 'Width');
   const tailName = t('panels:diagram.annotations.tail', 'Tail');
   const fillName = t('panels:diagram.annotations.fill', 'Fill');

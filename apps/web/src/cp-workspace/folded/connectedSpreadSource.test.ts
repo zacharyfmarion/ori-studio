@@ -52,8 +52,8 @@ describe('canonical connected-spread source', () => {
     expect(
       connectedSpreadSource(
         placed(scene, (p) => ({ x: p.x, y: -p.y })),
-        true,
-      ).input,
+        true
+      ).input
     ).toEqual(connectedSpreadSource(scene).input);
   });
   it('keeps coincident material corners distinct and shares actual crease endpoints', () => {
@@ -64,7 +64,10 @@ describe('canonical connected-spread source', () => {
   });
   it('rejects disconnected shared vertices rather than welding unrelated geometry', () => {
     const scene = halfFoldOnSheetKernelScene();
-    scene.faces[1]!.outline = scene.faces[1]!.outline.map((p, i) => ({ ...p, x: p.x + (i === 2 ? 2 : 0) }));
+    scene.faces[1]!.outline = scene.faces[1]!.outline.map((p, i) => ({
+      ...p,
+      x: p.x + (i === 2 ? 2 : 0),
+    }));
     expect(() => connectedSpreadSource(scene)).toThrow('Disconnected material crease');
   });
 });

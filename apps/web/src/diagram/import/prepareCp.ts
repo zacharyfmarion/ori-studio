@@ -1,7 +1,14 @@
 import { keptPicture } from '../../store/workspaceStore/diagramCapture';
 import i18n from '../../i18n';
-import { CpTaskTimeoutError, createCpTaskSession, type CpTaskSession } from '../../engines/cpTaskSession';
-import { decodeCpGeometryToSnapshot, type CpGeometryTransport } from '../../engine/oristudioCpGeometry';
+import {
+  CpTaskTimeoutError,
+  createCpTaskSession,
+  type CpTaskSession,
+} from '../../engines/cpTaskSession';
+import {
+  decodeCpGeometryToSnapshot,
+  type CpGeometryTransport,
+} from '../../engine/oristudioCpGeometry';
 import { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
@@ -49,7 +56,7 @@ export class CpImportPreparer {
      * folded step starts where the step before it left the paper, so a
      * sequence imported a crease pattern a step is posed once.
      */
-    carry: PoseCarryLookup | null = null,
+    carry: PoseCarryLookup | null = null
   ): Promise<PreparedCp> {
     let session = (this.session ??= await createCpTaskSession(signal));
     let api = session.client;
@@ -70,7 +77,7 @@ export class CpImportPreparer {
           return { geometry, document, sheets };
         },
         signal,
-        30_000,
+        30_000
       );
       const { geometry, document, sheets } = prepared;
       const regions = sheetRegions(sheets);
@@ -78,8 +85,8 @@ export class CpImportPreparer {
         throw new Error(
           i18n.t(
             'panels:diagram.import.defoxRegions',
-            'This saved view doesn’t have exactly one paper region, so it can’t be linked to its crease pattern.',
-          ),
+            'This saved view doesn’t have exactly one paper region, so it can’t be linked to its crease pattern.'
+          )
         );
       const stopFolding = AbortSignal.any([signal, foldSignal]);
       for (const region of regions) {
@@ -108,7 +115,7 @@ export class CpImportPreparer {
                   heldSpots: NO_HELD_SPOTS,
                 }),
               stopFolding,
-              timeoutMs,
+              timeoutMs
             );
             if (result.status === 'captured' && !result.noLayerOrder) {
               const kept = await keptPicture(result.captured, result.source.render, style);
@@ -121,7 +128,10 @@ export class CpImportPreparer {
             }
             status = 'failed';
             notices.push(
-              i18n.t('panels:diagram.import.noSolution', 'No folded state was found; the step keeps its crease pattern.'),
+              i18n.t(
+                'panels:diagram.import.noSolution',
+                'No folded state was found; the step keeps its crease pattern.'
+              )
             );
           } catch (error) {
             if (signal.aborted) throw error;
@@ -129,13 +139,19 @@ export class CpImportPreparer {
             // Said apart: a longer limit helps a fold that ran out of time, never one the engine refused.
             notices.push(
               foldSignal.aborted
-                ? i18n.t('panels:diagram.import.foldDeferred', 'Folding was left for later; the step keeps its crease pattern.')
+                ? i18n.t(
+                    'panels:diagram.import.foldDeferred',
+                    'Folding was left for later; the step keeps its crease pattern.'
+                  )
                 : error instanceof CpTaskTimeoutError
                   ? i18n.t(
                       'panels:diagram.import.foldTimeout',
-                      'Folding took longer than the time limit; the step keeps its crease pattern.',
+                      'Folding took longer than the time limit; the step keeps its crease pattern.'
                     )
-                  : i18n.t('panels:diagram.import.foldFailed', 'Folding failed; the step keeps its crease pattern.'),
+                  : i18n.t(
+                      'panels:diagram.import.foldFailed',
+                      'Folding failed; the step keeps its crease pattern.'
+                    )
             );
             await this.close();
           }
@@ -161,7 +177,9 @@ export class CpImportPreparer {
             source: {
               ...preview.source,
               fingerprint:
-                creases.status === 'found' ? creases.creases.fingerprint : preview.source.fingerprint,
+                creases.status === 'found'
+                  ? creases.creases.fingerprint
+                  : preview.source.fingerprint,
               render: { mode: 'defox', snapshot: defox.snapshot },
             },
             picture: fixedPicture(defox.svg),
@@ -170,7 +188,12 @@ export class CpImportPreparer {
         }
         const kept = await keptPicture(preview.captured, preview.source.render, style);
         if (kept.asset) assets.push(kept.asset);
-        steps.push({ ...createStep(), source: preview.source, picture: kept.picture, importStatus: status });
+        steps.push({
+          ...createStep(),
+          source: preview.source,
+          picture: kept.picture,
+          importStatus: status,
+        });
         // A crease pattern shown flat is no page to carry the next step from.
         previous = { status: 'none', why: 'not-flat' };
       }
@@ -178,7 +201,10 @@ export class CpImportPreparer {
         // No sentence goes into the step: its text is the author's, saved and printed as theirs.
         steps.push({ ...createStep(), importStatus: 'failed' });
         notices.push(
-          i18n.t('panels:diagram.import.noRegion', 'No paper region was found; the crease pattern is still added to Edit.'),
+          i18n.t(
+            'panels:diagram.import.noRegion',
+            'No paper region was found; the crease pattern is still added to Edit.'
+          )
         );
       }
       return { geometry, steps, assets, notices, carried };

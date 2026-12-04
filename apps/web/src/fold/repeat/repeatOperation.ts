@@ -37,7 +37,13 @@
  */
 import { isFoldCompoundOp, type FoldCompoundOpKind } from '../engine/foldEngineCompoundWire';
 import { FOLD_MAGNITUDE_FULL, foldMagnitudeToDegrees } from '../../lib/foldAngle';
-import { invertIsometry, polygonCentroid, toPair, toPoint, transformLine } from '../canvas/foldCanvasGeometry';
+import {
+  invertIsometry,
+  polygonCentroid,
+  toPair,
+  toPoint,
+  transformLine,
+} from '../canvas/foldCanvasGeometry';
 import type {
   FoldChoices,
   FoldDirection,
@@ -113,21 +119,33 @@ export function otherDirection(mirrored: RepeatMirrored): RepeatMirrored | null 
   const { op } = mirrored;
   if (op.kind === 'valley' || op.kind === 'mountain')
     return { ...mirrored, op: { ...op, kind: op.kind === 'valley' ? 'mountain' : 'valley' } };
-  if ('direction' in op) return { ...mirrored, op: { ...op, direction: op.direction === 'valley' ? 'mountain' : 'valley' } };
+  if ('direction' in op)
+    return {
+      ...mirrored,
+      op: { ...op, direction: op.direction === 'valley' ? 'mountain' : 'valley' },
+    };
   return null;
 }
 
 /** Whether an op names the face its letter is read on (`on`): only that way of its mirror is folded (R6). */
-export function readOnItsPaper(op: FoldOp): op is Extract<FoldOp, { kind: 'valley' | 'mountain' | 'precrease' }> & { on: SheetPoint } {
-  return (op.kind === 'valley' || op.kind === 'mountain' || op.kind === 'precrease') && op.on !== undefined;
+export function readOnItsPaper(
+  op: FoldOp
+): op is Extract<FoldOp, { kind: 'valley' | 'mountain' | 'precrease' }> & { on: SheetPoint } {
+  return (
+    (op.kind === 'valley' || op.kind === 'mountain' || op.kind === 'precrease') &&
+    op.on !== undefined
+  );
 }
 
 /** Steps whose geometry and viewing side are saved in the first pick's plane. */
-function worksInFoldPlane(op: FoldOp): op is Extract<FoldOp, { kind: 'pleat' | FoldCompoundOpKind }> {
+function worksInFoldPlane(
+  op: FoldOp
+): op is Extract<FoldOp, { kind: 'pleat' | FoldCompoundOpKind }> {
   return op.kind === 'pleat' || isFoldCompoundOp(op);
 }
 
-const other = (letter: FoldDirection): FoldDirection => (letter === 'valley' ? 'mountain' : 'valley');
+const other = (letter: FoldDirection): FoldDirection =>
+  letter === 'valley' ? 'mountain' : 'valley';
 
 export function mirrorOperation(
   op: FoldOp,
@@ -137,9 +155,14 @@ export function mirrorOperation(
   map: FoldIsometry,
   side: RepeatSide,
   material?: readonly RepeatMaterial[],
-  context: RepeatMirrorContext = {},
+  context: RepeatMirrorContext = {}
 ): RepeatMirrored {
-  if (context.placed && (op.kind === 'unfold' || op.kind === 'refold' || (op.kind === 'precrease' && op.layers === 'chosen')))
+  if (
+    context.placed &&
+    (op.kind === 'unfold' ||
+      op.kind === 'refold' ||
+      (op.kind === 'precrease' && op.layers === 'chosen'))
+  )
     throw RepeatFailure.refused({ code: 'placed_parent', op: op.kind });
   // A range through 3D is read with the engine's poses, its flat states too (`repeatState.ts`).
   const spatial = source.reader === 'poses';
@@ -172,22 +195,22 @@ export function mirrorOperation(
     worksInFoldPlane(op) && op.plane
       ? op.plane.on
       : 'line' in op
-      ? linePoint(op.line)
-      : 'flap' in op
-        ? op.flap
-        : 'petal' in op
-          ? op.petal
-          : 'corners' in op
-            ? op.corners[0]
-            : 'fold' in op
-              ? op.fold
-              : 'pivot' in op
-                ? op.pivot
-                : 'vertex' in op
-                  ? op.vertex
-                  : op.kind === 'swivel' && op.via === 'valley-mountain'
-                    ? linePoint(op.valley.line)
-                    : toPair(polygonCentroid(source.faces[0]!.ring));
+        ? linePoint(op.line)
+        : 'flap' in op
+          ? op.flap
+          : 'petal' in op
+            ? op.petal
+            : 'corners' in op
+              ? op.corners[0]
+              : 'fold' in op
+                ? op.fold
+                : 'pivot' in op
+                  ? op.pivot
+                  : 'vertex' in op
+                    ? op.vertex
+                    : op.kind === 'swivel' && op.via === 'valley-mountain'
+                      ? linePoint(op.valley.line)
+                      : toPair(polygonCentroid(source.faces[0]!.ring));
   // The frame the mirror's paper is placed in at the anchor. Between flat
   // states, the plane isometry it always was; in a range through 3D, a frame
   // of space, read down the line of sight only where an op needs it (R13),
@@ -203,28 +226,42 @@ export function mirrorOperation(
   // range through 3D, a re-base before here included, whether this frame
   // turns the table over.
   const behind = space ? space[10] < 0 : side === 'behind';
-  const turned = space ? behind !== (source.view.flipped !== target.view.flipped) : flipsView(source, target, side);
+  const turned = space
+    ? behind !== (source.view.flipped !== target.view.flipped)
+    : flipsView(source, target, side);
   // Compound steps authored in space keep the material side of their first pick.
   // A flat step repeated onto a raised panel takes that side from its original viewer.
   const compoundPlane = (() => {
     if (!worksInFoldPlane(op) || !(op.plane || context.placed)) return null;
-    const at = op.plane?.on ?? material?.[0]?.witness ?? ('moving' in op ? op.moving : undefined) ?? anchor;
+    const at =
+      op.plane?.on ?? material?.[0]?.witness ?? ('moving' in op ? op.moving : undefined) ?? anchor;
     if (!at) throw new RepeatFailure('repeat_reference');
     const face = source.faces[faceHolding(source, at)]!;
     const on = mirroredWitness({ witness: at, pieces: [face.ring] }, target, map);
     const seen = op.plane?.seen ?? seenSide(face.pose, viewEye(source.view));
-    const otherSide = !context.placed && seen !== seenSide(target.faces[faceHolding(target, on)]!.pose, viewEye(target.view));
+    const otherSide =
+      !context.placed &&
+      seen !== seenSide(target.faces[faceHolding(target, on)]!.pose, viewEye(target.view));
     return { on, seen, otherSide, frame: planeFrameBetween(source, target, map, at, on) };
   })();
-  const planeFields = compoundPlane && context.placed ? { plane: { on: compoundPlane.on, seen: compoundPlane.seen } } : {};
-  const seen = () => compose(target.viewTransform, compose(frame(), invertIsometry(source.viewTransform)));
+  const planeFields =
+    compoundPlane && context.placed
+      ? { plane: { on: compoundPlane.on, seen: compoundPlane.seen } }
+      : {};
+  const seen = () =>
+    compose(target.viewTransform, compose(frame(), invertIsometry(source.viewTransform)));
   const vector = (v: SheetPoint, f = compoundPlane?.frame ?? frame()): SheetPoint => {
     return [f[0] * v[0] + f[1] * v[1], f[3] * v[0] + f[4] * v[1]];
   };
   const located = (l: FoldLocatedLine): FoldLocatedLine => ({
     line: line(l.line),
     ...(l.root
-      ? { root: transformLine(compoundPlane?.frame ?? correspondingFrame(source, target, map, linePoint(l.line)), l.root) }
+      ? {
+          root: transformLine(
+            compoundPlane?.frame ?? correspondingFrame(source, target, map, linePoint(l.line)),
+            l.root
+          ),
+        }
       : {}),
   });
   const motion = <T extends { seed: FoldSeed; moving?: SheetPoint }>(o: T) => ({
@@ -277,17 +314,37 @@ export function mirrorOperation(
       break;
     case 'pleat': {
       const placement = (value: FoldPleatPlacement): FoldPleatPlacement => ({
-        landing: value.landing.kind === 'against' ? { kind: 'against', targets: value.landing.targets.map(p) } : value.landing,
-        ...(value.completion ? { completion: { faces: value.completion.faces.map(p), orders: value.completion.orders } } : {}),
+        landing:
+          value.landing.kind === 'against'
+            ? { kind: 'against', targets: value.landing.targets.map(p) }
+            : value.landing,
+        ...(value.completion
+          ? {
+              completion: { faces: value.completion.faces.map(p), orders: value.completion.orders },
+            }
+          : {}),
       });
       // Its first line is the mountain and its second the valley, as the
       // viewer sees them: seen from the other side they trade places, which
       // a pleat cannot store without trading its lines and moving side.
       // Which end moves (`end`) is the paper's, carried as it is.
-      if (compoundPlane ? compoundPlane.otherSide : turned) throw new RepeatFailure('repeat_pleat_behind');
-      next = { ...motion(op), line: line(op.line), second: line(op.second),
-        ...(op.secondRoot ? { secondRoot: compoundPlane ? transformLine(compoundPlane.frame, op.secondRoot) : located({ line: op.second, root: op.secondRoot }).root } : {}),
-        ...(op.resolved ? { resolved: [placement(op.resolved[0]), placement(op.resolved[1])] as const } : {}) };
+      if (compoundPlane ? compoundPlane.otherSide : turned)
+        throw new RepeatFailure('repeat_pleat_behind');
+      next = {
+        ...motion(op),
+        line: line(op.line),
+        second: line(op.second),
+        ...(op.secondRoot
+          ? {
+              secondRoot: compoundPlane
+                ? transformLine(compoundPlane.frame, op.secondRoot)
+                : located({ line: op.second, root: op.secondRoot }).root,
+            }
+          : {}),
+        ...(op.resolved
+          ? { resolved: [placement(op.resolved[0]), placement(op.resolved[1])] as const }
+          : {}),
+      };
       break;
     }
     case 'crimp':
@@ -340,19 +397,29 @@ export function mirrorOperation(
         // Its letters are the viewer's, on the layer that faces them: seen
         // from the other side, its pair lies on the layer behind, which only
         // a turn over brings in front.
-        if (compoundPlane ? compoundPlane.otherSide : turned) throw new RepeatFailure('repeat_swivel_behind');
+        if (compoundPlane ? compoundPlane.otherSide : turned)
+          throw new RepeatFailure('repeat_swivel_behind');
         next = {
           ...op,
           valley: located(op.valley),
           mountain: located(op.mountain),
           // Its other end's two lines, carried as its own are.
           ...(op.otherEnd
-            ? { otherEnd: { valley: located(op.otherEnd.valley), mountain: located(op.otherEnd.mountain) } }
+            ? {
+                otherEnd: {
+                  valley: located(op.otherEnd.valley),
+                  mountain: located(op.otherEnd.mountain),
+                },
+              }
             : {}),
         };
-      }
-      else if ('fold' in op)
-        next = { ...op, fold: p(op.fold), edge: p(op.edge), target: line(op.target) as typeof op.target };
+      } else if ('fold' in op)
+        next = {
+          ...op,
+          fold: p(op.fold),
+          edge: p(op.edge),
+          target: line(op.target) as typeof op.target,
+        };
       else
         next = {
           ...op,
@@ -369,7 +436,10 @@ export function mirrorOperation(
       const s = seen();
       next =
         (s[0] * s[4] - s[1] * s[3]) * (behind ? -1 : 1) < 0
-          ? { ...op, rotate: { ...op.rotate, direction: op.rotate.direction === 'cw' ? 'ccw' : 'cw' } }
+          ? {
+              ...op,
+              rotate: { ...op.rotate, direction: op.rotate.direction === 'cw' ? 'ccw' : 'cw' },
+            }
           : op;
       break;
     }
@@ -403,7 +473,12 @@ export function mirrorOperation(
     // paper is a mountain. The letter on the paper stays what it was.
     next = otherDirection({ op: next })?.op ?? next;
   }
-  if (spatial && (op.kind === 'valley' || op.kind === 'mountain') && op.line.via === 'crease' && context.after)
+  if (
+    spatial &&
+    (op.kind === 'valley' || op.kind === 'mountain') &&
+    op.line.via === 'crease' &&
+    context.after
+  )
     next = alongTheAxis(next, op.line.at, source, context.after, target, map);
   // The completion's pairs say which side of a face's front another lies on:
   // the paper's own, which a repeat on either side keeps (its mirror is
@@ -414,15 +489,22 @@ export function mirrorOperation(
     ...(choices?.root
       ? {
           root: transformLine(
-            compoundPlane?.frame ?? (spatial ? planeFrameBetween(source, target, map, reading?.at ?? anchor, reading?.on) : frame()),
-            choices.root,
+            compoundPlane?.frame ??
+              (spatial
+                ? planeFrameBetween(source, target, map, reading?.at ?? anchor, reading?.on)
+                : frame()),
+            choices.root
           ),
         }
       : {}),
     ...(choices?.completion
-      ? { completion: { faces: choices.completion.faces.map(p), orders: choices.completion.orders } }
+      ? {
+          completion: { faces: choices.completion.faces.map(p), orders: choices.completion.orders },
+        }
       : {}),
-    ...(choices?.opening ? { opening: choices.opening.map((o) => ({ upper: o.upper.map(p) })) } : {}),
+    ...(choices?.opening
+      ? { opening: choices.opening.map((o) => ({ upper: o.upper.map(p) })) }
+      : {}),
     ...(choices?.pocket ? { pocket: [p(choices.pocket[0]), p(choices.pocket[1])] as const } : {}),
   };
   return { op: next, ...(Object.keys(mapped).length ? { choices: mapped } : {}) };
@@ -457,7 +539,7 @@ function readingFace(
   target: RepeatState,
   map: FoldIsometry,
   material: readonly RepeatMaterial[] | undefined,
-  placed: boolean,
+  placed: boolean
 ): { at: SheetPoint; on: SheetPoint; letter: FoldDirection } | null {
   const letter = letterOf(op);
   if (!letter) return null;
@@ -468,12 +550,22 @@ function readingFace(
   }
   const first = material?.[0];
   if (!placed || !first) return null;
-  const seen = seenSide(source.faces[faceHolding(source, first.witness)]!.pose, viewEye(source.view));
-  return { at: first.witness, on: mirroredWitness(first, target, map), letter: seen === 'front' ? letter : other(letter) };
+  const seen = seenSide(
+    source.faces[faceHolding(source, first.witness)]!.pose,
+    viewEye(source.view)
+  );
+  return {
+    at: first.witness,
+    on: mirroredWitness(first, target, map),
+    letter: seen === 'front' ? letter : other(letter),
+  };
 }
 
 /** The first crease of `creases` (not the border) holding sheet point `at`, or null. */
-export function creaseHolding(creases: readonly RepeatCrease[], at: SheetPoint): RepeatCrease | null {
+export function creaseHolding(
+  creases: readonly RepeatCrease[],
+  at: SheetPoint
+): RepeatCrease | null {
   const p = toPoint(at);
   return creases.find((crease) => !crease.border && segmentHolds(crease, p)) ?? null;
 }
@@ -501,7 +593,7 @@ function alongTheAxis(
   before: RepeatState,
   after: RepeatState,
   target: RepeatState,
-  map: FoldIsometry,
+  map: FoldIsometry
 ): FoldOp {
   if (next.kind !== 'valley' && next.kind !== 'mountain') return next;
   const crease = creaseHolding(before.creases, at);
@@ -515,8 +607,14 @@ function alongTheAxis(
   const from = creaseHolding(target.creases, mappedPoint(map, at))?.units;
   if (turned === null || turned === undefined || from === null || from === undefined) return next;
   const end = from + (turned - crease.units);
-  if (Math.abs(end) > FOLD_MAGNITUDE_FULL) throw RepeatFailure.refused({ code: 'folds_past_flat', from, to: end });
-  const seed = next.seed.scope === 'flaps' ? next.seed.at[0] : next.seed.scope === 'depth' ? next.seed.at : undefined;
+  if (Math.abs(end) > FOLD_MAGNITUDE_FULL)
+    throw RepeatFailure.refused({ code: 'folds_past_flat', from, to: end });
+  const seed =
+    next.seed.scope === 'flaps'
+      ? next.seed.at[0]
+      : next.seed.scope === 'depth'
+        ? next.seed.at
+        : undefined;
   return {
     ...next,
     kind: end < 0 ? 'mountain' : end > 0 ? 'valley' : next.kind,
@@ -536,7 +634,12 @@ const BESIDE = 1e-4;
  * (`oristudio-fold/src/spatial/fold/mod.rs`, `crease_fold`). Its centroid:
  * faces are convex.
  */
-function besideTheCrease(state: RepeatState, crease: RepeatCrease, at: SheetPoint, toward: SheetPoint | undefined): SheetPoint {
+function besideTheCrease(
+  state: RepeatState,
+  crease: RepeatCrease,
+  at: SheetPoint,
+  toward: SheetPoint | undefined
+): SheetPoint {
   const x = crease.b.x - crease.a.x,
     y = crease.b.y - crease.a.y,
     length = Math.hypot(x, y);

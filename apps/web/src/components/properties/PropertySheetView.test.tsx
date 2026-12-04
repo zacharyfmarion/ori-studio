@@ -27,7 +27,11 @@ function render(sheet: PropertySheet, onCommit = vi.fn()) {
   act(() => {
     root?.render(
       <TooltipProvider>
-        <PropertySheetView sheet={sheet} surfaceProps={{ 'data-test-surface': '' }} onCommit={onCommit} />
+        <PropertySheetView
+          sheet={sheet}
+          surfaceProps={{ 'data-test-surface': '' }}
+          onCommit={onCommit}
+        />
       </TooltipProvider>
     );
   });
@@ -121,7 +125,9 @@ describe('PropertySheetView', () => {
     );
     expect(container?.querySelector('[aria-label="Gone"]')).toBeNull();
     // The untitled section is the sheet's plain body, there while one row shows.
-    expect(container?.querySelector('[data-property-sheet-section] [data-field-row]')).not.toBeNull();
+    expect(
+      container?.querySelector('[data-property-sheet-section] [data-field-row]')
+    ).not.toBeNull();
     const row = container?.querySelector('[data-field-row]');
     expect(row?.getAttribute('data-disabled')).toBe('true');
     expect(row?.getAttribute('title')).toBe('Refold first');
@@ -522,7 +528,14 @@ describe('PropertySheetView', () => {
               ...sheetOf(),
               actions: [
                 { id: 'export', label: 'Export…', icon: 'export', disabled: false, run: exportRun },
-                { id: 'delete', label: 'Delete', icon: 'delete', disabled: true, hint: 'Not now', run: deleteRun },
+                {
+                  id: 'delete',
+                  label: 'Delete',
+                  icon: 'delete',
+                  disabled: true,
+                  hint: 'Not now',
+                  run: deleteRun,
+                },
               ],
             }}
             onAction={onAction}
@@ -563,7 +576,8 @@ describe('PropertySheetView', () => {
     // Named by the label over it, once: no aria-label repeating it.
     const group = [...(container?.querySelectorAll('[role="group"]') ?? [])].find(
       (candidate) =>
-        document.getElementById(candidate.getAttribute('aria-labelledby') ?? '')?.textContent === 'Render as'
+        document.getElementById(candidate.getAttribute('aria-labelledby') ?? '')?.textContent ===
+        'Render as'
     );
     expect(group?.hasAttribute('aria-label')).toBe(false);
     const options = [...(group?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
@@ -590,7 +604,8 @@ describe('PropertySheetView', () => {
       value: 'affine',
       commit: vi.fn(),
     });
-    const credit = () => container?.querySelector('button[aria-label="About affine spreading"]') ?? null;
+    const credit = () =>
+      container?.querySelector('button[aria-label="About affine spreading"]') ?? null;
     const label = () =>
       [...(container?.querySelectorAll<HTMLElement>('span, label') ?? [])].find(
         (element) => element.firstChild?.textContent === 'Spread by'
@@ -621,7 +636,12 @@ describe('PropertySheetView', () => {
         support: 'supported',
         protocol: 'stepped',
         readout: '1 of 5+',
-        previous: { label: 'Previous solution', disabled: true, hint: 'This is its first solution', run: previous },
+        previous: {
+          label: 'Previous solution',
+          disabled: true,
+          hint: 'This is its first solution',
+          run: previous,
+        },
         next: { label: 'Another solution', disabled: false, run: next },
       })
     );
@@ -629,7 +649,9 @@ describe('PropertySheetView', () => {
     expect(row?.querySelector('[data-field-label]')?.textContent).toBe('Layer order');
     // A group named by the row's label (said once), whose readout is announced as it changes.
     const pager = row?.querySelector('[role="group"][aria-labelledby]');
-    expect(document.getElementById(pager?.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Layer order');
+    expect(document.getElementById(pager?.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
+      'Layer order'
+    );
     expect(pager?.hasAttribute('aria-label')).toBe(false);
     const readout = pager?.querySelector('[aria-live="polite"]');
     expect(readout?.textContent).toBe('1 of 5+');
@@ -638,7 +660,9 @@ describe('PropertySheetView', () => {
     expect(back?.getAttribute('aria-disabled')).toBe('true');
     act(() => back?.click());
     expect(previous).not.toHaveBeenCalled();
-    act(() => row?.querySelector<HTMLButtonElement>('button[aria-label="Another solution"]')?.click());
+    act(() =>
+      row?.querySelector<HTMLButtonElement>('button[aria-label="Another solution"]')?.click()
+    );
     expect(next).toHaveBeenCalledTimes(1);
     expect(onCommit.mock.calls).toEqual([['layerOrder']]);
   });
@@ -662,9 +686,15 @@ describe('PropertySheetView', () => {
     );
     const row = container?.querySelector('[data-field-row]');
     expect(row?.getAttribute('data-disabled')).toBe('true');
-    expect(row?.querySelector('[data-field-note="reason"]')?.textContent).toBe('Couldn’t be determined.');
+    expect(row?.querySelector('[data-field-note="reason"]')?.textContent).toBe(
+      'Couldn’t be determined.'
+    );
     const verbs = [...(row?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
-    expect(verbs.map((verb) => verb.getAttribute('aria-disabled'))).toEqual(['true', 'true', 'true']);
+    expect(verbs.map((verb) => verb.getAttribute('aria-disabled'))).toEqual([
+      'true',
+      'true',
+      'true',
+    ]);
     act(() => verbs[1]?.click());
     expect(next).not.toHaveBeenCalled();
     expect(onCommit).not.toHaveBeenCalled();
@@ -689,10 +719,9 @@ describe('PropertySheetView', () => {
     expect(row?.querySelector('[data-field-note="status"]')?.textContent).toBe('3 constraints');
     const buttons = [...(row?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
     // No ‹: its place is empty. The button comes last.
-    expect(buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([
-      'Another solution',
-      'Edit…',
-    ]);
+    expect(
+      buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent)
+    ).toEqual(['Another solution', 'Edit…']);
     act(() => buttons[1]?.click());
     expect(edit).toHaveBeenCalledTimes(1);
     // It opens what it opens; it changes nothing on the figure.
@@ -730,18 +759,26 @@ describe('PropertySheetView', () => {
     const subtitle = container?.querySelector('[data-property-sheet-subtitle]');
     expect(subtitle?.getAttribute('data-tone')).toBe('warning');
     const notice = container?.querySelector('[role="status"][data-tone="warning"]');
-    expect(notice?.textContent).toContain('2 layer constraints need attention since the creases changed.');
+    expect(notice?.textContent).toContain(
+      '2 layer constraints need attention since the creases changed.'
+    );
     // After the section's rows.
     const row = container?.querySelector('[data-field-row]');
-    expect(row && notice && row.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const button = [...(notice?.querySelectorAll('button') ?? [])].find((each) => each.textContent === 'Review…');
+    expect(
+      row && notice && row.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    const button = [...(notice?.querySelectorAll('button') ?? [])].find(
+      (each) => each.textContent === 'Review…'
+    );
     act(() => button?.click());
     expect(review).toHaveBeenCalledTimes(1);
     expect(onCommit).not.toHaveBeenCalled();
 
     // Left out, neither draws.
     render(sheetOf(field));
-    expect(container?.querySelector('[data-property-sheet-subtitle]')?.hasAttribute('data-tone')).toBe(false);
+    expect(
+      container?.querySelector('[data-property-sheet-subtitle]')?.hasAttribute('data-tone')
+    ).toBe(false);
     expect(container?.querySelector('[role="status"][data-tone]')).toBeNull();
   });
 
@@ -767,7 +804,9 @@ describe('PropertySheetView', () => {
     );
     const slider = input('Spread amount');
     expect(slider.getAttribute('aria-valuetext')).toBe('2.5% of the model');
-    expect(container?.querySelector('[data-field-help]')?.getAttribute('aria-label')).toBe('How far the layers come apart');
+    expect(container?.querySelector('[data-field-help]')?.getAttribute('aria-label')).toBe(
+      'How far the layers come apart'
+    );
   });
 
   it('puts a toggle’s reason under its label, read with the switch', () => {
@@ -810,7 +849,8 @@ describe('PropertySheetView', () => {
     function group(): HTMLElement {
       const found = [...container!.querySelectorAll<HTMLElement>('[role="group"]')].find(
         (candidate) =>
-          document.getElementById(candidate.getAttribute('aria-labelledby') ?? '')?.textContent === 'Held face'
+          document.getElementById(candidate.getAttribute('aria-labelledby') ?? '')?.textContent ===
+          'Held face'
       );
       expect(found).toBeDefined();
       return found!;
@@ -844,7 +884,12 @@ describe('PropertySheetView', () => {
 
     it('refuses a disabled button without taking it out of the tab order, and says why', () => {
       const field = heldFace({
-        action: { label: 'Pick', disabled: true, hint: 'Fold one sheet to pick the face that holds still', run: vi.fn() },
+        action: {
+          label: 'Pick',
+          disabled: true,
+          hint: 'Fold one sheet to pick the face that holds still',
+          run: vi.fn(),
+        },
       });
       const onCommit = render(sheetOf(field));
       const pick = button('Pick')!;
@@ -855,14 +900,24 @@ describe('PropertySheetView', () => {
       expect(field.action.run).not.toHaveBeenCalled();
       expect(onCommit).not.toHaveBeenCalled();
       // The button refuses; the row is still there to be read.
-      expect(container?.querySelector('[data-field-row]')?.hasAttribute('data-disabled')).toBe(false);
+      expect(container?.querySelector('[data-field-row]')?.hasAttribute('data-disabled')).toBe(
+        false
+      );
     });
 
     it('draws a toggle pressed while what it started waits', () => {
-      render(sheetOf(heldFace({ action: { label: 'Pick', disabled: false, pressed: false, run: vi.fn() } })));
+      render(
+        sheetOf(
+          heldFace({ action: { label: 'Pick', disabled: false, pressed: false, run: vi.fn() } })
+        )
+      );
       expect(button('Pick')?.getAttribute('aria-pressed')).toBe('false');
       expect(button('Pick')?.hasAttribute('data-active')).toBe(false);
-      render(sheetOf(heldFace({ action: { label: 'Pick', disabled: false, pressed: true, run: vi.fn() } })));
+      render(
+        sheetOf(
+          heldFace({ action: { label: 'Pick', disabled: false, pressed: true, run: vi.fn() } })
+        )
+      );
       expect(button('Pick')?.getAttribute('aria-pressed')).toBe('true');
       // The pressed look, the theme's own (`Button`'s `isActive`).
       expect(button('Pick')?.hasAttribute('data-active')).toBe(true);
@@ -879,7 +934,9 @@ describe('PropertySheetView', () => {
       const readout = readoutOf(pick)!;
       expect(readout.textContent).toBe('Picked');
       // The reset, then where the value stands, then the button.
-      expect(reset.compareDocumentPosition(readout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        reset.compareDocumentPosition(readout) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
       expect(readout.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       // Not the row's trailing reset, named "Reset … to default".
       expect(container?.querySelector('[data-field-reset]')).toBeNull();
@@ -903,12 +960,21 @@ describe('PropertySheetView', () => {
         const readout = readoutOf(pick)!;
         for (const other of group().querySelectorAll('button')) {
           if (other === pick) continue;
-          expect(other.compareDocumentPosition(readout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+          expect(
+            other.compareDocumentPosition(readout) & Node.DOCUMENT_POSITION_FOLLOWING
+          ).toBeTruthy();
         }
         expect(document.activeElement).toBe(pick);
       };
       unmoved();
-      render(sheetOf(heldFace({ readout: 'Picked', resetVerb: { label: HOLD_MIDDLE, disabled: false, run: vi.fn() } })));
+      render(
+        sheetOf(
+          heldFace({
+            readout: 'Picked',
+            resetVerb: { label: HOLD_MIDDLE, disabled: false, run: vi.fn() },
+          })
+        )
+      );
       expect(button(HOLD_MIDDLE)).toBeDefined();
       unmoved();
       render(sheetOf(heldFace()));
@@ -919,7 +985,12 @@ describe('PropertySheetView', () => {
     it('refuses a reset that cannot act now, saying why in its tooltip', () => {
       const field = heldFace({
         readout: 'Picked',
-        resetVerb: { label: HOLD_MIDDLE, disabled: true, hint: 'Its layer order is being found', run: vi.fn() },
+        resetVerb: {
+          label: HOLD_MIDDLE,
+          disabled: true,
+          hint: 'Its layer order is being found',
+          run: vi.fn(),
+        },
       });
       const onCommit = render(sheetOf(field));
       const reset = button(HOLD_MIDDLE)!;
@@ -929,7 +1000,9 @@ describe('PropertySheetView', () => {
       expect(field.resetVerb?.run).not.toHaveBeenCalled();
       expect(onCommit).not.toHaveBeenCalled();
       act(() => reset.focus());
-      expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Its layer order is being found');
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(
+        'Its layer order is being found'
+      );
     });
 
     it('refuses both verbs of an unsupported row, with its reason', () => {
@@ -945,7 +1018,10 @@ describe('PropertySheetView', () => {
       expect(row?.getAttribute('title')).toBe('Refold to change how this figure looks');
       const pick = button('Pick')!;
       const reset = button(HOLD_MIDDLE)!;
-      expect([pick, reset].map((verb) => verb.getAttribute('aria-disabled'))).toEqual(['true', 'true']);
+      expect([pick, reset].map((verb) => verb.getAttribute('aria-disabled'))).toEqual([
+        'true',
+        'true',
+      ]);
       expect(pick.title).toBe('Refold to change how this figure looks');
       act(() => {
         pick.click();
@@ -973,7 +1049,13 @@ describe('PropertySheetView', () => {
         'Fold one sheet to pick the face that holds still'
       );
 
-      render(sheetOf(heldFace({ action: { label: 'Pick', icon: 'no-such-icon', disabled: false, run: vi.fn() } })));
+      render(
+        sheetOf(
+          heldFace({
+            action: { label: 'Pick', icon: 'no-such-icon', disabled: false, run: vi.fn() },
+          })
+        )
+      );
       expect(button('Pick')?.querySelector('svg')).toBeNull();
     });
   });
@@ -996,7 +1078,8 @@ describe('PropertySheetView', () => {
         ...overrides,
       };
     }
-    const pad = () => container!.querySelector<HTMLButtonElement>('[role="slider"][aria-label="Layer reveal"]')!;
+    const pad = () =>
+      container!.querySelector<HTMLButtonElement>('[role="slider"][aria-label="Layer reveal"]')!;
     function pointer(type: string, x: number, y: number) {
       const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y });
       Object.defineProperty(event, 'pointerId', { value: 1 });
@@ -1016,7 +1099,9 @@ describe('PropertySheetView', () => {
       expect(field.end).toHaveBeenCalledTimes(1);
       expect(onCommit.mock.calls).toEqual([['spreadReveal']]);
 
-      act(() => pad().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+      act(() =>
+        pad().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+      );
       expect(field.begin).toHaveBeenCalledTimes(2);
       expect(field.update).toHaveBeenLastCalledWith([0.75, 0.6]);
       expect(onCommit).toHaveBeenCalledTimes(2);
@@ -1025,13 +1110,19 @@ describe('PropertySheetView', () => {
     it('resets through its own row, counted as a commit, and holds while refused or held', () => {
       const field = reveal();
       const onCommit = render(sheetOf(field));
-      act(() => container!.querySelector<HTMLButtonElement>('button[aria-label="Reset Layer reveal to default"]')!.click());
+      act(() =>
+        container!
+          .querySelector<HTMLButtonElement>('button[aria-label="Reset Layer reveal to default"]')!
+          .click()
+      );
       expect(field.reset).toHaveBeenCalledTimes(1);
       expect(onCommit.mock.calls).toEqual([['spreadReveal']]);
 
       const refused = reveal({ begin: vi.fn(() => false) });
       render(sheetOf(refused));
-      act(() => pad().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+      act(() =>
+        pad().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+      );
       expect(refused.update).not.toHaveBeenCalled();
       expect(refused.end).not.toHaveBeenCalled();
 
@@ -1051,9 +1142,9 @@ describe('PropertySheetView', () => {
       label: 'Direction',
       groupLabel: 'Spread direction',
       support: 'supported',
-      options: (['up-left', 'up', 'up-right', 'right', 'down-right', 'down', 'down-left', 'left'] as const).map(
-        (id) => ({ id, label: `Deeper layers ${id}` })
-      ),
+      options: (
+        ['up-left', 'up', 'up-right', 'right', 'down-right', 'down', 'down-left', 'left'] as const
+      ).map((id) => ({ id, label: `Deeper layers ${id}` })),
       protocol: 'discrete',
       value: 'down',
       commit,
@@ -1063,9 +1154,11 @@ describe('PropertySheetView', () => {
     const group = container!.querySelector('[role="group"][aria-label="Spread direction"]')!;
     const buttons = [...group.querySelectorAll<HTMLButtonElement>('button')];
     expect(buttons).toHaveLength(8);
-    expect(buttons.filter((button) => button.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.toward)).toEqual([
-      'down',
-    ]);
+    expect(
+      buttons
+        .filter((button) => button.getAttribute('aria-pressed') === 'true')
+        .map((b) => b.dataset.toward)
+    ).toEqual(['down']);
     act(() => group.querySelector<HTMLButtonElement>('[data-toward="up"]')!.click());
     expect(commit).toHaveBeenCalledWith('up');
     expect(onCommit.mock.calls).toEqual([['spreadDirection']]);
@@ -1073,8 +1166,17 @@ describe('PropertySheetView', () => {
     act(() => group.querySelector<HTMLButtonElement>('[data-toward="down"]')!.click());
     expect(commit).toHaveBeenCalledTimes(1);
 
-    render(sheetOf(direction({ support: 'unsupported', reason: 'Only the Paper and X-ray looks can spread their layers' })));
-    const held = container!.querySelector<HTMLButtonElement>('[role="group"] [data-toward="left"]')!;
+    render(
+      sheetOf(
+        direction({
+          support: 'unsupported',
+          reason: 'Only the Paper and X-ray looks can spread their layers',
+        })
+      )
+    );
+    const held = container!.querySelector<HTMLButtonElement>(
+      '[role="group"] [data-toward="left"]'
+    )!;
     // Refused, but keeping its place and the focus; the row says why.
     expect(held.getAttribute('aria-disabled')).toBe('true');
     expect(held.closest('[data-field-row]')?.getAttribute('title')).toBe(

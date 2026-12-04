@@ -20,7 +20,11 @@
 import { foldStateFingerprint } from '../document/foldDigest';
 import type { FoldChoices, FoldVertexOp } from '../document/foldSequenceDocument';
 import { invalidInput, requireHandle, requireObject } from './foldEngineCalls';
-import type { FoldVertexFingerprinted, FoldVertexLanded, FoldVertexTried } from './foldEngineSquashWire';
+import type {
+  FoldVertexFingerprinted,
+  FoldVertexLanded,
+  FoldVertexTried,
+} from './foldEngineSquashWire';
 import type { FoldEngineOutcome } from './foldEngineWire';
 
 /** The wasm class's vertex-fold surface, as the generated `FoldEngine` has it. */
@@ -34,32 +38,47 @@ export interface FoldWasmVertexEngine {
 /** The largest index a choice can carry: a `u32`. */
 const MAX_INDEX = 0xffff_ffff;
 
-function requireIndices(name: string, values: unknown, check: (k: number, value: unknown) => number): Uint32Array {
+function requireIndices(
+  name: string,
+  values: unknown,
+  check: (k: number, value: unknown) => number
+): Uint32Array {
   if (!Array.isArray(values)) throw invalidInput(`${name} must be an array`);
   return Uint32Array.from(values, (value: unknown, k) => check(k, value));
 }
 
 function requireIndex(k: number, value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_INDEX) {
-    throw invalidInput(`choice[${k}] must be an index (a whole number from 0), got ${String(value)}`);
+    throw invalidInput(
+      `choice[${k}] must be an index (a whole number from 0), got ${String(value)}`
+    );
   }
   return value;
 }
 
 export interface FoldEngineVertexCalls {
   /** Fold it: landed, with its fingerprint, or a choice of orders held under `pending`. */
-  vertexFold(state: number, op: FoldVertexOp, choices?: FoldChoices): FoldEngineOutcome<FoldVertexTried>;
+  vertexFold(
+    state: number,
+    op: FoldVertexOp,
+    choices?: FoldChoices
+  ): FoldEngineOutcome<FoldVertexTried>;
   /** Land one listed order per component; its `compound.stored` is what the step stores. */
-  vertexPick(pending: number, choice: readonly number[]): FoldEngineOutcome<FoldVertexFingerprinted>;
+  vertexPick(
+    pending: number,
+    choice: readonly number[]
+  ): FoldEngineOutcome<FoldVertexFingerprinted>;
   /** Let pending choices go; how many were held. */
   releaseVertexChoices(pending: readonly number[]): number;
 }
 
 /** What the bridge's `vertex_fold` returns: a landing has no fingerprint yet. */
-type Tried = ({ result: 'landed' } & FoldVertexLanded) | Extract<FoldVertexTried, { result: 'choose' }>;
+type Tried =
+  ({ result: 'landed' } & FoldVertexLanded) | Extract<FoldVertexTried, { result: 'choose' }>;
 
 export function createFoldEngineVertexCalls(engine: FoldWasmVertexEngine): FoldEngineVertexCalls {
-  const fingerprint = (state: number) => foldStateFingerprint({ keys: engine.canonical_keys(state) });
+  const fingerprint = (state: number) =>
+    foldStateFingerprint({ keys: engine.canonical_keys(state) });
 
   return {
     vertexFold(state, op, choices) {
@@ -77,11 +96,15 @@ export function createFoldEngineVertexCalls(engine: FoldWasmVertexEngine): FoldE
         requireHandle('pending', pending),
         requireIndices('choice', choice, requireIndex)
       ) as FoldEngineOutcome<FoldVertexLanded>;
-      return landed.status === 'ok' ? { ...landed, fingerprint: fingerprint(landed.state) } : landed;
+      return landed.status === 'ok'
+        ? { ...landed, fingerprint: fingerprint(landed.state) }
+        : landed;
     },
 
     releaseVertexChoices(pending) {
-      const handles = requireIndices('pending', pending, (k, value) => requireHandle(`pending[${k}]`, value));
+      const handles = requireIndices('pending', pending, (k, value) =>
+        requireHandle(`pending[${k}]`, value)
+      );
       return handles.length === 0 ? 0 : engine.release_vertex_choices(handles);
     },
   };

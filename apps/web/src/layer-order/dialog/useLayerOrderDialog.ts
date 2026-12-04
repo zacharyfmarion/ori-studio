@@ -50,7 +50,11 @@ import type { LayerPaneId, LayerPanesEvents } from '../panes/layerPaneInput';
 import type { LayerFaceMarks, LayerPaneHeld, LayerPanesView } from '../panes/layerPaneMarks';
 import { layerOrderHeldFace, layerOrderRequestInit } from './layerOrderDialogInit';
 import type { LayerOrderDialogOpening } from './layerOrderDialogStore';
-import { runLayerOrderEffects, type LayerOrderEffectCall, type LayerOrderEffectHost } from './layerOrderEffects';
+import {
+  runLayerOrderEffects,
+  type LayerOrderEffectCall,
+  type LayerOrderEffectHost,
+} from './layerOrderEffects';
 import {
   layerOrderFaceMarks,
   layerOrderHeldMark,
@@ -70,7 +74,10 @@ export type LayerOrderUnlettered = Readonly<Record<LayerPaneId, readonly LayerFa
  * only one unlettered everywhere asks to zoom in. `inView` is the phone's one
  * pane, or null for both.
  */
-export function lettersHidden(unlettered: LayerOrderUnlettered, inView: LayerPaneId | null): boolean {
+export function lettersHidden(
+  unlettered: LayerOrderUnlettered,
+  inView: LayerPaneId | null
+): boolean {
   if (inView !== null) return unlettered[inView].length > 0;
   const folded = new Set(unlettered.folded);
   return unlettered.pattern.some((face) => folded.has(face));
@@ -116,11 +123,18 @@ export interface LayerOrderDialogBinding {
 }
 
 /** The model's status in the frame's terms (see {@link LayerOrderDialogBinding.status}). */
-export function layerOrderFrameStatus(session: LayerOrderSessionStatus, state: LayerOrderDialogState): LayerOrderSessionStatus {
+export function layerOrderFrameStatus(
+  session: LayerOrderSessionStatus,
+  state: LayerOrderDialogState
+): LayerOrderSessionStatus {
   if (session.kind !== 'ready') return session;
   switch (state.phase.kind) {
     case 'failed':
-      return { kind: 'lost', cause: state.phase.unavailable ? 'load' : 'failed', limits: session.limits };
+      return {
+        kind: 'lost',
+        cause: state.phase.unavailable ? 'load' : 'failed',
+        limits: session.limits,
+      };
     case 'refused':
       return { kind: 'refused', refusal: state.phase.refusal, limits: session.limits };
     case 'opening':
@@ -203,8 +217,10 @@ export function useLayerOrderDialog(
     }
     if (!waiting.begun) return;
     awaiting.current = null;
-    if (now.kind === 'ready') dispatch({ type: 'opened', request: waiting.request, facts: now.open.facts });
-    else if (now.kind === 'refused') dispatch({ type: 'open_refused', request: waiting.request, refusal: now.refusal });
+    if (now.kind === 'ready')
+      dispatch({ type: 'opened', request: waiting.request, facts: now.open.facts });
+    else if (now.kind === 'refused')
+      dispatch({ type: 'open_refused', request: waiting.request, refusal: now.refusal });
     else dispatch({ type: 'engine_lost', unavailable: now.cause === 'load' });
   }, [dispatch]);
 
@@ -258,7 +274,8 @@ export function useLayerOrderDialog(
       settleOpen();
       return;
     }
-    if (status.kind === 'lost') dispatch({ type: 'engine_lost', unavailable: status.cause === 'load' });
+    if (status.kind === 'lost')
+      dispatch({ type: 'engine_lost', unavailable: status.cause === 'load' });
   }, [status, settleOpen, dispatch]);
 
   // The count, as the runtime publishes it, with the position read again.
@@ -317,7 +334,8 @@ export function useLayerOrderDialog(
         // Answered: the model closes, and says so.
         stateRef.current = step.state;
         if (alive.current) setState(step.state);
-        for (const effect of step.effects) if (effect.type === 'track') trackLayerOrderFact(effect.fact);
+        for (const effect of step.effects)
+          if (effect.type === 'track') trackLayerOrderFact(effect.fact);
       } catch (error) {
         failed(error, 'apply');
       } finally {
@@ -347,7 +365,8 @@ export function useLayerOrderDialog(
       const was = stateRef.current.view;
       if (view.side !== was.side) dispatch({ type: 'side_set', side: view.side });
       if (view.xray !== was.xray) dispatch({ type: 'xray_set', on: view.xray });
-      if (view.undecided !== was.openSpots) dispatch({ type: 'open_spots_set', on: view.undecided });
+      if (view.undecided !== was.openSpots)
+        dispatch({ type: 'open_spots_set', on: view.undecided });
     },
     [dispatch]
   );
@@ -374,15 +393,23 @@ export function useLayerOrderDialog(
         if (input === 'tap') dispatch({ type: 'face_hovered', face: null, origin });
       },
       onFlashEnded: (n) => dispatch({ type: 'flash_ended', n }),
-      ...(rotates ? { onTurn: (direction: 'left' | 'right') => dispatch({ type: 'turned', direction }) } : {}),
-      ...(holds ? { onHoldToggle: () => dispatch({ type: 'hold_armed', on: !stateRef.current.hold?.armed }) } : {}),
+      ...(rotates
+        ? { onTurn: (direction: 'left' | 'right') => dispatch({ type: 'turned', direction }) }
+        : {}),
+      ...(holds
+        ? {
+            onHoldToggle: () => dispatch({ type: 'hold_armed', on: !stateRef.current.hold?.armed }),
+          }
+        : {}),
     }),
     [dispatch, rotates, holds]
   );
 
   const [unlettered, setUnlettered] = useState<LayerOrderUnlettered>(NO_UNLETTERED);
   const onUnlettered = useCallback((pane: LayerPaneId, faces: readonly LayerFace[]) => {
-    setUnlettered((was) => (was[pane].join(',') === faces.join(',') ? was : { ...was, [pane]: faces }));
+    setUnlettered((was) =>
+      was[pane].join(',') === faces.join(',') ? was : { ...was, [pane]: faces }
+    );
   }, []);
 
   const [noticeLit, setNoticeLit] = useState(false);

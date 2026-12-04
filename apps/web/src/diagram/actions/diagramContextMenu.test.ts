@@ -31,35 +31,38 @@ const BASE: DiagramStepActionState = {
 };
 
 function actions(state: Partial<DiagramStepActionState> = {}) {
-  return buildDiagramStepActions({ ...BASE, ...state }, {
-    t,
-    insert: vi.fn(),
-    insertTurn: vi.fn(),
-    makeTurn: vi.fn(),
-    duplicate: vi.fn(),
-    move: vi.fn(),
-    toggleBreak: vi.fn(),
-    uploadPicture: vi.fn(),
-    linkPattern: vi.fn(),
-    refreshPicture: vi.fn(),
-    updateEnlarged: vi.fn(),
-    updateAllEnlarged: vi.fn(),
-    openInEdit: vi.fn(),
-    openInReferences: vi.fn(),
-    openInFold: vi.fn(),
-    makeMarksEditable: vi.fn(),
-    replaceFromReferences: vi.fn(),
-    fromReferences: vi.fn(),
-    fromFold: vi.fn(),
-    importSteps: vi.fn(),
-    showAs: vi.fn(),
-    duplicateAs: vi.fn(),
-    adjustPose: vi.fn(),
-    annotate: vi.fn(),
-    exportPicture: vi.fn(),
-    removePicture: vi.fn(),
-    remove: vi.fn(),
-  });
+  return buildDiagramStepActions(
+    { ...BASE, ...state },
+    {
+      t,
+      insert: vi.fn(),
+      insertTurn: vi.fn(),
+      makeTurn: vi.fn(),
+      duplicate: vi.fn(),
+      move: vi.fn(),
+      toggleBreak: vi.fn(),
+      uploadPicture: vi.fn(),
+      linkPattern: vi.fn(),
+      refreshPicture: vi.fn(),
+      updateEnlarged: vi.fn(),
+      updateAllEnlarged: vi.fn(),
+      openInEdit: vi.fn(),
+      openInReferences: vi.fn(),
+      openInFold: vi.fn(),
+      makeMarksEditable: vi.fn(),
+      replaceFromReferences: vi.fn(),
+      fromReferences: vi.fn(),
+      fromFold: vi.fn(),
+      importSteps: vi.fn(),
+      showAs: vi.fn(),
+      duplicateAs: vi.fn(),
+      adjustPose: vi.fn(),
+      annotate: vi.fn(),
+      exportPicture: vi.fn(),
+      removePicture: vi.fn(),
+      remove: vi.fn(),
+    }
+  );
 }
 
 /** A row by id, wherever the menu keeps it. */
@@ -78,7 +81,11 @@ function row(items: readonly ContextMenuItem[], id: string): ContextMenuItem | u
 /** The menu as it reads: a row's id, a divider, and a submenu as its id and its rows. */
 function outline(items: readonly ContextMenuItem[]): unknown[] {
   return items.map((item) =>
-    item.kind === 'separator' ? '—' : item.kind === 'submenu' ? [item.id, outline(item.items)] : item.id
+    item.kind === 'separator'
+      ? '—'
+      : item.kind === 'submenu'
+        ? [item.id, outline(item.items)]
+        : item.id
   );
 }
 
@@ -100,9 +107,23 @@ describe('the step card menu', () => {
       ['show-as', ['show-as-crease-pattern', 'show-as-folded', 'show-as-simulated']],
       '—',
       ['insert', ['insert-before', 'insert-after', 'insert-turn-over', 'insert-rotate']],
-      ['duplicate-as', ['duplicate-as-crease-pattern', 'duplicate-as-folded', 'duplicate-as-simulated']],
+      [
+        'duplicate-as',
+        ['duplicate-as-crease-pattern', 'duplicate-as-folded', 'duplicate-as-simulated'],
+      ],
       ['move', ['move-earlier', 'move-later', 'start-page']],
-      ['picture', ['upload-picture', 'link-pattern', 'refresh-picture', 'open-in-edit', '—', 'export-picture', 'remove-picture']],
+      [
+        'picture',
+        [
+          'upload-picture',
+          'link-pattern',
+          'refresh-picture',
+          'open-in-edit',
+          '—',
+          'export-picture',
+          'remove-picture',
+        ],
+      ],
       ['page', ['reset-size', 'reset-position', 'reset-layout']],
       '—',
       'delete',
@@ -111,9 +132,16 @@ describe('the step card menu', () => {
     expect(insert).toMatchObject({
       kind: 'submenu',
       label: 'Insert',
-      items: [{ label: 'Step Before' }, { label: 'Step After' }, { label: 'Turn Over After' }, { label: 'Rotate After' }],
+      items: [
+        { label: 'Step Before' },
+        { label: 'Step After' },
+        { label: 'Turn Over After' },
+        { label: 'Rotate After' },
+      ],
     });
-    expect(row(diagramStepMenuItems(actions(LINKED)), 'page')).toMatchObject({ label: 'On the Page' });
+    expect(row(diagramStepMenuItems(actions(LINKED)), 'page')).toMatchObject({
+      label: 'On the Page',
+    });
   });
 
   it('puts Refresh Picture at the top while the picture is out of date', () => {
@@ -126,18 +154,39 @@ describe('the step card menu', () => {
       'refresh-picture',
     ]);
     const picture = row(items, 'picture');
-    expect(picture?.kind === 'submenu' && picture.items.some((item) => item.kind !== 'separator' && item.id === 'refresh-picture')).toBe(false);
+    expect(
+      picture?.kind === 'submenu' &&
+        picture.items.some((item) => item.kind !== 'separator' && item.id === 'refresh-picture')
+    ).toBe(false);
   });
 
   it('names the area an enlarged step’s Update places it from, and holds it while the step is up to date (review of review fix 4)', () => {
     const update = (outOfDate: boolean) =>
-      row(diagramStepMenuItems(actions({ hasSource: true, hasPicture: true, enlargedArea: { number: 22, outOfDate, updating: false } })), 'update-enlarged');
-    expect(update(true)).toMatchObject({ label: 'Update', disabled: false, hint: 'Place the frame again from step {{number}}’s area as it is now' });
-    expect(update(false)).toMatchObject({ disabled: true, hint: 'Up to date with step {{number}}’s area' });
+      row(
+        diagramStepMenuItems(
+          actions({
+            hasSource: true,
+            hasPicture: true,
+            enlargedArea: { number: 22, outOfDate, updating: false },
+          })
+        ),
+        'update-enlarged'
+      );
+    expect(update(true)).toMatchObject({
+      label: 'Update',
+      disabled: false,
+      hint: 'Place the frame again from step {{number}}’s area as it is now',
+    });
+    expect(update(false)).toMatchObject({
+      disabled: true,
+      hint: 'Up to date with step {{number}}’s area',
+    });
   });
 
   it('offers a linked pattern’s ways as Show As and Duplicate As submenus, the way it is shown checked', () => {
-    const items = diagramStepMenuItems(actions({ hasSource: true, link: 'current', linkKind: 'cp', showAs: 'folded' }));
+    const items = diagramStepMenuItems(
+      actions({ hasSource: true, link: 'current', linkKind: 'cp', showAs: 'folded' })
+    );
     expect(row(items, 'show-as')).toMatchObject({
       label: 'Show As',
       items: [
@@ -156,10 +205,19 @@ describe('the step card menu', () => {
   });
 
   it('offers a new page at the step as a check in Move, and not on the first step', () => {
-    const page = (state: Partial<DiagramStepActionState>) => row(diagramStepMenuItems(actions(state)), 'start-page');
-    expect(page({})).toMatchObject({ kind: 'checkbox', label: 'Start a New Page Here', checked: false, disabled: false });
+    const page = (state: Partial<DiagramStepActionState>) =>
+      row(diagramStepMenuItems(actions(state)), 'start-page');
+    expect(page({})).toMatchObject({
+      kind: 'checkbox',
+      label: 'Start a New Page Here',
+      checked: false,
+      disabled: false,
+    });
     expect(page({ breakBefore: true })).toMatchObject({ checked: true });
-    expect(page({ index: 0, number: 1 })).toMatchObject({ disabled: true, hint: 'The first step always starts a page' });
+    expect(page({ index: 0, number: 1 })).toMatchObject({
+      disabled: true,
+      hint: 'The first step always starts a page',
+    });
     // Step 1 behind a turn (D22): still the first step.
     expect(page({ index: 1, number: 1 })).toMatchObject({ disabled: true });
   });
@@ -169,7 +227,10 @@ describe('the step card menu', () => {
       overrides: { 'diagram.moveStepLater': [{ key: 'l' }] },
     });
     expect(row(items, 'move-later')).toMatchObject({ label: 'Later', shortcut: 'L' });
-    expect(row(items, 'move-earlier')).toMatchObject({ label: 'Earlier', shortcut: expect.any(String) });
+    expect(row(items, 'move-earlier')).toMatchObject({
+      label: 'Earlier',
+      shortcut: expect.any(String),
+    });
     expect(row(items, 'duplicate')).toMatchObject({ shortcut: undefined });
     expect(row(items, 'delete')).toMatchObject({ danger: true, shortcut: expect.any(String) });
   });
@@ -179,7 +240,9 @@ describe('the step card menu', () => {
       disabled: true,
       hint: 'Already the first step',
     });
-    expect(row(diagramStepMenuItems(actions({ index: 0, count: 1, number: 1 })), 'move')).toMatchObject({
+    expect(
+      row(diagramStepMenuItems(actions({ index: 0, count: 1, number: 1 })), 'move')
+    ).toMatchObject({
       kind: 'submenu',
       disabled: true,
       hint: expect.stringContaining('Already the first step'),
@@ -193,8 +256,19 @@ describe('the step card menu', () => {
     const steps: Partial<DiagramStepActionState>[] = [
       {},
       { hasSource: true, hasPicture: true },
-      { ...LINKED, link: 'stale', enlargedArea: { number: 2, outOfDate: false, updating: false }, heldAreas: { outOfDate: 1 } },
-      { hasSource: true, hasPicture: true, link: 'current', linkKind: 'references', cardMarks: { lifted: 3, total: 3, fits: true } },
+      {
+        ...LINKED,
+        link: 'stale',
+        enlargedArea: { number: 2, outOfDate: false, updating: false },
+        heldAreas: { outOfDate: 1 },
+      },
+      {
+        hasSource: true,
+        hasPicture: true,
+        link: 'current',
+        linkKind: 'references',
+        cardMarks: { lifted: 3, total: 3, fits: true },
+      },
       { ...LINKED, locked: true },
       { ...LINKED, readOnly: true },
     ];
@@ -203,10 +277,14 @@ describe('the step card menu', () => {
         if (item.kind === 'separator' || ways) return [];
         if (item.kind === 'radio' || item.kind === 'color') return [item.id];
         const own = item.icon == null ? [item.id] : [];
-        return item.kind === 'submenu' ? [...own, ...missing(item.items, item.id === 'show-as' || item.id === 'duplicate-as')] : own;
+        return item.kind === 'submenu'
+          ? [...own, ...missing(item.items, item.id === 'show-as' || item.id === 'duplicate-as')]
+          : own;
       });
     for (const state of steps) {
-      expect(missing(diagramStepMenuItems(actions(state)), false), JSON.stringify(state)).toEqual([]);
+      expect(missing(diagramStepMenuItems(actions(state)), false), JSON.stringify(state)).toEqual(
+        []
+      );
     }
   });
 });
@@ -214,7 +292,9 @@ describe('the step card menu', () => {
 describe('diagramPageMenuItems', () => {
   it('lays a flow page’s verbs out as rows, each running its own, with why it is held back', () => {
     const deps = { t, repackPage: vi.fn(), repackAll: vi.fn() };
-    const items = diagramPageMenuItems(buildDiagramPageActions({ flow: true, readOnly: false }, deps));
+    const items = diagramPageMenuItems(
+      buildDiagramPageActions({ flow: true, readOnly: false }, deps)
+    );
     expect(items).toMatchObject([
       { kind: 'action', id: 'repack-page', label: 'Re-pack Page', disabled: false },
       { kind: 'action', id: 'repack-all', label: 'Re-pack All Pages', disabled: false },
@@ -222,9 +302,21 @@ describe('diagramPageMenuItems', () => {
     const all = items[1]!;
     if (all.kind === 'action') all.onSelect();
     expect(deps.repackAll).toHaveBeenCalledOnce();
-    expect(diagramPageMenuItems(buildDiagramPageActions({ flow: true, readOnly: true }, deps))).toMatchObject([
-      { kind: 'action', id: 'repack-page', disabled: true, hint: expect.stringMatching(/read-only/) },
-      { kind: 'action', id: 'repack-all', disabled: true, hint: expect.stringMatching(/read-only/) },
+    expect(
+      diagramPageMenuItems(buildDiagramPageActions({ flow: true, readOnly: true }, deps))
+    ).toMatchObject([
+      {
+        kind: 'action',
+        id: 'repack-page',
+        disabled: true,
+        hint: expect.stringMatching(/read-only/),
+      },
+      {
+        kind: 'action',
+        id: 'repack-all',
+        disabled: true,
+        hint: expect.stringMatching(/read-only/),
+      },
     ]);
   });
 });

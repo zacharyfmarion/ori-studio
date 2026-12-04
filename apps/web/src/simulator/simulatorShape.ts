@@ -151,11 +151,14 @@ export function simulatorSheetOf(input: SimulatorSheetInput): SimulatorSheet {
     const place = places[node]!;
     const previous = slot > 0 ? places[nodeOrder[slot - 1]!]! : null;
     const next = slot + 1 < nodeCount ? places[nodeOrder[slot + 1]!]! : null;
-    const tiedOnSheet = (other: NodePlace | null) => other !== null && compareTuples(place.slice(0, 3), other.slice(0, 3)) === 0;
+    const tiedOnSheet = (other: NodePlace | null) =>
+      other !== null && compareTuples(place.slice(0, 3), other.slice(0, 3)) === 0;
     if (previous && compareTuples(place, previous) === 0) ambiguous = true;
     // A node's triangles are keyed only where they break a tie: elsewhere they
     // would only add rounding that a moved sheet could cross.
-    nodeKeys.push((tiedOnSheet(previous) || tiedOnSheet(next) ? place : place.slice(0, 3)).join(','));
+    nodeKeys.push(
+      (tiedOnSheet(previous) || tiedOnSheet(next) ? place : place.slice(0, 3)).join(',')
+    );
   });
 
   const triangleKeys: string[] = [];
@@ -174,12 +177,13 @@ export function simulatorSheetOf(input: SimulatorSheetInput): SimulatorSheet {
     const b = edge ? rank[edge[1]]! : 0;
     return [Math.min(a, b), Math.max(a, b)] as const;
   });
-  const creaseOrder = Uint32Array.from({ length: creases.length }, (_, crease) => crease).sort((a, b) =>
-    compareTuples(creasePairs[a]!, creasePairs[b]!)
+  const creaseOrder = Uint32Array.from({ length: creases.length }, (_, crease) => crease).sort(
+    (a, b) => compareTuples(creasePairs[a]!, creasePairs[b]!)
   );
   const creaseKeys: string[] = [];
   creaseOrder.forEach((crease, slot) => {
-    if (slot > 0 && compareTuples(creasePairs[crease]!, creasePairs[creaseOrder[slot - 1]!]!) === 0) ambiguous = true;
+    if (slot > 0 && compareTuples(creasePairs[crease]!, creasePairs[creaseOrder[slot - 1]!]!) === 0)
+      ambiguous = true;
     const [low, high] = creasePairs[crease]!;
     creaseKeys.push(`${low},${high},${Math.round(creases[crease]!.targetAngle * 1e6) / 1e6}`);
   });
@@ -187,7 +191,14 @@ export function simulatorSheetOf(input: SimulatorSheetInput): SimulatorSheet {
   const key = ambiguous
     ? null
     : keyDigest(
-        [`n${nodeCount}`, ...nodeKeys, `t${triangleKeys.length}`, ...triangleKeys, `c${creases.length}`, ...creaseKeys],
+        [
+          `n${nodeCount}`,
+          ...nodeKeys,
+          `t${triangleKeys.length}`,
+          ...triangleKeys,
+          `c${creases.length}`,
+          ...creaseKeys,
+        ],
         SIMULATOR_SHEET_KEY_PREFIX
       );
   return { key, nodes: nodeOrder, creases: creaseOrder, corner };
@@ -208,7 +219,8 @@ export function shapeStateOf(sheet: SimulatorSheet, shape: SolverShape): Float32
   const nodeCount = sheet.nodes.length;
   const state = new Float32Array(nodeCount * 3 + sheet.creases.length);
   sheet.nodes.forEach((node, slot) => {
-    for (let axis = 0; axis < 3; axis += 1) state[slot * 3 + axis] = shape.offsets[node * 3 + axis]!;
+    for (let axis = 0; axis < 3; axis += 1)
+      state[slot * 3 + axis] = shape.offsets[node * 3 + axis]!;
   });
   sheet.creases.forEach((crease, slot) => {
     state[nodeCount * 3 + slot] = shape.theta[crease]!;
@@ -222,7 +234,8 @@ export function solverShapeOf(sheet: SimulatorSheet, state: Float32Array): Solve
   if (state.length !== nodeCount * 3 + sheet.creases.length) return null;
   const shape = createSolverShape(nodeCount, sheet.creases.length);
   sheet.nodes.forEach((node, slot) => {
-    for (let axis = 0; axis < 3; axis += 1) shape.offsets[node * 3 + axis] = state[slot * 3 + axis]!;
+    for (let axis = 0; axis < 3; axis += 1)
+      shape.offsets[node * 3 + axis] = state[slot * 3 + axis]!;
   });
   sheet.creases.forEach((crease, slot) => {
     shape.theta[crease] = state[nodeCount * 3 + slot]!;
@@ -238,7 +251,11 @@ export interface SimulatorPinSheet {
 }
 
 /** Each face as the centroid of its first triangle, relative to the sheet's corner. */
-export function pinPointsOf(sheet: SimulatorSheet, model: SimulatorPinSheet, faces: readonly number[]): SheetPoint[] {
+export function pinPointsOf(
+  sheet: SimulatorSheet,
+  model: SimulatorPinSheet,
+  faces: readonly number[]
+): SheetPoint[] {
   const wanted = new Set(faces);
   const points: SheetPoint[] = [];
   for (let triangle = 0; triangle < model.faceGroups.length && wanted.size > 0; triangle += 1) {
@@ -250,7 +267,11 @@ export function pinPointsOf(sheet: SimulatorSheet, model: SimulatorPinSheet, fac
       const node = model.triangles[triangle * 3 + corner]!;
       for (let axis = 0; axis < 3; axis += 1) point[axis] += model.flat[node * 3 + axis]! / 3;
     }
-    points.push([point[0] - sheet.corner[0], point[1] - sheet.corner[1], point[2] - sheet.corner[2]]);
+    points.push([
+      point[0] - sheet.corner[0],
+      point[1] - sheet.corner[1],
+      point[2] - sheet.corner[2],
+    ]);
   }
   return points.sort(compareTuples);
 }
@@ -270,10 +291,18 @@ export function facesAtPinPoints(
   const faces = new Set<number>();
   const at = (node: number, axis: number) => model.flat[node * 3 + axis]!;
   for (const relative of points) {
-    const p = [relative[0] + sheet.corner[0], relative[1] + sheet.corner[1], relative[2] + sheet.corner[2]];
+    const p = [
+      relative[0] + sheet.corner[0],
+      relative[1] + sheet.corner[1],
+      relative[2] + sheet.corner[2],
+    ];
     let found: number | null = null;
     for (let triangle = 0; triangle < model.faceGroups.length && found === null; triangle += 1) {
-      const [a, b, c] = [0, 1, 2].map((corner) => model.triangles[triangle * 3 + corner]!) as [number, number, number];
+      const [a, b, c] = [0, 1, 2].map((corner) => model.triangles[triangle * 3 + corner]!) as [
+        number,
+        number,
+        number,
+      ];
       const v0 = [0, 1, 2].map((axis) => at(b, axis) - at(a, axis));
       const v1 = [0, 1, 2].map((axis) => at(c, axis) - at(a, axis));
       const v2 = [0, 1, 2].map((axis) => p[axis]! - at(a, axis));
@@ -329,8 +358,10 @@ export function decodeSimulatorShapeState(text: string): Float32Array | null {
   }
   if (binary.length % 4 !== 0 || binary.length > SIMULATOR_SHAPE_MAX_BYTES) return null;
   const view = new DataView(new ArrayBuffer(binary.length));
-  for (let index = 0; index < binary.length; index += 1) view.setUint8(index, binary.charCodeAt(index));
+  for (let index = 0; index < binary.length; index += 1)
+    view.setUint8(index, binary.charCodeAt(index));
   const state = new Float32Array(binary.length / 4);
-  for (let index = 0; index < state.length; index += 1) state[index] = view.getFloat32(index * 4, true);
+  for (let index = 0; index < state.length; index += 1)
+    state[index] = view.getFloat32(index * 4, true);
   return state;
 }

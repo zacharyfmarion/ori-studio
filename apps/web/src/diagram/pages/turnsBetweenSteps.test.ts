@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createDiagram, createTurn, PAGE_SETTINGS, type DiagramDocument } from '../document/diagramDocument';
+import {
+  createDiagram,
+  createTurn,
+  PAGE_SETTINGS,
+  type DiagramDocument,
+} from '../document/diagramDocument';
 import { cpStep } from '../document/diagramSteps.fixtures';
 import { diagramLayoutSteps, layoutDiagram } from './diagramPages';
 import { estimateTextSetter } from './estimateTextSetter';
@@ -19,7 +24,13 @@ function diagramOf(entries: DiagramDocument['steps']): DiagramDocument {
 
 describe('turns on the pages', () => {
   it('keeps a turn between two steps, and leaves out one before the first and one after the last', () => {
-    const document = diagramOf([over('turn-lead'), cpStep('s1'), over('turn-mid'), cpStep('s2'), over('turn-tail')]);
+    const document = diagramOf([
+      over('turn-lead'),
+      cpStep('s1'),
+      over('turn-mid'),
+      cpStep('s2'),
+      over('turn-tail'),
+    ]);
     const steps = diagramLayoutSteps(document);
     expect(steps.map((step) => step.id)).toEqual(['s1', 's2']);
     expect(steps[0]!.turnsBefore).toEqual([]);
@@ -34,12 +45,19 @@ describe('turns on the pages', () => {
     const document: DiagramDocument = {
       ...diagramOf([over('turn-lead'), ...steps, over('turn-tail')]),
       // No title block, so the seven take pages of four and three.
-      page: { ...createDiagram().page, layout: 'flow', stepsPerPage: 4, titleBlock: PAGE_SETTINGS.titleBlock.legacy },
+      page: {
+        ...createDiagram().page,
+        layout: 'flow',
+        stepsPerPage: 4,
+        titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+      },
     };
     const packed = layoutDiagram(document, estimateTextSetter).packed ?? {};
     expect(Object.keys(packed)).toEqual(['s0', 's4']);
     // The store signs each page as the layout does, so it takes in both pages and holds them.
-    expect(cellSlots(document).signatures).toEqual(Object.values(packed).map((arrangement) => arrangement.signature));
+    expect(cellSlots(document).signatures).toEqual(
+      Object.values(packed).map((arrangement) => arrangement.signature)
+    );
     const adopted = adoptPageArrangements(document, packed);
     expect(Object.keys(adopted.pageArrangements ?? {})).toEqual(['s0', 's4']);
     expect(layoutDiagram(adopted, estimateTextSetter).packed).toBeUndefined();

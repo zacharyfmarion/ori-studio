@@ -59,8 +59,10 @@ export function paperSlotPreset(
   slot: PaperStyleSlot,
   rows: readonly PaperPresetRow[]
 ): PaperSlotPreset {
-  const chipSlot: PaperStyleSlot = slot === 'export' && settings.export !== null ? 'export' : 'display';
-  const style: PaperStyle = chipSlot === 'export' ? (settings.export ?? settings.display) : settings.display;
+  const chipSlot: PaperStyleSlot =
+    slot === 'export' && settings.export !== null ? 'export' : 'display';
+  const style: PaperStyle =
+    chipSlot === 'export' ? (settings.export ?? settings.display) : settings.display;
   const key = settings.appliedPreset[chipSlot];
   const recorded = key === null ? null : (rows.find((row) => row.key === key) ?? null);
   const applied = recorded ?? rows.find((row) => paperStyleEquals(row.preset.style, style)) ?? null;

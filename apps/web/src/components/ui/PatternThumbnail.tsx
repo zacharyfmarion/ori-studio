@@ -54,7 +54,13 @@ export const PatternThumbnail = memo(function PatternThumbnail({
       // Read as it paints, never as it mounts: a tab behind another is
       // rendered detached (the dock's `onlyWhenVisible`), where no token
       // resolves and every line would take the canvas's default black.
-      paintSheetThumbnail(context, thumbnail, width, height, readSheetThumbnailInks(canvas, { auxInk, display }));
+      paintSheetThumbnail(
+        context,
+        thumbnail,
+        width,
+        height,
+        readSheetThumbnailInks(canvas, { auxInk, display })
+      );
     });
     observer.observe(canvas);
     return () => observer.disconnect();

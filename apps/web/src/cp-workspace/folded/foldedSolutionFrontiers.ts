@@ -37,7 +37,10 @@ export function solutionFrontierOf(handle: number | null | undefined): SolutionF
 }
 
 /** What the kernel reported for `handle`, laid over what its search had reached. */
-export function noteSolutionFrontier(handle: number, reported: ReportedSolutions): SolutionFrontier {
+export function noteSolutionFrontier(
+  handle: number,
+  reported: ReportedSolutions
+): SolutionFrontier {
   const next = advanceSolutionFrontier(solutionFrontierOf(handle), reported);
   frontiers.set(handle, next);
   return next;

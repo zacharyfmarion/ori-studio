@@ -137,10 +137,7 @@ describe('the view cube transform', () => {
       expect(face.spots, face.id).toHaveLength(9);
       for (const spot of face.spots) {
         expect(Math.hypot(...spot.direction), face.id).toBeCloseTo(1, 12);
-        seen.set(
-          spot.direction.map((axis) => axis.toFixed(6)).join(','),
-          spot.kind
-        );
+        seen.set(spot.direction.map((axis) => axis.toFixed(6)).join(','), spot.kind);
       }
     }
     // 6 faces + 12 edges + 8 corners, each named by however many faces touch it.

@@ -80,31 +80,41 @@ afterEach(() => {
   useSettingsStore.setState(useSettingsStore.getInitialState(), true);
 });
 
-const render = (props: Parameters<typeof Harness>[0] = {}) => act(() => root.render(<Harness {...props} />));
+const render = (props: Parameters<typeof Harness>[0] = {}) =>
+  act(() => root.render(<Harness {...props} />));
 const segment = (group: string, name: string) =>
-  host.querySelector<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button[aria-label="${name}"]`) ??
-  [...host.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`)].find(
-    (element) => element.textContent?.trim() === name
-  );
+  host.querySelector<HTMLButtonElement>(
+    `[role="group"][aria-label="${group}"] button[aria-label="${name}"]`
+  ) ??
+  [
+    ...host.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`),
+  ].find((element) => element.textContent?.trim() === name);
 const pressed = (group: string) =>
   [...host.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`)]
     .filter((element) => element.getAttribute('aria-pressed') === 'true')
     .map((element) => element.getAttribute('aria-label') ?? element.textContent?.trim());
 const button = (name: string) =>
-  [...host.querySelectorAll<HTMLButtonElement>('button')].find((element) => element.textContent?.trim() === name);
+  [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+    (element) => element.textContent?.trim() === name
+  );
 const notice = () => host.querySelector('[role="status"]')?.textContent ?? null;
 const display = () => useSettingsStore.getState().paperStyle.display;
 const styleShown = () => host.querySelector('button[aria-label="Style"]')?.textContent ?? null;
 /** The Shape row's text: what the sheet is. */
 const shapeShown = () =>
-  [...host.querySelectorAll('*')].find((element) => element.textContent?.trim().startsWith('Shape') && element.children.length >= 2)
+  [...host.querySelectorAll('*')]
+    .find(
+      (element) => element.textContent?.trim().startsWith('Shape') && element.children.length >= 2
+    )
     ?.textContent?.replace(/^Shape/, '')
     .trim() ?? null;
 
 async function choose(selectLabel: string, option: string) {
   const trigger = host.querySelector<HTMLButtonElement>(`button[aria-label="${selectLabel}"]`);
   await act(async () => {
-    trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    trigger?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    );
   });
   const item = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
     (element) => element.textContent?.trim() === option
@@ -121,7 +131,9 @@ describe('FoldPaperPane', () => {
       expect(host.querySelector('input[type="color"]')).toBeNull();
       expect(styleShown()).toBe('Diagram');
       await choose('Style', 'Default');
-      expect(onStyleChange).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'builtin:default', analytics: 'default' }));
+      expect(onStyleChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'builtin:default', analytics: 'default' })
+      );
       expect(styleShown()).toBe('Default');
     });
 
@@ -142,7 +154,9 @@ describe('FoldPaperPane', () => {
     it('is Front up or Back up, each with its face’s colour in the sequence’s style', () => {
       render();
       expect(pressed('Start')).toEqual(['Front up']);
-      const swatches = [...host.querySelectorAll<HTMLElement>('[role="group"][aria-label="Start"] button span')]
+      const swatches = [
+        ...host.querySelectorAll<HTMLElement>('[role="group"][aria-label="Start"] button span'),
+      ]
         .map((element) => element.style.background)
         .filter(Boolean);
       // The Diagram style's: white, with a grey colour side.
@@ -171,7 +185,17 @@ describe('FoldPaperPane', () => {
       expect(shapeShown()).toBe('Rectangle, 1 : 1.414');
       render({ shape: regularPolygonShape(6)! });
       expect(shapeShown()).toBe('Regular polygon, 6 sides');
-      render({ shape: { kind: 'polygon', points: [[0, 0], [1, 0], [0.8, 0.6], [0.1, 0.4]] } });
+      render({
+        shape: {
+          kind: 'polygon',
+          points: [
+            [0, 0],
+            [1, 0],
+            [0.8, 0.6],
+            [0.1, 0.4],
+          ],
+        },
+      });
       expect(shapeShown()).toBe('Polygon, 4 sides');
     });
 
@@ -179,9 +203,13 @@ describe('FoldPaperPane', () => {
       render();
       expect(notice()).toBeNull();
       render({ stepCount: 1 });
-      expect(notice()).toBe('A new starting sheet starts over: the sequence’s 1 step is cleared. Undo brings it back.');
+      expect(notice()).toBe(
+        'A new starting sheet starts over: the sequence’s 1 step is cleared. Undo brings it back.'
+      );
       render({ stepCount: 7 });
-      expect(notice()).toBe('A new starting sheet starts over: the sequence’s 7 steps are cleared. Undo brings them back.');
+      expect(notice()).toBe(
+        'A new starting sheet starts over: the sequence’s 7 steps are cleared. Undo brings them back.'
+      );
     });
   });
 
@@ -189,7 +217,9 @@ describe('FoldPaperPane', () => {
     render({ shape: regularPolygonShape(5)!, stepCount: 3, readOnly: true });
     expect(button('Import starting sheet…')?.disabled).toBe(true);
     expect(segment('Start', 'Back up')?.disabled).toBe(true);
-    expect(host.querySelector<HTMLButtonElement>('button[aria-label="Style"]')?.disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('button[aria-label="Style"]')?.disabled).toBe(
+      true
+    );
     // Nothing to warn about: the sheet cannot change.
     expect(notice()).toBeNull();
   });

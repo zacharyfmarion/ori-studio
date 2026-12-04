@@ -61,15 +61,25 @@ let mismatches = 0;
 for (const [s, search] of searches.entries()) {
   const settings = JSON.stringify(search);
   for (const [i, point] of queries.points.entries()) {
-    mismatches += compare(`point ${JSON.stringify(point)} ${settings}`, ours.points[s][i], upstream.points[s][i]);
+    mismatches += compare(
+      `point ${JSON.stringify(point)} ${settings}`,
+      ours.points[s][i],
+      upstream.points[s][i]
+    );
   }
   for (const [i, line] of queries.lines.entries()) {
-    mismatches += compare(`line ${JSON.stringify(line)} ${settings}`, ours.lines[s][i], upstream.lines[s][i]);
+    mismatches += compare(
+      `line ${JSON.stringify(line)} ${settings}`,
+      ours.lines[s][i],
+      upstream.lines[s][i]
+    );
   }
 }
 if (JSON.stringify(ours.dbInfo) !== JSON.stringify(upstream.dbInfo)) {
   mismatches += 1;
-  console.error(`MISMATCH database summary: ours ${JSON.stringify(ours.dbInfo)} vs upstream ${JSON.stringify(upstream.dbInfo)}`);
+  console.error(
+    `MISMATCH database summary: ours ${JSON.stringify(ours.dbInfo)} vs upstream ${JSON.stringify(upstream.dbInfo)}`
+  );
 }
 
 const total = (queries.points.length + queries.lines.length) * searches.length;
@@ -109,7 +119,13 @@ function compare(label, a, b) {
 async function runAll(libDir, label) {
   const finder = await createFinder(libDir, queries.database);
   // `points[s][i]` / `lines[s][i]`: the i-th query's solutions under the s-th search setting.
-  const out = { buildMs: Math.round(finder.buildMs), dbInfo: finder.dbInfo, points: [], lines: [], solutionCount: 0 };
+  const out = {
+    buildMs: Math.round(finder.buildMs),
+    dbInfo: finder.dbInfo,
+    points: [],
+    lines: [],
+    solutionCount: 0,
+  };
   const summarize = (solutions) =>
     solutions.map((s) => ({ err: s.err, rank: s.rank, steps: s.steps }));
   const timing = { point: [], line: [] };
@@ -138,7 +154,8 @@ async function runAll(libDir, label) {
   if (finder.stderr.length > 0) {
     console.warn(`${label}: stderr from the module:\n  ${finder.stderr.join('\n  ')}`);
   }
-  const mean = (values) => (values.length ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1) : '-');
+  const mean = (values) =>
+    values.length ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1) : '-';
   console.log(
     `${label}: database built in ${out.buildMs} ms, ${out.solutionCount} solutions; ` +
       `mean query ${mean(timing.point)} ms/point, ${mean(timing.line)} ms/line`
@@ -199,7 +216,9 @@ async function createFinder(libDir, db) {
       const lines = [];
       const timer = setTimeout(() => {
         onLine = null;
-        reject(new Error(`timeout after ${timeoutMs} ms waiting for "Ready"; got ${lines.length} lines`));
+        reject(
+          new Error(`timeout after ${timeoutMs} ms waiting for "Ready"; got ${lines.length} lines`)
+        );
       }, timeoutMs);
       onLine = (text) => {
         if (text === 'Ready') {
@@ -229,11 +248,24 @@ async function createFinder(libDir, db) {
   // Input order is main.cpp's readDbSettings(): useDatabase, forceRebuild, paper, ranks
   // and limits, seven axiom slots, division grid, filters, then seed marks and lines.
   send([
-    0, 0, db.width, db.height, db.rank, db.maxLines, db.maxMarks,
+    0,
+    0,
+    db.width,
+    db.height,
+    db.rank,
+    db.maxLines,
+    db.maxMarks,
     ...db.axiomPriority,
-    db.useDivision, db.numX, db.numY, db.numA, db.numD,
-    db.minAspectRatio, db.minAngleSine, db.visibility,
-    0, 0,
+    db.useDivision,
+    db.numX,
+    db.numY,
+    db.numA,
+    db.numD,
+    db.minAspectRatio,
+    db.minAngleSine,
+    db.visibility,
+    0,
+    0,
   ]);
   const progress = await readyPromise;
   const buildMs = performance.now() - started;
@@ -292,7 +324,13 @@ function sha256(bytes) {
 // ---------------------------------------------------------------------------------------
 
 function parseArgs(argv) {
-  const out = { ours: defaultOurs, upstream: undefined, queries: defaultQueries, rank: undefined, verbose: false };
+  const out = {
+    ours: defaultOurs,
+    upstream: undefined,
+    queries: defaultQueries,
+    rank: undefined,
+    verbose: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const value = () => {

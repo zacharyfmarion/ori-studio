@@ -13,9 +13,16 @@ import {
 } from '../../diagram/document/diagramDocument';
 import { stepPageFits } from '../../diagram/pages/pageOverflow';
 import { useDiagramPages } from '../../diagram/pages/useDiagramPages';
-import { fillStepFromReferences, openReferencesBrowser } from '../../diagram/references/referencesBrowserActions';
+import {
+  fillStepFromReferences,
+  openReferencesBrowser,
+} from '../../diagram/references/referencesBrowserActions';
 import { hasFoldSteps, openFoldBrowser } from '../../diagram/fold/foldBrowserActions';
-import { DIAGRAM_PAGE_PANE_ID, revealDiagramPane, useDiagramPaneReveal } from '../../diagram/useDiagramPaneReveal';
+import {
+  DIAGRAM_PAGE_PANE_ID,
+  revealDiagramPane,
+  useDiagramPaneReveal,
+} from '../../diagram/useDiagramPaneReveal';
 import { refreshAllDiagramSteps, stopRefreshAll } from '../../diagram/capture/captureQueue';
 import { openDiagramPatternPicker } from '../../diagram/capture/stepCaptureActions';
 import { useDiagramCardLinks } from '../../diagram/capture/useCardLinks';
@@ -56,7 +63,8 @@ const NO_ENTRIES: readonly DiagramEntry[] = [];
 const NO_ASSETS: Readonly<Record<string, DiagramAsset>> = {};
 
 const openOnDoubleClick = (stepId: string) => void openDiagramStep(stepId, 'double_click');
-const openFromCard = (stepId: string, mode: 'pose' | 'annotate') => void openDiagramStep(stepId, 'card', mode);
+const openFromCard = (stepId: string, mode: 'pose' | 'annotate') =>
+  void openDiagramStep(stepId, 'card', mode);
 /** With no crease pattern open, the way to one: Edit, to open or draw it (D12). */
 const goToEdit = () => void handleMenuAction('view.edit');
 
@@ -68,14 +76,15 @@ const refreshAll = () => void refreshAllDiagramSteps();
 const appendStep = () => void appendDiagramStep();
 const insertBefore = (stepId: string) => void insertDiagramStepBeside(stepId, 'before');
 const addTurn = (kind: 'turn-over' | 'rotate') => void insertDiagramTurn(kind, 'add_menu');
-const makeTurn = (stepId: string, kind: 'turn-over' | 'rotate') => void makeDiagramStepTurn(stepId, kind);
+const makeTurn = (stepId: string, kind: 'turn-over' | 'rotate') =>
+  void makeDiagramStepTurn(stepId, kind);
 /** A card's own Delete (D24): as the menu's, asking first for a step with work in it. */
-const deleteFromCard = (id: string) => void useWorkspaceStore.getState().confirmDeleteDiagramSteps([id]);
+const deleteFromCard = (id: string) =>
+  void useWorkspaceStore.getState().confirmDeleteDiagramSteps([id]);
 const linkNewStep = () => {
   const stepId = addDiagramStep();
   if (stepId) openDiagramPatternPicker(stepId);
 };
-
 
 const switchView = (view: DiagramViewMode) => {
   const store = useWorkspaceStore.getState();
@@ -150,8 +159,13 @@ export function DiagramPanel() {
   // verbs. With no detail open, the step selected in the Pages view, whose
   // pose the Layers pane offers there too (Zach, 2026-10-19) — folded only
   // when a verb asks, never for a live view it does not have.
-  const inspected = detailIndex < 0 && view === 'pages' ? (steps.find((step) => step.id === selectedStepId) ?? null) : null;
-  const linkedPose = useDiagramLinkedPose(detailIndex >= 0 ? steps[detailIndex] : inspected, { live: detailIndex >= 0 });
+  const inspected =
+    detailIndex < 0 && view === 'pages'
+      ? (steps.find((step) => step.id === selectedStepId) ?? null)
+      : null;
+  const linkedPose = useDiagramLinkedPose(detailIndex >= 0 ? steps[detailIndex] : inspected, {
+    live: detailIndex >= 0,
+  });
   // A References step's other ways to fold its card, while its detail is open (D23).
   const ways = useReferencesStepWays(detailIndex >= 0 ? steps[detailIndex]! : null);
   if (detailIndex >= 0) {
@@ -241,7 +255,10 @@ export function DiagramPanel() {
       {view === 'pages' && steps.length > 0 && (
         <DiagramPageOverflowNotice pages={pages.pages} className={styles.notice} />
       )}
-      <div className="panel-body" onContextMenu={entries.length > 0 ? menu.onContextMenu : undefined}>
+      <div
+        className="panel-body"
+        onContextMenu={entries.length > 0 ? menu.onContextMenu : undefined}
+      >
         {entries.length > 0 && view === 'pages' ? (
           <DiagramPagesView
             pages={pages.pages}

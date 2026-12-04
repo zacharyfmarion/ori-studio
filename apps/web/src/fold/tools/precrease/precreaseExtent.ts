@@ -14,7 +14,11 @@
  */
 import type { TFunction } from 'i18next';
 import { pickRef, type FoldPointPick } from '../../canvas/foldPicking';
-import type { FoldPointRef, FoldPrecreaseExtent, FoldPrecreaseExtentKind } from '../../document/foldSequenceDocument';
+import type {
+  FoldPointRef,
+  FoldPrecreaseExtent,
+  FoldPrecreaseExtentKind,
+} from '../../document/foldSequenceDocument';
 import { extentName } from '../../stepWords';
 
 /** The extent control's values: the whole line, or one of a partial precrease's extents. */
@@ -77,7 +81,10 @@ export function foldExtentState(
     return { status: 'ready', extent: { kind: 'segment', from: pointRef(from), to: pointRef(to) } };
   }
   if (pinchLength === null || !(pinchLength > 0)) return { status: 'length' };
-  return { status: 'ready', extent: { kind: 'pinch', at: pointRef(picks[0]!), length: pinchLength } };
+  return {
+    status: 'ready',
+    extent: { kind: 'pinch', at: pointRef(picks[0]!), length: pinchLength },
+  };
 }
 
 /** The extent's name in the control: the Step pane's, "Whole line", "Segment", "Pinch". */
@@ -92,12 +99,24 @@ export function foldExtentDescription(t: TFunction, mode: FoldExtentMode, coarse
       return t('tools:fold.extent.wholeHelp', 'Crease the line from edge to edge.');
     case 'segment':
       return coarse
-        ? t('tools:fold.extent.segmentHelpTouch', 'Crease the line only between two points you tap along it.')
-        : t('tools:fold.extent.segmentHelp', 'Crease the line only between two points you click along it.');
+        ? t(
+            'tools:fold.extent.segmentHelpTouch',
+            'Crease the line only between two points you tap along it.'
+          )
+        : t(
+            'tools:fold.extent.segmentHelp',
+            'Crease the line only between two points you click along it.'
+          );
     case 'pinch':
       return coarse
-        ? t('tools:fold.extent.pinchHelpTouch', 'Crease only a short mark, centred on a point you tap along the line.')
-        : t('tools:fold.extent.pinchHelp', 'Crease only a short mark, centred on a point you click along the line.');
+        ? t(
+            'tools:fold.extent.pinchHelpTouch',
+            'Crease only a short mark, centred on a point you tap along the line.'
+          )
+        : t(
+            'tools:fold.extent.pinchHelp',
+            'Crease only a short mark, centred on a point you click along the line.'
+          );
   }
 }
 

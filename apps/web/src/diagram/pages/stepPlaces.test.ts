@@ -35,7 +35,14 @@ import {
   type DiagramStep,
   type DiagramStepPlace,
 } from '../document/diagramDocument';
-import { cpSource, cpStep, fixedPicture, referencesSource, scenePicture, stepDiagramPicture } from '../document/diagramSteps.fixtures';
+import {
+  cpSource,
+  cpStep,
+  fixedPicture,
+  referencesSource,
+  scenePicture,
+  stepDiagramPicture,
+} from '../document/diagramSteps.fixtures';
 import { layoutDiagram } from './diagramPages';
 import { estimateTextSetter } from './estimateTextSetter';
 import { flowPagePlan } from './flowLane';
@@ -64,7 +71,13 @@ describe('cellSlots', () => {
       const pages = layoutDiagram(document, estimateTextSetter).pages;
       expect(cells.pages).toEqual(pages.map((page) => page.cells.map((cell) => cell.stepId)));
       for (const [index, page] of pages.entries()) {
-        page.cells.forEach((cell, k) => expect(cells.slots.get(cell.stepId)).toEqual({ page: index, first: page.cells[0]!.stepId, k }));
+        page.cells.forEach((cell, k) =>
+          expect(cells.slots.get(cell.stepId)).toEqual({
+            page: index,
+            first: page.cells[0]!.stepId,
+            k,
+          })
+        );
       }
       expect(cells.slots.size).toBe(stepsOf(document).length);
     }
@@ -72,7 +85,16 @@ describe('cellSlots', () => {
 
   it('keeps a step in its cell while its place on its page holds, the page keeping its number or the step it starts with', () => {
     const two = (ids: readonly string[], page: Partial<DiagramPageSetup> = {}) =>
-      cellSlots(setPageSetup(insertSteps(createDiagram(), ids.map((id) => cpStep(id)), 0), { layout: 'grid', columns: 2, rows: 1, ...page }));
+      cellSlots(
+        setPageSetup(
+          insertSteps(
+            createDiagram(),
+            ids.map((id) => cpStep(id)),
+            0
+          ),
+          { layout: 'grid', columns: 2, rows: 1, ...page }
+        )
+      );
     const was = two(['a', 'b', 'c', 'd']);
     expect(sameCell(was, was, 'b')).toBe(true);
     expect(sameCell(was, was, 'gone')).toBe(false);
@@ -88,7 +110,11 @@ describe('cellSlots', () => {
 
   it('follows a page renumbered by a page break, by the step it starts with', () => {
     const steps = ['a', 'b', 'c', 'd'].map((id) => ({ ...cpStep(id), breakBefore: id === 'c' }));
-    const before = setPageSetup(insertSteps(createDiagram(), steps, 0), { layout: 'grid', columns: 2, rows: 1 });
+    const before = setPageSetup(insertSteps(createDiagram(), steps, 0), {
+      layout: 'grid',
+      columns: 2,
+      rows: 1,
+    });
     // A step put in at the front adds a page: c's is page three now, and still starts with c.
     const after = insertSteps(before, [cpStep('x')], 0);
     expect(cellSlots(after).slots.get('d')).toEqual({ page: 2, first: 'c', k: 1 });
@@ -97,7 +123,17 @@ describe('cellSlots', () => {
   });
 
   it('reads the rows a grid page’s title block takes from its plan, not from how many rows it lists', () => {
-    const page: PlannedPage = { steps: [0], firstStepId: 'a', ownCount: false, capacity: 9, layoutCount: 9, rows: 3, titleBlockRows: 0, rowCounts: [3], columns: 3 };
+    const page: PlannedPage = {
+      steps: [0],
+      firstStepId: 'a',
+      ownCount: false,
+      capacity: 9,
+      layoutCount: 9,
+      rows: 3,
+      titleBlockRows: 0,
+      rowCounts: [3],
+      columns: 3,
+    };
     // A page listing fewer rows than it is cut into has no block above its cells unless its plan says so.
     expect(pageShape(page, 'grid')).toBe('3x3');
     expect(pageShape({ ...page, titleBlockRows: 1, rowCounts: [3, 3] }, 'grid')).toBe('3x3-1');
@@ -105,10 +141,22 @@ describe('cellSlots', () => {
 });
 
 /** An upload's table entry: what a step made from it, or given it, refers to. */
-const RASTER: DiagramRasterAsset = { id: 'asset-1', kind: 'raster', src: 'data:image/png;base64,AA==', widthPx: 20, heightPx: 10, bytes: 24 };
+const RASTER: DiagramRasterAsset = {
+  id: 'asset-1',
+  kind: 'raster',
+  src: 'data:image/png;base64,AA==',
+  widthPx: 20,
+  heightPx: 10,
+  bytes: 24,
+};
 
 /** The placement every step starts with: a frame moved, two parts moved, a pin. */
-const PLACE: DiagramStepPlace = { frame: [2, 1], number: [1, 0], text: [0, 1.5], scale: { mmPerUnit: 0.3 } };
+const PLACE: DiagramStepPlace = {
+  frame: [2, 1],
+  number: [1, 0],
+  text: [0, 1.5],
+  scale: { mmPerUnit: 0.3 },
+};
 const { frame: _frame, ...PARTS } = PLACE;
 
 /**
@@ -116,19 +164,31 @@ const { frame: _frame, ...PARTS } = PLACE;
  * started by a page break at `s13` — so a shift from page one stops at the
  * end of page two. No title block unless a case asks for one.
  */
-function placed(count = 16, page: Partial<DiagramPageSetup> = {}, breaks: readonly number[] = [13]): DiagramDocument {
-  const steps = Array.from({ length: count }, (_, index) => ({ ...cpStep(`s${index}`), place: PLACE, breakBefore: breaks.includes(index) }));
-  return setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
-    layout: 'grid',
-    columns: 3,
-    rows: 3,
-    titleBlock: PAGE_SETTINGS.titleBlock.legacy,
-    flowContinuation: 'spread',
-    ...page,
-  });
+function placed(
+  count = 16,
+  page: Partial<DiagramPageSetup> = {},
+  breaks: readonly number[] = [13]
+): DiagramDocument {
+  const steps = Array.from({ length: count }, (_, index) => ({
+    ...cpStep(`s${index}`),
+    place: PLACE,
+    breakBefore: breaks.includes(index),
+  }));
+  return setPageSetup(
+    insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0),
+    {
+      layout: 'grid',
+      columns: 3,
+      rows: 3,
+      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+      flowContinuation: 'spread',
+      ...page,
+    }
+  );
 }
 
-const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => `s${from + index}`);
+const ids = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, index) => `s${from + index}`);
 
 /**
  * What settling `after` against `before` did: the steps whose frames went
@@ -161,7 +221,10 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
     const before = placed();
     expect(settle(before, moveStep(before, 's5', stepIndex(before, 's4')))).toEqual(['s5', 's4']);
     // Moved to be step 2: it, and every step it passed, in their new order.
-    expect(settle(before, moveStep(before, 's7', indexForStepNumber(before, 's7', 2)))).toEqual(['s7', ...ids(1, 6)]);
+    expect(settle(before, moveStep(before, 's7', indexForStepNumber(before, 's7', 2)))).toEqual([
+      's7',
+      ...ids(1, 6),
+    ]);
     // Across the page: every step it passed changed cell. Page two starts with another step now, but
     // keeps its number, and s12 its place on it.
     const across = moveStep(before, 's2', stepIndex(before, 's11'));
@@ -178,25 +241,53 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
   });
 
   it.each([
-    ['a step inserted', (document: DiagramDocument) => insertSteps(document, [createStep(() => 'new')], 2)],
-    ['a step duplicated', (document: DiagramDocument) => duplicateStep(document, 's1', () => 'copy')!.document],
-    ['a picture uploaded', (document: DiagramDocument) => insertPictureSteps(document, [RASTER], 2, () => 'upload').document],
+    [
+      'a step inserted',
+      (document: DiagramDocument) => insertSteps(document, [createStep(() => 'new')], 2),
+    ],
+    [
+      'a step duplicated',
+      (document: DiagramDocument) => duplicateStep(document, 's1', () => 'copy')!.document,
+    ],
+    [
+      'a picture uploaded',
+      (document: DiagramDocument) =>
+        insertPictureSteps(document, [RASTER], 2, () => 'upload').document,
+    ],
     [
       'a card pulled from References',
       (document: DiagramDocument) =>
-        pullReferencesSteps(document, [{ source: referencesSource(), picture: stepDiagramPicture(), text: 'Fold.' }], { kind: 'after', stepId: 's1' }, { newId: () => 'card' }).document,
+        pullReferencesSteps(
+          document,
+          [{ source: referencesSource(), picture: stepDiagramPicture(), text: 'Fold.' }],
+          { kind: 'after', stepId: 's1' },
+          { newId: () => 'card' }
+        ).document,
     ],
-  ])('%s before it, as far as the shift reaches: a page that ends in a page break stops it', (_label, edit) => {
-    const before = placed();
-    // s2–s8 move along page one; s8 goes to page two, which now starts at it, so all of page two is new.
-    expect(settle(before, edit(before))).toEqual(ids(2, 12));
-  });
+  ])(
+    '%s before it, as far as the shift reaches: a page that ends in a page break stops it',
+    (_label, edit) => {
+      const before = placed();
+      // s2–s8 move along page one; s8 goes to page two, which now starts at it, so all of page two is new.
+      expect(settle(before, edit(before))).toEqual(ids(2, 12));
+    }
+  );
 
   it.each([
     ['deleted', (document: DiagramDocument) => removeSteps(document, ['s1'])],
     [
       'made into a turn',
-      (document: DiagramDocument) => stepToTurn({ ...document, steps: document.steps.map((each) => (each.id === 's1' ? { ...createStep(() => 's1'), place: PLACE } : each)) }, 's1', { kind: 'turn-over', axis: 'vertical' })!.document,
+      (document: DiagramDocument) =>
+        stepToTurn(
+          {
+            ...document,
+            steps: document.steps.map((each) =>
+              each.id === 's1' ? { ...createStep(() => 's1'), place: PLACE } : each
+            ),
+          },
+          's1',
+          { kind: 'turn-over', axis: 'vertical' }
+        )!.document,
     ],
   ])('a step %s before it, as far as the shift reaches', (_label, edit) => {
     const before = placed();
@@ -208,21 +299,33 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
     const { document } = duplicateStep(before, 's3', () => 'copy')!;
     expect(stepById(document, 'copy')!.place).toEqual(PARTS);
     // Even given one, it would go: a step that was in no cell before is not in the one it had.
-    const framed = { ...document, steps: document.steps.map((each) => (each.id === 'copy' ? { ...each, place: PLACE } : each)) };
+    const framed = {
+      ...document,
+      steps: document.steps.map((each) => (each.id === 'copy' ? { ...each, place: PLACE } : each)),
+    };
     expect(settle(before, framed)).toEqual(['copy']);
   });
 
   it('keeps every frame through steps added, deleted or moved after it', () => {
     const before = placed();
-    expect(settle(before, insertSteps(before, [createStep(() => 'end')], before.steps.length))).toEqual([]);
+    expect(
+      settle(before, insertSteps(before, [createStep(() => 'end')], before.steps.length))
+    ).toEqual([]);
     expect(settle(before, removeSteps(before, ['s15']))).toEqual([]);
     // Moved among themselves after the others: only the two that swapped.
-    expect(settle(before, moveStep(before, 's15', stepIndex(before, 's14')))).toEqual(['s15', 's14']);
+    expect(settle(before, moveStep(before, 's15', stepIndex(before, 's14')))).toEqual([
+      's15',
+      's14',
+    ]);
   });
 
   it('keeps every frame through a turn added, removed or moved: a turn takes no cell', () => {
     const before = placed();
-    const turned = insertSteps(before, [createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn')], 3);
+    const turned = insertSteps(
+      before,
+      [createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn')],
+      3
+    );
     expect(settle(before, turned)).toEqual([]);
     expect(settle(turned, moveStep(turned, 'turn', 10))).toEqual([]);
     expect(settle(turned, removeSteps(turned, ['turn']))).toEqual([]);
@@ -251,10 +354,13 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
     ['the rows change', 'grid', { rows: 2 }],
     ['the grid becomes the flow', 'grid', { layout: 'flow' }],
     ['the flow becomes the grid', 'flow', { layout: 'grid' }],
-  ] as const)('sends every frame home when %s: every cell changed shape', (_label, layout, patch) => {
-    const before = placed(16, { layout });
-    expect(settle(before, setPageSetup(before, patch))).toEqual(ids(0, 15));
-  });
+  ] as const)(
+    'sends every frame home when %s: every cell changed shape',
+    (_label, layout, patch) => {
+      const before = placed(16, { layout });
+      expect(settle(before, setPageSetup(before, patch))).toEqual(ids(0, 15));
+    }
+  );
 
   it('sends home, when a flow diagram’s steps per page change, only the frames of steps that change page', () => {
     // Nine a page, s13 starting a page: s0–s8 | s9–s12 | s13–s15. At twelve: s0–s11 | s12 | s13–s15. s9–s11 move up
@@ -275,10 +381,13 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
     ['band count', { flowBands: 3 }],
     ['steps in bends', { flowBendSteps: false }],
     ['scale steadiness', { flowSteadiness: 0.85 }],
-  ] as const)('keeps every flow frame when the %s changes: every page is packed afresh, its steps on it, their places for the layout to judge', (_label, patch) => {
-    const before = placed(16, { layout: 'flow' });
-    expect(settle(before, setPageSetup(before, patch as Partial<DiagramPageSetup>))).toEqual([]);
-  });
+  ] as const)(
+    'keeps every flow frame when the %s changes: every page is packed afresh, its steps on it, their places for the layout to judge',
+    (_label, patch) => {
+      const before = placed(16, { layout: 'flow' });
+      expect(settle(before, setPageSetup(before, patch as Partial<DiagramPageSetup>))).toEqual([]);
+    }
+  );
 
   it('sends home every frame after the first flow page when the first page’s side changes: their rows now stack from the other end', () => {
     // s0–s8 | s9–s12 | s13–s15. Each page after the first falls on the other side of its spread: a right page stacks
@@ -352,15 +461,31 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
 
   it('keeps the frames of the flow page a turn is added to, moved on or taken from: every step stays on its page', () => {
     const before = placed(16, { layout: 'flow' });
-    const turned = insertSteps(before, [createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn')], stepIndex(before, 's3'));
+    const turned = insertSteps(
+      before,
+      [createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn')],
+      stepIndex(before, 's3')
+    );
     expect(settle(before, turned)).toEqual([]);
     expect(settle(turned, moveStep(turned, 'turn', stepIndex(turned, 's10') - 1))).toEqual([]);
     expect(settle(turned, removeSteps(turned, ['turn']))).toEqual([]);
-    expect(settle(before, insertSteps(before, [createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'end')], before.steps.length))).toEqual([]);
+    expect(
+      settle(
+        before,
+        insertSteps(
+          before,
+          [createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'end')],
+          before.steps.length
+        )
+      )
+    ).toEqual([]);
   });
 
   it('keeps the frames of a flow page Re-pack Page lets go of: they go home only as its packing changes their places', () => {
-    const before = withPageArrangements(placed(16, { layout: 'flow' }), packedFor(placed(16, { layout: 'flow' })));
+    const before = withPageArrangements(
+      placed(16, { layout: 'flow' }),
+      packedFor(placed(16, { layout: 'flow' }))
+    );
     expect(settle(before, followPageArrangements(before, repackPages(before, 1)))).toEqual([]);
     expect(settle(before, followPageArrangements(before, repackPages(before, null)))).toEqual([]);
     // Grid pages hold no arrangement: they keep their own rule.
@@ -370,17 +495,31 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
 
   it('keeps every flow frame through an edit that leaves every page’s signature alone: a caption, a picture, a mark, a pin, the title', () => {
     const before = placed(16, { layout: 'flow' });
-    const label = { id: 'label-1', kind: 'label' as const, from: [0.5, 0.5] as [number, number], to: [0.5, 0.5] as [number, number], text: 'A' };
+    const label = {
+      id: 'label-1',
+      kind: 'label' as const,
+      from: [0.5, 0.5] as [number, number],
+      to: [0.5, 0.5] as [number, number],
+      text: 'A',
+    };
     const edits = [
       setStepText(before, 's3', 'A much longer instruction that will be cut to its box at last.'),
       setStepPicture(before, 's3', RASTER),
       removeStepPicture(before, 's4'),
       editStepAnnotations(before, 's3', () => [label]),
-      setUploadPose(setStepPicture(before, 's3', RASTER), 's3', { rotationQuarterTurns: 1, mirrored: true }),
+      setUploadPose(setStepPicture(before, 's3', RASTER), 's3', {
+        rotationQuarterTurns: 1,
+        mirrored: true,
+      }),
       setDiagramTitle(before, 'Swan'),
       setDiagramStyle(before, { preset: 'default' }),
       setPageSetup(before, { pageNumbers: { enabled: true, first: 4 } }),
-      { ...before, steps: before.steps.map((each) => (each.id === 's5' ? { ...each, place: { frame: [9, 9] as [number, number] } } : each)) },
+      {
+        ...before,
+        steps: before.steps.map((each) =>
+          each.id === 's5' ? { ...each, place: { frame: [9, 9] as [number, number] } } : each
+        ),
+      },
     ];
     for (const after of edits) {
       expect(after).not.toBe(before);
@@ -424,17 +563,42 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
     const before = placed();
     expect(settle(before, setDiagramTitle(before, 'Swan'))).toEqual([]);
     expect(settle(before, setDiagramStyle(before, { preset: 'default' }))).toEqual([]);
-    expect(settle(before, setStepText(before, 's3', 'A much longer instruction that will be cut to its box at last.'))).toEqual([]);
+    expect(
+      settle(
+        before,
+        setStepText(before, 's3', 'A much longer instruction that will be cut to its box at last.')
+      )
+    ).toEqual([]);
   });
 
   it('keeps all of it through a picture refreshed, recaptured, shown as another kind and back, re-posed or annotated', () => {
     const before = placed();
     const steps = (document: DiagramDocument) => stepsOf(document).map((step) => step.place);
-    const refreshed = setLinkedPicture(before, 's2', { source: cpSource(), picture: scenePicture('scene-2') });
-    const flat = { mode: 'folded-flat' as const, side: 'front' as const, rotationDeg: 0, foldCase: 1 };
-    const shownAs = setLinkedPicture(refreshed, 's2', { source: cpSource(flat), picture: fixedPicture('flat-1') });
-    const back = setLinkedPicture(shownAs, 's2', { source: cpSource(), picture: scenePicture('scene-3') });
-    const label = { id: 'label-1', kind: 'label' as const, from: [0.5, 0.5] as [number, number], to: [0.5, 0.5] as [number, number], text: 'A' };
+    const refreshed = setLinkedPicture(before, 's2', {
+      source: cpSource(),
+      picture: scenePicture('scene-2'),
+    });
+    const flat = {
+      mode: 'folded-flat' as const,
+      side: 'front' as const,
+      rotationDeg: 0,
+      foldCase: 1,
+    };
+    const shownAs = setLinkedPicture(refreshed, 's2', {
+      source: cpSource(flat),
+      picture: fixedPicture('flat-1'),
+    });
+    const back = setLinkedPicture(shownAs, 's2', {
+      source: cpSource(),
+      picture: scenePicture('scene-3'),
+    });
+    const label = {
+      id: 'label-1',
+      kind: 'label' as const,
+      from: [0.5, 0.5] as [number, number],
+      to: [0.5, 0.5] as [number, number],
+      text: 'A',
+    };
     const annotated = editStepAnnotations(back, 's2', () => [label]);
     const uploaded = setStepPicture(annotated, 's3', RASTER);
     const posed = setUploadPose(uploaded, 's3', { rotationQuarterTurns: 1, mirrored: true });
@@ -449,10 +613,22 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
   it('takes the step’s placement with it when it is deleted or made into a turn', () => {
     // The last step, empty so that it can become a turn: no other step changes cell.
     const four = placed(4, {}, []);
-    const before = { ...four, steps: four.steps.map((each) => (each.id === 's3' ? { ...createStep(() => 's3'), place: PLACE } : each)) };
+    const before = {
+      ...four,
+      steps: four.steps.map((each) =>
+        each.id === 's3' ? { ...createStep(() => 's3'), place: PLACE } : each
+      ),
+    };
     expect(stepById(settlePlaces(before, removeSteps(before, ['s3'])).document, 's3')).toBeNull();
-    const turned = stepToTurn(before, 's3', { kind: 'turn-over', axis: 'vertical' }, () => 'turn-3')!.document;
-    expect(Object.keys(turnById(settlePlaces(before, turned).document, 'turn-3')!)).not.toContain('place');
+    const turned = stepToTurn(
+      before,
+      's3',
+      { kind: 'turn-over', axis: 'vertical' },
+      () => 'turn-3'
+    )!.document;
+    expect(Object.keys(turnById(settlePlaces(before, turned).document, 'turn-3')!)).not.toContain(
+      'place'
+    );
   });
 
   it('keeps all of it, the pin included, when the picture goes, changes kind or the step is enlarged: a pin of another kind sleeps', () => {
@@ -463,7 +639,12 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
     const uploaded = setStepPicture(before, 's2', RASTER);
     expect(settle(before, uploaded)).toEqual([]);
     expect(stepById(uploaded, 's2')!.place).toEqual(PLACE);
-    const enlarged = { ...before, steps: before.steps.map((each) => (each.id === 's2' ? { ...each, zoom: { from: 'area-1', shape: 'circle' as const } } : each)) };
+    const enlarged = {
+      ...before,
+      steps: before.steps.map((each) =>
+        each.id === 's2' ? { ...each, zoom: { from: 'area-1', shape: 'circle' as const } } : each
+      ),
+    };
     expect(settle(before, enlarged)).toEqual([]);
   });
 
@@ -478,7 +659,10 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
   });
 
   it('carries a newer build’s step as it is', () => {
-    const locked: DiagramStep = { ...createStep(() => 'locked'), unknown: { id: 'locked', place: { frame: [4, 4] } } };
+    const locked: DiagramStep = {
+      ...createStep(() => 'locked'),
+      unknown: { id: 'locked', place: { frame: [4, 4] } },
+    };
     const before = insertSteps(placed(), [locked], 0);
     const after = insertSteps(before, [createStep(() => 'new')], 0);
     expect(stepById(settlePlaces(before, after).document, 'locked')).toBe(locked);
@@ -491,7 +675,10 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
     const kept = settlePlaces(before, setStepText(before, 's2', 'Fold.'));
     expect(stepById(kept.document, 'newer')).toBe(newer);
     // Moved to another cell, its frame goes home with the others, and is counted.
-    const { document, settled } = settlePlaces(before, insertSteps(before, [createStep(() => 'new')], 0));
+    const { document, settled } = settlePlaces(
+      before,
+      insertSteps(before, [createStep(() => 'new')], 0)
+    );
     expect(stepById(document, 'newer')!.placeNewer).toEqual({ tilt: 1 });
     expect(settled).toBe(5);
   });
@@ -506,7 +693,12 @@ function packedFor(document: DiagramDocument): Record<string, DiagramPageArrange
       {
         signature: slots.signatures[index]!,
         k: 1,
-        steps: Object.fromEntries(page.map((id, at) => [id, { box: [12 + 40 * at, 30, 38, 60], scale: { frameMm: 30 }, band: 0 }])),
+        steps: Object.fromEntries(
+          page.map((id, at) => [
+            id,
+            { box: [12 + 40 * at, 30, 38, 60], scale: { frameMm: 30 }, band: 0 },
+          ])
+        ),
       },
     ])
   );
@@ -519,13 +711,18 @@ describe('settlePlaces on flow pages packed and held (Zach, 2026-10-15: a frame 
     return withPageArrangements(before, packedFor(before));
   };
   /** An edit as the store's `commit` lands it: arrangements following their pages, then frames off their page sent home. */
-  const landed = (before: DiagramDocument, after: DiagramDocument) => settle(before, followPageArrangements(before, after));
+  const landed = (before: DiagramDocument, after: DiagramDocument) =>
+    settle(before, followPageArrangements(before, after));
 
   it('keeps the frames of a page whose structure an edit changes while its steps stay on it; sends home the step it pushes off', () => {
     const document = held();
     // A step put in before s8: page two is s5–s7, the new step and s8; s9 is pushed onto page three.
     const after = insertSteps(document, [cpStep('new')], stepIndex(document, 's8'));
-    expect(cellSlots(after).pages).toEqual([ids(0, 4), ['s5', 's6', 's7', 'new', 's8'], ids(9, 11)]);
+    expect(cellSlots(after).pages).toEqual([
+      ids(0, 4),
+      ['s5', 's6', 's7', 'new', 's8'],
+      ids(9, 11),
+    ]);
     expect(landed(document, after)).toEqual(['s9']);
     // Page two keeps its arrangement, which no longer holds it: the layout packs it afresh, and judges the places.
     const followed = followPageArrangements(document, after);
@@ -537,7 +734,11 @@ describe('settlePlaces on flow pages packed and held (Zach, 2026-10-15: a frame 
     const after = insertSteps(document, [cpStep('new')], stepIndex(document, 's5'));
     expect(cellSlots(after).pages).toEqual([ids(0, 4), ['new', ...ids(5, 8)], ids(9, 11)]);
     expect(landed(document, after)).toEqual(['s9']);
-    expect(Object.keys(followPageArrangements(document, after).pageArrangements!)).toEqual(['s0', 'new', 's9']);
+    expect(Object.keys(followPageArrangements(document, after).pageArrangements!)).toEqual([
+      's0',
+      'new',
+      's9',
+    ]);
   });
 
   it('sends home a step pulled back onto the page before, and keeps the rest of its page’s', () => {
@@ -551,7 +752,9 @@ describe('settlePlaces on flow pages packed and held (Zach, 2026-10-15: a frame 
   it('keeps a frame where no arrangement ever placed the step while it stays on the page of its number, or that starts with it', () => {
     // No page packed and adopted: no place on it is known, and a page is the same page as a grid's is.
     const before = placed(12, { layout: 'flow', stepsPerPage: 5 }, []);
-    expect(settle(before, insertSteps(before, [cpStep('new')], stepIndex(before, 's5')))).toEqual(['s9']);
+    expect(settle(before, insertSteps(before, [cpStep('new')], stepIndex(before, 's5')))).toEqual([
+      's9',
+    ]);
   });
 });
 
@@ -560,7 +763,17 @@ describe('settlePlaces against the printed grid', () => {
   const printedAt = (document: DiagramDocument) =>
     new Map(
       layoutDiagram(document, estimateTextSetter).pages.flatMap((page, index) =>
-        page.cells.map((cell) => [cell.stepId, { page: index, first: page.cells[0]!.stepId, at: `${cell.cellMm.x.toFixed(3)} ${cell.cellMm.y.toFixed(3)}` }] as const)
+        page.cells.map(
+          (cell) =>
+            [
+              cell.stepId,
+              {
+                page: index,
+                first: page.cells[0]!.stepId,
+                at: `${cell.cellMm.x.toFixed(3)} ${cell.cellMm.y.toFixed(3)}`,
+              },
+            ] as const
+        )
       )
     );
 
@@ -570,7 +783,10 @@ describe('settlePlaces against the printed grid', () => {
       seed = (seed * 16807) % 2147483647;
       return Math.floor((seed / 2147483647) * count);
     };
-    const framed = (document: DiagramDocument) => ({ ...document, steps: document.steps.map((each) => (isTurn(each) ? each : { ...each, place: PLACE })) });
+    const framed = (document: DiagramDocument) => ({
+      ...document,
+      steps: document.steps.map((each) => (isTurn(each) ? each : { ...each, place: PLACE })),
+    });
     let before = placed(16, {}, [13]);
     let sentHome = 0;
     let kept = 0;
@@ -579,7 +795,12 @@ describe('settlePlaces against the printed grid', () => {
       const id = steps[pick(steps.length)]!.id;
       const edits = [
         () => moveStep(before, id, pick(before.steps.length)),
-        () => insertSteps(before, [{ ...cpStep(`new-${round}`), place: PLACE }], pick(before.steps.length + 1)),
+        () =>
+          insertSteps(
+            before,
+            [{ ...cpStep(`new-${round}`), place: PLACE }],
+            pick(before.steps.length + 1)
+          ),
         () => (steps.length > 6 ? removeSteps(before, [id]) : moveStep(before, id, 0)),
         () => setStepBreakBefore(before, id, !stepById(before, id)!.breakBefore),
       ];
@@ -588,8 +809,15 @@ describe('settlePlaces against the printed grid', () => {
       const { document } = settlePlaces(before, after);
       for (const step of stepsOf(document)) {
         const [from, to] = [was.get(step.id), now.get(step.id)!];
-        const same = from !== undefined && from.at === to.at && (from.page === to.page || from.first === to.first);
-        expect({ step: step.id, round, kept: step.place?.frame !== undefined }).toEqual({ step: step.id, round, kept: same });
+        const same =
+          from !== undefined &&
+          from.at === to.at &&
+          (from.page === to.page || from.first === to.first);
+        expect({ step: step.id, round, kept: step.place?.frame !== undefined }).toEqual({
+          step: step.id,
+          round,
+          kept: same,
+        });
         if (same) kept += 1;
         else sentHome += 1;
       }

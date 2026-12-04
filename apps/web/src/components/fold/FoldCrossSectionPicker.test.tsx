@@ -84,19 +84,31 @@ function renderPicker(picked: number[], extra: { disabled?: boolean } = {}) {
       onHover={onHover}
     />
   );
-  return { view, onToggle, onHover, list: byRole(view, 'listbox', 'Layers at the fold line, top to bottom') };
+  return {
+    view,
+    onToggle,
+    onHover,
+    list: byRole(view, 'listbox', 'Layers at the fold line, top to bottom'),
+  };
 }
 
 const key = (element: HTMLElement, value: string) =>
   act(() => {
-    element.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }));
+    element.dispatchEvent(
+      new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true })
+    );
   });
 
 describe('FoldCrossSectionPicker', () => {
   it('is a listbox of the display layers, top to bottom, each named and selected by its flap', () => {
     const { list } = renderPicker([0]);
     expect(list.getAttribute('aria-multiselectable')).toBe('true');
-    expect(allByRole(list, 'option').map((option) => [option.getAttribute('aria-label'), option.getAttribute('aria-selected')])).toEqual([
+    expect(
+      allByRole(list, 'option').map((option) => [
+        option.getAttribute('aria-label'),
+        option.getAttribute('aria-selected'),
+      ])
+    ).toEqual([
       ['Layer 1, Flap 1', 'true'],
       ['Layer 2, Flap 1', 'true'],
       ['Layer 3, Flap 2', 'false'],
@@ -126,13 +138,19 @@ describe('FoldCrossSectionPicker', () => {
     key(document.activeElement as HTMLElement, ' ');
     expect(onToggle).toHaveBeenLastCalledWith(0);
     key(document.activeElement as HTMLElement, 'End');
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Layer 5, Flap 2, beside layer 4');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Layer 5, Flap 2, beside layer 4'
+    );
     key(document.activeElement as HTMLElement, 'ArrowDown');
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Layer 5, Flap 2, beside layer 4');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Layer 5, Flap 2, beside layer 4'
+    );
     key(document.activeElement as HTMLElement, 'Home');
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Layer 1, Flap 1');
     // One tab stop, where focus is.
-    expect(allByRole(list, 'option').filter((option) => option.tabIndex === 0)).toEqual([document.activeElement]);
+    expect(allByRole(list, 'option').filter((option) => option.tabIndex === 0)).toEqual([
+      document.activeElement,
+    ]);
     // It keeps its arrows while it has focus; Enter is the workspace's.
     expect(list.hasAttribute('data-own-arrows')).toBe(true);
     const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
@@ -146,10 +164,14 @@ describe('FoldCrossSectionPicker', () => {
   it('names the flap under the pointer, and none once it leaves', () => {
     const { list, onHover } = renderPicker([0]);
     act(() => {
-      byRole(list, 'option', 'Layer 3, Flap 2').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      byRole(list, 'option', 'Layer 3, Flap 2').dispatchEvent(
+        new MouseEvent('mouseover', { bubbles: true })
+      );
     });
     act(() => {
-      list.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
+      list.dispatchEvent(
+        new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })
+      );
     });
     expect(onHover.mock.calls).toEqual([[1], [null]]);
   });
@@ -160,7 +182,11 @@ describe('FoldCrossSectionPicker', () => {
     const onHover = vi.fn();
     const onHoverLayer = vi.fn();
     // A precrease with layers 2 and 3 picked as one, a fold joining them on the line.
-    const layers = { offered: [true, true, true, true, false], chosen: new Set([1, 2]), creased: new Set([1, 2]) };
+    const layers = {
+      offered: [true, true, true, true, false],
+      chosen: new Set([1, 2]),
+      creased: new Set([1, 2]),
+    };
     const view = mount(
       <FoldCrossSectionPicker
         model={foldSectionPicker(t, section, { ...seed([]), layers })}
@@ -171,19 +197,19 @@ describe('FoldCrossSectionPicker', () => {
       />
     );
     const list = byRole(view, 'listbox', 'Layers at the fold line, top to bottom');
-    expect(allByRole(list, 'option').map((option) => option.getAttribute('aria-selected'))).toEqual([
-      'false',
-      'true',
-      'true',
-      'false',
-      'false',
-    ]);
+    expect(allByRole(list, 'option').map((option) => option.getAttribute('aria-selected'))).toEqual(
+      ['false', 'true', 'true', 'false', 'false']
+    );
     act(() => byRole(list, 'option', 'Layer 3, Flap 2').click());
     act(() => {
-      byRole(list, 'option', 'Layer 3, Flap 2').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      byRole(list, 'option', 'Layer 3, Flap 2').dispatchEvent(
+        new MouseEvent('mouseover', { bubbles: true })
+      );
     });
     act(() => {
-      list.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
+      list.dispatchEvent(
+        new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })
+      );
     });
     expect(onToggleLayer.mock.calls).toEqual([[2]]);
     expect(onHoverLayer.mock.calls).toEqual([[2], [null]]);
@@ -204,13 +230,19 @@ describe('FoldCrossSectionPicker', () => {
     const { view } = renderPicker([0, 1]);
     const brackets = view.querySelectorAll('svg[aria-hidden="true"] path');
     expect(brackets).toHaveLength(2);
-    expect([...brackets].map((path) => path.getAttribute('data-state'))).toEqual(['picked', 'picked']);
+    expect([...brackets].map((path) => path.getAttribute('data-state'))).toEqual([
+      'picked',
+      'picked',
+    ]);
   });
 
   it('marks each row and bracket moved along or left behind, still named and selectable', () => {
     const onToggle = vi.fn();
     const view = mount(
-      <FoldCrossSectionPicker model={foldSectionPicker(t, section, seed([1], [0]))} onToggle={onToggle} />
+      <FoldCrossSectionPicker
+        model={foldSectionPicker(t, section, seed([1], [0]))}
+        onToggle={onToggle}
+      />
     );
     const list = byRole(view, 'listbox', 'Layers at the fold line, top to bottom');
     expect(allByRole(list, 'option').map((option) => option.getAttribute('data-state'))).toEqual([
@@ -221,9 +253,19 @@ describe('FoldCrossSectionPicker', () => {
       'picked',
     ]);
     const brackets = view.querySelectorAll('svg[aria-hidden="true"] path');
-    expect([...brackets].map((path) => path.getAttribute('data-state'))).toEqual(['added', 'picked']);
+    expect([...brackets].map((path) => path.getAttribute('data-state'))).toEqual([
+      'added',
+      'picked',
+    ]);
 
-    act(() => root?.render(<FoldCrossSectionPicker model={foldSectionPicker(t, section, seed([1]))} onToggle={onToggle} />));
+    act(() =>
+      root?.render(
+        <FoldCrossSectionPicker
+          model={foldSectionPicker(t, section, seed([1]))}
+          onToggle={onToggle}
+        />
+      )
+    );
     const behind = byRole(list, 'option', 'Layer 1, Flap 1');
     // Greyed out, not gone: a row left behind keeps its name, its state and its click.
     expect(behind.getAttribute('data-state')).toBe('excluded');
@@ -231,17 +273,20 @@ describe('FoldCrossSectionPicker', () => {
     expect(behind.hasAttribute('aria-disabled')).toBe(false);
     act(() => behind.click());
     expect(onToggle).toHaveBeenCalledWith(0);
-    expect([...view.querySelectorAll('svg[aria-hidden="true"] path')].map((path) => path.getAttribute('data-state'))).toEqual([
-      'excluded',
-      'picked',
-    ]);
+    expect(
+      [...view.querySelectorAll('svg[aria-hidden="true"] path')].map((path) =>
+        path.getAttribute('data-state')
+      )
+    ).toEqual(['excluded', 'picked']);
   });
 });
 
 describe('FoldFlapChips', () => {
   it('is a pressed chip per picked flap, named with its rows, toggling its flap', () => {
     const onToggle = vi.fn();
-    const view = mount(<FoldFlapChips chips={foldFlapChips(t, section, seed([1], [0]))} onToggle={onToggle} />);
+    const view = mount(
+      <FoldFlapChips chips={foldFlapChips(t, section, seed([1], [0]))} onToggle={onToggle} />
+    );
     const group = byRole(view, 'group', 'Flaps to fold');
     const first = byRole(group, 'button', 'Flap 1, 2 layers, moves with the fold');
     const second = byRole(group, 'button', 'Flap 2, 3 layers');
@@ -254,7 +299,11 @@ describe('FoldFlapChips', () => {
   it('marks a flap in the way, and holds every chip while held', () => {
     const onToggle = vi.fn();
     const view = mount(
-      <FoldFlapChips chips={foldFlapChips(t, section, seed([1], [], [0]))} disabled onToggle={onToggle} />
+      <FoldFlapChips
+        chips={foldFlapChips(t, section, seed([1], [], [0]))}
+        disabled
+        onToggle={onToggle}
+      />
     );
     const first = byRole(view, 'button', 'Flap 1, 2 layers');
     expect(first.querySelector('svg')).not.toBeNull();
@@ -282,7 +331,11 @@ describe('FoldRefusalNotice', () => {
       { includeFlaps, foldOtherWay, pickFlap: vi.fn(), useLine: vi.fn() }
     );
     const view = mount(<FoldRefusalNotice notice={notice} />);
-    const alert = byRole(view, 'alert', /^Collision The moving layers would pass through layers in their way\./);
+    const alert = byRole(
+      view,
+      'alert',
+      /^Collision The moving layers would pass through layers in their way\./
+    );
     act(() => byRole(alert, 'button', 'Include flap 1').click());
     act(() => byRole(alert, 'button', 'Mountain fold instead').click());
     expect(includeFlaps).toHaveBeenCalledWith([0]);

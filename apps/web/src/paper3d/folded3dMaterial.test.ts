@@ -8,11 +8,7 @@ import {
   spatialRestMesh,
   type SpatialSpreadSolution,
 } from './folded3dMaterial';
-import {
-  projectSpatialMesh,
-  pickSpatialMesh,
-  spatialPaperScene,
-} from './folded3dSpatialScene';
+import { projectSpatialMesh, pickSpatialMesh, spatialPaperScene } from './folded3dSpatialScene';
 import { modelCentroid } from './folded3dModelReader';
 import { toSimBasis } from './folded3dMesh';
 import { spatialDrawWork } from './spatialDrawWork';
@@ -27,11 +23,7 @@ const solution: SpatialSpreadSolution = {
   constraint_residual: 0,
   mean_gap: 0.1,
   max_order_violation: 0,
-  displacements: prepared.source.positions.map((_, i) => [
-    0.01 * i,
-    -0.005 * i,
-    0.002 * i,
-  ]),
+  displacements: prepared.source.positions.map((_, i) => [0.01 * i, -0.005 * i, 0.002 * i]),
 };
 const camera: CameraUniforms = {
   center: [0, 0, 0],
@@ -52,21 +44,13 @@ describe('shared spatial material', () => {
     expect(mesh.spatial!.ranges).toHaveLength(4);
     const edges = new Set<string>();
     for (let e = 0; e < mesh.topology.edgeIndices.length; e += 2)
-      edges.add(
-        [...mesh.topology.edgeIndices.slice(e, e + 2)]
-          .sort((a, b) => a - b)
-          .join(':')
-      );
+      edges.add([...mesh.topology.edgeIndices.slice(e, e + 2)].sort((a, b) => a - b).join(':'));
     expect(edges).toEqual(
-      new Set(
-        prepared.source.edges.map((e) => [...e].sort((a, b) => a - b).join(':'))
-      )
+      new Set(prepared.source.edges.map((e) => [...e].sort((a, b) => a - b).join(':')))
     );
     // A crease shared by two faces references the same vertex, not two coincident copies.
     const neighbour = prepared.source.faces.findIndex(
-      (ring, f) =>
-        f > 0 &&
-        ring.filter((v) => prepared.source.faces[0]!.includes(v)).length === 2
+      (ring, f) => f > 0 && ring.filter((v) => prepared.source.faces[0]!.includes(v)).length === 2
     );
     const shared = prepared.source.faces[0]!.filter((v) =>
       prepared.source.faces[neighbour]!.includes(v)
@@ -76,8 +60,7 @@ describe('shared spatial material', () => {
       expect([
         ...mesh.topology.faceIndices.slice(
           mesh.spatial!.ranges[f]!.faceIndexStart,
-          mesh.spatial!.ranges[f]!.faceIndexStart +
-            mesh.spatial!.ranges[f]!.faceIndexCount
+          mesh.spatial!.ranges[f]!.faceIndexStart + mesh.spatial!.ranges[f]!.faceIndexCount
         ),
       ]).toEqual(expect.arrayContaining(shared));
   });
@@ -87,41 +70,27 @@ describe('shared spatial material', () => {
       four = spatialMaterialMesh(model, prepared, solution, 4),
       center = modelCentroid(model);
     prepared.source.positions.forEach((p, v) => {
-      const rest = toSimBasis(
-        p.map((n, i) => n - center[i]!) as [number, number, number]
-      );
+      const rest = toSimBasis(p.map((n, i) => n - center[i]!) as [number, number, number]);
       const delta = toSimBasis(solution.displacements[v]!);
       rest.forEach((n, i) => {
         expect(zero.positions[3 * v + i]).toBeCloseTo(n, 4);
-        expect(two.positions[3 * v + i]).toBeCloseTo(
-          n + 2 * prepared.scale * delta[i]!,
-          4
-        );
-        expect(four.positions[3 * v + i]! - n).toBeCloseTo(
-          2 * (two.positions[3 * v + i]! - n),
-          4
-        );
+        expect(two.positions[3 * v + i]).toBeCloseTo(n + 2 * prepared.scale * delta[i]!, 4);
+        expect(four.positions[3 * v + i]! - n).toBeCloseTo(2 * (two.positions[3 * v + i]! - n), 4);
       });
     });
     expect(two.radius).toBe(zero.radius);
     expect(four.radius).toBe(zero.radius);
   });
   it('refuses unknown cells, missing material and excessive mask work before GPU upload', () => {
-    expect(() =>
-      prepareSpatialMaterial({ ...model, material: undefined })
-    ).toThrow();
-    expect(() =>
-      prepareSpatialMaterial({ ...model, undetermined_cells: 1 })
-    ).toThrow();
+    expect(() => prepareSpatialMaterial({ ...model, material: undefined })).toThrow();
+    expect(() => prepareSpatialMaterial({ ...model, undetermined_cells: 1 })).toThrow();
   });
 });
 
 describe('perspective material picks', () => {
   const mesh = spatialMaterialMesh(model, prepared, solution, 1);
   // One slanted triangle with a corner between the eye and near plane.
-  mesh.positions = Float32Array.from([
-    -0.7, -0.6, 0, 0.7, -0.6, 1, 0, 0.8, 3.05,
-  ]);
+  mesh.positions = Float32Array.from([-0.7, -0.6, 0, 0.7, -0.6, 1, 0, 0.8, 3.05]);
   mesh.topology = {
     faceIndices: Uint32Array.from([0, 1, 2]),
     edgeIndices: new Uint32Array(),
@@ -129,9 +98,7 @@ describe('perspective material picks', () => {
     textureDim: 2,
   };
   mesh.spatial = {
-    ranges: [
-      { faceIndexStart: 0, faceIndexCount: 3, edgeStart: 0, edgeCount: 0 },
-    ],
+    ranges: [{ faceIndexStart: 0, faceIndexCount: 3, edgeStart: 0, edgeCount: 0 }],
     planes: [
       {
         normal: [0, 0, 1],
@@ -149,9 +116,7 @@ describe('perspective material picks', () => {
     const projection = projectSpatialMesh(mesh, camera);
     expect(projection.projected.triangles).toHaveLength(2);
     expect(
-      projection.corners.every(
-        (c) => camera.camDist - c.view[2] >= camera.camDist * 0.1 - 1e-7
-      )
+      projection.corners.every((c) => camera.camDist - c.view[2] >= camera.camDist * 0.1 - 1e-7)
     ).toBe(true);
     const ids = projection.projected.triangles[0]!;
     const point = ([0, 1] as const).map((axis) =>
@@ -164,14 +129,8 @@ describe('perspective material picks', () => {
     const world = [0, 1, 2].map((axis) =>
       pick.weights.reduce((n, w, v) => n + w * mesh.positions[3 * v + axis]!, 0)
     );
-    expect(100 + (world[0]! * 70 * 3.2) / (3.2 - world[2]!)).toBeCloseTo(
-      point[0],
-      7
-    );
-    expect(100 - (world[1]! * 70 * 3.2) / (3.2 - world[2]!)).toBeCloseTo(
-      point[1],
-      7
-    );
+    expect(100 + (world[0]! * 70 * 3.2) / (3.2 - world[2]!)).toBeCloseTo(point[0], 7);
+    expect(100 - (world[1]! * 70 * 3.2) / (3.2 - world[2]!)).toBeCloseTo(point[1], 7);
     expect(pick.weights[0]).not.toBeCloseTo(1 / 3, 2);
   });
   it('keeps hidden source triangles before visible fragments for editable captures', () => {
@@ -187,9 +146,7 @@ describe('perspective material picks', () => {
 describe('the rest-pose mesh', () => {
   const face = prepared.source.faces[0]!;
   const middle = (a: number, b: number) =>
-    prepared.source.positions[a]!.map(
-      (v, k) => (v + prepared.source.positions[b]![k]!) / 2
-    );
+    prepared.source.positions[a]!.map((v, k) => (v + prepared.source.positions[b]![k]!) / 2);
   const aux = {
     faces: [0],
     points: [...middle(face[0]!, face[1]!), ...middle(face[2]!, face[3]!)],
@@ -223,18 +180,14 @@ describe('the rest-pose mesh', () => {
     const point = ([0, 1] as const).map((axis) =>
       ids.reduce((n, v) => n + a.projected.positions[v]![axis] / 3, 0)
     ) as [number, number];
-    expect(pickSpatialMesh(rest, camera, point)).toEqual(
-      pickSpatialMesh(zero, camera, point)
-    );
+    expect(pickSpatialMesh(rest, camera, point)).toEqual(pickSpatialMesh(zero, camera, point));
   });
 });
 
 it('binds auxiliary ink across triangles and marks only its original outline ends for erosion', () => {
   const face = prepared.source.faces[0]!;
   const middle = (a: number, b: number) =>
-    prepared.source.positions[a]!.map(
-      (v, k) => (v + prepared.source.positions[b]![k]!) / 2
-    );
+    prepared.source.positions[a]!.map((v, k) => (v + prepared.source.positions[b]![k]!) / 2);
   const aux = {
     faces: [0],
     points: [...middle(face[0]!, face[1]!), ...middle(face[2]!, face[3]!)],
@@ -245,19 +198,13 @@ it('binds auxiliary ink across triangles and marks only its original outline end
   const count = rest.spatial!.ranges[0]!.edgeCount - face.length;
   expect(count).toBeGreaterThan(0);
   expect(
-    [...rest.topology.auxEnds!.slice(start, start + count)].reduce(
-      (bits, n) => bits | n,
-      0
-    )
+    [...rest.topology.auxEnds!.slice(start, start + count)].reduce((bits, n) => bits | n, 0)
   ).toBe(3);
   for (let e = start; e < start + count - 1; e++) {
     const b = rest.topology.edgeIndices[2 * e + 1]!,
       a = rest.topology.edgeIndices[2 * (e + 1)]!;
     for (let k = 0; k < 3; k++)
-      expect(posed.positions[3 * b + k]).toBeCloseTo(
-        posed.positions[3 * a + k]!,
-        6
-      );
+      expect(posed.positions[3 * b + k]).toBeCloseTo(posed.positions[3 * a + k]!, 6);
   }
 });
 
@@ -267,10 +214,7 @@ type StackedLayer = { quads: number } | { sides: number };
 
 /** A render model of display layers lying in the plane z = 0, and one cell
  * per stack, naming the first face of each layer it stacks, top first. */
-function stackedModel(
-  layers: StackedLayer[],
-  stacks: number[][]
-): OristudioCpFolded3dRenderModel {
+function stackedModel(layers: StackedLayer[], stacks: number[][]): OristudioCpFolded3dRenderModel {
   const sheet: [number, number][] = [],
     faces: number[][] = [],
     edges: [number, number][] = [],
@@ -284,8 +228,7 @@ function stackedModel(
   for (const layer of layers) {
     firstFace.push(faces.length);
     if ('quads' in layer) {
-      const row = (y: number) =>
-        Array.from({ length: layer.quads + 1 }, (_, x) => corner(x, y));
+      const row = (y: number) => Array.from({ length: layer.quads + 1 }, (_, x) => corner(x, y));
       const bottom = row(0),
         top = row(1);
       for (let i = 0; i < layer.quads; i++) {
@@ -351,7 +294,12 @@ function alternatingStrips(quads: number): OristudioCpFolded3dRenderModel {
   const strip = (y: number) => {
     const bottom = Array.from({ length: quads + 1 }, (_, x) => corner(x, y)),
       top = Array.from({ length: quads + 1 }, (_, x) => corner(x, y + 1));
-    return Array.from({ length: quads }, (_, i) => [bottom[i]!, bottom[i + 1]!, top[i + 1]!, top[i]!]);
+    return Array.from({ length: quads }, (_, i) => [
+      bottom[i]!,
+      bottom[i + 1]!,
+      top[i + 1]!,
+      top[i]!,
+    ]);
   };
   const [a, b] = [strip(0), strip(2)];
   const faces = a.flatMap((quad, i) => [quad, b[i]!]);
@@ -432,15 +380,31 @@ function chainedStrips(q: number, p: number, t: number) {
     return [low[k + 1]!, high[k + 1]!, high[k]!];
   });
   const c = Array.from({ length: t + 2 }, (_, i) =>
-    corner(0.5 * Math.cos((2 * Math.PI * i) / (t + 2)), 6 + 0.5 * Math.sin((2 * Math.PI * i) / (t + 2)))
+    corner(
+      0.5 * Math.cos((2 * Math.PI * i) / (t + 2)),
+      6 + 0.5 * Math.sin((2 * Math.PI * i) / (t + 2))
+    )
   );
   c.forEach((v, i) => crease(v, c[(i + 1) % c.length]!, null));
   const faces = [...a.flatMap((quad, i) => [quad, b[i]!]), ...b.slice(q), c];
   const [a0, b0, c0] = [0, 1, faces.length - 1];
-  const base = stackedModel([{ sides: 3 }, { sides: 3 }], [[1, 0], [1, 0]]);
+  const base = stackedModel(
+    [{ sides: 3 }, { sides: 3 }],
+    [
+      [1, 0],
+      [1, 0],
+    ]
+  );
   const model: OristudioCpFolded3dRenderModel = {
     ...base,
-    material: { version: 1, sheet, positions: sheet.map(([x, y]) => [x, y, 0]), faces, edges, fold_degrees },
+    material: {
+      version: 1,
+      sheet,
+      positions: sheet.map(([x, y]) => [x, y, 0]),
+      faces,
+      edges,
+      fold_degrees,
+    },
     span: Math.max(q, half),
     face_count: faces.length,
     face_attr: faces.flatMap(() => [0, 0, 0, 0]),
@@ -477,7 +441,8 @@ describe('the spatial draw budget', () => {
       );
     const admitted = prepareSpatialMaterial(model(230));
     expect(
-      spatialDrawWork(admitted.source.faces, admitted.planes, admitted.input.triangle_faces).relations
+      spatialDrawWork(admitted.source.faces, admitted.planes, admitted.input.triangle_faces)
+        .relations
     ).toBe(50_000);
     expect(() => prepareSpatialMaterial(model(231))).toThrow('Spatial draw budget');
   });
@@ -495,9 +460,13 @@ describe('the spatial draw budget', () => {
       spatialDrawWork(prepared.source.faces, prepared.planes, prepared.input.triangle_faces)
     ).toEqual({ relations: 2, draws: 2_000_000 });
     // The plane as the material builds it, which the refused model never gets to.
-    expect(spatialDrawWork(admitted.faces, [admitted.plane], admitted.triangleFaces).draws).toBe(2_000_000);
+    expect(spatialDrawWork(admitted.faces, [admitted.plane], admitted.triangleFaces).draws).toBe(
+      2_000_000
+    );
     const refused = chainedStrips(999, 1_995, 504);
-    expect(spatialDrawWork(refused.faces, [refused.plane], refused.triangleFaces).draws).toBe(2_000_001);
+    expect(spatialDrawWork(refused.faces, [refused.plane], refused.triangleFaces).draws).toBe(
+      2_000_001
+    );
     expect(() => prepareSpatialMaterial(refused.model)).toThrow('Spatial draw budget');
   });
 
@@ -521,7 +490,10 @@ describe('the spatial order budget', () => {
     const layers = Array.from({ length: 10 }, () => ({ sides: 3 }));
     const stack = layers.map((_, l) => 9 - l);
     const { planes } = prepareSpatialMaterial(
-      stackedModel(layers, Array.from({ length: 5_600 }, () => stack))
+      stackedModel(
+        layers,
+        Array.from({ length: 5_600 }, () => stack)
+      )
     );
     expect(planes[0]!.orders).toHaveLength(45);
     expect(new Set(planes[0]!.orders.map(([lo, hi]) => `${lo}:${hi}`)).size).toBe(45);
@@ -535,7 +507,14 @@ describe('the spatial order budget', () => {
   it('keeps both ways of a pair that two cells stack opposed: a known cycle', () => {
     // Cells stack (top first) 1 over 0, 0 over 1, and 1 over 0 again.
     const { planes } = prepareSpatialMaterial(
-      stackedModel([{ sides: 3 }, { sides: 3 }], [[1, 0], [0, 1], [1, 0]])
+      stackedModel(
+        [{ sides: 3 }, { sides: 3 }],
+        [
+          [1, 0],
+          [0, 1],
+          [1, 0],
+        ]
+      )
     );
     expect(planes[0]!.orders).toEqual([
       [0, 1],
@@ -547,14 +526,22 @@ describe('the spatial order budget', () => {
   it('passes on every pair of another plane’s faces, for the mask to refuse', () => {
     // Faces 0 and 1 on plane 0, which its cell stacks; face 2 on plane 1,
     // whose cell stacks plane 0's faces again.
-    const base = stackedModel([{ sides: 3 }, { sides: 3 }, { sides: 3 }], [[1, 0], [1, 0]]);
+    const base = stackedModel(
+      [{ sides: 3 }, { sides: 3 }, { sides: 3 }],
+      [
+        [1, 0],
+        [1, 0],
+      ]
+    );
     const twoPlanes = (cells: number): OristudioCpFolded3dRenderModel => ({
       ...base,
       plane_count: 2,
       plane_frames: [...base.plane_frames, ...base.plane_frames],
       face_attr: [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
       cell_count: cells,
-      cell_attr: base.cell_attr.slice(7 * (2 - cells)).map((v, i) => (i === 7 * (cells - 1) ? 1 : v)),
+      cell_attr: base.cell_attr
+        .slice(7 * (2 - cells))
+        .map((v, i) => (i === 7 * (cells - 1) ? 1 : v)),
     });
     // The other plane's cell alone, and after the same pair on its own plane.
     expect(() => prepareSpatialMaterial(twoPlanes(1))).toThrow('Order crosses source planes');

@@ -23,7 +23,8 @@ const MIN_CONTRAST = 4.5;
 /** The presets whose own text inks don't reach 4.5:1 on the inspector's grounds (see the test). */
 const SOLARIZED = new Set(['Solarized Dark', 'Solarized Light']);
 /** `color-mix(in srgb, var(--text-secondary) SHARE%, var(--text-primary))`, as each module defines `--quiet`. */
-const QUIET = /--quiet:\s*color-mix\(in srgb, var\(--text-secondary\) (\d+)%, var\(--text-primary\)\);/;
+const QUIET =
+  /--quiet:\s*color-mix\(in srgb, var\(--text-secondary\) (\d+)%, var\(--text-primary\)\);/;
 const MODULES = ['LayerOrderBuilder.module.css', 'LayerOrderConstraintList.module.css'];
 
 function applied(theme: TreeMakerTheme, name: string): string {
@@ -61,19 +62,28 @@ describe('the inspector’s quiet ink', () => {
     expect(new Set(shares.map(([, share]) => share)).size).toBe(1);
   });
 
-  it.each(PRESET_THEMES.map((theme) => [theme.name, theme] as const))('%s: reads at 4.5:1 on every ground it sits on', (_name, theme) => {
-    const share = shares[0]![1];
-    const quiet = mix(applied(theme, '--text-secondary'), applied(theme, '--text-primary'), share);
-    for (const ground of ['--bg-secondary', '--bg-primary', '--bg-surface']) {
-      const back = applied(theme, ground);
-      const contrast = wcagContrast(quiet, back);
-      const primary = wcagContrast(applied(theme, '--text-primary'), back);
-      const secondary = wcagContrast(applied(theme, '--text-secondary'), back);
-      // Solarized's own inks sit at the line: its body text is 4.11:1 (dark) and 3.64:1 (light) on its
-      // --bg-secondary and 4.75:1 on the dark --bg-primary, so no mix with --text-secondary in it
-      // reaches 4.5:1. There the quiet ink is held at least at the weaker of the theme's own two inks.
-      const floor = SOLARIZED.has(theme.name) ? Math.min(MIN_CONTRAST, primary, secondary) : MIN_CONTRAST;
-      expect(contrast, `${quiet} on ${ground} ${back}`).toBeGreaterThanOrEqual(floor);
+  it.each(PRESET_THEMES.map((theme) => [theme.name, theme] as const))(
+    '%s: reads at 4.5:1 on every ground it sits on',
+    (_name, theme) => {
+      const share = shares[0]![1];
+      const quiet = mix(
+        applied(theme, '--text-secondary'),
+        applied(theme, '--text-primary'),
+        share
+      );
+      for (const ground of ['--bg-secondary', '--bg-primary', '--bg-surface']) {
+        const back = applied(theme, ground);
+        const contrast = wcagContrast(quiet, back);
+        const primary = wcagContrast(applied(theme, '--text-primary'), back);
+        const secondary = wcagContrast(applied(theme, '--text-secondary'), back);
+        // Solarized's own inks sit at the line: its body text is 4.11:1 (dark) and 3.64:1 (light) on its
+        // --bg-secondary and 4.75:1 on the dark --bg-primary, so no mix with --text-secondary in it
+        // reaches 4.5:1. There the quiet ink is held at least at the weaker of the theme's own two inks.
+        const floor = SOLARIZED.has(theme.name)
+          ? Math.min(MIN_CONTRAST, primary, secondary)
+          : MIN_CONTRAST;
+        expect(contrast, `${quiet} on ${ground} ${back}`).toBeGreaterThanOrEqual(floor);
+      }
     }
-  });
+  );
 });

@@ -9,8 +9,19 @@ import { useAnsweredPendingStep } from './useFoldSequenceView';
 const PARENT = { generation: 1, id: 7 };
 const valley = (flaps: number) => ({ op: { kind: 'valley', flaps } }) as never;
 const landed = (flaps: number, parent = PARENT): FoldPendingStep =>
-  ({ status: 'landed', request: valley(flaps), parent, state: { generation: 1, id: 20 + flaps }, summary: {}, report: null }) as never;
-const working = (flaps: number, parent = PARENT): FoldPendingStep => ({ status: 'working', request: valley(flaps), parent });
+  ({
+    status: 'landed',
+    request: valley(flaps),
+    parent,
+    state: { generation: 1, id: 20 + flaps },
+    summary: {},
+    report: null,
+  }) as never;
+const working = (flaps: number, parent = PARENT): FoldPendingStep => ({
+  status: 'working',
+  request: valley(flaps),
+  parent,
+});
 
 let shown: FoldPendingStep | null = null;
 function Probe({ pending }: { pending: FoldPendingStep }) {

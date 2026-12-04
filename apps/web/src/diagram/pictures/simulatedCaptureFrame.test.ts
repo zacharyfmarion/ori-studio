@@ -10,16 +10,25 @@ const RADIUS = 1;
 const VIEW = { yaw: 0.7, pitch: -0.9, zoom: 1.3 };
 
 function projectedBounds(width: number, height: number): SceneBounds {
-  const { screen, count } = projectVertices(POSITIONS, cameraUniforms(VIEW, CENTER, RADIUS, width, height), {
-    perspective: true,
-  });
+  const { screen, count } = projectVertices(
+    POSITIONS,
+    cameraUniforms(VIEW, CENTER, RADIUS, width, height),
+    {
+      perspective: true,
+    }
+  );
   const xs: number[] = [];
   const ys: number[] = [];
   for (let vertex = 0; vertex < count; vertex += 1) {
     xs.push(screen[vertex * 2]!);
     ys.push(screen[vertex * 2 + 1]!);
   }
-  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+  return {
+    minX: Math.min(...xs),
+    minY: Math.min(...ys),
+    maxX: Math.max(...xs),
+    maxY: Math.max(...ys),
+  };
 }
 
 describe('simulatedCaptureFrame', () => {

@@ -200,10 +200,13 @@ beforeAll(() => {
 
 afterAll(() => {
   if (realScrollTop) Object.defineProperty(Element.prototype, 'scrollTop', realScrollTop);
-  if (realOffsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', realOffsetHeight);
+  if (realOffsetHeight)
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', realOffsetHeight);
   if (realOffsetWidth) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', realOffsetWidth);
-  if (realClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', realClientHeight);
-  if (realScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', realScrollHeight);
+  if (realClientHeight)
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', realClientHeight);
+  if (realScrollHeight)
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', realScrollHeight);
 });
 
 function scrollListTo(view: HTMLElement, top: number) {

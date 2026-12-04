@@ -28,7 +28,9 @@ function drawnOutlines(map: FoldPlacedMap): readonly DrawnOutline[] {
   for (let plane = 0; plane < map.planes; plane += 1) {
     for (const face of map.planeFaces(plane)) {
       const corners = map.faceRing(face);
-      const ring = corners.map((corner) => map.sheetOn(face, corner)).filter((drawn): drawn is Point => drawn !== null);
+      const ring = corners
+        .map((corner) => map.sheetOn(face, corner))
+        .filter((drawn): drawn is Point => drawn !== null);
       if (ring.length < 3 || ring.length !== corners.length) continue;
       let twice = 0;
       ring.forEach((p, k) => {
@@ -38,7 +40,12 @@ function drawnOutlines(map: FoldPlacedMap): readonly DrawnOutline[] {
       if (!(Math.abs(twice) > 0)) continue;
       const xs = ring.map((p) => p.x);
       const ys = ring.map((p) => p.y);
-      outlines.push({ face, ring, turn: Math.sign(twice), box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+      outlines.push({
+        face,
+        ring,
+        turn: Math.sign(twice),
+        box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+      });
     }
   }
   outlinesByMap.set(map, outlines);
@@ -50,7 +57,12 @@ function drawnOutlines(map: FoldPlacedMap): readonly DrawnOutline[] {
  * outline, as parameters along it (`from` at 0, `from + (dx, dy)` at 1);
  * null where it misses it.
  */
-function spanInside(from: Point, dx: number, dy: number, { ring, turn }: DrawnOutline): [number, number] | null {
+function spanInside(
+  from: Point,
+  dx: number,
+  dy: number,
+  { ring, turn }: DrawnOutline
+): [number, number] | null {
   let lo = -Infinity;
   let hi = Infinity;
   for (let k = 0; k < ring.length; k += 1) {
@@ -108,10 +120,20 @@ function coverBreaks(map: FoldPlacedMap, face: number, at: (t: number) => SheetP
 }
 
 /** Clip a finite segment to the parts of this face the current camera can see. */
-export function foldPlacedVisibleSegment(map: FoldPlacedMap, face: number, a: Point, b: Point): [Point, Point][] {
+export function foldPlacedVisibleSegment(
+  map: FoldPlacedMap,
+  face: number,
+  a: Point,
+  b: Point
+): [Point, Point][] {
   const at = (t: number): SheetPoint => [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t];
   const strokes: [Point, Point][] = [];
-  for (const [from, to] of foldSeenRuns((t) => map.visibleOn(face, at(t)), 0, 1, coverBreaks(map, face, at))) {
+  for (const [from, to] of foldSeenRuns(
+    (t) => map.visibleOn(face, at(t)),
+    0,
+    1,
+    coverBreaks(map, face, at)
+  )) {
     const p = map.sheetOn(face, at(from));
     const q = map.sheetOn(face, at(to));
     if (p && q) strokes.push([p, q]);

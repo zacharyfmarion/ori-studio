@@ -32,7 +32,9 @@ export type SaidColumnsRows = Pick<DiagramPageSetup, 'columns' | 'rows'>;
 export type PageSettingValues = {
   readonly [K in keyof DiagramPageSetup]: {
     readonly default: DiagramPageSetup[K];
-    readonly legacy: K extends 'stepsPerPage' ? (said: SaidColumnsRows) => number : DiagramPageSetup[K];
+    readonly legacy: K extends 'stepsPerPage'
+      ? (said: SaidColumnsRows) => number
+      : DiagramPageSetup[K];
   };
 };
 
@@ -81,7 +83,10 @@ export const PAGE_SETTINGS: PageSettingValues = {
   // A new diagram has the block (2026-10-14, `diagram-title-block.md`); every first page saved before it existed was
   // drawn without one. Its share was 0.27 until Zach's header (J1b, 2026-10-15) made it shorter: a file saved with
   // the block keeps the share it says.
-  titleBlock: { default: { enabled: true, heightShare: 0.23 }, legacy: { enabled: false, heightShare: 0.27 } },
+  titleBlock: {
+    default: { enabled: true, heightShare: 0.23 },
+    legacy: { enabled: false, heightShare: 0.27 },
+  },
 };
 
 /** The page settings, in the order a file writes them. */
@@ -95,7 +100,10 @@ export const DEFAULT_PAGE_SETUP: DiagramPageSetup = Object.fromEntries(
 
 /** A new diagram's packing: Zach's defaults (Decision 7). */
 export const DEFAULT_FLOW_PACKING: Readonly<
-  Pick<DiagramPageSetup, 'flowBands' | 'flowPreferBands' | 'flowBendSteps' | 'flowNesting' | 'flowSteadiness'>
+  Pick<
+    DiagramPageSetup,
+    'flowBands' | 'flowPreferBands' | 'flowBendSteps' | 'flowNesting' | 'flowSteadiness'
+  >
 > = {
   flowBands: PAGE_SETTINGS.flowBands.default,
   flowPreferBands: PAGE_SETTINGS.flowPreferBands.default,

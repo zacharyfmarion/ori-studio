@@ -1,10 +1,5 @@
 import { Check } from 'lucide-react';
-import {
-  MenuCheckboxItem,
-  MenuItem,
-  MenuItemIcon,
-  MenuItemLabel,
-} from '../ui/Menu';
+import { MenuCheckboxItem, MenuItem, MenuItemIcon, MenuItemLabel } from '../ui/Menu';
 import type { ViewportToolbarAction } from './viewportToolbarLayout';
 
 /**

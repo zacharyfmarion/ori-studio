@@ -65,8 +65,7 @@ export function useCpDocumentCamera(
   if (snapshot.loadId !== projectLoadId) {
     setSnapshot({ loadId: projectLoadId, camera: liveCamera });
   }
-  const initialCamera =
-    snapshot.loadId === projectLoadId ? snapshot.camera : liveCamera;
+  const initialCamera = snapshot.loadId === projectLoadId ? snapshot.camera : liveCamera;
 
   // From the document's own metadata rather than the store, so it travels with
   // the document exactly like its mouse mode and tool options do.

@@ -56,7 +56,10 @@ export interface FoldPathMerges {
  * is the next one's parent: its flat scene; `placed` for a 3D state's, which
  * draws nothing flat; null where the session could not say.
  */
-type SceneOf = (state: FoldStepReady['state'], fingerprint: string) => Promise<FoldScene | 'placed' | null>;
+type SceneOf = (
+  state: FoldStepReady['state'],
+  fingerprint: string
+) => Promise<FoldScene | 'placed' | null>;
 
 function scenesOf(session: FoldSession): SceneOf {
   const scenes = new Map<string, Promise<FoldScene | 'placed' | null>>();
@@ -65,7 +68,9 @@ function scenesOf(session: FoldSession): SceneOf {
     if (!asked) {
       asked = session
         .query(state, FOLD_SCENE_QUERY)
-        .then((answer) => (answer.status === 'answered' ? (flatSceneOf(answer.value) ?? 'placed') : null));
+        .then((answer) =>
+          answer.status === 'answered' ? (flatSceneOf(answer.value) ?? 'placed') : null
+        );
       scenes.set(fingerprint, asked);
     }
     return asked;
@@ -79,12 +84,20 @@ function scenesOf(session: FoldSession): SceneOf {
  * model is sent as its steps, each pictured in 3D, rather than left out. A
  * run whose states are not known yet is kept, as it always was.
  */
-async function drawnWhole(session: FoldSession, sequence: string, run: FoldMergedRun, sceneOf: SceneOf): Promise<boolean> {
+async function drawnWhole(
+  session: FoldSession,
+  sequence: string,
+  run: FoldMergedRun,
+  sceneOf: SceneOf
+): Promise<boolean> {
   const states = await Promise.all(
     run.steps.map(async (id) => {
       const ready = await foldStepReady(session, sequence, id);
       if (ready.status !== 'ready') return [];
-      return Promise.all([sceneOf(ready.parentState, ready.parentFingerprint), sceneOf(ready.state, ready.fingerprint)]);
+      return Promise.all([
+        sceneOf(ready.parentState, ready.parentFingerprint),
+        sceneOf(ready.state, ready.fingerprint),
+      ]);
     })
   );
   return !states.flat().includes('placed');
@@ -114,7 +127,13 @@ async function mergeSteps(
         sceneOf(ready.parentState, ready.parentFingerprint),
         sceneOf(ready.state, ready.fingerprint),
       ]);
-      return { id: node.id, mergeable: true, before: flat(before), after: flat(after), key: `${ready.parentFingerprint}|${ready.fingerprint}` };
+      return {
+        id: node.id,
+        mergeable: true,
+        before: flat(before),
+        after: flat(after),
+        key: `${ready.parentFingerprint}|${ready.fingerprint}`,
+      };
     })
   );
 }
@@ -134,7 +153,13 @@ export async function foldPathGroups(
   const found = precreaseRepeatRuns(path);
   const whole = await Promise.all(found.map((run) => drawnWhole(session, sequence, run, sceneOf)));
   const repeats = found.filter((_, index) => whole[index]);
-  const steps = await mergeSteps(session, sequence, path, new Set(repeats.flatMap((run) => run.steps)), sceneOf);
+  const steps = await mergeSteps(
+    session,
+    sequence,
+    path,
+    new Set(repeats.flatMap((run) => run.steps)),
+    sceneOf
+  );
   if (!live()) return null;
   const groups = await foldStepGroupsAsync(steps, { cache: sharedFoldMergeCache(), live });
   return groups ? { groups, repeats } : null;
@@ -153,9 +178,9 @@ export async function foldPathMerges(
   const merges = await foldPathGroups(session, sequence, path);
   if (!merges) return [];
   const at = new Map(path.map((node, index) => [node.id, index]));
-  return [...foldMergeLayout(merges.groups, merges.repeats, (_, kind) => kind !== 'turn').runs].sort(
-    (a, b) => (at.get(a.steps[0]!) ?? 0) - (at.get(b.steps[0]!) ?? 0)
-  );
+  return [
+    ...foldMergeLayout(merges.groups, merges.repeats, (_, kind) => kind !== 'turn').runs,
+  ].sort((a, b) => (at.get(a.steps[0]!) ?? 0) - (at.get(b.steps[0]!) ?? 0));
 }
 
 /** Forget everything told: for a test. */

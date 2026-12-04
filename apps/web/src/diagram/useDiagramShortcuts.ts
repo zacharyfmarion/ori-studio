@@ -23,7 +23,12 @@ import { flipKeyEdit, nudgePathNodeEdit } from './annotate/annotationActions';
 import { xrayStandingNow } from './xray/useXRayStanding';
 import { xrayToolHeld } from './annotate/annotateTools';
 import { applyAnnotationEdit } from './annotate/applyAnnotationEdit';
-import { indexForStepNumber, stepById, stepsOf, type KnownDiagramAnnotation } from './document/diagramDocument';
+import {
+  indexForStepNumber,
+  stepById,
+  stepsOf,
+  type KnownDiagramAnnotation,
+} from './document/diagramDocument';
 import { focusOwnsArrowKeys } from '../keyboard/arrowKeyOwners';
 import {
   focusLeavesEnterToSteps,
@@ -39,33 +44,38 @@ function keyState(state: WorkspaceState): DiagramKeyState {
     // The grid walks its steps and the turns between them (D22); the detail, which shows steps, the steps.
     stepIds: !state.diagram
       ? []
-      : (state.diagramDetail !== null ? stepsOf(state.diagram) : state.diagram.steps).map((entry) => entry.id),
+      : (state.diagramDetail !== null ? stepsOf(state.diagram) : state.diagram.steps).map(
+          (entry) => entry.id
+        ),
     selectedStepId: state.diagramSelectedStepId,
     focusedStepId: focusedStepId(),
     readOnly: state.diagramReadOnly,
     detailOpen: state.diagramDetail !== null,
     browserOpen: state.diagramReferencesBrowser !== null || state.diagramFoldBrowser !== null,
     anchorPick: activeAnchorPick(state) !== null,
-    annotate:
-      isDiagramAnnotating(state)
-        ? {
-            tool: state.diagramAnnotateTool,
-            lineType: useSettingsStore.getState().diagramAnnotateLineType,
-            selectedAnnotationId: state.diagramSelectedAnnotationId,
-            canFlipArc: offersFlipArc(selectedDiagramAnnotation(state)),
-            selectedPathNode: selectedDiagramPathNode(state),
-            enlarged: state.diagram && state.diagramSelectedStepId !== null
+    annotate: isDiagramAnnotating(state)
+      ? {
+          tool: state.diagramAnnotateTool,
+          lineType: useSettingsStore.getState().diagramAnnotateLineType,
+          selectedAnnotationId: state.diagramSelectedAnnotationId,
+          canFlipArc: offersFlipArc(selectedDiagramAnnotation(state)),
+          selectedPathNode: selectedDiagramPathNode(state),
+          enlarged:
+            state.diagram && state.diagramSelectedStepId !== null
               ? stepById(state.diagram, state.diagramSelectedStepId)?.zoom !== undefined
               : false,
-            xrayHeld: xrayHeldOn(state),
-          }
-        : null,
+          xrayHeld: xrayHeldOn(state),
+        }
+      : null,
   };
 }
 
 /** Whether the X-Ray tool is held on the step open in Annotate (Revision 3, R3-18a A): its picture has no layers, or needs a Refresh. */
 function xrayHeldOn(state: WorkspaceState): boolean {
-  const step = state.diagram && state.diagramSelectedStepId !== null ? stepById(state.diagram, state.diagramSelectedStepId) : null;
+  const step =
+    state.diagram && state.diagramSelectedStepId !== null
+      ? stepById(state.diagram, state.diagramSelectedStepId)
+      : null;
   return step !== null && xrayToolHeld(xrayStandingNow(step));
 }
 
@@ -193,7 +203,14 @@ export function useDiagramShortcuts(handlers: {
       switch (id) {
         case 'viewport.cancel':
           if (cancelPlacementGesture()) return true;
-          if (state.diagramDetail === null && state.diagramView === 'pages' && state.diagramPagesPart !== null) { state.selectDiagramPagesPart(null); return true; }
+          if (
+            state.diagramDetail === null &&
+            state.diagramView === 'pages' &&
+            state.diagramPagesPart !== null
+          ) {
+            state.selectDiagramPagesPart(null);
+            return true;
+          }
           return runDiagramCancel(keyState(state), keyActions(state));
         case 'viewport.contextMenu': {
           const stepId = state.diagramSelectedStepId;

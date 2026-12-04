@@ -289,7 +289,9 @@ export function openFacts(
 }
 
 /** A restore's committed constraints, packed (the bridge's) or as tuples (the contract's). */
-function restoredConstraints(constraints: LayerRestored['constraints'] | readonly LayerConstraint[]): LayerConstraint[] {
+function restoredConstraints(
+  constraints: LayerRestored['constraints'] | readonly LayerConstraint[]
+): LayerConstraint[] {
   // Not `instanceof`: an array that crossed a worker may be of another realm's Int32Array.
   return ArrayBuffer.isView(constraints) ? unpackConstraints(constraints) : [...constraints];
 }
@@ -298,7 +300,9 @@ function restoreFacts(
   restored: Pick<LayerRestored, 'saved_faces' | 'outcome' | 'carried'>,
   record: LayerOrderRecord | null
 ): LayerRestoreFacts {
-  const faceNow = (savedFace: number | undefined): { face: LayerFace | null; state: LayerSavedFaceState } => {
+  const faceNow = (
+    savedFace: number | undefined
+  ): { face: LayerFace | null; state: LayerSavedFaceState } => {
     if (savedFace === undefined) return { face: null, state: 'gone' };
     const state = savedFaceState(restored.saved_faces.status[savedFace]);
     const face = restored.saved_faces.face[savedFace];
@@ -362,8 +366,17 @@ export function commitFacts(committed: LayerCommitted, order: LayerOrderBits): L
 }
 
 /** An exact restore that landed (`show`), as the commit it is: `order` is the one it put back. */
-export function shownFacts(shown: Extract<LayerShown, { verdict: 'shown' }>, order: LayerOrderBits): LayerCommitFacts {
-  return { verdict: 'committed', changed: shown.changed, stacks: shown.stacks, openPairs: shown.open_pairs, order };
+export function shownFacts(
+  shown: Extract<LayerShown, { verdict: 'shown' }>,
+  order: LayerOrderBits
+): LayerCommitFacts {
+  return {
+    verdict: 'committed',
+    changed: shown.changed,
+    stacks: shown.stacks,
+    openPairs: shown.open_pairs,
+    order,
+  };
 }
 
 export function explainFacts(explained: LayerExplained): LayerExplainFacts {
@@ -386,7 +399,13 @@ export function explainFacts(explained: LayerExplained): LayerExplainFacts {
 export function stepFacts(stepped: LayerStepped, order: LayerOrderBits): LayerStepFacts {
   switch (stepped.verdict) {
     case 'moved':
-      return { verdict: 'moved', changed: stepped.changed, position: stepped.position, stacks: stepped.stacks, order };
+      return {
+        verdict: 'moved',
+        changed: stepped.changed,
+        position: stepped.position,
+        stacks: stepped.stacks,
+        order,
+      };
     case 'end':
       return { verdict: 'end' };
     case 'timed_out':

@@ -43,7 +43,15 @@ export function useFoldRailGroups(): readonly FoldRailGroup[] {
     const tools = foldTools();
     return foldRailGroups(
       t,
-      { tool, lineMode, construction: { swivelInput, squashHinge, lineTaken }, readOnly, atSheet, placed, standing },
+      {
+        tool,
+        lineMode,
+        construction: { swivelInput, squashHinge, lineTaken },
+        readOnly,
+        atSheet,
+        placed,
+        standing,
+      },
       {
         selectTool: (id) => {
           selectFoldTool(tools, id, { placed, t });
