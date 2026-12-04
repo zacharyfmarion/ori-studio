@@ -74,6 +74,22 @@ See the [README](README.md#getting-started) for using the published crates and C
 Run the smallest set that covers your change, and mention anything you skipped
 and why. CI runs the full set regardless.
 
+Run the formatting commands from the repository root after `npm ci`.
+
+```sh
+npm run format        # apply formatting to your working tree
+npm run format:check  # report formatting differences
+```
+
+Both commands run rustfmt across the Cargo workspace. Prettier covers changed
+JavaScript, TypeScript, CSS, HTML, YAML, package manifests and TypeScript configs.
+It checks files changed since your branch split from `origin/main`, including
+staged, unstaged and new files. To choose a different base, pass a commit or
+ref, for example `npm run format:check -- HEAD` for uncommitted work.
+Pass `-- --all` to either command to include unchanged source files as well.
+The root Prettier config also works with editor integrations. The exclusions
+in `.prettierignore` protect upstream snapshots, generated output and fixtures.
+
 Rust engine:
 
 ```sh
