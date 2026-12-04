@@ -4,12 +4,15 @@
 // desktop app's engine). See README.md for the exact command lines.
 //
 //   node scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf <model.osf> --engine chromium|webkit
-//     [--run 1] [--label <label>] [--dist apps/web/dist] [--only <phases>] [--control <group>]
+//     [--run 1] [--label <label>] [--dist apps/web/dist] [--repo <checkout>] [--only <phases>] [--control <group>]
 //     [--control-draw <k>] [--step <card>] [--viewport 1440x900] [--dpr 2] [--headed] [--no-shim] [--max-load 4]
 //     [--import]
 //
 // The label defaults to the commit stamped into the build in --dist (the one
-// `vite preview` serves). The model is opened through the app's own drop path,
+// `vite preview` serves). --repo is the checkout that build was made from,
+// which says what its orbit angles mean (lib.mjs, `orbitConvention`): by
+// default the checkout --dist is in, so a build kept anywhere else names it.
+// The model is opened through the app's own drop path,
 // its text as it is on disk (lib.mjs, `readModel`); nothing on disk changes.
 // With --import the file is a crease pattern in FOLD (a `.fold`, given to
 // --osf) and is dropped on the Fold workspace's empty sequence instead, which
@@ -37,7 +40,10 @@
 //   pick      a drag released on the paper, then a hover there: the first pick
 //   hover     3 s of hover over the paper with the tool in hand and no picks
 //   switch    the card before the 3D step, then the 3D step: its first frame
-//   pixels    the 3D layer's bitmap at the 12 fixed cameras (lib.mjs)
+//   pixels    the 3D layer's bitmap at the 12 fixed cameras (cameras.mjs), each
+//             set through the pane's set-orbit route (`foldOrbitBenchRoute.ts`,
+//             armed by the `oristudio:perf-3d` switch this driver sets); a
+//             build from before the route reaches them by a drag
 //   diagram   From Fold... -> Finished -> Add step (3 times); Pose open; Pose
 //             orbit (3 s); a drag that rests with the button down; release;
 //             the stored picture after a fixed Pose drag; Pages zoom and scroll
@@ -53,7 +59,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CAMERA_ORBITS, launchBrowser, load, machine, options, perfDir, readModel, REPO_ROOT } from './lib.mjs';
+import { cameraAngles } from './cameras.mjs';
+import { launchBrowser, load, machine, options, orbitConvention, perfDir, readModel, REPO_ROOT } from './lib.mjs';
 import { traceBusy, traceSummary } from './trace.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -75,11 +82,26 @@ const importing = opt.has('import');
 const model = readModel(opt.get('osf'));
 const modelName = basename(model.file, extname(model.file));
 const dist = resolve(opt.get('dist', join(REPO_ROOT, 'apps/web/dist')));
+const repo = checkoutOf(dist);
+const convention = orbitConvention(repo);
 const stamp = buildStamp(dist);
 const label = opt.get('label') ?? stamp ?? 'unlabelled';
 const variant = `${control >= 0 ? `-control${control}` : ''}${controlDraw >= 0 ? `-controldraw${controlDraw}` : ''}${opt.has('no-shim') ? '-noshim' : ''}`;
 const out = perfDir(label, engine, `${modelName}${variant}`, `run-${opt.get('run', 1)}`);
 mkdirSync(join(out, 'pixels'), { recursive: true });
+
+/**
+ * The checkout the build in --dist was made from: --repo, or the checkout
+ * --dist sits in (`<checkout>/apps/web/dist`). A build kept anywhere else
+ * must name it, since the orbit angles that reach the cameras are that
+ * checkout's.
+ */
+function checkoutOf(dir) {
+  if (opt.has('repo')) return resolve(opt.get('repo'));
+  const checkout = resolve(dir, '..', '..', '..');
+  if (join(checkout, 'apps', 'web', 'dist') === dir) return checkout;
+  throw new Error(`--dist ${dir} is not a checkout's apps/web/dist: pass --repo <the checkout it was built from>`);
+}
 
 /** The commit `vite.config.ts` stamps into the bundle (`ori-studio@<version>+<sha>`), to say which build was measured. */
 function buildStamp(dir) {
@@ -99,6 +121,8 @@ const results = {
   engine,
   label,
   buildStamp: stamp,
+  repo,
+  orbitConvention: convention,
   url: opt.get('url'),
   machine: machine(),
   model: { name: modelName, bytes: model.bytes, ...(importing ? { opened: 'Import CP on Fold' } : {}) },
@@ -118,6 +142,15 @@ results.headless = !headed;
 // No service worker: one could serve a previous build's files on the same port.
 const context = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: dpr, serviceWorkers: 'block' });
 await context.addInitScript({ path: join(here, 'browser', 'inject.js') });
+// The switch that arms the pane's set-orbit route (`foldOrbitBenchRoute.ts`),
+// before the app reads it; a build from before the route ignores it.
+await context.addInitScript(() => {
+  try {
+    localStorage.setItem('oristudio:perf-3d', '1');
+  } catch {
+    // No storage: the pixels phase finds no route and says so.
+  }
+});
 // The simulator worker's script, served through a route with the WebGL wrapper
 // in front of it: the worker starts from its own URL, as the app starts it (a
 // blob wrapper that imports it is refused by WebKit under the page's COEP).
@@ -439,7 +472,9 @@ await phase('switch', async () => {
 await phase('pixels', async (entry) => {
   if (controlled) await page.evaluate((value) => window.__perf3d.setShim(value), { controlGroup: control, skipDraw: controlDraw });
   const rows = (entry.rows = []);
-  // The same 2D frame whatever ran before (zoom and pan move it): Top view, then Fit.
+  // The same 2D frame whatever ran before (zoom and pan move it): the held
+  // face straight on (Home: Front view, before Facing you Top view, the same
+  // camera), then Fit.
   await pressKey('Home');
   await settle(800, 1500);
   await page.getByRole('button', { name: 'Fit', exact: true }).click();
@@ -448,18 +483,38 @@ await phase('pixels', async (entry) => {
     const r = el.getBoundingClientRect();
     return [r.left, r.top, r.right, r.bottom];
   });
-  for (const [i, angles] of CAMERA_ORBITS.entries()) {
+  // The cameras in this build's own angles. A build with the set-orbit
+  // route is set to each; one from before it (the table convention) is
+  // dragged there, which reaches only a camera that does not roll.
+  const setOrbit = await page.evaluate(() => typeof window.__oriFoldOrbit === 'function');
+  if (setOrbit !== (convention === 'facing')) {
+    throw new Error(
+      setOrbit
+        ? `the build has the set-orbit route, but ${repo} is in the table convention: is --repo the checkout --dist was built from?`
+        : `${repo} is in the facing convention, but the build has no set-orbit route: is --repo the checkout --dist was built from?`
+    );
+  }
+  entry.convention = convention;
+  entry.reachedBy = setOrbit ? 'set-orbit route' : 'drag from Top view';
+  for (const [i, angles] of cameraAngles(convention).entries()) {
     await pressKey('Home');
     await settle(800, 1500);
-    // From Top view (yaw 0, pitch 0) a drag of dx, dy turns the eye by
-    // -dx * 0.01 and dy * 0.01 radians (`nextTurntableOrbitView`); a yaw past
-    // half a turn is reached the short way round.
-    const yaw = angles.yaw > Math.PI ? angles.yaw - 2 * Math.PI : angles.yaw;
-    const dx = -yaw / 0.01;
-    const dy = angles.pitch / 0.01;
-    const from = [Math.round((pane[0] + pane[2]) / 2), Math.round(pane[3] - 40)];
-    const points = Array.from({ length: 17 }, (_, k) => [from[0] + (dx * k) / 16, from[1] + (dy * k) / 16]);
-    await page.evaluate((args) => window.__perf3d.dragPath(args), { selector: FOLD_INPUT, points, stepMs: 16 });
+    let drag = null;
+    if (setOrbit) {
+      if (!(await page.evaluate((a) => window.__oriFoldOrbit(a), angles))) throw new Error(`camera ${i}: the route refused ${JSON.stringify(angles)}`);
+    } else {
+      if (Math.abs(angles.roll) > 1e-12) throw new Error(`camera ${i} rolls, which a drag cannot reach`);
+      // From Top view (yaw 0, pitch 0) a drag of dx, dy turns the eye by
+      // -dx * 0.01 and dy * 0.01 radians (`nextTurntableOrbitView`); a yaw past
+      // half a turn is reached the short way round.
+      const yaw = angles.yaw > Math.PI ? angles.yaw - 2 * Math.PI : angles.yaw;
+      const dx = -yaw / 0.01;
+      const dy = angles.pitch / 0.01;
+      const from = [Math.round((pane[0] + pane[2]) / 2), Math.round(pane[3] - 40)];
+      const points = Array.from({ length: 17 }, (_, k) => [from[0] + (dx * k) / 16, from[1] + (dy * k) / 16]);
+      await page.evaluate((args) => window.__perf3d.dragPath(args), { selector: FOLD_INPUT, points, stepMs: 16 });
+      drag = [Math.round(dx), Math.round(dy)];
+    }
     const quietMs = await settle(900, 1500);
     // The worker's last frame as the WebGL wrapper counted it: its draws and
     // clears, and the draws a control skipped (one per run of the group's
@@ -473,7 +528,7 @@ await phase('pixels', async (entry) => {
       return { data: c.toDataURL('image/png').split(',')[1], width: c.width, height: c.height };
     }, FOLD_3D);
     writeFileSync(join(out, 'pixels', `fold-camera-${String(i).padStart(2, '0')}.png`), Buffer.from(png.data, 'base64'));
-    rows.push({ camera: i, angles, drag: [Math.round(dx), Math.round(dy)], size: [png.width, png.height], quietMs, frame });
+    rows.push({ camera: i, angles, ...(drag ? { drag } : {}), size: [png.width, png.height], quietMs, frame });
   }
   if (controlled) await page.evaluate(() => window.__perf3d.setShim({ controlGroup: -1, skipDraw: -1 }));
   return {};

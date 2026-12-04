@@ -29,6 +29,7 @@ import { releaseSimulatorClient, retainSimulatorClient } from '../../../store/wo
 import { useFoldSessionState } from '../../session/useFoldSession';
 import { foldedDisplayOffset } from '../foldPaneScenes';
 import type { FoldStateView } from '../useFoldStateView';
+import { registerFoldOrbitBenchRoute } from './foldOrbitBenchRoute';
 import { foldOrbitOf, setFoldOrbit } from './foldOrbitStore';
 import { FOLD_ORBIT_INPUT } from './foldOrbitInput';
 import { foldPaneSwitch, type FoldPaneLast, type FoldSwitchPivot } from './foldPaneSwitch';
@@ -999,6 +1000,14 @@ export function useFoldPlacedPane(options: {
     [viewing3d, orbit, facePaper]
   );
   useEffect(() => (verbs ? registerFoldViewVerbs(verbs) : undefined), [verbs]);
+  // The 3D bench sets the orbit itself, rolled cameras included; only while its switch is on.
+  useEffect(
+    () =>
+      viewing3d
+        ? registerFoldOrbitBenchRoute((angles) => orbit.setView(foldOrbitView(angles, live.current.orient)))
+        : undefined,
+    [viewing3d, orbit]
+  );
 
   // While the pane is 3D its 3D view stays mounted, a flat state a preview keeps 3D included: the
   // runtime is not restarted when the tool lets go, and the view counts as shown once. Over a flat
