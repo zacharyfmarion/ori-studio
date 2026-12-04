@@ -857,28 +857,28 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 
 #### Branch B — Facing you (≈2.5 agent-days)
 
-- [ ] Check: `rg -n "yaw|pitch|FOLD_TOP_VIEW|lookFrom|FACE_ON" apps/web/src/fold apps/web/src/diagram/fold scripts/perf-3d`. Classify each hit as either convention-free or hard-coded, and list them in the PR.
-- [ ] Check: the view cube's mapping. Front must give straight on; Top must give pitch 0.
-- [ ] Check: whether Fold's view verbs are in the menu bar (web or Tauri).
-- [ ] `FACING`, `FOLD_FRONT_VIEW`, `displayToOrbitDirection`, and the module docs.
-- [ ] `isTop` and the enter cases in `foldPaneSwitch.ts`.
-- [ ] The pane's initial view, `useOrbitCamera`'s initial view, and `topView`'s `lookFrom`.
-- [ ] The default-view rule (L9), on both paths.
-- [ ] Remove `lean`, `raised`, `leanYaw` and the old constants.
-- [ ] Front view and Reset view copy, in 9 locales; shortcut labels.
-- [ ] The Diagram's `'top'` uses `FOLD_FRONT_VIEW`; the Fold-step Pose label follows Q7, built as "Front view".
-- [ ] `fold-3d-folds.md` points here for D9's table look.
-- [ ] Bench.
-  - [ ] Absolute `CAMERA_ORBITS`.
-  - [ ] Angles per checkout.
-  - [ ] A camera-by-rotation path for the pixels phase.
+- [x] Check: `rg -n "yaw|pitch|FOLD_TOP_VIEW|lookFrom|FACE_ON" apps/web/src/fold apps/web/src/diagram/fold scripts/perf-3d`. Classify each hit as either convention-free or hard-coded, and list them in the PR.
+- [x] Check: the view cube's mapping. Front must give straight on; Top must give pitch 0.
+- [x] Check: whether Fold's view verbs are in the menu bar (web or Tauri).
+- [x] `FACING`, `FOLD_FRONT_VIEW`, `displayToOrbitDirection`, and the module docs.
+- [x] `isTop` and the enter cases in `foldPaneSwitch.ts`.
+- [x] The pane's initial view, `useOrbitCamera`'s initial view, and `topView`'s `lookFrom`.
+- [x] The default-view rule (L9), on both paths.
+- [x] Remove `lean`, `raised`, `leanYaw` and the old constants.
+- [x] Front view and Reset view copy, in 9 locales; shortcut labels.
+- [x] The Diagram's `'top'` uses `FOLD_FRONT_VIEW`; the Fold-step Pose label follows Q7, built as "Front view".
+- [x] `fold-3d-folds.md` points here for D9's table look.
+- [x] Bench.
+  - [x] Absolute `CAMERA_ORBITS`.
+  - [x] Angles per checkout.
+  - [x] A camera-by-rotation path for the pixels phase.
 - [ ] Tests.
-  - [ ] `foldPlacedCamera` at `FOLD_FRONT_VIEW` equals main's top camera to 1e-12.
-  - [ ] Default-view cases: none raised; seen +x and up; seen −x and down; |seen x| < 1e-6.
-  - [ ] The switch enters from and leaves to the front view.
-  - [ ] A re-base keeps the eye with display y up.
+  - [x] `foldPlacedCamera` at `FOLD_FRONT_VIEW` equals main's top camera to 1e-12.
+  - [x] Default-view cases: none raised; seen +x and up; seen −x and down; |seen x| < 1e-6.
+  - [x] The switch enters from and leaves to the front view.
+  - [x] A re-base keeps the eye with display y up.
   - [ ] Re-pinned tests are listed in the PR, with the reason for each.
-- [ ] Validation: lint, typecheck, vitest (Node 22, `apps/web`), and `npm run i18n:check`.
+- [x] Validation: lint, typecheck, vitest (Node 22, `apps/web`), and `npm run i18n:check`.
 - [ ] One review, one fix; branch pushed.
 
 #### Stage 1 integration
