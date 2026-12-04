@@ -34,7 +34,8 @@ import { readSpreadPresentation } from '../../layer-spread/presentation';
  *   that setting's *legacy* value — the value that draws the page as that
  *   build drew it — never as today's default, which only a new diagram takes
  *   (`PAGE_SETTINGS` in `pageSettings.ts`: both, in one table, so a default is
- *   changed in one line).
+ *   changed in one line). New diagrams write `page.flowContinuation` explicitly. Files that
+ *   predate the setting retain its absence on save until the author chooses a different flow.
  *   - **Adding a setting:** give it a default and a legacy value in that
  *     table. Its legacy value reproduces how pages were drawn before it
  *     existed, and never changes once a build that knows it has shipped.
@@ -121,6 +122,7 @@ import {
   DIAGRAM_FOLD_SHOW_AS,
   DIAGRAM_FORMAT_VERSION,
   DIAGRAM_PAGE_SIDES,
+  FLOW_CONTINUATIONS,
   DIAGRAM_SHOW_AS,
   FIRST_PAGE_NUMBER_RANGE,
   FLOW_BANDS_RANGE,
@@ -252,6 +254,7 @@ export function readDiagram(value: unknown, options: ReadDiagramOptions = {}): R
     hanStyle: readHanStyle(value.hanStyle),
     style: readStyle(value.style),
     page: normalizePageSetup(value.page),
+    ...(!isRecord(value.page) || !Object.hasOwn(value.page, 'flowContinuation') ? { implicitSpreadFlow: true as const } : {}),
     steps,
     assets,
     ...(Object.keys(arranged.arrangements).length > 0 ? { pageArrangements: arranged.arrangements } : {}),
@@ -298,6 +301,7 @@ const PAGE_ENUMS: Record<string, readonly string[]> = {
   orientation: ['portrait', 'landscape'],
   layout: ['grid', 'flow'],
   firstPageSide: DIAGRAM_PAGE_SIDES,
+  flowContinuation: FLOW_CONTINUATIONS,
   // A word other than `auto`; a count is a number, read within its range below.
   flowBands: ['auto'],
 };
@@ -531,7 +535,7 @@ export function writeDiagram(
     title: document.title,
     hanStyle: newer?.hanStyle ?? document.hanStyle,
     style: newer?.style ?? snapshotDiagramStyle(document.style),
-    page: { ...writePageSetup(document.page), ...newer?.page },
+    page: { ...writePageSetup(document), ...newer?.page },
     ...writeTitleBlockContent(document.titleBlockContent, newer?.titleBlockContent),
     steps,
     assets: Object.fromEntries(
@@ -613,16 +617,18 @@ export function thumbnailJson(thumbnail: SheetThumbnail): string {
  * reaches only new diagrams, and a saved page is drawn and packed as it was.
  * A file that does not say one was written before this build knew it, or
  * before every setting was written (2026-10-12), and reads as its legacy
- * value (`normalizePageSetup`).
+ * value (`normalizePageSetup`). A legacy file's implicit spread flow keeps its original encoding.
  */
-function writePageSetup(page: DiagramPageSetup): Record<string, unknown> {
+function writePageSetup({ page, implicitSpreadFlow }: DiagramDocument): Record<string, unknown> {
   const whole = (key: keyof DiagramPageSetup): unknown =>
     key === 'pageNumbers'
       ? { enabled: page.pageNumbers.enabled, first: page.pageNumbers.first }
       : key === 'titleBlock'
         ? { enabled: page.titleBlock.enabled, heightShare: page.titleBlock.heightShare }
         : page[key];
-  return Object.fromEntries(PAGE_SETTING_KEYS.map((key) => [key, whole(key)]));
+  const result = Object.fromEntries(PAGE_SETTING_KEYS.map((key) => [key, whole(key)]));
+  if (implicitSpreadFlow && page.flowContinuation === 'spread') delete result.flowContinuation;
+  return result;
 }
 
 /**

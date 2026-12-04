@@ -123,6 +123,7 @@ function placed(count = 16, page: Partial<DiagramPageSetup> = {}, breaks: readon
     columns: 3,
     rows: 3,
     titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+    flowContinuation: 'spread',
     ...page,
   });
 }
@@ -322,7 +323,7 @@ describe('settlePlaces: a frame goes home when its step lands in another cell (D
   it('keeps a flow page’s frames when a page added after it makes it hand over at its spine: it is packed afresh, its steps on it', () => {
     // Its rows are three either way, but it is no longer the last page, and hands over at its spine: it is packed afresh.
     const one = placed(9, { layout: 'flow' }, []);
-    expect(flowPagePlan(0, 1, 'left', 3)).not.toEqual(flowPagePlan(0, 2, 'left', 3));
+    expect(flowPagePlan(0, 1, one.page, 3)).not.toEqual(flowPagePlan(0, 2, one.page, 3));
     expect(settle(one, insertSteps(one, [createStep(() => 'next')], one.steps.length))).toEqual([]);
   });
 

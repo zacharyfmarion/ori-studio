@@ -18,7 +18,7 @@ import { placeScale } from './placeValues';
 const LAST_BAND = FLOW_BANDS_RANGE.max - 1;
 
 /** A length to a hundredth of a mm, never a negative zero. */
-function toHundredth(mm: number): number {
+export function toHundredth(mm: number): number {
   const hundredths = Math.round(mm * 100);
   return hundredths === 0 ? 0 : hundredths / 100;
 }

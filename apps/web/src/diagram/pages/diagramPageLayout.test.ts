@@ -59,7 +59,7 @@ const NO_MARKS = { width: 0, height: 0 };
 /** The diagram's title alone. */
 const CRANE: DiagramTitles = { title: 'Crane' };
 /** A new diagram's page setup with no title block: but for the block's own cases, these are the pages as drawn before it. */
-const NO_BLOCK_SETUP: DiagramPageSetup = { ...DEFAULT_PAGE_SETUP, titleBlock: PAGE_SETTINGS.titleBlock.legacy };
+const NO_BLOCK_SETUP: DiagramPageSetup = { ...DEFAULT_PAGE_SETUP, flowContinuation: 'spread', titleBlock: PAGE_SETTINGS.titleBlock.legacy };
 
 function step(index: number, patch: Partial<LayoutStep> = {}): LayoutStep {
   return {

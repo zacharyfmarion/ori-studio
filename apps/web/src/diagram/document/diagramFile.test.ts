@@ -87,9 +87,7 @@ describe('writeDiagram / readDiagram', () => {
     expect(fresh.page).toEqual(DEFAULT_PAGE_SETUP);
     const chosen = throughJson(writeDiagram(sampleDiagram()));
     expect(Object.keys(chosen.page)).toEqual([...PAGE_SETTING_KEYS]);
-    // One unsaid was written before this build knew it, or before every setting was said: its legacy value, never
-    // the default — the same today but for the layout, the steps per page, read from the columns and rows, and the
-    // title block, off.
+    // Use the legacy value for a setting the writer did not yet know.
     for (const key of PAGE_SETTING_KEYS) {
       const { [key]: _unsaid, ...page } = chosen.page;
       const read = readDiagram({ ...chosen, page })!;
@@ -97,11 +95,32 @@ describe('writeDiagram / readDiagram', () => {
       expect(read.document.newer, key).toBeUndefined();
       const legacy = key === 'stepsPerPage' ? PAGE_SETTINGS.stepsPerPage.legacy(chosen.page) : PAGE_SETTINGS[key].legacy;
       expect(read.document.page[key], key).toEqual(legacy);
-      // Read, it is said from then on.
-      expect(throughJson(writeDiagram(read.document)).page[key], key).toEqual(legacy);
+      // Older diagrams retain their original encoding of the page flow.
+      expect(throughJson(writeDiagram(read.document)).page[key], key).toEqual(key === 'flowContinuation' ? undefined : legacy);
     }
     expect(PAGE_SETTINGS.layout).toEqual({ default: 'flow', legacy: 'grid' });
     expect(PAGE_SETTINGS.stepsPerPage.legacy({ columns: 4, rows: 3 })).toBe(12);
+  });
+
+  it('writes the chosen continuation and preserves an older diagram until its author changes page flow', () => {
+    const fresh = throughJson(writeDiagram(sampleDiagram()));
+    expect(fresh.page.flowContinuation).toBe('stacked');
+    const { flowContinuation: _new, ...page } = fresh.page;
+    const old = { ...fresh, page };
+    const { document } = readDiagram(old)!;
+    expect(document.page.flowContinuation).toBe('spread');
+    expect(JSON.stringify(writeDiagram(document))).toBe(JSON.stringify(old));
+    expect(throughJson(writeDiagram(setPageSetup(document, { showTitle: false }))).page).not.toHaveProperty('flowContinuation');
+    const stacked = setPageSetup(document, { flowContinuation: 'stacked' });
+    for (const value of ['stacked', 'spread'] as const) {
+      const chosen = setPageSetup(stacked, { flowContinuation: value });
+      const written = throughJson(writeDiagram(chosen));
+      expect(written.page.flowContinuation).toBe(value);
+      expect(readDiagram(written)!.document).toEqual(chosen);
+    }
+    const future = readDiagram({ ...fresh, page: { ...page, flowContinuation: 'future-mode' } })!.document;
+    expect(future.page.flowContinuation).toBe('spread');
+    expect(throughJson(writeDiagram(future)).page.flowContinuation).toBe('future-mode');
   });
 
   it('writes the first page’s side, either one, and reads a file without it as the left', () => {
@@ -3897,7 +3916,10 @@ describe('a linked step’s layer order', () => {
   const WRITTEN_BEFORE_LAYER_ORDERS = './__fixtures__/layer-order-zero-bytes.diagram.json';
 
   it('writes a diagram with no layer order exactly as before layer orders existed', async () => {
-    const written = JSON.stringify(throughJson(writeDiagram(linkedDiagram())), null, 2);
+    const fresh = throughJson(writeDiagram(linkedDiagram()));
+    expect(fresh.page.flowContinuation).toBe('stacked');
+    delete fresh.page.flowContinuation; // Recreate the page setup at the time of the frozen fixture.
+    const written = JSON.stringify(fresh, null, 2);
     await expect(written).toMatchFileSnapshot(WRITTEN_BEFORE_LAYER_ORDERS);
     const again = JSON.stringify(throughJson(writeDiagram(readDiagram(JSON.parse(written))!.document)), null, 2);
     expect(again).toBe(written);

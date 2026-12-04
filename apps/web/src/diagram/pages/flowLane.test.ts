@@ -10,6 +10,7 @@ import {
   GLYPH_CLEAR_MM,
   layoutDiagramPages,
   pageGrid,
+  type DiagramPagesLayout,
   type LayoutCell,
   type LayoutPage,
   type LayoutStep,
@@ -43,6 +44,7 @@ import {
  * … for heart, the flow should start on the bottom left").
  */
 
+const LEFT_SPREAD = { firstPageSide: 'left', flowContinuation: 'spread' } as const;
 const NO_MARKS = { width: 0, height: 0 };
 const paper = (width: number, height: number = width): LayoutStep['picture'] => ({
   kind: 'paper',
@@ -71,7 +73,7 @@ function steps(count: number, patch: (index: number) => Partial<LayoutStep> = ()
 const flow = (list: LayoutStep[], setup: Partial<DiagramPageSetup> = {}) =>
   layoutDiagramPages(
     list,
-    { ...DEFAULT_PAGE_SETUP, layout: 'flow', titleBlock: PAGE_SETTINGS.titleBlock.legacy, ...setup },
+    { ...DEFAULT_PAGE_SETUP, flowContinuation: 'spread', layout: 'flow', titleBlock: PAGE_SETTINGS.titleBlock.legacy, ...setup },
     { title: 'Heart' },
     estimateTextSetter
   );
@@ -255,6 +257,53 @@ const SHAPED: readonly (readonly [Partial<DiagramPageSetup>, string])[] = [
 ];
 const SETUPS = SHAPED.map(([setup]) => setup);
 
+describe('stacked pages', () => {
+  it.each([2, 3] as const)('continues a %i-band page on the same side of the next sheet', (flowBands) => {
+    for (const orientation of ['portrait', 'landscape'] as const) {
+      const setup = { ...DEFAULT_PAGE_SETUP, orientation, flowBands, stepsPerPage: 9, flowBendSteps: false };
+      const list = steps(36);
+      const draw = (held?: DiagramPagesLayout['packed']) =>
+        layoutDiagramPages(list, setup, { title: 'Heart' }, estimateTextSetter, held);
+      const fresh = draw();
+      const held = draw(fresh.packed);
+      expect(held.packed).toBeUndefined();
+      expect(held.pages.map((page) => page.band)).toEqual(fresh.pages.map((page) => page.band));
+      const { widthMm, heightMm } = fresh.paper;
+      expect(fresh.pages[0]!.flow!.plan.entry).toBe('none');
+      expect(fresh.pages.at(-1)!.flow!.plan.exit).toBe('none');
+      expect(fresh.pages[0]!.cells[0]!.rightToLeft).toBe(false);
+      for (const [i, page] of fresh.pages.slice(0, -1).entries()) {
+        const next = fresh.pages[i + 1]!;
+        const exit = page.band!.curves.at(-2)!.to;
+        const entry = next.band!.curves[0]!.to;
+        const startsRight = !page.cells.at(-1)!.rightToLeft;
+        expect(exit.y).toBe(heightMm);
+        expect(entry).toEqual({ x: exit.x, y: 0 });
+        expect(exit.x > widthMm / 2).toBe(startsRight);
+        expect(next.cells[0]!.rightToLeft).toBe(startsRight);
+        expect(next.cells[0]!.drawMm.x > widthMm / 2).toBe(startsRight);
+        expect(page.cells[0]!.drawMm.y).toBeLessThan(page.cells.at(-1)!.drawMm.y);
+        // Both tangents point straight down at the trim, including the bleed.
+        expect(page.band!.curves.at(-1)!.to).toEqual({ x: exit.x, y: heightMm + page.flow!.offPage });
+        expect(next.band!.from).toEqual({ x: exit.x, y: -next.flow!.offPage });
+      }
+      const firstExit = fresh.pages[0]!.band!.curves.at(-2)!.to;
+      expect(firstExit.x > widthMm / 2).toBe(flowBands === 3);
+    }
+  });
+
+  it('preserves step positions when the ribbon is hidden and when the first printed side changes', () => {
+    const list = steps(20, (i) => i === 1 ? { breakBefore: true } : {});
+    const draw = (patch: Partial<DiagramPageSetup>) => flow(list, { flowContinuation: 'stacked', ...patch }).pages;
+    const shown = draw({});
+    expect(shown[0]!.cells).toHaveLength(1);
+    const hidden = draw({ showPath: false, firstPageSide: 'right' });
+    expect(hidden.every((page) => page.band === null)).toBe(true);
+    expect(hidden.map((page) => page.cells)).toEqual(shown.map((page) => page.cells));
+    expect(draw({ firstPageSide: 'right' }).map((page) => page.band)).toEqual(shown.map((page) => page.band));
+  });
+});
+
 describe('the flow setups these cases run over', () => {
   it('derive the shapes they name', () => {
     for (const [setup, shape] of SHAPED) {
@@ -274,7 +323,7 @@ describe('flowPagePlan', () => {
   it('hands over at the spine across a spread, and starts over at the top left across a page turn', () => {
     const plans = (first: DiagramPageSide, rows: number) =>
       [0, 1, 2, 3].map((index) => {
-        const { entry, exit, up, firstRightToLeft } = flowPagePlan(index, 4, first, rows);
+        const { entry, exit, up, firstRightToLeft } = flowPagePlan(index, 4, { firstPageSide: first, flowContinuation: 'spread' }, rows);
         return `${entry}>${exit}${up ? ' up' : ''}${firstRightToLeft ? ' rtl' : ''}`;
       });
     // Left first: 1–2 and 3–4 are spreads; 2 → 3 is a page turn.
@@ -418,7 +467,7 @@ describe('a turn between two rows (Zach, 2026-10-14: "(b4)")', () => {
   /** Zach's crane, page 1, its first two rows alone: one turn, 3→4, against the right margin. */
   const twoRows = (patch: (stop: LaneStop, index: number) => LaneStop = (stop) => stop) => {
     const page = craneFlow(0);
-    return { ...page, plan: flowPagePlan(0, 1, 'left', 2), handoverOut: null, stops: page.stops.slice(0, 6).map(patch) };
+    return { ...page, plan: flowPagePlan(0, 1, LEFT_SPREAD, 2), handoverOut: null, stops: page.stops.slice(0, 6).map(patch) };
   };
 
   it('bows a row by the least it must: a step less, and the turn would be tighter than TURN_RADIUS_MM', () => {
@@ -446,7 +495,7 @@ describe('a turn between two rows (Zach, 2026-10-14: "(b4)")', () => {
     const stops = page.stops
       .slice(0, 5)
       .map((stop, index) => (index === 2 ? shifted(stop, out) : index === 1 && lift !== undefined ? bowless(stop, -lift) : stop));
-    return { ...page, plan: flowPagePlan(0, 1, 'left', 2), handoverOut: null, stops };
+    return { ...page, plan: flowPagePlan(0, 1, LEFT_SPREAD, 2), handoverOut: null, stops };
   };
 
   it('bows a turn no bow can make TURN_RADIUS_MM round as round as one can, by the least that leaves it so: its bow never jumps from all to none', () => {
@@ -950,7 +999,7 @@ describe('Zach’s crane_final, its turns as he chose them (2026-10-14: "(b4)", 
 });
 
 describe('a step standing in a bend', () => {
-  const plan = flowPagePlan(0, 1, 'left', 3);
+  const plan = flowPagePlan(0, 1, LEFT_SPREAD, 3);
   /** Two bands of two, and a step in the bend between them at the page's right, its centre midway down. */
   const stops = (bendX = 170, bendY = 90): LaneStop[] => [
     { x: 40, y: 50, row: 0, rightToLeft: false },
@@ -960,7 +1009,7 @@ describe('a step standing in a bend', () => {
     { x: 50, y: 128, row: 1, rightToLeft: true },
   ];
   const laneOf = (list: LaneStop[]) =>
-    flowLane({ stops: list, plan, pageWidth: 210, margin: 6, halfWidth: 10, offPage: 10, handoverIn: null, handoverOut: null })!;
+    flowLane({ stops: list, plan, pageWidth: 210, pageHeight: 297, margin: 6, halfWidth: 10, offPage: 10, handoverIn: null, handoverOut: null })!;
 
   it('is the middle of its turn: the lane turns through its centre, heading down there, with no middle beside it', () => {
     const { lane, turns, into } = laneOf(stops());
@@ -992,7 +1041,7 @@ describe('a step standing in a bend', () => {
   it('is a step of the band it stands level with, the lane turning past it inside the margin: no elbow (A5, seven a page, page 2)', () => {
     // Level with the band before it, nearer than the band is half wide (10 mm): the lane runs on to it along the
     // band, and turns past it, its band's outer edge no further out than the margin (210 − 6 − 10).
-    const input = (list: LaneStop[]) => ({ stops: list, plan, pageWidth: 210, margin: 6, halfWidth: 10, offPage: 10, handoverIn: null, handoverOut: null });
+    const input = (list: LaneStop[]) => ({ stops: list, plan, pageWidth: 210, pageHeight: 297, margin: 6, halfWidth: 10, offPage: 10, handoverIn: null, handoverOut: null });
     const before = turnsOf(input(stops(170, 55)));
     expect(before.map(({ n }) => n)).toEqual([3]);
     expect(before[0]!.past).toBeLessThanOrEqual(1e-6);
@@ -1009,7 +1058,7 @@ describe('a step standing in a bend', () => {
   it('takes a step placed level with the one before its row break, and further toward the bend, into that band: no kink (Zach’s crane, page 2, step 17)', () => {
     // A right page read upward: band 1 reads right to left, band 2 left to right. Step 17 (index 2), the first
     // of band 2, was dragged down level with step 16, past it toward the left edge.
-    const up = flowPagePlan(1, 3, 'left', 3);
+    const up = flowPagePlan(1, 3, LEFT_SPREAD, 3);
     const list: LaneStop[] = [
       { x: 126.35, y: 148.14, row: 1, rightToLeft: true, placed: true },
       { x: 87.83, y: 144.04, row: 1, rightToLeft: true, placed: true },
@@ -1017,7 +1066,7 @@ describe('a step standing in a bend', () => {
       { x: 72.95, y: 54.66, row: 2, rightToLeft: false, placed: true },
       { x: 125.49, y: 59.91, row: 2, rightToLeft: false, placed: true },
     ];
-    const input = { stops: list, plan: up, pageWidth: 210, margin: 6, halfWidth: 12.5, offPage: 10, handoverIn: null, handoverOut: null };
+    const input = { stops: list, plan: up, pageWidth: 210, pageHeight: 297, margin: 6, halfWidth: 12.5, offPage: 10, handoverIn: null, handoverOut: null };
     const { lane, turns, into } = flowLane(input)!;
     // No turn between 16 and 17: the lane runs on to 17 along band 1, and turns after it, toward the edge.
     expect([...turns.keys()]).toEqual([3]);
@@ -1027,19 +1076,19 @@ describe('a step standing in a bend', () => {
   });
 
   it('keeps the turn before a step placed level with the one before its row break but back from the bend: the lane doubles back, as placed', () => {
-    const up = flowPagePlan(1, 3, 'left', 3);
+    const up = flowPagePlan(1, 3, LEFT_SPREAD, 3);
     const list: LaneStop[] = [
       { x: 126.35, y: 148.14, row: 1, rightToLeft: true },
       { x: 60, y: 144.04, row: 1, rightToLeft: true },
       { x: 100, y: 140, row: 2, rightToLeft: false, placed: true },
       { x: 150, y: 54.66, row: 2, rightToLeft: false },
     ];
-    const { turns } = flowLane({ stops: list, plan: up, pageWidth: 210, margin: 6, halfWidth: 12.5, offPage: 10, handoverIn: null, handoverOut: null })!;
+    const { turns } = flowLane({ stops: list, plan: up, pageWidth: 210, pageHeight: 297, margin: 6, halfWidth: 12.5, offPage: 10, handoverIn: null, handoverOut: null })!;
     expect([...turns.keys()]).toEqual([2]);
   });
 
   it('passes a placed picture on a slant where its band rises through it', () => {
-    const one = flowPagePlan(0, 1, 'left', 1);
+    const one = flowPagePlan(0, 1, LEFT_SPREAD, 1);
     // Rising through step 1, placed: the lane heads down the page there, as the band falls on the page.
     const rising: LaneStop[] = [
       { x: 30, y: 100, row: 0, rightToLeft: false },
@@ -1047,7 +1096,7 @@ describe('a step standing in a bend', () => {
       { x: 120, y: 130, row: 0, rightToLeft: false },
       { x: 165, y: 136, row: 0, rightToLeft: false },
     ];
-    const { lane, into } = flowLane({ stops: rising, plan: one, pageWidth: 210, margin: 6, halfWidth: 10, offPage: 10, handoverIn: null, handoverOut: null })!;
+    const { lane, into } = flowLane({ stops: rising, plan: one, pageWidth: 210, pageHeight: 297, margin: 6, halfWidth: 10, offPage: 10, handoverIn: null, handoverOut: null })!;
     const [toward, from] = [lane.curves[into[1]!]!, lane.curves[into[1]! + 1]!];
     expect(toward.c2.y).toBeLessThan(118);
     expect(from.c1.y).toBeGreaterThan(118);
@@ -1058,7 +1107,7 @@ describe('a step standing in a bend', () => {
 
   it('ends the diagram on down from a step in a bend that is its last', () => {
     const list = stops().slice(0, 3);
-    const { lane } = flowLane({ stops: list, plan: flowPagePlan(0, 1, 'left', 3), pageWidth: 210, margin: 6, halfWidth: 10, offPage: 10, handoverIn: null, handoverOut: null, tail: 8 })!;
+    const { lane } = flowLane({ stops: list, plan: flowPagePlan(0, 1, LEFT_SPREAD, 3), pageWidth: 210, pageHeight: 297, margin: 6, halfWidth: 10, offPage: 10, handoverIn: null, handoverOut: null, tail: 8 })!;
     expect(lane.curves.at(-1)!.to).toEqual({ x: 170, y: 98 });
   });
 });

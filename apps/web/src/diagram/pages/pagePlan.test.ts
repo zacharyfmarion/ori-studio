@@ -27,7 +27,7 @@ import {
  */
 
 // No title block, as every page saved before it: the first page holds what every page does.
-const FLOW: DiagramPageSetup = { ...DEFAULT_PAGE_SETUP, layout: 'flow', stepsPerPage: 9, titleBlock: PAGE_SETTINGS.titleBlock.legacy };
+const FLOW: DiagramPageSetup = { ...DEFAULT_PAGE_SETUP, flowContinuation: 'spread', layout: 'flow', stepsPerPage: 9, titleBlock: PAGE_SETTINGS.titleBlock.legacy };
 const GRID: DiagramPageSetup = { ...DEFAULT_PAGE_SETUP, layout: 'grid', columns: 3, rows: 3, titleBlock: PAGE_SETTINGS.titleBlock.legacy };
 
 /** Steps `s0`…, each with what `patch` gives it. */
@@ -159,7 +159,7 @@ describe('paginate: what each flow page is laid out for', () => {
     // Every left page but the last, by flowPagePlan's own rule; each one's rows odd.
     const many = paginate(steps(60), { ...FLOW, stepsPerPage: 6 });
     many.forEach((page, index) => {
-      const spine = flowPagePlan(index, many.length, 'left', page.rows).exit === 'spine';
+      const spine = flowPagePlan(index, many.length, FLOW, page.rows).exit === 'spine';
       if (spine) expect(page.rows % 2, `page ${index}`).toBe(1);
     });
   });
