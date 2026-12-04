@@ -59,6 +59,8 @@ export const FOLD_SPATIAL_REFUSAL_CODES = [
   'tuck_needs_flat_landing',
   'tuck_needs_full_turn',
   'crease_not_hinge',
+  // A 3D turn (`rotate-3d`) asked of flat paper, which is turned over or rotated instead.
+  'flat_parent',
 ] as const;
 
 /** The codes `SpatialRefusal::code` shares with another list, which holds them. */

@@ -106,6 +106,7 @@ describe('the compound folds’ one wire', () => {
       'refold',
       'turn',
       'rotate',
+      'rotate-3d',
       'cp-jump',
       'adjust-order',
       'collapse',

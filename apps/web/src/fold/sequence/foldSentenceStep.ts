@@ -170,6 +170,11 @@ export function foldSentenceStepOf(op: FoldEngineOp, context: FoldSentenceContex
     case 'turn':
     case 'rotate':
       return { op: 'turn', turn: turnKindOf(op) };
+    // A 3D turn has no words yet: they come with its Diagram card
+    // (`implementation-plans/fold-3d-hold-still.md`, L19). Until then it
+    // reads as a step this build does not describe.
+    case 'rotate-3d':
+      return { op: 'unknown' };
     case 'repeat':
       return {
         op: 'repeat',

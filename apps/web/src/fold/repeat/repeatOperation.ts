@@ -388,12 +388,15 @@ export function mirrorOperation(
     }
     // An Adjust order's order, chosen in the Layer order dialog, names faces
     // by their own witnesses: the mirror's faces are other faces, with no
-    // order to map. A Collapse's order is stored the same way.
+    // order to map. A Collapse's order is stored the same way. A range that
+    // holds a 3D turn of the view is not repeated either, until mirroring
+    // one is designed (`implementation-plans/fold-3d-hold-still.md`, L21).
     case 'repeat':
     case 'cp-jump':
     case 'unfold-to':
     case 'adjust-order':
     case 'collapse':
+    case 'rotate-3d':
       throw new RepeatFailure('repeat_unsupported');
   }
   if (reading) {

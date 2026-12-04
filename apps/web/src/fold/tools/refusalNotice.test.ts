@@ -57,6 +57,17 @@ describe('foldRefusalNotice', () => {
     }
   });
 
+  it('words a stored 3D turn whose parent lies flat as a step that cannot be folded as stored', () => {
+    // No tool offers a 3D turn on flat paper (`implementation-plans/fold-3d-hold-still.md`, section 4):
+    // only a stored step reaches it, when an earlier step changed and its parent now lies flat.
+    const notice = foldRefusalNotice(t, { refusal: { code: 'flat_parent' }, fixes: [] }, context(), verbs());
+    expect(notice).toMatchObject({
+      code: 'flat_parent',
+      title: 'This step cannot be folded',
+      text: 'This version of Ori Studio cannot fold it as it is stored.',
+    });
+  });
+
   it('words a replayed Import CP step that needs a side to face the viewer as a step this build cannot fold', () => {
     // A cp-jump after a 3D state whose root lies off the table, stored without `up` (plan D5, D6).
     const notice = foldRefusalNotice(t, { refusal: { code: 'import_needs_up' }, fixes: [] }, context(), verbs());

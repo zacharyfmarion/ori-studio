@@ -27,6 +27,7 @@ const STEP_LABELS: Record<FoldOpKind, string> = {
   refold: 'Refold',
   turn: 'Turn over',
   rotate: 'Rotate',
+  'rotate-3d': 'Rotate in 3D',
   'cp-jump': 'Import crease pattern',
   'adjust-order': 'Adjust order',
   collapse: 'Collapse',

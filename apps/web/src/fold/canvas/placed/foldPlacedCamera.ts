@@ -95,8 +95,23 @@ export function rotationAbout(axis: Vec3, angle: number): Mat3 {
  * over is the model seen from −z, a half turn about y, then the rotation
  * about z. Its x and y on the table are the flat scene's (`view_transform`),
  * and it is a proper rotation, so it turns paper rather than mirroring it.
+ * A state turned in 3D adds its tilt first (`FoldView.tilt`), so the home is
+ * that untilted turn after the tilt, as the engine's `SpatialParts::home`
+ * reads it for `fs1`'s `v:` key.
  */
 export function foldHomeRotation(view: FoldView): Mat3 {
+  const untilted = foldUntiltedHomeRotation(view);
+  const { tilt } = view;
+  return tilt ? multiplyMat3(untilted, [...tilt[0], ...tilt[1], ...tilt[2]]) : untilted;
+}
+
+/**
+ * The home camera without a 3D state's tilt: the step's view alone, turned
+ * over and rotated (`foldHomeRotation` before the tilt). The pane places its
+ * camera frame by it, so a 3D turn turns the model in place rather than
+ * moving the frame (`implementation-plans/fold-3d-hold-still.md`, L14).
+ */
+export function foldUntiltedHomeRotation(view: FoldView): Mat3 {
   const c = Math.cos(view.rotation);
   const s = Math.sin(view.rotation);
   const turn: Mat3 = [c, -s, 0, s, c, 0, 0, 0, 1];

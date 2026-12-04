@@ -41,7 +41,7 @@ import {
   evaluateOrieditaRatioExpression,
   type OristudioCpRatioExpression,
 } from '../../lib/oristudioCpToolSettings';
-import type { TurnKind, TurnOverAxis, TurnRotation } from '../../lib/steps/turn';
+import { isTurnDegreesPrecise, type TurnKind, type TurnOverAxis, type TurnRotation } from '../../lib/steps/turn';
 
 /** This build's `formatVersion`: one per sequence, so a newer sequence opens read-only on its own. */
 export const FOLD_SEQUENCE_FORMAT_VERSION = 2;
@@ -375,6 +375,47 @@ export interface FoldTurnOp {
 export interface FoldRotateOp {
   kind: 'rotate';
   rotate: TurnRotation;
+}
+
+/**
+ * A 3D turn of the model as it is seen, in degrees, each more than −180 and
+ * at most 180, kept to a millionth (`isTurnDegreesPrecise`), so a turn has
+ * one spelling (`implementation-plans/fold-3d-hold-still.md`, L1 and
+ * section 4). In the parent state's display axes (x right, y up, z toward
+ * the eye) it is G = Ry(spin)·Rz(−leftRight)·Rx(frontBack): front/back,
+ * then left/right, then spin, about fixed axes. It means the same with any
+ * orbit, so it replays without a camera. Spin 180 is Turn over about the
+ * vertical axis, frontBack 180 Turn over about the horizontal one, and
+ * leftRight θ a clockwise Rotate by θ.
+ */
+export interface FoldTurn3d {
+  /** About the screen's horizontal: + tips the top toward the viewer. */
+  frontBack: number;
+  /** About the line of sight: + tips the top to the right, clockwise on screen. */
+  leftRight: number;
+  /** About the vertical: + turns the model counterclockwise, seen from above. */
+  spin: number;
+}
+
+/**
+ * Turn a 3D state in 3D: the view only, a tilt of its home camera that moves
+ * no paper. Only a 3D state takes one; the engine refuses it on flat paper
+ * (`flat_parent`), which is turned over or rotated instead.
+ */
+export interface FoldRotate3dOp {
+  kind: 'rotate-3d';
+  turn: FoldTurn3d;
+}
+
+/**
+ * Whether `value` is a 3D turn's angle as a file keeps one: a finite number
+ * of degrees, more than −180 and at most 180, kept to a millionth as a
+ * rotation's exact angle is. A half turn is 180, never −180.
+ */
+export function isFoldTurn3dAngle(value: unknown): value is number {
+  return (
+    typeof value === 'number' && Number.isFinite(value) && value > -180 && value <= 180 && isTurnDegreesPrecise(value)
+  );
 }
 
 /** Where an imported crease pattern came from: a closed enum, never a file name (plan D16, D18). */
@@ -936,6 +977,7 @@ export type FoldOp =
   | FoldCreaseOp
   | FoldTurnOp
   | FoldRotateOp
+  | FoldRotate3dOp
   | FoldCpJumpOp
   | FoldAdjustOrderOp
   | FoldCollapseOp
@@ -958,6 +1000,7 @@ export const FOLD_OP_KINDS: readonly FoldOpKind[] = [
   'refold',
   'turn',
   'rotate',
+  'rotate-3d',
   'cp-jump',
   'adjust-order',
   'collapse',

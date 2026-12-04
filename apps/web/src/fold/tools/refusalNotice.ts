@@ -700,8 +700,10 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
           'This fold lays the paper flat somewhere new, and nothing says which side of it should face up.'
         ),
       };
-    // A stored step whose side to face up names paper it is not on: as stored, it cannot fold.
+    // A stored step whose side to face up names paper it is not on, or a stored 3D turn
+    // (`rotate-3d`) whose parent now lies flat, which no tool offers: as stored, it cannot fold.
     case 'up_not_in_face':
+    case 'flat_parent':
       return {
         title: t('tools:fold.refusal.unsupported.title', 'This step cannot be folded'),
         text: t('tools:fold.refusal.unsupported.text', 'This version of Ori Studio cannot fold it as it is stored.'),
