@@ -5,6 +5,7 @@
  *
  * **Stacked pages.** Rows read down each page. The ribbon leaves through the bottom
  * edge and enters the next top edge at the same x, turning back along the next row.
+ * It can start rounding the exit inside the last picture ({@link roundStackedExit}).
  *
  * **Spreads.** Pages pair into spreads from the side the first one falls on
  * (`DiagramPageSetup.firstPageSide`). Across a spread the lane leaves the left
@@ -30,8 +31,8 @@
  * **The curve** (Zach, 2026-10-14, choosing "(b4)" of the turns prototyped on
  * his crane: "Beautiful, that looks exactly right"). On a page the lane is one
  * curve with continuous tangent and continuous curvature everywhere — a cubic
- * spline, C2 ({@link solveSpline}) — through every picture's centre in reading
- * order, and through one point in the middle of each turn between two rows
+ * spline, C2 ({@link solveSpline}) — through the pictures in reading order,
+ * normally at their centres, and through one point in the middle of each turn between two rows
  * ({@link LaneTurn}): a step standing in that bend is the turn's middle
  * itself, the lane on level to it where it stands far out ({@link bendFoot}).
  * Where it runs off the paper, over the spine or off the outer edge
@@ -210,7 +211,13 @@ export function flowLane(input: {
   tail?: number;
 }): { lane: Lane; turns: Map<number, LaneTurn>; into: number[] } | null {
   const stops = laneStops(input.stops, input.halfWidth);
-  const course = lanePoints(stops, input);
+  let exit: LanePoint | null = null;
+  if (input.plan.exit === 'bottom' && stops.length > 0) {
+    // The packed row determines the handoff side even if a hand-placed step joins a neighbour's row.
+    exit = { x: stackedEdgeX(input, !input.stops.at(-1)!.rightToLeft), y: input.pageHeight };
+    stops[stops.length - 1] = roundStackedExit(stops.at(-1)!, stops.at(-2), exit, input);
+  }
+  const course = lanePoints(stops, input, exit);
   if (!course) return null;
   const { points, stubIn, stubOut, stopNode } = course;
   const spline = createSpline(points, course.start, course.end);
@@ -292,6 +299,43 @@ function straight(from: LanePoint, to: LanePoint): LaneCurve {
   return { c1: at(1 / 3), c2: at(2 / 3), to: { ...to } };
 }
 
+/** The same inset on either side of a stacked page break, clear of the page number. */
+function stackedEdgeX(input: Parameters<typeof flowLane>[0], right: boolean): number {
+  const w = input.pageWidth;
+  const inset = Math.min(w / 4, Math.max(w / 8, input.margin + input.halfWidth));
+  return right ? w - inset : inset;
+}
+
+/** Cut the corner between the arriving row and the bottom edge while the ribbon is under the model. */
+function roundStackedExit(last: LaneStop, before: LaneStop | undefined, exit: LanePoint, input: Parameters<typeof flowLane>[0]): LaneStop {
+  const box = last.picture;
+  if (!box) return last;
+  let approach: LanePoint;
+  if (!before) {
+    if (input.plan.entry !== 'top') return last; // The diagram starts at this picture.
+    approach = { x: stackedEdgeX(input, input.plan.firstRightToLeft), y: 0 };
+  } else if (before.row !== last.row && !before.bend && !last.bend) {
+    // A one-step final row is approached from the bend between rows.
+    const inset = input.margin + input.halfWidth;
+    approach = { x: before.rightToLeft ? inset : input.pageWidth - inset, y: (before.y + last.y) / 2 };
+  } else {
+    approach = before;
+  }
+  const incoming = Math.hypot(approach.x - last.x, approach.y - last.y);
+  const outgoing = Math.hypot(exit.x - last.x, exit.y - last.y);
+  if (Math.min(incoming, outgoing) < 1e-6) return last;
+  // The midpoint of a quadratic rounding the corner, starting and ending halfway along the shorter leg.
+  const reach = Math.min(incoming, outgoing) / 8;
+  const dx = reach * ((approach.x - last.x) / incoming + (exit.x - last.x) / outgoing);
+  const dy = reach * ((approach.y - last.y) / incoming + (exit.y - last.y) / outgoing);
+  // Keep the crossing in the central half of the drawn picture, including thin or hand-placed models.
+  const rx = Math.min(last.x - box.left, box.right - last.x) / 2;
+  const ry = Math.min(last.y - box.top, box.bottom - last.y) / 2;
+  if (rx <= 0 || ry <= 0) return last;
+  const scale = Math.max(1, Math.hypot(dx / rx, dy / ry));
+  return { ...last, x: last.x + dx / scale, y: last.y + dy / scale };
+}
+
 /**
  * The points the lane's spline runs through, in order, and how it meets the
  * paper's edge: a point at the paper's edge where it comes in over the spine,
@@ -305,7 +349,8 @@ function straight(from: LanePoint, to: LanePoint): LaneCurve {
  */
 function lanePoints(
   stops: readonly LaneStop[],
-  input: Parameters<typeof flowLane>[0]
+  input: Parameters<typeof flowLane>[0],
+  bottomExit: LanePoint | null
 ): {
   points: LanePoint[];
   start: LanePoint | null;
@@ -324,10 +369,8 @@ function lanePoints(
   const points: LanePoint[] = [];
   let [start, end, stubIn, stubOut]: (LanePoint | null)[] = [null, null, null, null];
 
-  // Shared by both pages at the seam. Leave room for the band's width and the page number.
-  const inset = Math.min(W / 4, Math.max(W / 8, input.margin + input.halfWidth));
   if (plan.entry === 'top') {
-    const x = plan.firstRightToLeft ? W - inset : inset;
+    const x = stackedEdgeX(input, plan.firstRightToLeft);
     stubIn = { x, y: -offPage };
     points.push({ x, y: 0 });
     start = { x: 0, y: 1 };
@@ -368,11 +411,10 @@ function lanePoints(
     points.push({ x: stop.x, y: stop.y });
   });
 
-  if (plan.exit === 'bottom') {
-    const x = input.stops.at(-1)!.rightToLeft ? inset : W - inset;
-    points.push({ x, y: input.pageHeight });
+  if (bottomExit) {
+    points.push(bottomExit);
     end = { x: 0, y: 1 };
-    stubOut = { x, y: input.pageHeight + offPage };
+    stubOut = { x: bottomExit.x, y: bottomExit.y + offPage };
   } else if (plan.exit === 'spine' && input.handoverOut !== null) {
     const spine = outerLeft ? W : 0;
     const outward = outerLeft ? 1 : -1;
@@ -437,7 +479,7 @@ function bendFoot(band: LaneStop, step: LaneStop): LanePoint | null {
  * that near to both sides, the nearer. A packed step in a bend beside a placed
  * one is followed as it is.
  */
-function laneStops(stops: readonly LaneStop[], halfWidth: number): readonly LaneStop[] {
+function laneStops(stops: readonly LaneStop[], halfWidth: number): LaneStop[] {
   return stops.map((stop, n) => {
     const [before, after] = [stops[n - 1], stops[n + 1]];
     if (!stop.bend && !stop.placed) return stop;
