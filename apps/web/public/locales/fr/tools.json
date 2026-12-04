@@ -844,7 +844,7 @@
         "title": "Un point tombe juste à l’intérieur d’un bord"
       },
       "squashClearance": {
-        "text": "Le dégagement près du papier marqué est incertain. Éloignez-le avant d’ouvrir le volet.",
+        "text": "En s’ouvrant ou en se refermant, le volet traverserait le papier marqué. Écartez ce papier de sa trajectoire.",
         "title": "Le volet manque de place"
       },
       "squashPlane": {

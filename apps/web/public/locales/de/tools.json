@@ -823,7 +823,7 @@
         "title": "Ein Punkt landet knapp innerhalb einer Kante"
       },
       "squashClearance": {
-        "text": "Neben dem markierten Papier ist der Freiraum ungewiss. Bewege es weiter weg, bevor du die Klappe öffnest.",
+        "text": "Beim Öffnen oder Schließen würde die Klappe das markierte Papier durchdringen. Bewege dieses Papier aus dem Weg.",
         "title": "Die Klappe braucht mehr Platz"
       },
       "squashPlane": {

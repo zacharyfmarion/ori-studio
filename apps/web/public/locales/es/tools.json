@@ -844,7 +844,7 @@
         "title": "Un punto cae justo dentro de un borde"
       },
       "squashClearance": {
-        "text": "No se puede confirmar que haya espacio junto al papel marcado. Aléjalo antes de abrir la solapa.",
+        "text": "Al abrirse o cerrarse, la solapa atravesaría el papel marcado. Aparta ese papel de su trayectoria.",
         "title": "La solapa necesita más espacio"
       },
       "squashPlane": {

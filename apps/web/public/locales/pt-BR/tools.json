@@ -844,7 +844,7 @@
         "title": "Um ponto cai logo dentro de uma borda"
       },
       "squashClearance": {
-        "text": "Não é possível confirmar se há espaço junto ao papel marcado. Afaste-o antes de abrir a aba.",
+        "text": "Ao abrir ou fechar, a aba atravessaria o papel marcado. Afaste esse papel do caminho da aba.",
         "title": "A aba precisa de mais espaço"
       },
       "squashPlane": {
