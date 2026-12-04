@@ -1285,7 +1285,7 @@ fn a_spatial_squash_identifies_the_wall_that_holds_or_obstructs_it() {
     }
 }
 
-/// Check the blocked fixture independently of the conservative clearance test.
+/// Check the blocked fixture independently of the motion solver's clearance test.
 /// A moving wall crosses the interior of the base in the flat solver's closing
 /// motion even though the starting and final panels fit beside the base.
 #[test]

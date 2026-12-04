@@ -315,6 +315,51 @@ const FIXTURES_BUILT: readonly Fixture[] = [
   },
   {
     folder: 'fold-examples',
+    slug: 'squash-beside-raised-corner',
+    title: 'Squash a flap while the opposite corner stands',
+    build(seq) {
+      const bisect = (a: Point, b: Point) => ({
+        via: 'axiom' as const, axiom: 2 as const,
+        inputs: [{ kind: 'point', at: a }, { kind: 'point', at: b }] as const,
+      });
+      const fold = (kind: 'valley' | 'mountain', a: Point, b: Point): FoldPlainOp => ({
+        kind, line: bisect(a, b), seed: ALL, landing: { kind: 'outer' },
+      });
+      const add = (note: string, op: FoldPlainOp | FoldPrecreaseOp, parent?: string) => {
+        if (op.line.via !== 'axiom') throw new Error('expected an axiom');
+        const roots = landed(seq.e.calls.axiomCandidates(seq.state(parent), op.line), note);
+        return seq.add(note, op, { parent, choices: { root: roots.candidates[0]!.line } });
+      };
+      add('Valley-fold the square in half along its diagonal.', fold('valley', [0, 1], [1, 0]));
+      add('Precrease both halves at the midpoint.', { kind: 'precrease', line: bisect([1, 1], [0, 1]), direction: 'valley', seed: ALL });
+      const pocket = add('Fold the upper tip down to form a two-layer pocket.', fold('valley', [1, 1], [0.5, 1]));
+      const raise = { ...fold('mountain', [0, 0], [0, 1]), angle: 90, on: [1 / 6, 1 / 3] as const };
+      const corner = add('Raise the opposite corner to 90°. The upper-right pocket stays flat.', raise);
+      const on: Point = [0.925, 0.833];
+      const squash: FoldSquashOp = { kind: 'squash', flap: on, direction: 'valley' };
+      const control = seq.add('Squash the upper-right pocket before raising the opposite corner.', squash, { parent: pocket });
+      const squashFirst = add('Raise the opposite corner after squashing the pocket.', raise, control);
+      const result = seq.add('Squash the same upper-right pocket with the opposite corner still standing.',
+        { ...squash, plane: { on, seen: 'back' } }, { parent: corner });
+      // Compare every material face and its world pose in both orders. Either
+      // fold can allocate the first new face ID or start a ring at another corner.
+      const facesAt = (id: string) => {
+        const { faces, sheet_points } = seq.e.calls.poses(seq.state(id));
+        const quantize = (n: number) => Math.round(n * 1e8);
+        return faces.map(({ ring, pose }) => {
+          const corners = ring.map(v => {
+            const { x, y } = sheet_points[v]!;
+            return [quantize(x), quantize(y)].join(',');
+          }).sort();
+          return JSON.stringify([corners, [...pose.r.flat(), ...pose.t].map(quantize)]);
+        }).sort();
+      };
+      expect(facesAt(result)).toEqual(facesAt(squashFirst));
+      expect(seq.e.calls.summary(seq.state(result)).open).toEqual(seq.e.calls.summary(seq.state(corner)).open);
+    },
+  },
+  {
+    folder: 'fold-examples',
     slug: 'rabbit-ear-precreased',
     title: 'Rabbit ears along their precreases: the fish base',
     build: fishBase,

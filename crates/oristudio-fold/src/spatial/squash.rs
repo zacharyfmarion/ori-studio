@@ -4,15 +4,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use oristudio_geometry::convex;
 use oristudio_layer_order::FacePair;
 
 use super::{PlaneFrame, SideOrder, SpatialRefusal, SpatialState, UpSide};
+use crate::compound::motion::LegName;
 use crate::compound::vertex::{VertexFoldKind, VertexFolded, VertexReport};
 use crate::crease_marks;
+use crate::motion::{self, Axis, Motion, Polygon, Sense, Tolerances};
 use crate::numerics::TOL;
 use crate::pattern::{CreaseKind, EdgeId, FaceId, VertexId};
-use crate::{Sheet, State, StateParts, View};
+use crate::{Isometry, Sheet, Side, State, StateParts, View};
 
 type Point = [f64; 2];
 
@@ -241,7 +242,7 @@ impl SquashPlane<'_> {
             }
             whole.creases.push(edge);
         }
-        self.clearance(landed, &moving, result)?;
+        self.clearance(result)?;
         whole.faces.retain(|f| self.flat.face(f.id).is_none());
         // Insert any new seam vertex into its stationary neighbor's ring in
         // edge order. A seam remains shared even when only one side scored it.
@@ -323,79 +324,108 @@ impl SquashPlane<'_> {
         Ok(final_state)
     }
 
-    /// Every rigid moving wall of a single-vertex squash turns about axes
-    /// through its fixed vertex. Its farthest corner bounds the entire sweep,
-    /// even when several walls turn together. Test against the finite face.
-    fn clearance(
-        &self,
-        landed: &State,
-        moving: &BTreeSet<FaceId>,
-        result: &VertexFolded,
-    ) -> Result<(), SpatialRefusal> {
-        let [center] = result.report.vertices.as_slice() else {
-            return Err(SpatialRefusal::SquashWorkingPlane);
-        };
-        if result
-            .report
-            .motion
-            .legs
+    /// Check the staged squash motion against the stationary, off-plane paper.
+    /// Each block turns about one fixed axis per stage. Spread and close are
+    /// the two halves of that turn: a crossing exactly at edge-on belongs to it.
+    fn clearance(&self, result: &VertexFolded) -> Result<(), SpatialRefusal> {
+        let missing = SpatialRefusal::SquashWorkingPlane;
+        let parent = self.parent.parts();
+        let local = self.frame.pose_of(&Isometry::IDENTITY).inverse();
+        let walls: Vec<_> = parent
+            .faces
             .iter()
-            .flat_map(|leg| &leg.groups)
-            .any(|group| {
-                group.axis.distance_to_point(*center) > TOL
-                    || group
-                        .carrier
-                        .is_some_and(|turn| turn.axis.distance_to_point(*center) > TOL)
-                    || distance(group.then.apply(*center), *center) > TOL
-            })
-        {
-            return Err(SpatialRefusal::SquashWorkingPlane);
-        }
-        let world = self.frame.to_3d(*center);
-        let parts = self.parent.parts();
-        for id in moving {
-            let f = landed.face(*id).ok_or(SpatialRefusal::SquashWorkingPlane)?;
-            let source = if self.flat.face(f.id).is_some() {
-                f.id
-            } else {
-                f.parent.ok_or(SpatialRefusal::SquashWorkingPlane)?
-            };
-            let before = self
-                .flat
-                .isometry(source)
-                .ok_or(SpatialRefusal::SquashWorkingPlane)?;
-            let radius = f
-                .ring
-                .iter()
-                .map(|v| distance(*center, before.apply(landed.vertices()[v.index()])))
-                .fold(0.0, f64::max);
-            for (i, wall) in parts
-                .faces
-                .iter()
-                .enumerate()
-                .filter(|(_, f)| self.flat.face(f.id).is_none())
-            {
-                let [x, y, z] = self.parent.poses()[i].inverse().apply(world);
-                if z.abs() > radius + TOL {
-                    continue;
-                }
-                let p = [x, y];
-                let ring: Vec<_> = wall
+            .zip(self.parent.poses())
+            .filter(|(wall, _)| self.flat.face(wall.id).is_none())
+            .map(|(wall, pose)| Polygon {
+                id: wall.id.0,
+                points: wall
                     .ring
                     .iter()
-                    .map(|v| parts.vertices[v.index()])
-                    .collect();
-                let in_plane = if convex::contains_point(&ring, p, -TOL) {
-                    0.0
-                } else {
-                    ring.iter()
-                        .enumerate()
-                        .map(|(j, &a)| segment_distance(p, a, ring[(j + 1) % ring.len()]))
-                        .fold(f64::INFINITY, f64::min)
+                    .map(|v| local.apply(pose.apply2(parent.vertices[v.index()])))
+                    .collect(),
+            })
+            .collect();
+        let stages = result.report.motion.legs.chunks_exact(2);
+        if !stages.remainder().is_empty() {
+            return Err(missing);
+        }
+        for stage in stages {
+            let (spread, close) = (&stage[0], &stage[1]);
+            if spread.name != LegName::Spread
+                || close.name != LegName::Close
+                || spread.groups.len() != close.groups.len()
+            {
+                return Err(missing);
+            }
+            for (start, end) in spread.groups.iter().zip(&close.groups) {
+                if start.carrier.is_some()
+                    || end.carrier.is_some()
+                    || start.faces != end.faces
+                    || start.axis != end.axis
+                    || start.side != end.side
+                    || start.then != end.then
+                    || start.to != end.from
+                {
+                    return Err(missing);
+                }
+                let turn = end.to - start.from;
+                if turn == 0.0 {
+                    continue;
+                }
+                let mut moving = Vec::with_capacity(start.faces.len());
+                for &id in &start.faces {
+                    let face = result.state.face(id).ok_or(missing.clone())?;
+                    let iso = result.state.isometry(id).ok_or(missing.clone())?;
+                    moving.push(Polygon {
+                        id: self.face_id(id).0,
+                        points: face
+                            .ring
+                            .iter()
+                            .map(|v| start.pose(iso.apply(result.state.vertices()[v.index()]), 0.0))
+                            .collect(),
+                    });
+                }
+                // Right-handed about (ny, -nx) lifts the positive side of the
+                // line toward +z, the same convention as MotionGroup::pose.
+                let [nx, ny] = start.axis.n;
+                let [x, y] = start.axis.project_point([0.0, 0.0]);
+                let motion = Motion {
+                    axis: Axis {
+                        point: [x, y, 0.0],
+                        direction: [ny, -nx, 0.0],
+                    },
+                    sense: if (turn > 0.0) == (start.side == Side::Positive) {
+                        Sense::Positive
+                    } else {
+                        Sense::Negative
+                    },
+                    extent: turn.abs(),
+                    moving,
+                    stationary: walls.clone(),
                 };
-                if in_plane.hypot(z) <= radius + TOL {
+                let verdict = motion::check(&motion, &Tolerances::FOLD).map_err(|e| {
+                    SpatialRefusal::Internal {
+                        message: format!("squash motion: {e}"),
+                    }
+                })?;
+                if let Some(crossing) = verdict.crossing {
+                    let pair = crossing.pairs.first().ok_or(missing.clone())?;
+                    let &id = start
+                        .faces
+                        .iter()
+                        .find(|&&id| self.face_id(id).0 == pair.moving)
+                        .ok_or(missing.clone())?;
+                    let source = if self.flat.face(id).is_some() {
+                        id
+                    } else {
+                        result
+                            .state
+                            .face(id)
+                            .and_then(|f| f.parent)
+                            .ok_or(missing.clone())?
+                    };
                     return Err(SpatialRefusal::SquashClearance {
-                        faces: [source, wall.id],
+                        faces: [source, FaceId(pair.stationary)],
                     });
                 }
             }
@@ -407,12 +437,6 @@ impl SquashPlane<'_> {
 fn distance(a: Point, b: Point) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
-fn segment_distance(p: Point, a: Point, b: Point) -> f64 {
-    let d = [b[0] - a[0], b[1] - a[1]];
-    let t = (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]))
-        .clamp(0.0, 1.0);
-    distance(p, [a[0] + t * d[0], a[1] + t * d[1]])
-}
 fn on_segment(p: Point, a: Point, b: Point) -> bool {
-    segment_distance(p, a, b) <= TOL
+    crate::landmarks::distance_to_segment(p, a, b) <= TOL
 }

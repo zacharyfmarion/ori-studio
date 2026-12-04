@@ -823,7 +823,7 @@
         "title": "A point lands just inside an edge"
       },
       "squashClearance": {
-        "text": "Clearance is uncertain beside the marked paper. Move it farther away before opening the flap.",
+        "text": "The flap would cross the marked paper as it opens or closes. Move that paper out of its path.",
         "title": "The flap needs more room"
       },
       "squashPlane": {

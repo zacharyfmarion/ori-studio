@@ -2,13 +2,14 @@
 //!
 //! The frame is the precrease planner's: y-up, the outline's bounding box at
 //! the origin, its longer side 1, so every tolerance is a fraction of the
-//! sheet. Only convex outlines are accepted. Every straight fold then cuts
-//! each face along a full chord and every face stays convex (research §3); a
-//! non-convex sheet is refused rather than approximated.
+//! sheet. A document starts with a convex outline. When paper stands, its
+//! coplanar faces can form a concave working patch in that same frame. Every
+//! individual face stays convex, so a straight fold cuts it along a full chord.
 
-use oristudio_geometry::convex;
+use oristudio_geometry::{convex, outline};
 use serde::{Deserialize, Serialize};
 
+use crate::landmarks::distance_to_segment;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::refusal::FoldRefusal;
 
@@ -38,7 +39,7 @@ pub enum SheetShape {
     },
 }
 
-/// A validated convex outline, counter-clockwise, in the unit sheet frame.
+/// A counter-clockwise material outline in the unit sheet frame.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Sheet {
     outline: Vec<Point>,
@@ -99,6 +100,9 @@ impl Sheet {
     /// counter-clockwise.
     pub fn polygon(points: Vec<Point>) -> Result<Sheet, FoldRefusal> {
         let sheet = Sheet::patch(points)?;
+        if !convex::is_convex(sheet.outline(), TOL) {
+            return Err(FoldRefusal::SheetNotConvex);
+        }
         let [x0, y0, x1, y1] = convex::bounding_box(sheet.outline());
         if x0.abs() > TOL || y0.abs() > TOL || ((x1 - x0).max(y1 - y0) - 1.0).abs() > TOL {
             return Err(FoldRefusal::SheetNotInUnitFrame);
@@ -106,7 +110,9 @@ impl Sheet {
         Ok(sheet)
     }
 
-    /// A convex portion of a sheet, expressed in the original material coordinates.
+    /// A single boundary loop traced along faces of an already validated sheet.
+    /// A remote standing corner can leave a concave outline in material coordinates.
+    /// Each face inside the loop still has to pass the ordinary convex face gate.
     pub(crate) fn patch(points: Vec<Point>) -> Result<Sheet, FoldRefusal> {
         let n = points.len();
         if n < 3 {
@@ -126,9 +132,6 @@ impl Sheet {
         if convex::signed_area(&outline) < 0.0 {
             outline.reverse();
         }
-        if !convex::is_convex(&outline, TOL) {
-            return Err(FoldRefusal::SheetNotConvex);
-        }
         Ok(Sheet { outline })
     }
 
@@ -143,13 +146,84 @@ impl Sheet {
 
     /// Whether `p` lies inside the sheet by more than `margin`.
     pub fn contains(&self, p: Point, margin: f64) -> bool {
-        convex::contains_point(&self.outline, p, margin)
+        self.point_test(margin)(p)
+    }
+
+    /// Prepare the outline test once when checking a whole mesh or a set of marks.
+    pub(crate) fn point_test(&self, margin: f64) -> impl Fn(Point) -> bool + '_ {
+        let convex = convex::is_convex(&self.outline, TOL);
+        move |p| {
+            if convex {
+                return convex::contains_point(&self.outline, p, margin);
+            }
+            let inside = outline::point_in_polygon(p, &self.outline);
+            let distance = self
+                .outline
+                .iter()
+                .enumerate()
+                .map(|(i, &a)| {
+                    distance_to_segment(p, a, self.outline[(i + 1) % self.outline.len()])
+                })
+                .fold(f64::INFINITY, f64::min);
+            (if inside { distance } else { -distance }) > margin
+        }
+    }
+
+    /// Prepare the gate's test that a border lies along one side. In a concave
+    /// patch a notch's supporting line continues across the interior, so check
+    /// the finite side between actual corners, across any collinear subdivisions.
+    pub(crate) fn border_test(&self) -> impl Fn([Point; 2]) -> bool + '_ {
+        let corners = (!convex::is_convex(&self.outline, TOL))
+            .then(|| outline::simplify_corners(&self.outline, TOL));
+        let sides: Vec<_> = (0..self.outline.len())
+            .filter_map(|i| {
+                convex::HalfPlane::left_of(
+                    self.outline[i],
+                    self.outline[(i + 1) % self.outline.len()],
+                )
+            })
+            .collect();
+        move |ends| match &corners {
+            Some(ring) => ring.iter().enumerate().any(|(i, &a)| {
+                let b = ring[(i + 1) % ring.len()];
+                ends.iter().all(|&p| distance_to_segment(p, a, b) <= TOL)
+            }),
+            None => sides
+                .iter()
+                .any(|side| ends.iter().all(|&p| side.signed_distance(p).abs() <= TOL)),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_working_patch_contains_both_arms_and_excludes_the_raised_corner() {
+        let outline = vec![
+            [0.5, 0.0],
+            [1.0, 0.0],
+            [1.0, 1.0],
+            [0.0, 1.0],
+            [0.0, 0.5],
+            [0.5, 0.5],
+        ];
+        assert_eq!(
+            Sheet::polygon(outline.clone()),
+            Err(FoldRefusal::SheetNotConvex)
+        );
+        let patch = Sheet::patch(outline).unwrap();
+        assert!(patch.contains([0.2, 0.8], TOL));
+        assert!(patch.contains([0.8, 0.2], TOL));
+        assert!(!patch.contains([0.25, 0.25], -TOL));
+        assert!(patch.contains([0.5, 0.5], -TOL));
+        assert!(!patch.contains([0.5, 0.5], TOL));
+        assert_eq!(patch.area(), 0.75);
+        let border = patch.border_test();
+        assert!(border([[0.0, 0.5], [0.5, 0.5]]));
+        assert!(!border([[0.5, 0.5], [1.0, 0.5]]));
+    }
 
     #[test]
     fn rectangles_scale_to_longer_side_one() {

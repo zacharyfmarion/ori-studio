@@ -614,7 +614,7 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
     case 'squash_clearance':
       return {
         title: t('tools:fold.refusal.squashClearance.title', 'The flap needs more room'),
-        text: t('tools:fold.refusal.squashClearance.text', 'Clearance is uncertain beside the marked paper. Move it farther away before opening the flap.'),
+        text: t('tools:fold.refusal.squashClearance.text', 'The flap would cross the marked paper as it opens or closes. Move that paper out of its path.'),
       };
     case 'fold_paper_held':
       return {

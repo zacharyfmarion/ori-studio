@@ -54,6 +54,7 @@ const EXAMPLE_FILES = [
   'raise-flap-3d.osf',
   'pleat-on-standing-paper.osf',
   'squash-on-standing-paper.osf',
+  'squash-beside-raised-corner.osf',
 ];
 
 /**

@@ -253,6 +253,16 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     expect(step.fingerprint).toBe(exampleStep(flow.document, 7).expect);
   });
 
+  it('squashes the small flat pocket from the folded pane while the opposite corner stands', async () => {
+    const flow = await openedAt(4, EYE, 'squash-beside-raised-corner.osf');
+    act(() => flow.tools.selectTool('squash'));
+    const hit = await clickPane(flow.seen, onFoldedPane(flow, [0.925, 0.833]));
+    expect(hit?.pick?.placed?.seen).toBe('back');
+    await untilFlow(() => flow.seen.current?.preview.landedPlaced, 'the pocket beside the raised corner');
+    const step = await commitPreviewed(session, flow.seen);
+    expect(step.fingerprint).toBe(exampleStep(flow.document, 6).expect);
+  });
+
   it('starts at the crease’s angle with nothing to commit, commits 45°, then 180° lays the half flat', async () => {
     const flow = await openedAt(1);
     const hit = await clickSheet(flow, [0.503, 0.5]);
