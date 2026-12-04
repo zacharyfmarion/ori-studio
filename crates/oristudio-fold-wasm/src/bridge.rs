@@ -866,8 +866,8 @@ fn land_flat(
 
 /// One step from the 3D `parent`, held at `handle` (`crate::spatial`): a
 /// valley or mountain folds in 3D; a precrease creases the plane of its
-/// reference face; Turn over and Rotate turn the home camera; Import CP
-/// lands after it; every other op needs flat paper (D6).
+/// reference face; Turn over and Rotate turn the home camera, and a 3D turn
+/// tilts it; Import CP lands after it; every other op needs flat paper (D6).
 fn apply_placed(
     parent: &SpatialState,
     handle: u32,
@@ -907,6 +907,10 @@ fn apply_placed(
         }
         Op::Turn { axis } => view(parent.turn_over_about(*axis)),
         Op::Rotate { rotate } => view(parent.rotate(rotate.angle()?)),
+        Op::Rotate3d { turn } => match parent.turned_3d(turn.turn()?) {
+            Ok(state) => view(state),
+            Err(refusal) => Err(refusal.into()),
+        },
         Op::CpJump(jump) => land_jump(StateRef::Spatial(parent), jump),
         Op::Unfold(_)
         | Op::Refold(_)
@@ -1032,7 +1036,7 @@ pub(crate) fn flat_summary(state: &State) -> Summary {
         faces: state.faces().len(),
         pairs: state.order().len(),
         creases: crease_counts(state.creases()),
-        view: state.view(),
+        view: state.view().into(),
         residual: state.residual(),
         sheet: state.sheet().outline().to_vec(),
         crease_marks: state.crease_marks().len(),
@@ -1064,7 +1068,7 @@ fn spatial_summary(state: &SpatialState) -> Summary {
         faces: parts.faces.len(),
         pairs: parts.order.len(),
         creases: crease_counts(&parts.creases),
-        view: parts.view,
+        view: parts.home_view(),
         residual: state
             .planes()
             .iter()

@@ -130,7 +130,8 @@ impl SpatialBody {
             | SpatialRefusal::OrderUnknownFace { .. }
             | SpatialRefusal::EdgeOnContact { .. }
             | SpatialRefusal::NeedsUp
-            | SpatialRefusal::TuckNeedsFlatLanding => SpatialBody::Bare { code },
+            | SpatialRefusal::TuckNeedsFlatLanding
+            | SpatialRefusal::FlatParent => SpatialBody::Bare { code },
             SpatialRefusal::OpenUnknownCrease { edge }
             | SpatialRefusal::OpenNotFolded { edge }
             | SpatialRefusal::OpenInOnePlane { edge, .. }

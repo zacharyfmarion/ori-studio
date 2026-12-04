@@ -22,9 +22,9 @@
 use oristudio_fold::{
     AnchoredFold, Axiom, AxiomCandidate, Broken, ClosurePolicy, CrossSection, DepthChoice,
     Direction, EdgeId, FaceId, Fix as EngineFix, Flap, FoldActionGeometry, FoldLine, FoldRefusal,
-    LineRefusal, Placement, Refused, ReverseKind, ScenePoint, Seed, SheetSegment, SheetShape, Side,
-    SinkKind, SpatialRefusal, SpatialRefused, StartSide, StepSummary, StoredOpening, TurnAxis,
-    UpSide, VertexId, View, WitnessOrder,
+    HomeView, LineRefusal, Placement, Refused, ReverseKind, ScenePoint, Seed, SheetSegment,
+    SheetShape, Side, SinkKind, SpatialRefusal, SpatialRefused, StartSide, StepSummary,
+    StoredOpening, Turn3d, TurnAxis, UpSide, VertexId, WitnessOrder,
 };
 use oristudio_geometry::Line;
 use serde::{Deserialize, Serialize};
@@ -72,9 +72,9 @@ impl PaperShape {
 }
 
 /// One step (`FoldOp`). Valley, mountain, unfold and refold are all the
-/// engine's plain fold; a precrease folds and unfolds; turn and rotate change
-/// only the view. A valley or mountain can also stop part way, a 3D fold
-/// ([`PlainOp`], `crate::spatial`).
+/// engine's plain fold; a precrease folds and unfolds; turn, rotate and
+/// rotate-3d change only the view. A valley or mountain can also stop part
+/// way, a 3D fold ([`PlainOp`], `crate::spatial`).
 ///
 /// serde skips a key it does not know, so every op's keys are checked before
 /// it is read ([`crate::keys`]): a field this build does not know is refused,
@@ -95,6 +95,13 @@ pub enum Op {
     },
     Rotate {
         rotate: Rotation,
+    },
+    /// A 3D state's model turned as seen, by three angles: a tilt of its
+    /// home camera (`implementation-plans/fold-3d-hold-still.md`, "A 3D
+    /// turn"). Kebab case would spell it `rotate3d`, so it is named here.
+    #[serde(rename = "rotate-3d")]
+    Rotate3d {
+        turn: Turn3dInput,
     },
     /// Import CP (plan D16): a stored crease pattern and its order, landed
     /// as a new model (`io::jump`).
@@ -135,6 +142,7 @@ impl Op {
             Op::Refold(_) => "refold",
             Op::Turn { .. } => "turn",
             Op::Rotate { .. } => "rotate",
+            Op::Rotate3d { .. } => "rotate-3d",
             Op::CpJump(_) => "cp-jump",
             Op::AdjustOrder(_) => "adjust-order",
             Op::Collapse(_) => "collapse",
@@ -194,6 +202,7 @@ impl Op {
             | Op::Refold(_)
             | Op::Turn { .. }
             | Op::Rotate { .. }
+            | Op::Rotate3d { .. }
             | Op::CpJump(_)
             | Op::AdjustOrder(_)
             | Op::Collapse(_) => Takes::default(),
@@ -503,6 +512,31 @@ impl Rotation {
         Ok(match self.direction {
             RotationDirection::Ccw => turn,
             RotationDirection::Cw => -turn,
+        })
+    }
+}
+
+/// A 3D turn's three angles (`FoldTurn3d`), in degrees, each more than −180
+/// and at most 180, so a half turn has one spelling. Its own keys are
+/// checked here, since [`crate::keys`] checks only an op's: a key a newer
+/// build added is refused, never dropped.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Turn3dInput {
+    pub front_back: f64,
+    pub left_right: f64,
+    pub spin: f64,
+}
+
+impl Turn3dInput {
+    /// The engine's turn. An angle that is not finite, or lies outside
+    /// (−180, 180], is the caller's mistake: the document never writes one
+    /// (`foldSequenceFile.ts` locks such a step).
+    pub fn turn(&self) -> Result<Turn3d, BridgeError> {
+        Turn3d::new(self.front_back, self.left_right, self.spin).ok_or_else(|| {
+            BridgeError::InvalidInput(
+                "a 3D turn's angles are degrees, each more than -180 and at most 180".to_string(),
+            )
         })
     }
 }
@@ -1179,7 +1213,9 @@ pub struct Summary {
     pub pairs: usize,
     /// Front-relative, as stored and exported.
     pub creases: CreaseCounts,
-    pub view: View,
+    /// The view, with a 3D state's tilt only when it has one, as the scene
+    /// carries it.
+    pub view: HomeView,
     /// The largest disagreement between two images of one vertex.
     pub residual: f64,
     /// The sheet's outline, counter-clockwise, in sheet coordinates.

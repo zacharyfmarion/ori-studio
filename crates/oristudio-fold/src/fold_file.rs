@@ -24,8 +24,9 @@
 //!   Beloch's `beloch:faces_matrix` layout, so a reader that takes each frame
 //!   by itself reads Beloch's goldens and these files alike.
 //!   [`FOLD_STEP_MARKER`] marks the frame as ours and records the step and
-//!   the view. A step frame carries no crease marks: they are no edges of
-//!   its folded form, and the root holds the last state's.
+//!   the view, with a 3D state's tilt only when it has one. A step frame
+//!   carries no crease marks: they are no edges of its folded form, and the
+//!   root holds the last state's.
 //! - **A 3D state's frame** ([`spatial_step_frame`]) is written in the 3D
 //!   folded-form writer's conventions (`folding3d/interchange.rs`;
 //!   `implementation-plans/fold-3d-folds.md`, "Downstream", "FOLD export"):
@@ -82,7 +83,12 @@
 //! acts as the rigid motion of the model it describes ([`Pose::embed`]), so a
 //! turned-over 3D state is turned over about the display axis rather than
 //! mirrored, and paper lying on the table sits where a flat frame of the same
-//! view puts it. Each vertex is where the lowest-indexed face carrying it
+//! view puts it. A state turned in 3D adds its tilt after the view
+//! ([`crate::spatial::SpatialParts::home`]), so the frame shows the model as
+//! that step shows it; the marker records the tilt, row-major in the model
+//! frame, and writes no `tilt` key for a state without one, so every frame
+//! an earlier build wrote is written again byte for byte. Each vertex is
+//! where the lowest-indexed face carrying it
 //! places it, as the 3D writer welds (`interchange.rs`, "One position per
 //! vertex"): Edit's placement agrees between faces to within the gate's
 //! tolerance, and a chosen image is a real placed point.
@@ -110,7 +116,7 @@ use crate::pattern::{CreaseKind, FaceId, Letter};
 use crate::reversal::StateRef;
 use crate::spatial::{Pose, SpatialState, Vec3, degrees_of, signed_units};
 use crate::state::State;
-use crate::view::View;
+use crate::view::HomeView;
 
 /// Marks a step frame this engine wrote: `{schema, step, view}`.
 pub const FOLD_STEP_MARKER: &str = "oristudio:fold-step";
@@ -331,7 +337,11 @@ pub fn step_frame(state: &State) -> Result<FoldDocument, FoldExportError> {
         .insert(FACES_MATRIX_KEY.to_string(), Value::Array(matrices));
     frame.extra.insert(
         FOLD_STEP_MARKER.to_string(),
-        marker(FOLD_STEP_FRAME_SCHEMA_VERSION, state.step(), state.view()),
+        marker(
+            FOLD_STEP_FRAME_SCHEMA_VERSION,
+            state.step(),
+            &state.view().into(),
+        ),
     );
     Ok(frame)
 }
@@ -340,7 +350,7 @@ pub fn step_frame(state: &State) -> Result<FoldDocument, FoldExportError> {
 /// module docs).
 pub fn spatial_step_frame(state: &SpatialState) -> Result<FoldDocument, FoldExportError> {
     let parts = state.parts();
-    let camera = Pose::embed(&parts.view.transform());
+    let camera = parts.home();
     let placed: Vec<Pose> = state
         .poses()
         .iter()
@@ -397,7 +407,11 @@ pub fn spatial_step_frame(state: &SpatialState) -> Result<FoldDocument, FoldExpo
         .insert(FACES_MATRIX_3D_KEY.to_string(), Value::Array(matrices));
     frame.extra.insert(
         FOLD_STEP_MARKER.to_string(),
-        marker(FOLD_STEP_FRAME_3D_SCHEMA_VERSION, parts.step, parts.view),
+        marker(
+            FOLD_STEP_FRAME_3D_SCHEMA_VERSION,
+            parts.step,
+            &parts.home_view(),
+        ),
     );
     Ok(frame)
 }
@@ -438,12 +452,14 @@ pub fn spatial_face_orders(state: &SpatialState) -> Result<Vec<[i64; 3]>, LayerO
         .collect()
 }
 
-/// The marker of a step frame: its layout, its step and its view.
-fn marker(schema: u32, step: u32, view: View) -> Value {
+/// The marker of a step frame: its layout, its step and its view, the view
+/// written as the scene's wire writes it ([`HomeView`]): `tilt` only when the
+/// state has one.
+fn marker(schema: u32, step: u32, view: &HomeView) -> Value {
     json!({
         "schema": schema,
         "step": step,
-        "view": { "flipped": view.flipped, "rotation": view.rotation },
+        "view": view,
     })
 }
 
@@ -567,6 +583,34 @@ mod tests {
             |i: usize| m[4 * i] * p[0] + m[4 * i + 1] * p[1] + m[4 * i + 2] * p[2] + m[4 * i + 3];
         assert_eq!([row(0), row(1), row(2)], pose.apply(p));
         assert_eq!([m[2], m[6], m[10]], pose.normal());
+    }
+
+    /// An untilted view's marker is the one every earlier build wrote, byte
+    /// for byte; a tilt adds `tilt` to the view and nothing else.
+    #[test]
+    fn the_marker_writes_a_tilt_only_when_there_is_one() {
+        let view = crate::view::View {
+            flipped: true,
+            rotation: 0.25,
+        };
+        let earlier = json!({
+            "schema": FOLD_STEP_FRAME_3D_SCHEMA_VERSION,
+            "step": 7,
+            "view": { "flipped": view.flipped, "rotation": view.rotation },
+        });
+        let plain = marker(FOLD_STEP_FRAME_3D_SCHEMA_VERSION, 7, &view.into());
+        assert_eq!(plain.to_string(), earlier.to_string());
+        let tilt = [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]];
+        let tilted = HomeView {
+            tilt: Some(tilt),
+            ..view.into()
+        };
+        let mut written = marker(FOLD_STEP_FRAME_3D_SCHEMA_VERSION, 7, &tilted);
+        assert_eq!(written["view"]["tilt"], json!(tilt));
+        if let Some(seen) = written["view"].as_object_mut() {
+            seen.remove("tilt");
+        }
+        assert_eq!(written.to_string(), earlier.to_string());
     }
 
     #[test]

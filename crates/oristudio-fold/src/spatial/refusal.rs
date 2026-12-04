@@ -13,6 +13,7 @@
 //! crease that is not its flap's hinge), the flat code it runs on a
 //! plane keeps its codes, and the state it lands is refused by the gate's.
 //! [`SpatialRefused`] carries such a refusal with the fixes that would work.
+//! So does the 3D turn of a flat state, a view step with nothing to turn.
 
 use oristudio_cp::folding3d::{Fold3dRefusal, SeedKind};
 use oristudio_layer_order::FacePair;
@@ -208,6 +209,12 @@ pub enum SpatialRefusal {
     /// leave the crease's angle as it is.
     #[error("crease {edge} is not a hinge of the flap at {point:?}")]
     CreaseNotHinge { edge: EdgeId, point: Point },
+    /// A 3D turn (`rotate-3d`, `SpatialState::turned_3d`) of a state with no
+    /// open crease: flat paper is seen face-on and keeps no tilt
+    /// (`implementation-plans/fold-3d-hold-still.md` §4), so its turn is a
+    /// Turn over or a Rotate. No tool offers one there.
+    #[error("a flat state is turned over or rotated, not turned in 3D")]
+    FlatParent,
     /// A defect, never the input's fault.
     #[error("internal error: {message}")]
     Internal { message: String },
@@ -257,6 +264,7 @@ impl SpatialRefusal {
             SpatialRefusal::TuckNeedsFullTurn { .. } => "tuck_needs_full_turn",
             SpatialRefusal::CreaseNotFound { .. } => "crease_not_found",
             SpatialRefusal::CreaseNotHinge { .. } => "crease_not_hinge",
+            SpatialRefusal::FlatParent => "flat_parent",
             SpatialRefusal::Internal { .. } => "internal",
         }
     }
