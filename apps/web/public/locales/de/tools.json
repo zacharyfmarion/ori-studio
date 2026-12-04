@@ -822,6 +822,14 @@
         "text": "Ein Punkt der bewegten Lagen käme um Haaresbreite innerhalb der Kante einer anderen Lage zu liegen.",
         "title": "Ein Punkt landet knapp innerhalb einer Kante"
       },
+      "squashClearance": {
+        "text": "Neben dem markierten Papier ist der Freiraum ungewiss. Bewege es weiter weg, bevor du die Klappe öffnest.",
+        "title": "Die Klappe braucht mehr Platz"
+      },
+      "squashPlane": {
+        "text": "Verwende eine Klappe mit gefalteter Scharnierkante auf einem flachen oder aufgerichteten Abschnitt.",
+        "title": "Zweilagige Klappe wählen"
+      },
       "stackedTooDeep": {
         "fold": "Diese Faltung würde die Lagen zu tief stapeln, als dass sich ihre Reihenfolge bestimmen ließe: bis zu {{deepest, number}} übereinander. Falte weniger Lagen.",
         "pattern": "Dieses Faltmuster stapelt seine Lagen zu tief, als dass sich ihre Reihenfolge bestimmen ließe: bis zu {{deepest, number}} übereinander. Importiere ein einfacheres Muster.",

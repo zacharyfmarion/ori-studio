@@ -57,6 +57,7 @@
  */
 import type { Point } from '../../../lib/geometry';
 import {
+  type FoldWorkingPlane,
   FOLD_SWIVEL_KINDS,
   isSwivelEdgeOp,
   isFoldedSwivelOp,
@@ -279,8 +280,8 @@ export function swivelLinesOf(
 }
 
 /** A squash of the flap a sheet point names, about the hinge the intent takes: the drawn one, when it is. */
-function squashOp(flap: SheetPoint, intent: Pick<FoldVertexIntent, 'direction' | 'hinge'>): FoldVertexOp {
-  return { kind: 'squash', flap, direction: intent.direction, ...(intent.hinge ? { hinge: intent.hinge } : {}) };
+function squashOp(flap: SheetPoint, intent: Pick<FoldVertexIntent, 'direction' | 'hinge'>, plane?: FoldWorkingPlane): FoldVertexOp {
+  return { kind: 'squash', flap, direction: intent.direction, ...(plane ? { plane: { on: plane.on, seen: plane.seen } } : {}), ...(intent.hinge ? { hinge: intent.hinge } : {}) };
 }
 
 /**
@@ -291,11 +292,12 @@ function squashOp(flap: SheetPoint, intent: Pick<FoldVertexIntent, 'direction' |
 export function squashOpAt(
   index: FoldPickIndex,
   intent: Pick<FoldVertexIntent, 'direction' | 'squashHinge' | 'hinge'>,
-  scene: Point
+  scene: Point,
+  plane?: FoldWorkingPlane
 ): FoldVertexOp | null {
   if (intent.squashHinge === 'line' && !intent.hinge) return null;
   const flap = layerSheetPointAt(index, scene, intent.direction);
-  return flap ? squashOp(flap, intent) : null;
+  return flap ? squashOp(flap, intent, plane) : null;
 }
 
 /**
@@ -472,7 +474,7 @@ export function vertexAskedOp(intent: FoldVertexIntent, index: FoldPickIndex): F
       if (picks.length < 1) return null;
       const flap = layer(picks[0]);
       if (!flap) return offPaper(null);
-      return squashOp(flap, intent);
+      return squashOp(flap, intent, picks[0]?.placed);
     }
     case 'petal': {
       const clicks = petalHingeClicks(intent);

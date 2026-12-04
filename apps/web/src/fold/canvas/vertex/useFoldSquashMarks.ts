@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { Point } from '../../../lib/geometry';
 import { canonicalJson } from '../../document/foldDigest';
 import type { FoldSquashAnalysis, FoldVertexAnalysis } from '../../engine/foldEngineSquashWire';
@@ -8,12 +8,15 @@ import { sameSquashFlap, squashRegionOnFolded } from '../../tools/vertex/squashG
 import { squashFlapKey, squashOpAt, storedLine } from '../../tools/vertex/vertexStep';
 import type { FoldOverlayRegions } from '../foldPaneOverlays';
 import type { FoldHit, FoldPaneId, FoldPickIndex } from '../foldPicking';
+import type { FoldPlacedPicking } from '../placed/foldPlacedPicking';
 import { useFoldFlapAnswers } from './useFoldFlapAnswers';
 
 /** What a squash's flap click lights before it is made, and the hover that feeds it. */
 export interface FoldSquashMarks {
   /** The flaps the engine has described under the pointer, on the folded pane; null when no flap is being picked. */
   regions: Readonly<Record<FoldPaneId, FoldOverlayRegions>> | null;
+  /** The two walls under the pointer on standing paper, by material face ID. */
+  placedWalls: readonly number[] | null;
   /** Told what is under the pointer on the folded pane (`FoldPane`'s `onHover`). */
   onHover: (hit: FoldHit | null) => void;
 }
@@ -44,7 +47,8 @@ const NO_REGION: FoldOverlayRegions = { polygons: [], picked: null, at: () => nu
 export function useFoldSquashMarks(
   session: FoldSessionSurface,
   index: FoldPickIndex | null,
-  tools: Pick<FoldToolState, 'tool' | 'squashHinge' | 'takenLine' | 'picks' | 'vertexDirection'>
+  tools: Pick<FoldToolState, 'tool' | 'squashHinge' | 'takenLine' | 'picks' | 'vertexDirection'>,
+  picking: FoldPlacedPicking | null = null
 ): FoldSquashMarks {
   const state = session.cursor.state;
   const stateKey = state ? `${state.generation}:${state.id}` : null;
@@ -56,6 +60,7 @@ export function useFoldSquashMarks(
   const intent = useMemo(() => ({ direction, squashHinge: squashHinge ?? 'folded', hinge }), [direction, squashHinge, hinge]);
   const scope = choosing && stateKey ? `${stateKey}|${hinge ? canonicalJson(hinge) : 'folded'}|${direction}` : null;
   const { byKey, ask } = useFoldFlapAnswers(session, scope, readSquash, 'fold:squash-flap');
+  const [placedKey, setPlacedKey] = useState<string | null>(null);
 
   const keyAt = useCallback(
     (hit: FoldHit | null) => {
@@ -67,12 +72,21 @@ export function useFoldSquashMarks(
 
   const onHover = useCallback(
     (hit: FoldHit | null) => {
-      if (!choosing || !index) return;
+      if (!choosing) return;
       const at = paperOf(hit);
-      const key = keyAt(hit);
-      if (key && at) ask(key, squashOpAt(index, intent, at));
+      const placed = hit?.pick?.placed;
+      if (picking) {
+        const planeIndex = placed && picking.index(placed.plane, placed);
+        const flap = at && planeIndex ? squashFlapKey(planeIndex, direction, sceneLine, at) : null;
+        const key = flap && placed ? `${placed.plane}:${placed.seen}:${flap}` : null;
+        setPlacedKey(key);
+        if (key && at && planeIndex) ask(key, squashOpAt(planeIndex, intent, at, placed));
+      } else if (index && at) {
+        const key = keyAt(hit);
+        if (key) ask(key, squashOpAt(index, intent, at));
+      }
     },
-    [choosing, index, keyAt, ask, intent]
+    [choosing, index, keyAt, ask, intent, picking, direction, sceneLine]
   );
 
   // The flaps the engine described, each once, with where each key lies.
@@ -101,5 +115,7 @@ export function useFoldSquashMarks(
     return { folded: { polygons: flaps.list.map((flap) => flap.folded), picked: null, at }, 'crease-pattern': NO_REGION };
   }, [choosing, index, keyAt, flaps]);
 
-  return { regions, onHover };
+  const hovered = choosing && picking && placedKey ? byKey[placedKey] : undefined;
+  const placedWalls = useMemo(() => hovered?.status === 'flap' ? [...hovered.analysis.upper, ...hovered.analysis.lower] : null, [hovered]);
+  return { regions, placedWalls, onHover };
 }

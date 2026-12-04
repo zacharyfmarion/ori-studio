@@ -204,7 +204,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     [view.index, toolState, preview.locatedLine]
   );
   // A squash's flap under the pointer, before it is clicked.
-  const squashMarks = useFoldSquashMarks(session, view.index, toolState);
+  const squashMarks = useFoldSquashMarks(session, view.index, toolState, placedTools.picking);
   // Collapse's creases set on both panes, and a point they do not fold at.
   const collapseMarks = useFoldCreaseCollapseMarks(preview.creaseCollapse, view.scene, inks);
   const pending = collapseMarks.pending ?? fanMarks?.pending ?? petalMarks.pending ?? swivelMarks.pending ?? takenLines ?? repeatCreases;
@@ -221,6 +221,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     picks: placedPicks,
     plane: toolState.picks[0]?.placed?.plane ?? null,
     preview,
+    squashWalls: squashMarks.placedWalls,
     hoveredFlap: toolState.hoveredFlap,
     inks,
   });

@@ -49,18 +49,18 @@ describe('selectFoldTool', () => {
   it('takes no tool that needs flat paper on a 3D step, saying why, and leaves the tool in hand', () => {
     onStep(true);
     const tools = createFoldTools();
-    for (const id of ['squash', 'inside-reverse', 'crimp', 'pleat', 'tuck', 'open-sink', 'adjust-order', 'collapse'] as const) {
+    for (const id of ['inside-reverse', 'crimp', 'tuck', 'open-sink', 'adjust-order', 'collapse'] as const) {
       expect(selectFoldTool(tools, id)).toBe(false);
       expect(tools.store.getState().tool).toBe('valley');
     }
-    expect(toasts.info).toHaveBeenCalledTimes(8);
+    expect(toasts.info).toHaveBeenCalledTimes(6);
     expect(toasts.info).toHaveBeenLastCalledWith(NEEDS_FLAT);
   });
 
   it('takes the tools that work on a 3D step in hand there', () => {
     onStep(true);
     const tools = createFoldTools();
-    for (const id of ['mountain', 'precrease', 'divide-line', 'valley'] as const) {
+    for (const id of ['mountain', 'precrease', 'divide-line', 'pleat', 'squash', 'valley'] as const) {
       expect(selectFoldTool(tools, id)).toBe(true);
       expect(tools.store.getState().tool).toBe(id);
     }

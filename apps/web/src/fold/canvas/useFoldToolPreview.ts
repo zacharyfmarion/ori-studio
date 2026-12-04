@@ -94,7 +94,7 @@ export interface FoldToolStep {
   key: string;
 }
 
-/** A previewed fold's landed state, as the crease-pattern pane draws it: flat, or a Repeat's 3D one (`landedPlaced`). */
+/** A previewed fold's landed state, including its new creases on the crease-pattern pane. */
 export interface FoldLandedPreview<S extends FoldStateScene = FoldScene> {
   scene: S;
   summary: FoldStateSummary;
@@ -102,10 +102,10 @@ export interface FoldLandedPreview<S extends FoldStateScene = FoldScene> {
   added: ReadonlySet<number>;
 }
 
-/** The landed scene a preview is drawn from: a flat one, and a 3D one for Repeat alone (`landedPlaced`); null for any other. */
-function landedSceneOf(scene: FoldStateScene | undefined, repeating: boolean): FoldStateScene | null {
+/** Read the landed scene when the tool previews this kind of geometry. */
+function landedSceneOf(scene: FoldStateScene | undefined, showPlaced: boolean): FoldStateScene | null {
   if (!scene) return null;
-  return isPlacedFoldScene(scene) && !repeating ? null : scene;
+  return isPlacedFoldScene(scene) && !showPlaced ? null : scene;
 }
 
 const isFlatLanded = (landed: FoldLandedPreview<FoldStateScene>): landed is FoldLandedPreview => !isPlacedFoldScene(landed.scene);
@@ -187,11 +187,8 @@ export interface FoldToolPreview {
   /** Tier 3: the state it lands, once it has. Flat: a 3D landing's is `landedPlaced`, or none. */
   landed: FoldLandedPreview | null;
   /**
-   * A Repeat's landed state when it is 3D (`implementation-plans/fold-3d-repeat.md`
-   * §6): the creases it adds are the crease pattern's instruction, as a flat
-   * landing's are. Every other reader of a landed state reads a flat one
-   * (`landed`), so it is apart; null for every other tool, and for a flat
-   * landing.
+   * The spatial result of a Repeat, Pleat or Squash. Its new creases are the
+   * instruction shown on the crease-pattern pane.
    */
   landedPlaced?: FoldLandedPreview<FoldPlacedScene> | null;
   /** Why it does not land; null while it does, or has not been asked. */
@@ -331,7 +328,7 @@ export function useFoldToolPreview(
   const secondAxiom = useMemo(() => tool === 'pleat'
     ? axiomLineOfPicks(secondLineMode, picks.slice(lineModeInput(lineMode).steps.length)) : null,
     [tool, secondLineMode, picks, lineMode]);
-  const secondRoots = useFoldAxiomCandidates(session, secondAxiom);
+  const secondRoots = useFoldAxiomCandidates(session, secondAxiom, null, picks[0]?.placed?.on ?? null);
   const secondCandidate = secondRoots?.candidates?.[tools.secondRoot ?? 0] ?? secondRoots?.candidates?.[0] ?? null;
   // Keep the mountain's root picker available until valley picks begin.
   // Once they do, only the valley's independently stored choice can change.
@@ -527,6 +524,7 @@ export function useFoldToolPreview(
   const collapseStep = creaseCollapse?.step ?? null;
   const unfolding = tools.tool === 'unfold-to';
   const repeating = tools.tool === 'repeat';
+  const showPlacedLanding = repeating || tools.tool === 'pleat' || tools.tool === 'squash';
   const unfoldStep = unfold?.step ?? null;
   const repeatStep = repeat?.step ?? null;
   // Rotate's step is its rotation, from the moment it is in hand: it locates nothing.
@@ -739,8 +737,7 @@ export function useFoldToolPreview(
   const pending = session.pending;
   const pendingFor = step && pending.status !== 'idle' && foldStepInputKey(pending.request) === step.key ? pending : null;
   const landedState = pendingFor?.status === 'landed' ? pendingFor : null;
-  // None for another tool's 3D landing: its crease-pattern preview is its own (plan Phase 3). A Repeat's is drawn as
-  // a flat one's is, its creases the instruction (`implementation-plans/fold-3d-repeat.md` §6), apart (`landedPlaced`).
+  // The crease-pattern pane can show a multi-crease step's spatial result directly.
   const [landed, setLanded] = useState<{ key: string; landed: FoldLandedPreview<FoldStateScene> | null } | null>(null);
   const landedKey = landedState ? `${landedState.state.generation}:${landedState.state.id}` : null;
   // Answered in the preview's own turn, as a preview's always are: shown on
@@ -750,11 +747,11 @@ export function useFoldToolPreview(
   // The step the preview is folded from: what a step with no summary of its own added is what came after it.
   const parentStep = session.cursor.summary?.step ?? null;
   const heldLanded = useMemo(() => {
-    const scene = landedSceneOf(heldScene?.value, repeating);
+    const scene = landedSceneOf(heldScene?.value, showPlacedLanding);
     return landedState && scene && heldSummary
       ? landedPreviewOf(landedState.summary, scene, heldSummary.value, parentStep)
       : null;
-  }, [landedState, heldScene, heldSummary, parentStep, repeating]);
+  }, [landedState, heldScene, heldSummary, parentStep, showPlacedLanding]);
   useEffect(() => {
     if (!landedState || landedKey === null || heldLanded) return undefined;
     let current = true;
@@ -762,7 +759,7 @@ export function useFoldToolPreview(
     void Promise.all([query(handle, FOLD_SCENE_QUERY), query(handle, FOLD_STEP_SUMMARY_QUERY)]).then(
       ([scene, stepSummary]) => {
         if (!current || scene.status !== 'answered') return;
-        const shown = landedSceneOf(scene.value, repeating);
+        const shown = landedSceneOf(scene.value, showPlacedLanding);
         setLanded({
           key: landedKey,
           landed: shown
@@ -775,7 +772,7 @@ export function useFoldToolPreview(
     return () => {
       current = false;
     };
-  }, [query, landedState, landedKey, heldLanded, parentStep, repeating]);
+  }, [query, landedState, landedKey, heldLanded, parentStep, showPlacedLanding]);
 
   // A tuck no layer takes is offered its flaps once its layers are analysed.
   const compoundRefused = tools.tool === 'tuck' ? tuckRefusedWithFlaps(tuckStep.refused, analysis) : compoundStep?.refused;

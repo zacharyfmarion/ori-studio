@@ -101,7 +101,6 @@
 
 use std::collections::HashMap;
 
-use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::{
     ChoiceCount, CompoundRefused, Direction, FanAnalysis, FoldActionGeometry, LineRefusal,
     PetalAnalysis, PetalFold, PetalHinge, RabbitEar, Refused, Squash, SquashAnalysis, State,
@@ -109,6 +108,7 @@ use oristudio_fold::{
     SwivelValleyMountain, SwivelValleyMountainAnalysis, VertexChoice, VertexChoices, VertexFolded,
     VertexOutcome, WitnessOrder,
 };
+use oristudio_fold::{numerics::MIN_FEATURE, reversal::StateRef};
 use oristudio_geometry::Line;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -119,6 +119,7 @@ use crate::compound::{
 };
 use crate::ops_reverse::MAX_ORDERS;
 use crate::resolve::{Rejection, check_choices, finite_point};
+use crate::spatial::squash::PlacedSquash;
 use crate::wire::{
     Applied, BridgeError, BridgeRefusal, Choices, LineInput, Op, Outcome, Point, Refusal, SeedInput,
 };
@@ -126,6 +127,14 @@ use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 
 // ---------------------------------------------------------------------------
 // The document's ops
+
+/// The material face and its visible side when the first pick fixed a plane.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkingPlane {
+    pub on: Point,
+    pub seen: crate::wire::PaperSide,
+}
 
 /// `FoldSquashOp`: the flap by a sheet point on its upper layer as the
 /// viewer sees it; where its spine lands, a model-frame direction from the
@@ -135,7 +144,10 @@ use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 /// for a flap whose walls are several plies, how many of its layers at the
 /// flap point lie above where it opens (absent: between its walls).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SquashOp {
+    #[serde(default)]
+    pub plane: Option<WorkingPlane>,
     pub flap: Point,
     #[serde(default)]
     pub target: Option<Point>,
@@ -583,7 +595,7 @@ fn seed(seed: &SeedInput) -> Result<oristudio_fold::Seed, BridgeError> {
 
 /// The picture of `op` on `parent`, with `landed`'s cover at the arrow's
 /// head once it has landed (the engine's `compound::vertex`).
-fn picture(
+pub(crate) fn picture(
     parent: &State,
     op: &EngineOp,
     landed: Option<&State>,
@@ -600,7 +612,7 @@ fn picture(
 }
 
 /// The fold, as the engine lands it.
-fn fold(parent: &State, fold: &VertexFold) -> Result<VertexOutcome, CompoundRefused> {
+pub(crate) fn fold(parent: &State, fold: &VertexFold) -> Result<VertexOutcome, CompoundRefused> {
     let choices = &fold.choices;
     match &fold.op {
         EngineOp::Squash(op) => parent.squash(op, choices),
@@ -1098,8 +1110,14 @@ pub struct Choose {
 /// start at 1 and are never reused while this store lives.
 #[derive(Debug, Default)]
 pub struct Pending {
-    held: HashMap<u32, (u32, VertexChoice, EngineOp)>,
+    held: HashMap<u32, (u32, VertexChoice, PendingOp)>,
     last: u32,
+}
+
+#[derive(Debug)]
+enum PendingOp {
+    Flat(EngineOp),
+    Spatial(Box<Op>),
 }
 
 impl Pending {
@@ -1119,7 +1137,38 @@ impl Pending {
         op: &Op,
         choices: &Choices,
     ) -> Result<Outcome<VertexTried>, BridgeError> {
-        // A vertex fold needs flat paper (plan D6).
+        if let (Op::Squash(_), StateRef::Spatial(parent)) = (op, bridge.state(state)?) {
+            let squash = match settle(PlacedSquash::new(parent, op, choices))? {
+                Ok(squash) => squash,
+                Err(refusal) => return Ok(Outcome::Refused(refusal)),
+            };
+            return Ok(match squash.fold() {
+                Ok(VertexOutcome::Landed(folded)) => match settle(squash.place(*folded))? {
+                    Ok(folded) => Outcome::Ok(VertexTried::Landed(Box::new(
+                        bridge.hold_squash(state, folded),
+                    ))),
+                    Err(refusal) => Outcome::Refused(refusal),
+                },
+                Ok(VertexOutcome::ChooseOrder(choice)) => {
+                    // A chooser must not offer an order for a held or obstructed flap.
+                    let first = vec![0; choice.completions().components().len()];
+                    let check = choice
+                        .pick(&first)
+                        .map_err(|r| Rejection::Refused(r.into()))
+                        .and_then(|folded| squash.place(folded));
+                    match settle(check)? {
+                        Ok(_) => Outcome::Ok(self.hold(
+                            state,
+                            *choice,
+                            PendingOp::Spatial(Box::new(op.clone())),
+                        )),
+                        Err(refusal) => Outcome::Refused(refusal),
+                    }
+                }
+                Err(refusal) => Outcome::Refused(compound_refusal(refusal)),
+            });
+        }
+        // Other vertex folds need flat paper.
         let parent = match bridge.flat_parent(state, op.kind())? {
             Ok(parent) => parent,
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
@@ -1143,18 +1192,7 @@ impl Pending {
                 )))
             }
             Ok(VertexOutcome::ChooseOrder(choice)) => {
-                let count = choice.count();
-                let components = choice
-                    .completions()
-                    .components()
-                    .iter()
-                    .map(|c| c.orders.len())
-                    .collect();
-                Outcome::Ok(VertexTried::Choose(Choose {
-                    pending: self.hold(state, *choice, resolved.op),
-                    count,
-                    components,
-                }))
+                Outcome::Ok(self.hold(state, *choice, PendingOp::Flat(resolved.op)))
             }
             Err(refused) => Outcome::Refused(compound_refusal(refused)),
         })
@@ -1172,13 +1210,28 @@ impl Pending {
             .get(&pending)
             .ok_or_else(|| BridgeError::InvalidInput(format!("no pending choice {pending}")))?;
         Ok(match held.pick(choice) {
-            Ok(folded) => {
-                let landed = Landed {
-                    folded: Box::new(folded),
-                    op: op.clone(),
-                };
-                Outcome::Ok(bridge.hold_compound(Box::new(landed), *parent))
-            }
+            Ok(folded) => match op {
+                PendingOp::Spatial(saved) => {
+                    let StateRef::Spatial(paper) = bridge.state(*parent)? else {
+                        return Err(BridgeError::InvalidInput(
+                            "spatial squash lost its parent".into(),
+                        ));
+                    };
+                    let result = PlacedSquash::new(paper, saved, &Choices::default())
+                        .and_then(|squash| squash.place(folded));
+                    match settle(result)? {
+                        Ok(folded) => Outcome::Ok(bridge.hold_squash(*parent, folded)),
+                        Err(refusal) => Outcome::Refused(refusal),
+                    }
+                }
+                PendingOp::Flat(op) => {
+                    let landed = Landed {
+                        folded: Box::new(folded),
+                        op: op.clone(),
+                    };
+                    Outcome::Ok(bridge.hold_compound(Box::new(landed), *parent))
+                }
+            },
             Err(refusal) => Outcome::Refused(refusal.into()),
         })
     }
@@ -1188,7 +1241,14 @@ impl Pending {
         self.held.remove(&pending).is_some()
     }
 
-    fn hold(&mut self, parent: u32, choice: VertexChoice, op: EngineOp) -> u32 {
+    fn hold(&mut self, parent: u32, choice: VertexChoice, op: PendingOp) -> VertexTried {
+        let count = choice.count();
+        let components = choice
+            .completions()
+            .components()
+            .iter()
+            .map(|c| c.orders.len())
+            .collect();
         loop {
             self.last = self.last.wrapping_add(1);
             if self.last != 0 && !self.held.contains_key(&self.last) {
@@ -1196,7 +1256,11 @@ impl Pending {
             }
         }
         self.held.insert(self.last, (parent, choice, op));
-        self.last
+        VertexTried::Choose(Choose {
+            pending: self.last,
+            count,
+            components,
+        })
     }
 }
 

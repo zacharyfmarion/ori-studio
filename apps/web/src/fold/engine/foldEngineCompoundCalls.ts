@@ -1,5 +1,4 @@
-import { pleatOrderSearch, pleatOrders, pleatSearchBudget, type PleatInput } from '../tools/pleat/pleatEngine';
-import type { FoldWasmEngine } from './foldEngineCalls';
+import { pleatOrderSearch, pleatOrders, pleatSearchBudget, type PleatInput, type PleatEngine } from '../tools/pleat/pleatEngine';
 import { runFoldSearch, type FoldSearch } from './foldSearch';
 import type { FoldPleatOp } from '../document/foldSequenceDocument';
 /**
@@ -116,7 +115,7 @@ export function createFoldEngineCompoundCalls(engine: FoldWasmCompoundEngine): F
     releaseOrderSearch(state) { engine.release_order_search?.(requireHandle('state', state)); },
     orderSelection(state, op, choices, query) {
       requireIndex(query);
-      if (op.kind === 'pleat') return pleatOrders(engine as FoldWasmEngine & FoldWasmCompoundEngine, requireHandle('state', state), op, choices, query);
+      if (op.kind === 'pleat') return pleatOrders(engine as PleatEngine, requireHandle('state', state), op, choices, query);
       if (query.searchMs !== undefined && isFoldPlacementOp(requireObject('op', op))) {
         return runFoldSearch(foldPlacementSearch(engine, requireHandle('state', state), op, choices, query), foldPlacementSearchBudget(query));
       }
@@ -126,7 +125,7 @@ export function createFoldEngineCompoundCalls(engine: FoldWasmCompoundEngine): F
       requireIndex(query);
       requireObject('op', op);
       return {
-        search: pleatOrderSearch(engine as FoldWasmEngine & FoldWasmCompoundEngine, requireHandle('state', state), op, choices, query),
+        search: pleatOrderSearch(engine as PleatEngine, requireHandle('state', state), op, choices, query),
         budgetMs: pleatSearchBudget(query),
       };
     },

@@ -84,13 +84,13 @@ afterEach(() => {
 describe('useFoldRailGroups on a 3D state', () => {
   it('greys out the tools that need flat paper while the step on screen is 3D, and brings them back once it is flat', () => {
     act(() => root.render(<Probe />));
-    for (const id of ['squash', 'inside-reverse', 'adjust-order']) {
+    for (const id of ['petal', 'inside-reverse', 'adjust-order']) {
       expect(item(id)).toMatchObject({ available: false, reason: NEEDS_FLAT });
     }
     // Repeat works there, as Mountain does (fold-3d-repeat R1).
     for (const id of ['mountain', 'repeat']) expect(item(id)).toMatchObject({ available: true, reason: null });
     // Picking a greyed tool on the rail does nothing, and says why.
-    act(() => item('squash').select());
+    act(() => item('petal').select());
     expect(foldTools().store.getState().tool).toBe('valley');
     expect(toasts.info).toHaveBeenCalledExactlyOnceWith(NEEDS_FLAT);
     // The step on screen lands flat: the same mount offers them again, and takes one.

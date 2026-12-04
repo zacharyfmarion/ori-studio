@@ -606,6 +606,16 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
       };
     // A fold that stops short of flat, or of paper standing out of flat
     // (plan, "Folding a 3D model").
+    case 'squash_working_plane':
+      return {
+        title: t('tools:fold.refusal.squashPlane.title', 'Pick a two-layer flap'),
+        text: t('tools:fold.refusal.squashPlane.text', 'Use a flap with a folded hinge on one flat or raised panel.'),
+      };
+    case 'squash_clearance':
+      return {
+        title: t('tools:fold.refusal.squashClearance.title', 'The flap needs more room'),
+        text: t('tools:fold.refusal.squashClearance.text', 'Clearance is uncertain beside the marked paper. Move it farther away before opening the flap.'),
+      };
     case 'fold_paper_held':
       return {
         title: t('tools:fold.refusal.paperHeld.title', 'This part is still joined'),

@@ -98,6 +98,16 @@ impl Sheet {
     /// origin with longer side 1. Either orientation is accepted and stored
     /// counter-clockwise.
     pub fn polygon(points: Vec<Point>) -> Result<Sheet, FoldRefusal> {
+        let sheet = Sheet::patch(points)?;
+        let [x0, y0, x1, y1] = convex::bounding_box(sheet.outline());
+        if x0.abs() > TOL || y0.abs() > TOL || ((x1 - x0).max(y1 - y0) - 1.0).abs() > TOL {
+            return Err(FoldRefusal::SheetNotInUnitFrame);
+        }
+        Ok(sheet)
+    }
+
+    /// A convex portion of a sheet, expressed in the original material coordinates.
+    pub(crate) fn patch(points: Vec<Point>) -> Result<Sheet, FoldRefusal> {
         let n = points.len();
         if n < 3 {
             return Err(FoldRefusal::SheetTooFewPoints { count: n });
@@ -118,10 +128,6 @@ impl Sheet {
         }
         if !convex::is_convex(&outline, TOL) {
             return Err(FoldRefusal::SheetNotConvex);
-        }
-        let [x0, y0, x1, y1] = convex::bounding_box(&outline);
-        if x0.abs() > TOL || y0.abs() > TOL || ((x1 - x0).max(y1 - y0) - 1.0).abs() > TOL {
-            return Err(FoldRefusal::SheetNotInUnitFrame);
         }
         Ok(Sheet { outline })
     }

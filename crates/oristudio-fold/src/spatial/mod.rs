@@ -111,6 +111,8 @@ mod refusal;
 mod scene;
 mod search;
 mod sides;
+mod squash;
+pub use squash::SquashPlane;
 mod view;
 
 use std::collections::BTreeMap;

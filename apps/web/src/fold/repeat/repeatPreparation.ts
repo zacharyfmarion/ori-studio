@@ -832,7 +832,8 @@ export function mirrorVariants(
   predicted: RepeatMirrored,
   side: RepeatSide,
 ): RepeatMirrored[] {
-  if (readOnItsPaper(predicted.op)) return [predicted];
+  if (readOnItsPaper(predicted.op) || ((predicted.op.kind === 'squash' || predicted.op.kind === 'pleat') && predicted.op.plane))
+    return [predicted];
   const variants = [predicted];
   const other = otherDirection(predicted);
   if (other) variants.push(other);

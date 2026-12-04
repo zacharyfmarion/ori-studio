@@ -399,7 +399,7 @@ describe('the canvas’s selectTool on a 3D state (fold-3d-folds D6)', () => {
     const tools = createFoldTools();
     act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={preview({ step: null })} />));
     // A key reaches the tools through the canvas's verbs (`useFoldCanvasShortcuts`), not the rail.
-    act(() => bound!.verbs.selectTool('squash'));
+    act(() => bound!.verbs.selectTool('petal'));
     expect(tools.store.getState().tool).toBe('valley');
     expect(info).toHaveBeenCalledExactlyOnceWith('Needs flat paper. Fold or unfold every flap until the model lies flat.');
     act(() => bound!.verbs.selectTool('mountain'));

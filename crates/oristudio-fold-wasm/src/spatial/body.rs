@@ -129,6 +129,8 @@ impl SpatialBody {
             | SpatialRefusal::FaceMap { .. }
             | SpatialRefusal::OrderUnknownFace { .. }
             | SpatialRefusal::EdgeOnContact { .. }
+            | SpatialRefusal::SquashWorkingPlane
+            | SpatialRefusal::SquashClearance { .. }
             | SpatialRefusal::NeedsUp
             | SpatialRefusal::TuckNeedsFlatLanding => SpatialBody::Bare { code },
             SpatialRefusal::OpenUnknownCrease { edge }

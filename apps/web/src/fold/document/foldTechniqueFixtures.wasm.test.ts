@@ -33,6 +33,8 @@ import {
   type FoldDirection,
   type FoldOp,
   type FoldPlainOp,
+  type FoldPleatOp,
+  type FoldSquashOp,
   type FoldPrecreaseOp,
   type FoldReverseOp,
   type FoldSeed,
@@ -265,6 +267,52 @@ function inside(ring: readonly Point[], [x, y]: Point): boolean {
 }
 
 const FIXTURES_BUILT: readonly Fixture[] = [
+  {
+    folder: 'fold-examples',
+    slug: 'pleat-on-standing-paper',
+    title: 'Pleat on the table and on a raised panel',
+    build(seq) {
+      for (const raised of [false, true]) {
+        const moving: Point = [0.5, raised ? 0.4 : 0.1];
+        seq.add(raised ? 'Stand the upper three quarters upright. Work on the raised panel.'
+          : 'Stand the bottom quarter upright. Work on the paper on the table.',
+          { ...plain('valley', [0, 0.25], [1, 0.25], moving), angle: 90, on: moving }, { parent: null });
+        const pleat: FoldPleatOp = {
+          kind: 'pleat', line: free([0, 0.65], [1, 0.65]), second: free([0, 0.85], [1, 0.85]),
+          moving: [0.5, 0.75], seed: ALL, plane: { on: [0.5, 0.7], seen: 'front' },
+        };
+        const order = landed(seq.e.compound.orderSelection(seq.state(), pleat, undefined, { index: 0 }), 'pleat placements');
+        expect(order.pleat).toHaveLength(2);
+        seq.add('Make a mountain at y = 0.65 and a valley at y = 0.85. Both folds belong to this one Pleat step.',
+          { ...pleat, resolved: order.pleat });
+      }
+    },
+  },
+  {
+    folder: 'fold-examples',
+    slug: 'squash-on-standing-paper',
+    title: 'Squash a two-layer flap beside standing paper',
+    build(seq) {
+      seq.add('Valley-fold the left strip onto the sheet along x = 0.2.', plain('valley', [0.2, 0], [0.2, 1], [0.1, 0.8]));
+      const pocket = seq.add('Mountain-fold the lower half behind the upper half to make the pocket.',
+        plain('mountain', [0.21, 0.5], [0.99, 0.5], [0.5, 0.1]));
+      const squash: FoldSquashOp = { kind: 'squash', flap: [0.1, 0.9], direction: 'valley', plane: { on: [0.1, 0.9], seen: 'back' } };
+      for (const [x, lift, angle, reason, note] of [
+        [0.65, true, 90, 'fold_paper_held', 'Held flap. Try Squash near the upper left of the folded pocket. The narrow base still holds its moving wall.'],
+        [0.71, true, 105, 'squash_clearance', 'Obstructed opening. At 105°, the base leans into the flap’s path. Try the same Squash.'],
+        [0.96, false, 90, null, 'Raise the far right strip. The pocket stays on the table with room to open.'],
+        [0.96, true, 90, null, 'Stand the pocket upright. Squash the exposed flap on its back near sheet point (0.1, 0.9).'],
+      ] as const) {
+        seq.add(note, { ...plain('valley', [x, 0.6], [x, 0.9], [lift ? 0.43 : (1 + x) / 2, 0.77]),
+          angle, on: [0.43, 0.77] }, { parent: pocket });
+        if (reason) {
+          expect(seq.e.calls.step(seq.state(), squash)).toMatchObject({ status: 'refused', refusal: { code: reason } });
+        } else {
+          seq.add('Squash the two walls flat in their plane. The adjacent base keeps its position and its right angle.', squash);
+        }
+      }
+    },
+  },
   {
     folder: 'fold-examples',
     slug: 'rabbit-ear-precreased',

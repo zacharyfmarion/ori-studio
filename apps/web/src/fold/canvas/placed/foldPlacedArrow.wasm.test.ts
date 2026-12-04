@@ -69,13 +69,13 @@ describe.skipIf(!available)('the fold’s arrow on a 3D picture', () => {
       const at = inPlane(grip.at);
       const image = inPlane(grip.image);
       const planeArc = foldArrowArc([at.x, at.y], [image.x, image.y], centre)!;
-      const [start, , end] = arcSamplePoints(arrow.out);
+      const [start, , end] = arcSamplePoints(arrow.out!);
       const expected = arcSamplePoints(planeArc).map(([x, y]) => map.fromPlane(spatial.frame, { x, y })!);
       expect(near(point(start), expected[0]!, 1e-9)).toBe(true);
       expect(near(point(end), expected[2]!, 1e-9)).toBe(true);
       // The plane arc's middle is drawn on it (perspective moves it along the circle, never off it).
       const mid = expected[1]!;
-      expect(Math.hypot(mid.x - arrow.out.center[0], mid.y - arrow.out.center[1])).toBeCloseTo(arrow.out.radius, 9);
+      expect(Math.hypot(mid.x - arrow.out!.center[0], mid.y - arrow.out!.center[1])).toBeCloseTo(arrow.out!.radius, 9);
       // It lies on the plane: its ends are the grip and its image there, read back through the line of sight.
       const back = map.toPlane(spatial.frame, point(start))!;
       expect(near(back, at, 1e-9)).toBe(true);
@@ -101,7 +101,7 @@ describe.skipIf(!available)('the fold’s arrow on a 3D picture', () => {
     const map = r.mapAt(r.defaultView);
     expect(spatial.plane).toBe(planeOfPoint(map, [0.2, 0.7]));
     const arrow = foldPlacedPlaneArrow(action, picking(r, map).index(spatial.plane)!, spatial.seen)!;
-    const [start, , end] = arcSamplePoints(arrow.out);
+    const [start, , end] = arcSamplePoints(arrow.out!);
     // Read back on the plane, its ends are the picture's grip and image turned back over: [x, y] is the plane's [−x, y].
     expect(near(map.toPlane(spatial.frame, point(start))!, { x: -grip.at.x, y: grip.at.y }, 1e-9)).toBe(true);
     expect(near(map.toPlane(spatial.frame, point(end))!, { x: -grip.image.x, y: grip.image.y }, 1e-9)).toBe(true);
@@ -145,7 +145,7 @@ describe.skipIf(!available)('the fold’s arrow on a 3D picture', () => {
       const project = foldPlacedModelProjector(r.drawnAt(angles), r.built);
       const arrow = foldPlacedPlaneArrow(action, index, null, foldPosedPlace(action, index, project))!;
       expect(arrow).not.toBeNull();
-      const [start, , end] = arcSamplePoints(arrow.out);
+      const [start, , end] = arcSamplePoints(arrow.out!);
       // From the grip where it lay on the table, to where a full fold would put it on the paper that stayed.
       const at = index.toModel(grip.at);
       const image = index.toModel(grip.image);
@@ -182,7 +182,7 @@ describe.skipIf(!available)('the fold’s arrow on a 3D picture', () => {
       const map = r.mapAt(angles);
       const project = foldPlacedModelProjector(r.drawnAt(angles), r.built);
       const arrow = foldPlacedPlaneArrow(action, index, null, foldPosedPlace(action, index, project))!;
-      const [, , end] = arcSamplePoints(arrow.out);
+      const [, , end] = arcSamplePoints(arrow.out!);
       // It ends on the paper that stayed, where the posed result draws that sheet point.
       expect(near(point(end), map.sheet([image.x, image.y])!, 1e-5)).toBe(true);
     }
@@ -204,7 +204,7 @@ describe.skipIf(!available)('the fold’s arrow on a 3D picture', () => {
       const project = foldPlacedModelProjector(r.drawnAt(angles), r.built);
       const arrow = foldPlacedPlaneArrow(action, index, spatial.seen, foldPosedPlace(action, index, project))!;
       expect(arrow).not.toBeNull();
-      const [start, , end] = arcSamplePoints(arrow.out);
+      const [start, , end] = arcSamplePoints(arrow.out!);
       expect(near(point(start), project(foldPlanePoint(spatial.frame, inPlane(grip.at)))!, 1e-9)).toBe(true);
       const image = foldPlanePoint(spatial.frame, inPlane(grip.image));
       expect(near(point(end), project(image)!, 1e-9)).toBe(true);

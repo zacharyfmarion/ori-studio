@@ -89,10 +89,10 @@ export function FoldActionLayer({
   const id = useId();
   const seen = useMemo(() => applyPaperStylePolicy(style, PAPER_STYLE_POLICIES.fold), [style]);
   const model = useMemo(() => {
-    // On a 3D picture the arrow is the picture's own (a plain fold's: no compound fold folds a 3D state).
+    // On a 3D picture the arrow is the picture's own (projected from its working plane).
     const grip = placed === undefined ? action?.grip ?? null : null;
-    const push = placed === undefined ? action?.push ?? null : null;
-    const pleat = placed === undefined ? action?.pleat ?? null : null;
+    const push = placed === undefined ? action?.push : placed?.push;
+    const pleat = placed === undefined ? action?.pleat : placed?.pleat;
     if (!grip && !push && !pleat && !placed && letters.length === 0) return null;
     const hull = convexHull(placed ? placed.outline : outline);
     const centre: SheetPoint | null = hull.length
@@ -100,7 +100,7 @@ export function FoldActionLayer({
       : grip
         ? [grip.at.x, grip.at.y]
         : placed
-          ? placed.out.center
+          ? placed.out?.center ?? null
           : null;
     if (!centre) return null;
     const primitives: StepDiagramPrimitive[] = [];

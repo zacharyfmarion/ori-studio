@@ -30,6 +30,12 @@ pub enum SpatialRefusal {
     /// (the sheet checks, the root's rigidity, `State::make`).
     #[error("{0}")]
     Flat(FoldRefusal),
+    /// The selected material must form one convex sheet patch with a two-layer flap.
+    #[error("pick a two-layer flap with a folded hinge on a single convex panel")]
+    SquashWorkingPlane,
+    /// Stationary paper enters the conservative bound for a wall opening around the vertex.
+    #[error("there is too little verified clearance to open the flap beside face {}", .faces[1])]
+    SquashClearance { faces: [FaceId; 2] },
     /// `open` names a crease the state does not have.
     #[error("an open angle names crease {edge}, which does not exist")]
     OpenUnknownCrease { edge: EdgeId },
@@ -246,6 +252,8 @@ impl SpatialRefusal {
             SpatialRefusal::Seed { .. } => "edit_seed",
             SpatialRefusal::Crossing { .. } => "edit_crossing",
             SpatialRefusal::NeedsUp => "needs_up",
+            SpatialRefusal::SquashWorkingPlane => "squash_working_plane",
+            SpatialRefusal::SquashClearance { .. } => "squash_clearance",
             SpatialRefusal::UpNotInFace { .. } => "up_not_in_face",
             SpatialRefusal::PaperHeld { .. } => "fold_paper_held",
             SpatialRefusal::FoldsPastFlat { .. } => "folds_past_flat",
@@ -278,6 +286,7 @@ impl SpatialRefusal {
             }
             SpatialRefusal::Interleaving { faces, .. } => faces.to_vec(),
             SpatialRefusal::FacesCross { faces, .. }
+            | SpatialRefusal::SquashClearance { faces }
             | SpatialRefusal::PaperHeld { faces, .. }
             | SpatialRefusal::SweepsThroughPaper { faces, .. }
             | SpatialRefusal::EdgeOnContact { faces }

@@ -103,6 +103,12 @@ export const FOLD_POLYGON_MAX_SIDES = 8;
 /** A side of the paper: its front, the side the crease pattern is read from, or its back. */
 export type FoldPaperSide = 'front' | 'back';
 
+/** A compound fold's working plane and its viewing side, fixed by the first pick. */
+export interface FoldWorkingPlane {
+  on: SheetPoint;
+  seen: FoldPaperSide;
+}
+
 export const FOLD_PAPER_SIDES: readonly FoldPaperSide[] = ['front', 'back'];
 
 /**
@@ -573,6 +579,7 @@ export type FoldModelDirection = readonly [number, number];
  */
 export interface FoldSquashOp {
   kind: 'squash';
+  plane?: FoldWorkingPlane;
   flap: SheetPoint;
   target?: FoldModelDirection;
   direction: FoldDirection;
@@ -915,6 +922,7 @@ export interface FoldPleatPlacement {
  */
 export interface FoldPleatOp {
   kind: 'pleat';
+  plane?: FoldWorkingPlane;
   line: FoldLineInput;
   second: FoldLineInput;
   /** The valley construction's chosen root in the starting model frame. */

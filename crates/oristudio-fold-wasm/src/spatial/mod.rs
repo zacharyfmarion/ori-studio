@@ -65,6 +65,7 @@ pub(crate) mod placements;
 mod precrease;
 pub(crate) mod queries;
 pub mod reach;
+pub(crate) mod squash;
 
 pub use body::SpatialBody;
 pub(crate) use precrease::placed_precrease;

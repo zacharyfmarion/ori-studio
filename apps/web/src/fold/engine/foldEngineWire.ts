@@ -779,6 +779,7 @@ export interface FoldActed {
 
 /** The picture of the step that landed a state; null for a sheet, a turn, a rotation or an import. */
 export interface FoldStepActed {
+  spatial?: FoldPlaneSeen;
   action: FoldActionGeometry | null;
 }
 

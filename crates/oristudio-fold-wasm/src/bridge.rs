@@ -77,6 +77,11 @@ enum Held {
         folded: Box<SpatialFolded>,
         parent: u32,
     },
+    /// A squash worked on one plane, with its diagram in that plane's frame.
+    Squash {
+        folded: Box<crate::spatial::squash::LandedSquash>,
+        parent: u32,
+    },
     /// An imported crease pattern (a `cp-jump`, plan D16), landed after a
     /// state it replaces; after a 3D state, with the re-base that brought the
     /// paper that stayed to the table (D5). Flat, or 3D for a pattern with
@@ -119,6 +124,7 @@ impl Held {
     fn state(&self) -> StateRef<'_> {
         match self {
             Held::Sheet(state) => StateRef::Flat(state),
+            Held::Squash { folded, .. } => StateRef::Spatial(&folded.state),
             Held::View { state, .. } | Held::Returned { state, .. } | Held::Jump { state, .. } => {
                 shape(state)
             }
@@ -205,6 +211,13 @@ impl Bridge {
     ) -> Result<Outcome<Acted>, BridgeError> {
         let parent = match self.state(state)? {
             StateRef::Flat(parent) => parent,
+            StateRef::Spatial(parent) if matches!(op, Op::Squash(_)) => {
+                return Ok(settle(
+                    crate::spatial::squash::PlacedSquash::new(parent, op, choices)
+                        .and_then(|s| s.action()),
+                )?
+                .into());
+            }
             StateRef::Spatial(parent) => {
                 return Ok(settle(crate::spatial::queries::placed_action(
                     parent,
@@ -468,6 +481,17 @@ impl Bridge {
         self.hold_step(Held::Compound { landed, parent })
     }
 
+    pub(crate) fn hold_squash(
+        &mut self,
+        parent: u32,
+        folded: crate::spatial::squash::LandedSquash,
+    ) -> Applied {
+        self.hold_step(Held::Squash {
+            folded: Box::new(folded),
+            parent,
+        })
+    }
+
     /// Hold a landed step: its handle, what it did and its state at a
     /// glance, as `apply` returns them.
     fn hold_step(&mut self, held: Held) -> Applied {
@@ -483,6 +507,14 @@ impl Bridge {
                 (None, None, Some(folded.report.clone()), rebase)
             }
             Held::Jump { rebase, .. } => (None, None, None, *rebase),
+            Held::Squash { folded, .. } => (
+                None,
+                Some(crate::compound::CompoundStepReport::Vertex(Box::new(
+                    folded.report.clone(),
+                ))),
+                None,
+                None,
+            ),
             Held::Sheet(_) | Held::View { .. } | Held::Returned { .. } => (None, None, None, None),
         };
         Applied {
@@ -509,6 +541,11 @@ impl Bridge {
     pub fn step_summary(&self, state: u32) -> Result<Outcome<Summarised>, BridgeError> {
         let summary = match self.held(state)? {
             Held::Sheet(_) => Ok(None),
+            Held::Squash { folded, parent } => Ok(Some(StepSummary::between(
+                self.parent(state, *parent)?,
+                StateRef::Spatial(&folded.state),
+                None,
+            ))),
             Held::View {
                 state: child,
                 parent,
@@ -555,6 +592,12 @@ impl Bridge {
     /// "Downstream"); one of a 3D parent has no flat picture (none).
     pub fn step_action(&self, state: u32) -> Result<Outcome<StepActed>, BridgeError> {
         let action = match self.held(state)? {
+            Held::Squash { folded, .. } => {
+                return Ok(Outcome::Ok(StepActed {
+                    action: Some(folded.picture.action.clone()),
+                    spatial: folded.picture.spatial.clone(),
+                }));
+            }
             Held::Sheet(_) | Held::View { .. } | Held::Jump { .. } | Held::Returned { .. } => {
                 Ok(None)
             }
@@ -577,7 +620,12 @@ impl Bridge {
                 .action(self.flat_parent_of(state, *parent))?
                 .transpose(),
         };
-        Ok(action.map(|action| StepActed { action }).into())
+        Ok(action
+            .map(|action| StepActed {
+                action,
+                spatial: None,
+            })
+            .into())
     }
 
     /// The state's scene (plan D12): a flat state's, or a 3D state's with its
@@ -905,6 +953,13 @@ fn apply_placed(
                 }
             })
         }
+        Op::Squash(_) => settle(
+            crate::spatial::squash::PlacedSquash::new(parent, op, choices).and_then(|s| s.land()),
+        )?
+        .map(|folded| Held::Squash {
+            folded: Box::new(folded),
+            parent: handle,
+        }),
         Op::Turn { axis } => view(parent.turn_over_about(*axis)),
         Op::Rotate { rotate } => view(parent.rotate(rotate.angle()?)),
         Op::CpJump(jump) => land_jump(StateRef::Spatial(parent), jump),
@@ -916,7 +971,6 @@ fn apply_placed(
         | Op::OutsideReverse(_)
         | Op::Crimp(_)
         | Op::Tuck(_)
-        | Op::Squash(_)
         | Op::Petal(_)
         | Op::RabbitEar(_)
         | Op::Swivel(_)

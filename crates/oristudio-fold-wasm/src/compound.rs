@@ -287,7 +287,16 @@ impl Bridge {
                 op.kind()
             ))
         };
-        // A compound fold needs flat paper (plan D6).
+        if matches!(op, Op::Squash(_))
+            && let oristudio_fold::reversal::StateRef::Spatial(parent) = self.state(state)?
+        {
+            return Ok(settle(
+                crate::spatial::squash::PlacedSquash::new(parent, op, choices)
+                    .and_then(|s| s.ask()),
+            )?
+            .into());
+        }
+        // The other compound families operate on the full flat state.
         let parent = match self.flat_parent(state, op.kind())? {
             Ok(parent) => parent,
             Err(_) if !op.is_compound() => return Err(not_compound()),

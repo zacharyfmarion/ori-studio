@@ -182,7 +182,15 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
             ALONG_LINE,
             &["side", "direction", "target", "additionalTargets"],
         ],
-        "squash" => &[&["kind", "flap", "target", "direction", "hinge", "opening"]],
+        "squash" => &[&[
+            "kind",
+            "flap",
+            "target",
+            "direction",
+            "hinge",
+            "opening",
+            "plane",
+        ]],
         "petal" => &[&["kind", "crease", "ends", "petal", "direction"]],
         // An older rabbit ear's `ridge` is stored and not read.
         "rabbit-ear" => &[&[

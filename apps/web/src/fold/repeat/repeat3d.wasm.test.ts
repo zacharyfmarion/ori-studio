@@ -207,6 +207,30 @@ function creaseUnitsAt(e: Engine, state: number, x: number): number | null {
 }
 
 describe('Repeat on 3D folded figures (fold-3d-repeat Cases)', () => {
+  it('mirrors the pick and viewed side of a squash onto the opposite upright pocket', async () => {
+    const e = await engine();
+    const pocket = (right: boolean) => {
+      const point = (x: number, y: number): SheetPoint => [right ? 1 - x : x, y];
+      const face = point(0.43, 0.77);
+      return fold(e, sheet(e), [
+        valley(point(0.2, 0), point(0.2, 1), point(0.1, 0.8)),
+        valley(point(0.21, 0.5), point(0.99, 0.5), point(0.5, 0.1), { kind: 'mountain' }),
+        valley(point(0.96, 0.6), point(0.96, 0.9), face, { angle: 90, on: face }),
+      ]).end;
+    };
+    const left = pocket(false);
+    const right = pocket(true);
+    const flap: SheetPoint = [0.1, 0.9];
+    const squash = { kind: 'squash', flap, plane: { on: flap, seen: 'back' }, direction: 'valley' } as const;
+    const mirrored = mirrorOperation(squash, undefined, posesRepeatState(e.poses(left)), posesRepeatState(e.poses(right)),
+      reflection(X_HALF), 'same', undefined, { placed: true });
+    const on: SheetPoint = [0.9, 0.9];
+    expect(mirrored.op).toMatchObject({ flap: on, plane: { on, seen: 'back' } });
+    const manual = e.step(right, { ...squash, flap: on, plane: { on, seen: 'back' } });
+    expect(manual.status).toBe('ok');
+    expect(e.step(right, mirrored.op, mirrored.choices)).toMatchObject({ status: 'ok', fingerprint: manual.status === 'ok' && manual.fingerprint });
+  });
+
   it('T1: raises the other wing on its own paper, as folded by hand; a wing at 80°, as a mountain or at 180° is not its mirror', async () => {
     const e = await engine();
     const run = fold(e, sheet(e), [raise(0.75, [0.9, 0.5], 90)]);

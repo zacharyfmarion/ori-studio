@@ -407,6 +407,15 @@ impl Bridge {
             return self.placement_selection(state, op, choices, query);
         }
         self.placements = None;
+        if matches!(op, Op::Squash(_))
+            && let oristudio_fold::reversal::StateRef::Spatial(parent) = self.state(state)?
+        {
+            return Ok(settle(
+                crate::spatial::squash::PlacedSquash::new(parent, op, choices)
+                    .and_then(|s| s.selection(query)),
+            )?
+            .into());
+        }
         // A compound fold needs flat paper (plan D6).
         let parent = match self.flat_parent(state, op.kind())? {
             Ok(parent) => parent,

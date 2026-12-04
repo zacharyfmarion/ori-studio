@@ -843,6 +843,14 @@
         "text": "Un point des couches qui bougent se poserait à un cheveu à l’intérieur du bord d’une autre couche.",
         "title": "Un point tombe juste à l’intérieur d’un bord"
       },
+      "squashClearance": {
+        "text": "Le dégagement près du papier marqué est incertain. Éloignez-le avant d’ouvrir le volet.",
+        "title": "Le volet manque de place"
+      },
+      "squashPlane": {
+        "text": "Utilisez un volet articulé sur un pli existant, dans un panneau à plat ou relevé.",
+        "title": "Choisissez un volet à deux couches"
+      },
       "stackedTooDeep": {
         "fold": "Ce pli empilerait les couches trop profondément pour que leur ordre puisse être déterminé : jusqu’à {{deepest, number}} les unes sur les autres. Pliez moins de couches.",
         "pattern": "Ce patron de plis empile ses couches trop profondément pour que leur ordre puisse être déterminé : jusqu’à {{deepest, number}} les unes sur les autres. Importez un patron plus simple.",

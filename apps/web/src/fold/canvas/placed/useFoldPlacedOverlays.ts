@@ -6,6 +6,7 @@ import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 import type { FoldEngineRefused, FoldPlacedScene } from '../../engine/foldEngineWire';
 import type { FoldStepBuild } from '../../tools/foldStepBuilder';
 import { foldHoverEcho } from '../foldPaneOverlays';
+import { lineThrough } from '../foldCanvasGeometry';
 import type { FoldHit, FoldPaneId, FoldPick } from '../foldPicking';
 import type { FoldCanvasInks } from '../useFoldCanvasInks';
 import type { FoldToolPreview } from '../useFoldToolPreview';
@@ -71,28 +72,36 @@ export function useFoldPlacedOverlays(input: {
   /** The plane the first pick fixed; null before it. */
   plane: number | null;
   /** The located fold: its line, what it moves and why it is refused. */
-  preview: Pick<FoldToolPreview, 'analysis' | 'section' | 'tuck'> & {
+  preview: Pick<FoldToolPreview, 'analysis' | 'section' | 'tuck' | 'pleatLines'> & {
     build: FoldStepBuild;
     /** Why the fold the tools locate is refused; null when it is not. */
     refused: FoldEngineRefused | null;
   };
   /** The flap of the section under the pointer, lit over what moves; null for none. */
   hoveredFlap: number | null;
+  squashWalls?: readonly number[] | null;
   inks: FoldCanvasInks | null;
 }): FoldPlacedOverlays {
-  const { placed, scene, picks, plane, preview, hoveredFlap, inks } = input;
+  const { placed, scene, picks, plane, preview, hoveredFlap, squashWalls, inks } = input;
   const { build, refused, analysis, section, tuck } = preview;
   const index = placed ? picks.index : null;
   const map = placed ? (picks.picking?.map ?? null) : null;
   const sceneLine = build.status === 'built' ? build.sceneLine : null;
+  const pleatLines = preview.pleatLines;
   const located = useMemo(() => {
-    if (!index || !sceneLine) return null;
-    const pieces = map ? foldPlacedLocatedLines(index, map, sceneLine) : null;
-    if (pieces) return pieces;
-    // No face of the plane places it as drawn: across the plane at rest.
-    const line = foldPlacedLocatedLine(index, sceneLine);
-    return line ? [line] : null;
-  }, [index, map, sceneLine]);
+    if (!index) return null;
+    const lines = pleatLines
+      ? [pleatLines.first, pleatLines.second].map(span => span && lineThrough(...span))
+      : [sceneLine];
+    const drawn = lines.flatMap(line => {
+      if (!line) return [];
+      const pieces = map ? foldPlacedLocatedLines(index, map, line) : null;
+      if (pieces) return pieces;
+      const across = foldPlacedLocatedLine(index, line);
+      return across ? [across] : [];
+    });
+    return drawn.length ? drawn : null;
+  }, [index, map, sceneLine, pleatLines]);
   const accent = inks?.accent ?? null;
   const ground = inks?.ground ?? null;
   const danger = placed && refused && inks ? inks.danger : null;
@@ -113,6 +122,7 @@ export function useFoldPlacedOverlays(input: {
         ? foldPlacedMovingClip(frame, moving.line, moving.sign, { kernel: foldKernelFrame(scene.spatial), centroid: modelCentroid(scene.spatial.render) })
         : null;
     return {
+      walls: refused ? null : squashWalls,
       moving: moving && pickedPlane !== null ? { faces: moving.faces, hovered: moving.hovered, plane: pickedPlane, clip } : null,
       targets: tuck
         ? {
@@ -121,7 +131,7 @@ export function useFoldPlacedOverlays(input: {
           }
         : null,
     };
-  }, [placed, scene, pickedPlane, frame, moving, tuck]);
+  }, [placed, scene, pickedPlane, frame, moving, tuck, squashWalls, refused]);
 
   const faceFills = useMemo(() => {
     if (!placed) return null;

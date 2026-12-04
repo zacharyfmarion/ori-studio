@@ -237,3 +237,8 @@ way take only the inside crimp, and lines leaning the other way take only the
 outside crimp. Two lines square to the fold take both. Lines that close in on
 each other near the strip take neither, and the window says to draw them
 closer to parallel.
+
+## Pleat and Squash on standing paper
+
+- `pleat-on-standing-paper.osf` has two branches. In one the short strip stands and the pleat is on the table. In the other the long panel stands and the pleat is on it. Select the preceding Valley step to try the Pleat yourself. In Free line mode, locate the mountain at sheet height 0.65 and the valley at 0.85.
+- `squash-on-standing-paper.osf` opens on a squashed upright pocket. Select its parent, face the back of the left flap and use Squash with its folded hinge. The material point (0.1, 0.9) is inside that flap. The other branches let you try the same squash on the table, with its wall held by the base, and with the base leaning at 105° into the closing flap.

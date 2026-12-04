@@ -35,6 +35,8 @@ import { useFoldCanvasVerbs, type FoldCanvasVerbs } from './useFoldCanvasVerbs';
 import type { FoldStateView } from './useFoldStateView';
 import { useFoldToolPreview, type FoldToolPreview } from './useFoldToolPreview';
 import { useFoldPlacedTools, type FoldPlacedTools } from './placed/useFoldPlacedTools';
+import { useFoldPlacedOverlays } from './placed/useFoldPlacedOverlays';
+import { useFoldSquashMarks, type FoldSquashMarks } from './vertex/useFoldSquashMarks';
 
 const ROOT = process.cwd();
 const WASM = resolve(ROOT, 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
@@ -154,6 +156,8 @@ export function FoldFlowCanvas({
 /** What the canvas shows of the tools on a 3D state: its picks too, and the 3D pane's `onSettled`. */
 export interface FoldFlowPlacedSeen extends FoldFlowSeen {
   placed: FoldPlacedTools;
+  squash: FoldSquashMarks;
+  located: ReturnType<typeof useFoldPlacedOverlays>['located'];
 }
 
 export type FoldFlowPlacedSeenRef = { current: FoldFlowPlacedSeen | null };
@@ -179,8 +183,13 @@ export function FoldFlowPlacedCanvas({
   const placed = useFoldPlacedTools({ session: surface, view, toolState: state });
   const preview = useFoldToolPreview(surface, placed.toolView, state);
   const { verbs } = useFoldCanvasVerbs(surface, tools, placed.toolView, preview, null, placed.picking);
+  const squash = useFoldSquashMarks(surface, view.index, state, placed.picking);
+  const { located } = useFoldPlacedOverlays({
+    placed: true, scene: view.placedScene ?? null, picks: placed.picks, plane: state.picks[0]?.placed?.plane ?? null,
+    preview, hoveredFlap: null, squashWalls: squash.placedWalls, inks: null,
+  });
   useEffect(() => {
-    seenRef.current = { preview, verbs, placed };
+    seenRef.current = { preview, verbs, placed, squash, located };
   });
   return null;
 }

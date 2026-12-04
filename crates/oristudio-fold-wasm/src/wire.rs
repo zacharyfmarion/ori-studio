@@ -1078,6 +1078,8 @@ pub struct Acted {
 /// nothing, or for the sheet.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct StepActed {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spatial: Option<PlaneSeen>,
     pub action: Option<FoldActionGeometry>,
 }
 

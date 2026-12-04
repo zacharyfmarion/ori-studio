@@ -16,6 +16,7 @@ import { foldWindowPreview } from './foldCanvasModel';
 import { sheetFaceAt } from './foldPicking';
 import { foldHomeOrient, foldHomeRotation, foldOrbitView, foldPlacedCamera, type FoldOrbitAngles, type Vec3 } from './placed/foldPlacedCamera';
 import { foldMeshPivot, foldPlacedMesh } from './placed/foldPlacedMesh';
+import { foldPlacedPlaneArrow } from './placed/foldPlacedArrow';
 import { FRAME, lookingFrom } from './placed/foldPlacedPicks.fixtures';
 import {
   clickPane,
@@ -24,6 +25,7 @@ import {
   FOLD_FLOW_RADII,
   foldFlowBridge,
   FoldFlowPlacedCanvas,
+  exampleStep,
   openedExample,
   untilFlow,
   type FoldFlowPlacedSeenRef,
@@ -117,8 +119,8 @@ async function mount(flow: Flow): Promise<FoldPlacedScene> {
 }
 
 /** The fixture opened at one of its steps, the tools fresh in Existing crease mode. */
-async function openedAt(step: number, eye: Vec3 = EYE): Promise<Flow & { document: FoldSequenceDocument }> {
-  const document = openedExample('raise-flap-3d.osf');
+async function openedAt(step: number, eye: Vec3 = EYE, example = 'raise-flap-3d.osf'): Promise<Flow & { document: FoldSequenceDocument }> {
+  const document = openedExample(example);
   const id = document.steps[step - 1]?.id ?? null;
   useWorkspaceStore.getState().installFoldSequences([{ document, readOnlyRaw: null }], withFoldCursor(initialFoldReaderState(document.id), document, id));
   await untilFlow(() => snapshot().cursor === id && cursor().status === 'ok' && cursor().summary, `step ${step}`);
@@ -199,6 +201,56 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     act(() => root.unmount());
     host.remove();
     session.dispose();
+  });
+
+  it('authors a pleat beside a standing strip through four crease-pattern picks and one commit', async () => {
+    const flow = await openedAt(1, EYE, 'pleat-on-standing-paper.osf');
+    act(() => {
+      flow.tools.selectTool('pleat');
+      flow.tools.selectLineMode('free');
+      flow.tools.setFreeLineSnap(false);
+    });
+    for (const point of [[0.2, 0.65], [0.8, 0.65]] as const) {
+      expect((await clickSheet(flow, point))?.pick?.placed).toBeDefined();
+    }
+    const first = await untilFlow(() => flow.seen.current?.located, 'the mountain line on the table');
+    for (const point of [[0.2, 0.85], [0.8, 0.85]] as const) {
+      expect((await clickSheet(flow, point))?.pick?.placed).toBeDefined();
+    }
+    expect(flow.seen.current?.located?.length).toBeGreaterThan(first.length);
+    await untilFlow(() => flow.seen.current?.preview.landedPlaced, 'the pleat landing');
+    const action = await untilFlow(() => flow.seen.current?.preview.action, 'the pleat arrow');
+    const index = flow.seen.current!.placed.toolView.index!;
+    expect(foldPlacedPlaneArrow(action, index, 'front')?.pleat?.kinks).toBe(1);
+    const before = snapshot().cursor;
+    const step = await commitPreviewed(session, flow.seen);
+    expect(step.op).toMatchObject({ kind: 'pleat', plane: { seen: 'front' }, resolved: [{}, {}] });
+    expect(step.fingerprint).toBe(exampleStep(flow.document, 1).expect);
+    act(() => { expect(useWorkspaceStore.getState().undoFold()).toBe(true); });
+    await untilFlow(() => snapshot().cursor === before && cursor().status === 'ok', 'undo of both legs');
+    act(() => { expect(useWorkspaceStore.getState().redoFold()).toBe(true); });
+    await untilFlow(() => cursor().fingerprint === step.fingerprint, 'redo of both legs');
+  });
+
+  it('authors the squash by picking the flap on the upright panel', async () => {
+    const flow = await openedAt(7, BEHIND, 'squash-on-standing-paper.osf');
+    act(() => flow.tools.selectTool('squash'));
+    const at = onFoldedPane(flow, [0.1, 0.9]);
+    const hover = flow.seen.current!.verbs.hitTest('folded', at, FOLD_FLOW_RADII);
+    act(() => flow.seen.current!.squash.onHover(hover));
+    const walls = await untilFlow(() => flow.seen.current?.squash.placedWalls, 'both walls under the pointer');
+    expect(walls).toHaveLength(2);
+    const hit = await clickPane(flow.seen, at);
+    expect(hit?.pick?.placed?.seen).toBe('back');
+    await untilFlow(() => flow.seen.current?.preview.landedPlaced, 'the squash landing');
+    const action = await untilFlow(() => flow.seen.current?.preview.action, 'the squash arrows');
+    const index = flow.seen.current!.placed.toolView.index!;
+    const push = action.push!;
+    const project = (p: { x: number; y: number }) => index.placed!.toPane({ x: action.spatial?.flipped ? -p.x : p.x, y: p.y });
+    expect(foldPlacedPlaneArrow(action, index, 'back')?.push).toEqual({ at: project(push.at), toward: project(push.toward) });
+    const step = await commitPreviewed(session, flow.seen);
+    expect(step.op).toMatchObject({ kind: 'squash', plane: { seen: 'back' } });
+    expect(step.fingerprint).toBe(exampleStep(flow.document, 7).expect);
   });
 
   it('starts at the crease’s angle with nothing to commit, commits 45°, then 180° lays the half flat', async () => {
