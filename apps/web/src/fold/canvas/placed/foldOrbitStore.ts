@@ -5,7 +5,7 @@ import type { FoldOrbitAngles } from './foldPlacedCamera';
  * "The pane turns 3D", Camera, D9): the user's turn of the 3D model, held
  * here, outside React, in the pattern of `foldPaneDisplay.ts`. View state:
  * never in the document, never in undo; a reload starts every sequence at
- * the top view again.
+ * the front view again.
  *
  * Absent for a sequence that has not been 3D yet, which is what makes its
  * first 3D state tween to that state's default view. After that the user's

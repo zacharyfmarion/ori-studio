@@ -80,8 +80,9 @@ export function runFoldCanvasShortcut(id: FoldShortcutId, focus: Element | null)
       // Enter would press it and put its flap back.
       return verbs.commit() || focusInFoldLayerPick(focus);
     // The 3D views, while a 3D state is on screen; on a flat one, nothing to turn, and the key falls through.
+    // Home's id keeps its old name: it is the front view now (`foldViewVerbs`).
     case 'fold.topView':
-      return foldViewVerbs()?.topView() ?? false;
+      return foldViewVerbs()?.frontView() ?? false;
     case 'fold.resetView':
       return foldViewVerbs()?.resetView() ?? false;
     case 'fold.facePaper':

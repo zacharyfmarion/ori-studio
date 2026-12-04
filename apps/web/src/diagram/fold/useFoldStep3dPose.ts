@@ -20,8 +20,8 @@ import { orbitDiagramFoldStep, poseDiagramFoldStep3d, spreadDiagramFoldStep3d } 
  * (`DiagramPose3dView`) draws the state Fold's session holds, an orbit
  * captures the camera once the view rests with no drag held (one undo step
  * per drag, however often it pauses: `settledTask`), a new press stops a
- * capture still running, and the toolbar's verbs — the other side, from
- * above, Set Upright, Spread Layers and Reset Pose — each capture it again
+ * capture still running, and the toolbar's verbs — the other side, the front
+ * view, Set Upright, Spread Layers and Reset Pose — each capture it again
  * from the state. Its spread's Amount is the Step pane's slider, captured
  * when it is let go. None changes the link's status: a pose is not an edit
  * upstream.
@@ -165,7 +165,10 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
             hint: t('panels:diagram.pose.resetHint', 'Already in its starting pose'),
             run: () => undefined,
           }
-        : action
+        : action.id === 'view-top'
+          ? // A Fold state's held face stands facing you, so its view from above is Fold's front view (L15).
+            { ...action, label: t('panels:diagram.pose.frontView', 'Front View') }
+          : action
     );
   }, [id, render, blocked, busy, view, t, queue, held]);
 

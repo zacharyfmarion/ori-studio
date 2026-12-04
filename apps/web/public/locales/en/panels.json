@@ -1585,6 +1585,7 @@
       "foldPercent": "Fold percent",
       "foldStep": "Fold a Step",
       "front": "Front",
+      "frontView": "Front View",
       "heldFace": "Held face",
       "heldFaceAutoHint": "Holds the same face as Edit",
       "heldFacePick": "Pick",
@@ -1946,11 +1947,11 @@
       "view3d": {
         "facePaper": "Face this paper",
         "facePaperTitle": "Turn to look straight at the paper under the pointer",
+        "front": "Front view",
+        "frontTitle": "Look straight at the held face, as the step shows it",
         "menu": "3D view",
         "reset": "Reset view",
-        "resetTitle": "Tilt back to the step’s own view, toward its newest raised flap",
-        "top": "Top view",
-        "topTitle": "Look straight down at the model, as the step shows it"
+        "resetTitle": "Turn to the step’s own view: straight on, or angled toward its newest raised flap"
       },
       "view3dUnavailable": "This browser cannot draw the model in 3D"
     },

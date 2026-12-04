@@ -1527,6 +1527,7 @@
       "foldPercent": "접기 백분율",
       "foldStep": "한 단계 접기",
       "front": "앞면",
+      "frontView": "정면에서 보기",
       "heldFace": "고정 면",
       "heldFaceAutoHint": "편집과 같은 면을 고정합니다",
       "heldFacePick": "선택",
@@ -1877,11 +1878,11 @@
       "view3d": {
         "facePaper": "이 종이를 정면으로",
         "facePaperTitle": "포인터 아래의 종이를 정면으로 보도록 돌립니다",
+        "front": "정면에서 보기",
+        "frontTitle": "단계가 보여 주는 대로 고정 면을 정면에서 봅니다",
         "menu": "3D 보기",
         "reset": "보기 재설정",
-        "resetTitle": "이 단계 고유의 보기로 다시 기울입니다(가장 최근에 세운 플랩 쪽)",
-        "top": "위에서 보기",
-        "topTitle": "단계가 보여 주는 대로 모델을 바로 위에서 내려다봅니다"
+        "resetTitle": "이 단계 고유의 보기로 돌립니다(정면, 또는 가장 최근에 세운 플랩 쪽으로 기울여서)"
       },
       "view3dUnavailable": "이 브라우저에서는 모델을 3D로 그릴 수 없습니다"
     },

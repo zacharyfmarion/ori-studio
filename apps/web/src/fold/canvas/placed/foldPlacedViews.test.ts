@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simulator';
+import { simulatorViewLookingFrom } from '../../../paper3d/orbit/simulatorOrbit';
+import { VIEW_CUBE_FACES, type ViewCubeFaceId } from '../../../paper3d/orbit/viewCube/viewCubeGeometry';
 import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import {
-  FOLD_TOP_VIEW,
+  FOLD_FRONT_VIEW,
   applyMat3,
   dot,
   foldHomeRotation,
@@ -12,10 +14,9 @@ import {
   type Vec3,
 } from './foldPlacedCamera';
 import {
-  FOLD_DEFAULT_ELEVATION,
-  FOLD_DEFAULT_LEAN,
+  FOLD_DEFAULT_RISE,
+  FOLD_DEFAULT_TURN,
   FOLD_NO_MOTION,
-  FOLD_RAISED_ELEVATION,
   composeFrameMotion,
   foldDefaultView,
   foldEyeDirection,
@@ -37,119 +38,115 @@ const DEG = Math.PI / 180;
 const sameView = (actual: FoldOrbitAngles, expected: FoldOrbitAngles) =>
   close([actual.yaw, actual.pitch, actual.roll], [expected.yaw, expected.pitch, expected.roll], 12);
 
-/** A hinge on the table whose flap's lifted face looks along `seen`: the default view's input. */
-const onTable = (axis: Vec3, seen: Vec3): FoldRaisedHinge => {
-  const length = Math.hypot(seen[0], seen[1]);
-  return { axis, seen, lean: length > 0 ? [seen[0] / length, seen[1] / length, 0] : null, raised: false };
-};
+/** A raised hinge whose flap's lifted face looks along `seen` (display frame): the default view's input. */
+const raised = (seen: Vec3, axis: Vec3 = [0, 1, 0]): FoldRaisedHinge => ({ axis, seen });
 
-/** The eye's height above the table, and its bearing from the front (positive to the right), at a view. */
-const eyeOf = (angles: FoldOrbitAngles) => {
-  const eye = foldEyeDirection(angles);
-  return { elevation: Math.asin(eye[2]), bearing: Math.atan2(eye[0], -eye[1]) };
-};
+/** The mockup's default view: 30° to a side (or none), 20° above level (or below it). */
+const mockup = (side: -1 | 0 | 1, height: -1 | 1): FoldOrbitAngles => ({
+  yaw: side * 30 * DEG,
+  pitch: FOLD_FRONT_VIEW.pitch + height * 20 * DEG,
+  roll: 0,
+});
 
-/**
- * What the screen shows of the table's frame at a view: its right in the
- * display frame (row 0 of the orbit's rotation, the camera's basis), and
- * how far up the screen the table's normal points.
- */
-const screenOf = (angles: FoldOrbitAngles) => {
-  const rotation = foldOrbitRotation(angles);
-  return { right: [rotation[0], rotation[1], rotation[2]] as const, normalUp: rotation[5] };
-};
-
-describe('foldDefaultView (D9, the mockup’s camera)', () => {
-  // The book fold's right half stood at 90° as a valley: the hinge along y, and
-  // the face that was up now faces the half that stayed (−x).
-  const right = onTable([0, 1, 0], [-1, 0, 0]);
-  const left = onTable([0, 1, 0], [1, 0, 0]);
-
-  it('looks down at the table from 50° above, 30° round from the front toward the face of a flap raised on either side', () => {
-    expect(FOLD_DEFAULT_ELEVATION).toBeCloseTo(50 * DEG, 12);
-    expect(FOLD_DEFAULT_LEAN).toBeCloseTo(30 * DEG, 12);
-    // The mockup: pitch 50°, yaw −30° for a flap on the right, +30° for one on the left.
-    sameView(foldDefaultView(right), { yaw: -30 * DEG, pitch: (50 - 90) * DEG, roll: 0 });
-    sameView(foldDefaultView(left), { yaw: 30 * DEG, pitch: (50 - 90) * DEG, roll: 0 });
-    // So the eye is over the paper that stayed, in front of the model, and sees the flap's lifted face.
-    const eye = eyeOf(foldDefaultView(right));
-    expect(eye.elevation).toBeCloseTo(50 * DEG, 12);
-    expect(eye.bearing).toBeCloseTo(-30 * DEG, 12);
-    expect(dot(foldEyeDirection(foldDefaultView(right)), right.seen)).toBeGreaterThan(0);
-    expect(dot(foldEyeDirection(foldDefaultView(left)), left.seen)).toBeGreaterThan(0);
+describe('foldDefaultView (L9, the mockup’s facingDefault)', () => {
+  it('is the front view when no hinge is raised', () => {
+    expect(foldDefaultView(null)).toEqual(FOLD_FRONT_VIEW);
+    // Straight at the held face, display +z.
+    close(foldEyeDirection(foldDefaultView(null)), [0, 0, 1], 12);
   });
 
-  it('keeps the table the table: its normal up the screen, its right level, nothing rolled', () => {
-    for (const hinge of [right, left, onTable([1, 0, 0], [0, -1, 0]), onTable([0.6, -0.8, 0], [0.8, 0.6, 0.3])]) {
-      const view = foldDefaultView(hinge);
-      expect(view.roll).toBe(0);
-      const { right: screenRight, normalUp } = screenOf(view);
-      expect(screenRight[2]).toBeCloseTo(0, 12);
-      expect(normalUp).toBeCloseTo(Math.cos(FOLD_DEFAULT_ELEVATION), 12);
+  it('sees a lifted face that looks right and up from 30° to its right and 20° above level', () => {
+    expect(FOLD_DEFAULT_TURN).toBeCloseTo(30 * DEG, 12);
+    expect(FOLD_DEFAULT_RISE).toBeCloseTo(20 * DEG, 12);
+    // The book fold's left half stood at 90° as a valley: its lifted face looks at the half that stayed (+x).
+    for (const seen of [[1, 0, 0], [0.6, 0.8, 0], [0.8, 0, 0.6], [0.6, -0.2, 0.7745966692414834]] as Vec3[]) {
+      const view = foldDefaultView(raised(seen));
+      sameView(view, mockup(1, 1));
+      const eye = foldEyeDirection(view);
+      // In front of the held face, to its right and above its middle: where the lifted face shows.
+      close(eye, [Math.cos(20 * DEG) * Math.sin(30 * DEG), Math.sin(20 * DEG), Math.cos(20 * DEG) * Math.cos(30 * DEG)], 12);
+      expect(dot(eye, seen)).toBeGreaterThan(0);
     }
   });
 
-  it('turns from the front toward the way the lifted face looks, at most 30°: a flap at the back is seen straight on', () => {
-    // A flap at the back, stood on a hinge across the sheet: its face looks at the front already.
-    expect(foldDefaultView(onTable([1, 0, 0], [0, -1, 0])).yaw).toBe(0);
-    // A face looking 15° right of the front is seen square on; one looking 45° right, from 30°.
-    const at = (bearing: number): Vec3 => [Math.sin(bearing), -Math.cos(bearing), 0];
-    expect(foldDefaultView(onTable([1, 0, 0], at(15 * DEG))).yaw).toBeCloseTo(15 * DEG, 12);
-    expect(foldDefaultView(onTable([1, 0, 0], at(45 * DEG))).yaw).toBeCloseTo(30 * DEG, 12);
-    expect(foldDefaultView(onTable([1, 0, 0], at(-60 * DEG))).yaw).toBeCloseTo(-30 * DEG, 12);
-    // Straight sideways, a rounding toward the back included, is the front's.
-    expect(foldDefaultView(onTable([0, 1, 0], [-1, 1e-12, 0])).yaw).toBeCloseTo(-30 * DEG, 12);
+  it('sees a lifted face that looks left and down from 30° to its left and 20° below level', () => {
+    for (const seen of [[-0.6, -0.8, 0], [-0.8, -0.6, 0], [-0.48, -0.6, 0.64]] as Vec3[]) {
+      const view = foldDefaultView(raised(seen));
+      sameView(view, mockup(-1, -1));
+      const eye = foldEyeDirection(view);
+      close(eye, [-Math.cos(20 * DEG) * Math.sin(30 * DEG), -Math.sin(20 * DEG), Math.cos(20 * DEG) * Math.cos(30 * DEG)], 12);
+      expect(dot(eye, seen)).toBeGreaterThan(0);
+    }
+    // The side and the height are read apart: right and down, left and up.
+    sameView(foldDefaultView(raised([0.6, -0.8, 0])), mockup(1, -1));
+    sameView(foldDefaultView(raised([-1, 0, 0])), mockup(-1, 1));
   });
 
-  it('sees a flap raised at the front from behind, over the paper that stayed, never its back standing before that paper', () => {
-    // "Fold the bottom edge up": the hinge across the sheet, the face that was up now looking back (+y).
-    const front = foldDefaultView(onTable([1, 0, 0], [0, 1, 0]));
-    expect(Math.abs(front.yaw)).toBeCloseTo(Math.PI, 12);
-    expect(front.pitch).toBeCloseTo((50 - 90) * DEG, 12);
-    expect(front.roll).toBe(0);
-    const eye = foldEyeDirection(front);
-    // From behind and above: over the paper that stayed (the back half), looking at the face the flap lifted.
-    expect(eye[1]).toBeCloseTo(Math.cos(FOLD_DEFAULT_ELEVATION), 12);
-    expect(eye[2]).toBeCloseTo(Math.sin(FOLD_DEFAULT_ELEVATION), 12);
-    expect(dot(eye, [0, 1, 0])).toBeGreaterThan(0);
-    // Up is still up there: the table's normal up the screen, its right level.
-    const { right: screenRight, normalUp } = screenOf(front);
-    expect(screenRight[2]).toBeCloseTo(0, 12);
-    expect(normalUp).toBeCloseTo(Math.cos(FOLD_DEFAULT_ELEVATION), 12);
-    // Turned toward the lean by at most 30° from the back, as from the front.
-    const at = (bearing: number): Vec3 => [Math.sin(bearing), -Math.cos(bearing), 0];
-    expect(foldDefaultView(onTable([1, 0, 0], at(165 * DEG))).yaw).toBeCloseTo(165 * DEG, 12);
-    expect(foldDefaultView(onTable([1, 0, 0], at(-170 * DEG))).yaw).toBeCloseTo(-170 * DEG, 12);
-    expect(foldDefaultView(onTable([1, 0, 0], at(120 * DEG))).yaw).toBeCloseTo(150 * DEG, 12);
-    expect(foldDefaultView(onTable([1, 0, 0], at(-135 * DEG))).yaw).toBeCloseTo(-150 * DEG, 12);
+  it('stays straight in front when the lifted face looks neither left nor right, to within 1e-6', () => {
+    const cases: [Vec3, -1 | 1][] = [
+      [[0, 1, 0], 1],
+      [[9e-7, 1, 0], 1],
+      [[-9e-7, 0, 1], 1],
+      [[0, -1, 0], -1],
+      [[5e-7, -0.6, 0.8], -1],
+    ];
+    for (const [seen, height] of cases) {
+      const view = foldDefaultView(raised(seen, [1, 0, 0]));
+      expect(view.yaw).toBe(0);
+      sameView(view, mockup(0, height));
+      expect(foldEyeDirection(view)[0]).toBeCloseTo(0, 12);
+    }
+    // Past the tie it turns.
+    sameView(foldDefaultView(raised([2e-6, 1, 0])), mockup(1, 1));
+    sameView(foldDefaultView(raised([-2e-6, 1, 0])), mockup(-1, 1));
   });
 
-  it('sees a flap folded down from its own side, where the paper that stayed does not hide it', () => {
-    // A mountain: the right half hangs below the table, its face that was up now facing +x.
-    const mountain = foldDefaultView(onTable([0, 1, 0], [1, 0, -0.1]));
-    expect(mountain.yaw).toBeCloseTo(30 * DEG, 12);
-    expect(foldEyeDirection(mountain)[0]).toBeGreaterThan(0);
+  it('goes below level only for a face that looks down more than a fifth of the way', () => {
+    sameView(foldDefaultView(raised([1, -0.2, 0])), mockup(1, 1));
+    sameView(foldDefaultView(raised([1, -0.21, 0])), mockup(1, -1));
   });
 
-  it('looks lower at a flap on paper that stands, from the side of that paper the flap lies on', () => {
-    // The mockup's edge strip on the standing right flap: 38°, from the left, the flap's side of it.
-    const strip: FoldRaisedHinge = { axis: [0, 1, 0], seen: [0, 0, -1], lean: [-1, 0, 0], raised: true };
-    expect(FOLD_RAISED_ELEVATION).toBeCloseTo(38 * DEG, 12);
-    sameView(foldDefaultView(strip), { yaw: -30 * DEG, pitch: (38 - 90) * DEG, roll: 0 });
-    expect(eyeOf(foldDefaultView(strip)).elevation).toBeCloseTo(38 * DEG, 12);
-  });
-
-  it('is the top view with no raised hinge, and the front with nothing to lean toward', () => {
-    expect(foldDefaultView(null)).toEqual(FOLD_TOP_VIEW);
-    sameView(foldDefaultView({ axis: [0, 1, 0], seen: [0, 0, 1], lean: null, raised: false }), {
-      yaw: 0,
-      pitch: (50 - 90) * DEG,
-      roll: 0,
-    });
+  it('keeps the held face upright: nothing rolled, the display’s x level and its y up the screen', () => {
+    for (const seen of [[1, 0, 0], [-0.6, -0.8, 0], [0, 0, 1], [0.8, 0.6, 0], [0, -1, 0]] as Vec3[]) {
+      const view = foldDefaultView(raised(seen));
+      expect(view.roll).toBe(0);
+      const rotation = foldOrbitRotation(view);
+      // Row 0 is the screen's right in the display frame, row 1 its up.
+      expect(rotation[1]).toBeCloseTo(0, 12);
+      expect(rotation[4]).toBeCloseTo(Math.cos(20 * DEG), 12);
+    }
   });
 });
 
-/** A re-base: a quarter turn about the y axis through x = 0.5, the standing half laid on the table. */
+describe('the view cube on the held face (L15)', () => {
+  /** The orbit a press on a face of the cube turns to: the face's direction, nothing rolled. */
+  const pressed = (id: ViewCubeFaceId): FoldOrbitAngles => {
+    const face = VIEW_CUBE_FACES.find((candidate) => candidate.id === id)!;
+    const view = simulatorViewLookingFrom({ yaw: 0.3, pitch: -0.4, roll: 0.2, zoom: 1 }, face.direction);
+    return { yaw: view.yaw, pitch: view.pitch, roll: 0 };
+  };
+
+  it('turns Front to the front view and Top to pitch 0, above the paper’s top edge', () => {
+    sameView(pressed('front'), FOLD_FRONT_VIEW);
+    expect(pressed('top').pitch).toBeCloseTo(0, 12);
+    expect(pressed('top').yaw).toBe(0);
+    expect(pressed('bottom').pitch).toBeCloseTo(-Math.PI, 12);
+  });
+
+  it('looks from each face’s side of the held face, in the display frame', () => {
+    const eyes: [ViewCubeFaceId, Vec3][] = [
+      ['front', [0, 0, 1]],
+      ['back', [0, 0, -1]],
+      ['right', [1, 0, 0]],
+      ['left', [-1, 0, 0]],
+      ['top', [0, 1, 0]],
+      ['bottom', [0, -1, 0]],
+    ];
+    for (const [id, eye] of eyes) close(foldEyeDirection(pressed(id)), eye, 12);
+  });
+});
+
+/** A re-base: a quarter turn about the y axis through x = 0.5, the standing half held instead. */
 const REBASE: FoldRigidMotion = (() => {
   const r = rotationAbout([0, 1, 0], -Math.PI / 2);
   const pivot: Vec3 = [0.5, 0, 0];
@@ -214,7 +211,7 @@ describe('foldFollowingOrbit (D5): the camera follows a re-base', () => {
 
   it('shows the paper that stayed as it was: the same directions on screen at the switch', () => {
     for (const home of homes) {
-      for (const last of [FOLD_TOP_VIEW, { yaw: 0.5, pitch: -0.7, roll: 0.1 }]) {
+      for (const last of [FOLD_FRONT_VIEW, { yaw: 0.5, pitch: -0.7, roll: 0.1 }]) {
         const next = foldFollowingOrbit(last, home, home, motion);
         for (const v of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.3, -0.5, 0.8]] as Vec3[]) {
           close(seen(next, home, applyMat3(motion.r, v)), seen(last, home, v), 9);
@@ -228,9 +225,9 @@ describe('foldFollowingOrbit (D5): the camera follows a re-base', () => {
     expect(foldFollowingOrbit(last, homes[0]!, homes[1]!, FOLD_NO_MOTION)).toBe(last);
   });
 
-  it('starts the hand-off to 2D away from the top view when the stationary paper stood off the table', () => {
-    const from = foldFollowingOrbit(FOLD_TOP_VIEW, homes[0]!, homes[0]!, motion);
-    // The standing half, now the table, was seen edge on: the follow camera looks along the table.
+  it('starts the hand-off to 2D away from the front view when the paper that stayed stood out of the held face', () => {
+    const from = foldFollowingOrbit(FOLD_FRONT_VIEW, homes[0]!, homes[0]!, motion);
+    // The standing half, held now, was seen edge on: the follow camera looks along it.
     const eye = foldEyeDirection(from);
     expect(Math.abs(eye[2])).toBeLessThan(1e-9);
     // And its inverse brings it back: the rotation is exactly the re-base's, seen through the home camera.
@@ -239,22 +236,26 @@ describe('foldFollowingOrbit (D5): the camera follows a re-base', () => {
   });
 });
 
-describe('foldSnapAt: the turntable’s turn into 3D and back to the top view', () => {
-  it('turns from the Bottom view back to the top past the horizon, never over the far side upside down', () => {
+describe('foldSnapAt: the turntable’s turn into 3D and back to the front view', () => {
+  it('turns from the cube’s Bottom up to its Top past the front view, never over the far side upside down', () => {
     const bottom = { yaw: 0.4, pitch: -Math.PI, roll: 0 };
+    const top = { yaw: 0, pitch: 0, roll: 0 };
     for (let k = 0; k <= 40; k += 1) {
-      const at = foldSnapAt(bottom, FOLD_TOP_VIEW, k / 40);
+      const at = foldSnapAt(bottom, top, k / 40);
       expect(at.pitch).toBeGreaterThanOrEqual(-Math.PI - 1e-12);
       expect(at.pitch).toBeLessThanOrEqual(1e-12);
       expect(at.roll).toBeCloseTo(0, 12);
     }
-    // Halfway, eased, the eye is level with the table; and it lands on the top view exactly.
-    expect(foldSnapAt(bottom, FOLD_TOP_VIEW, 0.5).pitch).toBeCloseTo(-Math.PI / 2, 12);
-    expect(foldSnapAt(bottom, FOLD_TOP_VIEW, 1)).toEqual(FOLD_TOP_VIEW);
-    // The other way, from the top into a view below the table, too; yaw the short way round.
+    // Halfway, eased, the eye is level with the paper: the front view's pitch; and it lands on the Top exactly.
+    expect(foldSnapAt(bottom, top, 0.5).pitch).toBeCloseTo(FOLD_FRONT_VIEW.pitch, 12);
+    expect(foldSnapAt(bottom, top, 1)).toEqual(top);
+  });
+
+  it('lands back on the front view exactly, from below the paper and from behind it; yaw the short way round', () => {
     const under = { yaw: -2.8, pitch: -2.9, roll: 0 };
-    const midway = foldSnapAt(FOLD_TOP_VIEW, under, 0.5);
-    expect(midway.pitch).toBeCloseTo(-1.45, 12);
+    expect(foldSnapAt(under, FOLD_FRONT_VIEW, 1)).toEqual(FOLD_FRONT_VIEW);
+    const midway = foldSnapAt(FOLD_FRONT_VIEW, under, 0.5);
+    expect(midway.pitch).toBeCloseTo((FOLD_FRONT_VIEW.pitch - 2.9) / 2, 12);
     expect(midway.yaw).toBeCloseTo(-1.4, 12);
   });
 });
@@ -284,7 +285,7 @@ describe('foldOrbitTurnAt: Turn over and Rotate turn the model about one axis', 
 
   for (const [name, next] of turns) {
     it(`${name}: from the picture on screen to the kept orbit, no further round than the turn itself`, () => {
-      for (const kept of [{ yaw: 0.7, pitch: -0.6, roll: 0 }, { yaw: 2.3562, pitch: -0.6545, roll: -2.3562 }, FOLD_TOP_VIEW]) {
+      for (const kept of [{ yaw: 0.7, pitch: -0.6, roll: 0 }, { yaw: 2.3562, pitch: -0.6545, roll: -2.3562 }, FOLD_FRONT_VIEW]) {
         const from = foldPictureKeptOrbit(kept, home, next);
         close(foldOrbitRotation(foldOrbitTurnAt(from, kept, 0)), foldOrbitRotation(from), 9);
         expect(foldOrbitTurnAt(from, kept, 1)).toBe(kept);

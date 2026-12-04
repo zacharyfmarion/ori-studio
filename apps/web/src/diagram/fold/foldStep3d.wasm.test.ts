@@ -317,7 +317,7 @@ describe.skipIf(!available)('a pulled 3D step posed in the Diagram (Pose), over 
     // The other side: the eye opposite, the side named the other.
     expect(await poseDiagramFoldStep3d(id, 'turn-over')).toBe(true);
     expect(renderOf()).toMatchObject({ side: 'back', camera: foldStateDiagramCamera(scene, 'default', 'back') });
-    // From above, on the side it shows: the state's top view, seen from below.
+    // Front View, on the side it shows: the state's held face straight on (Fold's front view), seen from behind.
     expect(await poseDiagramFoldStep3d(id, 'view-top')).toBe(true);
     expect(renderOf()).toMatchObject({ side: 'back', camera: foldStateDiagramCamera(scene, 'top', 'back') });
     // An orbit the view rested at.
@@ -387,6 +387,8 @@ describe.skipIf(!available)('a pulled 3D step posed in the Diagram (Pose), over 
     const host = document.createElement('div');
     const root = createRoot(host);
     await act(async () => root.render(createElement(Harness)));
+    // A Fold state's held face stands facing you: Pose's view from above is Fold's front view, by that name.
+    expect(pose!.actions.find((action) => action.id === 'view-top')?.label).toBe('Front View');
     const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     const last = { yaw: 0.9, pitch: -0.5, zoom: 1.1 };
     try {

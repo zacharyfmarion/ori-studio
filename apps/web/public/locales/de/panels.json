@@ -1585,6 +1585,7 @@
       "foldPercent": "Faltprozentsatz",
       "foldStep": "Einen Schritt falten",
       "front": "Vorderseite",
+      "frontView": "Von vorne ansehen",
       "heldFace": "Feste Fläche",
       "heldFaceAutoHint": "Hält dieselbe Fläche fest wie Bearbeiten",
       "heldFacePick": "Wählen",
@@ -1946,11 +1947,11 @@
       "view3d": {
         "facePaper": "Dieses Papier frontal ansehen",
         "facePaperTitle": "Drehen, bis das Papier unter dem Zeiger frontal zu sehen ist",
+        "front": "Vorderansicht",
+        "frontTitle": "Die feste Fläche frontal ansehen, wie der Schritt sie zeigt",
         "menu": "3D-Ansicht",
         "reset": "Ansicht zurücksetzen",
-        "resetTitle": "Zurück zur eigenen Ansicht des Schritts, zur zuletzt aufgestellten Klappe geneigt",
-        "top": "Draufsicht",
-        "topTitle": "Das Modell von oben ansehen, wie der Schritt es zeigt"
+        "resetTitle": "Zur eigenen Ansicht des Schritts drehen: frontal oder zur zuletzt aufgestellten Klappe geneigt"
       },
       "view3dUnavailable": "Dieser Browser kann das Modell nicht in 3D darstellen"
     },

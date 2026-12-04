@@ -31,6 +31,7 @@
  * three.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
+import { multiplyMat3, transposeMat3, viewRotation } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import type { OristudioCpFolded3dRenderModel } from '../../../engine/oristudioCpTypes';
 import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
@@ -46,7 +47,16 @@ import { recordSpatialFrame } from '../../../paper3d/spatialFrameCalls.testSuppo
 import { prepareSpatialInkPlan } from '../../../paper3d/spatialInkPlan';
 import { spatialMaskCopy } from '../../../paper3d/spatialMaskCopy';
 import { FOLD_USER_PER_UNIT } from '../foldCanvasGeometry';
-import { foldHomeOrient, foldHomeRotation, foldKernelFrame, foldOrbitView, foldPlacedCamera, foldPlacedCameraUniforms, foldPlacedPivot } from './foldPlacedCamera';
+import {
+  foldHomeOrient,
+  foldHomeRotation,
+  foldKernelFrame,
+  foldOrbitAnglesOf,
+  foldOrbitView,
+  foldPlacedCamera,
+  foldPlacedCameraUniforms,
+  foldPlacedPivot,
+} from './foldPlacedCamera';
 import { foldPlacedCpuScene } from './foldPlacedCpuScene';
 import { foldPosedMesh } from './foldPlacedSpread';
 
@@ -91,8 +101,18 @@ const FRAME = {
   },
   viewport: VIEWPORT,
 };
-/** Eight orbits round the model, from the default view's tilt to steep. */
-const ORBITS = Array.from({ length: 8 }, (_, i) => ({ yaw: (i * Math.PI) / 4, pitch: i % 2 === 0 ? -0.65 : -1.1, roll: 0 }));
+/**
+ * Eight orbits round the model, from a shallow tilt to steep. They were set as
+ * angles of the table look (yaw i·π/4, pitch −0.65 or −1.1, turning from
+ * `viewRotation(0, 0)`); kept here as the rotations of the display frame those
+ * angles drew, read back as the angles that draw them now, so rows measured
+ * before the held face stood up (`implementation-plans/fold-3d-hold-still.md`,
+ * "Facing you") compare with rows measured after.
+ */
+const TABLE_FACE_ON = viewRotation(0, 0);
+const ORBITS = Array.from({ length: 8 }, (_, i) =>
+  foldOrbitAnglesOf(multiplyMat3(viewRotation((i * Math.PI) / 4, i % 2 === 0 ? -0.65 : -1.1), transposeMat3(TABLE_FACE_ON)))
+);
 
 const ZERO = (material: SpatialMaterial) => ({
   version: 'spatial-vector-v1' as const,

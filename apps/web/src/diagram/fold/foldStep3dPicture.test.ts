@@ -84,7 +84,7 @@ describe('the render a Fold step is captured in, by the state it shows', () => {
       side: 'back',
       camera: foldStateDiagramCamera(scene, 'top', 'back'),
     });
-    // The top view is the step's own view: no tilt, so the eye looks straight down the table's normal.
+    // The 'top' view is the step's own view, Fold's front view: no tilt, so the eye looks straight at the held face.
     const top = foldStateDiagramCamera(scene, 'top');
     expect(top.zoom).toBe(1);
     expect(foldStateDiagramCamera(scene, 'default')).not.toEqual(top);

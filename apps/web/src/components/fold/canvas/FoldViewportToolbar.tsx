@@ -29,7 +29,7 @@ const VIEW_ICONS: Record<FoldViewAction['id'], ReactNode> = {
  * starred tools and the pane switch); the display switches and Fit are in its
  * `⋯` menu, the zoom left to a pinch.
  *
- * On a 3D state the 3D views (`views`: Top view, Reset view, Face this paper,
+ * On a 3D state the 3D views (`views`: Front view, Reset view, Face this paper,
  * `foldViewActions`) are in a `⋯` menu of their own at the bar's end; on touch,
  * in the bar's own `⋯` menu with what else collapsed.
  */

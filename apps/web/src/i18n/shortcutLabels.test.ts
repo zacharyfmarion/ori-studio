@@ -28,6 +28,15 @@ describe('shortcutActionLabel', () => {
     expect(shortcutCategoryLabel(keyOf, 'Diagram')).toBe('tools:diagram.categoryLabel');
   });
 
+  it('names the folded pane’s 3D views from the catalogue, Home as the front view under its old id', () => {
+    const label = (id: 'fold.topView' | 'fold.resetView' | 'fold.facePaper') => shortcutActionLabel(keyOf, getShortcutDefinition(id)!);
+    expect(label('fold.topView')).toBe('tools:fold.keys.frontView');
+    expect(label('fold.resetView')).toBe('tools:fold.keys.resetView');
+    expect(label('fold.facePaper')).toBe('tools:fold.keys.facePaper');
+    // The registry's own English, which the list falls back to before the catalogue loads.
+    expect(getShortcutDefinition('fold.topView')!.label).toBe('Front View');
+  });
+
   it('names every placement key on the pages, and its scope, from the catalogue', () => {
     const placement = SHORTCUT_DEFINITIONS.filter((definition) => definition.scope === 'diagram-place');
     expect(placement.length).toBe(9);

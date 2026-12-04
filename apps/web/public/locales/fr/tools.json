@@ -474,10 +474,13 @@
       "swapSide": "Inverser le côté qui bouge"
     },
     "keys": {
+      "facePaper": "Voir ce papier de face",
+      "frontView": "Vue de face",
       "nextBranch": "Branche suivante",
       "nextStep": "Étape suivante",
       "previousBranch": "Branche précédente",
-      "previousStep": "Étape précédente"
+      "previousStep": "Étape précédente",
+      "resetView": "Réinitialiser la vue 3D"
     },
     "latch": {
       "freePoint": "Point libre"

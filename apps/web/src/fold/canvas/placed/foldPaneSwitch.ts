@@ -5,26 +5,27 @@
  * camera does. The hook that mounts it (`useFoldPlacedPane`) runs the tweens;
  * this says which, from where, to where.
  *
- * - **Into 3D** (`enter`), once the state's own 3D scene is in: from the top
- *   view — or the top view the flat step before showed, re-based — to the
- *   sequence's kept orbit, or the state's default view the first time the
- *   sequence is 3D. The last flat picture crossfades out, unless nothing
+ * - **Into 3D** (`enter`), once the state's own 3D scene is in: from the
+ *   front view — or the front view the flat step before showed, re-based —
+ *   to the sequence's kept orbit, or the state's default view the first time
+ *   the sequence is 3D. The last flat picture crossfades out, unless nothing
  *   flat was shown before (a file opened on a 3D step).
  * - **Across 3D states** (`stay`), once the next one's scene is in: the
  *   orbit kept relative to the home camera, a re-base followed. Where the
  *   home camera turned (Turn over, Rotate) and nothing re-based, the camera
  *   starts from the picture on screen (`turnFrom`) and turns to that orbit,
  *   so the model turns in the hands rather than flipping at once. Where a
- *   re-base tilted the new table under the picture kept, it starts from that
- *   picture and turns to the turntable's view with the same eye, up up.
+ *   re-base tilted the paper's up off the screen's under the picture kept,
+ *   it starts from that picture and turns to the turntable's view with the
+ *   same eye, up up.
  * - **Back to 2D** (`leave`), once the flat state's own scene is in: from the
- *   orbit the re-base leaves (`foldFollowingOrbit`) to the top view, the flat
- *   picture turned about the last 3D pivot carried into the new frame, so
- *   the paper that stayed holds its place at the switch. At the top view
- *   with no re-base there is nothing to ease (`flat`), nor to a step with no
- *   picture (broken, locked), which shows none.
+ *   orbit the re-base leaves (`foldFollowingOrbit`) to the front view, the
+ *   flat picture turned about the last 3D pivot carried into the new frame,
+ *   so the paper that stayed holds its place at the switch. At the front
+ *   view with no re-base there is nothing to ease (`flat`), nor to a step
+ *   with no picture (broken, locked), which shows none.
  * - **Another sequence** (a file opened over the last): its first 3D state is
- *   entered from the top view, as any sequence's first is; nothing of the
+ *   entered from the front view, as any sequence's first is; nothing of the
  *   last sequence's camera or frame carries over.
  *
  * Pure: no React, no DOM.
@@ -32,7 +33,7 @@
 import type { Mat3 } from '@treemaker/origami-simulator';
 import {
   applyMat3,
-  FOLD_TOP_VIEW,
+  FOLD_FRONT_VIEW,
   foldTurntableAngles,
   isFoldTurntableView,
   type FoldOrbitAngles,
@@ -117,9 +118,9 @@ export type FoldSwitch =
    * that shows the picture on screen, which the camera turns from to `orbit`.
    */
   | { kind: 'stay'; orbit: FoldOrbitAngles; rebased: boolean; warp: FoldPlacedPivot | null; turnFrom: FoldOrbitAngles | null }
-  /** Back to 2D: ease from `from` to the top view, the flat picture turned about `warp`. */
+  /** Back to 2D: ease from `from` to the front view, the flat picture turned about `warp`. */
   | { kind: 'leave'; from: FoldOrbitAngles; warp: FoldPlacedPivot; pivotFrom: Vec3 | null }
-  /** Back to 2D with nothing to ease: the top view at once. */
+  /** Back to 2D with nothing to ease: the front view at once. */
   | { kind: 'flat' };
 
 function carry(motion: FoldFrameMotion, point: Vec3): Vec3 {
@@ -139,7 +140,9 @@ const asWarp = (pivot: FoldSwitchPivot): FoldPlacedPivot => ({
   radius: pivot.radius,
 });
 
-const isTop = (angles: FoldOrbitAngles) => Math.abs(angles.yaw) + Math.abs(angles.pitch) + Math.abs(angles.roll) < 1e-9;
+const isFront = (angles: FoldOrbitAngles) =>
+  Math.abs(angles.yaw - FOLD_FRONT_VIEW.yaw) + Math.abs(angles.pitch - FOLD_FRONT_VIEW.pitch) + Math.abs(angles.roll - FOLD_FRONT_VIEW.roll) <
+  1e-9;
 
 /**
  * What the camera does now, and what to remember: `next` null keeps what is
@@ -159,12 +162,12 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
 
   if (last && last.sequence !== input.sequence) {
     // Another sequence (a file opened over this one): its first 3D state is entered as the
-    // first of a sequence is, from the top view; nothing of the last one's frame carries over.
+    // first of a sequence is, from the front view; nothing of the last one's frame carries over.
     if (input.on) {
       if (!input.placedShown || !input.pivot) return { next: null, change: { kind: 'none' } };
       return {
         next: record(input.pivot),
-        change: { kind: 'enter', from: FOLD_TOP_VIEW, to: input.stored ?? input.defaultView, crossfade: !last.placed && !last.blank, pivotFrom: null },
+        change: { kind: 'enter', from: FOLD_FRONT_VIEW, to: input.stored ?? input.defaultView, crossfade: !last.placed && !last.blank, pivotFrom: null },
       };
     }
     return { next: record(null), change: last.placed ? { kind: 'flat' } : { kind: 'none' } };
@@ -176,7 +179,7 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
     // Into 3D once the state's own mesh is in.
     if (!input.placedShown || !input.pivot) return { next: null, change: { kind: 'none' } };
     const motion = last ? input.motion(last.shown) : null;
-    const start = last && motion ? foldFollowingOrbit(FOLD_TOP_VIEW, last.home, input.home, motion) : FOLD_TOP_VIEW;
+    const start = last && motion ? foldFollowingOrbit(FOLD_FRONT_VIEW, last.home, input.home, motion) : FOLD_FRONT_VIEW;
     // Across a re-base, the pivot starts where the flat step before showed that paper.
     const pivotFrom =
       last && motion && !isFrameMotionIdentity(motion)
@@ -208,7 +211,7 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
     // From the picture on screen, a turn on its way included.
     const from = foldFollowingOrbit(input.shownOrbit ?? input.orbit, last.home, input.home, motion);
     const pivot = last.pivot ? carried(last.pivot, motion, input.home) : null;
-    if (!pivot || (isTop(from) && !moved)) return { next: record(pivot), change: { kind: 'flat' } };
+    if (!pivot || (isFront(from) && !moved)) return { next: record(pivot), change: { kind: 'flat' } };
     return {
       next: record(pivot),
       change: { kind: 'leave', from, warp: asWarp(pivot), pivotFrom: moved ? last.pivot!.display : null },
@@ -219,8 +222,8 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
   if (!input.flatShown && !(input.placedShown && input.pivot)) return { next: null, change: { kind: 'none' } };
   const motion = input.motion(last.shown);
   const rebased = !isFrameMotionIdentity(motion);
-  // Across a re-base the orbit that keeps the picture can tilt the new table under the eye; the camera
-  // keeps the turntable's, the same eye with up up (FOLD_TURNTABLE), and turns on to it from the picture.
+  // Across a re-base the orbit that keeps the picture can roll the new frame's up off the screen's; the
+  // camera keeps the turntable's, the same eye with up up (FOLD_TURNTABLE), and turns on to it from the picture.
   const following = foldFollowingOrbit(input.orbit, last.home, input.home, motion);
   const orbit = rebased ? foldTurntableAngles(following) : following;
   const kept = rebased && !isFoldTurntableView(following) ? following : null;
