@@ -43,11 +43,12 @@ import {
 import { useFoldSessionState } from '../../session/useFoldSession';
 import { foldedDisplayOffset } from '../foldPaneScenes';
 import type { FoldStateView } from '../useFoldStateView';
+import { registerFoldOrbitBenchRoute } from './foldOrbitBenchRoute';
 import { foldOrbitOf, setFoldOrbit } from './foldOrbitStore';
 import { FOLD_ORBIT_INPUT } from './foldOrbitInput';
 import { foldPaneSwitch, type FoldPaneLast, type FoldSwitchPivot } from './foldPaneSwitch';
 import {
-  FOLD_TOP_VIEW,
+  FOLD_FRONT_VIEW,
   FOLD_TURNTABLE,
   IDENTITY,
   applyMat3,
@@ -196,8 +197,8 @@ export interface FoldPlacedPane {
   orbiting: boolean;
   /**
    * The camera has turned past the frame the picks were last placed at (a
-   * tween, a view verb), or is turning the flat picture back to the top view:
-   * the pane's overlays hide until it settles there.
+   * tween, a view verb), or is turning the flat picture back to the front
+   * view: the pane's overlays hide until it settles there.
    */
   turning: boolean;
   /** The settled frame on screen, while a 3D state is drawn; null otherwise. */
@@ -250,13 +251,13 @@ function useLastPresent<T>(value: T | null): T | null {
  * store; and the switch between 2D and 3D, which `foldPaneSwitch` decides
  * and this runs:
  *
- * - into 3D, a tween from the top view — where the 3D picture lies exactly
+ * - into 3D, a tween from the front view — where the 3D picture lies exactly
  *   where the flat painter's did (D15, D16) — to the kept orbit or the
  *   state's default view, the last flat picture fading out over it;
  * - across 3D states, the orbit kept relative to the home camera, a re-base
  *   followed; where the home camera turned (Turn over, Rotate), a tween from
  *   the picture on screen to that orbit;
- * - back to 2D, a tween to the top view of the flat painter's own picture,
+ * - back to 2D, a tween to the front view of the flat painter's own picture,
  *   turned by the camera (`foldFlatHomography`: a flat state lies in one
  *   plane, so its picture under the camera is a projective map of itself),
  *   until it lies face on and the flat painter carries on unchanged.
@@ -410,7 +411,7 @@ export function useFoldPlacedPane(options: {
     live.current = liveNow;
   });
   const frameRef = useRef<(FoldPaneFrame & { userView: ViewTransform }) | null>(null);
-  const orbitViewRef = useRef<SimulatorOrbitView>(foldOrbitView(FOLD_TOP_VIEW, orient));
+  const orbitViewRef = useRef<SimulatorOrbitView>(foldOrbitView(FOLD_FRONT_VIEW, orient));
   const phaseRef = useRef<Phase>('flat');
   const [phase, setPhaseState] = useState<Phase>('flat');
   const setPhase = useCallback((next: Phase) => {
@@ -419,7 +420,7 @@ export function useFoldPlacedPane(options: {
   }, []);
   /** Where the pivot is drawn while the camera follows a re-base, device px; null for its own place. */
   const pivotAtRef = useRef<readonly [number, number] | null>(null);
-  /** The pivot a flat state is turned about: eased back to the top view, or kept 3D by a preview. */
+  /** The pivot a flat state is turned about: eased back to the front view, or kept 3D by a preview. */
   const warpRef = useRef<FoldPlacedPivot | null>(null);
   /** The flat picture's opacity while it fades out over the 3D one coming in; null when it does not fade. */
   const fadeRef = useRef<number | null>(null);
@@ -737,7 +738,7 @@ export function useFoldPlacedPane(options: {
     [push]
   );
   const orbit = useOrbitCamera({
-    initialView: foldOrbitView(FOLD_TOP_VIEW, orient),
+    initialView: foldOrbitView(FOLD_FRONT_VIEW, orient),
     onView,
     interactive: on,
     input: FOLD_ORBIT_INPUT,
@@ -829,7 +830,7 @@ export function useFoldPlacedPane(options: {
     setPhase('flat');
     pivotAtRef.current = null;
     clearWarp();
-    orbit.setView(foldOrbitView(FOLD_TOP_VIEW, live.current.orient));
+    orbit.setView(foldOrbitView(FOLD_FRONT_VIEW, live.current.orient));
   }, [clearWarp, orbit, setPhase]);
 
   /** A model turned over or rotated has turned to the orbit kept relative to its new home camera. */
@@ -949,7 +950,7 @@ export function useFoldPlacedPane(options: {
         warpRef.current = change.warp;
         tween(
           change.from,
-          FOLD_TOP_VIEW,
+          FOLD_FRONT_VIEW,
           change.pivotFrom ? { display: change.pivotFrom } : null,
           { display: change.warp.display },
           () => undefined,
@@ -1113,8 +1114,9 @@ export function useFoldPlacedPane(options: {
     () =>
       viewing3d
         ? {
-            topView: () => {
-              orbit.lookFrom([0, 1, 0]);
+            frontView: () => {
+              // Straight at the held face, the display's +z: the view cube's Front.
+              orbit.lookFrom(displayToOrbitDirection([0, 0, 1]));
               return true;
             },
             resetView: () => {
@@ -1127,6 +1129,16 @@ export function useFoldPlacedPane(options: {
     [viewing3d, orbit, facePaper]
   );
   useEffect(() => (verbs ? registerFoldViewVerbs(verbs) : undefined), [verbs]);
+  // The 3D bench sets the orbit itself, rolled cameras included; only while its switch is on.
+  useEffect(
+    () =>
+      viewing3d
+        ? registerFoldOrbitBenchRoute((angles) =>
+            orbit.setView(foldOrbitView(angles, live.current.orient))
+          )
+        : undefined,
+    [viewing3d, orbit]
+  );
 
   // While the pane is 3D its 3D view stays mounted, a flat state a preview keeps 3D included: the
   // runtime is not restarted when the tool lets go, and the view counts as shown once. Over a flat
@@ -1205,7 +1217,7 @@ export function useFoldPlacedPane(options: {
     picture,
     settle,
     orbiting,
-    // Back to 2D, the flat picture turns to the top view: a layer drawn in its frame would sit where it is going.
+    // Back to 2D, the flat picture turns to the front view: a layer drawn in its frame would sit where it is going.
     turning: (drawn3d && turning) || phase === 'leaving',
     settled: drawn3d && settled?.built === built ? settled : null,
     cube: viewing3d && !phone ? orbit.cube : null,

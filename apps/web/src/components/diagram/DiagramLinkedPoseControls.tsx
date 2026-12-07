@@ -17,10 +17,12 @@ import {
   SHOW_AS_ACTION,
   type DiagramLinkedPoseAction,
   type DiagramLinkedPoseActionId,
+  type DiagramLinkedPoseIcon,
 } from '../../diagram/actions/diagramLinkedPoseActions';
 import type { DiagramStepLayerOrderEntry } from '../../diagram/actions/diagramStepLayerOrderActions';
 import { DIAGRAM_SHOW_AS, type DiagramShowAs } from '../../diagram/document/diagramDocument';
 import { Button } from '../ui/Button';
+import { FrontViewIcon } from '../ui/FrontViewIcon';
 import { IconButton } from '../ui/IconButton';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import styles from './DiagramLinkedPoseControls.module.css';
@@ -40,6 +42,12 @@ const LINKED_POSE_ICONS: Partial<Record<DiagramLinkedPoseActionId, LucideIcon>> 
   'set-upright': Axis3d,
   'spread-layers': Layers,
   reset: Undo2,
+};
+
+/** The marks a verb may wear in place of its id's own (`DiagramLinkedPoseAction.icon`). */
+const LINKED_POSE_ICON_MARKS: Record<DiagramLinkedPoseIcon, LucideIcon> = {
+  // Fold's Front view, which a Fold step's View From Above is: one concept, one mark.
+  'front-view': FrontViewIcon,
 };
 
 /** The verbs Edit order… comes before: the spread's and the reset, which end the bar. */
@@ -113,7 +121,9 @@ export function DiagramLinkedPoseControls({
       )}
       {children}
       {verbs.map((action, index) => {
-        const Icon = LINKED_POSE_ICONS[action.id]!;
+        const Icon = action.icon
+          ? LINKED_POSE_ICON_MARKS[action.icon]
+          : LINKED_POSE_ICONS[action.id]!;
         const button = (
           <IconButton
             key={action.id}

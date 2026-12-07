@@ -9,8 +9,10 @@
  * - **Default:** the state's default view (`foldStateDefaultView`), the one
  *   its card in Fold's strip is drawn at, so a pulled step shows what its
  *   card showed.
- * - **Top:** the step's own view, looking down on the table (Fold's top
- *   view), from above or, seen from the back, from below.
+ * - **Top:** the step's own view, straight at the held face (Fold's front
+ *   view, `FOLD_FRONT_VIEW`), from the front or, seen from the back, from
+ *   behind. It keeps the name it had when the held face lay on a table and
+ *   this looked down on it: the picture is the same absolute camera.
  *
  * A stored camera has yaw, pitch, zoom and an orientation; Fold's views also
  * roll, which goes into the orientation (`withRollAbsorbed`), the picture
@@ -21,7 +23,7 @@
  */
 import type { FoldPlacedScene } from '../../fold/engine/foldEngineWire';
 import {
-  FOLD_TOP_VIEW,
+  FOLD_FRONT_VIEW,
   foldHomeOrient,
   foldHomeRotation,
   foldKernelFrame,
@@ -31,7 +33,7 @@ import { foldStateDefaultView } from '../../fold/canvas/placed/foldPlacedViews';
 import { antipodalCamera, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { withRollAbsorbed } from '../../paper3d/orbit/simulatorOrbit';
 
-/** A view of a 3D state Fold names: its default view, or straight down on the table. */
+/** A view of a 3D state Fold names: its default view, or straight at the held face (its front view). */
 export type FoldStateView = 'default' | 'top';
 
 /**
@@ -45,7 +47,7 @@ export function foldStateDiagramCamera(
   side: 'front' | 'back' = 'front'
 ): FoldedFigureCamera {
   const home = foldHomeRotation(scene.view);
-  const angles = view === 'top' ? FOLD_TOP_VIEW : foldStateDefaultView(scene, home);
+  const angles = view === 'top' ? FOLD_FRONT_VIEW : foldStateDefaultView(scene, home);
   const orbit = withRollAbsorbed(
     foldOrbitView(angles, foldHomeOrient(home, foldKernelFrame(scene.spatial)))
   );

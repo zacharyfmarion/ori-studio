@@ -111,6 +111,7 @@ Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747
 - **L15 — Front view.**
   - "Top view" (Home) is renamed "Front view". Its shortcut id and action id are unchanged.
   - Reset view goes to the new default view.
+  - Front view wears one icon wherever it is offered: Fold's 3D view menu and a Fold step's Pose (`FrontViewIcon`, lucide's `RectangleVertical`, the held face standing upright). The arrows they wore looked down on a table, and Fold's sink tools draw the same arrows. The icon is provisional: the owner picks at QA.
 - **L16 — Analytics.**
   - A new event, `fold model turned`, with the enum properties `input` and `axes`.
   - `fold step added` gains `rotate_3d`.
@@ -298,11 +299,13 @@ It replaces (view, tilt) with the nearest face-on view:
 
 **Wire.**
 
-- The scene's view gains `tilt` only when one is present. It is a row-major 3×3 in the web's model frame, converted at the bridge with the kernel-to-model conversion that `foldPlacedCamera` uses.
-- `foldHomeRotation(view)` (`foldPlacedCamera.ts:99-104`) composes the tilt. So every reader of the home sees the turn with no code of its own:
-  - the pane;
-  - `foldPlacedSides` and `foldDefaultEye` (`apps/web/src/fold/sequence/foldSeenSides.ts:50-84`);
-  - the Diagram camera.
+- The scene's view (`HomeView`, `crates/oristudio-fold/src/view.rs:115-120`) gains `tilt` only when one is present: a row-major 3×3 rotation of the model frame.
+- The tilt crosses the bridge unconverted (`SpatialParts::home_view`, `crates/oristudio-fold/src/spatial/view.rs:145-150`). The engine's model frame is the web's: sheet units, y up, z up from the table. The kernel-to-model conversion that `foldPlacedCamera` uses is for the mesh's kernel frame, and the tilt never goes through it.
+- `foldHomeRotation(view)` (`foldPlacedCamera.ts:126-130`) composes the tilt. So every reader that passes it the whole view sees the turn with no code of its own:
+  - `foldPlacedSides` and `foldDefaultEye` (`apps/web/src/fold/sequence/foldSeenSides.ts:71-108`);
+  - the card camera (`foldPlacedPicture.ts:46-51`) and the Diagram camera (`apps/web/src/diagram/fold/foldStep3dCamera.ts:44-49`);
+  - Import CP's viewed side (`apps/web/src/fold/io/foldImportUp.ts:37`).
+- The pane is not one of them. It builds its home from `flipped` and `rotation` alone, and keys it on them (`useFoldPlacedPane.ts:305-308`). Branch C passes it the whole `summary.view` and puts the tilt in `homeKey` (section 5, and "Pane" in C's checklist). Until C lands, the pane shows a stored `rotate-3d` state untilted.
 - A new `foldUntiltedHomeRotation(view)` returns E, for the pane's frame (section 5).
 
 ### 5. The Rotate tool on a 3D state (Wave 1, branch C)
@@ -383,7 +386,7 @@ It replaces (view, tilt) with the nearest face-on view:
 - A tilted state's pivot is placed by E: `foldFramePivot(frame, foldUntiltedHomeRotation(view))` (:42-44). So:
   - the turn happens about the frame centre, in place;
   - D15's shrink reads the same height (`foldTableShrink`, `foldPlacedCamera.ts:284-287`).
-- The pane's `homeKey` (`useFoldPlacedPane.ts:279-282`) includes the tilt, so the home memo and the switch see the turn.
+- The pane's home is `foldHomeRotation` of the whole `summary.view`, tilt included, and its `homeKey` includes the tilt, so the home memo and the switch see the turn. Today it reads only `flipped` and `rotation` for both (`useFoldPlacedPane.ts:305-308`; section 4, "Wire").
 
 All of this is bit-identical when the tilt is None, because then E = H.
 
@@ -477,7 +480,7 @@ His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press res
 
 ### 9. What stays identical, and how each is proven
 
-All proof is before/after, run locally on demand against a main checkout. There are no goldens and nothing runs in CI. No lane runs while another measured bench is running on the machine.
+All proof is before/after, run locally on demand against a main checkout; Lane 7's base is the stage-1 feature tree instead. There are no goldens and nothing runs in CI. No lane runs while another measured bench is running on the machine.
 
 | Stays identical | Why | Proof |
 | --- | --- | --- |
@@ -486,7 +489,7 @@ All proof is before/after, run locally on demand against a main checkout. There 
 | Every flat Repeat row | Repeat's flat path is unchanged | Lane 3: the harness exits 0. |
 | Every old file's replay | A tilt of None prints nothing in Debug and adds nothing to fs1 or to the export | Lane 3: replay and sequence rows identical. Lane 5: FOLD export text byte-identical. |
 | 3D pictures at the same absolute camera | Straight on is today's top camera, and a tilt of None leaves H | Lane 6: identical. |
-| Performance with no tool in hand | The rings exist only while Rotate is in hand on a 3D state | Lane 7: within noise, in Chrome and WebKit. |
+| Performance with no tool in hand | The rings exist only while Rotate is in hand on a 3D state | Lane 7: within noise against the stage-1 feature tree, in Chrome and WebKit. |
 
 **What changes on purpose.** These are listed in the PR, not failed:
 
@@ -494,7 +497,12 @@ All proof is before/after, run locally on demand against a main checkout. There 
 - Reset view;
 - the 3D Rotate window;
 - the flat Rotate window's degrees step (L18);
-- the Front view label.
+- the Front view label and icon (L15);
+- the Pose of a Fold-linked 3D Diagram card captured before Facing you. Its stored camera is kept, so its picture does not move, but that camera's orient is the table convention's (`FACE_ONᵀ·toDisplay`):
+  - In Pose, its view cube's Top is straight at the held face and its Front is edge-on. A drag spins it about the paper's normal, and the readout and View row (`cameraDegrees`) read its straight-on picture as pitch 0°.
+  - A card captured since (`FACINGᵀ·toDisplay`) reads straight on as the cube's Front at −90°, and a drag spins it about the paper's up.
+  - One document can hold both until Reset Pose or Front View captures the old card again; an orbit, or the other side, keeps its orient.
+  - Old cameras are not expressed again in the new orient unless the owner asks: that generally needs a roll, which a stored camera can hold only in its orient.
 
 **Lanes.**
 
@@ -512,16 +520,19 @@ All proof is before/after, run locally on demand against a main checkout. There 
 5. **FOLD export.** Export every sequence's full path in both checkouts. The text must be byte-identical.
 6. **Pixels.**
    - The bench's pixels phase at the 12 fixed cameras, converted to the same absolute rotations, must match exactly.
+   - Run it with `--only pixels` on both sides. Across the two conventions only the 12 `fold-camera-*.png` compare. The Diagram's Pose picture is taken from the view cube's Front in each build's own orient, after an import at the default view, so it differs from main's by design (`scripts/perf-3d/README.md`, Pixels).
    - Also capture the folded pane at every step of three sequences: flat-only, mixed, and the penguin (in place). Flat steps, and 3D steps at the front view, must be identical.
 7. **Performance.** Use the 956-face model, read in place, in Chrome and WebKit, base against branch.
+   - The base is the stage-1 feature tree (the feature branch with A and B merged), not main. The bench's timing phases start from each build's own default view, and a drag turns the eye about the paper's normal in main's table convention but about the paper's up under Facing you. So main against the branch would time different camera paths over different pictures (`scripts/perf-3d/README.md`, Cameras).
+   - What stage 1 itself costs against main is read from the Node bench, which compares across conventions: `engine.mjs`, and `client.mjs` at its 12 converted cameras.
    - The bench's phases with no tool in hand: open, orbit, zoom, pan, pick, hover and switch.
    - A new `rings` phase:
-     - orbit frames per second with Rotate in hand: the rings on the branch, the 2D window on main;
+     - orbit frames per second with Rotate in hand: the rings on the branch, the 2D window on the base;
      - 3D frames per second while hovering the rings, which must stay 0;
      - ring-drag frame time against an orbit drag of the same length;
      - the far-half test's cost per pointer move.
    - One manual pass in the desktop app (`npm run dev:desktop`).
-   - Today's figures for reference: orbit at 48.6 fps in Chrome and 28.6 fps in WebKit; first pick after an orbit at 215 ms and 209 ms. The goal is not met today, and the rings must not move these numbers beyond noise.
+   - Today's figures for reference, main's in the table convention: orbit at 48.6 fps in Chrome and 28.6 fps in WebKit; first pick after an orbit at 215 ms and 209 ms. The goal is not met today, and the rings must not move the base's numbers beyond noise.
 8. **QA.**
    - Test in Chrome, Safari and a phone (touch grab, far halves), after `npm --workspace @treemaker/web run build:wasm`.
    - Take before/after screenshots of the changed items only, with a confidence level for each:
@@ -813,78 +824,92 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 
 #### Branch A — engine, wire, file (≈2.5 agent-days)
 
-- [ ] Check: find where `turn` and `rotate` ops are applied for flat and 3D states (`rg -n "Rotate" crates/oristudio-fold/src crates/oristudio-fold-wasm/src`); `rotate-3d` goes beside them.
-- [ ] Check: whether `SpatialParts` is serialized anywhere; if it is, `tilt` gets `serde(default, skip_serializing_if = "Option::is_none")`.
-- [ ] Check: how `unfold-to` chooses the result's view; the tilt follows the same rule.
-- [ ] Check: who reads `FOLD_STEP_MARKER` (`fold_file.rs:115-116`).
-- [ ] `SpatialParts.tilt: Option<Pose>`.
-  - [ ] Debug prints it only when present.
-  - [ ] `from_state` sets None.
-  - [ ] PartialEq and Clone include it.
-- [ ] `SpatialState::turned_3d(turn)`.
-  - [ ] Derived facts are shared through `Arc`.
-  - [ ] An identity tilt is stored as None.
-  - [ ] It is refused on a flat parent with a typed refusal.
-- [ ] The `rotate-3d` op parses, applies and round-trips. Degrees become G = Ry(spin)·Rz(−leftRight)·Rx(frontBack), and tilt' = E⁻¹·G·E·tilt.
-- [ ] The lay-back helper is called in `to_flat`, in the 3D fold's flat landing before `landed_root`, and in `root_laid`. It is skipped when the tilt is None.
-- [ ] The fs1 `v:` key composes the tilt (`canonical.rs:152-168`).
-- [ ] The FOLD export camera composes the tilt (`fold_file.rs:343`), and the marker gains `tilt` only when present (:441-446).
-- [ ] The scene wire carries `view.tilt` only when present, in the web's model frame.
-- [ ] TS document types: `FoldTurn3d`, `FoldRotate3dOp`.
-- [ ] `OP_KEYS`, the reader and the writer. Each angle is a finite number in (−180, 180].
-- [ ] `foldHomeRotation(view)` composes the tilt; `foldUntiltedHomeRotation(view)` is added.
-- [ ] Rust tests.
-  - [ ] H' = G·H for a step.
-  - [ ] Turn over after a tilt gives F·H.
-  - [ ] Two turns compose.
-  - [ ] An identity tilt is stored as None.
-  - [ ] The step is refused on a flat parent.
-  - [ ] With a tilt of None, Debug, fs1 and the export match the same state built without the field.
-  - [ ] Lay-back near +z, near −z, edge-on (keeps `flipped`), and None (skipped).
-  - [ ] Unfold to restores the goal's tilt.
-- [ ] TS tests.
-  - [ ] File round trip.
-  - [ ] The strict reader locks bad values.
-  - [ ] A wasm test: a `rotate-3d` sequence replays and its scene view carries the tilt.
-  - [ ] `foldHomeRotation` matches the engine's `v:` rotation.
-- [ ] Validation.
-  - [ ] `cargo fmt --check`.
-  - [ ] `cargo clippy -p oristudio-fold -p oristudio-fold-wasm --all-targets -- -D warnings`.
-  - [ ] `cargo test -p oristudio-fold -p oristudio-fold-wasm`.
-  - [ ] `npm --workspace @treemaker/web run build:wasm`.
-  - [ ] Web lint and typecheck, and vitest for the touched files.
-- [ ] One review, one fix; branch pushed.
+- [x] Check: find where `turn` and `rotate` ops are applied for flat and 3D states (`rg -n "Rotate" crates/oristudio-fold/src crates/oristudio-fold-wasm/src`); `rotate-3d` goes beside them. It is applied in the bridge's `apply_placed` beside them, and a flat parent's is refused in `resolve.rs`.
+- [x] Check: whether `SpatialParts` is serialized anywhere; if it is, `tilt` gets `serde(default, skip_serializing_if = "Option::is_none")`. It is not (`Clone, PartialEq` only); the wire's `HomeView` carries the tilt with that attribute instead.
+- [x] Check: how `unfold-to` chooses the result's view; the tilt follows the same rule. It takes the goal's view, so it takes the goal's tilt (`reversal.rs`).
+- [x] Check: who reads `FOLD_STEP_MARKER` (`fold_file.rs:115-116`). Nothing reads its contents: `is_step_frame` checks the key is there, and only tests read the fields.
+- [x] `SpatialParts.tilt: Option<Pose>`.
+  - [x] Debug prints it only when present.
+  - [x] `from_state` sets None.
+  - [x] PartialEq and Clone include it.
+- [x] `SpatialState::turned_3d(turn)`.
+  - [x] Derived facts are shared through `Arc`.
+  - [x] An identity tilt is stored as None.
+  - [x] It is refused on a flat parent with a typed refusal (`SpatialRefusal::FlatParent`, `flat_parent`).
+- [x] The `rotate-3d` op parses, applies and round-trips. Degrees become G = Ry(spin)·Rz(−leftRight)·Rx(frontBack), and tilt' = E⁻¹·G·E·tilt.
+- [x] The lay-back helper is called in `to_flat`, in the 3D fold's flat landing before `landed_root`, and in `root_laid`. It is skipped when the tilt is None. Import CP after a tilted state reads the face-on view too.
+- [x] The fs1 `v:` key composes the tilt (`canonical.rs:152-168`).
+- [x] The FOLD export camera composes the tilt (`fold_file.rs:343`), and the marker gains `tilt` only when present (:441-446).
+- [x] The scene wire carries `view.tilt` only when present, in the web's model frame. The engine's model frame is the web's (sheet units, y up, z up from the table), so the tilt crosses unconverted.
+- [x] TS document types: `FoldTurn3d`, `FoldRotate3dOp`.
+- [x] `OP_KEYS`, the reader and the writer. Each angle is a finite number in (−180, 180].
+- [x] `foldHomeRotation(view)` composes the tilt; `foldUntiltedHomeRotation(view)` is added.
+- [x] Rust tests.
+  - [x] H' = G·H for a step.
+  - [x] Turn over after a tilt gives F·H.
+  - [x] Two turns compose.
+  - [x] An identity tilt is stored as None.
+  - [x] The step is refused on a flat parent.
+  - [x] With a tilt of None, Debug, fs1 and the export match the same state built without the field. Debug and the marker by unit test; fs1 and the export by the before/after replay against the base build.
+  - [x] Lay-back near +z, near −z, edge-on (keeps `flipped`), and None (skipped).
+  - [x] Unfold to restores the goal's tilt.
+- [x] TS tests.
+  - [x] File round trip.
+  - [x] The strict reader locks bad values.
+  - [x] A wasm test: a `rotate-3d` sequence replays and its scene view carries the tilt.
+  - [x] `foldHomeRotation` matches the engine's `v:` rotation.
+- [x] Validation.
+  - [x] `cargo fmt --check`.
+  - [x] `cargo clippy -p oristudio-fold -p oristudio-fold-wasm --all-targets -- -D warnings`.
+  - [x] `cargo test -p oristudio-fold -p oristudio-fold-wasm`.
+  - [x] `npm --workspace @treemaker/web run build:wasm`: `build:oristudio-fold-wasm`, the one bridge this branch changes.
+  - [x] Web lint and typecheck, and vitest for the touched files.
+- [x] One review, one fix; branch pushed (`claude/fold-3d-hold-still-engine`). The fix round first merged the feature branch at 7bd0734d2 (main c60ce1c75: #750, #752–#755); its one conflict, the compound-fold and `rotate-3d` arms of the bridge's `apply_placed`, keeps both. The review had no must-fix; its four should-fixes are in:
+  - [x] `flat_parent` has its own words, "Needs a 3D model", in 9 locales. The unsupported-step words were wrong for it: a newer build would not fold it either.
+  - [x] A `rotate-3d` step is a turn: no number (`isTurnStep`), no page (`foldStepIsNumbered`), and a preview that reads nothing of its parent (`foldPreviewWants`).
+  - [x] Rust tests: a fold and a precrease from a tilted state that stay 3D keep the tilt and the home, and make the same paper as from the state unturned; a fold that lands flat after a turn is seen face-on, with `up` read in that view (`spatial_return_import.rs`).
+  - [x] Section 4, "Wire", corrected: the tilt crosses unconverted, and the pane is C's to wire.
 
 #### Branch B — Facing you (≈2.5 agent-days)
 
-- [ ] Check: `rg -n "yaw|pitch|FOLD_TOP_VIEW|lookFrom|FACE_ON" apps/web/src/fold apps/web/src/diagram/fold scripts/perf-3d`. Classify each hit as either convention-free or hard-coded, and list them in the PR.
-- [ ] Check: the view cube's mapping. Front must give straight on; Top must give pitch 0.
-- [ ] Check: whether Fold's view verbs are in the menu bar (web or Tauri).
-- [ ] `FACING`, `FOLD_FRONT_VIEW`, `displayToOrbitDirection`, and the module docs.
-- [ ] `isTop` and the enter cases in `foldPaneSwitch.ts`.
-- [ ] The pane's initial view, `useOrbitCamera`'s initial view, and `topView`'s `lookFrom`.
-- [ ] The default-view rule (L9), on both paths.
-- [ ] Remove `lean`, `raised`, `leanYaw` and the old constants.
-- [ ] Front view and Reset view copy, in 9 locales; shortcut labels.
-- [ ] The Diagram's `'top'` uses `FOLD_FRONT_VIEW`; the Fold-step Pose label follows Q7, built as "Front view".
-- [ ] `fold-3d-folds.md` points here for D9's table look.
-- [ ] Bench.
-  - [ ] Absolute `CAMERA_ORBITS`.
-  - [ ] Angles per checkout.
-  - [ ] A camera-by-rotation path for the pixels phase.
+- [x] Check: `rg -n "yaw|pitch|FOLD_TOP_VIEW|lookFrom|FACE_ON" apps/web/src/fold apps/web/src/diagram/fold scripts/perf-3d`. Classify each hit as either convention-free or hard-coded, and list them in the PR.
+- [x] Check: the view cube's mapping. Front must give straight on; Top must give pitch 0.
+- [x] Check: whether Fold's view verbs are in the menu bar (web or Tauri).
+- [x] `FACING`, `FOLD_FRONT_VIEW`, `displayToOrbitDirection`, and the module docs.
+- [x] `isTop` and the enter cases in `foldPaneSwitch.ts`.
+- [x] The pane's initial view, `useOrbitCamera`'s initial view, and `topView`'s `lookFrom`.
+- [x] The default-view rule (L9), on both paths.
+- [x] Remove `lean`, `raised`, `leanYaw` and the old constants.
+- [x] Front view and Reset view copy, in 9 locales; shortcut labels.
+- [x] The Diagram's `'top'` uses `FOLD_FRONT_VIEW`; the Fold-step Pose label follows Q7, built as "Front view".
+- [x] `fold-3d-folds.md` points here for D9's table look.
+- [x] Bench.
+  - [x] Absolute `CAMERA_ORBITS`.
+  - [x] Angles per checkout.
+  - [x] A camera-by-rotation path for the pixels phase.
 - [ ] Tests.
-  - [ ] `foldPlacedCamera` at `FOLD_FRONT_VIEW` equals main's top camera to 1e-12.
-  - [ ] Default-view cases: none raised; seen +x and up; seen −x and down; |seen x| < 1e-6.
-  - [ ] The switch enters from and leaves to the front view.
-  - [ ] A re-base keeps the eye with display y up.
+  - [x] `foldPlacedCamera` at `FOLD_FRONT_VIEW` equals main's top camera to 1e-12.
+  - [x] Default-view cases: none raised; seen +x and up; seen −x and down; |seen x| < 1e-6.
+  - [x] The switch enters from and leaves to the front view.
+  - [x] A re-base keeps the eye with display y up.
   - [ ] Re-pinned tests are listed in the PR, with the reason for each.
-- [ ] Validation: lint, typecheck, vitest (Node 22, `apps/web`), and `npm run i18n:check`.
-- [ ] One review, one fix; branch pushed.
+- [x] Validation: lint, typecheck, vitest (Node 22, `apps/web`), and `npm run i18n:check`.
+- [x] One review, one fix; branch pushed (`claude/fold-3d-hold-still-facing`, fb3cafb4c). The fix round's sync first merged the feature branch at 7bd0734d2; its conflicts were #755's formatting and `.hashes.json`, regenerated with `i18n:stamp`. The review had no must-fix; its four should-fixes are in:
+  - [x] The bench's README and Lane 6 say that across the two conventions only the 12 `fold-camera-*.png` compare; the Diagram Pose picture and `captures.mjs` scenes compare within one convention.
+  - [x] Lane 7's base is the stage-1 feature tree; what stage 1 costs against main is read from the Node bench.
+  - [x] Front view wears one icon in Fold's 3D view menu and a Fold step's Pose (`FrontViewIcon`; provisional, L15).
+  - [x] Section 9 lists the orient of Fold-linked 3D cards captured before Facing you.
 
 #### Stage 1 integration
 
-- [ ] B merged, then A, into the feature branch on local green: lint, typecheck, vitest, the two crates' tests, and `build:wasm`.
+- [x] B merged, then A, into the feature branch on local green: lint, typecheck, vitest, the two crates' tests, and `build:wasm`. Merged on `claude/fold-3d-hold-still-s1`, which the integration PR brings into the feature branch: B at fb3cafb4c, then A at 8859d4d41, each with `--no-ff`.
+  - The one conflict was `.hashes.json`, where both sides appended keys to each target locale. Both sides' keys are kept, and the file is byte-identical to what `i18n:stamp` writes over the merged catalogs. `foldPlacedCamera.ts`, its test, the nine `tools.json` and this plan merged without a conflict: A changes the home camera and B the orbit's frame, and they meet only in `foldHomeOrient(home, …)`.
+  - Green: eslint on the 54 changed web files, typecheck, `i18n:check`, `format:check`, and vitest over `src/fold`, `src/diagram` and `src/components/fold` (534 files, 6,677 tests); for the two crates, fmt, clippy `-D warnings` and their tests (1,187 passed). The fold bridge was rebuilt; it is the only bridge built from a changed crate.
+- Stage-1 proof, against the feature branch's head before the merge (7bd0734d2), not main:
+  - Lane 1: `diagram corpus: 0 of 420 steps changed; 9 problems already broken before`.
+  - Lane 3: the harness exits 0 over the fixtures and the external corpus (152 files, 123,053 rows a side). Every row is identical, the 687 3D Repeats and each run's own checks included. The default eye the harness sends moved by 10° to 54° at every one of the 77 landed 3D states, so the new default view changed no 3D Repeat answer in these files.
 - [ ] Integration PR into the feature branch, merged.
+- Until C lands, the pane shows a stored `rotate-3d` state untilted (section 4, "Wire"), while the card and Diagram cameras and the FOLD export already compose the tilt. Only a file can hold such a step before C, since no tool makes one.
 
 ### Wave 1, stage 2
 
@@ -915,7 +940,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
   - [ ] `FoldToolWindow.tsx` renders it on a 3D state.
   - [ ] `NumberField` gets `bigStep`; the flat Rotate window's degrees field steps by 1°, and 15° with Shift (L18).
 - [ ] Pane.
-  - [ ] `homeKey` includes the tilt.
+  - [ ] The home is `foldHomeRotation` of the whole `summary.view`, and `homeKey` includes the tilt; both read only `flipped` and `rotation` today (`useFoldPlacedPane.ts:305-308`).
   - [ ] Frame key in `foldNextFrame`.
   - [ ] Pivot from E.
   - [ ] T composed on both the GPU path and the CPU path.
@@ -954,7 +979,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - [ ] Check: Repeat predicates that compare cameras.
 - [ ] Check: `view.setUpright` in the Fold-step Pose does not already announce.
 - [ ] The `rotate-3d` sentence and step label; pure turns read as their 2D kin; 9 locales.
-- [ ] The Diagram card for `rotate-3d`: a pure turn maps to its `TurnKind`; any other turn gets a picture-and-words card.
+- [ ] The Diagram card for `rotate-3d`: a pure turn maps to its `TurnKind`; any other turn gets a picture-and-words card. Both the pull (`foldPull.ts:277-297`) and Send to Diagram's `targetOf` (`foldBrowserActions.ts:227-232`) take only `turn` and `rotate` as turns today. Since A, a `rotate-3d` step is a turn with no number, so until this lands the pull gives it the generic fold card, titled "Step" with no number.
 - [ ] Repeat refuses ranges that hold `rotate-3d`, with a typed refusal and copy; camera predicates use the full home.
 - [ ] `foldPlacedSides` takes the card's eye; cards drawn straight on read their letters there.
 - [ ] Pose Set Upright announces (`useFoldStep3dPose.ts:147`).
@@ -980,7 +1005,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - [ ] Lane 4: changed 3D letters listed.
 - [ ] Lane 5: FOLD export text byte-identical.
 - [ ] Lane 6: pixels identical at the converted cameras and at the front view; flat steps identical.
-- [ ] Lane 7: performance table, Chrome and WebKit, with the `rings` phase; the desktop pass is done.
+- [ ] Lane 7: performance table against the stage-1 feature tree, Chrome and WebKit, with the `rings` phase; the desktop pass is done.
 - [ ] Lane 8: QA in Chrome, Safari and a phone; before/after screenshots with a confidence level for each item.
 - [ ] Final draft PR from `claude/fold-3d-hold-still` into main, with:
   - [ ] the corpus line;

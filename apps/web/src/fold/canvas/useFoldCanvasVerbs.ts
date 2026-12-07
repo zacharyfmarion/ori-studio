@@ -426,6 +426,10 @@ function opKindOf(op: FoldOp): FoldStepAddedOpKind | null {
     case 'cp-jump':
     case 'adjust-order':
       return null;
+    // A 3D turn is no canvas verb: the Rotate tool on a 3D state adds it and counts it
+    // (`implementation-plans/fold-3d-hold-still.md`, L16).
+    case 'rotate-3d':
+      return null;
     // Compound folds, snake_case as the event's enums are.
     case 'inside-reverse':
       return 'inside_reverse';
@@ -478,7 +482,7 @@ function trackCommitted(
   fold3d?: FoldStep3dDetails
 ): void {
   const kind = opKindOf(op);
-  if (!kind) return;
+  if (!kind || op.kind === 'rotate-3d') return;
   // A rotation says how far it turned, bucketed: a preset, or `other` for an exact angle.
   if (op.kind === 'rotate') {
     trackFoldStepAdded(kind, { amount: rotationBucket(op.rotate) });

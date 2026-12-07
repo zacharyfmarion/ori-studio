@@ -1530,6 +1530,7 @@
       "foldPercent": "折りの割合",
       "foldStep": "1ステップ折る",
       "front": "表",
+      "frontView": "正面から見る",
       "heldFace": "固定面",
       "heldFaceAutoHint": "編集と同じ面を固定します",
       "heldFacePick": "選択",
@@ -1880,11 +1881,11 @@
       "view3d": {
         "facePaper": "この紙を正面に",
         "facePaperTitle": "ポインターの下の紙をまっすぐ見る向きに回す",
+        "front": "正面から見る",
+        "frontTitle": "ステップの表示どおり、固定面を正面から見る",
         "menu": "3D表示",
         "reset": "表示をリセット",
-        "resetTitle": "このステップ本来の視点に傾け直す（最後に立てたフラップの方へ）",
-        "top": "上から見る",
-        "topTitle": "ステップの表示どおり、形を真上から見下ろす"
+        "resetTitle": "このステップ本来の視点に戻す（正面から、または最後に立てたフラップの方へ傾けて）"
       },
       "view3dUnavailable": "このブラウザーでは3Dで描けません"
     },

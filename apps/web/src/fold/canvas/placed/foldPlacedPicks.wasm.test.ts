@@ -19,7 +19,7 @@ import { axiomRootsWithSections } from '../../engine/foldEngineRoots';
 import { FOLD_EVERY_LAYER } from '../../tools/foldToolState';
 import { lineSectionProbe, topFlapSeed } from '../../tools/topFlapSeed';
 import {
-  FOLD_TOP_VIEW,
+  FOLD_FRONT_VIEW,
   applyMat3,
   foldHomeOrient,
   foldHomeRotation,
@@ -114,7 +114,7 @@ function judgeAsks(r: Raised): FoldLineJudgeAsks {
 describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)', () => {
   it('keeps the spread map’s contract on the picture: a sheet point drawn, and the paper under it read back', async () => {
     const r = await raised();
-    for (const angles of [FOLD_TOP_VIEW, r.defaultView]) {
+    for (const angles of [FOLD_FRONT_VIEW, r.defaultView]) {
       const map = r.mapAt(angles);
       // Fold's planes are the render model's: the engine's plane of a face is the plane it draws it in.
       for (const point of [TABLE_POINT, STANDING_POINT]) {
@@ -151,9 +151,9 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
       expect(map.sheet([2, 2])).toBeNull();
       expect(map.under({ x: 40, y: 40 })).toBeNull();
     }
-    // At the top view the table's paper lies where the flat scene has it: the pane's frame is the scene frame.
-    const top = r.mapAt(FOLD_TOP_VIEW);
-    const at = top.sheet(TABLE_POINT)!;
+    // At the front view the held half lies where the flat scene has it: the pane's frame is the scene frame.
+    const front = r.mapAt(FOLD_FRONT_VIEW);
+    const at = front.sheet(TABLE_POINT)!;
     expect(at.x).toBeCloseTo(0.25, 9);
     expect(at.y).toBeCloseTo(0.5, 9);
   });
@@ -223,18 +223,18 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
 
   it('reads the side of the paper the eye sees, and hides paper nearer paper covers', async () => {
     const r = await raised();
-    const fromTable = r.mapAt(r.defaultView);
-    const standing = fromTable.facesAt(STANDING_POINT)[0]!;
+    const inFront = r.mapAt(r.defaultView);
+    const standing = inFront.facesAt(STANDING_POINT)[0]!;
     // The default view looks at the face the flap showed before it was raised: its front.
-    expect(fromTable.seen(standing)).toBe('front');
+    expect(inFront.seen(standing)).toBe('front');
     // From beyond the standing half, low: its back, and the table behind it hidden.
     const behind = r.mapAt(lookingFrom([1, 0, 0.3]));
     expect(behind.seen(standing)).toBe('back');
     expect(behind.visible([0.02, 0.5])).toBe(false);
     expect(behind.visible([0.48, 0.5])).toBe(false);
     expect(behind.visible([0.9, 0.5])).toBe(true);
-    // The table seen from above is all there.
-    expect(fromTable.visible([0.02, 0.5])).toBe(true);
+    // The held half seen from in front is all there.
+    expect(inFront.visible([0.02, 0.5])).toBe(true);
   });
 
   it('offers a plane’s own landmarks, only those no nearer paper covers', async () => {
@@ -243,7 +243,7 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const standingPlane = planeOfPoint(r.mapAt(r.defaultView), STANDING_POINT);
     const sheets = (index: FoldPickIndex) =>
       index.folded.points.map((point) => point.sheet.join(','));
-    // From above the table, its far corners are targets; from beyond the standing half they are behind it.
+    // From in front of the held half, its far corners are targets; from beyond the standing half they are behind it.
     const above = picking(r, r.mapAt(r.defaultView)).index(tablePlane)!;
     expect(sheets(above)).toEqual(expect.arrayContaining(['0,0', '0,1']));
     const behind = picking(r, r.mapAt(lookingFrom([1, 0, 0.3]))).index(tablePlane)!;
@@ -722,7 +722,7 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const request = foldPlacedCamera(
       FRAME,
       pivot,
-      foldOrbitView(FOLD_TOP_VIEW, foldHomeOrient(home, built.kernel))
+      foldOrbitView(FOLD_FRONT_VIEW, foldHomeOrient(home, built.kernel))
     );
     const camera = cameraUniforms(
       request.view,
@@ -775,7 +775,7 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const request = foldPlacedCamera(
       FRAME,
       pivot,
-      foldOrbitView(FOLD_TOP_VIEW, foldHomeOrient(home, built.kernel))
+      foldOrbitView(FOLD_FRONT_VIEW, foldHomeOrient(home, built.kernel))
     );
     const camera = cameraUniforms(
       request.view,
@@ -786,7 +786,7 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
       request.principal
     );
     const map = foldPlacedMap(scene.spatial, built, { camera, pivot, turn: 0, mesh: built.mesh })!;
-    // Turned over, the table half shows its back to the eye, and its sheet points still lie on it.
+    // Turned over, the held half shows its back to the eye, and its sheet points still lie on it.
     const table = map.facesAt(TABLE_POINT)[0]!;
     expect(map.seen(table)).toBe('back');
     const drawn = map.sheet(TABLE_POINT)!;
@@ -1048,7 +1048,7 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     expect(fills[0]!.faces.length).toBeGreaterThan(0);
   });
 
-  it('offers no line or middle that nearer paper covers: from behind the standing half, the table’s far edge is no target', async () => {
+  it('offers no line or middle that nearer paper covers: from behind the standing half, the held half’s far edge is no target', async () => {
     const r = await raised();
     const farEdge = ({ sheet: [a, b] }: FoldSegmentPick) =>
       Math.abs(a[0]) < 1e-9 && Math.abs(b[0]) < 1e-9;
@@ -1070,9 +1070,9 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const map = r.mapAt(r.defaultView);
     const picks = picking(r, map);
     const standing = planeOfPoint(map, STANDING_POINT);
-    // The standing half's near top corner: the default view, from in front, shows it open; its far top
-    // corner is a sliver there, which the lookup's eight probes around the pointer can all miss.
-    const corner = map.sheet([1, 0])!;
+    // The standing half's top outer corner: the default view, from above level, shows it open; its bottom
+    // outer corner is a sliver there, which the lookup's eight probes around the pointer can all miss.
+    const corner = map.sheet([1, 1])!;
     const middle = map.sheet(STANDING_POINT)!;
     const away = Math.hypot(corner.x - middle.x, corner.y - middle.y);
     const off = {
@@ -1083,7 +1083,7 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     expect(foldPlacedPlaneAt(map, 'folded', off, [])).toBeNull();
     expect(foldPlacedPlaneAt(map, 'folded', off, [], RADII.point)).toBe(standing);
     const hit = clickAt(picks, off, [], { snap: 'point', edges: false, free: false })!;
-    expect(hit.pick).toMatchObject({ kind: 'point', sheet: [1, 0], placed: { plane: standing } });
+    expect(hit.pick).toMatchObject({ kind: 'point', sheet: [1, 1], placed: { plane: standing } });
     // A free line's first end there would name no paper, so no plane for the fold: it takes nothing.
     expect(
       clickAt(picks, off, [], { snap: 'free', edges: false, free: false })?.pick ?? null

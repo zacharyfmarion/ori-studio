@@ -10,11 +10,16 @@ import type { TFunction } from 'i18next';
  * listener on the pane, so they work wherever focus is. Each answers whether
  * it did anything, so on a flat state (none registered) the key falls
  * through.
+ *
+ * Home is the front view: the held face upright and facing you, straight on,
+ * as the step shows it (`implementation-plans/fold-3d-hold-still.md`, L15).
+ * Its action id (`top-view`) and shortcut id (`fold.topView`) keep the names
+ * they had when it looked down on a table, so no binding or test id breaks.
  */
 export interface FoldViewVerbs {
-  /** Look straight down at the step's face-on view: the cube's Top. */
-  topView: () => boolean;
-  /** Back to the state's default view, the tilt the pane first turned to (D9). */
+  /** Look straight at the held face, as the step shows it: the cube's Front. */
+  frontView: () => boolean;
+  /** Back to the state's default view, the one the pane first turned to (L9). */
   resetView: () => boolean;
   /** Turn to look straight at the paper under the pointer. */
   facePaper: () => boolean;
@@ -43,24 +48,24 @@ export interface FoldViewAction {
   run: () => void;
 }
 
-/** The ⋯ menu's 3D view rows, in their order: Top view, Reset view, Face this paper. */
+/** The ⋯ menu's 3D view rows, in their order: Front view, Reset view, Face this paper. */
 export function foldViewActions(t: TFunction, verbs: FoldViewVerbs): FoldViewAction[] {
   return [
     {
       id: 'top-view',
-      label: t('panels:fold.canvas.view3d.top', 'Top view'),
+      label: t('panels:fold.canvas.view3d.front', 'Front view'),
       title: t(
-        'panels:fold.canvas.view3d.topTitle',
-        'Look straight down at the model, as the step shows it'
+        'panels:fold.canvas.view3d.frontTitle',
+        'Look straight at the held face, as the step shows it'
       ),
-      run: () => void verbs.topView(),
+      run: () => void verbs.frontView(),
     },
     {
       id: 'reset-view',
       label: t('panels:fold.canvas.view3d.reset', 'Reset view'),
       title: t(
         'panels:fold.canvas.view3d.resetTitle',
-        'Tilt back to the step’s own view, toward its newest raised flap'
+        'Turn to the step’s own view: straight on, or angled toward its newest raised flap'
       ),
       run: () => void verbs.resetView(),
     },

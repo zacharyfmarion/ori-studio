@@ -516,11 +516,30 @@ export interface FoldReport extends FoldAnalysis {
   split: number;
 }
 
-/** How the viewer sees the model frame: turned over (seen from −z), and rotated, radians counter-clockwise. */
+/**
+ * How the viewer sees the model frame: turned over (seen from −z), and
+ * rotated, radians counter-clockwise. A 3D state turned in 3D (a `rotate-3d`
+ * step) also has its home camera's `tilt`; a state never turned has none, so
+ * it reads as every state did before tilts.
+ */
 export interface FoldView {
   flipped: boolean;
   rotation: number;
+  /**
+   * The tilt: a rotation of Fold's model frame (sheet units, y up, z up from
+   * the table: `foldPlacedCamera`'s "model"), row-major. The home camera is
+   * the view's turn after it (`foldHomeRotation`); `flipped`, `rotation` and
+   * the scene's `view_transform` are the view's alone.
+   */
+  tilt?: FoldTilt;
 }
+
+/** A tilt's rows ({@link FoldView.tilt}). */
+export type FoldTilt = readonly [
+  readonly [number, number, number],
+  readonly [number, number, number],
+  readonly [number, number, number],
+];
 
 /** A state at a glance. */
 export interface FoldStateSummary {

@@ -152,7 +152,10 @@ impl SpatialState {
                 None => parts.open.remove(&hinge.edge),
             };
         }
+        // The camera is this state's, tilt and all, though the full fold
+        // may have landed flat and laid it back.
         parts.view = self.parts.view;
+        parts.tilt = self.parts.tilt;
         parts.step = self.parts.step + 1;
         let state = self.in_place(parts)?;
 

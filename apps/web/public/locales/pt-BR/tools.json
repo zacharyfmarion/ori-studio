@@ -474,10 +474,13 @@
       "swapSide": "Trocar o lado que se move"
     },
     "keys": {
+      "facePaper": "Olhar este papel de frente",
+      "frontView": "Vista de frente",
       "nextBranch": "Próximo ramo",
       "nextStep": "Próximo passo",
       "previousBranch": "Ramo anterior",
-      "previousStep": "Passo anterior"
+      "previousStep": "Passo anterior",
+      "resetView": "Redefinir vista 3D"
     },
     "latch": {
       "freePoint": "Ponto livre"
@@ -674,6 +677,10 @@
         "pinch": "Este beliscão é curto demais para o papel pegar um vinco. Vinque uma parte maior da linha.",
         "segment": "Os dois pontos estão perto demais ao longo da linha para vincar entre eles. Clique em dois pontos mais afastados, ou belisque ali em vez disso.",
         "title": "Curto demais para vincar"
+      },
+      "flatParent": {
+        "text": "Aqui o modelo está plano, então não pode girar em 3D. Exclua este passo ou, em vez disso, use Girar ou Virar.",
+        "title": "Precisa de um modelo 3D"
       },
       "insideInfeasible": {
         "title": "Não dá para ir para dentro"

@@ -1,5 +1,6 @@
 // Shared by the 3D performance bench (`scripts/perf-3d/`): arguments, timing,
-// statistics, the machine and its load, the measured checkout, the model.
+// statistics, the machine and its load, the measured checkout and its orbit
+// convention, the model. The 12 fixed cameras are in cameras.mjs.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -8,6 +9,7 @@ import { cpus, loadavg, release, totalmem } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
+import { orbitConventionOf } from './cameras.mjs';
 
 /** The repository this bench lives in: its `artifacts/perf/` holds every output. */
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -161,20 +163,29 @@ export function checkoutInfo(repo) {
 }
 
 /**
- * The 12 fixed cameras, as Fold orbit angles from the state's home camera
- * (the pane's Top view is yaw 0, pitch 0, `FOLD_TOP_VIEW`): eight around from
- * above at two tilts, four from below. client.mjs counts a frame at each; the
- * browser driver turns the pane to them for the pixel captures (Top view, then
- * a drag of -yaw/0.01 by pitch/0.01 CSS px: `SIMULATOR_ORBIT_SENSITIVITY`).
+ * What a checkout's Fold orbit angles mean (`cameras.mjs`): 'facing' where
+ * its `foldPlacedCamera.ts` has `FACING`, 'table' where it has `FACE_ON`.
+ * The bench's 12 cameras are rotations, and `cameraAngles` of this is how
+ * that checkout is set to them.
  */
-export const CAMERA_ORBITS = [
-  ...Array.from({ length: 8 }, (_, i) => ({
-    yaw: (i * Math.PI) / 4,
-    pitch: i % 2 === 0 ? -0.65 : -1.1,
-    roll: 0,
-  })),
-  ...Array.from({ length: 4 }, (_, i) => ({ yaw: (i * Math.PI) / 2, pitch: -2.4, roll: 0 })),
-];
+export function orbitConvention(repo) {
+  const file = join(repo, 'apps/web/src/fold/canvas/placed/foldPlacedCamera.ts');
+  if (!existsSync(file)) throw new Error(`no ${file}: is ${repo} a checkout of this repository?`);
+  return orbitConventionOf(readFileSync(file, 'utf8'));
+}
+
+/**
+ * The orbit convention a Node bench build recorded (setup.mjs, `build.json`).
+ * A build from before the record is made again rather than guessed at: its
+ * angles would draw other cameras in the other convention.
+ */
+export function buildConvention(build) {
+  if (build.orbitConvention === 'table' || build.orbitConvention === 'facing')
+    return build.orbitConvention;
+  throw new Error(
+    `the build for ${build.label} records no orbit convention: run setup.mjs for it again`
+  );
+}
 
 /**
  * Playwright's Chromium or WebKit as every browser run of the bench launches

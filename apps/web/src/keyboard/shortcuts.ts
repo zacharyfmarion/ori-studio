@@ -244,7 +244,7 @@ export type FoldShortcutId =
   // `fold.unfold-to`): Repeat on the other side, Unfold to step.
   | 'fold.toolRepeat'
   | 'fold.toolUnfoldTo'
-  // The folded pane's 3D views, on a 3D state: Top view, Reset view, Face this paper.
+  // The folded pane's 3D views, on a 3D state: Front view (the id keeps its old name), Reset view, Face this paper.
   | 'fold.topView'
   | 'fold.resetView'
   | 'fold.facePaper';
@@ -1013,10 +1013,12 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
   foldShortcut('fold.commit', 'Commit Fold', { key: 'enter' }),
   // The folded pane's 3D views (implementation-plans/fold-3d-folds.md, "View
   // controls"), on a 3D state only; on a flat one they fall through. Home is
-  // the simulator's own key for its opening view, so the face-on view is
-  // Home here, the state's default tilt Shift+Home beside it, and P faces
-  // the paper under the pointer: free in Fold's scope.
-  foldShortcut('fold.topView', 'Top View', { key: 'home' }),
+  // the simulator's own key for its opening view, so the front view, the
+  // held face straight on (fold-3d-hold-still.md, L15; its id keeps the
+  // name it had as the top view), is Home here, the state's default view
+  // Shift+Home beside it, and P faces the paper under the pointer: free in
+  // Fold's scope.
+  foldShortcut('fold.topView', 'Front View', { key: 'home' }),
   foldShortcut('fold.resetView', 'Reset 3D View', { shift: true, key: 'home' }),
   foldShortcut('fold.facePaper', 'Face This Paper', { key: 'p' }),
 ];

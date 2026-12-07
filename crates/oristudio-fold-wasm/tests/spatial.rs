@@ -10,7 +10,11 @@
 //!   says so and whose step has a summary and a picture on its flat parent;
 //! - folding the standing flap on to flat lands what folding flat at once
 //!   does, `fs1` and all; turning it back to 0° lands the precrease;
-//! - Turn over and Rotate turn a 3D state's home camera;
+//! - Turn over and Rotate turn a 3D state's home camera, and a 3D turn
+//!   (`rotate-3d`) tilts it: the summary and scene carry the tilt, `fs1`
+//!   changes only its view, folded flat it lands face-on as the Rotate or
+//!   Turn over it amounts to, Unfold to step takes it back, and a flat
+//!   parent refuses it;
 //! - what needs flat paper refuses a 3D parent as `placed_parent`, a refusal
 //!   or, for a plain-value query, thrown: the compound tools, Adjust order,
 //!   a compound fold's order chooser and its queries, the flat landmarks,
@@ -345,6 +349,163 @@ fn turn_over_and_rotate_turn_a_3d_states_home_camera() {
     assert!(differ.iter().all(|k| k.starts_with("v:")), "{differ:?}");
 }
 
+/// A 3D turn, as the document stores one.
+fn rotate_3d(front_back: f64, left_right: f64, spin: f64) -> Value {
+    json!({
+        "kind": "rotate-3d",
+        "turn": { "frontBack": front_back, "leftRight": left_right, "spin": spin }
+    })
+}
+
+/// A 3D turn tilts a 3D state's home camera
+/// (`implementation-plans/fold-3d-hold-still.md`): the summary and scene
+/// carry the tilt, a state never turned carries none, the 3D picture is the
+/// parent's, and `fs1` changes only its view. Unfold to step returns to it
+/// tilted.
+#[test]
+fn a_3d_turn_tilts_a_3d_states_home_camera() {
+    let mut bridge = Bridge::new();
+    let (sheet, raised) = raised(&mut bridge);
+    let tilted = land(&mut bridge, raised, rotate_3d(30.0, 0.0, 20.0));
+    let seen = summary(&bridge, tilted);
+    assert_eq!(seen["spatial"], json!(true));
+    assert_eq!(seen["step"], json!(2));
+    assert_eq!(seen["view"]["flipped"], json!(false));
+    let tilt = seen["view"]["tilt"].clone();
+    let rows = tilt.as_array().map(|rows| {
+        rows.iter()
+            .map(|row| row.as_array().map_or(0, Vec::len))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(rows, Some(vec![3, 3, 3]), "{seen}");
+    let scene = json_of(&bridge.scene(tilted).unwrap_or_else(|e| panic!("{e}")));
+    assert_eq!(scene["view"]["tilt"], tilt);
+    assert_eq!(scene["flipped"], json!(false));
+    let before = json_of(&bridge.scene(raised).unwrap_or_else(|e| panic!("{e}")));
+    assert!(before["view"].get("tilt").is_none(), "{}", before["view"]);
+    assert!(summary(&bridge, raised)["view"].get("tilt").is_none());
+    assert!(summary(&bridge, sheet)["view"].get("tilt").is_none());
+    assert_eq!(scene["spatial"], before["spatial"]);
+    assert_eq!(scene["view_transform"], before["view_transform"]);
+
+    // Its fs1 differs only in its view.
+    let (after, unturned) = (keys(&bridge, tilted), keys(&bridge, raised));
+    let differ: Vec<&String> = after.iter().filter(|k| !unturned.contains(k)).collect();
+    assert_eq!(differ.len(), 1, "{differ:?}");
+    assert!(differ[0].starts_with("v:"), "{differ:?}");
+    // A view step's summary is an empty diff.
+    let summarised = json_of(
+        &bridge
+            .step_summary(tilted)
+            .unwrap_or_else(|e| panic!("{e}")),
+    );
+    assert_eq!(summarised["summary"]["diff"]["added"], json!([]));
+
+    // Turned again, the turns compose: a second state, the paper the same.
+    let twice = land(&mut bridge, tilted, rotate_3d(0.0, -15.0, 0.0));
+    assert_eq!(summary(&bridge, twice)["step"], json!(3));
+    assert_ne!(summary(&bridge, twice)["view"]["tilt"], tilt);
+
+    // Unfold to step returns to it tilted.
+    let finished = land(&mut bridge, tilted, stands("valley", [0.75, 0.5], 180.0));
+    let again = match bridge.return_to(finished, tilted, &[tilted, finished]) {
+        Ok(Outcome::Ok(applied)) => applied.state,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(summary(&bridge, again)["view"]["tilt"], tilt);
+    assert_eq!(keys(&bridge, again), keys(&bridge, tilted));
+}
+
+/// Folded flat, a turned state lands seen face-on (L13): a turn about the
+/// eye's axis lands as the Rotate it amounts to, and a turn past edge-on as
+/// Turn over, `fs1` and all, with no tilt left.
+#[test]
+fn a_turned_state_folded_flat_lands_face_on() {
+    let mut bridge = Bridge::new();
+    let (_, raised) = raised(&mut bridge);
+    let flat = |bridge: &mut Bridge, state: u32| {
+        let landed = land(bridge, state, stands("valley", [0.75, 0.5], 180.0));
+        let seen = summary(bridge, landed);
+        assert!(seen.get("spatial").is_none(), "{seen}");
+        assert!(seen["view"].get("tilt").is_none(), "{seen}");
+        landed
+    };
+    for (turn, same) in [
+        (
+            rotate_3d(0.0, 30.0, 0.0),
+            json!({ "kind": "rotate", "rotate": { "amount": "degrees", "degrees": 30.0, "direction": "cw" } }),
+        ),
+        (
+            rotate_3d(0.0, 0.0, 150.0),
+            json!({ "kind": "turn", "axis": "vertical" }),
+        ),
+    ] {
+        let tilted = land(&mut bridge, raised, turn.clone());
+        let plain = land(&mut bridge, raised, same.clone());
+        let (tilted_flat, plain_flat) = (flat(&mut bridge, tilted), flat(&mut bridge, plain));
+        assert_eq!(
+            keys(&bridge, tilted_flat),
+            keys(&bridge, plain_flat),
+            "{turn} as {same}"
+        );
+        let (a, b) = (
+            summary(&bridge, tilted_flat)["view"].clone(),
+            summary(&bridge, plain_flat)["view"].clone(),
+        );
+        assert_eq!(a["flipped"], b["flipped"], "{turn} as {same}");
+        let (ra, rb) = (
+            a["rotation"].as_f64().unwrap_or(f64::NAN),
+            b["rotation"].as_f64().unwrap_or(f64::NAN),
+        );
+        assert!((ra - rb).abs() < 1e-12, "{turn} as {same}: {ra} {rb}");
+    }
+}
+
+/// A flat parent refuses a 3D turn by its code; angles no document writes,
+/// a missing angle and a key this build does not read are the caller's
+/// mistake.
+#[test]
+fn a_3d_turn_needs_a_3d_parent_and_angles_in_range() {
+    let mut bridge = Bridge::new();
+    let (sheet, raised) = raised(&mut bridge);
+    let refusal = refused(&mut bridge, sheet, rotate_3d(10.0, 0.0, 0.0));
+    assert_eq!(
+        refusal["refusal"]["code"],
+        json!("flat_parent"),
+        "{refusal}"
+    );
+    // A half turn is 180, never −180; 180 itself lands.
+    land(&mut bridge, raised, rotate_3d(180.0, 0.0, 0.0));
+    for turn in [
+        rotate_3d(-180.0, 0.0, 0.0),
+        rotate_3d(0.0, 180.5, 0.0),
+        rotate_3d(0.0, 0.0, -720.0),
+    ] {
+        for parent in [sheet, raised] {
+            let thrown = bridge
+                .apply(parent, &op(turn.clone()), &Choices::default())
+                .err();
+            assert_eq!(
+                thrown.as_ref().map(BridgeError::code),
+                Some("invalid_input"),
+                "{turn}"
+            );
+        }
+    }
+    for turn in [
+        json!({ "kind": "rotate-3d", "turn": { "frontBack": 10, "leftRight": 0 } }),
+        json!({ "kind": "rotate-3d", "turn": { "frontBack": 10, "leftRight": 0, "spin": 0, "pivot": 1 } }),
+        json!({ "kind": "rotate-3d", "turn": { "frontBack": 10, "leftRight": 0, "spin": 0 }, "axis": "vertical" }),
+    ] {
+        let thrown = op_from_json(turn.clone()).err();
+        assert_eq!(
+            thrown.as_ref().map(BridgeError::code),
+            Some("invalid_input"),
+            "{turn}"
+        );
+    }
+}
+
 #[test]
 fn a_3d_states_scene_carries_its_spatial_block_and_no_flat_picture() {
     let mut bridge = Bridge::new();
@@ -569,6 +730,8 @@ fn a_path_through_3d_states_exports_3d_frames() {
         }),
     );
     let book = land(&mut bridge, raised, stands("valley", [0.75, 0.5], 180.0));
+    // The raised half turned in 3D: a quarter turn about the eye's axis.
+    let turned = land(&mut bridge, raised, rotate_3d(0.0, 90.0, 0.0));
     let frames = |states: &[u32]| -> (Value, Vec<Value>) {
         let Ok(Outcome::Ok(exported)) = io::export_fold(&bridge, states, Some("Raise a flap"))
         else {
@@ -656,6 +819,40 @@ fn a_path_through_3d_states_exports_3d_frames() {
         [false, true, false]
     );
     assert_eq!(closed[2]["oristudio:fold-step"]["schema"], json!(1));
+
+    // A state turned in 3D is seen from its turned camera: its marker
+    // carries the tilt, an unturned state's none, and its points are the
+    // unturned frame's turned by G, here a quarter turn about the eye's
+    // axis (leftRight 90, Rz(−90): (x, y, z) ↦ (y, −x, z)).
+    let (_, seen) = frames(&[sheet, raised, turned]);
+    assert!(seen[1]["oristudio:fold-step"]["view"].get("tilt").is_none());
+    assert_eq!(
+        seen[2]["oristudio:fold-step"]["view"]["tilt"],
+        json!([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    );
+    let points = |frame: &Value| -> Vec<Vec<f64>> {
+        frame["vertices_coords"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|c| {
+                c.as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_f64)
+                    .collect()
+            })
+            .collect()
+    };
+    let (unturned, turned) = (points(&seen[1]), points(&seen[2]));
+    assert_eq!(unturned.len(), turned.len());
+    for (a, b) in unturned.iter().zip(&turned) {
+        let expected = [a[1], -a[0], a[2]];
+        assert!(
+            b.len() == 3 && b.iter().zip(expected).all(|(b, e)| (b - e).abs() < 1e-12),
+            "{a:?} turned to {b:?}"
+        );
+    }
 }
 
 /// A 3D fold that meets paper standing on its line is refused with the

@@ -1646,6 +1646,7 @@
       "foldPercent": "Porcentaje de plegado",
       "foldStep": "Plegar un paso",
       "front": "Anverso",
+      "frontView": "Ver de frente",
       "heldFace": "Cara fija",
       "heldFaceAutoHint": "Fija la misma cara que en Editar",
       "heldFacePick": "Elegir",
@@ -2020,11 +2021,11 @@
       "view3d": {
         "facePaper": "Mirar este papel de frente",
         "facePaperTitle": "Girar para mirar de frente el papel bajo el puntero",
+        "front": "Vista frontal",
+        "frontTitle": "Mirar de frente la cara fija, tal como la muestra el paso",
         "menu": "Vista 3D",
         "reset": "Restablecer vista",
-        "resetTitle": "Volver a la vista propia del paso, inclinada hacia su última solapa levantada",
-        "top": "Vista superior",
-        "topTitle": "Mirar el modelo desde arriba, tal como lo muestra el paso"
+        "resetTitle": "Girar a la vista propia del paso: de frente, o inclinada hacia su última solapa levantada"
       },
       "view3dUnavailable": "Este navegador no puede dibujar el modelo en 3D"
     },

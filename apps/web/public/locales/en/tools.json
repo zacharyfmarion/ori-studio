@@ -458,10 +458,13 @@
       "swapSide": "Swap moving side"
     },
     "keys": {
+      "facePaper": "Face This Paper",
+      "frontView": "Front View",
       "nextBranch": "Next Branch",
       "nextStep": "Next Step",
       "previousBranch": "Previous Branch",
-      "previousStep": "Previous Step"
+      "previousStep": "Previous Step",
+      "resetView": "Reset 3D View"
     },
     "latch": {
       "freePoint": "Free point"
@@ -654,6 +657,10 @@
         "pinch": "This pinch is too short for the paper to take a crease. Crease more of the line.",
         "segment": "The two points are too close together along the line to crease between them. Click two points farther apart, or pinch there instead.",
         "title": "Too short to crease"
+      },
+      "flatParent": {
+        "text": "The model lies flat here, so it can’t turn in 3D. Delete this step, or use Rotate or Turn over instead.",
+        "title": "Needs a 3D model"
       },
       "insideInfeasible": {
         "title": "It cannot go inside"

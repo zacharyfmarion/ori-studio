@@ -274,6 +274,13 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:fold.key.nextRoot', 'Next root');
     case 'fold.commit':
       return t('tools:fold.key.commit', 'Commit fold');
+    // The folded pane's 3D views. Home's id keeps the name it had as the top view: it is the front view.
+    case 'fold.topView':
+      return t('tools:fold.keys.frontView', 'Front View');
+    case 'fold.resetView':
+      return t('tools:fold.keys.resetView', 'Reset 3D View');
+    case 'fold.facePaper':
+      return t('tools:fold.keys.facePaper', 'Face This Paper');
     // The Pages view's placement keys.
     case 'diagram.nudgePlacementLeft':
       return t('tools:diagram.nudgePlacementLeft', 'Nudge Placement Left');

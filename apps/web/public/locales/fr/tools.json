@@ -474,10 +474,13 @@
       "swapSide": "Inverser le côté qui bouge"
     },
     "keys": {
+      "facePaper": "Voir ce papier de face",
+      "frontView": "Vue de face",
       "nextBranch": "Branche suivante",
       "nextStep": "Étape suivante",
       "previousBranch": "Branche précédente",
-      "previousStep": "Étape précédente"
+      "previousStep": "Étape précédente",
+      "resetView": "Réinitialiser la vue 3D"
     },
     "latch": {
       "freePoint": "Point libre"
@@ -674,6 +677,10 @@
         "pinch": "Ce pincement est trop court pour que le papier prenne un pli. Marquez une plus grande partie de la ligne.",
         "segment": "Les deux points sont trop proches le long de la ligne pour marquer entre eux. Cliquez deux points plus éloignés, ou pincez à cet endroit à la place.",
         "title": "Trop court pour marquer"
+      },
+      "flatParent": {
+        "text": "Ici, le modèle est à plat, il ne peut donc pas tourner en 3D. Supprimez cette étape ou utilisez plutôt Tourner ou Retourner.",
+        "title": "Il faut un modèle 3D"
       },
       "insideInfeasible": {
         "title": "Il ne peut pas rentrer à l’intérieur"

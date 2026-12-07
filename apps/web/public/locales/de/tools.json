@@ -458,10 +458,13 @@
       "swapSide": "Bewegte Seite tauschen"
     },
     "keys": {
+      "facePaper": "Dieses Papier frontal ansehen",
+      "frontView": "Vorderansicht",
       "nextBranch": "Nächster Zweig",
       "nextStep": "Nächster Schritt",
       "previousBranch": "Vorheriger Zweig",
-      "previousStep": "Vorheriger Schritt"
+      "previousStep": "Vorheriger Schritt",
+      "resetView": "3D-Ansicht zurücksetzen"
     },
     "latch": {
       "freePoint": "Freier Punkt"
@@ -654,6 +657,10 @@
         "pinch": "Dieser Kniff ist zu kurz, als dass das Papier eine Faltlinie annimmt. Falte mehr von der Linie vor.",
         "segment": "Die beiden Punkte liegen entlang der Linie zu dicht beieinander, um dazwischen vorzufalten. Klicke zwei weiter auseinanderliegende Punkte an, oder kneife stattdessen dort.",
         "title": "Zu kurz zum Vorfalten"
+      },
+      "flatParent": {
+        "text": "Das Modell liegt hier flach und kann sich daher nicht in 3D drehen. Lösche diesen Schritt oder verwende stattdessen „Drehen“ oder „Umdrehen“.",
+        "title": "Braucht ein 3D-Modell"
       },
       "insideInfeasible": {
         "title": "Nach innen geht es nicht"

@@ -52,7 +52,8 @@ $NODE scripts/perf-3d/client.mjs --label <label> --model <model name> --reps 5
 - `setup.mjs` bundles the checkout's app modules unchanged (its own esbuild)
   and copies its fold and layer-spread wasm to
   `artifacts/perf/<label>/node-build/`; `build.json` records the checkout's
-  HEAD, its app, packages and crates trees, and every wasm's hash.
+  HEAD, its app, packages and crates trees, every wasm's hash, and its orbit
+  convention (see Cameras below).
 - `engine.mjs` replays every Fold sequence 5 times on a fresh engine through
   the app's reader, replayer and engine calls: each step, `summary`,
   `fingerprint`, `scene` cold and warm, the scene's clone, and with
@@ -60,8 +61,8 @@ $NODE scripts/perf-3d/client.mjs --label <label> --model <model name> --reps 5
   3D state (`seq<S>-step<I>.{scene,report,op,landmarks}.json`) for client.mjs.
 - `client.mjs` runs the app's TypeScript on each saved 3D state: the material
   (`prepareSpatialMaterial`, its budgets), the rest and skins meshes, the
-  worker's four plans, one frame at the 12 fixed cameras (`CAMERA_ORBITS` in
-  `lib.mjs`) counted by kind (fill masks, paints, ink masks, strokes, clears)
+  worker's four plans, one frame at the 12 fixed cameras (`cameras.mjs`)
+  counted by kind (fill masks, paints, ink masks, strokes, clears)
   and by WebGL call on a counting GL, the frame's JavaScript on a free GL, the
   settle's map, 1,000 picks (with a digest of the answers), each plane's pick
   index, a fold-angle slider frame, and the Diagram's capture (with a digest of
@@ -146,14 +147,24 @@ $NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --
 
 ### Pixels
 
-Every run saves the 3D layer's bitmap at the 12 fixed cameras (Top view,
-then a drag of `-yaw/0.01` by `pitch/0.01` CSS px, the orbit's sensitivity) and
-the Diagram's stored Pose picture after a fixed drag from the view cube's
-Front, as the Steps view paints it. Diff two runs of one engine:
+Every run saves the 3D layer's bitmap at the 12 fixed cameras (see Cameras
+below) and the Diagram's stored Pose picture after a fixed drag from the view
+cube's Front, as the Steps view paints it. Diff two runs of one engine:
 
 ```sh
 $NODE scripts/perf-3d/pixels.mjs artifacts/perf/<base>/chromium/<model>/run-1 artifacts/perf/<after>/chromium/<model>/run-1 --expect same --out artifacts/perf/<after>/diff-chromium
 ```
+
+Across the two orbit conventions (Cameras below) only the 12
+`fold-camera-*.png` compare: run both sides with `--only pixels`, since
+`pixels.mjs` diffs every capture the two runs share. The Pose picture
+(`diagram-pose-picture.png`) differs between a table build and a facing build
+by design. The view cube works in the stored camera's orient, which Facing you
+changed, so its Front is edge-on to the held face in a table build and straight
+at it in a facing one; and the step it poses was imported at the state's
+default view, which Facing you changed too. It compares only between two builds
+of one convention, as a 3D step's stored scenes from `diagram/captures.mjs` and
+`client.mjs`'s Diagram capture do.
 
 Exact by default (any channel). The control shows the diff can see a change:
 a run with `--control 400` skips the blocker mask of one group in every 3D
@@ -191,6 +202,49 @@ control, came out the same in Chromium.
 The 3D layer at the 12 cameras came out the same in Chromium and WebKit here;
 the stored Pose picture did not (5.7% of its pixels), so diff within one
 engine.
+
+### Cameras
+
+The 12 fixed cameras (`cameras.mjs`) are rotations of the display frame:
+eight around from above the table at two tilts and four from below, as the
+bench first set them. A checkout's Fold orbit angles mean one of two things.
+Before Facing you (`implementation-plans/fold-3d-hold-still.md`) the orbit
+turned from the top view (`FACE_ON`, the "table" convention); since then it
+turns from the front view, the held face upright (`FACING`, "facing"). The
+same angles are another camera in each, so every script gives a checkout the
+angles that draw the 12 rotations in its own convention, read from whether its
+`foldPlacedCamera.ts` has `FACING` (`lib.mjs`, `orbitConvention`). Two
+checkouts' 3D-layer pictures, and `client.mjs`'s frames, then compare at the
+same cameras.
+
+- `client.mjs` and `engine.mjs` read the convention from `build.json`; run
+  `setup.mjs` again for a build that has none.
+- `records.mjs` hands the angles to the records page's `capture`.
+- `browser.mjs` sets the live pane through its set-orbit route
+  (`window.__oriFoldOrbit`, `foldOrbitBenchRoute.ts`). The route exists only
+  while localStorage's `oristudio:perf-3d` is `1`, which the driver sets
+  before the app loads. A build from before the route is in the table
+  convention, where none of the cameras rolls, and is dragged to each from
+  Top view (`-yaw/0.01` by `pitch/0.01` CSS px, the orbit's sensitivity); in
+  the facing convention ten of the twelve roll, which no drag reaches.
+- A build kept outside `<checkout>/apps/web/dist` takes `--repo <checkout>`,
+  the checkout it was built from. A build whose route does not match its
+  checkout's convention is refused.
+
+In `browser.mjs` only the `pixels` phase is set by rotation. Every other phase
+starts from the default view of the build's own convention, which Facing you
+changed, or from where a drag from it left the eye. The pane turns to it as it
+first enters 3D. The timing phases (`orbit`, `zoom`, `pan`, `gl`, `trace`,
+`settle`, `pick`, `hover`) go back to it through Fit and then Shift+Home. The
+`diagram` phase poses a step imported at it, and `client.mjs`'s Diagram
+capture draws one there too. A drag is the same pointer move on both sides,
+but it turns the eye about the paper's normal in a table build and about the
+paper's up in a facing one. So between a table build and a facing build these
+phases time different camera paths over different pictures. Measure a change
+against a base in its own convention: for Hold still on 3D models, the feature
+branch with Facing you merged, not main
+(`implementation-plans/fold-3d-hold-still.md`, Lane 7). Main's figures are a
+reference only.
 
 ## Campaign records: the face-cap states
 
@@ -251,11 +305,12 @@ $NODE scripts/perf-3d/compare.mjs --base <label> --after <label> --model <model 
 
 | File | What |
 |---|---|
-| `lib.mjs` | Arguments, statistics, load, the checkout's identity, the model (read-only, as it is on disk), the 12 cameras, the browser launch |
+| `lib.mjs` | Arguments, statistics, load, the checkout's identity and orbit convention, the model (read-only, as it is on disk), the browser launch |
+| `cameras.mjs` | The 12 fixed cameras as rotations, and their orbit angles in each convention |
 | `setup.mjs`, `engine.mjs`, `client.mjs` | The Node bench |
 | `browser.mjs`, `browser/inject.js`, `browser/gl-shim.js` | The browser driver and its page and worker instruments |
 | `trace.mjs` | Busy time per thread of a Chrome trace (`browser.mjs`'s `trace` phase) |
 | `records.mjs`, `browser/records-page.js` | Campaign records (the face-cap states) drawn in a browser |
 | `png.mjs`, `pixels.mjs` | A dependency-free PNG codec and the pixel diff |
 | `compare.mjs` | Two labels side by side |
-| `png.test.mjs`, `trace.test.mjs` | Unit tests for the codec, the diff, the statistics and the trace's busy time |
+| `png.test.mjs`, `trace.test.mjs`, `cameras.test.mjs` | Unit tests for the codec, the diff, the statistics, the trace's busy time and the cameras in both conventions |

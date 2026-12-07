@@ -442,10 +442,13 @@
       "swapSide": "움직이는 쪽 바꾸기"
     },
     "keys": {
+      "facePaper": "이 종이를 정면으로",
+      "frontView": "정면에서 보기",
       "nextBranch": "다음 분기",
       "nextStep": "다음 단계",
       "previousBranch": "이전 분기",
-      "previousStep": "이전 단계"
+      "previousStep": "이전 단계",
+      "resetView": "3D 보기 재설정"
     },
     "latch": {
       "freePoint": "자유 점"
@@ -634,6 +637,10 @@
         "pinch": "이 집기는 너무 짧아서 종이에 접는 선이 생기지 않습니다. 선을 더 길게 접으세요.",
         "segment": "두 점이 선을 따라 너무 가까워 그 사이에 접는 선을 낼 수 없습니다. 더 멀리 떨어진 두 점을 클릭하거나 대신 그곳을 집으세요.",
         "title": "너무 짧아서 접는 선을 낼 수 없습니다"
+      },
+      "flatParent": {
+        "text": "여기서는 모델이 평평해서 3D로 돌릴 수 없습니다. 이 단계를 삭제하거나 대신 회전 또는 뒤집기를 사용하세요.",
+        "title": "3D 모델이 필요합니다"
       },
       "insideInfeasible": {
         "title": "안으로 넣을 수 없습니다"
