@@ -403,6 +403,7 @@
       "crimpFlap": "Fazer crimp só na aba {{number}}",
       "crimpThisFlap": "Fazer crimp só nesta aba",
       "foldOntoLine": "Dobrar a borda sobre a linha em vez disso",
+      "foldThroughPoint": "Dobrar passando pelo ponto",
       "foldTo": "Dobrar até {{angle}}, onde encosta",
       "includeFlap": "Incluir a aba {{number}}",
       "includeFlaps_one": "Incluir {{count}} aba",
@@ -722,8 +723,16 @@
         "title": "Perto demais do plano"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "A linha passa por pontos do papel que não estão exatamente em linha reta, então não consegue passar exatamente por todos eles.",
+          "title": "Pontos não exatamente alinhados"
+        },
         "text": "A linha passa logo ao lado de um ponto do papel: perto demais para dobrar com precisão, longe demais para passar por ele.",
-        "title": "Perto demais de um ponto"
+        "title": "Perto demais de um ponto",
+        "tooClose": {
+          "text": "Os pontos por onde esta linha passa estão perto demais entre si para definir sua direção: alinhada exatamente a eles, ela giraria para além de outro ponto do papel.",
+          "title": "Pontos perto demais entre si"
+        }
       },
       "needsUp": {
         "text": "Esta dobra deixa o papel plano em outro lugar, e nada diz qual lado deve ficar para cima.",

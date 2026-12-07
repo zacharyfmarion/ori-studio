@@ -566,7 +566,7 @@ kind from that one preparation under one shared budget.
   roots. `tests/reverse.rs`: the reverse fold through the same JSON — the
   preliminary base from the triangle by two inside reverses, the kinds the
   compound question says land and the other kind offered as the fix, an
-  opening and an order (the engine's campaign case s1-287, its plain folds
+  opening and an order (the engine's campaign case s1-1011, its plain folds
   as model-line steps) chosen through the question, stored and replayed,
   `choice_needed` and `choice_broken`. `tests/crimp_tuck.rs` and
   `tests/vertex.rs`: the crimp, the tuck and the vertex folds the same way,

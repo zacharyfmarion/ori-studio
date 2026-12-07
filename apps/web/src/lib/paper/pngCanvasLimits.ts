@@ -16,6 +16,8 @@
  * 8 192² page.
  */
 
+import { isAppleMobilePlatform } from '../../platform/runtime';
+
 export interface PngCanvasLimit {
   /** The longest side, in px. */
   maxSide: number;
@@ -32,6 +34,11 @@ export const APPLE_MOBILE_PNG_CANVAS_LIMIT: PngCanvasLimit = {
   maxSide: 16_384,
   maxArea: 4_096 * 4_096,
 };
+
+/** The canvas this platform gives us: an iPhone's or iPad's area, or the desktop's. */
+export function pngCanvasLimitForPlatform(): PngCanvasLimit {
+  return isAppleMobilePlatform() ? APPLE_MOBILE_PNG_CANVAS_LIMIT : DESKTOP_PNG_CANVAS_LIMIT;
+}
 
 /** Whether a page of this pixel size fits the canvas the engine will give us. */
 export function pngFitsCanvas(

@@ -501,9 +501,9 @@ impl<'a, L: Layers> Arrival<'a, L> {
 /// A face between μ/2 and μ wide is allowed (the thin-piece rule), and lying
 /// across another face it overlaps by its own width, less than μ. That
 /// overlap is the face, not a sliver between two faces, so the sliver rule
-/// only refuses an overlap thinner than both faces. On the random campaign
-/// this exempted 31 of 685 sliver refusals; the rest were overlaps of 1e-4 to
-/// 1e-3 between faces several times wider.
+/// only refuses an overlap thinner than both faces. On the random campaign,
+/// when μ was 1e-3, this exempted 31 of 685 sliver refusals; the rest were
+/// overlaps of 1e-4 to 1e-3 between faces several times wider.
 pub(crate) fn thinner(p: &[Point], q: &[Point]) -> f64 {
     convex::width(p).min(convex::width(q))
 }

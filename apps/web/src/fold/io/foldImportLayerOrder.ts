@@ -25,6 +25,9 @@
  *   side Fold shows any face held there with, which a sequence started from
  *   the back shows from its back. An Apply after a pick hands back the face
  *   it picked with the order.
+ * - **Side and Rotate** are not only a lens here: an Apply hands back the
+ *   side and the turn the folded pane showed, and the import lands so
+ *   (`implementation-plans/fold-import-dialog-side.md`).
  *
  * No React: the app's flow (`useFoldImport.ts`) hands it the workspace's
  * view.
@@ -47,6 +50,7 @@ import type {
   LayerOrderLook,
   LayerOrderRequest,
 } from '../../lib/layerOrder/layerOrderRequest';
+import type { FoldPaperSide } from '../document/foldSequenceDocument';
 import type { FoldImportLayerHold, FoldImportLayerOpening } from '../engine/foldEngineIoWire';
 import { layerOrderSourceOf } from '../../lib/layerOrder/layerOrderSource';
 import { DEFAULT_FOLDED_MODEL } from '../../lib/orieditaNativeMetadata';
@@ -154,8 +158,18 @@ function turnOf(outcome: { readonly turnDeg?: number }): { turnDeg?: number } {
 }
 
 /**
+ * The side an Apply hands back when the dialog showed the import from the
+ * other side than the opening's `look` (`implementation-plans/fold-import-dialog-side.md`):
+ * the import lands turned over.
+ */
+function sideOf(outcome: { readonly side?: FoldPaperSide }): { side?: FoldPaperSide } {
+  return outcome.side === undefined ? {} : { side: outcome.side };
+}
+
+/**
  * The dialog's answer as the import flow acts on it (see the module docs).
- * After a moved pin, Apply's turn is always there, in the new face's terms.
+ * After a moved pin, Apply's turn is always there, in the new face's terms,
+ * as its side is when there.
  */
 export function foldImportLayerOrderAnswer(
   outcome: LayerOrderDialogOutcome
@@ -171,13 +185,20 @@ export function foldImportLayerOrderAnswer(
           relations,
           digest: source.digest,
           turnDeg: outcome.turnDeg,
+          ...sideOf(outcome),
           held,
         };
       }
-      return { kind: 'applied', relations, digest: source.digest, ...turnOf(outcome) };
+      return {
+        kind: 'applied',
+        relations,
+        digest: source.digest,
+        ...turnOf(outcome),
+        ...sideOf(outcome),
+      };
     }
     case 'unchanged':
-      return { kind: 'unchanged', ...turnOf(outcome) };
+      return { kind: 'unchanged', ...turnOf(outcome), ...sideOf(outcome) };
     case 'cancelled':
       return { kind: 'cancelled' };
     case 'busy':

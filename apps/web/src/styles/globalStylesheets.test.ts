@@ -34,7 +34,7 @@ const CEILINGS: Record<string, number> = {
   'index.css': 67,
   'site/site.css': 306,
   'styles/sonner.css': 55,
-  'styles/theme.css': 4780,
+  'styles/theme.css': 4719,
 };
 
 /** How far under its ceiling a stylesheet may sit before the ceiling follows it down. */

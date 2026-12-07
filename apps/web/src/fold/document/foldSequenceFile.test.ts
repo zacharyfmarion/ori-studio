@@ -184,6 +184,9 @@ describe('the step tree', () => {
       // The Layer order dialog's turn on an import: degrees, at most half a turn either way.
       { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', turnDeg: 'a quarter' },
       { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', turnDeg: 270 },
+      // The dialog's Side on an import: turned over says so with `true` alone.
+      { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', turnedOver: false },
+      { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', turnedOver: 'back' },
       // The face a first import holds still: a sheet point, two finite numbers.
       { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', heldAt: [0.5] },
       { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', heldAt: { x: 0.5, y: 0.5 } },
@@ -292,6 +295,25 @@ describe('the step tree', () => {
     }
   });
 
+  it('reads an import the dialog turned over, and writes it back only when it is', () => {
+    const jump = { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', turnDeg: -90 };
+    const held = readSteps([
+      raw('a', null, { op: { ...jump, turnedOver: true } }),
+      raw('b', null, { op: jump }),
+    ]);
+    expect(held.document.steps.map(isLockedStep)).toEqual([false, false]);
+    const [over, plain] = held.document.steps as FoldStep[];
+    expect(over!.op).toEqual({ ...jump, turnedOver: true });
+    // A step saved before the dialog's Side counted reads as it always did: not turned over.
+    expect('turnedOver' in plain!.op).toBe(false);
+    const written = (writeFoldSequence(held).steps as { op: Record<string, unknown> }[]).map(
+      (step) => step.op
+    );
+    expect(written[0]).toEqual({ ...jump, turnedOver: true });
+    expect(Object.keys(written[1]!)).toEqual(['kind', 'cpJson', 'orderJson', 'origin', 'turnDeg']);
+    expect(readBackFoldStep(over!.op)?.op).toEqual(over!.op);
+  });
+
   it('reads the face an import holds still, writes it back last and only when there is one', () => {
     const jump = {
       kind: 'cp-jump',
@@ -353,6 +375,17 @@ describe('the step tree', () => {
     const written = writeFoldSequence(readSteps([raw('c', null, { op })]));
     const keys = Object.keys((written.steps as { op: Record<string, unknown> }[])[0]!.op);
     expect(keys.filter((key) => !before.includes(key))).toEqual(['heldAt']);
+    // And of a turned-over one: one key a build from before the dialog's Side does not know.
+    const turnedOver = {
+      kind: 'cp-jump',
+      cpJson: '{}',
+      orderJson: '[]',
+      origin: 'cp',
+      turnedOver: true,
+    };
+    const over = writeFoldSequence(readSteps([raw('d', null, { op: turnedOver })]));
+    const overKeys = Object.keys((over.steps as { op: Record<string, unknown> }[])[0]!.op);
+    expect(overKeys.filter((key) => !before.includes(key))).toEqual(['turnedOver']);
   });
 
   it('reads a precrease’s extent, a segment or a pinch, and writes it back only when present', () => {

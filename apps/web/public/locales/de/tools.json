@@ -392,6 +392,7 @@
       "crimpFlap": "Nur Lasche {{number}} crimpen",
       "crimpThisFlap": "Nur diese Lasche crimpen",
       "foldOntoLine": "Stattdessen die Kante auf die Linie falten",
+      "foldThroughPoint": "Durch den Punkt falten",
       "foldTo": "Bis {{angle}} falten, wo es berührt",
       "includeFlap": "Lasche {{number}} einbeziehen",
       "includeFlaps_one": "Die {{count}} Lasche einbeziehen",
@@ -702,8 +703,16 @@
         "title": "Zu nah am flachen Zustand"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "Die Linie verläuft durch Punkte des Papiers, die nicht ganz auf einer Geraden liegen, daher kann sie nicht durch alle genau hindurchgehen.",
+          "title": "Punkte nicht ganz auf einer Linie"
+        },
         "text": "Die Linie verläuft knapp neben einem Punkt des Papiers: zu nah, um sauber zu falten, zu weit weg, um durch ihn zu gehen.",
-        "title": "Zu nah an einem Punkt"
+        "title": "Zu nah an einem Punkt",
+        "tooClose": {
+          "text": "Die Punkte, durch die diese Linie verläuft, liegen zu dicht beieinander, um ihre Richtung festzulegen: genau an ihnen ausgerichtet, würde sie über einen anderen Punkt des Papiers hinwegschwenken.",
+          "title": "Punkte zu dicht beieinander"
+        }
       },
       "needsUp": {
         "text": "Diese Faltung legt das Papier an neuer Stelle flach hin, und nichts gibt an, welche Seite nach oben zeigen soll.",

@@ -428,11 +428,22 @@ export interface FoldCpJumpOp {
   source?: { documentId: string; revision: string; region?: RegionReference };
   /**
    * How far the step's view turns, degrees clockwise on screen, from the
-   * view of the step it lands after, in (−180, 180]: the Layer order
-   * dialog's Rotate on the import, so no rotate step need follow it. Left
-   * out for none, as every step from before it.
+   * view of the step it lands after — after `turnedOver` — in (−180, 180]:
+   * the Layer order dialog's Rotate on the import, so no rotate step need
+   * follow it. Left out for none, as every step from before it.
    */
   turnDeg?: number;
+  /**
+   * The step's view is turned over side to side from the view of the step
+   * it lands after, as a Turn over step turns it, before `turnDeg` turns it:
+   * the Layer order dialog showed the import from the other side at Apply
+   * (`implementation-plans/fold-import-dialog-side.md`), so no Turn over
+   * step need follow it. Left out for none, as every step from before it; a
+   * build from before it reads the key as unknown and keeps the step locked,
+   * so it is never shown from the side the dialog did not show. Never with
+   * `spatial`.
+   */
+  turnedOver?: true;
   /**
    * The face the step holds still, by a point of it in the sheet frame (y
    * up, as `orderJson`'s witnesses): a spot picked in Edit, kept by the

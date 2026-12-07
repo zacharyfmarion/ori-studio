@@ -100,13 +100,23 @@ pub struct CpJump {
     pub order_json: String,
     pub origin: CpOrigin,
     /// How far the step's view turns, in degrees clockwise on screen, from
-    /// the view of the step it lands after (which an import keeps, plan D16):
-    /// the Layer order dialog's Rotate on the import
-    /// ([`crate::io::Imports::turn`]), so no rotate step need follow it. In
-    /// (−180, 180]; 0, and left out of the op, for none, as every step from
-    /// before it was.
+    /// the view of the step it lands after (which an import keeps, plan D16),
+    /// after [`CpJump::turned_over`]: the Layer order dialog's Rotate on the
+    /// import ([`crate::io::Imports::turn`]), so no rotate step need follow
+    /// it. In (−180, 180]; 0, and left out of the op, for none, as every step
+    /// from before it was.
     #[serde(default, skip_serializing_if = "is_unturned")]
     pub turn_deg: f64,
+    /// The step's view is turned over side to side from the view of the step
+    /// it lands after, as a Turn over step turns it, before
+    /// [`CpJump::turn_deg`] turns it: the Layer order dialog's Side on the
+    /// import showed the other side at Apply
+    /// (`implementation-plans/fold-import-dialog-side.md`), so no Turn over
+    /// step need follow it. Left out for none, as every step from before it,
+    /// so a build that does not know it locks the step rather than show the
+    /// side the dialog did not. Never on a 3D landing.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub turned_over: bool,
     /// The face the step holds still, by a point of it in the sheet frame
     /// (y up, as the order's witnesses are): when the pattern lands on the
     /// flat sheet a sequence starts from, the face under it stays where the
@@ -256,22 +266,28 @@ impl Limits {
 /// The Layer order dialog's Hold still pin, moved, as its Apply hands it
 /// back for an import it offered the pin on ([`LayerHold`],
 /// `implementation-plans/hold-still-face.md`, P10): `{ spot, turnDeg,
-/// startingFaceId }`.
+/// startingFaceId, side? }`.
 ///
 /// - `spot`: the point picked, inside the face the dialog held, in the
 ///   coordinates of the opening's source (the crease pattern's, y down);
 /// - `turnDeg`: how far Fold shows the import turned, clockwise on screen,
-///   from the picture of the side it shows, read in the new face's terms
-///   (`ImportedLook`'s, through `ImportedFaces::held_by`);
+///   from the picture of its rest side ([`LayerHold::rest_side`]), read in
+///   the new face's terms (`ImportedLook`'s, through
+///   `ImportedFaces::held_by`);
 /// - `startingFaceId`: the face the dialog held, as the opening's source
 ///   numbers its faces (from 1), which must be the face Fold holds under the
-///   spot.
+///   spot;
+/// - `side`: the side the dialog showed at Apply, in the new face's terms;
+///   left out for the rest side
+///   (`implementation-plans/fold-import-dialog-side.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HeldMove {
     pub spot: [f64; 2],
     pub turn_deg: f64,
     pub starting_face_id: u32,
+    #[serde(default)]
+    pub side: Option<crate::wire::PaperSide>,
 }
 
 // ---------------------------------------------------------------------------
@@ -562,8 +578,8 @@ pub struct LayerHold {
     /// 360): the opening's look without the dialog's Rotate. The same for
     /// every face, since each lands where the sheet has it.
     pub rest_turn_deg: f64,
-    /// The side Fold shows it from: the side its sequence starts from, which
-    /// no import turns over.
+    /// The side Fold shows it from: the side its sequence starts from, before
+    /// the dialog's Side turns the import over.
     pub rest_side: ViewSide,
 }
 
@@ -805,6 +821,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: 0.0,
+            turned_over: false,
             held_at: None,
             up: None,
             spatial: false,
@@ -816,12 +833,14 @@ mod tests {
                 "origin": "edit_folded_figure"
             })
         );
-        // A turned one says how far; one from before the turn reads as none.
+        // A turned one says how far, and a turned-over one says so; one from
+        // before either reads as none.
         let turned = JumpOp::CpJump(CpJump {
             cp_json: "{}".to_string(),
             order_json: "[]".to_string(),
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: -15.0,
+            turned_over: true,
             held_at: None,
             up: None,
             spatial: false,
@@ -830,12 +849,17 @@ mod tests {
             serde_json::to_value(&turned).unwrap_or_default()["turnDeg"],
             json!(-15.0)
         );
+        assert_eq!(
+            serde_json::to_value(&turned).unwrap_or_default()["turnedOver"],
+            json!(true)
+        );
         // A held one says where, in the sheet frame; one from before reads as the middle.
         let held = JumpOp::CpJump(CpJump {
             cp_json: "{}".to_string(),
             order_json: "[]".to_string(),
             origin: CpOrigin::ProjectCp,
             turn_deg: 0.0,
+            turned_over: false,
             held_at: Some([0.25, 0.75]),
             up: None,
             spatial: false,
@@ -849,9 +873,9 @@ mod tests {
         assert_eq!(
             before
                 .as_ref()
-                .map(|jump| (jump.turn_deg, jump.held_at))
+                .map(|jump| (jump.turn_deg, jump.turned_over, jump.held_at))
                 .ok(),
-            Some((0.0, None))
+            Some((0.0, false, None))
         );
         assert_eq!(before.as_ref().map(|jump| jump.up).ok(), Some(None));
         // A step from before 3D imports lands flat.
@@ -862,6 +886,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::Cp,
             turn_deg: 0.0,
+            turned_over: false,
             held_at: None,
             up: Some(crate::wire::PaperSide::Back),
             spatial: false,
@@ -876,6 +901,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::ProjectCp,
             turn_deg: 0.0,
+            turned_over: false,
             held_at: None,
             up: None,
             spatial: true,
@@ -948,7 +974,8 @@ mod tests {
             serde_json::to_value(picked).unwrap_or_default()["spot"],
             json!([12.5, -40.0])
         );
-        // Handed back by Apply, as inputs are: camelCase.
+        // Handed back by Apply, as inputs are: camelCase. A pin moved before
+        // the dialog's Side counted reads as the rest side.
         let moved: Result<HeldMove, _> = serde_json::from_value(
             json!({ "spot": [12.5, -40.0], "turnDeg": 270.0, "startingFaceId": 4 }),
         );
@@ -957,8 +984,16 @@ mod tests {
             Some(HeldMove {
                 spot: [12.5, -40.0],
                 turn_deg: 270.0,
-                starting_face_id: 4
+                starting_face_id: 4,
+                side: None,
             })
+        );
+        let from_the_back: Result<HeldMove, _> = serde_json::from_value(json!({
+            "spot": [12.5, -40.0], "turnDeg": 270.0, "startingFaceId": 4, "side": "back"
+        }));
+        assert_eq!(
+            from_the_back.ok().and_then(|moved| moved.side),
+            Some(crate::wire::PaperSide::Back)
         );
     }
 }
