@@ -43,6 +43,12 @@ refuses.
   case it describes. `snap_ambiguous` and `snap_changes_side` say what
   actually happened. A near miss's landmark fix reads "Fold through the
   point", which is what it does.
+- **The fix button works on a fold its layer orders refused.** Its line is
+  put in place of the step's, but a fold the engine refuses while resolving
+  its layer orders hands on no step (`useFoldOrderResolution`), so the
+  button took the path meant for an axiom with no roots, which on a free
+  line does nothing. It now takes the step the picks built. This predates
+  the change; found with real clicks, a free line 2.7e-5 from a corner.
 - **The one `layer_order` refusal at μ = 1e-4** (1 of 129k campaign folds):
   two stacked faces about 1.04e-4 thick, their apexes 5e-5 apart, overlap by
   more than tol but share no overlay cell (`NoSharedCell`), so the order
@@ -80,6 +86,8 @@ refuses.
   `spatial_fold_campaigns.rs`, `spatial_hand_picked_tucks.rs`,
   `vertex_picture.rs`, `partial_precrease.rs`, the thin-face fixture.
 - `apps/web/src/fold/tools/refusalNotice.ts` and its tests; locale files.
+- `apps/web/src/fold/canvas/useFoldCanvasVerbs.ts` — the fix's `useLine`
+  falls back to the built step; a regression test beside its others.
 - `apps/web/src/fold/` — the offsets and slack that mirror μ, and the wasm
   tests sized to it.
 - Docs: `crates/oristudio-fold/README.md`, `implementation-plans/fold-workspace.md`
@@ -94,6 +102,7 @@ refuses.
 - [x] `random_campaign` snap invariant follows the deferral rule
 - [x] Seeded campaign tests re-drawn; the 3D tuck gap counted, not hidden
 - [x] Notice words per near-miss cause, with tests and translations
+- [x] "Fold through the point" works when the orders refused the fold
 - [x] The web's mirrors of μ scaled with it
 - [x] Docs updated (README, plan D5, research §6 note)
 - [x] Validation: fmt, clippy, fold crate tests, wasm build, web lint, typecheck, tests, i18n
