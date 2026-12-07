@@ -298,11 +298,13 @@ It replaces (view, tilt) with the nearest face-on view:
 
 **Wire.**
 
-- The scene's view gains `tilt` only when one is present. It is a row-major 3×3 in the web's model frame, converted at the bridge with the kernel-to-model conversion that `foldPlacedCamera` uses.
-- `foldHomeRotation(view)` (`foldPlacedCamera.ts:99-104`) composes the tilt. So every reader of the home sees the turn with no code of its own:
-  - the pane;
-  - `foldPlacedSides` and `foldDefaultEye` (`apps/web/src/fold/sequence/foldSeenSides.ts:50-84`);
-  - the Diagram camera.
+- The scene's view (`HomeView`, `crates/oristudio-fold/src/view.rs:115-120`) gains `tilt` only when one is present: a row-major 3×3 rotation of the model frame.
+- The tilt crosses the bridge unconverted (`SpatialParts::home_view`, `crates/oristudio-fold/src/spatial/view.rs:145-150`). The engine's model frame is the web's: sheet units, y up, z up from the table. The kernel-to-model conversion that `foldPlacedCamera` uses is for the mesh's kernel frame, and the tilt never goes through it.
+- `foldHomeRotation(view)` (`foldPlacedCamera.ts:115-119`) composes the tilt. So every reader that passes it the whole view sees the turn with no code of its own:
+  - `foldPlacedSides` and `foldDefaultEye` (`apps/web/src/fold/sequence/foldSeenSides.ts:71-108`);
+  - the card camera (`foldPlacedPicture.ts:46-51`) and the Diagram camera (`apps/web/src/diagram/fold/foldStep3dCamera.ts:42-47`);
+  - Import CP's viewed side (`apps/web/src/fold/io/foldImportUp.ts:37`).
+- The pane is not one of them. It builds its home from `flipped` and `rotation` alone, and keys it on them (`useFoldPlacedPane.ts:304-307`). Branch C passes it the whole `summary.view` and puts the tilt in `homeKey` (section 5, and "Pane" in C's checklist). Until C lands, the pane shows a stored `rotate-3d` state untilted.
 - A new `foldUntiltedHomeRotation(view)` returns E, for the pane's frame (section 5).
 
 ### 5. The Rotate tool on a 3D state (Wave 1, branch C)
@@ -383,7 +385,7 @@ It replaces (view, tilt) with the nearest face-on view:
 - A tilted state's pivot is placed by E: `foldFramePivot(frame, foldUntiltedHomeRotation(view))` (:42-44). So:
   - the turn happens about the frame centre, in place;
   - D15's shrink reads the same height (`foldTableShrink`, `foldPlacedCamera.ts:284-287`).
-- The pane's `homeKey` (`useFoldPlacedPane.ts:279-282`) includes the tilt, so the home memo and the switch see the turn.
+- The pane's home is `foldHomeRotation` of the whole `summary.view`, tilt included, and its `homeKey` includes the tilt, so the home memo and the switch see the turn. Today it reads only `flipped` and `rotation` for both (`useFoldPlacedPane.ts:304-307`; section 4, "Wire").
 
 All of this is bit-identical when the tilt is None, because then E = H.
 
@@ -853,7 +855,11 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
   - [x] `cargo test -p oristudio-fold -p oristudio-fold-wasm`.
   - [x] `npm --workspace @treemaker/web run build:wasm`: `build:oristudio-fold-wasm`, the one bridge this branch changes.
   - [x] Web lint and typecheck, and vitest for the touched files.
-- [ ] One review, one fix; branch pushed. Pushed as `claude/fold-3d-hold-still-engine`; the review is to come.
+- [x] One review, one fix; branch pushed (`claude/fold-3d-hold-still-engine`). The fix round first merged the feature branch at 7bd0734d2 (main c60ce1c75: #750, #752–#755); its one conflict, the compound-fold and `rotate-3d` arms of the bridge's `apply_placed`, keeps both. The review had no must-fix; its four should-fixes are in:
+  - [x] `flat_parent` has its own words, "Needs a 3D model", in 9 locales. The unsupported-step words were wrong for it: a newer build would not fold it either.
+  - [x] A `rotate-3d` step is a turn: no number (`isTurnStep`), no page (`foldStepIsNumbered`), and a preview that reads nothing of its parent (`foldPreviewWants`).
+  - [x] Rust tests: a fold and a precrease from a tilted state that stay 3D keep the tilt and the home, and make the same paper as from the state unturned; a fold that lands flat after a turn is seen face-on, with `up` read in that view (`spatial_return_import.rs`).
+  - [x] Section 4, "Wire", corrected: the tilt crosses unconverted, and the pane is C's to wire.
 
 #### Branch B — Facing you (≈2.5 agent-days)
 
@@ -885,6 +891,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 
 - [ ] B merged, then A, into the feature branch on local green: lint, typecheck, vitest, the two crates' tests, and `build:wasm`.
 - [ ] Integration PR into the feature branch, merged.
+- Until C lands, the pane shows a stored `rotate-3d` state untilted (section 4, "Wire"), while the card and Diagram cameras and the FOLD export already compose the tilt. Only a file can hold such a step before C, since no tool makes one.
 
 ### Wave 1, stage 2
 
@@ -915,7 +922,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
   - [ ] `FoldToolWindow.tsx` renders it on a 3D state.
   - [ ] `NumberField` gets `bigStep`; the flat Rotate window's degrees field steps by 1°, and 15° with Shift (L18).
 - [ ] Pane.
-  - [ ] `homeKey` includes the tilt.
+  - [ ] The home is `foldHomeRotation` of the whole `summary.view`, and `homeKey` includes the tilt; both read only `flipped` and `rotation` today (`useFoldPlacedPane.ts:304-307`).
   - [ ] Frame key in `foldNextFrame`.
   - [ ] Pivot from E.
   - [ ] T composed on both the GPU path and the CPU path.
@@ -954,7 +961,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - [ ] Check: Repeat predicates that compare cameras.
 - [ ] Check: `view.setUpright` in the Fold-step Pose does not already announce.
 - [ ] The `rotate-3d` sentence and step label; pure turns read as their 2D kin; 9 locales.
-- [ ] The Diagram card for `rotate-3d`: a pure turn maps to its `TurnKind`; any other turn gets a picture-and-words card.
+- [ ] The Diagram card for `rotate-3d`: a pure turn maps to its `TurnKind`; any other turn gets a picture-and-words card. Both the pull (`foldPull.ts:277-297`) and Send to Diagram's `targetOf` (`foldBrowserActions.ts:227-232`) take only `turn` and `rotate` as turns today. Since A, a `rotate-3d` step is a turn with no number, so until this lands the pull gives it the generic fold card, titled "Step" with no number.
 - [ ] Repeat refuses ranges that hold `rotate-3d`, with a typed refusal and copy; camera predicates use the full home.
 - [ ] `foldPlacedSides` takes the card's eye; cards drawn straight on read their letters there.
 - [ ] Pose Set Upright announces (`useFoldStep3dPose.ts:147`).
