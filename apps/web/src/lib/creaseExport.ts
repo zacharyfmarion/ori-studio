@@ -49,7 +49,8 @@ import {
   DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
   expandedModelBoundsFromPoints,
   ORISTUDIO_CP_MAX_LINE_WIDTH,
-  ORISTUDIO_CP_MIN_LINE_WIDTH,
+  ORISTUDIO_CP_MAX_POINT_SIZE,
+  ORISTUDIO_CP_MIN_POINT_SIZE,
   orieditaGridLinesForModelBounds,
   visibleOrieditaGridMetadata,
   type OristudioCpFoldAngleDisplay,
@@ -206,6 +207,11 @@ export interface CreaseExportOptions {
    */
   foldedFigureStyle: PaperExportStyleChoice;
   caption: CreaseExportCaption;
+  /**
+   * A PNG's pixels per page unit, one of {@link CREASE_EXPORT_PNG_SCALES}. An
+   * SVG has no pixels and ignores it.
+   */
+  pngScale: CreaseExportPngScale;
 }
 
 /**
@@ -217,29 +223,38 @@ export interface CreaseExportOptions {
  */
 export const CREASE_EXPORT_MIN_LINE_WIDTH = 0.25;
 
-/**
- * What the export's − and + step through: quarters up to 1, then the View
- * panel's whole widths. A typed width between two of them stays (see
- * {@link clampCreaseExportLineWidth}).
- */
-export const CREASE_EXPORT_LINE_WIDTH_STEPS: readonly number[] = [
-  0.25,
-  0.5,
-  0.75,
-  ...Array.from(
-    { length: ORISTUDIO_CP_MAX_LINE_WIDTH - ORISTUDIO_CP_MIN_LINE_WIDTH + 1 },
-    (_, index) => ORISTUDIO_CP_MIN_LINE_WIDTH + index
-  ),
-];
+/** What the export's line width and point size step by. */
+export const CREASE_EXPORT_SIZE_STEP = 0.25;
+
+const nearestQuarter = (value: number) => Math.round(value * 4) / 4;
 
 /** An export line width: the nearest quarter, from {@link CREASE_EXPORT_MIN_LINE_WIDTH} to the View panel's widest. */
 export function clampCreaseExportLineWidth(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_ORISTUDIO_CP_LINE_WIDTH;
   return Math.min(
     ORISTUDIO_CP_MAX_LINE_WIDTH,
-    Math.max(CREASE_EXPORT_MIN_LINE_WIDTH, Math.round(value * 4) / 4)
+    Math.max(CREASE_EXPORT_MIN_LINE_WIDTH, nearestQuarter(value))
   );
 }
+
+/** An export point size: the nearest quarter, from none to the View panel's largest. */
+export function clampCreaseExportPointSize(value: number): number {
+  if (!Number.isFinite(value)) return ORISTUDIO_CP_MIN_POINT_SIZE;
+  return Math.min(
+    ORISTUDIO_CP_MAX_POINT_SIZE,
+    Math.max(ORISTUDIO_CP_MIN_POINT_SIZE, nearestQuarter(value))
+  );
+}
+
+/**
+ * The PNG sizes the export offers, in pixels per page unit. The page is 1024
+ * units across, so 1× is the 1024 px image the export has always made. A
+ * larger one keeps a dense pattern's creases sharp zoomed in: measured on a
+ * 9,396-edge pattern, 4× is 4096 px, about 200 ms to rasterise and 1.2 MB
+ * against 307 KB.
+ */
+export const CREASE_EXPORT_PNG_SCALES = [1, 2, 3, 4] as const;
+export type CreaseExportPngScale = (typeof CREASE_EXPORT_PNG_SCALES)[number];
 
 export const EMPTY_CREASE_EXPORT_CAPTION: CreaseExportCaption = {
   title: '',
@@ -266,6 +281,7 @@ export const DEFAULT_CREASE_EXPORT_OPTIONS: CreaseExportOptions = {
   foldedFigure: DEFAULT_CREASE_EXPORT_FOLDED_FIGURE,
   foldedFigureStyle: PAPER_EXPORT_STYLE_SLOT,
   caption: EMPTY_CREASE_EXPORT_CAPTION,
+  pngScale: 1,
 };
 
 /** Every colour the exported image can draw with. */
@@ -1447,34 +1463,45 @@ export function composeCreaseExportSvg(
  */
 export { svgToPng };
 
-/**
- * PNG pixels per page unit. The page is 1024 units across, which at 1 px a
- * unit (as it was until 2026-12) left a dense pattern's creases soft as soon as
- * anyone zoomed in. Four makes a plain pattern 4096 px: measured on a
- * 9,396-edge pattern, about 200 ms to rasterise and 1.2 MB, against 307 KB.
- */
-export const CREASE_EXPORT_PNG_SCALE = 4;
+interface CreaseExportPngSize {
+  width: number;
+  height: number;
+  scale: CreaseExportPngScale;
+}
 
-/**
- * The pixel size a page rasterises to: {@link CREASE_EXPORT_PNG_SCALE} times
- * the page, or the largest whole scale under it that `limit` holds — a
- * captioned page on an iPhone or iPad, whose canvas holds 4096² px, takes 3×.
- * One page unit a pixel at the least, which every page fits.
- */
-export function creaseExportPngSize(
+function pngSizeAt(
   page: { width: number; height: number },
-  limit: PngCanvasLimit
-): { width: number; height: number; scale: number } {
-  const at = (scale: number) => ({
+  scale: CreaseExportPngScale
+): CreaseExportPngSize {
+  return {
     width: Math.max(1, Math.round(page.width * scale)),
     height: Math.max(1, Math.round(page.height * scale)),
     scale,
-  });
-  for (let scale = CREASE_EXPORT_PNG_SCALE; scale > 1; scale -= 1) {
-    const size = at(scale);
-    if (pngFitsCanvas(size, limit)) return size;
-  }
-  return at(1);
+  };
+}
+
+/**
+ * The sizes a page can be saved at: 1×, which is what the export has always
+ * made, and each larger scale whose canvas `limit` holds. A captioned page on
+ * an iPhone or iPad, whose canvas holds 4096² px, goes to 3×.
+ */
+export function creaseExportPngSizes(
+  page: { width: number; height: number },
+  limit: PngCanvasLimit
+): CreaseExportPngSize[] {
+  return CREASE_EXPORT_PNG_SCALES.map((scale) => pngSizeAt(page, scale)).filter(
+    (size) => size.scale === 1 || pngFitsCanvas(size, limit)
+  );
+}
+
+/** The size a page saves at: `scale`, or the largest offered size under it. */
+export function creaseExportPngSize(
+  page: { width: number; height: number },
+  limit: PngCanvasLimit,
+  scale: CreaseExportPngScale
+): CreaseExportPngSize {
+  const offered = creaseExportPngSizes(page, limit).filter((size) => size.scale <= scale);
+  return offered[offered.length - 1] ?? pngSizeAt(page, 1);
 }
 
 export function renderCreasePatternPng(
@@ -1488,7 +1515,7 @@ export function renderCreasePatternPng(
     buildCreaseExportArtwork(fold, segments, options, content),
     options.caption
   );
-  const { width, height } = creaseExportPngSize(page, limit);
+  const { width, height } = creaseExportPngSize(page, limit, options.pngScale);
   return svgToPng(page.svg, width, height);
 }
 

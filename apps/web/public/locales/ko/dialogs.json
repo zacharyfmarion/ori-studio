@@ -241,6 +241,8 @@
     "patternN": "패턴 {{index}}",
     "pointSize": "점 크기",
     "preview": "내보내기 미리보기",
+    "resolution": "해상도",
+    "resolutionScale": "{{scale}}× · {{width}} × {{height}} px",
     "showBackgroundColor": "배경색 표시",
     "showGrid": "격자선 표시",
     "showGridNeedsCp": "격자를 그리려면 편집 가능한 전개도를 여세요",

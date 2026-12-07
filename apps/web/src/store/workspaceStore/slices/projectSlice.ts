@@ -349,6 +349,7 @@ function recordCreasePatternImageExport(
   const drawn = style !== null && content.foldedFigure !== null;
   trackCreasePatternExported({
     format,
+    pngScale: options.pngScale,
     lineWidth: options.lineWidth,
     foldedFigure: creasePatternFoldedFigureName(style),
     layerOrder: foldedFigureLayerOrderName(drawn, content.foldedFigureLayerOrder),

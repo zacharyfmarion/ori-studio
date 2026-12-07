@@ -132,6 +132,7 @@ describe('saving a crease pattern as an image', () => {
     expect(tracked('crease pattern exported')).toEqual([
       {
         format: 'png',
+        png_scale: '1x',
         line_width: '1',
         folded_figure: 'diagram',
         folded_figure_layer_order: 'default',
@@ -183,6 +184,17 @@ describe('saving a crease pattern as an image', () => {
     ]);
   });
 
+  it('reports the size a PNG was saved at', async () => {
+    await expect(
+      useWorkspaceStore
+        .getState()
+        .exportPng(fileService(true), { ...DEFAULT_CREASE_EXPORT_OPTIONS, pngScale: 3 })
+    ).resolves.toBe(true);
+    expect(tracked('crease pattern exported')).toEqual([
+      expect.objectContaining({ format: 'png', png_scale: '3x' }),
+    ]);
+  });
+
   it('reports a line width under the canvas’s thinnest as under 1', async () => {
     await expect(
       useWorkspaceStore
@@ -231,6 +243,7 @@ describe('saving one pattern of a crease pattern as an image', () => {
       expect(tracked('crease pattern exported')).toEqual([
         {
           format,
+          ...(format === 'png' ? { png_scale: '1x' } : {}),
           line_width: '1',
           folded_figure: 'diagram',
           folded_figure_layer_order: 'default',

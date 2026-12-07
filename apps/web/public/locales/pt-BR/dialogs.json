@@ -257,6 +257,8 @@
     "patternN": "Padrão {{index}}",
     "pointSize": "Tamanho do ponto",
     "preview": "Pré-visualização da exportação",
+    "resolution": "Resolução",
+    "resolutionScale": "{{scale}}× · {{width}} × {{height}} px",
     "showBackgroundColor": "Mostrar cor de fundo",
     "showGrid": "Mostrar linhas da grade",
     "showGridNeedsCp": "Abra um padrão de vincos editável para desenhar a grade dele",

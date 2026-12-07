@@ -257,6 +257,8 @@
     "patternN": "Patrón {{index}}",
     "pointSize": "Tamaño de punto",
     "preview": "Vista previa de exportación",
+    "resolution": "Resolución",
+    "resolutionScale": "{{scale}}× · {{width}} × {{height}} px",
     "showBackgroundColor": "Mostrar color de fondo",
     "showGrid": "Mostrar líneas de la cuadrícula",
     "showGridNeedsCp": "Abre un patrón de pliegues editable para dibujar su cuadrícula",

@@ -27,6 +27,7 @@ export type {
   CreasePatternFoldedFigure,
   CreasePatternFoldedFigureSpread,
   CreasePatternLineWidth,
+  CreasePatternPngScale,
   CreasePatternSpreadRender,
   DesignMethod,
   DesignTabSource,
@@ -206,6 +207,7 @@ export {
 export { trackHeldFaceChanged } from './trackHeldFace';
 export {
   creasePatternLineWidthBucket,
+  creasePatternPngScaleName,
   creasePatternSpreadProperties,
   trackCreasePatternExported,
   type CreasePatternSpreadDrawn,

@@ -10,12 +10,13 @@ import type {
 import {
   buildCreaseExportArtwork,
   clampCreaseExportLineWidth,
+  clampCreaseExportPointSize,
   composeCreaseExportSvg,
-  CREASE_EXPORT_LINE_WIDTH_STEPS,
   CREASE_EXPORT_MIN_LINE_WIDTH,
-  CREASE_EXPORT_PNG_SCALE,
+  CREASE_EXPORT_SIZE_STEP,
   creaseExportGridSource,
   creaseExportPngSize,
+  creaseExportPngSizes,
   creaseExportPaperStyle,
   foldProjector,
   serializeCreasePatternSvg,
@@ -39,7 +40,11 @@ import {
   UNASSIGNED_DASH_SLOT,
 } from './oristudioCpLineStyle';
 import { hexToRgbColor, mixHexColors } from './rgbColor';
-import { ORISTUDIO_CP_LINE_STYLES, ORISTUDIO_CP_MAX_LINE_WIDTH } from './creasePatternViewport';
+import {
+  ORISTUDIO_CP_LINE_STYLES,
+  ORISTUDIO_CP_MAX_LINE_WIDTH,
+  ORISTUDIO_CP_MAX_POINT_SIZE,
+} from './creasePatternViewport';
 import { APPLE_MOBILE_PNG_CANVAS_LIMIT, DESKTOP_PNG_CANVAS_LIMIT } from './paper/pngCanvasLimits';
 
 const countLines = (svg: string) => svg.match(/<line /g)?.length ?? 0;
@@ -212,8 +217,15 @@ describe('crease pattern export', () => {
    * and 31.5% (the pattern's 30%, plus antialiasing) at every width under butt.
    */
   describe('what the export paints, not what it emits', () => {
-    // Every width the export's stepper lands on, the quarters under 1 included.
-    const LINE_WIDTHS = CREASE_EXPORT_LINE_WIDTH_STEPS;
+    // Every width the export's stepper lands on: each quarter from the thinnest to the widest.
+    const LINE_WIDTHS = Array.from(
+      {
+        length:
+          (ORISTUDIO_CP_MAX_LINE_WIDTH - CREASE_EXPORT_MIN_LINE_WIDTH) / CREASE_EXPORT_SIZE_STEP +
+          1,
+      },
+      (_, index) => CREASE_EXPORT_MIN_LINE_WIDTH + index * CREASE_EXPORT_SIZE_STEP
+    );
 
     /** One of every dash the export can draw: mountain, valley, undecided, hint. */
     function everyDashFold(): FoldDocument {
@@ -687,18 +699,23 @@ function clipLoops(svg: string): { x: number; y: number }[][] {
     );
 }
 
-describe('crease pattern export line width', () => {
-  it('steps by quarters up to 1, then by the View panel’s whole widths', () => {
-    expect(CREASE_EXPORT_LINE_WIDTH_STEPS).toEqual([0.25, 0.5, 0.75, 1, 2, 3, 4, 5, 6, 7, 8]);
-  });
-
+describe('crease pattern export line width and point size', () => {
   it('takes a typed width to the nearest quarter, from a quarter to the widest', () => {
+    expect(CREASE_EXPORT_SIZE_STEP).toBe(0.25);
     expect(clampCreaseExportLineWidth(0.3)).toBe(0.25);
     expect(clampCreaseExportLineWidth(0.4)).toBe(0.5);
     expect(clampCreaseExportLineWidth(1.4)).toBe(1.5);
     expect(clampCreaseExportLineWidth(0)).toBe(CREASE_EXPORT_MIN_LINE_WIDTH);
     expect(clampCreaseExportLineWidth(99)).toBe(ORISTUDIO_CP_MAX_LINE_WIDTH);
     expect(clampCreaseExportLineWidth(Number.NaN)).toBe(DEFAULT_CREASE_EXPORT_OPTIONS.lineWidth);
+  });
+
+  it('takes a typed point size to the nearest quarter, from none to the largest', () => {
+    expect(clampCreaseExportPointSize(0.3)).toBe(0.25);
+    expect(clampCreaseExportPointSize(2.6)).toBe(2.5);
+    expect(clampCreaseExportPointSize(-1)).toBe(0);
+    expect(clampCreaseExportPointSize(99)).toBe(ORISTUDIO_CP_MAX_POINT_SIZE);
+    expect(clampCreaseExportPointSize(Number.NaN)).toBe(0);
   });
 
   it('draws every quarter thinner than the one above it, down to 0.53 units', () => {
@@ -715,40 +732,71 @@ describe('crease pattern export line width', () => {
     };
     expect([0.25, 0.5, 0.75, 1].map(mountainWidth)).toEqual([0.53, 1.07, 1.6, 2.13]);
   });
+
+  it('draws a point at a quarter size, smaller than one at a half', () => {
+    const fold = twoPatternFold();
+    const segments = segmentFoldDocument(fold);
+    const pointRadius = (pointSize: number) => {
+      const svg = serializeCreasePatternSvg(fold, segments, {
+        ...DEFAULT_CREASE_EXPORT_OPTIONS,
+        pointSize,
+      });
+      return Number(/<circle [^>]*r="([\d.]+)"/.exec(svg)?.[1]);
+    };
+    expect(pointRadius(0.25)).toBeGreaterThan(0);
+    expect(pointRadius(0.25)).toBeLessThan(pointRadius(0.5));
+  });
 });
 
 describe('crease pattern PNG size', () => {
   const square = { width: 1024, height: 1024 };
 
-  it('rasterises a page at four times its size where the canvas has room', () => {
-    expect(CREASE_EXPORT_PNG_SCALE).toBe(4);
-    expect(creaseExportPngSize(square, DESKTOP_PNG_CANVAS_LIMIT)).toEqual({
+  it('saves at the page’s own size unless a larger one is picked', () => {
+    expect(DEFAULT_CREASE_EXPORT_OPTIONS.pngScale).toBe(1);
+    expect(creaseExportPngSize(square, DESKTOP_PNG_CANVAS_LIMIT, 1)).toEqual({
+      width: 1024,
+      height: 1024,
+      scale: 1,
+    });
+    expect(creaseExportPngSize(square, DESKTOP_PNG_CANVAS_LIMIT, 4)).toEqual({
       width: 4096,
       height: 4096,
       scale: 4,
     });
-    // An iPhone's or iPad's canvas holds a plain page at four times too.
-    expect(creaseExportPngSize(square, APPLE_MOBILE_PNG_CANVAS_LIMIT).scale).toBe(4);
   });
 
-  it('steps down a whole scale at a time to the largest that fits', () => {
+  it('offers every size up to four times where the canvas has room', () => {
+    expect(
+      creaseExportPngSizes(square, DESKTOP_PNG_CANVAS_LIMIT).map((size) => size.width)
+    ).toEqual([1024, 2048, 3072, 4096]);
+    // An iPhone's or iPad's canvas holds a plain page at four times too.
+    expect(
+      creaseExportPngSizes(square, APPLE_MOBILE_PNG_CANVAS_LIMIT).map((size) => size.scale)
+    ).toEqual([1, 2, 3, 4]);
+  });
+
+  it('offers only what the canvas holds, and saves a larger pick at the largest of those', () => {
     // A captioned page is taller than it is wide: at four times it is past an
     // iPhone's area, at three it fits.
     const captioned = { width: 1024, height: 1300 };
-    expect(creaseExportPngSize(captioned, APPLE_MOBILE_PNG_CANVAS_LIMIT)).toEqual({
+    expect(
+      creaseExportPngSizes(captioned, APPLE_MOBILE_PNG_CANVAS_LIMIT).map((size) => size.scale)
+    ).toEqual([1, 2, 3]);
+    expect(creaseExportPngSize(captioned, APPLE_MOBILE_PNG_CANVAS_LIMIT, 4)).toEqual({
       width: 3072,
       height: 3900,
       scale: 3,
     });
-    expect(creaseExportPngSize(captioned, DESKTOP_PNG_CANVAS_LIMIT).scale).toBe(4);
+    expect(creaseExportPngSize(captioned, DESKTOP_PNG_CANVAS_LIMIT, 4).scale).toBe(4);
     // A folded figure beside the pattern doubles the page's width.
     const withFigure = { width: 2100, height: 1300 };
-    expect(creaseExportPngSize(withFigure, APPLE_MOBILE_PNG_CANVAS_LIMIT).scale).toBe(2);
+    expect(creaseExportPngSize(withFigure, APPLE_MOBILE_PNG_CANVAS_LIMIT, 4).scale).toBe(2);
   });
 
-  it('falls back to the page’s own size when no larger one fits', () => {
+  it('always offers the page’s own size, which every page has been saved at', () => {
     const tiny = { maxSide: 1500, maxArea: 1500 * 1500 };
-    expect(creaseExportPngSize(square, tiny)).toEqual({ width: 1024, height: 1024, scale: 1 });
+    expect(creaseExportPngSizes(square, tiny).map((size) => size.scale)).toEqual([1]);
+    expect(creaseExportPngSize(square, tiny, 4)).toEqual({ width: 1024, height: 1024, scale: 1 });
   });
 });
 

@@ -241,6 +241,8 @@
     "patternN": "折痕图 {{index}}",
     "pointSize": "点大小",
     "preview": "导出预览",
+    "resolution": "分辨率",
+    "resolutionScale": "{{scale}}× · {{width}} × {{height}} px",
     "showBackgroundColor": "显示背景颜色",
     "showGrid": "显示网格线",
     "showGridNeedsCp": "请先打开可编辑的折痕图再绘制网格",

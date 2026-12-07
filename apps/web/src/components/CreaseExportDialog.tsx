@@ -10,19 +10,25 @@ import {
 import {
   buildCreaseExportArtwork,
   clampCreaseExportLineWidth,
+  clampCreaseExportPointSize,
   composeCreaseExportSvg,
-  CREASE_EXPORT_LINE_WIDTH_STEPS,
   CREASE_EXPORT_MIN_LINE_WIDTH,
+  CREASE_EXPORT_PNG_SCALES,
+  CREASE_EXPORT_SIZE_STEP,
   creaseExportFigureHeight,
   creaseExportPalette,
   creaseExportPaperStyle,
+  creaseExportPngSize,
+  creaseExportPngSizes,
   DEFAULT_CREASE_EXPORT_OPTIONS,
   type CreaseExportCaption,
   type CreaseExportFoldedFigureSettings,
   type CreaseExportOptions,
   type CreaseExportPalette,
+  type CreaseExportPngScale,
   type CreaseExportTheme,
 } from '../lib/creaseExport';
+import { pngCanvasLimitForPlatform } from '../lib/paper/pngCanvasLimits';
 import { cpThumbnailSvg, type CpSegment } from '../lib/creasePatternSegmentation';
 import {
   FOLD_ANGLE_ANCHOR_FALLBACK,
@@ -31,7 +37,6 @@ import {
 import { parseCssColor } from '../cp-workspace/renderer/cssColor';
 import { hasNonClassicCreases, isFlatFoldableFold } from '../lib/creaseExportFold';
 import {
-  clampOristudioCpPointSize,
   ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS,
   ORISTUDIO_CP_LINE_STYLES,
   ORISTUDIO_CP_MAX_LINE_WIDTH,
@@ -66,7 +71,7 @@ import { FOLDED_FIGURE_SIDES, type FoldedFigureSide } from '../lib/foldedFigureS
 import { cpFoldAngleDisplayLabel, cpLineStyleLabel } from '../i18n/enumLabels';
 import { Button } from './ui/Button';
 import { IconButton } from './ui/IconButton';
-import { ColorRow, NumberRow, SegmentedRow } from './ui/fieldRows';
+import { ColorRow, NumberRow, SegmentedRow, SelectRow } from './ui/fieldRows';
 import { SegmentedControl } from './ui/SegmentedControl';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/Select';
 import { Toggle } from './ui/Toggle';
@@ -129,6 +134,10 @@ function ExportSection({
       {open && <div className="export-modal__section-body">{children}</div>}
     </section>
   );
+}
+
+function pngScaleFromId(id: string): CreaseExportPngScale | undefined {
+  return CREASE_EXPORT_PNG_SCALES.find((scale) => String(scale) === id);
 }
 
 interface PatternOption {
@@ -385,10 +394,17 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
     ]
   );
 
-  const previewSrc = useMemo(() => {
-    const page = composeCreaseExportSvg(artwork, caption);
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(page.svg)}`;
-  }, [artwork, caption]);
+  const page = useMemo(() => composeCreaseExportSvg(artwork, caption), [artwork, caption]);
+  const previewSrc = useMemo(
+    () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(page.svg)}`,
+    [page]
+  );
+  // The sizes a PNG of this page can be saved at here, and the one it will be:
+  // the size picked, or the largest under it this canvas holds once a caption
+  // or a folded figure has grown the page past it.
+  const pngLimit = useMemo(() => pngCanvasLimitForPlatform(), []);
+  const pngSizes = useMemo(() => creaseExportPngSizes(page, pngLimit), [page, pngLimit]);
+  const pngSize = creaseExportPngSize(page, pngLimit, options.pngScale);
 
   const patterns = usePatternOptions(dialog.fold, dialog.segments, palette, foldAngleDisplay, t);
 
@@ -437,7 +453,8 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
           onSubmit={(event) => {
             event.preventDefault();
             resolveCommandDialog(dialog.id, {
-              options,
+              // The size the Resolution row shows is the size the file gets.
+              options: { ...options, pngScale: pngSize.scale },
               content: {
                 foldedFigure,
                 foldedFigureScene: foldedScene,
@@ -570,32 +587,49 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
                   </Select>
                 </div>
               )}
-              {/* The View panel's steppers, with the export's own floor: a line
-                  can go to a quarter here, for a print or a PNG looked at up
-                  close, where the canvas stops at 1. */}
+              {/* The View panel's steppers, by quarters: a line can go to a
+                  quarter here, for a print or a PNG looked at up close, where
+                  the canvas stops at 1. Four digits of room each, so 0.75 sits
+                  where 1 did and the two fields line up. */}
               <div className={styles.rows}>
                 <NumberRow
                   label={t('dialogs:export.lineWidth', 'Line width')}
                   value={lineWidth}
                   min={CREASE_EXPORT_MIN_LINE_WIDTH}
                   max={ORISTUDIO_CP_MAX_LINE_WIDTH}
-                  step={0.25}
-                  steps={CREASE_EXPORT_LINE_WIDTH_STEPS}
+                  step={CREASE_EXPORT_SIZE_STEP}
+                  minChars={4}
                   normalize={clampCreaseExportLineWidth}
                   onCommit={(next) => patch({ lineWidth: next })}
                 />
-                {/* Four digits wide, as Line width's quarters make that field, so
-                    the two steppers line up as the View panel's do. */}
                 <NumberRow
                   label={t('dialogs:export.pointSize', 'Point size')}
                   value={pointSize}
                   min={ORISTUDIO_CP_MIN_POINT_SIZE}
                   max={ORISTUDIO_CP_MAX_POINT_SIZE}
-                  step={1}
+                  step={CREASE_EXPORT_SIZE_STEP}
                   minChars={4}
-                  normalize={clampOristudioCpPointSize}
+                  normalize={clampCreaseExportPointSize}
                   onCommit={(next) => patch({ pointSize: next })}
                 />
+                {dialog.format === 'png' && (
+                  <SelectRow
+                    label={t('dialogs:export.resolution', 'Resolution')}
+                    value={String(pngSize.scale)}
+                    options={pngSizes.map((size) => ({
+                      id: String(size.scale),
+                      label: t(
+                        'dialogs:export.resolutionScale',
+                        '{{scale}}× · {{width}} × {{height}} px',
+                        { scale: size.scale, width: size.width, height: size.height }
+                      ),
+                    }))}
+                    onChange={(next) => {
+                      const pngScale = pngScaleFromId(next);
+                      if (pngScale) patch({ pngScale });
+                    }}
+                  />
+                )}
               </div>
               <div className="export-modal__toggle-row">
                 <div className="export-modal__toggle-copy">

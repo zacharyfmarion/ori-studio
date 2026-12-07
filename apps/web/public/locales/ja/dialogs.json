@@ -241,6 +241,8 @@
     "patternN": "パターン {{index}}",
     "pointSize": "点のサイズ",
     "preview": "エクスポートのプレビュー",
+    "resolution": "解像度",
+    "resolutionScale": "{{scale}}× · {{width}} × {{height}} px",
     "showBackgroundColor": "背景色を表示",
     "showGrid": "グリッド線を表示",
     "showGridNeedsCp": "グリッドを描画するには編集可能な展開図を開いてください",

@@ -474,11 +474,8 @@ describe('CommandDialogModal', () => {
     });
   });
 
-  it('steps the line width from 1 down by quarters to 0.25, and exports the width it shows', async () => {
-    const rendered = renderModalHost();
-    const fold = exportFold();
+  function openPngExport(fold: FoldDocument = exportFold()) {
     let result = Promise.resolve<CreaseExportDialogResult | null>(null);
-
     act(() => {
       result = requestCreasePatternExportOptions({
         title: 'Export PNG',
@@ -491,34 +488,101 @@ describe('CommandDialogModal', () => {
         confirmLabel: 'Export PNG',
       });
     });
-    act(() => openSection(rendered, 'Appearance'));
+    return () => result;
+  }
 
-    const field = rendered.querySelector('input[aria-label="Line width"]') as HTMLInputElement;
-    const down = rendered.querySelector(
-      'button[aria-label="Decrease Line width"]'
-    ) as HTMLButtonElement;
-    expect(field.value).toBe('1');
+  function stepper(rendered: HTMLElement, label: string) {
+    return {
+      field: rendered.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement,
+      down: rendered.querySelector(`button[aria-label="Decrease ${label}"]`) as HTMLButtonElement,
+      up: rendered.querySelector(`button[aria-label="Increase ${label}"]`) as HTMLButtonElement,
+    };
+  }
+
+  function press(button: HTMLButtonElement, field: HTMLInputElement, times: number): string[] {
     const shown: string[] = [];
-    for (let press = 0; press < 3; press += 1) {
-      act(() => down.click());
+    for (let count = 0; count < times; count += 1) {
+      act(() => button.click());
       shown.push(field.value);
     }
-    expect(shown).toEqual(['0.75', '0.5', '0.25']);
-    expect(down.disabled).toBe(true);
-    // Back up, the quarters lead to the View panel's whole widths.
-    const up = rendered.querySelector(
-      'button[aria-label="Increase Line width"]'
-    ) as HTMLButtonElement;
-    for (let press = 0; press < 4; press += 1) act(() => up.click());
-    expect(field.value).toBe('2');
-    for (let press = 0; press < 4; press += 1) act(() => down.click());
-    expect(field.value).toBe('0.25');
+    return shown;
+  }
+
+  it('steps the line width and the point size by quarters, and exports what they show', async () => {
+    const rendered = renderModalHost();
+    const result = openPngExport();
+    act(() => openSection(rendered, 'Appearance'));
+
+    const width = stepper(rendered, 'Line width');
+    expect(width.field.value).toBe('1');
+    expect(press(width.down, width.field, 3)).toEqual(['0.75', '0.5', '0.25']);
+    expect(width.down.disabled).toBe(true);
+    // Past 1 too: a quarter at a time, all the way up.
+    expect(press(width.up, width.field, 6)).toEqual(['0.5', '0.75', '1', '1.25', '1.5', '1.75']);
+
+    const points = stepper(rendered, 'Point size');
+    expect(points.field.value).toBe('0');
+    expect(points.down.disabled).toBe(true);
+    expect(press(points.up, points.field, 5)).toEqual(['0.25', '0.5', '0.75', '1', '1.25']);
+    expect(press(points.down, points.field, 1)).toEqual(['1']);
 
     await act(async () => {
       findButton('Export PNG').click();
-      await result;
+      await result();
     });
-    await expect(result).resolves.toMatchObject({ options: { lineWidth: 0.25 } });
+    await expect(result()).resolves.toMatchObject({ options: { lineWidth: 1.75, pointSize: 1 } });
+  });
+
+  it('saves a PNG at the page’s own size, or a larger one picked from Resolution', async () => {
+    const rendered = renderModalHost();
+    const result = openPngExport();
+    act(() => openSection(rendered, 'Appearance'));
+
+    const trigger = rendered.querySelector<HTMLElement>('[aria-label="Resolution"]');
+    expect(trigger?.textContent).toBe('1× · 1024 × 1024 px');
+    // Enter opens the Select without a pointer, which jsdom cannot aim.
+    await act(async () => {
+      trigger?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      );
+    });
+    const options = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+    expect(options.map((option) => option.textContent?.trim())).toEqual([
+      '1× · 1024 × 1024 px',
+      '2× · 2048 × 2048 px',
+      '3× · 3072 × 3072 px',
+      '4× · 4096 × 4096 px',
+    ]);
+    await act(async () => {
+      options[3]?.click();
+    });
+    expect(trigger?.textContent).toBe('4× · 4096 × 4096 px');
+
+    await act(async () => {
+      findButton('Export PNG').click();
+      await result();
+    });
+    await expect(result()).resolves.toMatchObject({ options: { pngScale: 4 } });
+  });
+
+  it('offers no resolution for an SVG, which has no pixels', () => {
+    const rendered = renderModalHost();
+    const fold = exportFold();
+    act(() => {
+      void requestCreasePatternExportOptions({
+        title: 'Export SVG',
+        format: 'svg',
+        fold,
+        segments: segmentFoldDocument(fold),
+        initialOptions: { ...DEFAULT_CREASE_EXPORT_OPTIONS },
+        grid: null,
+        foldSegment: null,
+        confirmLabel: 'Export SVG',
+      });
+    });
+    act(() => openSection(rendered, 'Appearance'));
+    expect(rendered.querySelector('[aria-label="Line width"]')).not.toBeNull();
+    expect(rendered.querySelector('[aria-label="Resolution"]')).toBeNull();
   });
 
   it('folds the selected pattern and resolves the previewed figure', async () => {
