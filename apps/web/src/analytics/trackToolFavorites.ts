@@ -73,7 +73,10 @@ export function trackFoldToolFavorited(input: {
 }
 
 /** Edit's `cp tool favorites reordered`, for Fold. */
-export function trackFoldToolFavoritesReordered(input: { toIndex: number; favoriteCount: number }): void {
+export function trackFoldToolFavoritesReordered(input: {
+  toIndex: number;
+  favoriteCount: number;
+}): void {
   track(ANALYTICS_EVENTS.foldToolFavoritesReordered, {
     moved_to_front: input.toIndex === 0,
     favorite_count_bucket: bucketCount(input.favoriteCount, FOLD_FAVORITE_COUNT_BUCKETS),

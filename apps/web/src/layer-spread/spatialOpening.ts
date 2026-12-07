@@ -11,7 +11,10 @@ function difference(a: Point3, b: Point3): Point3 {
   return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 }
 
-function measuredGain({ positions, triangles }: SpatialSpreadInput, solution: SpatialSpreadSolution): number {
+function measuredGain(
+  { positions, triangles }: SpatialSpreadInput,
+  solution: SpatialSpreadSolution
+): number {
   if (!(solution.mean_gap > 0)) return 1;
   let area = 0;
   const strains: { area: number; strain: number }[] = [];
@@ -26,7 +29,9 @@ function measuredGain({ positions, triangles }: SpatialSpreadInput, solution: Sp
       const i = triangle[k]!;
       const j = triangle[(k + 1) % 3]!;
       const length = Math.hypot(...difference(positions[i]!, positions[j]!));
-      const shift = Math.hypot(...difference(solution.displacements[i]!, solution.displacements[j]!));
+      const shift = Math.hypot(
+        ...difference(solution.displacements[i]!, solution.displacements[j]!)
+      );
       strain = Math.max(strain, shift / length);
     }
     strains.push({ area: weight, strain });
@@ -48,16 +53,19 @@ function measuredGain({ positions, triangles }: SpatialSpreadInput, solution: Sp
   const limit = (ceiling: number, measured: number) =>
     measured > 0 ? Math.max(1, ceiling / (full * measured)) : Infinity;
   return Math.min(
-    FULL_GAP * length / (full * solution.mean_gap),
+    (FULL_GAP * length) / (full * solution.mean_gap),
     8,
     limit(0.5, maxTravel / length),
     limit(1, steep),
-    limit(0.005, solution.max_order_violation / length),
+    limit(0.005, solution.max_order_violation / length)
   );
 }
 
 /** Measure the admitted unit displacement field once, independently of camera and slider. */
-export function spatialOpeningGain(input: SpatialSpreadInput, solution: SpatialSpreadSolution): number {
+export function spatialOpeningGain(
+  input: SpatialSpreadInput,
+  solution: SpatialSpreadSolution
+): number {
   const cached = gains.get(solution);
   if (cached !== undefined) return cached;
   const gain = measuredGain(input, solution);

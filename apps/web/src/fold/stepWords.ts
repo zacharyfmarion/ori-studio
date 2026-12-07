@@ -81,12 +81,16 @@ export function operationLabel(t: TFunction, step: FoldSentenceStep): string {
       return t('panels:fold.words.unfold', 'Unfold');
     case 'turn':
       return turnName(step.turn, t);
-    case 'pleat': return t('tools:fold.op.pleat', 'Pleat');
-    case 'repeat': return t('panels:fold.repeat.label', 'Repeat');
+    case 'pleat':
+      return t('tools:fold.op.pleat', 'Pleat');
+    case 'repeat':
+      return t('panels:fold.repeat.label', 'Repeat');
     case 'unfold-to':
       return t('panels:fold.return.label', 'Unfold to step');
     case 'cp-jump':
-      return step.collapse ? t('panels:fold.words.collapse', 'Collapse') : t('panels:fold.words.cpJump', 'Import crease pattern');
+      return step.collapse
+        ? t('panels:fold.words.collapse', 'Collapse')
+        : t('panels:fold.words.cpJump', 'Import crease pattern');
     case 'adjust-order':
       return t('panels:fold.words.adjustOrder', 'Adjust order');
     case 'collapse':
@@ -137,7 +141,8 @@ export function foldAngleLabel(step: FoldSentenceStep): string | null {
 export function operationBadge(t: TFunction, step: FoldSentenceStep): string {
   switch (step.op) {
     case 'fold': {
-      const short = step.angle && step.angle.degrees < 180 ? foldAngleText(step.angle.degrees) : null;
+      const short =
+        step.angle && step.angle.degrees < 180 ? foldAngleText(step.angle.degrees) : null;
       if (short !== null) {
         return step.direction === 'valley'
           ? t('panels:fold.words.badgeValleyAngle', 'Valley {{angle}}', { angle: short })
@@ -154,12 +159,16 @@ export function operationBadge(t: TFunction, step: FoldSentenceStep): string {
     case 'turn':
       // The turn card's own title, so a turn's badge and card agree.
       return turnCardWords(step.turn, t).title;
-    case 'pleat': return t('tools:fold.op.pleat', 'Pleat');
-    case 'repeat': return t('panels:fold.repeat.label', 'Repeat');
+    case 'pleat':
+      return t('tools:fold.op.pleat', 'Pleat');
+    case 'repeat':
+      return t('panels:fold.repeat.label', 'Repeat');
     case 'unfold-to':
       return t('panels:fold.return.label', 'Unfold to step');
     case 'cp-jump':
-      return step.collapse ? t('panels:fold.words.collapse', 'Collapse') : t('panels:fold.words.badgeImported', 'Imported');
+      return step.collapse
+        ? t('panels:fold.words.collapse', 'Collapse')
+        : t('panels:fold.words.badgeImported', 'Imported');
     case 'adjust-order':
       return t('panels:fold.words.adjustOrder', 'Adjust order');
     case 'collapse':
@@ -230,7 +239,11 @@ function lineWords(t: TFunction, line: FoldSentenceLine): string {
  * says which) — refolds, reversals, unfolds. A step that changes nothing — a
  * turn — says so.
  */
-export function creaseDiffLines(t: TFunction, diff: FoldCreaseDiff, step?: FoldSentenceStep): string[] {
+export function creaseDiffLines(
+  t: TFunction,
+  diff: FoldCreaseDiff,
+  step?: FoldSentenceStep
+): string[] {
   const lines: string[] = [];
   const folded = diff.added.mountain + diff.added.valley;
   if (folded > 0) {

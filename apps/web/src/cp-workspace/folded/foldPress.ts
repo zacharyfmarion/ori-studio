@@ -45,10 +45,17 @@ export function markFoldPress(state: FoldPressState): FoldPress {
 /** Whether the crease pattern a press was made on has changed or gone since. */
 export function foldPressMoved(press: FoldPress, state: FoldPressState): boolean {
   const now = markFoldPress(state);
-  return now.revision !== press.revision || now.loadSerial !== press.loadSerial || now.epoch !== press.epoch;
+  return (
+    now.revision !== press.revision ||
+    now.loadSerial !== press.loadSerial ||
+    now.epoch !== press.epoch
+  );
 }
 
 /** What a press that moved says, wherever it stops. */
 export function foldPressMovedMessage(t: TFunction): string {
-  return t('errors:cp.layerOrderPatternChanged', 'The crease pattern changed meanwhile, so Layer order changed nothing.');
+  return t(
+    'errors:cp.layerOrderPatternChanged',
+    'The crease pattern changed meanwhile, so Layer order changed nothing.'
+  );
 }

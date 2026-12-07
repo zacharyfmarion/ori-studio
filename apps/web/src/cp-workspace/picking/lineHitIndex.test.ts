@@ -74,7 +74,10 @@ describe('LineHitIndex', () => {
       const many = Array.from({ length: 40 }, (_, i) => ({
         id: i,
         a: { x: (i * 37) % 100, y: (i * 61) % 100 },
-        b: { x: ((i * 37) % 100) + (i % 3 === 0 ? 80 : 6), y: ((i * 61) % 100) + (i % 2 === 0 ? 5 : -30) },
+        b: {
+          x: ((i * 37) % 100) + (i % 3 === 0 ? 80 : 6),
+          y: ((i * 61) % 100) + (i % 2 === 0 ? 5 : -30),
+        },
       }));
       const grid = new LineHitIndex(many);
       const asked = [

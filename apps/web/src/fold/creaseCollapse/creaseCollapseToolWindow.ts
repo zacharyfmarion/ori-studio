@@ -84,15 +84,25 @@ function statusLine(t: TFunction, view: FoldCreaseCollapseWindowView): string | 
     case 'working':
       return t('tools:fold.collapse.working', 'Working out the fold…');
     case 'failed':
-      return t('tools:fold.collapse.failed', 'The fold could not be worked out. Change a crease to try again.');
+      return t(
+        'tools:fold.collapse.failed',
+        'The fold could not be worked out. Change a crease to try again.'
+      );
     case 'landed':
       return view.orders !== null && view.orders > 1
-        ? t('tools:fold.collapse.orders', { count: view.orders, defaultValue_one: 'Folds flat.', defaultValue_other: 'Folds flat, {{count}} layer orders.' })
+        ? t('tools:fold.collapse.orders', {
+            count: view.orders,
+            defaultValue_one: 'Folds flat.',
+            defaultValue_other: 'Folds flat, {{count}} layer orders.',
+          })
         : t('tools:fold.collapse.folds', 'Folds flat.');
     case 'refused':
       switch (view.problem) {
         case 'vertex':
-          return t('tools:fold.collapse.notFlat', 'The creases at the marked point can’t fold flat with these letters.');
+          return t(
+            'tools:fold.collapse.notFlat',
+            'The creases at the marked point can’t fold flat with these letters.'
+          );
         case 'order':
           return t('tools:fold.collapse.noOrder', 'No layer order fits these letters.');
         default:
@@ -114,15 +124,24 @@ export function creaseCollapseToolWindow(
     letter: {
       label: t('tools:fold.collapse.letter', 'Set to'),
       value: collapse.to,
-      options: (['valley', 'mountain', 'open'] as const).map((value) => ({ value, label: collapseToLabel(t, value) })),
+      options: (['valley', 'mountain', 'open'] as const).map((value) => ({
+        value,
+        label: collapseToLabel(t, value),
+      })),
       disabled: readOnly,
       set: verbs.creaseCollapse?.setTo ?? (() => {}),
     },
-    count: t('tools:fold.collapse.count', { count: collapse.picks, defaultValue_one: '{{count}} crease set', defaultValue_other: '{{count}} creases set' }),
+    count: t('tools:fold.collapse.count', {
+      count: collapse.picks,
+      defaultValue_one: '{{count}} crease set',
+      defaultValue_other: '{{count}} creases set',
+    }),
     status: statusLine(t, collapse),
     refused: collapse.status === 'refused',
   };
-  const notes = host.coarse ? [] : [t('tools:fold.collapse.enter', 'Enter collapses; Esc lets go of the creases set.')];
+  const notes = host.coarse
+    ? []
+    : [t('tools:fold.collapse.enter', 'Enter collapses; Esc lets go of the creases set.')];
   return {
     phase: collapse.picks > 0 ? 'preview' : 'locate',
     title: foldToolLabel(t, 'collapse'),

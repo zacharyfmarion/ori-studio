@@ -50,7 +50,12 @@ export interface PaperObjSpread {
  */
 export type PaperObjSpreadView =
   | { kind: 'connected'; view: ConnectedSpreadView; version: ConnectedSpread['version'] }
-  | { kind: 'spatial'; model: OristudioCpFolded3dRenderModel; camera: FoldedFigureCamera | null; version: SpatialSpread['version'] };
+  | {
+      kind: 'spatial';
+      model: OristudioCpFolded3dRenderModel;
+      camera: FoldedFigureCamera | null;
+      version: SpatialSpread['version'];
+    };
 
 /**
  * The fold behind an OBJ whose spread the dialog sets: which spread it is,

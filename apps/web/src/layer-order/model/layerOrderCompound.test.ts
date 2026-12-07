@@ -35,7 +35,11 @@ import { chosenPreview } from './layerOrderReducer';
 import { addState, hintLine, listControls, paneMarks, rowGroupsView } from './layerOrderSelectors';
 import type { LayerOrderDialogState } from './layerOrderState';
 
-const view = (subject: number | null, verb: 'in_front_of' | 'behind' | null, ...objects: (number | null)[]) => ({
+const view = (
+  subject: number | null,
+  verb: 'in_front_of' | 'behind' | null,
+  ...objects: (number | null)[]
+) => ({
   subject,
   verb,
   objects,
@@ -50,8 +54,15 @@ function sentenceOf(state: LayerOrderDialogState, subject: number, ...objects: n
   );
 }
 
-function previewed(played: Played, facts: Extract<Parameters<typeof dispatch>[1], { type: 'previewed' }>['facts']): Played {
-  return play(played.state, { type: 'previewed', request: lastOf(played.effects, 'preview').request, facts });
+function previewed(
+  played: Played,
+  facts: Extract<Parameters<typeof dispatch>[1], { type: 'previewed' }>['facts']
+): Played {
+  return play(played.state, {
+    type: 'previewed',
+    request: lastOf(played.effects, 'preview').request,
+    facts,
+  });
 }
 
 /** Open on the fixture, pick 2 in front of 0 and 3 (from the front: [2, 0, 1] and [2, 3, -1]), and fit it. */
@@ -69,10 +80,18 @@ function twoObjectsAdded(openPairsAfter: Uint32Array = Uint32Array.of(4, 5)): Pl
 describe('the builder with several objects', () => {
   it('toggles objects through the reducer, keeps the offered faces still, and says how to add or remove', () => {
     const subject = dispatch(opened().state, { type: 'face_picked', face: 2, origin: 'pattern' });
-    expect(hintLine(subject.state)?.text).toEqual({ key: 'pick_object', objects: 2, tinted: false });
+    expect(hintLine(subject.state)?.text).toEqual({
+      key: 'pick_object',
+      objects: 2,
+      tinted: false,
+    });
 
     const one = dispatch(subject.state, { type: 'face_picked', face: 0, origin: 'menu' });
-    expect(one.state.sentence).toMatchObject({ subject: 2, objects: [0], objectPicks: [{ face: 0, origin: 'menu' }] });
+    expect(one.state.sentence).toMatchObject({
+      subject: 2,
+      objects: [0],
+      objectPicks: [{ face: 0, origin: 'menu' }],
+    });
     // Picking one never changes which others are offered, so the tints hold still.
     expect(paneMarks(one.state)).toMatchObject({ pickable: [0, 3], objects: [0, 3], picked: [0] });
 
@@ -84,12 +103,19 @@ describe('the builder with several objects', () => {
         { face: 3, origin: 'pattern' },
       ],
     });
-    expect(paneMarks(two.state)).toMatchObject({ pickable: [0, 3], picked: [0, 3], labelled: [2, 0, 3] });
+    expect(paneMarks(two.state)).toMatchObject({
+      pickable: [0, 3],
+      picked: [0, 3],
+      labelled: [2, 0, 3],
+    });
     expect(hintLine(fits(two).state)?.text).toEqual({ key: 'more_objects' });
 
     // The keyboard face menu's checked item is the same toggle; the origin left is the remaining object's.
     const back = dispatch(two.state, { type: 'face_picked', face: 0, origin: 'menu' });
-    expect(back.state.sentence).toMatchObject({ objects: [3], objectPicks: [{ face: 3, origin: 'pattern' }] });
+    expect(back.state.sentence).toMatchObject({
+      objects: [3],
+      objectPicks: [{ face: 3, origin: 'pattern' }],
+    });
   });
 
   it('objects read in letter order, from the letters the hook hands the open', () => {
@@ -105,7 +131,9 @@ describe('the builder with several objects', () => {
 
   it('a hovered object slot lights every picked object', () => {
     const s = sentenceOf(opened().state, 2, 0, 3);
-    expect(paneMarks(dispatch(s.state, { type: 'slot_hovered', slot: 'object' }).state).lit).toEqual([0, 3]);
+    expect(
+      paneMarks(dispatch(s.state, { type: 'slot_hovered', slot: 'object' }).state).lit
+    ).toEqual([0, 3]);
   });
 
   it('an object chip’s × in the object step is the same as picking that object again', () => {
@@ -119,20 +147,34 @@ describe('the builder with several objects', () => {
     // 2 in front of 3 alone was never checked: removing 0 asks for it.
     const s = fits(sentenceOf(opened().state, 2, 0, 3)).state;
     const removed = dispatch(s, { type: 'object_removed', face: 0 });
-    expect(effectsOf(removed.effects, 'preview').map((effect) => effect.constraints)).toEqual([[[2, 3, -1]]]);
-    expect(hintLine(removed.state)?.text).toEqual({ key: 'checking', sentence: view(2, 'in_front_of', 3) });
-    expect(addState(removed.state)).toMatchObject({ enabled: false, why: 'checking', label: 'add_constraint' });
+    expect(effectsOf(removed.effects, 'preview').map((effect) => effect.constraints)).toEqual([
+      [[2, 3, -1]],
+    ]);
+    expect(hintLine(removed.state)?.text).toEqual({
+      key: 'checking',
+      sentence: view(2, 'in_front_of', 3),
+    });
+    expect(addState(removed.state)).toMatchObject({
+      enabled: false,
+      why: 'checking',
+      label: 'add_constraint',
+    });
   });
 
   it('an object chip’s × with the subject slot active removes the object, not the subject', () => {
-    const s = play(sentenceOf(opened().state, 2, 0, 3).state, { type: 'slot_activated', slot: 'subject' }).state;
+    const s = play(sentenceOf(opened().state, 2, 0, 3).state, {
+      type: 'slot_activated',
+      slot: 'subject',
+    }).state;
     expect(dispatch(s, { type: 'object_removed', face: 3 }).state.sentence).toMatchObject({
       subject: 2,
       objects: [0],
       active: 'subject',
     });
     // A pick there would have made 3 the subject instead.
-    expect(dispatch(s, { type: 'face_picked', face: 3, origin: 'pattern' }).state.sentence).toMatchObject({ subject: 3 });
+    expect(
+      dispatch(s, { type: 'face_picked', face: 3, origin: 'pattern' }).state.sentence
+    ).toMatchObject({ subject: 3 });
   });
 
   it('the last object’s × leaves the object slot active, with nothing to check', () => {
@@ -141,7 +183,11 @@ describe('the builder with several objects', () => {
     expect(removed.state.sentence).toMatchObject({ subject: 2, objects: [], active: 'object' });
     expect(paneMarks(removed.state).active).toBe('object');
     expect(effectsOf(removed.effects, 'preview')).toEqual([]);
-    expect(hintLine(removed.state)?.text).toEqual({ key: 'pick_object', objects: 2, tinted: false });
+    expect(hintLine(removed.state)?.text).toEqual({
+      key: 'pick_object',
+      objects: 2,
+      tinted: false,
+    });
     expect(addState(removed.state)).toMatchObject({ enabled: false, why: 'pick_object' });
   });
 
@@ -149,7 +195,10 @@ describe('the builder with several objects', () => {
     const s = sentenceOf(opened().state, 2, 0).state;
     expect(dispatch(s, { type: 'object_removed', face: 3 })).toEqual({ state: s, effects: [] });
     const committing = play(fits(sentenceOf(opened().state, 2, 0)).state, { type: 'add' }).state;
-    const inert = { ...committing, settle: { kind: 'timed_out' as const, limits: LAYER_ORDER_LIMITS.restore } };
+    const inert = {
+      ...committing,
+      settle: { kind: 'timed_out' as const, limits: LAYER_ORDER_LIMITS.restore },
+    };
     expect(dispatch(inert, { type: 'object_removed', face: 0 }).state).toBe(inert);
   });
 
@@ -158,7 +207,10 @@ describe('the builder with several objects', () => {
     const once = play(s.state, { type: 'ground_clicked' });
     expect(once.state.sentence).toMatchObject({ subject: 2, objects: [] });
     expect(effectsOf(once.effects, 'preview')).toEqual([]);
-    expect(play(once.state, { type: 'ground_clicked' }).state.sentence).toMatchObject({ subject: null, objects: [] });
+    expect(play(once.state, { type: 'ground_clicked' }).state.sentence).toMatchObject({
+      subject: null,
+      objects: [],
+    });
   });
 
   it('past the label cap, the subject and the picked objects keep their letters', () => {
@@ -169,7 +221,10 @@ describe('the builder with several objects', () => {
       faces,
       frontUp: new Uint8Array(faces).fill(1),
       openPairs: Uint32Array.from(others.flatMap((face) => [0, face])),
-      stacks: { front: stacksOf([[0, ...others]]), back: stacksOf([[...others].reverse().concat(0)]) },
+      stacks: {
+        front: stacksOf([[0, ...others]]),
+        back: stacksOf([[...others].reverse().concat(0)]),
+      },
     });
     const s = sentenceOf(opened(wide).state, 0, 9, 5);
     const marks = paneMarks(s.state);
@@ -197,9 +252,22 @@ describe('one preview per sentence, over the whole set', () => {
       ],
     ]);
     expect(previews[1]!.limits).toEqual(LAYER_ORDER_LIMITS.preview);
-    expect(chosenPreview(s.state)).toMatchObject({ kind: 'pending', candidates: [[2, 0, 1], [2, 3, -1]] });
-    expect(addState(s.state)).toMatchObject({ enabled: false, why: 'checking', label: 'add_constraints' });
-    expect(hintLine(s.state)?.text).toEqual({ key: 'checking', sentence: view(2, 'in_front_of', 0, 3) });
+    expect(chosenPreview(s.state)).toMatchObject({
+      kind: 'pending',
+      candidates: [
+        [2, 0, 1],
+        [2, 3, -1],
+      ],
+    });
+    expect(addState(s.state)).toMatchObject({
+      enabled: false,
+      why: 'checking',
+      label: 'add_constraints',
+    });
+    expect(hintLine(s.state)?.text).toEqual({
+      key: 'checking',
+      sentence: view(2, 'in_front_of', 0, 3),
+    });
   });
 
   it('keeps each sentence’s preview for the order on screen: toggling back runs nothing again', () => {
@@ -214,9 +282,15 @@ describe('one preview per sentence, over the whole set', () => {
 
   it('a fit enables Add with the plural label and the whole sentence', () => {
     const f = twoObjectsFit();
-    expect(addState(f.state)).toEqual({ enabled: true, label: 'add_constraints', sentence: view(2, 'in_front_of', 0, 3) });
+    expect(addState(f.state)).toEqual({
+      enabled: true,
+      label: 'add_constraints',
+      sentence: view(2, 'in_front_of', 0, 3),
+    });
     // With one object it reads singular, as it always did.
-    expect(addState(fits(sentenceOf(opened().state, 2, 0)).state)).toMatchObject({ label: 'add_constraint' });
+    expect(addState(fits(sentenceOf(opened().state, 2, 0)).state)).toMatchObject({
+      label: 'add_constraint',
+    });
   });
 
   it('a compound sentence that ran out of time offers Keep trying, which checks the whole set again, later', () => {
@@ -241,7 +315,10 @@ describe('one preview per sentence, over the whole set', () => {
 
 describe('a clash on a compound sentence', () => {
   /** 4 in front of 5 is committed; 2 is still open with 0 and 3. */
-  const WITH_ROW: LayerOpenFacts = openFactsOf({ constraints: [[4, 5, -1]], openPairs: OPEN_PAIRS });
+  const WITH_ROW: LayerOpenFacts = openFactsOf({
+    constraints: [[4, 5, -1]],
+    openPairs: OPEN_PAIRS,
+  });
 
   it('marks the object that clashes, not its sibling, on its chip, both panes and the reason', () => {
     const start = opened(WITH_ROW).state;
@@ -261,15 +338,26 @@ describe('a clash on a compound sentence', () => {
       limits: LAYER_ORDER_LIMITS.explain,
     });
     // While it is explained, the check's own set already names 3.
-    expect(paneMarks(cant.state)).toMatchObject({ danger: [2, 3], clashObjects: [3], clashRows: [] });
-    expect(hintLine(cant.state)?.text).toEqual({ key: 'cant_fit_explaining', sentence: view(2, 'in_front_of', 0, 3) });
+    expect(paneMarks(cant.state)).toMatchObject({
+      danger: [2, 3],
+      clashObjects: [3],
+      clashRows: [],
+    });
+    expect(hintLine(cant.state)?.text).toEqual({
+      key: 'cant_fit_explaining',
+      sentence: view(2, 'in_front_of', 0, 3),
+    });
 
     const done = play(cant.state, {
       type: 'explained',
       request: explain.request,
       facts: { verdict: 'clash', constraints: [0, 2], faces: [2, 3, 4, 5], minimal: true },
     });
-    expect(paneMarks(done.state)).toMatchObject({ danger: [2, 3, 4, 5], clashObjects: [3], clashRows: [rowId] });
+    expect(paneMarks(done.state)).toMatchObject({
+      danger: [2, 3, 4, 5],
+      clashObjects: [3],
+      clashRows: [rowId],
+    });
     // The reason names only the object in the clash.
     expect(hintLine(done.state)?.text).toEqual({
       key: 'cant_fit',
@@ -281,11 +369,18 @@ describe('a clash on a compound sentence', () => {
       mark: 'clash',
       reason: { key: 'clashes', clashes: [view(2, 'in_front_of', 3)] },
     });
-    expect(addState(done.state)).toMatchObject({ enabled: false, why: 'cant_fit', label: 'add_constraints' });
+    expect(addState(done.state)).toMatchObject({
+      enabled: false,
+      why: 'cant_fit',
+      label: 'add_constraints',
+    });
   });
 
   it('a constraint the creases alone refuse needs no explaining, and names only its object', () => {
-    const cant = previewed(sentenceOf(opened().state, 2, 0, 3), { verdict: 'cant_fit', constraints: [1] });
+    const cant = previewed(sentenceOf(opened().state, 2, 0, 3), {
+      verdict: 'cant_fit',
+      constraints: [1],
+    });
     expect(effectsOf(cant.effects, 'explain')).toEqual([]);
     expect(paneMarks(cant.state)).toMatchObject({ danger: [2, 3], clashObjects: [3] });
     expect(hintLine(cant.state)?.text).toEqual({
@@ -297,7 +392,10 @@ describe('a clash on a compound sentence', () => {
   });
 
   it('a proof that names both objects is explained down to the smallest set', () => {
-    const cant = previewed(sentenceOf(opened().state, 2, 0, 3), { verdict: 'cant_fit', constraints: [0, 1] });
+    const cant = previewed(sentenceOf(opened().state, 2, 0, 3), {
+      verdict: 'cant_fit',
+      constraints: [0, 1],
+    });
     expect(lastOf(cant.effects, 'explain').constraints).toEqual([
       [2, 0, 1],
       [2, 3, -1],
@@ -305,15 +403,28 @@ describe('a clash on a compound sentence', () => {
   });
 
   it('is reported once per sentence, with its objects bucketed', () => {
-    const cant = previewed(sentenceOf(opened().state, 2, 0, 3), { verdict: 'cant_fit', constraints: [1] });
-    expect(effectsOf(cant.effects, 'track').map((effect) => effect.fact)).toEqual([constraintBlockedFact(0, 2)]);
-    expect(effectsOf(dispatch(cant.state, { type: 'face_hovered', face: 0 }).effects, 'track')).toEqual([]);
+    const cant = previewed(sentenceOf(opened().state, 2, 0, 3), {
+      verdict: 'cant_fit',
+      constraints: [1],
+    });
+    expect(effectsOf(cant.effects, 'track').map((effect) => effect.fact)).toEqual([
+      constraintBlockedFact(0, 2),
+    ]);
+    expect(
+      effectsOf(dispatch(cant.state, { type: 'face_hovered', face: 0 }).effects, 'track')
+    ).toEqual([]);
   });
 
   describe('once per sentence (D21): until its subject or its verb as read from the front changes, an Add or a Clear', () => {
-    const tracked = (played: Played) => effectsOf(played.effects, 'track').map((effect) => effect.fact);
+    const tracked = (played: Played) =>
+      effectsOf(played.effects, 'track').map((effect) => effect.fact);
     const CANT = { verdict: 'cant_fit', constraints: [0] } as const;
-    const FIT = { verdict: 'fits', token: 4, changed: changedSpots([1]), stacks: sidesOf(SPOTS_TWO_OVER_ZERO) } as const;
+    const FIT = {
+      verdict: 'fits',
+      token: 4,
+      changed: changedSpots([1]),
+      stacks: sidesOf(SPOTS_TWO_OVER_ZERO),
+    } as const;
     /** 2 in front of 0, blocked: reported once, with one object. */
     function blocked(): Played {
       const one = previewed(sentenceOf(opened().state, 2, 0), CANT);
@@ -336,7 +447,9 @@ describe('a clash on a compound sentence', () => {
       expect(tracked(front)).toEqual([constraintBlockedFact(0, 1)]);
       // A verb that fits away and back changed the verb too.
       const fitAway = previewed(play(blocked().state, { type: 'verb_set', verb: 'behind' }), FIT);
-      expect(tracked(play(fitAway.state, { type: 'verb_set', verb: 'in_front_of' }))).toEqual([constraintBlockedFact(0, 1)]);
+      expect(tracked(play(fitAway.state, { type: 'verb_set', verb: 'in_front_of' }))).toEqual([
+        constraintBlockedFact(0, 1),
+      ]);
     });
 
     it('a subject away and back is a new sentence', () => {
@@ -402,14 +515,26 @@ describe('a clash on a compound sentence', () => {
       const moved = play(stepping.state, {
         type: 'stepped',
         request: lastOf(stepping.effects, 'step').request,
-        facts: { verdict: 'moved', changed: changedSpots([0]), position: position(2, 9), stacks: sidesOf(SPOTS), order: orderOf(SPOTS) },
+        facts: {
+          verdict: 'moved',
+          changed: changedSpots([0]),
+          position: position(2, 9),
+          stacks: sidesOf(SPOTS),
+          order: orderOf(SPOTS),
+        },
       });
       expect(effectsOf(moved.effects, 'preview')).toHaveLength(1);
     });
 
     it('an undo and a redo of the sentence’s edits never report it again', () => {
-      const one = commits(play(fits(sentenceOf(opened().state, 2, 0)).state, { type: 'add' }), Uint32Array.of(2, 3, 4, 5));
-      const first = previewed(sentenceOf(one.state, 2, 3), { verdict: 'cant_fit', constraints: [0, 1] });
+      const one = commits(
+        play(fits(sentenceOf(opened().state, 2, 0)).state, { type: 'add' }),
+        Uint32Array.of(2, 3, 4, 5)
+      );
+      const first = previewed(sentenceOf(one.state, 2, 3), {
+        verdict: 'cant_fit',
+        constraints: [0, 1],
+      });
       expect(tracked(first)).toEqual([constraintBlockedFact(1, 1)]);
       // Undo takes the pick of 3 back, with no engine call.
       const undone = play(first.state, { type: 'undo' });
@@ -422,17 +547,31 @@ describe('a clash on a compound sentence', () => {
       expect(effectsOf(redone.effects, 'preview')).toEqual([]);
       expect(tracked(redone)).toEqual([]);
       // Picking 3 again after the undo is the same sentence, already counted.
-      expect(tracked(dispatch(undone.state, { type: 'face_picked', face: 3, origin: 'pattern' }))).toEqual([]);
+      expect(
+        tracked(dispatch(undone.state, { type: 'face_picked', face: 3, origin: 'pattern' }))
+      ).toEqual([]);
       // A new subject after the undo is a new sentence, counted when it is blocked.
-      const other = play(undone.state, { type: 'slot_activated', slot: 'subject' }, { type: 'face_picked', face: 4, origin: 'pattern' });
-      expect(tracked(previewed(play(other.state, { type: 'face_picked', face: 5, origin: 'pattern' }), CANT))).toEqual([
-        constraintBlockedFact(1, 1),
-      ]);
+      const other = play(
+        undone.state,
+        { type: 'slot_activated', slot: 'subject' },
+        { type: 'face_picked', face: 4, origin: 'pattern' }
+      );
+      expect(
+        tracked(
+          previewed(play(other.state, { type: 'face_picked', face: 5, origin: 'pattern' }), CANT)
+        )
+      ).toEqual([constraintBlockedFact(1, 1)]);
     });
 
     it('an undo and a redo through the list never report it again either', () => {
-      const one = commits(play(fits(sentenceOf(opened().state, 2, 0)).state, { type: 'add' }), Uint32Array.of(2, 3, 4, 5));
-      const first = previewed(sentenceOf(one.state, 2, 3), { verdict: 'cant_fit', constraints: [0, 1] });
+      const one = commits(
+        play(fits(sentenceOf(opened().state, 2, 0)).state, { type: 'add' }),
+        Uint32Array.of(2, 3, 4, 5)
+      );
+      const first = previewed(sentenceOf(one.state, 2, 3), {
+        verdict: 'cant_fit',
+        constraints: [0, 1],
+      });
       // Back past the Add: the two picks, then the Add, whose commit brings back 2 in front of 0.
       const picksUndone = play(first.state, { type: 'undo' }, { type: 'undo' });
       expect(picksUndone.state.sentence.subject).toBeNull();
@@ -467,7 +606,9 @@ describe('a clash on a compound sentence', () => {
       const added = commits(play(alone.state, { type: 'add' }), Uint32Array.of(2, 3, 4, 5));
       expect(added.state.blocked).toBeNull();
       // 2 in front of 3 now: the same subject and verb, blocked again, counted again.
-      expect(tracked(previewed(sentenceOf(added.state, 2, 3), CANT))).toEqual([constraintBlockedFact(1, 1)]);
+      expect(tracked(previewed(sentenceOf(added.state, 2, 3), CANT))).toEqual([
+        constraintBlockedFact(1, 1),
+      ]);
     });
 
     it('after a Clear, the same sentence built again is reported again', () => {
@@ -480,14 +621,28 @@ describe('a clash on a compound sentence', () => {
 
 describe('explains, only for the set on display', () => {
   // 4 in front of 5 is committed, so a can't-fit names it and needs explaining; 2 is open with 0, 3 and 5.
-  const WIDE: LayerOpenFacts = openFactsOf({ constraints: [[4, 5, -1]], openPairs: Uint32Array.of(0, 2, 2, 3, 2, 5) });
+  const WIDE: LayerOpenFacts = openFactsOf({
+    constraints: [[4, 5, -1]],
+    openPairs: Uint32Array.of(0, 2, 2, 3, 2, 5),
+  });
 
   it('an explain gets the preview’s 3 s; one that runs out keeps the check’s set, and Keep trying asks again, later', () => {
-    const cant = previewed(sentenceOf(opened(WIDE).state, 2, 0), { verdict: 'cant_fit', constraints: [0, 1] });
+    const cant = previewed(sentenceOf(opened(WIDE).state, 2, 0), {
+      verdict: 'cant_fit',
+      constraints: [0, 1],
+    });
     const asked = lastOf(cant.effects, 'explain');
     expect(asked.limits).toEqual(LAYER_ORDER_LIMITS.preview);
-    const ranOut = play(cant.state, { type: 'explained', request: asked.request, facts: { verdict: 'timed_out' } });
-    expect(hintLine(ranOut.state)).toMatchObject({ tone: 'danger', action: 'keep_trying', text: { key: 'cant_fit', minimal: false } });
+    const ranOut = play(cant.state, {
+      type: 'explained',
+      request: asked.request,
+      facts: { verdict: 'timed_out' },
+    });
+    expect(hintLine(ranOut.state)).toMatchObject({
+      tone: 'danger',
+      action: 'keep_trying',
+      text: { key: 'cant_fit', minimal: false },
+    });
     // The check's own set stands in on the panes, not claimed smallest.
     expect(paneMarks(ranOut.state).danger).toEqual(expect.arrayContaining([2, 0, 4, 5]));
     const again = play(ranOut.state, { type: 'keep_trying' });
@@ -502,9 +657,21 @@ describe('explains, only for the set on display', () => {
     // Every answer lands after the sentence has moved on: only the last set is on display.
     const answered = play(
       built.state,
-      { type: 'previewed', request: first!.request, facts: { verdict: 'cant_fit', constraints: [0, 1] } },
-      { type: 'previewed', request: second!.request, facts: { verdict: 'cant_fit', constraints: [0, 1] } },
-      { type: 'previewed', request: third!.request, facts: { verdict: 'cant_fit', constraints: [0, 1] } }
+      {
+        type: 'previewed',
+        request: first!.request,
+        facts: { verdict: 'cant_fit', constraints: [0, 1] },
+      },
+      {
+        type: 'previewed',
+        request: second!.request,
+        facts: { verdict: 'cant_fit', constraints: [0, 1] },
+      },
+      {
+        type: 'previewed',
+        request: third!.request,
+        facts: { verdict: 'cant_fit', constraints: [0, 1] },
+      }
     );
     const explains = effectsOf(answered.effects, 'explain');
     expect(explains.map((effect) => effect.constraints)).toEqual([
@@ -541,7 +708,12 @@ describe('explains, only for the set on display', () => {
 
 describe('Add by a token the session no longer holds', () => {
   const fitsFacts = (token: number) =>
-    ({ verdict: 'fits', token, changed: changedSpots([1], [1]), stacks: sidesOf(SPOTS_TWO_OVER_ZERO) }) as const;
+    ({
+      verdict: 'fits',
+      token,
+      changed: changedSpots([1], [1]),
+      stacks: sidesOf(SPOTS_TWO_OVER_ZERO),
+    }) as const;
 
   it('after a later preview, Add searches instead, with the commit’s limits', () => {
     const fitOne = previewed(sentenceOf(opened().state, 2, 0), fitsFacts(5));
@@ -607,14 +779,19 @@ describe('Add by a token the session no longer holds', () => {
     // The old preview is gone with the order it was for; the sentence is checked again against the new one.
     const again = lastOf(moved.effects, 'preview');
     expect(moved.state.lastPreview).toBe(again.request);
-    expect(lastOf(play(previewed(moved, fitsFacts(6)).state, { type: 'add' }).effects, 'commit')).toMatchObject({ token: 6 });
+    expect(
+      lastOf(play(previewed(moved, fitsFacts(6)).state, { type: 'add' }).effects, 'commit')
+    ).toMatchObject({ token: 6 });
   });
 });
 
 describe('the hint before an explain runs', () => {
   it('says plainly that it can’t fit, in the danger tone, until the explain starts', () => {
     // A preview answers can't-fit while a removal is in flight: its explain waits for the commit.
-    const one = commits(play(fits(sentenceOf(opened().state, 2, 0)).state, { type: 'add' }), Uint32Array.of(2, 3, 4, 5));
+    const one = commits(
+      play(fits(sentenceOf(opened().state, 2, 0)).state, { type: 'add' }),
+      Uint32Array.of(2, 3, 4, 5)
+    );
     const p = sentenceOf(one.state, 4, 5);
     const removing = play(p.state, trashOf(p.state, one.state.rows.committed[0]!.id));
     const landed = play(removing.state, {
@@ -626,7 +803,12 @@ describe('the hint before an explain runs', () => {
     expect(hintLine(landed.state)).toEqual({
       tone: 'danger',
       action: null,
-      text: { key: 'cant_fit', sentence: view(4, 'in_front_of', 5), clashes: [view(2, 'in_front_of', 0)], minimal: false },
+      text: {
+        key: 'cant_fit',
+        sentence: view(4, 'in_front_of', 5),
+        clashes: [view(2, 'in_front_of', 0)],
+        minimal: false,
+      },
     });
     expect(paneMarks(landed.state)).toMatchObject({ danger: [2, 0, 4, 5], clashObjects: [5] });
   });
@@ -651,7 +833,10 @@ describe('Add with several objects', () => {
     ]);
     // One undo step, however many objects.
     expect(landed.state.history.past).toHaveLength(added.state.history.past.length + 1);
-    expect(landed.state.history.past.at(-1)).toMatchObject({ kind: 'list', rows: { committed: [] } });
+    expect(landed.state.history.past.at(-1)).toMatchObject({
+      kind: 'list',
+      rows: { committed: [] },
+    });
     expect(landed.state.sentence).toMatchObject({ subject: null, objects: [] });
     // Once per Add, with the objects it named.
     expect(effectsOf(landed.effects, 'track').map((effect) => effect.fact)).toEqual([
@@ -668,7 +853,9 @@ describe('Add with several objects', () => {
       { type: 'face_picked', face: 0, origin: 'menu' }
     );
     const landed = commits(play(fits(s).state, { type: 'add' }), Uint32Array.of(4, 5));
-    expect(lastOf(landed.effects, 'track').fact).toEqual(constraintAddedFact('in_front_of', 'pattern', 'folded', 1, 'button'));
+    expect(lastOf(landed.effects, 'track').fact).toEqual(
+      constraintAddedFact('in_front_of', 'pattern', 'folded', 1, 'button')
+    );
   });
 
   it('undo takes the whole Add back in one step, and redo puts it back', () => {
@@ -692,7 +879,9 @@ describe('Add with several objects', () => {
       [2, 3, -1],
     ]);
     const redone = commits(redo, Uint32Array.of(4, 5), SPOTS_TWO_OVER_ZERO);
-    expect(redone.state.rows.committed.map((row) => row.id)).toEqual(added.state.rows.committed.map((row) => row.id));
+    expect(redone.state.rows.committed.map((row) => row.id)).toEqual(
+      added.state.rows.committed.map((row) => row.id)
+    );
   });
 
   it('skips a constraint the list already holds: the preview checks, and Add commits, only the new ones', () => {
@@ -706,7 +895,13 @@ describe('Add with several objects', () => {
     // Add's label counts what it would add: one constraint, so singular, though two objects are picked.
     expect(addState(fits(s, 4).state)).toMatchObject({ enabled: true, label: 'add_constraint' });
     const added = play(fits(s, 4).state, { type: 'add' });
-    expect(lastOf(added.effects, 'commit')).toMatchObject({ constraints: [[2, 0, 1], [2, 3, -1]], token: 4 });
+    expect(lastOf(added.effects, 'commit')).toMatchObject({
+      constraints: [
+        [2, 0, 1],
+        [2, 3, -1],
+      ],
+      token: 4,
+    });
     const landed = commits(added, Uint32Array.of(4, 5));
     expect(landed.state.rows.committed.map((row) => row.constraint)).toEqual([
       [2, 0, 1],
@@ -748,15 +943,26 @@ describe('the list: one row per subject and verb', () => {
 
   /** 2 in front of 0, then 4 in front of 5, then 2 in front of 3: two rows, the first holding the first and last. */
   function threeAdds(): Played {
-    const first = commits(play(fits(sentenceOf(opened().state, 2, 0)).state, { type: 'add' }), Uint32Array.of(2, 3, 4, 5));
-    const second = commits(play(fits(sentenceOf(first.state, 4, 5)).state, { type: 'add' }), Uint32Array.of(2, 3));
-    return commits(play(fits(sentenceOf(second.state, 2, 3)).state, { type: 'add' }), new Uint32Array());
+    const first = commits(
+      play(fits(sentenceOf(opened().state, 2, 0)).state, { type: 'add' }),
+      Uint32Array.of(2, 3, 4, 5)
+    );
+    const second = commits(
+      play(fits(sentenceOf(first.state, 4, 5)).state, { type: 'add' }),
+      Uint32Array.of(2, 3)
+    );
+    return commits(
+      play(fits(sentenceOf(second.state, 2, 3)).state, { type: 'add' }),
+      new Uint32Array()
+    );
   }
 
   it('a later Add for the same subject and verb joins its row, at the earliest one’s place', () => {
     const third = threeAdds();
     const [twoZero, fourFive, twoThree] = third.state.rows.committed.map((row) => row.id);
-    expect(rowGroupsView(third.state).map((row) => [row.sentence, row.members.map((m) => m.id)])).toEqual([
+    expect(
+      rowGroupsView(third.state).map((row) => [row.sentence, row.members.map((m) => m.id)])
+    ).toEqual([
       [view(2, 'in_front_of', 0, 3), [twoZero, twoThree]],
       [view(4, 'in_front_of', 5), [fourFive]],
     ]);
@@ -793,8 +999,18 @@ describe('the list: one row per subject and verb', () => {
   });
 
   it('a different verb for the same subject is a row of its own', () => {
-    const start = opened(openFactsOf({ constraints: [[2, 0, 1], [2, 3, 1]] })).state;
-    expect(rowGroupsView(start).map((row) => row.sentence)).toEqual([view(2, 'in_front_of', 0), view(2, 'behind', 3)]);
+    const start = opened(
+      openFactsOf({
+        constraints: [
+          [2, 0, 1],
+          [2, 3, 1],
+        ],
+      })
+    ).state;
+    expect(rowGroupsView(start).map((row) => row.sentence)).toEqual([
+      view(2, 'in_front_of', 0),
+      view(2, 'behind', 3),
+    ]);
   });
 
   it('the row’s trash removes every object in it, as one undo step: a row has no per-object remove', () => {
@@ -806,10 +1022,16 @@ describe('the list: one row per subject and verb', () => {
     expect(rowGroupsView(removed.state)).toEqual([]);
     expect(removed.state.history.past).toHaveLength(added.state.history.past.length + 1);
 
-    const undone = commits(play(removed.state, { type: 'undo' }), Uint32Array.of(4, 5), SPOTS_TWO_OVER_ZERO);
+    const undone = commits(
+      play(removed.state, { type: 'undo' }),
+      Uint32Array.of(4, 5),
+      SPOTS_TWO_OVER_ZERO
+    );
     expect(rowGroupsView(undone.state)[0]!.members.map((member) => member.object)).toEqual([0, 3]);
     // A key no row has removes nothing.
-    expect(dispatch(added.state, { type: 'row_removed', key: 'committed:9:in_front_of' }).effects).toEqual([]);
+    expect(
+      dispatch(added.state, { type: 'row_removed', key: 'committed:9:in_front_of' }).effects
+    ).toEqual([]);
   });
 
   it('hovering a row lights its subject and all its objects; a click puts its subject in the builder', () => {
@@ -819,12 +1041,24 @@ describe('the list: one row per subject and verb', () => {
     expect(paneMarks(hovered.state)).toMatchObject({ rowFaces: [2, 0, 3], labelled: [2, 0, 3] });
     expect(rowGroupsView(hovered.state)[0]!.hot).toBe(true);
     const clicked = play(added.state, { type: 'row_clicked', key: row.key });
-    expect(clicked.state.sentence).toMatchObject({ subject: 2, subjectOrigin: 'list', objects: [] });
+    expect(clicked.state.sentence).toMatchObject({
+      subject: 2,
+      subjectOrigin: 'list',
+      objects: [],
+    });
   });
 
   it('a clash marks the clashing objects within their row', () => {
     // 2 in front of 0 and 3 are committed as one row; 4 is still open with 5.
-    const start = opened(openFactsOf({ constraints: [[2, 0, 1], [2, 3, -1]], openPairs: Uint32Array.of(4, 5) })).state;
+    const start = opened(
+      openFactsOf({
+        constraints: [
+          [2, 0, 1],
+          [2, 3, -1],
+        ],
+        openPairs: Uint32Array.of(4, 5),
+      })
+    ).state;
     const [zero, three] = start.rows.committed.map((row) => row.id);
     const cant = previewed(sentenceOf(start, 4, 5), { verdict: 'cant_fit', constraints: [1, 2] });
     const done = play(cant.state, {
@@ -844,8 +1078,19 @@ describe('the list: one row per subject and verb', () => {
   });
 
   it('the can’t-fit hint groups what clashes as the list does', () => {
-    const start = opened(openFactsOf({ constraints: [[2, 0, 1], [2, 3, -1]], openPairs: Uint32Array.of(4, 5) })).state;
-    const cant = previewed(sentenceOf(start, 4, 5), { verdict: 'cant_fit', constraints: [0, 1, 2] });
+    const start = opened(
+      openFactsOf({
+        constraints: [
+          [2, 0, 1],
+          [2, 3, -1],
+        ],
+        openPairs: Uint32Array.of(4, 5),
+      })
+    ).state;
+    const cant = previewed(sentenceOf(start, 4, 5), {
+      verdict: 'cant_fit',
+      constraints: [0, 1, 2],
+    });
     const done = play(cant.state, {
       type: 'explained',
       request: lastOf(cant.effects, 'explain').request,
@@ -864,9 +1109,20 @@ describe('the list: one row per subject and verb', () => {
   });
 
   describe('carried rows', () => {
-    const SPLIT_SUBJECT = { status: { status: 'ambiguous' }, subjectState: 'ambiguous', constraint: null } as const;
-    const SPLIT_OBJECT = { status: { status: 'ambiguous' }, objectState: 'ambiguous', constraint: null } as const;
-    const NO_OVERLAP = { status: { status: 'gone', cause: 'no_overlap' }, constraint: null } as const;
+    const SPLIT_SUBJECT = {
+      status: { status: 'ambiguous' },
+      subjectState: 'ambiguous',
+      constraint: null,
+    } as const;
+    const SPLIT_OBJECT = {
+      status: { status: 'ambiguous' },
+      objectState: 'ambiguous',
+      constraint: null,
+    } as const;
+    const NO_OVERLAP = {
+      status: { status: 'gone', cause: 'no_overlap' },
+      constraint: null,
+    } as const;
     const RESTORED = openFactsOf({
       constraints: [[2, 0, 1]],
       restore: {
@@ -886,11 +1142,37 @@ describe('the list: one row per subject and verb', () => {
     it('group within one status, never with the committed rows, and give the row its one reason', () => {
       const { state } = opened(RESTORED, { hasRecord: true });
       const ids = [...state.rows.committed, ...state.rows.carried].map((row) => row.id);
-      expect(rowGroupsView(state).map((row) => [row.members[0]!.id, row.kind, row.sentence, row.mark, row.reason])).toEqual([
+      expect(
+        rowGroupsView(state).map((row) => [
+          row.members[0]!.id,
+          row.kind,
+          row.sentence,
+          row.mark,
+          row.reason,
+        ])
+      ).toEqual([
         [ids[0], 'committed', view(2, 'in_front_of', 0), 'none', null],
-        [ids[1], 'carried', view(2, 'in_front_of', 3, 5), 'not_applied', { key: 'ambiguous', face: 2 }],
-        [ids[3], 'carried', view(2, 'in_front_of', 4), 'not_applied', { key: 'no_overlap', sentence: view(2, 'in_front_of', 4) }],
-        [ids[4], 'carried', view(2, 'in_front_of', 6), 'not_applied', { key: 'ambiguous', face: 6 }],
+        [
+          ids[1],
+          'carried',
+          view(2, 'in_front_of', 3, 5),
+          'not_applied',
+          { key: 'ambiguous', face: 2 },
+        ],
+        [
+          ids[3],
+          'carried',
+          view(2, 'in_front_of', 4),
+          'not_applied',
+          { key: 'no_overlap', sentence: view(2, 'in_front_of', 4) },
+        ],
+        [
+          ids[4],
+          'carried',
+          view(2, 'in_front_of', 6),
+          'not_applied',
+          { key: 'ambiguous', face: 6 },
+        ],
       ]);
     });
 
@@ -898,14 +1180,19 @@ describe('the list: one row per subject and verb', () => {
       const { state } = opened(RESTORED, { hasRecord: true });
       const row = rowGroupsView(state)[1]!;
       const hovered = play(state, { type: 'row_hovered', key: row.key });
-      expect(hintLine(hovered.state)?.text).toEqual({ key: 'row_not_applied', reason: { key: 'ambiguous', face: 2 } });
+      expect(hintLine(hovered.state)?.text).toEqual({
+        key: 'row_not_applied',
+        reason: { key: 'ambiguous', face: 2 },
+      });
       expect(paneMarks(hovered.state).rowFaces).toEqual([2, 3, 5]);
 
       const removedRow = play(state, { type: 'row_removed', key: row.key });
       expect(effectsOf(removedRow.effects, 'commit')).toEqual([]);
       expect(removedRow.state.rows.carried.map((r) => r.facts.index)).toEqual([3, 4]);
       expect(removedRow.state.history.past).toHaveLength(1);
-      expect(play(removedRow.state, { type: 'undo' }).state.rows.carried.map((r) => r.facts.index)).toEqual([1, 2, 3, 4]);
+      expect(
+        play(removedRow.state, { type: 'undo' }).state.rows.carried.map((r) => r.facts.index)
+      ).toEqual([1, 2, 3, 4]);
     });
 
     it('a grouped row’s removal while the saved rows clash re-checks once', () => {
@@ -913,8 +1200,21 @@ describe('the list: one row per subject and verb', () => {
         restore: {
           outcome: { kind: 'clash', constraints: [0, 1] },
           carried: [
-            carried({ index: 0, status: { status: 'clashing' }, subject: 2, object: 0, constraint: [2, 0, 1] }),
-            carried({ index: 1, status: { status: 'clashing' }, subject: 2, object: 3, sign: -1, constraint: [2, 3, -1] }),
+            carried({
+              index: 0,
+              status: { status: 'clashing' },
+              subject: 2,
+              object: 0,
+              constraint: [2, 0, 1],
+            }),
+            carried({
+              index: 1,
+              status: { status: 'clashing' },
+              subject: 2,
+              object: 3,
+              sign: -1,
+              constraint: [2, 3, -1],
+            }),
             carried({ index: 2, subject: 4, object: 5, sign: -1, constraint: [4, 5, -1] }),
           ],
         },
@@ -926,9 +1226,15 @@ describe('the list: one row per subject and verb', () => {
         mark: 'clash',
         members: [{ clash: true }, { clash: true }],
       });
-      expect(waiting).toMatchObject({ sentence: view(4, 'in_front_of', 5), mark: 'none', reason: { key: 'waiting' } });
+      expect(waiting).toMatchObject({
+        sentence: view(4, 'in_front_of', 5),
+        mark: 'none',
+        reason: { key: 'waiting' },
+      });
       const removed = play(state, { type: 'row_removed', key: row!.key });
-      expect(effectsOf(removed.effects, 'commit').map((effect) => effect.constraints)).toEqual([[[4, 5, -1]]]);
+      expect(effectsOf(removed.effects, 'commit').map((effect) => effect.constraints)).toEqual([
+        [[4, 5, -1]],
+      ]);
       expect(commits(removed).state.settle).toEqual({ kind: 'settled' });
     });
 
@@ -937,9 +1243,30 @@ describe('the list: one row per subject and verb', () => {
         restore: {
           outcome: { kind: 'clash', constraints: [0, 1] },
           carried: [
-            carried({ index: 0, status: { status: 'clashing' }, subject: 2, object: 0, sign: 1, constraint: [2, 0, 1] }),
-            carried({ index: 1, status: { status: 'clashing' }, subject: 2, object: 3, sign: -1, constraint: [2, 3, -1] }),
-            carried({ index: 2, status: { status: 'intact' }, subject: 4, object: 5, sign: -1, constraint: [4, 5, -1] }),
+            carried({
+              index: 0,
+              status: { status: 'clashing' },
+              subject: 2,
+              object: 0,
+              sign: 1,
+              constraint: [2, 0, 1],
+            }),
+            carried({
+              index: 1,
+              status: { status: 'clashing' },
+              subject: 2,
+              object: 3,
+              sign: -1,
+              constraint: [2, 3, -1],
+            }),
+            carried({
+              index: 2,
+              status: { status: 'intact' },
+              subject: 4,
+              object: 5,
+              sign: -1,
+              constraint: [4, 5, -1],
+            }),
           ],
         },
       });
@@ -958,7 +1285,10 @@ describe('the list: one row per subject and verb', () => {
       expect(undone.state.rows.carried.map((r) => r.facts.index)).toEqual([0, 1, 2]);
       expect(undone.state.rows.committed).toEqual([]);
       expect(undone.state.settle).toMatchObject({ kind: 'clash' });
-      expect(rowGroupsView(undone.state)[0]).toMatchObject({ mark: 'clash', members: [{ clash: true }, { clash: true }] });
+      expect(rowGroupsView(undone.state)[0]).toMatchObject({
+        mark: 'clash',
+        members: [{ clash: true }, { clash: true }],
+      });
     });
 
     it('a row whose own constraints are the whole clash says they can’t all fit together, naming them', () => {
@@ -967,15 +1297,31 @@ describe('the list: one row per subject and verb', () => {
         restore: {
           outcome: { kind: 'clash', constraints: [0, 1] },
           carried: [
-            carried({ index: 0, status: { status: 'clashing' }, subject: 2, object: 0, constraint: [2, 0, 1] }),
-            carried({ index: 1, status: { status: 'clashing' }, subject: 2, object: 3, sign: -1, constraint: [2, 3, -1] }),
+            carried({
+              index: 0,
+              status: { status: 'clashing' },
+              subject: 2,
+              object: 0,
+              constraint: [2, 0, 1],
+            }),
+            carried({
+              index: 1,
+              status: { status: 'clashing' },
+              subject: 2,
+              object: 3,
+              sign: -1,
+              constraint: [2, 3, -1],
+            }),
             carried({ index: 2, subject: 4, object: 5, sign: -1, constraint: [4, 5, -1] }),
           ],
         },
       });
       const { state } = opened(clashing, { hasRecord: true });
       const [row] = rowGroupsView(state);
-      expect(row).toMatchObject({ mark: 'clash', reason: { key: 'clash_within', sentence: view(2, 'in_front_of', 0, 3) } });
+      expect(row).toMatchObject({
+        mark: 'clash',
+        reason: { key: 'clash_within', sentence: view(2, 'in_front_of', 0, 3) },
+      });
       // The attention line groups the clash as the list does.
       expect(hintLine(state)?.text).toEqual({
         key: 'attention_clash',
@@ -983,14 +1329,29 @@ describe('the list: one row per subject and verb', () => {
         explaining: false,
       });
       // Pointing at the row leaves the line on the clash, as a clashing row always has.
-      expect(hintLine(play(state, { type: 'row_hovered', key: row!.key }).state)?.text.key).toBe('attention_clash');
+      expect(hintLine(play(state, { type: 'row_hovered', key: row!.key }).state)?.text.key).toBe(
+        'attention_clash'
+      );
       // With a third member outside the clash, the reason names only the two that clash.
       const wider = openFactsOf({
         restore: {
           outcome: { kind: 'clash', constraints: [0, 1] },
           carried: [
-            carried({ index: 0, status: { status: 'clashing' }, subject: 2, object: 0, constraint: [2, 0, 1] }),
-            carried({ index: 1, status: { status: 'clashing' }, subject: 2, object: 3, sign: -1, constraint: [2, 3, -1] }),
+            carried({
+              index: 0,
+              status: { status: 'clashing' },
+              subject: 2,
+              object: 0,
+              constraint: [2, 0, 1],
+            }),
+            carried({
+              index: 1,
+              status: { status: 'clashing' },
+              subject: 2,
+              object: 3,
+              sign: -1,
+              constraint: [2, 3, -1],
+            }),
             carried({ index: 2, subject: 2, object: 5, sign: -1, constraint: [2, 5, -1] }),
           ],
         },
@@ -1009,14 +1370,29 @@ describe('the list: one row per subject and verb', () => {
         restore: {
           outcome: { kind: 'clash', constraints: [0, 2] },
           carried: [
-            carried({ index: 0, status: { status: 'clashing' }, subject: 2, object: 0, constraint: [2, 0, 1] }),
+            carried({
+              index: 0,
+              status: { status: 'clashing' },
+              subject: 2,
+              object: 0,
+              constraint: [2, 0, 1],
+            }),
             carried({ index: 1, subject: 2, object: 3, sign: -1, constraint: [2, 3, -1] }),
-            carried({ index: 2, status: { status: 'clashing' }, subject: 4, object: 5, sign: -1, constraint: [4, 5, -1] }),
+            carried({
+              index: 2,
+              status: { status: 'clashing' },
+              subject: 4,
+              object: 5,
+              sign: -1,
+              constraint: [4, 5, -1],
+            }),
           ],
         },
       });
       const { state } = opened(facts, { hasRecord: true });
-      expect(rowGroupsView(state).map((row) => [row.sentence, row.members.map((m) => m.clash)])).toEqual([
+      expect(
+        rowGroupsView(state).map((row) => [row.sentence, row.members.map((m) => m.clash)])
+      ).toEqual([
         [view(2, 'in_front_of', 0, 3), [true, false]],
         [view(4, 'in_front_of', 5), [true]],
       ]);
@@ -1029,9 +1405,13 @@ describe('the list: one row per subject and verb', () => {
         request: commit.request,
         facts: { verdict: 'cant_fit', constraints: [0, 1] },
       });
-      expect(rowGroupsView(still.state).map((row) => [row.sentence, row.mark, row.members.map((m) => m.clash)])).toEqual([
-        [view(2, 'in_front_of', 0, 3), 'clash', [true, true]],
-      ]);
+      expect(
+        rowGroupsView(still.state).map((row) => [
+          row.sentence,
+          row.mark,
+          row.members.map((m) => m.clash),
+        ])
+      ).toEqual([[view(2, 'in_front_of', 0, 3), 'clash', [true, true]]]);
     });
   });
 });
@@ -1044,10 +1424,14 @@ describe('a one-object sentence behaves as it always did', () => {
     expect(effectsOf(p.effects, 'preview')).toEqual([
       { type: 'preview', request: 2, constraints: [[2, 0, 1]], limits: LAYER_ORDER_LIMITS.preview },
     ]);
-    const added = play(fits(p, 7, SPOTS_TWO_OVER_ZERO, changedSpots([1], [1])).state, { type: 'add' });
+    const added = play(fits(p, 7, SPOTS_TWO_OVER_ZERO, changedSpots([1], [1])).state, {
+      type: 'add',
+    });
     expect(lastOf(added.effects, 'commit')).toMatchObject({ constraints: [[2, 0, 1]], token: 7 });
     const landed = commits(added, Uint32Array.of(2, 3, 4, 5));
     expect(rowGroupsView(landed.state).map((row) => row.members.length)).toEqual([1]);
-    expect(lastOf(landed.effects, 'track').fact).toEqual(constraintAddedFact('in_front_of', 'pattern', 'folded', 1, 'button'));
+    expect(lastOf(landed.effects, 'track').fact).toEqual(
+      constraintAddedFact('in_front_of', 'pattern', 'folded', 1, 'button')
+    );
   });
 });

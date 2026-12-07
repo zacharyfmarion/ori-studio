@@ -8,7 +8,12 @@ import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadS
 import { spreadUpdate } from '../../layer-spread/spreadUpdate';
 import type { ConnectedSpreadView } from '../../layer-spread/view';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { createDiagram, insertSteps, type DiagramCpRender, type DiagramStep } from '../document/diagramDocument';
+import {
+  createDiagram,
+  insertSteps,
+  type DiagramCpRender,
+  type DiagramStep,
+} from '../document/diagramDocument';
 import { foldStepStep, stepsIn } from '../document/diagramSteps.fixtures';
 import { useDiagramFoldStepPose, type DiagramFoldStepPose } from './useDiagramFoldStepPose';
 
@@ -25,7 +30,12 @@ vi.mock('./useFoldSpreadView', () => ({
   useFoldSpreadView: () => ({ view: null, preparing: false, solved: shared.solved }),
 }));
 vi.mock('./useFoldSpreadCamera', () => ({
-  useFoldSpreadCamera: () => ({ onCamera: () => {}, registerLiveView: () => () => {}, actions: null, cancelCamera: () => {} }),
+  useFoldSpreadCamera: () => ({
+    onCamera: () => {},
+    registerLiveView: () => () => {},
+    actions: null,
+    cancelCamera: () => {},
+  }),
 }));
 
 const SAVED_SPREAD = { ...DEFAULT_CONNECTED_SPREAD, amount: 0.4 };
@@ -35,7 +45,11 @@ const SAVED: DiagramCpRender = {
   rotationDeg: 0,
   foldCase: 1,
   spread: SAVED_SPREAD,
-  presentation: { kind: 'perspective', camera: { yaw: 0, pitch: -0.4, zoom: 1 }, orderSide: 'front' },
+  presentation: {
+    kind: 'perspective',
+    camera: { yaw: 0, pitch: -0.4, zoom: 1 },
+    orderSide: 'front',
+  },
 };
 
 function solvedView(): ConnectedSpreadView {
@@ -46,9 +60,21 @@ function solvedView(): ConnectedSpreadView {
     version: 'normalized-50-v1',
     heights: source.vertices.map((id) => (id === 2 || id === 5 ? 0.02 : 0)),
     references: [reference, reference],
-    diagnostics: { status: 'solved', iterations: 1, qp_seconds: 0, variables: 6, constraints: 0,
-      overlap_regions: 1, crossing_weight: 50, opening_scale: 1, max_relative_warp: 0,
-      max_slope: 0.02, max_crossing: 0, rms_crossing: 0, mean_gap: 0.01 },
+    diagnostics: {
+      status: 'solved',
+      iterations: 1,
+      qp_seconds: 0,
+      variables: 6,
+      constraints: 0,
+      overlap_regions: 1,
+      crossing_weight: 50,
+      opening_scale: 1,
+      max_relative_warp: 0,
+      max_slope: 0.02,
+      max_crossing: 0,
+      rms_crossing: 0,
+      mean_gap: 0.01,
+    },
   };
   return { scene, prepared: { source, solution } };
 }
@@ -59,7 +85,9 @@ let root: Root;
 const capture = vi.fn();
 
 function Pane() {
-  const step = useWorkspaceStore((store) => stepsIn(store.diagram!).find((each) => each.id === 's') ?? null) as DiagramStep | null;
+  const step = useWorkspaceStore(
+    (store) => stepsIn(store.diagram!).find((each) => each.id === 's') ?? null
+  ) as DiagramStep | null;
   const pose = useDiagramFoldStepPose(step);
   useLayoutEffect(() => {
     seen.pose = pose;
@@ -72,7 +100,11 @@ beforeEach(() => {
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
   capture.mockReset();
   capture.mockImplementation(async (_stepId: string, request: { render: DiagramCpRender }) => ({
-    status: 'captured', changed: true, render: request.render, tooDetailed: false, replaced: 0,
+    status: 'captured',
+    changed: true,
+    render: request.render,
+    tooDetailed: false,
+    replaced: 0,
   }));
   useWorkspaceStore.setState({ captureDiagramFoldStep: capture });
   const diagram = insertSteps(createDiagram(), [foldStepStep('s', { render: SAVED })], 0);
@@ -95,7 +127,14 @@ it('offers Update held until the open Pose shares its solve, then asks for the a
     await vi.waitFor(() => expect(capture).toHaveBeenCalled());
   });
   const asked = (capture.mock.calls.at(-1)?.[1] as { render: DiagramCpRender }).render;
-  expect(asked).toEqual({ ...SAVED, spread: { ...SAVED_SPREAD, version: 3, amount: spreadUpdate(SAVED_SPREAD, true, view.prepared, null)!.amount } });
+  expect(asked).toEqual({
+    ...SAVED,
+    spread: {
+      ...SAVED_SPREAD,
+      version: 3,
+      amount: spreadUpdate(SAVED_SPREAD, true, view.prepared, null)!.amount,
+    },
+  });
 });
 
 it('shows the notice in Pose’s Step pane, and not in the Pages view’s inspector, which has no Pose to measure from', async () => {
@@ -104,9 +143,21 @@ it('shows the notice in Pose’s Step pane, and not in the Pages view’s inspec
   shared.solved = solvedView();
   const step = stepsIn(useWorkspaceStore.getState().diagram!)[0]!;
   const notice = 'older Amount scale';
-  act(() => root.render(<TooltipProvider><DiagramStepPose step={step} actions={[]} /></TooltipProvider>));
+  act(() =>
+    root.render(
+      <TooltipProvider>
+        <DiagramStepPose step={step} actions={[]} />
+      </TooltipProvider>
+    )
+  );
   expect(host.textContent).toContain(notice);
-  act(() => root.render(<TooltipProvider><DiagramStepPose step={step} actions={[]} main /></TooltipProvider>));
+  act(() =>
+    root.render(
+      <TooltipProvider>
+        <DiagramStepPose step={step} actions={[]} main />
+      </TooltipProvider>
+    )
+  );
   expect(host.textContent).not.toContain(notice);
 });
 

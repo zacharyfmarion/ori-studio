@@ -27,7 +27,17 @@ function render(value: string | null, onChange = vi.fn()) {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  act(() => root!.render(<DiagramColorSelect variant="row" label="Color" value={value} ink="#231f20" onChange={onChange} />));
+  act(() =>
+    root!.render(
+      <DiagramColorSelect
+        variant="row"
+        label="Color"
+        value={value}
+        ink="#231f20"
+        onChange={onChange}
+      />
+    )
+  );
   return onChange;
 }
 
@@ -58,8 +68,15 @@ describe('DiagramColorSelect (17a)', () => {
       'Purple',
       'Custom…',
     ]);
-    const swatches = options().map((option) => option.querySelector<HTMLElement>('span[aria-hidden="true"][style]')?.style.background);
-    expect(swatches.slice(0, 3)).toEqual(['rgb(35, 31, 32)', 'rgb(201, 29, 135)', 'rgb(224, 49, 49)']);
+    const swatches = options().map(
+      (option) =>
+        option.querySelector<HTMLElement>('span[aria-hidden="true"][style]')?.style.background
+    );
+    expect(swatches.slice(0, 3)).toEqual([
+      'rgb(35, 31, 32)',
+      'rgb(201, 29, 135)',
+      'rgb(224, 49, 49)',
+    ]);
   });
 
   it('says a palette colour by its value, and Ink as none', () => {
@@ -91,7 +108,9 @@ describe('DiagramColorSelect (17a)', () => {
   it('asks for a list as tall as the window allows, so Custom… is never cut off', () => {
     render('#123456');
     open();
-    expect(document.querySelector('[role="listbox"]')?.closest('[data-fit]')?.getAttribute('data-fit')).toBe('available');
+    expect(
+      document.querySelector('[role="listbox"]')?.closest('[data-fit]')?.getAttribute('data-fit')
+    ).toBe('available');
   });
 
   it('keeps the focus on its trigger while the picker is up and once it closes, so the Diagram’s keys still act', async () => {
@@ -105,7 +124,10 @@ describe('DiagramColorSelect (17a)', () => {
     expect(document.activeElement).toBe(trigger());
     // The pick ends: the engine's `change`, as its picker closes.
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(picker, '#ff00aa');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        picker,
+        '#ff00aa'
+      );
       picker.dispatchEvent(new Event('input', { bubbles: true }));
       picker.dispatchEvent(new Event('change', { bubbles: true }));
     });

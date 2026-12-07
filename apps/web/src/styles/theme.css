@@ -264,7 +264,8 @@
 }
 
 /* `aria-disabled`: a button refusing for now while it keeps the focus. */
-.ui-button:disabled, .ui-button[aria-disabled='true'] {
+.ui-button:disabled,
+.ui-button[aria-disabled='true'] {
   background: var(--bg-secondary);
   border-color: var(--border-default);
   color: var(--text-muted);
@@ -895,7 +896,6 @@
   width: min(680px, calc(100vw - var(--space-6)));
 }
 
-
 /* The body is the only part that scrolls, so the header and the action row stay
    put while a long plan moves under them. */
 .oriedita-import__body {
@@ -996,7 +996,6 @@
   font-weight: 650;
   white-space: nowrap;
 }
-
 
 /* Box-Pleat layout optimizer dialog. Wider than the default modal because its
    option labels are full sentences ("Keep widths and heights of flaps"), which
@@ -2300,7 +2299,10 @@
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
-  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background 120ms ease;
 }
 
 .settings-shortcuts__filter:hover {
@@ -2658,7 +2660,9 @@
   font-weight: 500;
   text-decoration: none;
   border-bottom: 1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent);
-  transition: color 0.15s ease, border-color 0.15s ease;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .about-modal__intro a:hover,
@@ -3067,7 +3071,10 @@ button.cp-folded-figure-toolbar__notice:hover {
 
 .cp-text {
   fill: var(--text-primary);
-  font: 600 12px Inter, system-ui, sans-serif;
+  font:
+    600 12px Inter,
+    system-ui,
+    sans-serif;
   paint-order: stroke;
   stroke: var(--bg-primary);
   stroke-width: 3px;
@@ -3415,7 +3422,9 @@ button.cp-folded-figure-toolbar__notice:hover {
   cursor: pointer;
   font: inherit;
   text-align: left;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
 }
 
 .sheet-card:hover {
@@ -6230,7 +6239,6 @@ button.cp-folded-figure-toolbar__notice:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 
-
   /*
    * References and Simulate: one screen at a time. `usePhoneListDetail` mounts
    * either the rail or the panel, never both, so the rail here is the list
@@ -6372,7 +6380,6 @@ button.cp-folded-figure-toolbar__notice:hover {
     flex: 1 0 100%;
     order: 1;
   }
-
 }
 
 /*
@@ -6896,4 +6903,3 @@ button.cp-folded-figure-toolbar__notice:hover {
 .step-diagram__label--on-back {
   stroke: var(--references-paper-back, var(--paper-back));
 }
-

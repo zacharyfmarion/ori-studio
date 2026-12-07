@@ -14,7 +14,10 @@
  *
  * Pure: no store, no kernel calls.
  */
-import type { OristudioCpFoldedPaperFace, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedPaperFace,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import { turnRotationDegrees, type TurnKind } from '../../lib/steps/turn';
 import {
   isLockedStep,
@@ -68,7 +71,8 @@ export type PoseCarryAbsence =
   /** A newer build's card sits between them, which this build cannot turn by. */
   | 'unknown-turn';
 
-export type PoseCarryLookup = { status: 'source'; source: PoseCarrySource } | { status: 'none'; why: PoseCarryAbsence };
+export type PoseCarryLookup =
+  { status: 'source'; source: PoseCarrySource } | { status: 'none'; why: PoseCarryAbsence };
 
 /** A carried flat pose, or why the step keeps the pose it was asked for. */
 export type CarriedFlatPose =
@@ -151,7 +155,10 @@ function orientationOf(m: Mat2): { degrees: number; mirrored: boolean } {
   return { degrees: ((degrees % 360) + 360) % 360, mirrored: det(m) < 0 };
 }
 
-function sameOrientation(a: { degrees: number; mirrored: boolean }, b: { degrees: number; mirrored: boolean }): boolean {
+function sameOrientation(
+  a: { degrees: number; mirrored: boolean },
+  b: { degrees: number; mirrored: boolean }
+): boolean {
   if (a.mirrored !== b.mirrored) return false;
   const apart = Math.abs(a.degrees - b.degrees) % 360;
   return Math.min(apart, 360 - apart) <= SAME_DEGREES;
@@ -176,7 +183,10 @@ function turnOf(turn: TurnKind): Mat2 {
  * on a picture, fitted by least squares about their centres; null for a face
  * too small or too thin to say.
  */
-function fittedMap(paper: readonly PaperPoint[], picture: readonly (readonly [number, number])[]): Mat2 | null {
+function fittedMap(
+  paper: readonly PaperPoint[],
+  picture: readonly (readonly [number, number])[]
+): Mat2 | null {
   const n = paper.length;
   if (n < 3 || picture.length !== n) return null;
   let [px, py, qx, qy] = [0, 0, 0, 0];
@@ -223,7 +233,9 @@ function extentOf(points: Iterable<PaperPoint>): { width: number; height: number
     maxX = Math.max(maxX, x);
     maxY = Math.max(maxY, y);
   }
-  return Number.isFinite(minX) ? { width: maxX - minX, height: maxY - minY } : { width: 0, height: 0 };
+  return Number.isFinite(minX)
+    ? { width: maxX - minX, height: maxY - minY }
+    : { width: 0, height: 0 };
 }
 
 /**
@@ -235,7 +247,10 @@ export function pageOfPaperFaces(faces: DiagramPaperFaces): PaperMap | null {
   const paper = faces.points.map(([x, y]): PaperPoint => [x, y]);
   const mapped = faces.rings.map((ring): MappedFace => {
     const corners = ring.map((index) => paper[index]!);
-    const drawn = ring.map((index): [number, number] => [faces.points[index]![2], faces.points[index]![3]]);
+    const drawn = ring.map((index): [number, number] => [
+      faces.points[index]![2],
+      faces.points[index]![3],
+    ]);
     return { ring: corners, map: ring.length >= 3 ? fittedMap(corners, drawn) : null };
   });
   if (!mapped.some((face) => face.map)) return null;
@@ -260,7 +275,13 @@ export function foldOfScene(scene: {
       points.every((index) => Number.isInteger(index) && index >= 0 && index < sheet.length);
     if (!named) return { ring: [], map: null };
     const corners = points.map((index) => sheet[index]!);
-    return { ring: corners, map: fittedMap(corners, outline.map(({ x, y }) => [x, y] as const)) };
+    return {
+      ring: corners,
+      map: fittedMap(
+        corners,
+        outline.map(({ x, y }) => [x, y] as const)
+      ),
+    };
   });
   if (!mapped.some((face) => face.map)) return null;
   return { faces: mapped, ...extentOf(sheet) };
@@ -289,14 +310,19 @@ function facesUnder(map: PaperMap, samples: readonly PaperPoint[]): Int32Array {
     const { width, height } = extentOf(ring);
     const [minX, minY] = [Math.min(...ring.map(([x]) => x)), Math.min(...ring.map(([, y]) => y))];
     for (let i = cellOf(minX, x0, map.width); i <= cellOf(minX + width, x0, map.width); i += 1) {
-      for (let j = cellOf(minY, y0, map.height); j <= cellOf(minY + height, y0, map.height); j += 1) {
+      for (
+        let j = cellOf(minY, y0, map.height);
+        j <= cellOf(minY + height, y0, map.height);
+        j += 1
+      ) {
         buckets[j * cells + i]!.push(face);
       }
     }
   });
   const found = new Int32Array(samples.length).fill(-1);
   samples.forEach((sample, index) => {
-    const bucket = buckets[cellOf(sample[1], y0, map.height) * cells + cellOf(sample[0], x0, map.width)]!;
+    const bucket =
+      buckets[cellOf(sample[1], y0, map.height) * cells + cellOf(sample[0], x0, map.width)]!;
     for (const face of bucket) {
       if (inside(sample, map.faces[face]!.ring)) {
         found[index] = face;
@@ -325,10 +351,13 @@ export function carriedFlatPose(
     Math.abs(page.width - fold.width) <= SAME_SIZE * Math.max(page.width, fold.width) &&
     Math.abs(page.height - fold.height) <= SAME_SIZE * Math.max(page.height, fold.height);
   if (!sameSize) return { status: 'not-carried', why: 'paper-size', kept: 0 };
-  const cards = turns.reduce<Mat2>((turned, turn) => mul(turnOf(turn), turned), [
-    [1, 0],
-    [0, 1],
-  ]);
+  const cards = turns.reduce<Mat2>(
+    (turned, turn) => mul(turnOf(turn), turned),
+    [
+      [1, 0],
+      [0, 1],
+    ]
+  );
   const samples: PaperPoint[] = [];
   for (let row = 0; row < GRID; row += 1) {
     for (let column = 0; column < GRID; column += 1) {
@@ -341,7 +370,12 @@ export function carriedFlatPose(
   const before = facesUnder(page, samples);
   const now = facesUnder(fold, samples);
   // Each pose voted for, by its first sample's orientation, and the mean of its samples' turns.
-  const votes: { orientation: ReturnType<typeof orientationOf>; count: number; cos: number; sin: number }[] = [];
+  const votes: {
+    orientation: ReturnType<typeof orientationOf>;
+    count: number;
+    cos: number;
+    sin: number;
+  }[] = [];
   let counted = 0;
   for (let index = 0; index < samples.length; index += 1) {
     const was = before[index]!;
@@ -362,7 +396,10 @@ export function carriedFlatPose(
     } else votes.push({ orientation, count: 1, cos: Math.cos(radians), sin: Math.sin(radians) });
   }
   // The most samples, and among equals the first found: the same answer for the same folds.
-  const best = votes.reduce<(typeof votes)[number] | null>((top, vote) => (!top || vote.count > top.count ? vote : top), null);
+  const best = votes.reduce<(typeof votes)[number] | null>(
+    (top, vote) => (!top || vote.count > top.count ? vote : top),
+    null
+  );
   const kept = best && counted > 0 ? best.count / counted : 0;
   if (!best || kept < LEAST_KEPT) return { status: 'not-carried', why: 'too-little-kept', kept };
   // Its samples' mean turn: the paper's big faces, which most samples fall on, say it most.
@@ -386,7 +423,8 @@ function flatPageOf(step: DiagramStep): PaperMap | PoseCarryAbsence {
   const source = step.source;
   if (source?.kind !== 'cp' && source?.kind !== 'fold-step') return 'not-flat';
   const { render } = source;
-  if (render.mode !== 'folded-flat' || render.presentation?.kind === 'perspective') return 'not-flat';
+  if (render.mode !== 'folded-flat' || render.presentation?.kind === 'perspective')
+    return 'not-flat';
   if (step.picture?.kind !== 'scene') return 'not-flat';
   const read = readPaperFaces(step.picture.paperFaces);
   if (!read || read === NEWER_PAPER_FACES) return 'no-faces';
@@ -406,11 +444,17 @@ export function poseCarryAt(document: DiagramDocument, index: number): PoseCarry
     const entry = document.steps[at]!;
     if (isTurn(entry)) {
       if (entry.unknown) return { status: 'none', why: 'unknown-turn' };
-      turns.unshift(entry.kind === 'turn-over' ? { kind: 'turn-over', axis: entry.axis } : { kind: 'rotate', rotate: entry.rotate });
+      turns.unshift(
+        entry.kind === 'turn-over'
+          ? { kind: 'turn-over', axis: entry.axis }
+          : { kind: 'rotate', rotate: entry.rotate }
+      );
       continue;
     }
     const page = flatPageOf(entry);
-    return typeof page === 'string' ? { status: 'none', why: page } : { status: 'source', source: { page, turns } };
+    return typeof page === 'string'
+      ? { status: 'none', why: page }
+      : { status: 'source', source: { page, turns } };
   }
   return { status: 'none', why: 'first' };
 }
@@ -424,7 +468,9 @@ export function poseCarryFor(document: DiagramDocument, stepId: string): PoseCar
 /** What the step right after `step`, with no card between, starts a flat fold from: an import's next step. */
 export function poseCarryAfter(step: DiagramStep): PoseCarryLookup {
   const page = flatPageOf(step);
-  return typeof page === 'string' ? { status: 'none', why: page } : { status: 'source', source: { page, turns: [] } };
+  return typeof page === 'string'
+    ? { status: 'none', why: page }
+    : { status: 'source', source: { page, turns: [] } };
 }
 
 /**
@@ -433,7 +479,10 @@ export function poseCarryAfter(step: DiagramStep): PoseCarryLookup {
  * then is its pose carried from the step before; every other capture keeps
  * the step's own.
  */
-export function startsFoldedAfresh(source: Pick<DiagramPosedSource, 'render' | 'remembered'>, way: DiagramShowAs): boolean {
+export function startsFoldedAfresh(
+  source: Pick<DiagramPosedSource, 'render' | 'remembered'>,
+  way: DiagramShowAs
+): boolean {
   if (way !== 'folded') return false;
   const { mode } = source.render;
   return mode !== 'folded-flat' && mode !== 'folded-3d' && source.remembered?.folded === undefined;

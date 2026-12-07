@@ -86,7 +86,10 @@ export function useCpDetectSuggestions(): UseCpDetectSuggestions {
       const dismissals = countDismissal();
       track(ANALYTICS_EVENTS.cpDetectSuggestionDismissed, {
         score_bucket: cpDetectScoreBucket(suggestion.score),
-        dismissals_bucket: dismissals >= CP_DETECT_SUGGESTION_TOAST_AT ? `>=${CP_DETECT_SUGGESTION_TOAST_AT}` : String(dismissals),
+        dismissals_bucket:
+          dismissals >= CP_DETECT_SUGGESTION_TOAST_AT
+            ? `>=${CP_DETECT_SUGGESTION_TOAST_AT}`
+            : String(dismissals),
       });
       // Exactly once: the third × is the point where "not this one" starts to
       // read as "not ever", and a 28 px pill has no room for a switch.

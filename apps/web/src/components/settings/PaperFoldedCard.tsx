@@ -11,10 +11,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  ERODE_SLIDER_RANGE,
-  type PaperLight,
-} from '../../lib/paper/paperStyle';
+import { ERODE_SLIDER_RANGE, type PaperLight } from '../../lib/paper/paperStyle';
 import { Slider } from '../ui/Slider';
 import { PaperErodePreview } from './PaperErodePreview';
 import { PaperLightDisc } from './PaperLightDisc';

@@ -129,7 +129,8 @@ export function usesEscape(target: EventTarget | null): boolean {
 /** Does a form control keep this plain key: every one a field takes, Escape only where the control uses it. */
 function keepsPlainKey(target: EventTarget | null, chord: KeyChord): boolean {
   if (!isShortcutEditingTarget(target)) return false;
-  const bareEscape = chord.key === 'escape' && !chord.shift && !chord.alt && !chord.ctrl && !chord.meta;
+  const bareEscape =
+    chord.key === 'escape' && !chord.shift && !chord.alt && !chord.ctrl && !chord.meta;
   return !bareEscape || usesEscape(target);
 }
 
@@ -184,7 +185,9 @@ export function isShortcutBarrierTarget(target: EventTarget | null): boolean {
  */
 export function isShortcutBarrierOpen(): boolean {
   if (typeof document === 'undefined') return false;
-  return document.querySelector('[role="dialog"][aria-modal="true"][data-shortcut-barrier]') !== null;
+  return (
+    document.querySelector('[role="dialog"][aria-modal="true"][data-shortcut-barrier]') !== null
+  );
 }
 
 /** The modal dialog on top — the last in the document, as they stack — or null with none open. */
@@ -223,7 +226,9 @@ function layerOpenedInside(target: EventTarget | null, barrier: Element | undefi
   if (!barrier || !(target instanceof Element)) return false;
   const layer = target.closest('[role="menu"]');
   if (!layer || !layer.id) return false;
-  return Array.from(barrier.querySelectorAll('[aria-controls]')).some((el) => el.getAttribute('aria-controls') === layer.id);
+  return Array.from(barrier.querySelectorAll('[aria-controls]')).some(
+    (el) => el.getAttribute('aria-controls') === layer.id
+  );
 }
 
 export function handleShortcutKeyDown(

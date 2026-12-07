@@ -15,9 +15,7 @@ import { spatialDrawAmount } from './spatialSpreadSettings';
 import type { Folded3dMesh } from '../../paper3d/folded3dMesh';
 
 const sources = new WeakMap<OristudioCpFolded3dRenderModel, SpatialMaterial>();
-export function spatialSource(
-  model: OristudioCpFolded3dRenderModel
-): SpatialMaterial {
+export function spatialSource(model: OristudioCpFolded3dRenderModel): SpatialMaterial {
   let source = sources.get(model);
   if (!source) {
     source = prepareSpatialMaterial(model);
@@ -41,15 +39,11 @@ export function spatialBaseMesh(
   solution: SpatialSpreadSolution
 ): Folded3dMesh {
   const previous = meshes.get(model);
-  if (previous?.aux === aux && previous.solution === solution)
-    return previous.mesh;
+  if (previous?.aux === aux && previous.solution === solution) return previous.mesh;
   const source = spatialSource(model);
   const rest = spatialMaterialMesh(model, source, solution, 0, aux);
   const opened = spatialMaterialMesh(model, source, solution, 1, aux);
-  rest.displacement = Float32Array.from(
-    opened.positions,
-    (v, i) => v - rest.positions[i]!
-  );
+  rest.displacement = Float32Array.from(opened.positions, (v, i) => v - rest.positions[i]!);
   rest.spreadGain = spatialOpeningGain(source.input, solution);
   meshes.set(model, { aux, solution, mesh: rest });
   return rest;
@@ -73,17 +67,16 @@ export function posedSpatialMesh(
   const amount = spatialAmount(figure);
   if (amount == null || amount === 0) return null;
   const source = spatialSource(model);
-  const solution =
-    meshes.get(model)?.solution ?? spatialSpreadService().peek(source.input);
+  const solution = meshes.get(model)?.solution ?? spatialSpreadService().peek(source.input);
   if (!solution) return null;
   const base = spatialBaseMesh(model, aux, solution);
-  const scale = spatialDrawAmount(figure.spread?.kind === 'spatial' ? figure.spread : null, base.spreadGain);
+  const scale = spatialDrawAmount(
+    figure.spread?.kind === 'spatial' ? figure.spread : null,
+    base.spreadGain
+  );
   return {
     ...base,
-    positions: Float32Array.from(
-      base.positions,
-      (v, i) => v + scale * base.displacement![i]!
-    ),
+    positions: Float32Array.from(base.positions, (v, i) => v + scale * base.displacement![i]!),
   };
 }
 
@@ -100,8 +93,7 @@ export async function ensureSpatialSolution(
   model: OristudioCpFolded3dRenderModel,
   signal?: AbortSignal
 ): Promise<SpatialSpreadSolution> {
-  if (signal?.aborted)
-    throw new DOMException('Capture cancelled', 'AbortError');
+  if (signal?.aborted) throw new DOMException('Capture cancelled', 'AbortError');
   const lease = spatialSpreadService().acquire(spatialSource(model).input);
   let rejectAbort: ((error: Error) => void) | undefined;
   const aborted = new Promise<never>((_, reject) => {
@@ -114,8 +106,7 @@ export async function ensureSpatialSolution(
   signal?.addEventListener('abort', cancel, { once: true });
   try {
     const solution = await Promise.race([lease.promise, aborted]);
-    if (signal?.aborted)
-      throw new DOMException('Capture cancelled', 'AbortError');
+    if (signal?.aborted) throw new DOMException('Capture cancelled', 'AbortError');
     return solution;
   } finally {
     signal?.removeEventListener('abort', cancel);

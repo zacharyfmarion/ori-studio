@@ -105,8 +105,7 @@ afterEach(() => {
 const state = () => useWorkspaceStore.getState();
 const buttonNamed = (name: string, within: ParentNode | null = host) =>
   [...(within?.querySelectorAll('button') ?? [])].find((button) => button.textContent === name) as
-    | HTMLButtonElement
-    | undefined;
+    HTMLButtonElement | undefined;
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
 
 /** Let the download, the prompt and the load each take their turn. */
@@ -186,7 +185,9 @@ describe('DiagramEmptyState: the example and the walkthrough', () => {
     expect(link?.getAttribute('href')).toBe('https://www.youtube.com/watch?v=OMLFtb368is');
     expect(DIAGRAM_TUTORIAL_URL).toBe('https://www.youtube.com/watch?v=OMLFtb368is');
     expect(link?.getAttribute('target')).toBe('_blank');
-    expect(link?.getAttribute('rel')?.split(' ')).toEqual(expect.arrayContaining(['noopener', 'noreferrer']));
+    expect(link?.getAttribute('rel')?.split(' ')).toEqual(
+      expect.arrayContaining(['noopener', 'noreferrer'])
+    );
 
     // jsdom would try to navigate; the browser opens a tab.
     link?.addEventListener('click', (event) => event.preventDefault());
@@ -198,7 +199,11 @@ describe('DiagramEmptyState: the example and the walkthrough', () => {
 describe('DiagramEmptyState: the ways in', () => {
   const menuRows = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
   const openImport = () =>
-    act(() => buttonNamed('Import')?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })));
+    act(() =>
+      buttonNamed('Import')?.dispatchEvent(
+        new MouseEvent('pointerdown', { bubbles: true, button: 0 })
+      )
+    );
 
   it('offers Import as a menu of files, References and Fold, in place of an Import… and a From References… of their own', () => {
     expect(buttonNamed('Import…')).toBeUndefined();

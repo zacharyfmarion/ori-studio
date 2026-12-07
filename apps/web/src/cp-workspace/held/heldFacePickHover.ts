@@ -33,7 +33,11 @@ export function subscribeHeldFacePickHover(listener: () => void): () => void {
 
 /** Say which face is under the pointer; nothing is told when it is the one already said. */
 export function setHeldFacePickHover(next: HeldFacePickHover | null): void {
-  if (hover === next || (hover && next && hover.figureId === next.figureId && hover.face === next.face)) return;
+  if (
+    hover === next ||
+    (hover && next && hover.figureId === next.figureId && hover.face === next.face)
+  )
+    return;
   hover = next;
   for (const listener of listeners) listener();
 }

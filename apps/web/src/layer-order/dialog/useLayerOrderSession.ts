@@ -32,7 +32,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { reportError } from '../../monitoring';
 import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
-import { keepTrying, type LayerOrderEngine, type LayerOrderLimits, type LayerRefusal } from '../engine/layerOrderEngine';
+import {
+  keepTrying,
+  type LayerOrderEngine,
+  type LayerOrderLimits,
+  type LayerRefusal,
+} from '../engine/layerOrderEngine';
 import { isLayerOrderLoadFailure } from '../engine/layerOrderLoadFailure';
 import {
   createLayerOrderRuntime,
@@ -57,11 +62,19 @@ export type LayerOrderSessionStatus =
   /** Working out the layer orders; the Opening frame, with Cancel. `limits` is what the open runs with. */
   | { readonly kind: 'opening'; readonly limits: LayerOrderLimits }
   /** The open's result. `limits` is what the open ran with. */
-  | { readonly kind: 'ready'; readonly open: LayerOrderSessionOpen; readonly limits: LayerOrderLimits }
+  | {
+      readonly kind: 'ready';
+      readonly open: LayerOrderSessionOpen;
+      readonly limits: LayerOrderLimits;
+    }
   /** No session: the refusal says why, by code. `limits` is what the refused open ran with. */
   | { readonly kind: 'refused'; readonly refusal: LayerRefusal; readonly limits: LayerOrderLimits }
   /** The engine went away, failed or never loaded, and its session with it. `limits` is what the last open ran with. */
-  | { readonly kind: 'lost'; readonly cause: LayerOrderSessionLoss; readonly limits: LayerOrderLimits };
+  | {
+      readonly kind: 'lost';
+      readonly cause: LayerOrderSessionLoss;
+      readonly limits: LayerOrderLimits;
+    };
 
 /** The session's engine as the inspector asks it: every call but `close`, which is the dialog's own. */
 export type LayerOrderSessionEngine = Omit<LayerOrderEngine, 'close'>;
@@ -71,14 +84,22 @@ export type LayerOrderSessionEngine = Omit<LayerOrderEngine, 'close'>;
  * generation and count, but not `cancel` or `dispose`, which would end the
  * worker under a status that still says it is there.
  */
-export interface LayerOrderSessionRuntime
-  extends Pick<
-    LayerOrderRuntime,
-    'generation' | 'invalidate' | 'running' | 'onLost' | 'setCounting' | 'counting' | 'count' | 'onCount'
-  > {
+export interface LayerOrderSessionRuntime extends Pick<
+  LayerOrderRuntime,
+  | 'generation'
+  | 'invalidate'
+  | 'running'
+  | 'onLost'
+  | 'setCounting'
+  | 'counting'
+  | 'count'
+  | 'onCount'
+> {
   readonly engine: LayerOrderSessionEngine;
   ask<T>(run: (client: LayerOrderSessionEngine) => Promise<T>): Promise<T>;
-  askCurrent<T>(run: (client: LayerOrderSessionEngine) => Promise<T>): Promise<LayerOrderCurrent<T>>;
+  askCurrent<T>(
+    run: (client: LayerOrderSessionEngine) => Promise<T>
+  ): Promise<LayerOrderCurrent<T>>;
   channel(): LatestWinsChannel<LayerOrderSessionEngine>;
 }
 
@@ -117,7 +138,9 @@ export interface LayerOrderSession {
 
 /** The limits to open again with after `status`: later ones after an open that ran out, the same otherwise. */
 function againLimits(status: LayerOrderSessionStatus): LayerOrderLimits {
-  return status.kind === 'refused' && status.refusal.code === 'session_timed_out' ? keepTrying(status.limits) : status.limits;
+  return status.kind === 'refused' && status.refusal.code === 'session_timed_out'
+    ? keepTrying(status.limits)
+    : status.limits;
 }
 
 /** What of `runtime` the inspector may reach: no `cancel`, no `dispose`, no `close` (see {@link LayerOrderSessionRuntime}). */
@@ -140,7 +163,10 @@ function sessionRuntimeOf(runtime: LayerOrderRuntime): LayerOrderSessionRuntime 
   };
 }
 
-export function useLayerOrderSession(request: LayerOrderRequest, options: LayerOrderSessionOptions = {}): LayerOrderSession {
+export function useLayerOrderSession(
+  request: LayerOrderRequest,
+  options: LayerOrderSessionOptions = {}
+): LayerOrderSession {
   const [status, setStatus] = useState<LayerOrderSessionStatus>(() => ({
     kind: 'opening',
     limits: layerOrderOpenLimits(request),
@@ -154,7 +180,8 @@ export function useLayerOrderSession(request: LayerOrderRequest, options: LayerO
   const firstOptions = useRef({ spawn, count });
 
   const lose = useCallback(
-    (cause: LayerOrderSessionLoss) => setStatus((now) => ({ kind: 'lost', cause, limits: now.limits })),
+    (cause: LayerOrderSessionLoss) =>
+      setStatus((now) => ({ kind: 'lost', cause, limits: now.limits })),
     []
   );
 
@@ -166,7 +193,11 @@ export function useLayerOrderSession(request: LayerOrderRequest, options: LayerO
   const fail = useCallback(
     (target: LayerOrderRuntime, error: unknown, call: 'open' | 'apply') => {
       if (live.current?.runtime !== target) return;
-      if (isLayerOrderEngineLost(error) && (error.reason === 'cancelled' || error.reason === 'closed')) return;
+      if (
+        isLayerOrderEngineLost(error) &&
+        (error.reason === 'cancelled' || error.reason === 'closed')
+      )
+        return;
       if (isLayerOrderLoadFailure(error)) {
         lose('load');
         return;

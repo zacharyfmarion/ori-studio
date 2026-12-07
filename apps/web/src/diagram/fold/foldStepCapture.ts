@@ -23,7 +23,11 @@ import { borrowFolded3dModel } from '../../cp-workspace/folded/folded3dStoredSce
 import { foldStateSpread } from '../../fold/document/foldStepSpread';
 import type { FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
 import { flatSceneOf, isPlacedFoldScene } from '../../fold/engine/foldEngineWire';
-import { foldStepReady, type FoldStepReady, type FoldStepWaitRefusal } from '../../fold/io/foldSessionWaits';
+import {
+  foldStepReady,
+  type FoldStepReady,
+  type FoldStepWaitRefusal,
+} from '../../fold/io/foldSessionWaits';
 import { posesRepeatState } from '../../fold/repeat/repeatState';
 import { changedCreases, type CreaseSegment } from '../../fold/repeat/repeatVerification';
 import { foldPlacedSides } from '../../fold/sequence/foldSeenSides';
@@ -155,7 +159,8 @@ export function foldShownSpread(
   sequence: string,
   target: { step: string; moment: DiagramFoldMoment }
 ): DiagramLayerSpread {
-  const spread = document?.id === sequence ? foldStateSpread(document, target.step, target.moment) : null;
+  const spread =
+    document?.id === sequence ? foldStateSpread(document, target.step, target.moment) : null;
   return spread ?? DEFAULT_LAYER_SPREAD;
 }
 
@@ -164,7 +169,10 @@ export function foldShownSpread(
  * two states read through the engine's poses, as Repeat reads a range that
  * touches 3D — a 3D state has no flat scene. Null when either is not read.
  */
-async function changedCreasesOf(session: FoldSession, ready: FoldStepReady): Promise<CreaseSegment[] | null> {
+async function changedCreasesOf(
+  session: FoldSession,
+  ready: FoldStepReady
+): Promise<CreaseSegment[] | null> {
   const [was, now] = await Promise.all([
     session.withState(ready.parentState, (engine, id) => engine.poses(id)),
     session.withState(ready.state, (engine, id) => engine.poses(id)),
@@ -190,7 +198,7 @@ async function changedCreasesOf(session: FoldSession, ready: FoldStepReady): Pro
 export async function readFoldStepCapture(
   session: FoldSession,
   request: Pick<FoldStepCaptureRequest, 'sequence' | 'step' | 'through' | 'moment'>,
-  t: TFunction,
+  t: TFunction
 ): Promise<{ status: 'ready'; input: FoldStepCaptureInput } | FoldStepCaptureRefusal> {
   const ready = await foldStepReady(session, request.sequence, request.step);
   if (ready.status !== 'ready') return captureRefusal(ready.reason);
@@ -224,7 +232,8 @@ export async function readFoldStepCapture(
   const parentScene = parentAsked?.value ?? null;
   // The session keeps these as long as it keeps their scenes: what a 3D one's pictures build is kept only
   // while it is among the few drawn from last, not as long as the session keeps it.
-  for (const each of [scene, parentScene]) if (each && isPlacedFoldScene(each)) borrowFolded3dModel(each.spatial.render);
+  for (const each of [scene, parentScene])
+    if (each && isPlacedFoldScene(each)) borrowFolded3dModel(each.spatial.render);
   const shown = before ? parentScene : scene;
   if (shown === null) return { status: 'unknown', why: 'unavailable' };
   const flat = flatSceneOf(scene);
@@ -273,7 +282,10 @@ export async function readFoldStepCapture(
         moment: request.moment,
         // A collapse's marks are the creases it folds: the engine draws none of an import. On flat paper
         // only: a 3D fold of flat paper is drawn on it with its line and arrow, one of a 3D parent with none.
-        action: before && parentFlat ? foldStepMarkAction(action, { op, parent: parentFlat, child: flat }) : null,
+        action:
+          before && parentFlat
+            ? foldStepMarkAction(action, { op, parent: parentFlat, child: flat })
+            : null,
         ...(repeat ? { repeat } : {}),
       },
       ready,
@@ -309,7 +321,8 @@ export async function captureFoldStep(
     // The render follows the state shown: a 3D state in 3D, a flat one flat.
     const asked = foldStepRenderFor(request.render, input.shown, {
       ...(request.view ? { view: request.view } : {}),
-      flatSpread: () => foldShownSpread(session.store.getState().sequence, request.sequence, request),
+      flatSpread: () =>
+        foldShownSpread(session.store.getState().sequence, request.sequence, request),
     });
     let render = asked;
     let picture: ReturnType<typeof foldStepPicture>;
@@ -322,8 +335,15 @@ export async function captureFoldStep(
       const scene = foldScenePattern(shownFlat, asked.side);
       const lease = prepareConnected(scene);
       try {
-        const spread = await connectedFlatPicture(scene, asked.rotationDeg, asked.spread, lease.promise, asked.presentation);
-        if (spread.kind === 'spread') picture = foldStepPicture(input, asked, newId, spread.connected, spread.captured);
+        const spread = await connectedFlatPicture(
+          scene,
+          asked.rotationDeg,
+          asked.spread,
+          lease.promise,
+          asked.presentation
+        );
+        if (spread.kind === 'spread')
+          picture = foldStepPicture(input, asked, newId, spread.connected, spread.captured);
         else {
           if (request.requireSpread) throw spread.cause;
           // Layers that could not be spread are drawn unspread, the spread kept to say so (`spreadFailedPicture`).

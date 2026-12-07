@@ -14,7 +14,11 @@ import { classifySimulatorCallFailure, simulatorBackendTag } from './simulatorCa
 import type { SimulatorDrawnView } from './simulatorSession';
 import type { SimulatorHandChange, SimulatorToolSurface } from './tools/toolState';
 import type { SimulatorPullIntent } from './tools/types';
-import type { SimulatorFrameView, SimulatorModelView, SimulatorRuntime } from './useSimulatorRuntime';
+import type {
+  SimulatorFrameView,
+  SimulatorModelView,
+  SimulatorRuntime,
+} from './useSimulatorRuntime';
 
 /** The runtime calls a pull makes. */
 export type SimulatorPullRuntime = Pick<
@@ -81,8 +85,13 @@ export function useSimulatorPull(options: UseSimulatorPullOptions): SimulatorPul
 
   const failed = useCallback((error: unknown, gpuActive: boolean) => {
     if (classifySimulatorCallFailure(error) !== 'unexpected') return;
-    toast.error(live.current.t('toasts:simulatorPull.failed', "Couldn't pull the paper. Try again."));
-    reportError(error, { surface: 'simulator:pull', tags: { backend: simulatorBackendTag(gpuActive) } });
+    toast.error(
+      live.current.t('toasts:simulatorPull.failed', "Couldn't pull the paper. Try again.")
+    );
+    reportError(error, {
+      surface: 'simulator:pull',
+      tags: { backend: simulatorBackendTag(gpuActive) },
+    });
   }, []);
 
   /**
@@ -112,7 +121,8 @@ export function useSimulatorPull(options: UseSimulatorPullOptions): SimulatorPul
           const gpuActive = runtime.gpuActive;
           const start = runtime.beginPull(intent.at, model, drawn).then(
             (outcome) => {
-              if (outcome && outcome !== 'pulling') trackSimulatorPullRefused({ surface, reason: outcome });
+              if (outcome && outcome !== 'pulling')
+                trackSimulatorPullRefused({ surface, reason: outcome });
               return outcome;
             },
             (error: unknown) => {

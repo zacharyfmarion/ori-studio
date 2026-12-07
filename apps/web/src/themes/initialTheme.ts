@@ -19,7 +19,12 @@ export interface InitialThemeInputs {
  * Pure and store-free, so `themeStore` and the landing page's inline head script
  * (`seo/staticPaintHead.ts`) answer it with the same code and cannot disagree.
  */
-export function initialThemeName({ savedName, prefersLight, presetNames, defaults }: InitialThemeInputs): string {
+export function initialThemeName({
+  savedName,
+  prefersLight,
+  presetNames,
+  defaults,
+}: InitialThemeInputs): string {
   if (savedName && presetNames.includes(savedName)) return savedName;
   return prefersLight ? defaults.light : defaults.dark;
 }

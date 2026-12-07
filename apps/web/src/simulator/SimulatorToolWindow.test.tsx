@@ -16,7 +16,9 @@ function model(extra: Partial<SimulatorToolWindowModel> = {}): SimulatorToolWind
     title: 'Pin',
     meta: '3 faces pinned',
     instructions: ['Drag a box.', 'Shift adds.'],
-    toggles: [{ id: 'pinThroughLayers', label: 'Select through all layers', checked: true, set: vi.fn() }],
+    toggles: [
+      { id: 'pinThroughLayers', label: 'Select through all layers', checked: true, set: vi.fn() },
+    ],
     pins: { clearLabel: 'Clear pins', clear: vi.fn() },
     pose: null,
     needsPins: null,
@@ -29,7 +31,8 @@ function render(value: SimulatorToolWindowModel | null) {
   act(() => root.render(<SimulatorToolWindow container={viewport} model={value} />));
 }
 
-const windowEl = () => document.querySelector<HTMLElement>('section[aria-label="Simulator tool options"]');
+const windowEl = () =>
+  document.querySelector<HTMLElement>('section[aria-label="Simulator tool options"]');
 
 beforeEach(() => {
   localStorage.clear();
@@ -61,10 +64,9 @@ describe('SimulatorToolWindow', () => {
 
     expect(windowEl()?.querySelector('button[aria-expanded]')?.textContent).toContain('Pin');
     expect(windowEl()?.textContent).toContain('3 faces pinned');
-    expect([...(windowEl()?.querySelectorAll('li') ?? [])].map((item) => item.textContent)).toEqual([
-      'Drag a box.',
-      'Shift adds.',
-    ]);
+    expect([...(windowEl()?.querySelectorAll('li') ?? [])].map((item) => item.textContent)).toEqual(
+      ['Drag a box.', 'Shift adds.']
+    );
   });
 
   it('draws no rule under its options: the window divides its own sections', () => {
@@ -96,12 +98,18 @@ describe('SimulatorToolWindow', () => {
         title: 'Pull',
         pins: null,
         toggles: [],
-        needsPins: { text: 'Pin the faces that should hold still, then pull.', pinLabel: 'Pin faces', pin },
+        needsPins: {
+          text: 'Pin the faces that should hold still, then pull.',
+          pinLabel: 'Pin faces',
+          pin,
+        },
       })
     );
 
     expect(windowEl()?.textContent).toContain('Pin the faces that should hold still, then pull.');
-    const button = [...(windowEl()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Pin faces');
+    const button = [...(windowEl()?.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === 'Pin faces'
+    );
     act(() => button?.click());
     expect(pin).toHaveBeenCalledTimes(1);
   });
@@ -110,7 +118,9 @@ describe('SimulatorToolWindow', () => {
     const springBack = vi.fn();
     render(model({ pose: { springBackLabel: 'Spring back', springBack } }));
 
-    const button = [...(windowEl()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Spring back');
+    const button = [...(windowEl()?.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === 'Spring back'
+    );
     act(() => button?.click());
     expect(springBack).toHaveBeenCalledTimes(1);
   });

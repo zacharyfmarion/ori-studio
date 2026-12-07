@@ -4,7 +4,12 @@ import type {
   PredefinedMenuItemOptions,
   SubmenuOptions,
 } from '@tauri-apps/api/menu';
-import { getMenuBarDef, type MenuDef, type MenuItemDef, type MenuTranslate } from './menuDefinition';
+import {
+  getMenuBarDef,
+  type MenuDef,
+  type MenuItemDef,
+  type MenuTranslate,
+} from './menuDefinition';
 import { menuHasVisibleItems, pruneMenuItems } from './menuVisibility';
 import { handleMenuAction } from '../commands/menuActions';
 import {

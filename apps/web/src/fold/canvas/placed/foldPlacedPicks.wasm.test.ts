@@ -6,7 +6,14 @@ import { pickSpatialMesh } from '../../../paper3d/folded3dSpatialScene';
 import type { FoldPaperSide, SheetPoint } from '../../document/foldSequenceDocument';
 import { foldAlongLine, resolveAlongPick } from '../foldAlongLine';
 import { foldPaneOverlay, type FoldOverlayInks } from '../foldPaneOverlays';
-import { resolveFoldPick, type FoldFreePick, type FoldHit, type FoldPick, type FoldPickIndex, type FoldSegmentPick } from '../foldPicking';
+import {
+  resolveFoldPick,
+  type FoldFreePick,
+  type FoldHit,
+  type FoldPick,
+  type FoldPickIndex,
+  type FoldSegmentPick,
+} from '../foldPicking';
 import { axiomLineOfPicks, buildFoldStep, frontRelativeLetter } from '../../tools/foldStepBuilder';
 import { axiomRootsWithSections } from '../../engine/foldEngineRoots';
 import { FOLD_EVERY_LAYER } from '../../tools/foldToolState';
@@ -22,9 +29,23 @@ import {
 } from './foldPlacedCamera';
 import { foldPlacedMap, foldPlacedPixels } from './foldPlacedMap';
 import { foldMeshPivot, foldPlacedMesh } from './foldPlacedMesh';
-import { foldPlacedHeldLines, foldPlacedLocatedLine, foldPlacedRefusedFills } from './foldPlacedOverlays';
-import { foldPlacedHit, foldPlacedHitIndex, foldPlacedHitTest, foldPlacedPlaneAt } from './foldPlacedPicking';
-import { foldJudgeLine, foldJudgedLines, foldPlacedLineKey, type FoldLineJudgeAsks } from './foldPlacedRefusedLines';
+import {
+  foldPlacedHeldLines,
+  foldPlacedLocatedLine,
+  foldPlacedRefusedFills,
+} from './foldPlacedOverlays';
+import {
+  foldPlacedHit,
+  foldPlacedHitIndex,
+  foldPlacedHitTest,
+  foldPlacedPlaneAt,
+} from './foldPlacedPicking';
+import {
+  foldJudgeLine,
+  foldJudgedLines,
+  foldPlacedLineKey,
+  type FoldLineJudgeAsks,
+} from './foldPlacedRefusedLines';
 import { foldPosedMesh } from './foldPlacedSpread';
 import {
   FRAME,
@@ -59,10 +80,20 @@ import {
  *
  * Skipped when the bridge has not been built; CI builds it first.
  */
-const INKS: FoldOverlayInks = { accent: [0, 0, 1, 1], mark: [0, 1, 0, 1], outline: [1, 1, 1, 1], selection: [1, 1, 0, 1] };
+const INKS: FoldOverlayInks = {
+  accent: [0, 0, 1, 1],
+  mark: [0, 1, 0, 1],
+  outline: [1, 1, 1, 1],
+  selection: [1, 1, 0, 1],
+};
 
 /** A click on the folded pane at a drawn point, as the canvas takes it on a 3D state. */
-function clickAt(picks: ReturnType<typeof picking>, pointer: { x: number; y: number }, earlier: readonly FoldPick[], rule: Parameters<typeof resolveFoldPick>[4]): FoldHit | null {
+function clickAt(
+  picks: ReturnType<typeof picking>,
+  pointer: { x: number; y: number },
+  earlier: readonly FoldPick[],
+  rule: Parameters<typeof resolveFoldPick>[4]
+): FoldHit | null {
   return foldPlacedHitTest(picks, 'folded', pointer, earlier, RADII.point, (index) => {
     const pick = resolveFoldPick(index, 'folded', pointer, RADII, rule);
     return { pane: 'folded', at: pointer, pick };
@@ -88,7 +119,9 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
       // Fold's planes are the render model's: the engine's plane of a face is the plane it draws it in.
       for (const point of [TABLE_POINT, STANDING_POINT]) {
         const face = map.facesAt(point)[0]!;
-        expect(map.planeOf(face)).toBe(r.scene.spatial.render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE]);
+        expect(map.planeOf(face)).toBe(
+          r.scene.spatial.render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE]
+        );
         const landmarks = r.e.plane.planeLandmarks(r.state, point, 'front', []);
         expect(landmarks.plane).toBe(map.planeOf(face));
       }
@@ -103,7 +136,16 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
         expect(map.visible(point)).toBe(true);
       }
       // A segment is drawn between its ends' places.
-      const [a, b] = map.segment([[0, 0], [0, 1]], [{ x: 9, y: 9 }, { x: 9, y: 9 }]);
+      const [a, b] = map.segment(
+        [
+          [0, 0],
+          [0, 1],
+        ],
+        [
+          { x: 9, y: 9 },
+          { x: 9, y: 9 },
+        ]
+      );
       expect(near(a, map.sheet([0, 0])!, 1e-12) && near(b, map.sheet([0, 1])!, 1e-12)).toBe(true);
       // Off the sheet, nothing.
       expect(map.sheet([2, 2])).toBeNull();
@@ -142,7 +184,8 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     for (let y = 5; y < drawn.camera.height && !only; y += 10) {
       for (let x = 5; x < drawn.camera.width && !only; x += 10) {
         const hit = pickSpatialMesh(posed, drawn.camera, [x, y]);
-        if (hit && !pickSpatialMesh(r.built.mesh, drawn.camera, [x, y])) only = { px: [x, y], face: hit.face };
+        if (hit && !pickSpatialMesh(r.built.mesh, drawn.camera, [x, y]))
+          only = { px: [x, y], face: hit.face };
       }
     }
     expect(only).not.toBeNull();
@@ -159,7 +202,13 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const r = await raised();
     const a = r.mapAt(r.defaultView, FRAME);
     const b = r.mapAt(r.defaultView, PANNED);
-    for (const point of [TABLE_POINT, STANDING_POINT, [0.9, 0.1], [0.6, 0.95], [0.05, 0.5]] as SheetPoint[]) {
+    for (const point of [
+      TABLE_POINT,
+      STANDING_POINT,
+      [0.9, 0.1],
+      [0.6, 0.95],
+      [0.05, 0.5],
+    ] as SheetPoint[]) {
       const p = a.sheet(point);
       const q = b.sheet(point);
       expect(p && q && near(p, q, 1e-9)).toBe(true);
@@ -192,7 +241,8 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const r = await raised();
     const tablePlane = planeOfPoint(r.mapAt(r.defaultView), TABLE_POINT);
     const standingPlane = planeOfPoint(r.mapAt(r.defaultView), STANDING_POINT);
-    const sheets = (index: FoldPickIndex) => index.folded.points.map((point) => point.sheet.join(','));
+    const sheets = (index: FoldPickIndex) =>
+      index.folded.points.map((point) => point.sheet.join(','));
     // From above the table, its far corners are targets; from beyond the standing half they are behind it.
     const above = picking(r, r.mapAt(r.defaultView)).index(tablePlane)!;
     expect(sheets(above)).toEqual(expect.arrayContaining(['0,0', '0,1']));
@@ -224,9 +274,19 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const pointer = map.sheet([0.985, 0.985])!;
     const found = foldPlacedHitIndex(picks, 'folded', pointer, [])!;
     expect(found.plane).toBe(standingPlane);
-    const pick = resolveFoldPick(found.index, 'folded', pointer, RADII, { snap: 'point', edges: false, free: false })!;
+    const pick = resolveFoldPick(found.index, 'folded', pointer, RADII, {
+      snap: 'point',
+      edges: false,
+      free: false,
+    })!;
     expect(pick).toMatchObject({ kind: 'point', provenance: 'vertex', sheet: [1, 1] });
-    const hit = foldPlacedHit(map, found.index, found.plane, { pane: 'folded', at: pointer, pick }, pointer);
+    const hit = foldPlacedHit(
+      map,
+      found.index,
+      found.plane,
+      { pane: 'folded', at: pointer, pick },
+      pointer
+    );
     expect(hit.pick?.placed).toMatchObject({ plane: standingPlane, seen: 'front' });
     // `on` is strictly inside the face under the pointer.
     const on = hit.pick!.placed!.on;
@@ -239,10 +299,20 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     expect(foldPlacedHitIndex(picks, 'folded', tableCorner, [])?.plane).toBe(tablePlane);
     const fixed = foldPlacedHitIndex(picks, 'folded', tableCorner, [hit.pick!])!;
     expect(fixed.plane).toBe(standingPlane);
-    expect(resolveFoldPick(fixed.index, 'folded', tableCorner, RADII, { snap: 'point', edges: false, free: false })).toBeNull();
+    expect(
+      resolveFoldPick(fixed.index, 'folded', tableCorner, RADII, {
+        snap: 'point',
+        edges: false,
+        free: false,
+      })
+    ).toBeNull();
     // On the crease-pattern pane, the plane is the one of the face under the point.
-    expect(foldPlacedHitIndex(picks, 'crease-pattern', { x: 0.8, y: 0.3 }, [])?.plane).toBe(standingPlane);
-    expect(foldPlacedHitIndex(picks, 'crease-pattern', { x: 0.2, y: 0.3 }, [])?.plane).toBe(tablePlane);
+    expect(foldPlacedHitIndex(picks, 'crease-pattern', { x: 0.8, y: 0.3 }, [])?.plane).toBe(
+      standingPlane
+    );
+    expect(foldPlacedHitIndex(picks, 'crease-pattern', { x: 0.2, y: 0.3 }, [])?.plane).toBe(
+      tablePlane
+    );
   });
 
   it('drops a point anywhere on the frontmost face with Alt, and nowhere off the fixed plane', async () => {
@@ -251,17 +321,33 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const picks = picking(r, map);
     const pointer = map.sheet([0.81, 0.37])!;
     const found = foldPlacedHitIndex(picks, 'folded', pointer, [])!;
-    const free = resolveFoldPick(found.index, 'folded', pointer, RADII, { snap: 'point', edges: false, free: true });
+    const free = resolveFoldPick(found.index, 'folded', pointer, RADII, {
+      snap: 'point',
+      edges: false,
+      free: true,
+    });
     expect(free?.kind).toBe('point');
     if (free?.kind !== 'point') return;
     expect(free.provenance).toBe('free');
     expect(free.sheet[0]).toBeCloseTo(0.81, 6);
     expect(free.sheet[1]).toBeCloseTo(0.37, 6);
     // With the standing plane fixed, Alt over the table takes nothing.
-    const first = foldPlacedHit(map, found.index, found.plane, { pane: 'folded', at: pointer, pick: free }, pointer).pick!;
+    const first = foldPlacedHit(
+      map,
+      found.index,
+      found.plane,
+      { pane: 'folded', at: pointer, pick: free },
+      pointer
+    ).pick!;
     const table = map.sheet([0.2, 0.5])!;
     const fixed = foldPlacedHitIndex(picks, 'folded', table, [first])!;
-    expect(resolveFoldPick(fixed.index, 'folded', table, RADII, { snap: 'point', edges: false, free: true })).toBeNull();
+    expect(
+      resolveFoldPick(fixed.index, 'folded', table, RADII, {
+        snap: 'point',
+        edges: false,
+        free: true,
+      })
+    ).toBeNull();
   });
 
   it('lands a Valley picked on the standing half with the letter as the eye saw it, from either side', async () => {
@@ -274,17 +360,40 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
       const map = r.mapAt(angles);
       const picks = picking(r, map);
       // A free line across the standing half at three quarters of the sheet, clicked on the picture.
-      const ends = ([[0.75, 0.02], [0.75, 0.98]] as SheetPoint[]).map((sheet) => {
+      const ends = (
+        [
+          [0.75, 0.02],
+          [0.75, 0.98],
+        ] as SheetPoint[]
+      ).map((sheet) => {
         const pointer = map.sheet(sheet)!;
         const found = foldPlacedHitIndex(picks, 'folded', pointer, [])!;
-        const pick = resolveFoldPick(found.index, 'folded', pointer, RADII, { snap: 'free', edges: false, free: false })!;
-        return foldPlacedHit(map, found.index, found.plane, { pane: 'folded', at: pointer, pick }, pointer).pick!;
+        const pick = resolveFoldPick(found.index, 'folded', pointer, RADII, {
+          snap: 'free',
+          edges: false,
+          free: false,
+        })!;
+        return foldPlacedHit(
+          map,
+          found.index,
+          found.plane,
+          { pane: 'folded', at: pointer, pick },
+          pointer
+        ).pick!;
       });
       const [first] = ends;
       expect(first!.placed?.seen).toBe(side);
       const index = picks.index(first!.placed!.plane, first!.placed)!;
       const built = buildFoldStep(
-        { kind: 'valley', precreaseDirection: 'valley', lineMode: 'free', picks: ends as FoldPick[], candidate: null, swapped: false, seed: FOLD_EVERY_LAYER },
+        {
+          kind: 'valley',
+          precreaseDirection: 'valley',
+          lineMode: 'free',
+          picks: ends as FoldPick[],
+          candidate: null,
+          swapped: false,
+          seed: FOLD_EVERY_LAYER,
+        },
         index
       );
       expect(built.status).toBe('built');
@@ -296,13 +405,33 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
       const scene = placedScene(r.e.calls, folded.state);
       // The quarter that moved lies on the side of the standing half the eye was on.
       const render = scene.spatial.render;
-      const after = foldPlacedMap(scene.spatial, foldPlacedMesh(scene.spatial)!, (() => {
-        const built3d = foldPlacedMesh(scene.spatial)!;
-        const home = foldHomeRotation(scene.view);
-        const pivot = foldMeshPivot(built3d, home);
-        const request = foldPlacedCamera(FRAME, pivot, foldOrbitView(angles, foldHomeOrient(home, built3d.kernel)));
-        return { camera: cameraUniforms(request.view, [0, 0, 0], built3d.mesh.radius, request.width, request.height, request.principal), pivot, turn: 0, mesh: built3d.mesh };
-      })())!;
+      const after = foldPlacedMap(
+        scene.spatial,
+        foldPlacedMesh(scene.spatial)!,
+        (() => {
+          const built3d = foldPlacedMesh(scene.spatial)!;
+          const home = foldHomeRotation(scene.view);
+          const pivot = foldMeshPivot(built3d, home);
+          const request = foldPlacedCamera(
+            FRAME,
+            pivot,
+            foldOrbitView(angles, foldHomeOrient(home, built3d.kernel))
+          );
+          return {
+            camera: cameraUniforms(
+              request.view,
+              [0, 0, 0],
+              built3d.mesh.radius,
+              request.width,
+              request.height,
+              request.principal
+            ),
+            pivot,
+            turn: 0,
+            mesh: built3d.mesh,
+          };
+        })()
+      )!;
       // Where the folded quarter now covers the half that stayed, the eye sees the quarter: it came toward the eye.
       const moved = [0.95, 0.5] as SheetPoint;
       const stayed = [0.55, 0.5] as SheetPoint;
@@ -316,27 +445,69 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
 
   it('takes the top flap of the picked plane as the eye saw it, read off the plane’s section, and lands it', async () => {
     const r = await raised();
-    for (const [angles, side] of [[r.defaultView, 'front'], [lookingFrom([1, 0, 0.6]), 'back']] as [FoldOrbitAngles, FoldPaperSide][]) {
+    for (const [angles, side] of [
+      [r.defaultView, 'front'],
+      [lookingFrom([1, 0, 0.6]), 'back'],
+    ] as [FoldOrbitAngles, FoldPaperSide][]) {
       const map = r.mapAt(angles);
       const picks = picking(r, map);
-      const ends = ([[0.75, 0.02], [0.75, 0.98]] as SheetPoint[]).map((sheet) => {
+      const ends = (
+        [
+          [0.75, 0.02],
+          [0.75, 0.98],
+        ] as SheetPoint[]
+      ).map((sheet) => {
         const pointer = map.sheet(sheet)!;
         const found = foldPlacedHitIndex(picks, 'folded', pointer, [])!;
-        const pick = resolveFoldPick(found.index, 'folded', pointer, RADII, { snap: 'free', edges: false, free: false })!;
-        return foldPlacedHit(map, found.index, found.plane, { pane: 'folded', at: pointer, pick }, pointer).pick!;
+        const pick = resolveFoldPick(found.index, 'folded', pointer, RADII, {
+          snap: 'free',
+          edges: false,
+          free: false,
+        })!;
+        return foldPlacedHit(
+          map,
+          found.index,
+          found.plane,
+          { pane: 'folded', at: pointer, pick },
+          pointer
+        ).pick!;
       });
       const placed = ends[0]!.placed!;
       expect(placed.seen).toBe(side);
       const index = picks.index(placed.plane, placed)!;
-      const tools = { tool: 'valley' as const, lineMode: 'free' as const, picks: ends, swapped: false, override: null };
+      const tools = {
+        tool: 'valley' as const,
+        lineMode: 'free' as const,
+        picks: ends,
+        swapped: false,
+        override: null,
+      };
       const probe = lineSectionProbe(tools, index, null)!;
       expect(probe).not.toBeNull();
-      const sectioned = r.e.plane.planeCrossSection(r.state, placed.on, probe.line, probe.side, placed.seen);
+      const sectioned = r.e.plane.planeCrossSection(
+        r.state,
+        placed.on,
+        probe.line,
+        probe.side,
+        placed.seen
+      );
       expect(sectioned.status).toBe('ok');
       if (sectioned.status !== 'ok') return;
       const seed = topFlapSeed(sectioned.section);
-      const built = buildFoldStep({ kind: 'valley', precreaseDirection: 'valley', lineMode: 'free', picks: ends, candidate: null, swapped: false, seed }, index);
-      if (built.status !== 'built' || built.op.kind !== frontRelativeLetter('valley', side)) throw new Error('not built as seen');
+      const built = buildFoldStep(
+        {
+          kind: 'valley',
+          precreaseDirection: 'valley',
+          lineMode: 'free',
+          picks: ends,
+          candidate: null,
+          swapped: false,
+          seed,
+        },
+        index
+      );
+      if (built.status !== 'built' || built.op.kind !== frontRelativeLetter('valley', side))
+        throw new Error('not built as seen');
       // One layer stands at the line: its top flap is every flap there, so every layer.
       expect(sectioned.section.flaps.length).toBe(1);
       expect(seed.scope).toBe('all');
@@ -349,13 +520,31 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const map = r.mapAt(r.defaultView);
     const picks = picking(r, map);
     // Point onto point on the standing half: its top edge's middle onto the hinge's.
-    const clicked = ([[1, 0.5], [0.5, 0.5]] as SheetPoint[]).map((sheet) => {
+    const clicked = (
+      [
+        [1, 0.5],
+        [0.5, 0.5],
+      ] as SheetPoint[]
+    ).map((sheet) => {
       const pointer = map.sheet(sheet)!;
       const found = foldPlacedHitIndex(picks, 'folded', pointer, [])!;
-      const pick = resolveFoldPick(found.index, 'folded', pointer, RADII, { snap: 'point', edges: false, free: false })!;
-      return foldPlacedHit(map, found.index, found.plane, { pane: 'folded', at: pointer, pick }, pointer).pick!;
+      const pick = resolveFoldPick(found.index, 'folded', pointer, RADII, {
+        snap: 'point',
+        edges: false,
+        free: false,
+      })!;
+      return foldPlacedHit(
+        map,
+        found.index,
+        found.plane,
+        { pane: 'folded', at: pointer, pick },
+        pointer
+      ).pick!;
     });
-    expect(clicked.map((pick) => pick.kind === 'point' && pick.sheet)).toEqual([[1, 0.5], [0.5, 0.5]]);
+    expect(clicked.map((pick) => pick.kind === 'point' && pick.sheet)).toEqual([
+      [1, 0.5],
+      [0.5, 0.5],
+    ]);
     const placed = clicked[0]!.placed!;
     const line = axiomLineOfPicks('axiom-2', clicked)!;
     const calls = { ...r.e.calls, ...r.e.plane };
@@ -366,7 +555,15 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     // The fold line is the standing half's crease at three quarters: in the plane's frame, where the picks' scene points are.
     const index = picks.index(placed.plane, placed)!;
     const built = buildFoldStep(
-      { kind: 'valley', precreaseDirection: 'valley', lineMode: 'axiom-2', picks: clicked, candidate: candidate!, swapped: false, seed: FOLD_EVERY_LAYER },
+      {
+        kind: 'valley',
+        precreaseDirection: 'valley',
+        lineMode: 'axiom-2',
+        picks: clicked,
+        candidate: candidate!,
+        swapped: false,
+        seed: FOLD_EVERY_LAYER,
+      },
       index
     );
     if (built.status !== 'built') throw new Error(built.status);
@@ -374,22 +571,48 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     expect(built.op).toMatchObject({ kind: 'valley', on: placed.on });
     expect(landed(r.e.calls.step(r.state, built.op, built.choices)).state).toBeGreaterThan(0);
     // The flat call refuses a 3D state: only the plane's answers.
-    expect(r.e.calls.axiomCandidates(r.state, line)).toMatchObject({ status: 'refused', refusal: { code: 'placed_parent' } });
+    expect(r.e.calls.axiomCandidates(r.state, line)).toMatchObject({
+      status: 'refused',
+      refusal: { code: 'placed_parent' },
+    });
   });
 
   it('refuses a line across the standing half joined along its whole edge, and draws the located line on the picture', async () => {
     const r = await raised();
     const map = r.mapAt(r.defaultView);
     const picks = picking(r, map);
-    const ends = ([[0.52, 0.5], [0.98, 0.5]] as SheetPoint[]).map((sheet) => {
+    const ends = (
+      [
+        [0.52, 0.5],
+        [0.98, 0.5],
+      ] as SheetPoint[]
+    ).map((sheet) => {
       const pointer = map.sheet(sheet)!;
       const found = foldPlacedHitIndex(picks, 'folded', pointer, [])!;
-      const pick = resolveFoldPick(found.index, 'folded', pointer, RADII, { snap: 'free', edges: false, free: false })!;
-      return foldPlacedHit(map, found.index, found.plane, { pane: 'folded', at: pointer, pick }, pointer).pick!;
+      const pick = resolveFoldPick(found.index, 'folded', pointer, RADII, {
+        snap: 'free',
+        edges: false,
+        free: false,
+      })!;
+      return foldPlacedHit(
+        map,
+        found.index,
+        found.plane,
+        { pane: 'folded', at: pointer, pick },
+        pointer
+      ).pick!;
     });
     const index = picks.index(ends[0]!.placed!.plane, ends[0]!.placed)!;
     const built = buildFoldStep(
-      { kind: 'valley', precreaseDirection: 'valley', lineMode: 'free', picks: ends, candidate: null, swapped: false, seed: FOLD_EVERY_LAYER },
+      {
+        kind: 'valley',
+        precreaseDirection: 'valley',
+        lineMode: 'free',
+        picks: ends,
+        candidate: null,
+        swapped: false,
+        seed: FOLD_EVERY_LAYER,
+      },
       index
     );
     if (built.status !== 'built') throw new Error('not built');
@@ -406,19 +629,57 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
   it('places the picks and the crease pattern’s echo on the picture, and the folded pane’s echo on the crease pattern', async () => {
     const r = await raised();
     const map = r.mapAt(r.defaultView);
-    const inks: FoldOverlayInks = { accent: [0, 0, 1, 1], mark: [0, 1, 0, 1], outline: [1, 1, 1, 1], selection: [1, 1, 0, 1] };
-    const echo: FoldPick = { kind: 'point', provenance: 'vertex', sheet: [1, 1], mark: null, scene: null };
-    const folded = foldPaneOverlay({ pane: 'folded', scene: null, picks: [], hovered: null, freeFrom: null, marks: [], inks, spread: map, echo });
+    const inks: FoldOverlayInks = {
+      accent: [0, 0, 1, 1],
+      mark: [0, 1, 0, 1],
+      outline: [1, 1, 1, 1],
+      selection: [1, 1, 0, 1],
+    };
+    const echo: FoldPick = {
+      kind: 'point',
+      provenance: 'vertex',
+      sheet: [1, 1],
+      mark: null,
+      scene: null,
+    };
+    const folded = foldPaneOverlay({
+      pane: 'folded',
+      scene: null,
+      picks: [],
+      hovered: null,
+      freeFrom: null,
+      marks: [],
+      inks,
+      spread: map,
+      echo,
+    });
     const at = map.sheet([1, 1])!;
     expect(folded.points?.count).toBe(1);
     expect(folded.points!.center[0]).toBeCloseTo(at.x, 5);
     expect(folded.points!.center[1]).toBeCloseTo(at.y, 5);
-    const creases = foldPaneOverlay({ pane: 'crease-pattern', scene: null, picks: [], hovered: null, freeFrom: null, marks: [], inks, echo });
+    const creases = foldPaneOverlay({
+      pane: 'crease-pattern',
+      scene: null,
+      picks: [],
+      hovered: null,
+      freeFrom: null,
+      marks: [],
+      inks,
+      echo,
+    });
     expect([creases.points!.center[0], creases.points!.center[1]]).toEqual([1, 1]);
     // A refused line is inked as refused.
     const refused = foldPaneOverlay({
-      pane: 'folded', scene: null, picks: [], hovered: null, freeFrom: null, marks: [], inks, spread: map,
-      located: [[at, { x: at.x + 0.1, y: at.y }]], locatedInk: [1, 0, 0, 1],
+      pane: 'folded',
+      scene: null,
+      picks: [],
+      hovered: null,
+      freeFrom: null,
+      marks: [],
+      inks,
+      spread: map,
+      located: [[at, { x: at.x + 0.1, y: at.y }]],
+      locatedInk: [1, 0, 0, 1],
     });
     expect(Array.from(refused.strokes!.color.subarray(0, 4))).toEqual([1, 0, 0, 1]);
   });
@@ -427,17 +688,50 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const e = await engine();
     let state = landed(e.calls.sheet(SQUARE)).state;
     const precrease = (through: [SheetPoint, SheetPoint], moving: SheetPoint) => {
-      state = landed(e.calls.step(state, { kind: 'precrease', direction: 'valley', line: { via: 'free', through }, moving, seed: { scope: 'all' } })).state;
+      state = landed(
+        e.calls.step(state, {
+          kind: 'precrease',
+          direction: 'valley',
+          line: { via: 'free', through },
+          moving,
+          seed: { scope: 'all' },
+        })
+      ).state;
     };
-    for (const x of [0.125, 0.25, 0.375, 0.625, 0.75, 0.875]) precrease([[x, 0], [x, 1]], [x + 0.01, 0.5]);
-    for (const y of [0.25, 0.5, 0.75]) precrease([[0, y], [1, y]], [0.5, y + 0.01]);
+    for (const x of [0.125, 0.25, 0.375, 0.625, 0.75, 0.875])
+      precrease(
+        [
+          [x, 0],
+          [x, 1],
+        ],
+        [x + 0.01, 0.5]
+      );
+    for (const y of [0.25, 0.5, 0.75])
+      precrease(
+        [
+          [0, y],
+          [1, y],
+        ],
+        [0.5, y + 0.01]
+      );
     state = landed(e.calls.step(state, { ...RAISE, moving: [0.8, 0.6], on: [0.8, 0.6] })).state;
     const scene = placedScene(e.calls, state);
     const built = foldPlacedMesh(scene.spatial)!;
     const home = foldHomeRotation(scene.view);
     const pivot = foldMeshPivot(built, home);
-    const request = foldPlacedCamera(FRAME, pivot, foldOrbitView(FOLD_TOP_VIEW, foldHomeOrient(home, built.kernel)));
-    const camera = cameraUniforms(request.view, [0, 0, 0], built.mesh.radius, request.width, request.height, request.principal);
+    const request = foldPlacedCamera(
+      FRAME,
+      pivot,
+      foldOrbitView(FOLD_TOP_VIEW, foldHomeOrient(home, built.kernel))
+    );
+    const camera = cameraUniforms(
+      request.view,
+      [0, 0, 0],
+      built.mesh.radius,
+      request.width,
+      request.height,
+      request.principal
+    );
     const map = foldPlacedMap(scene.spatial, built, { camera, pivot, turn: 0, mesh: built.mesh })!;
     const faces = scene.spatial.render.face_count;
     expect(faces).toBeGreaterThanOrEqual(16);
@@ -454,11 +748,19 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
       return true;
     };
     let seed = 7;
-    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const points: SheetPoint[] = [[0, 0], [1, 1], [0.5, 0.5], [0.125, 0.25], [1.2, 0.5]];
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const points: SheetPoint[] = [
+      [0, 0],
+      [1, 1],
+      [0.5, 0.5],
+      [0.125, 0.25],
+      [1.2, 0.5],
+    ];
     for (let k = 0; k < 200; k += 1) points.push([random(), random()]);
     for (const point of points) {
-      const brute = Array.from({ length: faces }, (_, face) => face).filter((face) => inside(map.faceRing(face), point));
+      const brute = Array.from({ length: faces }, (_, face) => face).filter((face) =>
+        inside(map.faceRing(face), point)
+      );
       expect(map.facesAt(point)).toEqual(brute);
     }
   });
@@ -470,8 +772,19 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const built = foldPlacedMesh(scene.spatial)!;
     const home = foldHomeRotation(scene.view);
     const pivot = foldMeshPivot(built, home);
-    const request = foldPlacedCamera(FRAME, pivot, foldOrbitView(FOLD_TOP_VIEW, foldHomeOrient(home, built.kernel)));
-    const camera = cameraUniforms(request.view, [0, 0, 0], built.mesh.radius, request.width, request.height, request.principal);
+    const request = foldPlacedCamera(
+      FRAME,
+      pivot,
+      foldOrbitView(FOLD_TOP_VIEW, foldHomeOrient(home, built.kernel))
+    );
+    const camera = cameraUniforms(
+      request.view,
+      [0, 0, 0],
+      built.mesh.radius,
+      request.width,
+      request.height,
+      request.principal
+    );
     const map = foldPlacedMap(scene.spatial, built, { camera, pivot, turn: 0, mesh: built.mesh })!;
     // Turned over, the table half shows its back to the eye, and its sheet points still lie on it.
     const table = map.facesAt(TABLE_POINT)[0]!;
@@ -488,17 +801,30 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const map = r.mapAt(r.defaultView);
     const picks = picking(r, map);
     const from = map.sheet([0.75, 0.3])!;
-    const first = clickAt(picks, from, [], { snap: 'free', edges: false, free: false })!.pick as FoldFreePick;
+    const first = clickAt(picks, from, [], { snap: 'free', edges: false, free: false })!
+      .pick as FoldFreePick;
     expect(first.placed).toBeDefined();
     // Beyond the standing half's top corner, off the paper.
     const corner = map.sheet([1, 1])!;
     const middle = map.sheet(STANDING_POINT)!;
-    const off = { x: corner.x + (corner.x - middle.x) * 0.3, y: corner.y + (corner.y - middle.y) * 0.3 };
+    const off = {
+      x: corner.x + (corner.x - middle.x) * 0.3,
+      y: corner.y + (corner.y - middle.y) * 0.3,
+    };
     expect(map.paperAt(off)).toBeNull();
     const hovered = clickAt(picks, off, [first], { snap: 'free', edges: false, free: false })!;
     expect(hovered.pick).toMatchObject({ kind: 'free', sheet: null });
     const index = picks.index(first.placed!.plane, first.placed)!;
-    const overlay = foldPaneOverlay({ pane: 'folded', scene: null, picks: [first], hovered, freeFrom: first, marks: [], inks: INKS, spread: index.spread });
+    const overlay = foldPaneOverlay({
+      pane: 'folded',
+      scene: null,
+      picks: [first],
+      hovered,
+      freeFrom: first,
+      marks: [],
+      inks: INKS,
+      spread: index.spread,
+    });
     // The hover's ring, drawn last, is under the pointer.
     const dots = overlay.points!;
     const k = dots.count - 1;
@@ -516,11 +842,27 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const picks = picking(r, map);
     // A free line across the standing half, slanting across its crease at y = ½.
     const line = (y: number): SheetPoint => [0.6 + (0.3 * (y - 0.1)) / 0.7, y];
-    const first = clickAt(picks, map.sheet(line(0.1))!, [], { snap: 'free', edges: false, free: false })!.pick!;
-    const second = clickAt(picks, map.sheet(line(0.8))!, [first], { snap: 'free', edges: false, free: false })!.pick!;
+    const first = clickAt(picks, map.sheet(line(0.1))!, [], {
+      snap: 'free',
+      edges: false,
+      free: false,
+    })!.pick!;
+    const second = clickAt(picks, map.sheet(line(0.8))!, [first], {
+      snap: 'free',
+      edges: false,
+      free: false,
+    })!.pick!;
     const index = picks.index(first.placed!.plane, first.placed)!;
     const built = buildFoldStep(
-      { kind: 'precrease', precreaseDirection: 'valley', lineMode: 'free', picks: [first, second], candidate: null, swapped: false, seed: FOLD_EVERY_LAYER },
+      {
+        kind: 'precrease',
+        precreaseDirection: 'valley',
+        lineMode: 'free',
+        picks: [first, second],
+        candidate: null,
+        swapped: false,
+        seed: FOLD_EVERY_LAYER,
+      },
       index
     );
     if (built.status !== 'built') throw new Error('not built');
@@ -528,10 +870,14 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     // Its stretch across the standing half, drawn where the picture draws the line where it meets the paper's edges.
     expect(along.pieces.length).toBe(1);
     const ends = [map.sheet(line(0))!, map.sheet(line(1))!];
-    for (const end of along.pieces[0]!) expect(ends.some((each) => near(end, each, 1e-5))).toBe(true);
+    for (const end of along.pieces[0]!)
+      expect(ends.some((each) => near(end, each, 1e-5))).toBe(true);
     // Every point of it a click snaps to is drawn where the picture draws its sheet point, the crease's crossing among them.
-    for (const target of along.targets) expect(near(target.at, map.sheet(target.sheet)!, 1e-5)).toBe(true);
-    const crossing = along.targets.find((target) => target.provenance === 'crossing' && Math.abs(target.sheet[1] - 0.5) < 1e-6)!;
+    for (const target of along.targets)
+      expect(near(target.at, map.sheet(target.sheet)!, 1e-5)).toBe(true);
+    const crossing = along.targets.find(
+      (target) => target.provenance === 'crossing' && Math.abs(target.sheet[1] - 0.5) < 1e-6
+    )!;
     expect(crossing.sheet[0]).toBeCloseTo(line(0.5)[0], 6);
     // A click there takes it, named by its sheet point and read in the plane's frame.
     const pick = resolveAlongPick(index, along, crossing.at, RADII, false)!;
@@ -551,33 +897,81 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const standing = planeOfPoint(map, STANDING_POINT);
     const index = picks.index(standing)!;
     const lines = foldJudgedLines(index);
-    const across = lines.find(({ sheet: [a, b] }) => Math.abs(a[1] - 0.5) < 1e-9 && Math.abs(b[1] - 0.5) < 1e-9 && Math.min(a[0], b[0]) >= 0.5 - 1e-9)!;
-    const hinge = lines.find(({ sheet: [a, b], segment }) => segment !== 'raw_edge' && Math.abs(a[0] - 0.5) < 1e-9 && Math.abs(b[0] - 0.5) < 1e-9)!;
+    const across = lines.find(
+      ({ sheet: [a, b] }) =>
+        Math.abs(a[1] - 0.5) < 1e-9 &&
+        Math.abs(b[1] - 0.5) < 1e-9 &&
+        Math.min(a[0], b[0]) >= 0.5 - 1e-9
+    )!;
+    const hinge = lines.find(
+      ({ sheet: [a, b], segment }) =>
+        segment !== 'raw_edge' && Math.abs(a[0] - 0.5) < 1e-9 && Math.abs(b[0] - 0.5) < 1e-9
+    )!;
     expect(across).toBeDefined();
     expect(hinge).toBeDefined();
-    const judge = (line: FoldSegmentPick) => foldJudgeLine({ line, index, map, plane: standing, tool: 'valley', seed: { scope: 'top' }, asks: judgeAsks(r) });
+    const judge = (line: FoldSegmentPick) =>
+      foldJudgeLine({
+        line,
+        index,
+        map,
+        plane: standing,
+        tool: 'valley',
+        seed: { scope: 'top' },
+        asks: judgeAsks(r),
+      });
     expect(await judge(across)).toBe(true);
     expect(await judge(hinge)).toBe(false);
     // The engine refuses the fold along it either way: both its halves are held.
-    const stamped = foldPlacedHit(map, index, standing, { pane: 'folded', at: map.sheet([0.8, 0.5])!, pick: across }, map.sheet([0.8, 0.5])!).pick!;
+    const stamped = foldPlacedHit(
+      map,
+      index,
+      standing,
+      { pane: 'folded', at: map.sheet([0.8, 0.5])!, pick: across },
+      map.sheet([0.8, 0.5])!
+    ).pick!;
     for (const swapped of [false, true]) {
-      const built = buildFoldStep({ kind: 'valley', precreaseDirection: 'valley', lineMode: 'crease', picks: [stamped], candidate: null, swapped, seed: FOLD_EVERY_LAYER }, index);
+      const built = buildFoldStep(
+        {
+          kind: 'valley',
+          precreaseDirection: 'valley',
+          lineMode: 'crease',
+          picks: [stamped],
+          candidate: null,
+          swapped,
+          seed: FOLD_EVERY_LAYER,
+        },
+        index
+      );
       if (built.status !== 'built') throw new Error('not built');
-      expect(r.e.calls.step(r.state, built.op, built.choices)).toMatchObject({ status: 'refused', refusal: { code: 'fold_paper_held' } });
+      expect(r.e.calls.step(r.state, built.op, built.choices)).toMatchObject({
+        status: 'refused',
+        refusal: { code: 'fold_paper_held' },
+      });
     }
     // A line the engine refuses never lights: a click on it takes nothing. One it offers is taken.
     const rule = { snap: 'crease-required' as const, edges: false, free: false };
     const onAcross = map.sheet([0.8, 0.5])!;
     expect(clickAt(picks, onAcross, [], rule)?.pick).toMatchObject({ kind: 'segment' });
-    const judged = { ...picks, refuses: (plane: number, line: FoldSegmentPick) => plane === standing && foldPlacedLineKey(line) === foldPlacedLineKey(across) };
+    const judged = {
+      ...picks,
+      refuses: (plane: number, line: FoldSegmentPick) =>
+        plane === standing && foldPlacedLineKey(line) === foldPlacedLineKey(across),
+    };
     expect(clickAt(judged, onAcross, [], rule)?.pick ?? null).toBeNull();
     // From the crease-pattern pane too: the same crease by its sheet ends.
     const onSheet = { x: 0.8, y: 0.5 };
-    const fromCp = foldPlacedHitTest(judged, 'crease-pattern', onSheet, [], RADII.point, (each) => ({
-      pane: 'crease-pattern',
-      at: onSheet,
-      pick: resolveFoldPick(each, 'crease-pattern', onSheet, RADII, rule),
-    }));
+    const fromCp = foldPlacedHitTest(
+      judged,
+      'crease-pattern',
+      onSheet,
+      [],
+      RADII.point,
+      (each) => ({
+        pane: 'crease-pattern',
+        at: onSheet,
+        pick: resolveFoldPick(each, 'crease-pattern', onSheet, RADII, rule),
+      })
+    );
     expect(fromCp?.pick ?? null).toBeNull();
     const onHinge = map.sheet([0.5, 0.8])!;
     expect(clickAt(judged, onHinge, [], rule)?.pick).toMatchObject({ kind: 'segment' });
@@ -587,11 +981,27 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const r = await raised();
     const map = r.mapAt(r.defaultView);
     const picks = picking(r, map);
-    const first = clickAt(picks, map.sheet([0.52, 0.5])!, [], { snap: 'free', edges: false, free: false })!.pick!;
-    const second = clickAt(picks, map.sheet([0.98, 0.5])!, [first], { snap: 'free', edges: false, free: false })!.pick!;
+    const first = clickAt(picks, map.sheet([0.52, 0.5])!, [], {
+      snap: 'free',
+      edges: false,
+      free: false,
+    })!.pick!;
+    const second = clickAt(picks, map.sheet([0.98, 0.5])!, [first], {
+      snap: 'free',
+      edges: false,
+      free: false,
+    })!.pick!;
     const index = picks.index(first.placed!.plane, first.placed)!;
     const built = buildFoldStep(
-      { kind: 'valley', precreaseDirection: 'valley', lineMode: 'free', picks: [first, second], candidate: null, swapped: false, seed: FOLD_EVERY_LAYER },
+      {
+        kind: 'valley',
+        precreaseDirection: 'valley',
+        lineMode: 'free',
+        picks: [first, second],
+        candidate: null,
+        swapped: false,
+        seed: FOLD_EVERY_LAYER,
+      },
       index
     );
     if (built.status !== 'built') throw new Error('not built');
@@ -605,27 +1015,47 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     held.creasePattern.forEach(([a, b], k) => {
       expect([a.x, b.x]).toEqual([0.5, 0.5]);
       const [p, q] = held.folded[k]!;
-      expect(near(p, map.sheet([a.x, a.y])!, 1e-9) && near(q, map.sheet([b.x, b.y])!, 1e-9)).toBe(true);
+      expect(near(p, map.sheet([a.x, a.y])!, 1e-9) && near(q, map.sheet([b.x, b.y])!, 1e-9)).toBe(
+        true
+      );
     });
     // Drawn on each pane in the ink given, over the paper.
     const red: [number, number, number, number] = [1, 0, 0, 1];
-    for (const [pane, lines] of [['crease-pattern', held.creasePattern], ['folded', held.folded]] as const) {
-      const overlay = foldPaneOverlay({ pane, scene: null, picks: [], hovered: null, freeFrom: null, marks: [], inks: INKS, spread: index.spread, held: { lines, ink: red } });
+    for (const [pane, lines] of [
+      ['crease-pattern', held.creasePattern],
+      ['folded', held.folded],
+    ] as const) {
+      const overlay = foldPaneOverlay({
+        pane,
+        scene: null,
+        picks: [],
+        hovered: null,
+        freeFrom: null,
+        marks: [],
+        inks: INKS,
+        spread: index.spread,
+        held: { lines, ink: red },
+      });
       expect(overlay.strokes?.count).toBe(lines.length);
       expect(Array.from(overlay.strokes!.color.subarray(0, 4))).toEqual(red);
     }
     // The faces it names, inked on the picture by the render model's face index.
     const fills = foldPlacedRefusedFills(r.scene, refused.faces, red)!;
     expect(fills).toHaveLength(1);
-    expect(fills[0]!.faces.map((face) => r.scene.spatial.face_ids[face]).sort()).toEqual(refused.faces.filter((id) => r.scene.spatial.face_ids.includes(id)).sort());
+    expect(fills[0]!.faces.map((face) => r.scene.spatial.face_ids[face]).sort()).toEqual(
+      refused.faces.filter((id) => r.scene.spatial.face_ids.includes(id)).sort()
+    );
     expect(fills[0]!.faces.length).toBeGreaterThan(0);
   });
 
   it('offers no line or middle that nearer paper covers: from behind the standing half, the table’s far edge is no target', async () => {
     const r = await raised();
-    const farEdge = ({ sheet: [a, b] }: FoldSegmentPick) => Math.abs(a[0]) < 1e-9 && Math.abs(b[0]) < 1e-9;
+    const farEdge = ({ sheet: [a, b] }: FoldSegmentPick) =>
+      Math.abs(a[0]) < 1e-9 && Math.abs(b[0]) < 1e-9;
     const above = r.mapAt(r.defaultView);
-    expect(picking(r, above).index(planeOfPoint(above, TABLE_POINT))!.folded.segments.some(farEdge)).toBe(true);
+    expect(
+      picking(r, above).index(planeOfPoint(above, TABLE_POINT))!.folded.segments.some(farEdge)
+    ).toBe(true);
     const behind = r.mapAt(lookingFrom([1, 0, 0.3]));
     const table = planeOfPoint(behind, TABLE_POINT);
     const index = picking(r, behind).index(table)!;
@@ -645,13 +1075,18 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const corner = map.sheet([1, 0])!;
     const middle = map.sheet(STANDING_POINT)!;
     const away = Math.hypot(corner.x - middle.x, corner.y - middle.y);
-    const off = { x: corner.x + ((corner.x - middle.x) / away) * RADII.point * 0.5, y: corner.y + ((corner.y - middle.y) / away) * RADII.point * 0.5 };
+    const off = {
+      x: corner.x + ((corner.x - middle.x) / away) * RADII.point * 0.5,
+      y: corner.y + ((corner.y - middle.y) / away) * RADII.point * 0.5,
+    };
     expect(map.paperAt(off)).toBeNull();
     expect(foldPlacedPlaneAt(map, 'folded', off, [])).toBeNull();
     expect(foldPlacedPlaneAt(map, 'folded', off, [], RADII.point)).toBe(standing);
     const hit = clickAt(picks, off, [], { snap: 'point', edges: false, free: false })!;
     expect(hit.pick).toMatchObject({ kind: 'point', sheet: [1, 0], placed: { plane: standing } });
     // A free line's first end there would name no paper, so no plane for the fold: it takes nothing.
-    expect(clickAt(picks, off, [], { snap: 'free', edges: false, free: false })?.pick ?? null).toBeNull();
+    expect(
+      clickAt(picks, off, [], { snap: 'free', edges: false, free: false })?.pick ?? null
+    ).toBeNull();
   });
 });

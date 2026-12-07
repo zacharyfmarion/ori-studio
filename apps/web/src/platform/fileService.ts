@@ -361,9 +361,7 @@ function trackWebSave(mode: WebSaveMode): void {
   track('project save target', { mode });
 }
 
-async function saveBrowserTextFile(
-  options: SaveTextFileOptions
-): Promise<SaveFileResult | null> {
+async function saveBrowserTextFile(options: SaveTextFileOptions): Promise<SaveFileResult | null> {
   const name = ensureExtension(options.suggestedName, options.extensions[0] ?? 'txt');
 
   const existing = options.path ? webSaveTargets.get(options.path) : undefined;
@@ -700,7 +698,11 @@ class TauriFileService implements FileService {
       multiple: options.multiple ?? true,
       filters: desktopOpenFilters(options.filterName ?? 'Image', options.extensions),
     });
-    const paths = Array.isArray(selected) ? selected : typeof selected === 'string' ? [selected] : [];
+    const paths = Array.isArray(selected)
+      ? selected
+      : typeof selected === 'string'
+        ? [selected]
+        : [];
     return paths.length > 0 ? paths.map(pickedFileFromPath) : null;
   }
 
@@ -883,7 +885,10 @@ export async function pickImportFolder(title: string): Promise<FolderReader | nu
     return async (recursive) => {
       try {
         const paths = await invoke<string[]>('list_import_folder', { path: folder, recursive });
-        return paths.map((path) => ({ ...pickedFileFromPath(path), name: folderRelativeName(folder, path) }));
+        return paths.map((path) => ({
+          ...pickedFileFromPath(path),
+          name: folderRelativeName(folder, path),
+        }));
       } catch (error) {
         if (error === DESKTOP_FOLDER_TOO_LARGE) throw new FolderTooLargeError();
         throw error;
@@ -927,5 +932,7 @@ export async function pickImportFolder(title: string): Promise<FolderReader | nu
 export function folderRelativeName(folder: string, path: string): string {
   const root = folder.replace(/[\\/]+$/, '');
   const parent = root.slice(0, Math.max(root.lastIndexOf('/'), root.lastIndexOf('\\')) + 1);
-  return path.startsWith(parent) ? path.slice(parent.length).replaceAll('\\', '/') : filenameFromPath(path);
+  return path.startsWith(parent)
+    ? path.slice(parent.length).replaceAll('\\', '/')
+    : filenameFromPath(path);
 }

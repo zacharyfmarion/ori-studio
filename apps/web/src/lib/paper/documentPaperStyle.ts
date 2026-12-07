@@ -27,9 +27,11 @@ import {
 import { normalizePaperStyle, paperStyleEquals, type PaperStyle } from './paperStyle';
 
 /** A style as a document stores it: a built-in by its id with its values, or a resolved style. */
-export type ResolvedDocumentPaperStyle = { preset: string; style: PaperStyle } | { style: PaperStyle };
+export type ResolvedDocumentPaperStyle =
+  { preset: string; style: PaperStyle } | { style: PaperStyle };
 /** The id-only form is accepted from pre-launch files and callers. */
-export type DocumentPaperStyle = ResolvedDocumentPaperStyle | { preset: BuiltInPaperPresetId; style?: never };
+export type DocumentPaperStyle =
+  ResolvedDocumentPaperStyle | { preset: BuiltInPaperPresetId; style?: never };
 
 /** Freeze an id-only style when saving or explicitly choosing it. */
 export function snapshotDocumentPaperStyle(style: DocumentPaperStyle): ResolvedDocumentPaperStyle {
@@ -38,7 +40,9 @@ export function snapshotDocumentPaperStyle(style: DocumentPaperStyle): ResolvedD
 }
 
 /** What a new document draws in: the built-in Diagram style. */
-export const DEFAULT_DOCUMENT_PAPER_STYLE: ResolvedDocumentPaperStyle = snapshotDocumentPaperStyle({ preset: 'diagram' });
+export const DEFAULT_DOCUMENT_PAPER_STYLE: ResolvedDocumentPaperStyle = snapshotDocumentPaperStyle({
+  preset: 'diagram',
+});
 
 /**
  * The style a document stores, as a whole style: a stored snapshot first, with
@@ -55,13 +59,17 @@ const STYLE_KEYS: ReadonlySet<string> = new Set(['preset', 'style']);
  * id-only built-in snapshotted, `fallback` for anything else (absent, or
  * damaged).
  */
-export function readDocumentPaperStyle(value: unknown, fallback: ResolvedDocumentPaperStyle): ResolvedDocumentPaperStyle {
+export function readDocumentPaperStyle(
+  value: unknown,
+  fallback: ResolvedDocumentPaperStyle
+): ResolvedDocumentPaperStyle {
   if (!isRecord(value)) return fallback;
   if (isRecord(value.style)) {
     const style = normalizePaperStyle(value.style);
     return typeof value.preset === 'string' ? { preset: value.preset, style } : { style };
   }
-  if (isBuiltInPaperPresetId(value.preset)) return snapshotDocumentPaperStyle({ preset: value.preset });
+  if (isBuiltInPaperPresetId(value.preset))
+    return snapshotDocumentPaperStyle({ preset: value.preset });
   return fallback;
 }
 
@@ -74,7 +82,8 @@ export function readDocumentPaperStyle(value: unknown, fallback: ResolvedDocumen
 export function isNewerDocumentPaperStyle(value: Record<string, unknown>): boolean {
   if (hasNewerKey(value, STYLE_KEYS)) return true;
   // A complete snapshot is drawable even when its built-in name is from a newer build.
-  if (!isRecord(value.style)) return typeof value.preset === 'string' && !isBuiltInPaperPresetId(value.preset);
+  if (!isRecord(value.style))
+    return typeof value.preset === 'string' && !isBuiltInPaperPresetId(value.preset);
   return !sameJson(JSON.parse(JSON.stringify(normalizePaperStyle(value.style))), value.style);
 }
 
@@ -117,15 +126,13 @@ export function documentPaperStyleChoices(
       presetName: null,
       analytics: 'export-style',
     },
-    ...settings.presets.map(
-      (preset): DocumentPaperStyleChoice => ({
-        id: paperPresetKey(preset),
-        style: { style: preset.style },
-        builtIn: null,
-        presetName: preset.name,
-        analytics: 'custom',
-      })
-    ),
+    ...settings.presets.map((preset): DocumentPaperStyleChoice => ({
+      id: paperPresetKey(preset),
+      style: { style: preset.style },
+      builtIn: null,
+      presetName: preset.name,
+      analytics: 'custom',
+    })),
   ];
 }
 
@@ -143,13 +150,19 @@ export function chosenDocumentPaperStyle(
       choices.find(
         (choice) =>
           choice.builtIn === style.preset &&
-          paperStyleEquals(snapshotDocumentPaperStyle(choice.style).style, snapshotDocumentPaperStyle(style).style)
+          paperStyleEquals(
+            snapshotDocumentPaperStyle(choice.style).style,
+            snapshotDocumentPaperStyle(style).style
+          )
       ) ?? null
     );
   }
   return (
     choices.find(
-      (choice) => choice.builtIn === null && choice.style.style && paperStyleEquals(choice.style.style, style.style)
+      (choice) =>
+        choice.builtIn === null &&
+        choice.style.style &&
+        paperStyleEquals(choice.style.style, style.style)
     ) ?? null
   );
 }

@@ -36,7 +36,9 @@ export function narrowerReverseFlaps(
   if (!refused || !NARROWED.has(refused.refusal.code) || !seed || !section || !drawn) return null;
   const folded = seed.scope === 'all' ? section.flaps : seed.scope === 'flaps' ? seed.flaps : null;
   if (!folded) return null;
-  const crossed = flapsAlong(section, drawn[0], drawn[1]).flatMap((index) => section.flaps[index] ?? []);
+  const crossed = flapsAlong(section, drawn[0], drawn[1]).flatMap(
+    (index) => section.flaps[index] ?? []
+  );
   const within = crossed.every((flap) => folded.some((each) => sameFlap(each, flap)));
   return crossed.length > 0 && within && crossed.length < folded.length ? crossed : null;
 }
@@ -62,11 +64,15 @@ export async function findReverseSeedFix(
   ask: (op: FoldOp, choices: FoldChoices | undefined) => Promise<FoldReverseAsked | null>,
   wanted: FoldReverseKind | null
 ): Promise<FoldReverseSeedFix | null> {
-  const lands = (kinds: readonly FoldReverseKind[]) => (wanted === null ? kinds.length > 0 : kinds.includes(wanted));
+  const lands = (kinds: readonly FoldReverseKind[]) =>
+    wanted === null ? kinds.length > 0 : kinds.includes(wanted);
   const first = await ask(step.op, step.choices);
   if (!first) return null;
   // The ways the narrower tip lists, as the tools will step them once the fix is taken.
-  const ways = reverseLandingWays({ analysis: first.analysis, landings: first.landings ?? null }, wanted);
+  const ways = reverseLandingWays(
+    { analysis: first.analysis, landings: first.landings ?? null },
+    wanted
+  );
   if (ways.length === 0) return lands(first.kinds) ? { flaps, opening: 0, ways: 0 } : null;
   for (let way = 0; way < Math.min(ways.length, SEED_FIX_WAYS); way += 1) {
     const opening = ways.at(way);

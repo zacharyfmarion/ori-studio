@@ -6,7 +6,7 @@ import { prepareConnected } from './prepareConnected';
 export function useConnectedSpread(
   scene: OristudioCpFoldedPaperScene | null,
   enabled: boolean,
-  yUp = false,
+  yUp = false
 ): {
   prepared: PreparedConnectedSpread | null;
   status: 'idle' | 'preparing' | 'ready' | 'unavailable';
@@ -26,7 +26,7 @@ export function useConnectedSpread(
       },
       () => {
         if (live) setResult({ scene, yUp, prepared: null });
-      },
+      }
     );
     return () => {
       live = false;

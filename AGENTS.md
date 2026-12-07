@@ -305,6 +305,10 @@ composes a genuinely large surface is fine.
 ## Build commands
 
 ```bash
+# Code formatting (run from the repo root after npm ci)
+npm run format         # rustfmt the workspace and run Prettier on changed files
+npm run format:check   # check the same files without writing
+
 # Rust workspace
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings

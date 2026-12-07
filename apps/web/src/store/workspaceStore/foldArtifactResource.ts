@@ -62,9 +62,7 @@ export function pickFoldArtifactResourceState(
  * document's crease pattern and never re-derives it, so a missed invalidation
  * shows the previously opened file rather than merely showing stale data.
  */
-export function staleFoldArtifactResourceState(
-  currentRevision: number
-): FoldArtifactResourceState {
+export function staleFoldArtifactResourceState(currentRevision: number): FoldArtifactResourceState {
   return {
     foldArtifacts: null,
     foldArtifactError: null,

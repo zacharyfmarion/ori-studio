@@ -105,7 +105,11 @@ const client = {
   // a test can assert *which* view was sent, not merely how many were.
   setCamera: vi.fn(
     async (
-      _camera: { view: { yaw: number; pitch: number; zoom: number }; width: number; height: number },
+      _camera: {
+        view: { yaw: number; pitch: number; zoom: number };
+        width: number;
+        height: number;
+      },
       _token?: number
     ): Promise<undefined> => undefined
   ),
@@ -139,11 +143,18 @@ const client = {
       _at: unknown,
       _drawn?: unknown,
       _token?: number
-    ): Promise<{ outcome: 'pulling' | 'missed' | 'pinned-face' | 'no-pins' } | null> => ({ outcome: 'pulling' })
+    ): Promise<{ outcome: 'pulling' | 'missed' | 'pinned-face' | 'no-pins' } | null> => ({
+      outcome: 'pulling',
+    })
   ),
-  movePull: vi.fn(async (_at: { x: number }, _drawn?: unknown, _token?: number): Promise<boolean | null> => true),
+  movePull: vi.fn(
+    async (_at: { x: number }, _drawn?: unknown, _token?: number): Promise<boolean | null> => true
+  ),
   endPull: vi.fn(
-    async (_outcome: 'keep' | 'cancel', _token?: number): Promise<{ movedCreases: number } | null> => ({
+    async (
+      _outcome: 'keep' | 'cancel',
+      _token?: number
+    ): Promise<{ movedCreases: number } | null> => ({
       movedCreases: 3,
     })
   ),
@@ -170,8 +181,16 @@ const { useSimulatorRuntime } = await import('./useSimulatorRuntime');
 const { resetWorkerGpuSupportForTests } = await import('./workerGpuSupport');
 
 const FOLD = {
-  vertices_coords: [[0, 0], [1, 0], [0, 1]],
-  edges_vertices: [[0, 1], [1, 2], [2, 0]],
+  vertices_coords: [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+  ],
+  edges_vertices: [
+    [0, 1],
+    [1, 2],
+    [2, 0],
+  ],
   edges_assignment: ['B', 'B', 'B'],
   faces_vertices: [[0, 1, 2]],
 } as unknown as FoldDocument;
@@ -273,8 +292,21 @@ describe('useSimulatorRuntime session ownership', () => {
 });
 
 describe('framing', () => {
-  function FramingProbe({ fold, framing }: { fold: FoldDocument | null; framing?: 'anchor' | 'shape' }) {
-    useSimulatorRuntime({ fold, solverOptions: {}, triangulate: false, canvas: null, paused: true, framing });
+  function FramingProbe({
+    fold,
+    framing,
+  }: {
+    fold: FoldDocument | null;
+    framing?: 'anchor' | 'shape';
+  }) {
+    useSimulatorRuntime({
+      fold,
+      solverOptions: {},
+      triangulate: false,
+      canvas: null,
+      paused: true,
+      framing,
+    });
     return null;
   }
 
@@ -1085,7 +1117,8 @@ describe('pulls', () => {
 
   beforeEach(() => {
     live = null;
-    for (const call of [client.beginPull, client.movePull, client.endPull, client.releasePose]) call.mockClear();
+    for (const call of [client.beginPull, client.movePull, client.endPull, client.releasePose])
+      call.mockClear();
     client.beginPull.mockImplementation(async () => ({ outcome: 'pulling' }));
     client.movePull.mockImplementation(async () => true);
   });
@@ -1192,9 +1225,20 @@ describe('pulls', () => {
 
 describe('shapes', () => {
   let live: ReturnType<typeof useSimulatorRuntime> | null = null;
-  const SHAPE: SimulatorShape = { sheet: 'sk1:0', pins: [[0.5, 0, 0.5]], posed: true, state: new Float32Array(3) };
+  const SHAPE: SimulatorShape = {
+    sheet: 'sk1:0',
+    pins: [[0.5, 0, 0.5]],
+    posed: true,
+    state: new Float32Array(3),
+  };
 
-  function ShapeProbe({ fold, initialShape = null }: { fold: FoldDocument | null; initialShape?: SimulatorShape | null }) {
+  function ShapeProbe({
+    fold,
+    initialShape = null,
+  }: {
+    fold: FoldDocument | null;
+    initialShape?: SimulatorShape | null;
+  }) {
     const runtime = useSimulatorRuntime({
       fold,
       solverOptions: { foldPercent: 40 },
@@ -1221,7 +1265,10 @@ describe('shapes', () => {
   });
 
   it('opens on the shape given, read at load, and says what the load did with it', async () => {
-    client.load.mockImplementationOnce(async () => ({ ...(await defaultLoad()), restored: 'mismatch' as const }));
+    client.load.mockImplementationOnce(async () => ({
+      ...(await defaultLoad()),
+      restored: 'mismatch' as const,
+    }));
     await act(async () => root?.render(<ShapeProbe fold={FOLD} initialShape={SHAPE} />));
     await settleLoads();
 

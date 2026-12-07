@@ -22,7 +22,8 @@ import { brotliCompressSync, constants } from 'node:zlib';
 
 export const BUDGET = { js: 300 * 1024, css: 40 * 1024 };
 
-const STATIC_IMPORT = /(?:\bimport|\bexport)\s*(?:[\w$*{}\s,]*?\s*from\s*)?["'](\.\/[^"']+\.js)["']/g;
+const STATIC_IMPORT =
+  /(?:\bimport|\bexport)\s*(?:[\w$*{}\s,]*?\s*from\s*)?["'](\.\/[^"']+\.js)["']/g;
 
 function brotliSize(bytes) {
   return brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
@@ -36,8 +37,12 @@ function distPath(dist, path) {
 /** What `index.html` loads up front: its module entry's static graph, and its stylesheets. */
 export function landingFiles(dist) {
   const html = readFileSync(join(dist, 'index.html'), 'utf8');
-  const entries = [...html.matchAll(/<script[^>]*type="module"[^>]*src="([^"]+)"/g)].map((m) => m[1]);
-  const preloads = [...html.matchAll(/<link[^>]*rel="modulepreload"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+  const entries = [...html.matchAll(/<script[^>]*type="module"[^>]*src="([^"]+)"/g)].map(
+    (m) => m[1]
+  );
+  const preloads = [...html.matchAll(/<link[^>]*rel="modulepreload"[^>]*href="([^"]+)"/g)].map(
+    (m) => m[1]
+  );
   const css = [...html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
 
   const js = new Set();
@@ -60,7 +65,8 @@ export function landingWeight(dist) {
 }
 
 export function checkLandingBudget(dist, budget = BUDGET) {
-  if (!existsSync(join(dist, 'index.html'))) return [`${dist}/index.html does not exist — was the web app built?`];
+  if (!existsSync(join(dist, 'index.html')))
+    return [`${dist}/index.html does not exist — was the web app built?`];
   const weight = landingWeight(dist);
   const problems = [];
   for (const kind of /** @type {const} */ (['js', 'css'])) {
@@ -83,7 +89,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const problems = checkLandingBudget(dist);
   if (problems.length === 0 && existsSync(join(dist, 'index.html'))) {
     const { js, css } = landingWeight(dist);
-    console.log(`landing budget: JS ${kb(js)} of ${kb(BUDGET.js)}, CSS ${kb(css)} of ${kb(BUDGET.css)} (brotli)`);
+    console.log(
+      `landing budget: JS ${kb(js)} of ${kb(BUDGET.js)}, CSS ${kb(css)} of ${kb(BUDGET.css)} (brotli)`
+    );
   }
   for (const problem of problems) console.error(`landing budget: ${problem}`);
   process.exit(problems.length === 0 ? 0 : 1);

@@ -24,7 +24,9 @@ let openProject: Mock<WorkspaceState['openProject']>;
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('fetch', fetchMock);
-  fetchMock.mockImplementation(async () => new Response('{"format":"oristudio.project"}', { status: 200 }));
+  fetchMock.mockImplementation(
+    async () => new Response('{"format":"oristudio.project"}', { status: 200 })
+  );
   openProject = vi.fn<WorkspaceState['openProject']>().mockResolvedValue(true);
   useWorkspaceStore.setState({ ...initialState, openProject }, true);
 });

@@ -23,15 +23,24 @@ export interface PageBox {
 export function pageOffset(
   place: DiagramStepPlace | undefined,
   part: PagePart,
-  rightToLeft: boolean,
+  rightToLeft: boolean
 ): [number, number] {
   const [x, y] = place?.[part] ?? [0, 0];
   return [part === 'frame' && rightToLeft ? -x : x, y];
 }
 
-export function translateCell(cell: LayoutCell, part: PagePart, dx: number, dy: number): LayoutCell {
+export function translateCell(
+  cell: LayoutCell,
+  part: PagePart,
+  dx: number,
+  dy: number
+): LayoutCell {
   if (dx === 0 && dy === 0) return cell;
-  const move = <T extends { x: number; y: number }>(value: T): T => ({ ...value, x: value.x + dx, y: value.y + dy });
+  const move = <T extends { x: number; y: number }>(value: T): T => ({
+    ...value,
+    x: value.x + dx,
+    y: value.y + dy,
+  });
   const frame = part === 'frame';
   return {
     ...cell,
@@ -55,16 +64,31 @@ export function translateCell(cell: LayoutCell, part: PagePart, dx: number, dy: 
  * puts them; a part's, where it sits in its frame once the frame has moved,
  * since its offset is from there.
  */
-export function placeCell(cell: LayoutCell, step: LayoutStep, rightToLeft: boolean, setter: TextSetter): LayoutCell {
+export function placeCell(
+  cell: LayoutCell,
+  step: LayoutStep,
+  rightToLeft: boolean,
+  setter: TextSetter
+): LayoutCell {
   const number = setter.line(String(cell.number), STEP_NUMBER_SIZE_MM, 700);
   let next: LayoutCell = {
     ...cell,
     rightToLeft,
-    numberMm: { x: cell.numberAt.x, y: cell.numberAt.y - STEP_NUMBER_ASCENT_MM, w: number.widthMm, h: STEP_NUMBER_SIZE_MM },
+    numberMm: {
+      x: cell.numberAt.x,
+      y: cell.numberAt.y - STEP_NUMBER_ASCENT_MM,
+      w: number.widthMm,
+      h: STEP_NUMBER_SIZE_MM,
+    },
   };
   const frame = partBox(next, 'frame');
   next = translateCell(next, 'frame', ...pageOffset(step.place, 'frame', rightToLeft));
-  next.homeParts = { frame, number: partBox(next, 'number'), picture: partBox(next, 'picture'), text: partBox(next, 'text') };
+  next.homeParts = {
+    frame,
+    number: partBox(next, 'number'),
+    picture: partBox(next, 'picture'),
+    text: partBox(next, 'text'),
+  };
   for (const part of ['number', 'picture', 'text'] as const) {
     next = translateCell(next, part, ...pageOffset(step.place, part, rightToLeft));
   }
@@ -87,9 +111,19 @@ export function laneFollowsPlacement(cell: Pick<LayoutCell, 'placed'>): boolean 
 }
 
 /** A step's picture's box as drawn: what a flow row bowing over it keeps inside (`LaneStop.picture`). */
-export function lanePicture(cell: LayoutCell): { left: number; right: number; top: number; bottom: number } {
+export function lanePicture(cell: LayoutCell): {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+} {
   const picture = partBox(cell, 'picture');
-  return { left: picture.x, right: picture.x + picture.w, top: picture.y, bottom: picture.y + picture.h };
+  return {
+    left: picture.x,
+    right: picture.x + picture.w,
+    top: picture.y,
+    bottom: picture.y + picture.h,
+  };
 }
 
 export function partBox(cell: LayoutCell, part: PagePart): PageBox {
@@ -102,7 +136,12 @@ export function partBox(cell: LayoutCell, part: PagePart): PageBox {
       ];
       const x = Math.min(...boxes.map((b) => b.x)),
         y = Math.min(...boxes.map((b) => b.y));
-      return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+      return {
+        x,
+        y,
+        w: Math.max(...boxes.map((b) => b.x + b.w)) - x,
+        h: Math.max(...boxes.map((b) => b.y + b.h)) - y,
+      };
     }
     case 'number':
       return (
@@ -122,7 +161,8 @@ export function partBox(cell: LayoutCell, part: PagePart): PageBox {
         y: cell.text.firstBaseline - STEP_TEXT_SIZE_MM,
         w: Math.max(0, ...cell.text.lines.map((line) => line.widthMm)),
         h: cell.text.lines.length
-          ? (cell.text.lines.length - 1) * STEP_TEXT_LEADING_MM + (STEP_TEXT_SIZE_MM + TEXT_DESCENT_MM)
+          ? (cell.text.lines.length - 1) * STEP_TEXT_LEADING_MM +
+            (STEP_TEXT_SIZE_MM + TEXT_DESCENT_MM)
           : 0,
       };
   }
@@ -157,5 +197,7 @@ export function markOutsideMargin(layout: DiagramPagesLayout): void {
 
 /** The steps with a part past the margin (`markOutsideMargin`), in print order. */
 export function outsideMarginSteps(layout: Pick<DiagramPagesLayout, 'pages'>): number[] {
-  return layout.pages.flatMap((page) => page.cells.filter((cell) => cell.outsideMargin).map((cell) => cell.number));
+  return layout.pages.flatMap((page) =>
+    page.cells.filter((cell) => cell.outsideMargin).map((cell) => cell.number)
+  );
 }

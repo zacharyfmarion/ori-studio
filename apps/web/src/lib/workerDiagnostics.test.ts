@@ -14,7 +14,10 @@ function fakeWorker() {
       listeners.set(type, [...(listeners.get(type) ?? []), listener]);
     },
     removeEventListener(type: string, listener: EventListener) {
-      listeners.set(type, (listeners.get(type) ?? []).filter((entry) => entry !== listener));
+      listeners.set(
+        type,
+        (listeners.get(type) ?? []).filter((entry) => entry !== listener)
+      );
     },
     dispatch(type: string, event: unknown) {
       for (const listener of listeners.get(type) ?? []) listener(event as Event);
@@ -68,7 +71,10 @@ describe('attachWorkerDiagnostics', () => {
     const worker = fakeWorker();
     attachWorkerDiagnostics(worker as unknown as Worker, 'layer-order');
     worker.dispatch('error', new Event('error'));
-    worker.dispatch('error', new ErrorEvent('error', { message: 'Uncaught RuntimeError: unreachable' }));
+    worker.dispatch(
+      'error',
+      new ErrorEvent('error', { message: 'Uncaught RuntimeError: unreachable' })
+    );
     worker.dispatch('messageerror', new MessageEvent('messageerror'));
 
     expect(failures.map((failure) => [failure.kind, failure.loadFailed])).toEqual([
@@ -90,10 +96,15 @@ describe('attachWorkerDiagnostics', () => {
       return failure.loadFailed ? 'handled' : undefined;
     });
     worker.dispatch('error', new Event('error'));
-    worker.dispatch('error', new ErrorEvent('error', { message: 'Uncaught RuntimeError: unreachable' }));
+    worker.dispatch(
+      'error',
+      new ErrorEvent('error', { message: 'Uncaught RuntimeError: unreachable' })
+    );
 
     expect(observed).toHaveLength(2);
-    expect(failures.map((failure) => failure.message)).toEqual(['Uncaught RuntimeError: unreachable']);
+    expect(failures.map((failure) => failure.message)).toEqual([
+      'Uncaught RuntimeError: unreachable',
+    ]);
     // Still in the console, for whoever is looking.
     expect(console.error).toHaveBeenCalledTimes(2);
   });

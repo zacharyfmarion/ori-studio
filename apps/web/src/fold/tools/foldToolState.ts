@@ -52,15 +52,24 @@ import { sameFlap } from './crossSection';
 import { lineModeInput, locateEngine, toolInput, type FoldInputModel } from './foldToolRegistry';
 import { extentClicks, type FoldExtentMode } from './precrease/precreaseExtent';
 import { FOLD_ROTATION_DEFAULT } from './rotate/rotateTool';
-import { FOLD_SWIVEL_INPUT_DEFAULT, SWIVEL_TARGET_FROM, type FoldSquashHinge, type FoldSwivelInput } from './vertex/vertexInputs';
+import {
+  FOLD_SWIVEL_INPUT_DEFAULT,
+  SWIVEL_TARGET_FROM,
+  type FoldSquashHinge,
+  type FoldSwivelInput,
+} from './vertex/vertexInputs';
 
 /** Wrap without adding two potentially MAX_SAFE_INTEGER-sized indices. */
 function wrappedOpening(index: number, delta: number, count: number): number {
   const at = index % count;
   const offset = delta % count;
   return offset >= 0
-    ? (at >= count - offset ? at - (count - offset) : at + offset)
-    : (at < -offset ? count + (at + offset) : at + offset);
+    ? at >= count - offset
+      ? at - (count - offset)
+      : at + offset
+    : at < -offset
+      ? count + (at + offset)
+      : at + offset;
 }
 
 /**
@@ -75,7 +84,7 @@ function wrappedOpening(index: number, delta: number, count: number): number {
  * section is known (`tools/topFlapSeed`, `useFoldLineSection`), before any
  * step is built, so no step is ever built with it. For a reverse fold it
  * instead resolves to every layer, the material named by an Axiom 2
- * moving point picked on the CP (`reverseMaterialSeed`), or every layer on
+ * moving point picked in either pane (`reverseMaterialSeed`), or every layer on
  * the stretch of a free or Axiom 1 line drawn between its picks
  * (`reverseSegmentSeed`).
  *
@@ -276,7 +285,7 @@ export interface FoldToolState {
    * and mountain's valley, its picks then locating the mountain; a squash's
    * drawn hinge, its pick then the flap's end.
    */
-  takenLine?: FoldLocatedLine & { sceneLine: FoldModelLine };
+  takenLine?: FoldTakenLine;
   /**
    * A swivel by its valley and mountain whose other end is being located
    * (`FoldSwivelOtherEnd`): the first swivel's two lines, taken, which of its
@@ -286,6 +295,12 @@ export interface FoldToolState {
    * its valley is located.
    */
   otherEnd?: FoldSwivelOtherEndTaken;
+  /**
+   * The refused line whose last click this line's took the place of
+   * (`FoldTools.retake`), by its key (`foldToolLineKey`): its refusal stays
+   * on screen until this line's own answer replaces it. Not part of the key.
+   */
+  retakeOf?: string;
   override: FoldToolOverride | null;
   /**
    * A valley's or mountain's fold angle in degrees, as the Fold angle row set
@@ -356,7 +371,14 @@ export interface FoldToolState {
 }
 
 /** A line a construction took: as a step stores it, and on the folded pane. */
-export type FoldTakenLine = FoldLocatedLine & { sceneLine: FoldModelLine };
+export type FoldTakenLine = FoldLocatedLine & { sceneLine: FoldModelLine; firstPick?: FoldPick };
+
+/** Keep using the first plane and side after taking a line clears the click list. */
+export function takenPlanePick(
+  state: Pick<FoldToolState, 'takenLine' | 'otherEnd'>
+): FoldPick | undefined {
+  return state.otherEnd?.valley.firstPick ?? state.takenLine?.firstPick;
+}
 
 /** The first swivel of two made together, taken while the other end is located (`FoldToolState.otherEnd`). */
 export interface FoldSwivelOtherEndTaken {
@@ -420,6 +442,7 @@ function located({ chosenLetter, ...state }: FoldToolState): FoldToolState {
     picks: [],
     takenLine: undefined,
     otherEnd: undefined,
+    retakeOf: undefined,
     extentPicks: [],
     root: 0,
     secondRoot: 0,
@@ -445,12 +468,17 @@ function located({ chosenLetter, ...state }: FoldToolState): FoldToolState {
 function keepAskedKind(state: FoldToolState, next: FoldToolState): FoldToolState {
   const { swivelKind } = state.compound;
   const asked = state.tool === 'swivel' && state.swivelInput === 'valley-mountain';
-  return asked && swivelKind !== null ? { ...next, compound: { ...next.compound, swivelKind } } : next;
+  return asked && swivelKind !== null
+    ? { ...next, compound: { ...next.compound, swivelKind } }
+    : next;
 }
 
 /** A new tip — another side, another seed, another root — opens, sinks and stacks anew: the kind stays chosen. */
 function anotherTip(compound: FoldCompoundToolChoices): FoldCompoundToolChoices {
-  return compound.opening === 0 && compound.order === 0 && compound.pocket === 0 && !compound.tuckPinned?.length
+  return compound.opening === 0 &&
+    compound.order === 0 &&
+    compound.pocket === 0 &&
+    !compound.tuckPinned?.length
     ? compound
     : { ...compound, opening: 0, order: 0, pocket: 0, tuckPinned: [] };
 }
@@ -466,7 +494,17 @@ function isSinkKindTool(tool: FoldToolId): boolean {
  */
 export function foldToolInput(
   state: Pick<FoldToolState, 'tool' | 'lineMode'> &
-    Partial<Pick<FoldToolState, 'secondLineMode' | 'petalHinge' | 'swivelTarget' | 'swivelInput' | 'squashHinge' | 'takenLine'>>
+    Partial<
+      Pick<
+        FoldToolState,
+        | 'secondLineMode'
+        | 'petalHinge'
+        | 'swivelTarget'
+        | 'swivelInput'
+        | 'squashHinge'
+        | 'takenLine'
+      >
+    >
 ): FoldInputModel | null {
   return toolInput(state.tool, state.lineMode, state.secondLineMode, {
     petalHinge: state.petalHinge ?? 'crease',
@@ -483,8 +521,13 @@ export function foldToolInput(
  * mountain, both of its lines; a squash about a drawn hinge, until it is
  * taken.
  */
-export function locatesTakenLine(state: Pick<FoldToolState, 'tool' | 'swivelInput' | 'squashHinge'>): boolean {
-  return (state.tool === 'swivel' && state.swivelInput === 'valley-mountain') || (state.tool === 'squash' && state.squashHinge === 'line');
+export function locatesTakenLine(
+  state: Pick<FoldToolState, 'tool' | 'swivelInput' | 'squashHinge'>
+): boolean {
+  return (
+    (state.tool === 'swivel' && state.swivelInput === 'valley-mountain') ||
+    (state.tool === 'squash' && state.squashHinge === 'line')
+  );
 }
 
 /**
@@ -493,12 +536,16 @@ export function locatesTakenLine(state: Pick<FoldToolState, 'tool' | 'swivelInpu
  * not yet taken — except the other end's valley when the mountain is the
  * crease the two swivels share, which is the last line it takes.
  */
-export function takesLocatedLine(state: Pick<FoldToolState, 'tool' | 'swivelInput' | 'squashHinge' | 'takenLine' | 'otherEnd'>): boolean {
+export function takesLocatedLine(
+  state: Pick<FoldToolState, 'tool' | 'swivelInput' | 'squashHinge' | 'takenLine' | 'otherEnd'>
+): boolean {
   return locatesTakenLine(state) && !state.takenLine && state.otherEnd?.shared !== 'mountain';
 }
 
 /** The line a swivel by its valley and mountain's lines meet on the folded pane: the valley taken, or at its other end, the crease the two share. */
-export function swivelMeetingLine(state: Pick<FoldToolState, 'tool' | 'takenLine' | 'otherEnd'>): FoldModelLine | undefined {
+export function swivelMeetingLine(
+  state: Pick<FoldToolState, 'tool' | 'takenLine' | 'otherEnd'>
+): FoldModelLine | undefined {
   if (state.tool !== 'swivel') return undefined;
   return state.otherEnd?.meetingLine ?? state.takenLine?.sceneLine;
 }
@@ -510,13 +557,15 @@ export function swivelMeetingLine(state: Pick<FoldToolState, 'tool' | 'takenLine
  */
 export function foldToolInputKey(state: FoldToolState): string {
   // A rebuild by its step alone: the op it held is the store's to check, and may be long.
-  // The letter a fold that stands gives back asks for nothing until it is in hand.
+  // The letter a fold that stands gives back asks for nothing until it is in hand, and
+  // the line a retake replaced asks for nothing at all.
   const {
     hoveredFlap: _hovered,
     hoveredLayer: _hoveredLayer,
     freeLineSnap: _snap,
     angleInput: _input,
     chosenLetter: _chosen,
+    retakeOf: _retakeOf,
     rebuild,
     ...input
   } = state;
@@ -532,7 +581,12 @@ export function foldToolInputKey(state: FoldToolState): string {
  */
 export function foldToolLineKey(state: FoldToolState): string {
   const { seed: _seed, compound: _compound, angle: _angle, ...line } = state;
-  return foldToolInputKey({ ...line, seed: FOLD_TOOL_INITIAL.seed, compound: FOLD_TOOL_INITIAL.compound, angle: null });
+  return foldToolInputKey({
+    ...line,
+    seed: FOLD_TOOL_INITIAL.seed,
+    compound: FOLD_TOOL_INITIAL.compound,
+    angle: null,
+  });
 }
 
 /** The tools whose fold the Fold angle sets: a valley and a mountain. */
@@ -541,11 +595,15 @@ export function takesFoldAngle(tool: FoldToolId): tool is 'valley' | 'mountain' 
 }
 
 /** Toolbar construction changes follow the line currently being drawn. */
-export function pleatDrawingValley(state: Pick<FoldToolState, 'tool' | 'lineMode' | 'picks'>): boolean {
+export function pleatDrawingValley(
+  state: Pick<FoldToolState, 'tool' | 'lineMode' | 'picks'>
+): boolean {
   return state.tool === 'pleat' && state.picks.length >= lineModeInput(state.lineMode).steps.length;
 }
 
-export function activeFoldLineMode(state: Pick<FoldToolState, 'tool' | 'lineMode' | 'secondLineMode' | 'picks'>): FoldLineModeId {
+export function activeFoldLineMode(
+  state: Pick<FoldToolState, 'tool' | 'lineMode' | 'secondLineMode' | 'picks'>
+): FoldLineModeId {
   return pleatDrawingValley(state) ? state.secondLineMode : state.lineMode;
 }
 
@@ -556,6 +614,21 @@ export function isLocated(state: FoldToolState): boolean {
 }
 
 /**
+ * A fold's line is being located, its first click in and another of its line
+ * mode's to come: on a 3D state, the next click may be made on any plane the
+ * points so far all touch (`canvas/placed/foldPlacedPicking.ts`, open planes).
+ */
+export function locatesLineAfterFirst(
+  state: Pick<FoldToolState, 'tool' | 'lineMode' | 'picks'>
+): boolean {
+  return (
+    isLineTool(state.tool) &&
+    state.picks.length > 0 &&
+    state.picks.length < lineModeInput(state.lineMode).steps.length
+  );
+}
+
+/**
  * Whether the tools locate a fold that stands (`implementation-plans/fold-3d-folds.md`,
  * "Changing a fold that stands"): Valley or Mountain along a crease picked on
  * a 3D state, in Existing crease mode, where that crease is folded already,
@@ -563,7 +636,9 @@ export function isLocated(state: FoldToolState): boolean {
  * on the rail or by its key. A precrease picked there folds as a line does
  * ("Swap and Layers along a crease"), and can be precreased again.
  */
-export function locatesFoldThatStands(state: Pick<FoldToolState, 'tool' | 'lineMode' | 'picks' | 'override'>): boolean {
+export function locatesFoldThatStands(
+  state: Pick<FoldToolState, 'tool' | 'lineMode' | 'picks' | 'override'>
+): boolean {
   const first = state.picks[0];
   return (
     takesFoldAngle(state.tool) &&
@@ -593,7 +668,23 @@ export function hasToolInput(state: FoldToolState): boolean {
  * along the line is one of its points.
  */
 export function picksAlongLine(state: FoldToolState): boolean {
-  return state.tool === 'precrease' && state.extent !== 'whole' && isLocated(state) && state.override === null;
+  return (
+    state.tool === 'precrease' &&
+    state.extent !== 'whole' &&
+    isLocated(state) &&
+    state.override === null
+  );
+}
+
+/**
+ * A fold along a line, its line located: once the engine refuses it, the
+ * next click on a target takes the last click's place (`FoldTools.retake`),
+ * as that click would have taken it — the clicks before it kept, so a
+ * refusal is tried again without starting over. Not while a precrease's
+ * points along its line are clicked: a click near the line is one of those.
+ */
+export function retakesLastPick(state: FoldToolState): boolean {
+  return isLineTool(state.tool) && isLocated(state) && !picksAlongLine(state);
 }
 
 export interface FoldTools {
@@ -605,15 +696,33 @@ export interface FoldTools {
    * A click: the pick it made. Whether it was taken (a click past the last is
    * not). `letter`, with the first pick of a fold that stands (Existing
    * crease mode on a 3D state): the crease's own letter, taken up with the
-   * pick, the one in hand kept to give back (`chosenLetter`).
+   * pick, the one in hand kept to give back (`chosenLetter`). `retaken`,
+   * with a pick on a 3D state made on another plane than the first pick's
+   * (`FoldHit.retaken`): the picks before it as they are on that plane,
+   * which it takes in their place.
    */
-  pick(pick: FoldPick, letter?: 'valley' | 'mountain'): boolean;
+  pick(pick: FoldPick, letter?: 'valley' | 'mountain', retaken?: readonly FoldPick[]): boolean;
   /**
    * Another answer for the last click, every choice made of what it led to
    * let go: a fan's paper that stays, picked again while its fold is
    * previewed — its fourth creases are listed anew.
    */
   repick(pick: FoldPick): void;
+  /**
+   * A refused fold's last click made again (`retakesLastPick`): `pick` in its
+   * place, the clicks before it kept, and every choice made for the line
+   * they located let go, as a new locate lets them go — as if `pick` had
+   * been clicked instead. `letter` and `retaken` as with the pick. `held`,
+   * while the line it replaces has no answer of its own yet and the window
+   * shows the line it replaced in turn (`retakeOf`): that line stays the one
+   * on show. Whether it was taken.
+   */
+  retake(
+    pick: FoldPick,
+    letter?: 'valley' | 'mountain',
+    retaken?: readonly FoldPick[],
+    held?: boolean
+  ): boolean;
   /**
    * The point picked at sheet point `from` named by `to` instead, the same
    * spot on another layer, every other choice kept: a fold refused as its
@@ -759,9 +868,13 @@ export interface FoldTools {
  * unpressed would strand the fold. Every layer is the widest it can be, so
  * unpressing the last chip moves every layer: one press from the top flap.
  */
-export function flapSeed(flaps: readonly FoldFlap[], all: readonly FoldFlap[] = []): FoldResolvedSeed {
+export function flapSeed(
+  flaps: readonly FoldFlap[],
+  all: readonly FoldFlap[] = []
+): FoldResolvedSeed {
   if (flaps.length === 0) return { scope: 'all' };
-  const everything = all.length > 0 && all.every((each) => flaps.some((other) => sameFlap(each, other)));
+  const everything =
+    all.length > 0 && all.every((each) => flaps.some((other) => sameFlap(each, other)));
   return everything ? { scope: 'all' } : { scope: 'flaps', flaps };
 }
 
@@ -801,13 +914,18 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
     // Anything else locates anew. The open and the closed sink are one
     // sink's two kinds, as the reverse fold's are: a fix's line taken for
     // one (the square line) is the other's too.
-    if (tool === 'pleat') return { ...restart(state), tool, lineMode: 'free', secondLineMode: 'free' };
+    if (tool === 'pleat')
+      return { ...restart(state), tool, lineMode: 'free', secondLineMode: 'free' };
     const keeps = isLineTool(tool) && isLineTool(state.tool);
     if (keeps) {
-      const secondLineMode = tool === 'crimp' && state.secondLineMode !== 'free' && state.secondLineMode !== 'crease' ? 'free' : state.secondLineMode;
-      const clicks = secondLineMode !== state.secondLineMode
-        ? lineModeInput(state.lineMode).steps.length
-        : toolInput(tool, state.lineMode, secondLineMode).steps.length;
+      const secondLineMode =
+        tool === 'crimp' && state.secondLineMode !== 'free' && state.secondLineMode !== 'crease'
+          ? 'free'
+          : state.secondLineMode;
+      const clicks =
+        secondLineMode !== state.secondLineMode
+          ? lineModeInput(state.lineMode).steps.length
+          : toolInput(tool, state.lineMode, secondLineMode).steps.length;
       const sinkKinds = isSinkKindTool(tool) && isSinkKindTool(state.tool);
       // The letter a fold that stands gives back stays between Valley and
       // Mountain, which fold the same crease; any other fold lets it go.
@@ -821,7 +939,9 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
         override: sinkKinds ? state.override : null,
         compound: anotherTip(state.compound),
         // Valley and Mountain take the same angle; every other fold none.
-        ...(takesFoldAngle(tool) && takesFoldAngle(state.tool) ? {} : { angle: null, angleInput: null }),
+        ...(takesFoldAngle(tool) && takesFoldAngle(state.tool)
+          ? {}
+          : { angle: null, angleInput: null }),
       };
     }
     // A tool held for one step remembers the tool it was taken up from, to
@@ -841,6 +961,29 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
     return { ...restart(state), tool, rebuild: null };
   };
 
+  /** `before` with the click `pick` taken (`FoldTools.pick`); null when it is not, a click past the last. */
+  const picked = (
+    before: FoldToolState,
+    pick: FoldPick,
+    letter?: 'valley' | 'mountain',
+    retaken?: readonly FoldPick[]
+  ): FoldToolState | null => {
+    // The crease's own letter goes into hand with the pick that takes it,
+    // and only then: the folder's is kept to give back.
+    const own = before.tool;
+    const state =
+      letter !== undefined && letter !== own && takesFoldAngle(own)
+        ? { ...withTool(before, letter), chosenLetter: before.chosenLetter ?? own }
+        : before;
+    const model = foldToolInput(state);
+    if (!model || state.picks.length >= model.steps.length) return null;
+    const out = counter(model).feed({ kind: 'down', point: pickPoint(pick) });
+    if (out.ignored) return null;
+    // Made on another plane: the picks before it, those same places on its paper, in one change.
+    const earlier = retaken && retaken.length === state.picks.length ? retaken : state.picks;
+    return { ...state, picks: [...earlier, pick], override: null };
+  };
+
   const api: FoldTools = {
     store,
 
@@ -849,7 +992,7 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
     },
 
     setFreeLineSnap(freeLineSnap) {
-      set((state) => state.freeLineSnap === freeLineSnap ? state : { ...state, freeLineSnap });
+      set((state) => (state.freeLineSnap === freeLineSnap ? state : { ...state, freeLineSnap }));
     },
 
     selectLineMode(lineMode, line) {
@@ -865,7 +1008,12 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
         // So does a squash about a drawn hinge.
         const twoLines = locatesTakenLine(state);
         // So does Repeat, whose axis may be drawn in any line mode.
-        const tool = twoLines || state.tool === 'repeat' ? state.tool : locatesLine(state.tool) ? state.tool : 'valley';
+        const tool =
+          twoLines || state.tool === 'repeat'
+            ? state.tool
+            : locatesLine(state.tool)
+              ? state.tool
+              : 'valley';
         if (state.lineMode === lineMode && state.tool === tool) return state;
         const next = restart(state);
         return {
@@ -879,21 +1027,32 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       });
     },
 
-    pick(pick, letter) {
+    pick(pick, letter, retaken) {
+      const next = picked(store.getState(), pick, letter, retaken);
+      if (next) store.setState(next, true);
+      return next !== null;
+    },
+
+    retake(pick, letter, retaken, held) {
       const before = store.getState();
-      // The crease's own letter goes into hand with the pick that takes it,
-      // and only then: the folder's is kept to give back.
-      const own = before.tool;
-      const state =
-        letter !== undefined && letter !== own && takesFoldAngle(own)
-          ? { ...withTool(before, letter), chosenLetter: before.chosenLetter ?? own }
-          : before;
-      const model = foldToolInput(state);
-      if (!model || state.picks.length >= model.steps.length) return false;
-      const out = counter(model).feed({ kind: 'down', point: pickPoint(pick) });
-      if (out.ignored) return false;
-      store.setState({ ...state, picks: [...state.picks, pick], override: null }, true);
-      return true;
+      if (!retakesLastPick(before)) return false;
+      // As the line stood before its last click: what was chosen for it goes
+      // with it. A fold along two lines (a crimp, a pleat) keeps its first
+      // whole, the root chosen for it too: the last click is its second's.
+      const kept = before.picks.slice(0, -1);
+      const firstWhole = kept.length >= lineModeInput(before.lineMode).steps.length;
+      const next = picked(
+        { ...restart(before), picks: kept, ...(firstWhole ? { root: before.root } : {}) },
+        pick,
+        letter,
+        retaken
+      );
+      // The refused line stays on screen until this one is answered: the one
+      // on show, when the line replaced had no answer of its own yet.
+      const retakeOf =
+        held && before.retakeOf !== undefined ? before.retakeOf : foldToolLineKey(before);
+      if (next) store.setState({ ...next, retakeOf }, true);
+      return next !== null;
     },
 
     repick(pick) {
@@ -912,7 +1071,10 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
     swapPoint(from, to) {
       const state = store.getState();
       const at = state.picks.findIndex(
-        (pick) => pick.kind === 'point' && Math.abs(pick.sheet[0] - from[0]) <= 1e-9 && Math.abs(pick.sheet[1] - from[1]) <= 1e-9
+        (pick) =>
+          pick.kind === 'point' &&
+          Math.abs(pick.sheet[0] - from[0]) <= 1e-9 &&
+          Math.abs(pick.sheet[1] - from[1]) <= 1e-9
       );
       const picked = state.picks[at];
       if (picked?.kind !== 'point') return false;
@@ -924,7 +1086,11 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
 
     clear() {
       set((state) =>
-        hasToolInput(state) || state.seed.scope !== 'top' || state.swapped || state.angle !== null || state.chosenLetter !== undefined
+        hasToolInput(state) ||
+        state.seed.scope !== 'top' ||
+        state.swapped ||
+        state.angle !== null ||
+        state.chosenLetter !== undefined
           ? restart(state)
           : state
       );
@@ -955,7 +1121,14 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
           ? { ...withTool(before, letter), chosenLetter: before.chosenLetter ?? own }
           : before;
       store.setState(
-        { ...state, picks: [pick], swapped: false, seed: FOLD_TOP_FLAP, override: null, compound: anotherTip(state.compound) },
+        {
+          ...state,
+          picks: [pick],
+          swapped: false,
+          seed: FOLD_TOP_FLAP,
+          override: null,
+          compound: anotherTip(state.compound),
+        },
         true
       );
       return true;
@@ -965,7 +1138,9 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       if (count <= 1) return;
       set((state) => ({
         ...state,
-        [line === 'second' ? 'secondRoot' : 'root']: ((((line === 'second' ? state.secondRoot ?? 0 : state.root) + delta) % count) + count) % count,
+        [line === 'second' ? 'secondRoot' : 'root']:
+          ((((line === 'second' ? (state.secondRoot ?? 0) : state.root) + delta) % count) + count) %
+          count,
         swapped: false,
         // Another root is another line: points clicked along this one are off it, and its angle is its own.
         extentPicks: [],
@@ -987,23 +1162,38 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
         const picked = seed?.scope === 'flaps' ? seed.flaps : seed?.scope === 'all' ? all : [];
         const has = picked.some((each) => sameFlap(each, flap));
         const next = has ? picked.filter((each) => !sameFlap(each, flap)) : [...picked, flap];
-        return { ...state, seed: flapSeed(next, all), override: null, compound: anotherTip(state.compound) };
+        return {
+          ...state,
+          seed: flapSeed(next, all),
+          override: null,
+          compound: anotherTip(state.compound),
+        };
       });
     },
 
     setPrecreaseDirection(precreaseDirection) {
-      set((state) => (state.precreaseDirection === precreaseDirection ? state : { ...state, precreaseDirection, override: null }));
+      set((state) =>
+        state.precreaseDirection === precreaseDirection
+          ? state
+          : { ...state, precreaseDirection, override: null }
+      );
     },
 
     setExtent(extent) {
-      set((state) => (state.extent === extent ? state : { ...state, extent, extentPicks: [], override: null }));
+      set((state) =>
+        state.extent === extent ? state : { ...state, extent, extentPicks: [], override: null }
+      );
     },
 
     pickAlong(pick) {
       set((state) => {
         if (state.extent === 'whole') return state;
         const full = state.extentPicks.length >= extentClicks(state.extent);
-        return { ...state, extentPicks: full ? [pick] : [...state.extentPicks, pick], override: null };
+        return {
+          ...state,
+          extentPicks: full ? [pick] : [...state.extentPicks, pick],
+          override: null,
+        };
       });
     },
 
@@ -1056,7 +1246,11 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       if (count <= 1) return;
       set((state) => ({
         ...state,
-        compound: { ...state.compound, opening: wrappedOpening(state.compound.opening, delta, count), order: 0 },
+        compound: {
+          ...state.compound,
+          opening: wrappedOpening(state.compound.opening, delta, count),
+          order: 0,
+        },
       }));
     },
 
@@ -1064,7 +1258,10 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       if (count <= 1) return;
       set((state) => ({
         ...state,
-        compound: { ...state.compound, order: (((state.compound.order + delta) % count) + count) % count },
+        compound: {
+          ...state.compound,
+          order: (((state.compound.order + delta) % count) + count) % count,
+        },
       }));
     },
 
@@ -1073,8 +1270,18 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
         if (state.secondLineMode === secondLineMode) return state;
         // The first line's clicks stay: only the second line is located anew.
         const first = lineModeInput(state.lineMode).steps.length;
-        const picks = (state.tool === 'crimp' || state.tool === 'pleat') ? state.picks.slice(0, first) : state.picks;
-        return { ...state, secondLineMode, secondRoot: 0, picks, override: null, compound: anotherTip(state.compound) };
+        const picks =
+          state.tool === 'crimp' || state.tool === 'pleat'
+            ? state.picks.slice(0, first)
+            : state.picks;
+        return {
+          ...state,
+          secondLineMode,
+          secondRoot: 0,
+          picks,
+          override: null,
+          compound: anotherTip(state.compound),
+        };
       });
     },
 
@@ -1083,7 +1290,12 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       set((state) =>
         state.tuckDirection === tuckDirection
           ? state
-          : { ...state, tuckDirection, override: null, compound: { ...anotherTip(state.compound), tuckTarget: null } }
+          : {
+              ...state,
+              tuckDirection,
+              override: null,
+              compound: { ...anotherTip(state.compound), tuckTarget: null },
+            }
       );
     },
 
@@ -1095,7 +1307,9 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
           compound: {
             ...state.compound,
             order: 0,
-            tuckPinned: pinned.includes(face) ? pinned.filter((f) => f !== face) : [...pinned, face],
+            tuckPinned: pinned.includes(face)
+              ? pinned.filter((f) => f !== face)
+              : [...pinned, face],
           },
         };
       });
@@ -1123,30 +1337,47 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       // Another way to name the hinge: its clicks, and the flap's after them, start again.
       set((state) => {
         if (state.petalHinge === petalHinge) return state;
-        return state.tool === 'petal' ? { ...restart(state), petalHinge } : { ...state, petalHinge };
+        return state.tool === 'petal'
+          ? { ...restart(state), petalHinge }
+          : { ...state, petalHinge };
       });
     },
 
     takeLine(line) {
       // At a swivel's other end, its first swivel stays taken.
-      set(state => ({ ...restart(state), takenLine: line, otherEnd: state.otherEnd }));
+      set((state) => ({
+        ...restart(state),
+        takenLine: state.picks[0]?.placed ? { ...line, firstPick: state.picks[0] } : line,
+        otherEnd: state.otherEnd,
+      }));
     },
     takeOtherEnd(first) {
-      set(state => ({ ...restart(state), otherEnd: first, takenLine: first.shared === 'valley' ? first.valley : undefined }));
+      set((state) => ({
+        ...restart(state),
+        otherEnd: first,
+        takenLine: first.shared === 'valley' ? first.valley : undefined,
+      }));
     },
     setSquashHinge(squashHinge) {
-      set(state => (state.squashHinge ?? 'folded') === squashHinge ? state : { ...restart(state), squashHinge });
+      set((state) =>
+        (state.squashHinge ?? 'folded') === squashHinge ? state : { ...restart(state), squashHinge }
+      );
     },
     setSwivelInput(swivelInput) {
       // Another construction asks anew: its kind too.
-      set(state => state.swivelInput === swivelInput ? state : { ...restart(state), swivelInput, compound: FOLD_COMPOUND_CHOICES_INITIAL });
+      set((state) =>
+        state.swivelInput === swivelInput
+          ? state
+          : { ...restart(state), swivelInput, compound: FOLD_COMPOUND_CHOICES_INITIAL }
+      );
     },
 
     setSwivelTarget(swivelTarget) {
       set((state) => {
         if (state.swivelTarget === swivelTarget) return state;
         // The pivot and the edge stay: only the target is clicked anew.
-        const picks = state.tool === 'swivel' ? state.picks.slice(0, SWIVEL_TARGET_FROM) : state.picks;
+        const picks =
+          state.tool === 'swivel' ? state.picks.slice(0, SWIVEL_TARGET_FROM) : state.picks;
         return {
           ...state,
           swivelTarget,
@@ -1199,7 +1430,11 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       if (count <= 1) return;
       set((state) => ({
         ...state,
-        compound: { ...state.compound, pocket: (((state.compound.pocket + delta) % count) + count) % count, order: 0 },
+        compound: {
+          ...state.compound,
+          pocket: (((state.compound.pocket + delta) % count) + count) % count,
+          order: 0,
+        },
       }));
     },
 
@@ -1222,7 +1457,11 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
 
     setRepeatFirst(repeatFirst) {
       // A new start is the end as well; the same one again keeps the end chosen for it.
-      set((state) => (state.repeatFirst === repeatFirst ? state : { ...state, repeatFirst, repeatLast: repeatFirst }));
+      set((state) =>
+        state.repeatFirst === repeatFirst
+          ? state
+          : { ...state, repeatFirst, repeatLast: repeatFirst }
+      );
     },
 
     setRepeatLast(repeatLast) {
@@ -1242,7 +1481,9 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
     },
 
     setRepeatIndividual(repeatIndividual) {
-      set((state) => (state.repeatIndividual === repeatIndividual ? state : { ...state, repeatIndividual }));
+      set((state) =>
+        state.repeatIndividual === repeatIndividual ? state : { ...state, repeatIndividual }
+      );
     },
 
     rebuildStep(rebuild) {

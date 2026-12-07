@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  barycentric,
-  type Point,
-  type Point3,
-  type Triangle,
-} from '@oristudio/layer-spread';
+import { barycentric, type Point, type Point3, type Triangle } from '@oristudio/layer-spread';
 import { gridTriangles, screenGrid } from './spatialScreenGrid';
 
 /**
@@ -71,11 +66,7 @@ describe('the screen grid', () => {
     ]);
     const line = grid.minX + 8 * grid.cell;
     const point: Point = [line - hair, 500];
-    const corners = triangles[probe]!.map((v) => positions[v]!) as [
-      Point3,
-      Point3,
-      Point3,
-    ];
+    const corners = triangles[probe]!.map((v) => positions[v]!) as [Point3, Point3, Point3];
     const weights = barycentric(corners[0], corners[1], corners[2], point)!;
     // Outside the triangle, within the pick's tolerance.
     expect(Math.min(...weights)).toBeLessThan(0);

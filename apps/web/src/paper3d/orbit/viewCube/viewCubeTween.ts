@@ -81,7 +81,9 @@ export function viewCubeSnapAt(
   const t = ease(Math.max(0, progress));
   const fromRoll = from.roll ?? 0;
   const toRoll = to.roll ?? 0;
-  const pitchStep = options.turntable ? to.pitch - from.pitch : normalizeAngle(to.pitch - from.pitch);
+  const pitchStep = options.turntable
+    ? to.pitch - from.pitch
+    : normalizeAngle(to.pitch - from.pitch);
   return {
     ...to,
     yaw: from.yaw + normalizeAngle(to.yaw - from.yaw) * t,

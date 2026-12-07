@@ -11,7 +11,11 @@ import { useOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
 import { rotationStops } from '../../diagram/capture/rotationStops';
 import type { DiagramStepTurn } from '../../diagram/capture/stepTurn';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
-import { isLockedStep, spreadFailedOf, type DiagramStep } from '../../diagram/document/diagramDocument';
+import {
+  isLockedStep,
+  spreadFailedOf,
+  type DiagramStep,
+} from '../../diagram/document/diagramDocument';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { useReferencesStepWays } from '../../diagram/references/useReferencesStepWays';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -119,7 +123,9 @@ export function DiagramStepPose({
           })}
         </FieldRow>
         <FieldRow label={t('panels:diagram.pose.flipped', 'Flipped')} kind="text">
-          {source.mirrored ? t('panels:diagram.pose.yes', 'Yes') : t('panels:diagram.pose.no', 'No')}
+          {source.mirrored
+            ? t('panels:diagram.pose.yes', 'Yes')
+            : t('panels:diagram.pose.no', 'No')}
         </FieldRow>
       </>
     );
@@ -142,30 +148,67 @@ export function DiagramStepPose({
     // flat fold's side, and its layers spread (Phase 13). Its layer order is
     // the sequence's, never a choice.
     const { render } = source;
-    const perspective=render.mode==='folded-flat'&&render.spread?.kind==='connected'&&render.presentation?.kind==='perspective';
+    const perspective =
+      render.mode === 'folded-flat' &&
+      render.spread?.kind === 'connected' &&
+      render.presentation?.kind === 'perspective';
     return section(
       <>
-        {!perspective && (render.mode === 'crease-pattern' || render.mode === 'folded-flat') && foldPose?.turn && (
-          <StepRotation step={step} turn={render.rotationDeg} control={foldPose.turn} preview={!main} />
-        )}
-        {render.mode === 'folded-flat' && !perspective &&
-          sideRow({ side: render.side, turnOver: actions.find((action) => action.id === 'turn-over') })}
+        {!perspective &&
+          (render.mode === 'crease-pattern' || render.mode === 'folded-flat') &&
+          foldPose?.turn && (
+            <StepRotation
+              step={step}
+              turn={render.rotationDeg}
+              control={foldPose.turn}
+              preview={!main}
+            />
+          )}
+        {render.mode === 'folded-flat' &&
+          !perspective &&
+          sideRow({
+            side: render.side,
+            turnOver: actions.find((action) => action.id === 'turn-over'),
+          })}
         {render.mode === 'folded-flat' && foldPose && (
           <>
-          <LayerSpreadRows revealVisible={!perspective} toggle={foldPose.spreadToggle} spread={foldPose.spread} />
-          {render.spread?.kind === 'connected' && <SpreadPresentationRow key={step.id} value={render.presentation?.kind ?? 'diagram'} onChange={foldPose.setPresentation} disabled={foldPose.presentationHeld} />}
-          {/* Pose's alone, as a linked step's is: the Pages inspector has no open Pose to measure from. */}
-          {!main && foldPose.equalOpening && <div className={styles.notice}><SpreadEqualOpeningNotice update={foldPose.equalOpening} /></div>}
+            <LayerSpreadRows
+              revealVisible={!perspective}
+              toggle={foldPose.spreadToggle}
+              spread={foldPose.spread}
+            />
+            {render.spread?.kind === 'connected' && (
+              <SpreadPresentationRow
+                key={step.id}
+                value={render.presentation?.kind ?? 'diagram'}
+                onChange={foldPose.setPresentation}
+                disabled={foldPose.presentationHeld}
+              />
+            )}
+            {/* Pose's alone, as a linked step's is: the Pages inspector has no open Pose to measure from. */}
+            {!main && foldPose.equalOpening && (
+              <div className={styles.notice}>
+                <SpreadEqualOpeningNotice update={foldPose.equalOpening} />
+              </div>
+            )}
           </>
         )}
         {render.mode === 'folded-3d' && (
           // A 3D state, as a linked pattern's 3D picture: the side the eye is on, and its layers spread (D17).
           <>
-            {sideRow({ side: render.side, turnOver: actions.find((action) => action.id === 'turn-over') })}
+            {sideRow({
+              side: render.side,
+              turnOver: actions.find((action) => action.id === 'turn-over'),
+            })}
             {!main && foldPose && (
               <>
-                <LayerSpreadRows toggle={foldPose.viewActions?.find((action) => action.id === 'spread-layers')} spread={null} />
-                {foldPose.spatialAmount && <SpatialSpreadAmountRow value={foldPose.spatialAmount} />}
+                <LayerSpreadRows
+                  toggle={foldPose.viewActions?.find((action) => action.id === 'spread-layers')}
+                  spread={null}
+                />
+                {foldPose.spatialAmount && (
+                  <SpatialSpreadAmountRow value={foldPose.spatialAmount} />
+                )}
               </>
             )}
           </>
@@ -176,9 +219,13 @@ export function DiagramStepPose({
 
   if (source?.kind !== 'cp' || !linkedPose) return null;
   const { render } = source;
-  const perspective=render.mode==='folded-flat'&&render.spread?.kind==='connected'&&render.presentation?.kind==='perspective';
+  const perspective =
+    render.mode === 'folded-flat' &&
+    render.spread?.kind === 'connected' &&
+    render.presentation?.kind === 'perspective';
   const linked = linkedPose.actions;
-  const turn = render.mode === 'crease-pattern' || render.mode === 'folded-flat' ? render.rotationDeg : null;
+  const turn =
+    render.mode === 'crease-pattern' || render.mode === 'folded-flat' ? render.rotationDeg : null;
   const turnOver = linked.find((action) => action.id === 'turn-over');
   const side = render.mode === 'folded-flat' || render.mode === 'folded-3d' ? render.side : null;
   if (turn === null && side === null) return null;
@@ -198,7 +245,10 @@ export function DiagramStepPose({
           actions={heldFace.actions}
           editable={heldFace.editable}
           autoHint={t('panels:diagram.pose.heldFaceAutoHint', 'Holds the same face as Edit')}
-          pickedHint={t('panels:diagram.pose.heldFacePickedHint', 'Holds a face picked for this step')}
+          pickedHint={t(
+            'panels:diagram.pose.heldFacePickedHint',
+            'Holds a face picked for this step'
+          )}
         />
       )}
       {(render.mode === 'folded-flat' || (render.mode === 'folded-3d' && layerOrder)) && !main && (
@@ -233,10 +283,29 @@ export function DiagramStepPose({
       {(render.mode === 'folded-flat' || render.mode === 'folded-3d') && !main && (
         // Its layers spread apart (Phase 13): on or off, by depth or affine (13g), and how.
         <>
-        <LayerSpreadRows revealVisible={!perspective} toggle={linked.find((action) => action.id === 'spread-layers')} spread={linkedPose.spread} />
-        {linkedPose.spatialAmount && <SpatialSpreadAmountRow value={linkedPose.spatialAmount} />}
-        {render.mode === 'folded-flat' && render.spread?.kind === 'connected' && <SpreadPresentationRow key={step.id} value={render.presentation?.kind ?? 'diagram'} onChange={linkedPose.setPresentation} disabled={readOnly || step.annotations.some((annotation) => !!annotation.unknown) || spreadFailedOf(step.picture)} />}
-        {linkedPose.equalOpening && <div className={styles.notice}><SpreadEqualOpeningNotice update={linkedPose.equalOpening} /></div>}
+          <LayerSpreadRows
+            revealVisible={!perspective}
+            toggle={linked.find((action) => action.id === 'spread-layers')}
+            spread={linkedPose.spread}
+          />
+          {linkedPose.spatialAmount && <SpatialSpreadAmountRow value={linkedPose.spatialAmount} />}
+          {render.mode === 'folded-flat' && render.spread?.kind === 'connected' && (
+            <SpreadPresentationRow
+              key={step.id}
+              value={render.presentation?.kind ?? 'diagram'}
+              onChange={linkedPose.setPresentation}
+              disabled={
+                readOnly ||
+                step.annotations.some((annotation) => !!annotation.unknown) ||
+                spreadFailedOf(step.picture)
+              }
+            />
+          )}
+          {linkedPose.equalOpening && (
+            <div className={styles.notice}>
+              <SpreadEqualOpeningNotice update={linkedPose.equalOpening} />
+            </div>
+          )}
         </>
       )}
     </>

@@ -156,13 +156,7 @@ function PaperColorCard({
 }
 
 /** A group's pens, each on its own card, two across. */
-function PenCards({
-  paper,
-  fields,
-}: {
-  paper: PaperSettingsBinding;
-  fields: readonly PenField[];
-}) {
+function PenCards({ paper, fields }: { paper: PaperSettingsBinding; fields: readonly PenField[] }) {
   const { t } = useTranslation();
   return (
     <div className="settings-paper-pens">

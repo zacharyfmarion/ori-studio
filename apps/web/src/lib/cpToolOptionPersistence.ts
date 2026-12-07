@@ -81,7 +81,9 @@ function boolean(value: unknown): boolean | null {
 
 function oneOf<T extends string>(values: readonly T[]): (value: unknown) => T | null {
   return (value) =>
-    typeof value === 'string' && (values as readonly string[]).includes(value) ? (value as T) : null;
+    typeof value === 'string' && (values as readonly string[]).includes(value)
+      ? (value as T)
+      : null;
 }
 
 /** The six coefficients of `a + b*sqrt(c) : d + e*sqrt(f)`, all present and finite. */
@@ -236,7 +238,6 @@ export function hasNonDefaultCpToolOptions(
   keys: readonly (keyof OristudioCpToolOptions)[]
 ): boolean {
   return keys.some(
-    (key) =>
-      JSON.stringify(options[key]) !== JSON.stringify(DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS[key])
+    (key) => JSON.stringify(options[key]) !== JSON.stringify(DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS[key])
   );
 }

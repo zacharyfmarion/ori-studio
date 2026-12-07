@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { createDelayedProgress } from '../../lib/delayedProgress';
-import { referencesRunSnapshot, requestReferencesStop, subscribeReferencesRun } from './referencesRun';
+import {
+  referencesRunSnapshot,
+  requestReferencesStop,
+  subscribeReferencesRun,
+} from './referencesRun';
 
 /**
  * When "Finding references…" stops being reassuring. A cold database build is
@@ -107,7 +111,10 @@ export function useReferencesRunToast(indicator: ReferencesRunIndicator): void {
     const message = stopping
       ? t('toasts:references.stopping', 'Cancelling…')
       : longRun
-        ? t('toasts:references.searchingLong', 'Still finding references — the first search builds a table')
+        ? t(
+            'toasts:references.searchingLong',
+            'Still finding references — the first search builds a table'
+          )
         : t('toasts:references.searching', 'Finding references…');
     toast.loading(message, {
       id: REFERENCES_TOAST_ID,

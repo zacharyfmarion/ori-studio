@@ -87,7 +87,15 @@ import {
   type DiagramStep,
   type KnownDiagramAsset,
 } from './diagramDocument';
-import { cpSource, cpStep, referencesSource, referencesStep, scenePicture, stepDiagramPicture, stepsIn } from './diagramSteps.fixtures';
+import {
+  cpSource,
+  cpStep,
+  referencesSource,
+  referencesStep,
+  scenePicture,
+  stepDiagramPicture,
+  stepsIn,
+} from './diagramSteps.fixtures';
 
 function sequentialIds(): DiagramIdFactory {
   let next = 0;
@@ -162,7 +170,11 @@ describe('placeImportedSteps', () => {
   it('fills an empty anchor with the first, keeping its id and its words, the rest after it', () => {
     const { diagram } = diagramWith(2);
     const written = setStepText(diagram, 'step-2', 'My own words');
-    const placed = placeImportedSteps(written, [imported('a', 'From the file'), imported('b')], 'step-2');
+    const placed = placeImportedSteps(
+      written,
+      [imported('a', 'From the file'), imported('b')],
+      'step-2'
+    );
     expect(stepIds(placed.document)).toEqual(['step-2', 'b', 'step-3']);
     expect(placed.stepIds).toEqual(['step-2', 'b']);
     const filled = stepsIn(placed.document)[0]!;
@@ -171,24 +183,37 @@ describe('placeImportedSteps', () => {
     expect(filled.text).toBe('My own words');
     expect(filled.revision).toBe(stepsIn(written)[0]!.revision + 1);
     // With no words of its own, the file's.
-    expect(stepsIn(placeImportedSteps(diagram, [imported('a', 'From the file')], 'step-2').document)[0]!.text).toBe(
-      'From the file'
-    );
+    expect(
+      stepsIn(placeImportedSteps(diagram, [imported('a', 'From the file')], 'step-2').document)[0]!
+        .text
+    ).toBe('From the file');
   });
 
   it('goes after an anchor that cannot be filled, and at the end with none', () => {
     const { diagram } = diagramWith(2);
     const pictured = insertSteps(diagram, [imported('p')], 0);
-    expect(stepIds(placeImportedSteps(pictured, [imported('a')], 'p').document)).toEqual(['p', 'a', 'step-2', 'step-3']);
-    expect(stepIds(placeImportedSteps(diagram, [imported('a')], null).document)).toEqual(['step-2', 'step-3', 'a']);
-    const locked = insertSteps(diagram, [{ ...createStep(() => 'n'), unknown: { id: 'n' } }], 0);
-    expect(stepIds(placeImportedSteps(locked, [imported('a')], 'n').document)).toEqual(['n', 'a', 'step-2', 'step-3']);
-    // Nothing to fill it with: a blank step goes after it, as any other.
-    expect(stepIds(placeImportedSteps(diagram, [createStep(() => 'blank')], 'step-2').document)).toEqual([
+    expect(stepIds(placeImportedSteps(pictured, [imported('a')], 'p').document)).toEqual([
+      'p',
+      'a',
       'step-2',
-      'blank',
       'step-3',
     ]);
+    expect(stepIds(placeImportedSteps(diagram, [imported('a')], null).document)).toEqual([
+      'step-2',
+      'step-3',
+      'a',
+    ]);
+    const locked = insertSteps(diagram, [{ ...createStep(() => 'n'), unknown: { id: 'n' } }], 0);
+    expect(stepIds(placeImportedSteps(locked, [imported('a')], 'n').document)).toEqual([
+      'n',
+      'a',
+      'step-2',
+      'step-3',
+    ]);
+    // Nothing to fill it with: a blank step goes after it, as any other.
+    expect(
+      stepIds(placeImportedSteps(diagram, [createStep(() => 'blank')], 'step-2').document)
+    ).toEqual(['step-2', 'blank', 'step-3']);
   });
 });
 
@@ -201,9 +226,24 @@ describe('removeSteps and moveStep', () => {
 
   it('moves a step to an index, clamped, and is a no-op in place', () => {
     const { diagram } = diagramWith(4);
-    expect(stepIds(moveStep(diagram, 'step-2', 2))).toEqual(['step-3', 'step-4', 'step-2', 'step-5']);
-    expect(stepIds(moveStep(diagram, 'step-5', 0))).toEqual(['step-5', 'step-2', 'step-3', 'step-4']);
-    expect(stepIds(moveStep(diagram, 'step-2', 99))).toEqual(['step-3', 'step-4', 'step-5', 'step-2']);
+    expect(stepIds(moveStep(diagram, 'step-2', 2))).toEqual([
+      'step-3',
+      'step-4',
+      'step-2',
+      'step-5',
+    ]);
+    expect(stepIds(moveStep(diagram, 'step-5', 0))).toEqual([
+      'step-5',
+      'step-2',
+      'step-3',
+      'step-4',
+    ]);
+    expect(stepIds(moveStep(diagram, 'step-2', 99))).toEqual([
+      'step-3',
+      'step-4',
+      'step-5',
+      'step-2',
+    ]);
     expect(moveStep(diagram, 'step-3', 1)).toBe(diagram);
     expect(moveStep(diagram, 'missing', 0)).toBe(diagram);
   });
@@ -272,7 +312,9 @@ describe('step and document fields', () => {
     expect(isLockedStep(lockedStep)).toBe(true);
     expect(setStepText(locked, 'step-2', 'hello')).toBe(locked);
     expect(setStepBreakBefore(locked, 'step-2', true)).toBe(locked);
-    expect(setPageStarts(locked, new Map([['step-2', { pageSteps: 3, breakBefore: true }]]))).toBe(locked);
+    expect(setPageStarts(locked, new Map([['step-2', { pageSteps: 3, breakBefore: true }]]))).toBe(
+      locked
+    );
   });
 
   it('sets page starts at once — a count clamped to 1–30, null taking it away — and is a no-op when unchanged', () => {
@@ -291,9 +333,23 @@ describe('step and document fields', () => {
       [30, true],
       [1, false],
     ]);
-    expect(setPageStarts(next, new Map([['step-2', { pageSteps: 7 }], ['step-3', { breakBefore: true }]]))).toBe(next);
+    expect(
+      setPageStarts(
+        next,
+        new Map([
+          ['step-2', { pageSteps: 7 }],
+          ['step-3', { breakBefore: true }],
+        ])
+      )
+    ).toBe(next);
     expect(setPageStarts(next, new Map([['step-2', { pageSteps: Number.NaN }]]))).toBe(next);
-    const cleared = setPageStarts(next, new Map([['step-2', { pageSteps: null }], ['step-3', { pageSteps: null, breakBefore: false }]]));
+    const cleared = setPageStarts(
+      next,
+      new Map([
+        ['step-2', { pageSteps: null }],
+        ['step-3', { pageSteps: null, breakBefore: false }],
+      ])
+    );
     expect('pageSteps' in stepsIn(cleared)[0]!).toBe(false);
     expect(stepsIn(cleared)[1]).toEqual(stepsIn(diagram)[1]);
     expect(setPageStarts(diagram, new Map())).toBe(diagram);
@@ -306,7 +362,9 @@ describe('step and document fields', () => {
     expect(setHanStyle(diagram, 'jp').hanStyle).toBe('jp');
     expect(setHanStyle(diagram, 'sc')).toBe(diagram);
     expect(setDiagramStyle(diagram, { preset: 'diagram' })).toBe(diagram);
-    expect(setDiagramStyle(diagram, { preset: 'default' }).style).toEqual(snapshotDiagramStyle({ preset: 'default' }));
+    expect(setDiagramStyle(diagram, { preset: 'default' }).style).toEqual(
+      snapshotDiagramStyle({ preset: 'default' })
+    );
     expect(stepsIn(setStepBreakBefore(diagram, 'step-2', true))[0].breakBefore).toBe(true);
   });
 });
@@ -315,7 +373,13 @@ describe('page setup', () => {
   it('clamps every field to its range and keeps the rest', () => {
     const { diagram } = diagramWith(0);
     const next = setPageSetup(diagram, { columns: 9, rows: 0, marginMm: -4, stepsPerPage: 40 });
-    expect(next.page).toMatchObject({ columns: 5, rows: 1, marginMm: 0, size: 'a4', stepsPerPage: 30 });
+    expect(next.page).toMatchObject({
+      columns: 5,
+      rows: 1,
+      marginMm: 0,
+      size: 'a4',
+      stepsPerPage: 30,
+    });
     expect(setPageSetup(diagram, { columns: 3 })).toBe(diagram);
     expect(setPageSetup(diagram, { stepsPerPage: 9 })).toBe(diagram);
     expect(setPageSetup(diagram, { stepsPerPage: 1 }).page.stepsPerPage).toBe(2);
@@ -333,16 +397,29 @@ describe('page setup', () => {
   it('gives a new diagram the title block, and a page that does not say it none', () => {
     // J1b's shorter block (Zach, 2026-10-15); a page that says none reads as every first page before the block.
     expect(createDiagram().page.titleBlock).toEqual({ enabled: true, heightShare: 0.23 });
-    expect(normalizePageSetup({ layout: 'flow' }).titleBlock).toEqual({ enabled: false, heightShare: 0.27 });
+    expect(normalizePageSetup({ layout: 'flow' }).titleBlock).toEqual({
+      enabled: false,
+      heightShare: 0.27,
+    });
     // A file saved with the block keeps its share.
-    expect(normalizePageSetup({ layout: 'flow', titleBlock: { enabled: true, heightShare: 0.27 } }).titleBlock.heightShare).toBe(0.27);
+    expect(
+      normalizePageSetup({ layout: 'flow', titleBlock: { enabled: true, heightShare: 0.27 } })
+        .titleBlock.heightShare
+    ).toBe(0.27);
   });
 
   it('takes a new diagram’s page setup from each setting’s default, and an unsaid one from its legacy value', () => {
     const settings = Object.entries(PAGE_SETTINGS);
-    expect(createDiagram().page).toEqual(Object.fromEntries(settings.map(([key, values]) => [key, values.default])));
+    expect(createDiagram().page).toEqual(
+      Object.fromEntries(settings.map(([key, values]) => [key, values.default]))
+    );
     const legacy = Object.fromEntries(
-      settings.map(([key, values]) => [key, typeof values.legacy === 'function' ? values.legacy({ columns: 3, rows: 3 }) : values.legacy])
+      settings.map(([key, values]) => [
+        key,
+        typeof values.legacy === 'function'
+          ? values.legacy({ columns: 3, rows: 3 })
+          : values.legacy,
+      ])
     );
     expect(normalizePageSetup(null)).toEqual(legacy);
     expect(normalizePageSetup({})).toEqual(legacy);
@@ -354,6 +431,7 @@ describe('page setup', () => {
     expect(normalizePageSetup(null)).toEqual({
       ...DEFAULT_PAGE_SETUP,
       layout: 'grid',
+      flowContinuation: 'spread',
       titleBlock: PAGE_SETTINGS.titleBlock.legacy,
       flowSteadiness: 0.85,
     });
@@ -374,7 +452,9 @@ describe('page setup', () => {
     });
     expect(normalizePageSetup({ layout: 'flow', columns: 4, rows: 2 }).stepsPerPage).toBe(8);
     expect(normalizePageSetup({ layout: 'flow', columns: 5, rows: 6 }).stepsPerPage).toBe(30);
-    expect(normalizePageSetup({ layout: 'flow', columns: 4, rows: 2, stepsPerPage: 5 }).stepsPerPage).toBe(5);
+    expect(
+      normalizePageSetup({ layout: 'flow', columns: 4, rows: 2, stepsPerPage: 5 }).stepsPerPage
+    ).toBe(5);
   });
 
   it('sets the title block whole, its share held to its range: the same document where it already is so', () => {
@@ -383,26 +463,59 @@ describe('page setup', () => {
     const on = setPageSetup(diagram, { titleBlock: { enabled: true, heightShare: 0.27 } });
     expect(on.page.titleBlock).toEqual({ enabled: true, heightShare: 0.27 });
     expect(setPageSetup(on, { titleBlock: { enabled: true, heightShare: 0.27 } })).toBe(on);
-    expect(setPageSetup(on, { titleBlock: { enabled: true, heightShare: 0.3 } }).page.titleBlock.heightShare).toBe(0.3);
-    expect(setPageSetup(on, { titleBlock: { enabled: true, heightShare: 0.05 } }).page.titleBlock.heightShare).toBe(0.15);
-    expect(setPageSetup(on, { titleBlock: { enabled: false, heightShare: 0.27 } }).page.titleBlock.enabled).toBe(false);
+    expect(
+      setPageSetup(on, { titleBlock: { enabled: true, heightShare: 0.3 } }).page.titleBlock
+        .heightShare
+    ).toBe(0.3);
+    expect(
+      setPageSetup(on, { titleBlock: { enabled: true, heightShare: 0.05 } }).page.titleBlock
+        .heightShare
+    ).toBe(0.15);
+    expect(
+      setPageSetup(on, { titleBlock: { enabled: false, heightShare: 0.27 } }).page.titleBlock
+        .enabled
+    ).toBe(false);
   });
 });
 
 describe('the title block’s content', () => {
   const STEP = { kind: 'step', stepId: 'step-2' } as const;
   /** A new diagram's words in Japanese. */
-  const JA_WORDS = { subtitle: '折り紙の図', author: '作者', authorName: 'お名前', steps: '工程数', recommendedPaper: '推奨用紙', paperSize: '15 cm × 15 cm' };
+  const JA_WORDS = {
+    subtitle: '折り紙の図',
+    author: '作者',
+    authorName: 'お名前',
+    steps: '工程数',
+    recommendedPaper: '推奨用紙',
+    paperSize: '15 cm × 15 cm',
+  };
 
   it('sets each part alone, and takes it away: a source by Auto, the subtitle and the note by blanks', () => {
     const { diagram } = diagramWith(2);
     const model = setTitleBlockContent(diagram, { model: STEP });
     expect(model.titleBlockContent).toEqual({ model: STEP });
-    const all = setTitleBlockContent(model, { pattern: { kind: 'none' }, subtitle: '折り紙の図', note: '設計：笠原邦彦\n用紙：15 cm' });
-    expect(all.titleBlockContent).toEqual({ model: STEP, pattern: { kind: 'none' }, subtitle: '折り紙の図', note: '設計：笠原邦彦\n用紙：15 cm' });
-    expect(setTitleBlockContent(all, { note: ' \n ', subtitle: '  ' }).titleBlockContent).toEqual({ model: STEP, pattern: { kind: 'none' } });
+    const all = setTitleBlockContent(model, {
+      pattern: { kind: 'none' },
+      subtitle: '折り紙の図',
+      note: '設計：笠原邦彦\n用紙：15 cm',
+    });
+    expect(all.titleBlockContent).toEqual({
+      model: STEP,
+      pattern: { kind: 'none' },
+      subtitle: '折り紙の図',
+      note: '設計：笠原邦彦\n用紙：15 cm',
+    });
+    expect(setTitleBlockContent(all, { note: ' \n ', subtitle: '  ' }).titleBlockContent).toEqual({
+      model: STEP,
+      pattern: { kind: 'none' },
+    });
     // Nothing left set: no content at all.
-    const auto = setTitleBlockContent(all, { model: 'auto', pattern: 'auto', subtitle: '', note: '' });
+    const auto = setTitleBlockContent(all, {
+      model: 'auto',
+      pattern: 'auto',
+      subtitle: '',
+      note: '',
+    });
     expect(auto).not.toHaveProperty('titleBlockContent');
     expect(auto).toEqual(diagram);
   });
@@ -410,12 +523,21 @@ describe('the title block’s content', () => {
   it('is the same document where nothing changes', () => {
     const { diagram } = diagramWith(2);
     expect(setTitleBlockContent(diagram, {})).toBe(diagram);
-    expect(setTitleBlockContent(diagram, { model: 'auto', note: '', subtitle: '', modelSize: 'default' })).toBe(diagram);
+    expect(
+      setTitleBlockContent(diagram, { model: 'auto', note: '', subtitle: '', modelSize: 'default' })
+    ).toBe(diagram);
     expect(setTitleBlockContent(diagram, { credits: { op: 'remove', at: 0 } })).toBe(diagram);
-    const set = setTitleBlockContent(diagram, { model: STEP, note: 'Design: Lang', credits: { op: 'add' }, patternSize: 0.5 });
+    const set = setTitleBlockContent(diagram, {
+      model: STEP,
+      note: 'Design: Lang',
+      credits: { op: 'add' },
+      patternSize: 0.5,
+    });
     expect(setTitleBlockContent(set, { model: { kind: 'step', stepId: 'step-2' } })).toBe(set);
     expect(setTitleBlockContent(set, { note: 'Design: Lang', patternSize: 0.5 })).toBe(set);
-    expect(setTitleBlockContent(set, { credits: { op: 'set', at: 0, label: '', value: '' } })).toBe(set);
+    expect(setTitleBlockContent(set, { credits: { op: 'set', at: 0, label: '', value: '' } })).toBe(
+      set
+    );
     expect(setTitleBlockContent(set, { credits: { op: 'set', at: 1, label: 'Author' } })).toBe(set);
     expect(setTitleBlockContent(set, { model: { kind: 'step', stepId: 'step-1' } })).not.toBe(set);
   });
@@ -423,7 +545,10 @@ describe('the title block’s content', () => {
   it('keeps the subtitle, a label and a text value on one line, and the note’s lines as typed', () => {
     const { diagram } = diagramWith(0);
     const set = setTitleBlockContent(
-      setTitleBlockContent(diagram, { subtitle: 'Origami\ndiagram', note: 'Design: Lang\r\nPaper: 15 cm' }),
+      setTitleBlockContent(diagram, {
+        subtitle: 'Origami\ndiagram',
+        note: 'Design: Lang\r\nPaper: 15 cm',
+      }),
       { credits: { op: 'add', credit: { label: 'Recommended\nsize', value: '60 cm\n× 60 cm' } } }
     );
     expect(set.titleBlockContent).toEqual({
@@ -436,32 +561,56 @@ describe('the title block’s content', () => {
   it('edits the credits one at a time: added at the end or at a place, a label or value set, removed', () => {
     const { diagram } = diagramWith(0);
     const credits = (document: DiagramDocument) => document.titleBlockContent?.credits;
-    const author = setTitleBlockContent(diagram, { credits: { op: 'add', credit: { label: 'Author', value: '' } } });
+    const author = setTitleBlockContent(diagram, {
+      credits: { op: 'add', credit: { label: 'Author', value: '' } },
+    });
     expect(credits(author)).toEqual([{ label: 'Author', value: '' }]);
     // A credit added with nothing said is empty, for the author to fill in.
     const two = setTitleBlockContent(author, { credits: { op: 'add' } });
-    expect(credits(two)).toEqual([{ label: 'Author', value: '' }, { label: '', value: '' }]);
-    const named = setTitleBlockContent(two, { credits: { op: 'set', at: 1, label: 'Steps', value: { kind: 'step-count' } } });
-    expect(credits(named)).toEqual([{ label: 'Author', value: '' }, { label: 'Steps', value: { kind: 'step-count' } }]);
-    const first = setTitleBlockContent(named, { credits: { op: 'add', credit: { label: 'Paper', value: '15 cm' }, at: 0 } });
+    expect(credits(two)).toEqual([
+      { label: 'Author', value: '' },
+      { label: '', value: '' },
+    ]);
+    const named = setTitleBlockContent(two, {
+      credits: { op: 'set', at: 1, label: 'Steps', value: { kind: 'step-count' } },
+    });
+    expect(credits(named)).toEqual([
+      { label: 'Author', value: '' },
+      { label: 'Steps', value: { kind: 'step-count' } },
+    ]);
+    const first = setTitleBlockContent(named, {
+      credits: { op: 'add', credit: { label: 'Paper', value: '15 cm' }, at: 0 },
+    });
     expect(credits(first)!.map((credit) => credit.label)).toEqual(['Paper', 'Author', 'Steps']);
     // The live count turned off is text again; a value set leaves the label as it was.
     const written = setTitleBlockContent(first, { credits: { op: 'set', at: 2, value: '28' } });
     expect(credits(written)![2]).toEqual({ label: 'Steps', value: '28' });
-    expect(credits(setTitleBlockContent(written, { credits: { op: 'set', at: 1, value: 'Lang' } }))![1]).toEqual({ label: 'Author', value: 'Lang' });
+    expect(
+      credits(setTitleBlockContent(written, { credits: { op: 'set', at: 1, value: 'Lang' } }))![1]
+    ).toEqual({ label: 'Author', value: 'Lang' });
     // A place past the list changes nothing; an add past it goes at the end.
-    expect(setTitleBlockContent(written, { credits: { op: 'set', at: 3, label: 'X' } })).toBe(written);
+    expect(setTitleBlockContent(written, { credits: { op: 'set', at: 3, label: 'X' } })).toBe(
+      written
+    );
     expect(setTitleBlockContent(written, { credits: { op: 'remove', at: -1 } })).toBe(written);
-    expect(credits(setTitleBlockContent(written, { credits: { op: 'add', at: 9 } }))!.at(-1)).toEqual({ label: '', value: '' });
+    expect(
+      credits(setTitleBlockContent(written, { credits: { op: 'add', at: 9 } }))!.at(-1)
+    ).toEqual({ label: '', value: '' });
     // The last one removed: none at all.
-    const removed = [0, 0, 0].reduce((document, at) => setTitleBlockContent(document, { credits: { op: 'remove', at } }), written);
+    const removed = [0, 0, 0].reduce(
+      (document, at) => setTitleBlockContent(document, { credits: { op: 'remove', at } }),
+      written
+    );
     expect(removed).not.toHaveProperty('titleBlockContent');
   });
 
   it('holds a size to its range, and takes it away at its default', () => {
     const { diagram } = diagramWith(0);
     expect(TITLE_BLOCK_ART_SIZE_DEFAULTS).toEqual({ modelSize: 0.59, patternSize: 0.79 });
-    expect(titleBlockArtSizes(diagram.titleBlockContent)).toEqual({ modelSize: 0.59, patternSize: 0.79 });
+    expect(titleBlockArtSizes(diagram.titleBlockContent)).toEqual({
+      modelSize: 0.59,
+      patternSize: 0.79,
+    });
     const set = setTitleBlockContent(diagram, { modelSize: 0.45, patternSize: 2 });
     expect(set.titleBlockContent).toEqual({ modelSize: 0.45, patternSize: 1 });
     expect(titleBlockArtSizes(set.titleBlockContent)).toEqual({ modelSize: 0.45, patternSize: 1 });
@@ -490,7 +639,9 @@ describe('the title block’s content', () => {
     const { diagram } = diagramWith(2);
     expect(setTitleBlockContent(diagram, { model: { kind: 'step', stepId: '' } })).toBe(diagram);
     const chosen = setTitleBlockContent(diagram, { model: STEP, pattern: STEP });
-    expect(setTitleBlockContent(chosen, { pattern: { kind: 'step', stepId: '' } }).titleBlockContent).toEqual({ model: STEP });
+    expect(
+      setTitleBlockContent(chosen, { pattern: { kind: 'step', stepId: '' } }).titleBlockContent
+    ).toEqual({ model: STEP });
   });
 
   it('keeps only a source’s own fields, and cleans its text as every string typed', () => {
@@ -530,7 +681,12 @@ describe('pictures', () => {
   it('adds one step per picture, in order, after the selection, each an upright upload', () => {
     const { diagram, ids } = diagramWith(2);
     const at = insertionIndex(diagram, stepsIn(diagram)[0].id);
-    const { document, stepIds } = insertPictureSteps(diagram, [svgAsset('a'), svgAsset('b')], at, ids);
+    const { document, stepIds } = insertPictureSteps(
+      diagram,
+      [svgAsset('a'), svgAsset('b')],
+      at,
+      ids
+    );
     expect(stepsIn(document).map((step) => step.id)).toEqual([
       stepsIn(diagram)[0].id,
       ...stepIds,
@@ -561,18 +717,40 @@ describe('pictures', () => {
   });
 
   it('starts an empty step enlarged before its picture whole, and keeps one that has a picture enlarged (review fix 3)', () => {
-    const zoom = { from: 'area-1', shape: 'circle' as const, frame: { centre: [0.25, 0.5] as [number, number], radius: 0.1 } };
+    const zoom = {
+      from: 'area-1',
+      shape: 'circle' as const,
+      frame: { centre: [0.25, 0.5] as [number, number], radius: 0.1 },
+    };
     const { diagram } = diagramWith(1);
     const stepId = stepsIn(diagram)[0].id;
-    const enlarged = (document: DiagramDocument) => ({ ...document, steps: [{ ...stepsIn(document)[0], zoom }] });
-    expect(stepsIn(setStepPicture(enlarged(diagram), stepId, svgAsset('a')))[0].zoom).toBeUndefined();
+    const enlarged = (document: DiagramDocument) => ({
+      ...document,
+      steps: [{ ...stepsIn(document)[0], zoom }],
+    });
+    expect(
+      stepsIn(setStepPicture(enlarged(diagram), stepId, svgAsset('a')))[0].zoom
+    ).toBeUndefined();
     const pictured = enlarged(setStepPicture(diagram, stepId, svgAsset('a')));
     expect(stepsIn(setStepPicture(pictured, stepId, svgAsset('b')))[0].zoom).toEqual(zoom);
     // A mark drawn in the window of the picture it had, given back: carried to the whole picture, in step as it was.
-    const label = { id: 'mark', kind: 'label' as const, from: [0.5, 0.5] as [number, number], to: [0.5, 0.5] as [number, number], text: 'A' };
+    const label = {
+      id: 'mark',
+      kind: 'label' as const,
+      from: [0.5, 0.5] as [number, number],
+      to: [0.5, 0.5] as [number, number],
+      text: 'A',
+    };
     const removed = {
       ...diagram,
-      steps: [{ ...stepsIn(diagram)[0], zoom, annotations: [label], annotatedPictureKey: uploadPictureKey('a') }],
+      steps: [
+        {
+          ...stepsIn(diagram)[0],
+          zoom,
+          annotations: [label],
+          annotatedPictureKey: uploadPictureKey('a'),
+        },
+      ],
     };
     const given = stepsIn(setStepPicture(removed, stepId, svgAsset('a')))[0];
     expect(given.zoom).toBeUndefined();
@@ -584,11 +762,33 @@ describe('pictures', () => {
     // Remove Picture, then Upload, on an enlarged linked step: a change of picture, not of units. The marks were
     // drawn in the linked picture's window and mark nothing on the upload either way; item 3 accepted carrying
     // them to its whole picture, as Enlarged turned off carries them, and they stay out of step with it.
-    const zoom = { from: 'area-1', shape: 'circle' as const, frame: { centre: [0.25, 0.5] as [number, number], radius: 0.1 } };
-    const label = { id: 'mark', kind: 'label' as const, from: [0.5, 0.5] as [number, number], to: [0.5, 0.5] as [number, number], text: 'A' };
-    const linked: DiagramStep = { ...cpStep('step-1'), zoom, annotations: [label], annotatedPictureKey: 'scene-1' };
-    const removed = removeStepPicture(insertSteps(createDiagram({ title: 'Crane' }), [linked], 0), 'step-1');
-    expect(stepsIn(removed)[0]).toMatchObject({ picture: null, zoom, annotatedPictureKey: 'scene-1' });
+    const zoom = {
+      from: 'area-1',
+      shape: 'circle' as const,
+      frame: { centre: [0.25, 0.5] as [number, number], radius: 0.1 },
+    };
+    const label = {
+      id: 'mark',
+      kind: 'label' as const,
+      from: [0.5, 0.5] as [number, number],
+      to: [0.5, 0.5] as [number, number],
+      text: 'A',
+    };
+    const linked: DiagramStep = {
+      ...cpStep('step-1'),
+      zoom,
+      annotations: [label],
+      annotatedPictureKey: 'scene-1',
+    };
+    const removed = removeStepPicture(
+      insertSteps(createDiagram({ title: 'Crane' }), [linked], 0),
+      'step-1'
+    );
+    expect(stepsIn(removed)[0]).toMatchObject({
+      picture: null,
+      zoom,
+      annotatedPictureKey: 'scene-1',
+    });
     const given = stepsIn(setStepPicture(removed, 'step-1', svgAsset('a')))[0];
     expect(given.picture?.key).toBe(uploadPictureKey('a'));
     expect(given.zoom).toBeUndefined();
@@ -600,7 +800,11 @@ describe('pictures', () => {
     const { diagram } = diagramWith(1);
     const stepId = stepsIn(diagram)[0].id;
     expect(removeStepPicture(diagram, stepId)).toBe(diagram);
-    const pictured = setStepText(setStepPicture(diagram, stepId, svgAsset('a')), stepId, 'Turn over.');
+    const pictured = setStepText(
+      setStepPicture(diagram, stepId, svgAsset('a')),
+      stepId,
+      'Turn over.'
+    );
     const removed = removeStepPicture(pictured, stepId);
     expect(stepHasPicture(stepsIn(removed)[0])).toBe(false);
     expect(stepsIn(removed)[0]).toMatchObject({ text: 'Turn over.', revision: 2 });
@@ -610,7 +814,12 @@ describe('pictures', () => {
     const { diagram } = diagramWith(1);
     const locked = {
       ...diagram,
-      steps: [{ ...stepsIn(diagram)[0], unknown: { id: stepsIn(diagram)[0].id, source: { kind: 'later' } } }],
+      steps: [
+        {
+          ...stepsIn(diagram)[0],
+          unknown: { id: stepsIn(diagram)[0].id, source: { kind: 'later' } },
+        },
+      ],
     };
     expect(setStepPicture(locked, stepsIn(locked)[0].id, svgAsset('a'))).toBe(locked);
     expect(stepAsset(locked, stepsIn(locked)[0])).toBeNull();
@@ -621,7 +830,9 @@ describe('pictures', () => {
     const { document } = insertPictureSteps(diagram, [svgAsset('a')], 0, ids);
     const copy = duplicateStep(document, stepsIn(document)[0].id, ids)!;
     expect(Object.keys(copy.document.assets)).toEqual(['a']);
-    expect(stepAsset(copy.document, stepsIn(copy.document)[1])).toBe(stepAsset(document, stepsIn(document)[0]));
+    expect(stepAsset(copy.document, stepsIn(copy.document)[1])).toBe(
+      stepAsset(document, stepsIn(document)[0])
+    );
   });
 
   it('counts a picture as content worth asking about', () => {
@@ -639,7 +850,10 @@ describe('withReferencedAssets', () => {
       ...document,
       steps: [
         ...document.steps,
-        { ...createStep(ids), unknown: { id: 'later-step', source: { kind: 'later', ref: 'named' } } },
+        {
+          ...createStep(ids),
+          unknown: { id: 'later-step', source: { kind: 'later', ref: 'named' } },
+        },
       ],
       assets: {
         ...document.assets,
@@ -648,7 +862,11 @@ describe('withReferencedAssets', () => {
         future: { id: 'future', unknown: { kind: 'video' } },
       },
     };
-    expect(Object.keys(withReferencedAssets(carried).assets).sort()).toEqual(['future', 'named', 'used']);
+    expect(Object.keys(withReferencedAssets(carried).assets).sort()).toEqual([
+      'future',
+      'named',
+      'used',
+    ]);
   });
 
   it('keeps what a newer build’s annotation or asset names', () => {
@@ -657,7 +875,12 @@ describe('withReferencedAssets', () => {
     const step = stepsIn(document)[0]!;
     const carried = {
       ...document,
-      steps: [{ ...step, annotations: [{ id: 'n-1', unknown: { id: 'n-1', kind: 'inset', assetId: 'inset' } }] }],
+      steps: [
+        {
+          ...step,
+          annotations: [{ id: 'n-1', unknown: { id: 'n-1', kind: 'inset', assetId: 'inset' } }],
+        },
+      ],
       assets: {
         ...document.assets,
         inset: svgAsset('inset'),
@@ -666,7 +889,12 @@ describe('withReferencedAssets', () => {
         orphan: svgAsset('orphan'),
       },
     };
-    expect(Object.keys(withReferencedAssets(carried).assets).sort()).toEqual(['future', 'inset', 'poster', 'used']);
+    expect(Object.keys(withReferencedAssets(carried).assets).sort()).toEqual([
+      'future',
+      'inset',
+      'poster',
+      'used',
+    ]);
   });
 
   it('returns the same document when nothing is dropped', () => {
@@ -680,7 +908,10 @@ describe('upload pose', () => {
   it('turns a quarter either way, wrapping, and flips as shown', () => {
     const upright = { rotationQuarterTurns: 0 as const, mirrored: false };
     expect(rotatePose(upright, -1)).toEqual({ rotationQuarterTurns: 3, mirrored: false });
-    expect(rotatePose(rotatePose(upright, 1), 1)).toEqual({ rotationQuarterTurns: 2, mirrored: false });
+    expect(rotatePose(rotatePose(upright, 1), 1)).toEqual({
+      rotationQuarterTurns: 2,
+      mirrored: false,
+    });
     // Flipping twice is no flip, from any turn.
     for (const turns of [0, 1, 2, 3] as const) {
       const pose = { rotationQuarterTurns: turns, mirrored: false };
@@ -696,7 +927,9 @@ describe('upload pose', () => {
       source: { kind: 'upload', assetId: 'a', rotationQuarterTurns: 1, mirrored: true },
       revision: 1,
     });
-    expect(setUploadPose(posed, stepIds[0], { rotationQuarterTurns: 1, mirrored: true })).toBe(posed);
+    expect(setUploadPose(posed, stepIds[0], { rotationQuarterTurns: 1, mirrored: true })).toBe(
+      posed
+    );
   });
 
   it('refuses a step that is not an upload, or carries annotations it cannot turn', () => {
@@ -707,12 +940,17 @@ describe('upload pose', () => {
       ...document,
       steps: stepsIn(document).map((step) =>
         step.id === stepIds[0]
-          ? { ...step, annotations: [{ id: 'annotation-x', unknown: { id: 'annotation-x', kind: 'later' } }] }
+          ? {
+              ...step,
+              annotations: [{ id: 'annotation-x', unknown: { id: 'annotation-x', kind: 'later' } }],
+            }
           : step
       ),
     };
     expect(poseBlocker(stepsIn(annotated)[1])).toBe('unknown-annotations');
-    expect(setUploadPose(annotated, stepIds[0], { rotationQuarterTurns: 2, mirrored: false })).toBe(annotated);
+    expect(setUploadPose(annotated, stepIds[0], { rotationQuarterTurns: 2, mirrored: false })).toBe(
+      annotated
+    );
   });
 });
 
@@ -728,57 +966,122 @@ describe('steps pulled from References (D20)', () => {
   }
 
   it('puts the cards after a step, or at the end, in order', () => {
-    const document = withSteps(createStep(() => 'step-a'), createStep(() => 'step-b'));
-    const after = pullReferencesSteps(document, [card(1), card(2)], { kind: 'after', stepId: 'step-a' }, { newId: sequentialIds() });
+    const document = withSteps(
+      createStep(() => 'step-a'),
+      createStep(() => 'step-b')
+    );
+    const after = pullReferencesSteps(
+      document,
+      [card(1), card(2)],
+      { kind: 'after', stepId: 'step-a' },
+      { newId: sequentialIds() }
+    );
     expect(ids(after.document)).toEqual(['step-a', ...after.stepIds, 'step-b']);
     expect(stepsIn(after.document)[1]).toMatchObject({ source: { card: 1 }, text: 'Fold 1.' });
-    const end = pullReferencesSteps(document, [card(1)], { kind: 'end' }, { newId: sequentialIds() });
+    const end = pullReferencesSteps(
+      document,
+      [card(1)],
+      { kind: 'end' },
+      { newId: sequentialIds() }
+    );
     expect(ids(end.document)).toEqual(['step-a', 'step-b', end.stepIds[0]]);
     // A step gone since: at the end.
-    const gone = pullReferencesSteps(document, [card(1)], { kind: 'after', stepId: 'step-gone' }, { newId: sequentialIds() });
+    const gone = pullReferencesSteps(
+      document,
+      [card(1)],
+      { kind: 'after', stepId: 'step-gone' },
+      { newId: sequentialIds() }
+    );
     expect(ids(gone.document).at(-1)).toBe(gone.stepIds[0]);
   });
 
   it('fills an empty step with the first card, keeping its words, and puts the rest after it', () => {
     const empty = { ...createStep(() => 'step-e'), text: 'Mine.' };
-    const document = withSteps(createStep(() => 'step-a'), empty, createStep(() => 'step-b'));
-    const pulled = pullReferencesSteps(document, [card(1), card(2)], { kind: 'fill', stepId: 'step-e' }, { newId: sequentialIds() });
+    const document = withSteps(
+      createStep(() => 'step-a'),
+      empty,
+      createStep(() => 'step-b')
+    );
+    const pulled = pullReferencesSteps(
+      document,
+      [card(1), card(2)],
+      { kind: 'fill', stepId: 'step-e' },
+      { newId: sequentialIds() }
+    );
     expect(pulled.stepIds[0]).toBe('step-e');
     expect(ids(pulled.document)).toEqual(['step-a', 'step-e', pulled.stepIds[1], 'step-b']);
-    expect(stepsIn(pulled.document)[1]).toMatchObject({ source: { card: 1 }, text: 'Mine.', revision: 1 });
+    expect(stepsIn(pulled.document)[1]).toMatchObject({
+      source: { card: 1 },
+      text: 'Mine.',
+      revision: 1,
+    });
     // An empty instruction takes the card's sentence, as the file keeps text.
     const blank = withSteps(createStep(() => 'step-e'));
     const sentence = { ...card(3), text: 'Fold 3.\u000B' };
-    expect(stepsIn(pullReferencesSteps(blank, [sentence], { kind: 'fill', stepId: 'step-e' }).document)[0]?.text).toBe('Fold 3.');
+    expect(
+      stepsIn(
+        pullReferencesSteps(blank, [sentence], { kind: 'fill', stepId: 'step-e' }).document
+      )[0]?.text
+    ).toBe('Fold 3.');
     // One that got a picture since is not filled: the cards go after it.
     const pictured = withSteps(referencesStep('step-e'));
-    const after = pullReferencesSteps(pictured, [card(1)], { kind: 'fill', stepId: 'step-e' }, { newId: sequentialIds() });
+    const after = pullReferencesSteps(
+      pictured,
+      [card(1)],
+      { kind: 'fill', stepId: 'step-e' },
+      { newId: sequentialIds() }
+    );
     expect(ids(after.document)).toEqual(['step-e', after.stepIds[0]]);
   });
 
   it('replaces a References step’s card, its words only while they are still the old card’s', () => {
     // The card's own sentence is recorded on the step as it is pulled.
-    const own = { ...referencesStep('step-r', { sentence: 'Fold the old way.' }), text: 'Fold the old way.' };
-    const document = withSteps(own, createStep(() => 'step-b'));
-    const replaced = pullReferencesSteps(document, [card(7)], { kind: 'replace', stepId: 'step-r' }, { newId: sequentialIds() });
+    const own = {
+      ...referencesStep('step-r', { sentence: 'Fold the old way.' }),
+      text: 'Fold the old way.',
+    };
+    const document = withSteps(
+      own,
+      createStep(() => 'step-b')
+    );
+    const replaced = pullReferencesSteps(
+      document,
+      [card(7)],
+      { kind: 'replace', stepId: 'step-r' },
+      { newId: sequentialIds() }
+    );
     expect(replaced.stepIds).toEqual(['step-r']);
     expect(stepsIn(replaced.document)[0]).toMatchObject({ source: { card: 7 }, text: 'Fold 7.' });
     // Edited since: the reader's words stay.
     const edited = withSteps({ ...own, text: 'Something else.' });
     expect(
-      pullReferencesSteps(edited, [card(7)], { kind: 'replace', stepId: 'step-r' }, { newId: sequentialIds() }).document
-        .steps[0]
+      pullReferencesSteps(
+        edited,
+        [card(7)],
+        { kind: 'replace', stepId: 'step-r' },
+        { newId: sequentialIds() }
+      ).document.steps[0]
     ).toMatchObject({ source: { card: 7 }, text: 'Something else.' });
     // A step that never recorded its card's sentence: its words cannot be told from the reader's, so they stay.
     const unknown = withSteps({ ...referencesStep('step-r'), text: 'Fold the old way.' });
     expect(
       stepsIn(
-        pullReferencesSteps(unknown, [card(7)], { kind: 'replace', stepId: 'step-r' }, { newId: sequentialIds() }).document
+        pullReferencesSteps(
+          unknown,
+          [card(7)],
+          { kind: 'replace', stepId: 'step-r' },
+          { newId: sequentialIds() }
+        ).document
       )[0]?.text
     ).toBe('Fold the old way.');
     // Not a References step: nothing replaced, the card goes after it.
     const plain = withSteps(createStep(() => 'step-p'));
-    const after = pullReferencesSteps(plain, [card(7)], { kind: 'replace', stepId: 'step-p' }, { newId: sequentialIds() });
+    const after = pullReferencesSteps(
+      plain,
+      [card(7)],
+      { kind: 'replace', stepId: 'step-p' },
+      { newId: sequentialIds() }
+    );
     expect(ids(after.document)).toEqual(['step-p', after.stepIds[0]]);
   });
 });
@@ -797,7 +1100,9 @@ describe('a References step’s side', () => {
     expect(stepsIn(back)[0]?.picture).toMatchObject({ mirrored: false, key: 'steps-1' });
     // No change is no edit.
     expect(setReferencesSide(document, 'step-r', false)).toBe(document);
-    expect(stepsIn(setReferencesSide(withSteps(createStep(() => 'step-e')), 'step-e', true))[0]?.picture).toBeNull();
+    expect(
+      stepsIn(setReferencesSide(withSteps(createStep(() => 'step-e')), 'step-e', true))[0]?.picture
+    ).toBeNull();
   });
 
   it('marks a key for the back once, whichever side it starts from', () => {
@@ -811,23 +1116,39 @@ describe('a References step’s way to fold (D23)', () => {
   function withSteps(...steps: DiagramStep[]): DiagramDocument {
     return insertSteps(createDiagram({ title: 'T', newId: sequentialIds() }), steps, 0);
   }
-  const other = { signature: 'O2:cp|0', picture: { ...stepDiagramPicture(), key: 'steps-2' }, sentence: 'Fold the corner to the point.' };
+  const other = {
+    signature: 'O2:cp|0',
+    picture: { ...stepDiagramPicture(), key: 'steps-2' },
+    sentence: 'Fold the corner to the point.',
+  };
 
   it('shows the way chosen, recording it, and its sentence while the words are still the card’s', () => {
-    const own = { ...referencesStep('step-r', { way: 'O3:el|0', sentence: 'Fold the edge to the line.' }), text: 'Fold the edge to the line.' };
+    const own = {
+      ...referencesStep('step-r', { way: 'O3:el|0', sentence: 'Fold the edge to the line.' }),
+      text: 'Fold the edge to the line.',
+    };
     const chosen = stepsIn(setReferencesWay(withSteps(own), 'step-r', other))[0]!;
-    expect(chosen.source).toMatchObject({ way: other.signature, sentence: other.sentence, card: 2 });
+    expect(chosen.source).toMatchObject({
+      way: other.signature,
+      sentence: other.sentence,
+      card: 2,
+    });
     expect(chosen.picture).toEqual(other.picture);
     expect(chosen.text).toBe(other.sentence);
     expect(chosen.revision).toBe(own.revision + 1);
     // The reader's own words stay, though the card's sentence is the new way's.
-    const edited = stepsIn(setReferencesWay(withSteps({ ...own, text: 'Mine.' }), 'step-r', other))[0]!;
+    const edited = stepsIn(
+      setReferencesWay(withSteps({ ...own, text: 'Mine.' }), 'step-r', other)
+    )[0]!;
     expect(edited.text).toBe('Mine.');
     expect(edited.source).toMatchObject({ sentence: other.sentence });
   });
 
   it('records nothing for the way it shows, and touches no other kind of step', () => {
-    const document = withSteps(referencesStep('step-r', { way: other.signature }), createStep(() => 'step-e'));
+    const document = withSteps(
+      referencesStep('step-r', { way: other.signature }),
+      createStep(() => 'step-e')
+    );
     const same = setReferencesWay(document, 'step-r', { ...other, picture: stepDiagramPicture() });
     expect(same).toBe(document);
     expect(setReferencesWay(document, 'step-e', other)).toBe(document);
@@ -840,7 +1161,13 @@ describe('editStepAnnotations', () => {
     const { document } = insertPictureSteps(diagram, [svgAsset('pic')], 0, ids);
     return { document, stepId: stepsIn(document)[0]!.id };
   }
-  const label = { id: 'l', kind: 'label' as const, from: [0.5, 0.5] as [number, number], to: [0.5, 0.5] as [number, number], text: 'A' };
+  const label = {
+    id: 'l',
+    kind: 'label' as const,
+    from: [0.5, 0.5] as [number, number],
+    to: [0.5, 0.5] as [number, number],
+    text: 'A',
+  };
 
   it('writes them as this build reads them: within reach, a label’s text clean and on one line', () => {
     const { document, stepId } = pictured();
@@ -857,7 +1184,9 @@ describe('editStepAnnotations', () => {
   it('records nothing for an edit that says what is there already', () => {
     const { document, stepId } = pictured();
     const once = editStepAnnotations(document, stepId, () => [label]);
-    expect(editStepAnnotations(once, stepId, (list) => list.map((annotation) => ({ ...annotation })))).toBe(once);
+    expect(
+      editStepAnnotations(once, stepId, (list) => list.map((annotation) => ({ ...annotation })))
+    ).toBe(once);
   });
 
   it('takes no more than a step holds', () => {
@@ -866,12 +1195,19 @@ describe('editStepAnnotations', () => {
       Array.from({ length: 500 }, (_, index) => ({ ...label, id: `l-${index}` }))
     );
     expect(stepsIn(full)[0]!.annotations).toHaveLength(500);
-    expect(editStepAnnotations(full, stepId, (list) => [...list, { ...label, id: 'one-more' }])).toBe(full);
+    expect(
+      editStepAnnotations(full, stepId, (list) => [...list, { ...label, id: 'one-more' }])
+    ).toBe(full);
   });
 });
 
 describe('the ways a linked pattern is shown (D19)', () => {
-  const flat = { mode: 'folded-flat' as const, side: 'back' as const, rotationDeg: 30, foldCase: 2 };
+  const flat = {
+    mode: 'folded-flat' as const,
+    side: 'back' as const,
+    rotationDeg: 30,
+    foldCase: 2,
+  };
   const pattern = { mode: 'crease-pattern' as const, rotationDeg: 45 };
 
   it('remembers the pose a way had when the step is shown another way, and never the way it is shown', () => {
@@ -883,7 +1219,9 @@ describe('the ways a linked pattern is shown (D19)', () => {
     const back = withRememberedPoses(after, cpSource(flat));
     expect(back.remembered).toEqual({ 'crease-pattern': pattern });
     // A pose within one way remembers nothing new.
-    expect(withRememberedPoses(cpSource(flat), cpSource({ ...flat, rotationDeg: 60 })).remembered).toBeUndefined();
+    expect(
+      withRememberedPoses(cpSource(flat), cpSource({ ...flat, rotationDeg: 60 })).remembered
+    ).toBeUndefined();
     // A first link has nothing to remember.
     expect(withRememberedPoses(null, cpSource(flat)).remembered).toBeUndefined();
   });
@@ -912,13 +1250,23 @@ describe('the ways a linked pattern is shown (D19)', () => {
       foldCase: 1,
     });
     // A back at 30 is the front at 330, turned over: the pattern lies as that front does.
-    expect(renderToShowAs({ render: flat }, 'crease-pattern')).toEqual({ mode: 'crease-pattern', rotationDeg: 330 });
+    expect(renderToShowAs({ render: flat }, 'crease-pattern')).toEqual({
+      mode: 'crease-pattern',
+      rotationDeg: 330,
+    });
     expect(renderToShowAs({ render: { ...flat, side: 'front' } }, 'crease-pattern')).toEqual({
       mode: 'crease-pattern',
       rotationDeg: 30,
     });
-    const threeD = { mode: 'folded-3d' as const, camera: { yaw: 1, pitch: 0, zoom: 1 }, side: 'front' as const };
-    expect(renderToShowAs({ render: threeD }, 'crease-pattern')).toEqual({ mode: 'crease-pattern', rotationDeg: 0 });
+    const threeD = {
+      mode: 'folded-3d' as const,
+      camera: { yaw: 1, pitch: 0, zoom: 1 },
+      side: 'front' as const,
+    };
+    expect(renderToShowAs({ render: threeD }, 'crease-pattern')).toEqual({
+      mode: 'crease-pattern',
+      rotationDeg: 0,
+    });
     expect(showAsOf(threeD)).toBe('folded');
   });
 
@@ -935,7 +1283,12 @@ describe('the ways a linked pattern is shown (D19)', () => {
   it('flips a crease pattern’s creases on its back alone, and keeps the choice on the front, where it draws nothing', () => {
     const back = withCreasePatternSide(pattern, 'back');
     const flipped = withCreasesFlipped(back, true);
-    expect(flipped).toEqual({ mode: 'crease-pattern', rotationDeg: 45, side: 'back', flipCreases: true });
+    expect(flipped).toEqual({
+      mode: 'crease-pattern',
+      rotationDeg: 45,
+      side: 'back',
+      flipCreases: true,
+    });
     expect(creasesFlipped(back)).toBe(false);
     expect(creasesFlipped(flipped)).toBe(true);
     // Front again: kept, inert; the back again brings it back.
@@ -946,13 +1299,23 @@ describe('the ways a linked pattern is shown (D19)', () => {
     // Off is written as nothing, in the file's own order.
     expect(withCreasesFlipped(flipped, false)).toEqual(back);
     expect('flipCreases' in withCreasesFlipped(flipped, false)).toBe(false);
-    expect(Object.keys(withCreasePatternSide(front, 'back'))).toEqual(['mode', 'rotationDeg', 'side', 'flipCreases']);
+    expect(Object.keys(withCreasePatternSide(front, 'back'))).toEqual([
+      'mode',
+      'rotationDeg',
+      'side',
+      'flipCreases',
+    ]);
   });
 
   it('keeps a crease pattern’s back through the other ways, and starts them from the front at its own turn', () => {
     const back = { mode: 'crease-pattern' as const, rotationDeg: 30, side: 'back' as const };
     // Nothing mirrored (Zach, 2026-10-06: the back is the paper's colour): the fold lies as the pattern does.
-    expect(renderToShowAs({ render: back }, 'folded')).toEqual({ mode: 'folded-flat', side: 'front', rotationDeg: 30, foldCase: 1 });
+    expect(renderToShowAs({ render: back }, 'folded')).toEqual({
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 30,
+      foldCase: 1,
+    });
     // Remembered while it is shown folded, and brought back as it was.
     const folded = withRememberedPoses(cpSource(back), cpSource(flat));
     expect(folded.remembered).toEqual({ 'crease-pattern': back });
@@ -967,35 +1330,81 @@ describe('the ways a linked pattern is shown (D19)', () => {
       view: DEFAULT_SIMULATED_VIEW,
     });
     expect(
-      renderToShowAs({ render: pattern, remembered: { simulated: { mode: 'simulated', foldPercent: 40, view } } }, 'simulated')
+      renderToShowAs(
+        {
+          render: pattern,
+          remembered: { simulated: { mode: 'simulated', foldPercent: 40, view } },
+        },
+        'simulated'
+      )
     ).toEqual({ mode: 'simulated', foldPercent: 0, view });
     // From a simulation, the pattern is upright.
-    expect(renderToShowAs({ render: { mode: 'simulated', foldPercent: 40, view } }, 'crease-pattern')).toEqual({
+    expect(
+      renderToShowAs({ render: { mode: 'simulated', foldPercent: 40, view } }, 'crease-pattern')
+    ).toEqual({
       mode: 'crease-pattern',
       rotationDeg: 0,
     });
   });
 
   it('keeps what a step remembers through a new capture, and records nothing for one that changes nothing', () => {
-    const document = insertSteps(createDiagram({ newId: () => 'diagram-1' }), [{ ...createStep(() => 'step-1'), source: cpSource(flat), picture: scenePicture('a') }], 0);
-    const shown = setLinkedPicture(document, 'step-1', { source: cpSource(pattern), picture: scenePicture('b') });
-    expect(stepsIn(shown)[0]!.source).toMatchObject({ render: pattern, remembered: { folded: flat } });
-    expect(setLinkedPicture(shown, 'step-1', { source: cpSource(pattern), picture: scenePicture('b') })).toBe(shown);
+    const document = insertSteps(
+      createDiagram({ newId: () => 'diagram-1' }),
+      [{ ...createStep(() => 'step-1'), source: cpSource(flat), picture: scenePicture('a') }],
+      0
+    );
+    const shown = setLinkedPicture(document, 'step-1', {
+      source: cpSource(pattern),
+      picture: scenePicture('b'),
+    });
+    expect(stepsIn(shown)[0]!.source).toMatchObject({
+      render: pattern,
+      remembered: { folded: flat },
+    });
+    expect(
+      setLinkedPicture(shown, 'step-1', { source: cpSource(pattern), picture: scenePicture('b') })
+    ).toBe(shown);
   });
 
   it('takes a capture that adds the faces on the paper to a picture drawn the same, its marks kept in step (Revision 2)', () => {
-    const mark = { id: 'annotation-1', kind: 'valley-line' as const, from: [0, 0] as [number, number], to: [1, 1] as [number, number] };
-    const step = { ...createStep(() => 'step-1'), source: cpSource(flat), picture: scenePicture('a'), annotations: [mark], annotatedPictureKey: 'a' };
+    const mark = {
+      id: 'annotation-1',
+      kind: 'valley-line' as const,
+      from: [0, 0] as [number, number],
+      to: [1, 1] as [number, number],
+    };
+    const step = {
+      ...createStep(() => 'step-1'),
+      source: cpSource(flat),
+      picture: scenePicture('a'),
+      annotations: [mark],
+      annotatedPictureKey: 'a',
+    };
     const document = insertSteps(createDiagram({ newId: () => 'diagram-1' }), [step], 0);
     const faces = JSON.stringify({ points: [], rings: [], levels: [] });
-    const refreshed = setLinkedPicture(document, 'step-1', { source: cpSource(flat), picture: { ...scenePicture('a'), paperFaces: faces } });
+    const refreshed = setLinkedPicture(document, 'step-1', {
+      source: cpSource(flat),
+      picture: { ...scenePicture('a'), paperFaces: faces },
+    });
     expect(refreshed).not.toBe(document);
-    expect(stepsIn(refreshed)[0]).toMatchObject({ picture: { key: 'a', paperFaces: faces }, annotations: [mark], annotatedPictureKey: 'a' });
-    expect(setLinkedPicture(refreshed, 'step-1', { source: cpSource(flat), picture: { ...scenePicture('a'), paperFaces: faces } })).toBe(refreshed);
+    expect(stepsIn(refreshed)[0]).toMatchObject({
+      picture: { key: 'a', paperFaces: faces },
+      annotations: [mark],
+      annotatedPictureKey: 'a',
+    });
+    expect(
+      setLinkedPicture(refreshed, 'step-1', {
+        source: cpSource(flat),
+        picture: { ...scenePicture('a'), paperFaces: faces },
+      })
+    ).toBe(refreshed);
   });
 
   it('remembers a fold’s spread while the pattern is shown, and brings it back with the fold (Phase 13)', () => {
-    const spread = { ...flat, spread: { kind: 'depth' as const, amount: 0.08, toward: 'left' as const } };
+    const spread = {
+      ...flat,
+      spread: { kind: 'depth' as const, amount: 0.08, toward: 'left' as const },
+    };
     const shown = withRememberedPoses(cpSource(spread), cpSource(pattern));
     expect(shown.remembered).toEqual({ folded: spread });
     expect(renderToShowAs(shown, 'folded', DEFAULT_LAYER_SPREAD)).toEqual(spread);
@@ -1014,7 +1423,9 @@ describe('the ways a linked pattern is shown (D19)', () => {
     });
     expect(renderToShowAs({ render: pattern }, 'folded')).not.toHaveProperty('spread');
     // The pattern and the simulation take none.
-    expect(renderToShowAs({ render: flat }, 'crease-pattern', DEFAULT_LAYER_SPREAD)).not.toHaveProperty('spread');
+    expect(
+      renderToShowAs({ render: flat }, 'crease-pattern', DEFAULT_LAYER_SPREAD)
+    ).not.toHaveProperty('spread');
   });
 });
 
@@ -1026,19 +1437,49 @@ describe('a flat fold’s spread (Phase 13)', () => {
     foldCase: 1,
     ...(spread ? { spread } : {}),
   });
-  const depth = (amount: number, toward: 'up-left' | 'down'): DiagramLayerSpread => ({ kind: 'depth', amount, toward });
-  const affine = (amount: number): DiagramLayerSpread => ({ kind: 'affine', amount, keep: 'bottom', skew: 0.5, axisDeg: 30 });
+  const depth = (amount: number, toward: 'up-left' | 'down'): DiagramLayerSpread => ({
+    kind: 'depth',
+    amount,
+    toward,
+  });
+  const affine = (amount: number): DiagramLayerSpread => ({
+    kind: 'affine',
+    amount,
+    keep: 'bottom',
+    skew: 0.5,
+    axisDeg: 30,
+  });
 
   function spreadDiagram() {
     const steps = [
-      { ...createStep(() => 'step-a'), source: cpSource(flat(depth(0.1, 'down'))), picture: scenePicture() },
-      { ...createStep(() => 'step-b'), source: cpSource(flat(affine(0.06))), picture: scenePicture() },
-      { ...createStep(() => 'step-c'), source: cpSource(flat(depth(0.03, 'up-left'))), picture: scenePicture() },
+      {
+        ...createStep(() => 'step-a'),
+        source: cpSource(flat(depth(0.1, 'down'))),
+        picture: scenePicture(),
+      },
+      {
+        ...createStep(() => 'step-b'),
+        source: cpSource(flat(affine(0.06))),
+        picture: scenePicture(),
+      },
+      {
+        ...createStep(() => 'step-c'),
+        source: cpSource(flat(depth(0.03, 'up-left'))),
+        picture: scenePicture(),
+      },
       { ...createStep(() => 'step-d'), source: cpSource(flat()), picture: scenePicture() },
       createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn-1'),
-      { ...createStep(() => 'step-e'), source: cpSource({ mode: 'crease-pattern', rotationDeg: 0 }), picture: scenePicture() },
+      {
+        ...createStep(() => 'step-e'),
+        source: cpSource({ mode: 'crease-pattern', rotationDeg: 0 }),
+        picture: scenePicture(),
+      },
       // A newer build's step: what it holds is not this build's to read.
-      { ...createStep(() => 'step-f'), source: cpSource(flat(depth(0.2, 'down'))), unknown: { id: 'step-f' } },
+      {
+        ...createStep(() => 'step-f'),
+        source: cpSource(flat(depth(0.2, 'down'))),
+        unknown: { id: 'step-f' },
+      },
       { ...createStep(() => 'step-g'), source: cpSource(flat()), picture: scenePicture() },
     ];
     return insertSteps(createDiagram({ newId: () => 'diagram-1' }), steps, 0);
@@ -1079,7 +1520,11 @@ describe('a flat fold’s spread (Phase 13)', () => {
       source: { kind: 'upload', assetId: 'u', rotationQuarterTurns: 0, mirrored: false },
       picture: { kind: 'asset', assetId: 'u', paperScale: null, key: uploadPictureKey('u') },
     };
-    const after = insertSteps(document, [upload, referencesStep('step-r'), createStep(() => 'step-new')], document.steps.length);
+    const after = insertSteps(
+      document,
+      [upload, referencesStep('step-r'), createStep(() => 'step-new')],
+      document.steps.length
+    );
     expect(nearestEarlierShowAs(after, 'step-new')).toBe('folded');
     expect(nearestEarlierShowAs(after, 'step-g')).toBe('crease-pattern');
     expect(nearestEarlierShowAs(after, 'step-b')).toBe('folded');
@@ -1089,9 +1534,20 @@ describe('a flat fold’s spread (Phase 13)', () => {
 
   it('defaults to connected spread while preserving both legacy defaults', () => {
     expect(DEFAULT_LAYER_SPREAD).toEqual(SHARED_CONNECTED_SPREAD);
-    expect(DEFAULT_AFFINE_SPREAD).toEqual({ kind: 'affine', amount: 0.03, keep: 'top', skew: 1, axisDeg: 81 });
+    expect(DEFAULT_AFFINE_SPREAD).toEqual({
+      kind: 'affine',
+      amount: 0.03,
+      keep: 'top',
+      skew: 1,
+      axisDeg: 81,
+    });
     expect(DEFAULT_DEPTH_SPREAD).toEqual({ kind: 'depth', amount: 0.025, toward: 'down' });
-    expect(DEFAULT_SPREAD_STARTS).toEqual({ any: SHARED_CONNECTED_SPREAD, connected: SHARED_CONNECTED_SPREAD, depth: DEFAULT_DEPTH_SPREAD, affine: DEFAULT_AFFINE_SPREAD });
+    expect(DEFAULT_SPREAD_STARTS).toEqual({
+      any: SHARED_CONNECTED_SPREAD,
+      connected: SHARED_CONNECTED_SPREAD,
+      depth: DEFAULT_DEPTH_SPREAD,
+      affine: DEFAULT_AFFINE_SPREAD,
+    });
   });
 
   it('keeps a depth amount within 0.5% and 20%, to a hundredth of a percent', () => {
@@ -1127,7 +1583,10 @@ describe('a flat fold’s spread (Phase 13)', () => {
     expect(sameSpread(affine(0.05), affine(0.05))).toBe(true);
     expect(sameSpread(affine(0.05), depth(0.05, 'down'))).toBe(false);
     for (const change of [{ keep: 'top' }, { skew: 0.6 }, { axisDeg: 31 }, { amount: 0.06 }]) {
-      expect(sameSpread(affine(0.05), { ...affine(0.05), ...change } as DiagramLayerSpread), JSON.stringify(change)).toBe(false);
+      expect(
+        sameSpread(affine(0.05), { ...affine(0.05), ...change } as DiagramLayerSpread),
+        JSON.stringify(change)
+      ).toBe(false);
     }
   });
 });
@@ -1155,11 +1614,19 @@ describe('an empty step made a turn (D24)', () => {
   it('makes a turn only of an empty step: not one with a picture or a link, a newer build’s, or a turn', () => {
     const { diagram, ids } = diagramWith(1);
     const turned = insertSteps(
-      insertSteps(diagram, [{ ...referencesStep('step-r') }, { ...createStep(() => 'step-n'), unknown: { id: 'step-n' } }], 1),
+      insertSteps(
+        diagram,
+        [
+          { ...referencesStep('step-r') },
+          { ...createStep(() => 'step-n'), unknown: { id: 'step-n' } },
+        ],
+        1
+      ),
       [createTurn(OVER, () => 'turn-t')],
       3
     );
-    for (const id of ['step-r', 'step-n', 'turn-t', 'step-gone']) expect(stepToTurn(turned, id, OVER, ids)).toBeNull();
+    for (const id of ['step-r', 'step-n', 'turn-t', 'step-gone'])
+      expect(stepToTurn(turned, id, OVER, ids)).toBeNull();
     expect(canBecomeTurn(stepsIn(diagram)[0]!)).toBe(true);
     // Words do not stop it: the store asks first.
     const worded = setStepText(diagram, stepIds(diagram)[0]!, 'Fold it.');
@@ -1173,8 +1640,18 @@ describe('turns between steps (D22)', () => {
     const { diagram, ids } = diagramWith(3);
     const [s1, , s3] = stepIds(diagram);
     let next = insertSteps(diagram, [createTurn({ kind: 'turn-over', axis: 'vertical' }, ids)], 1);
-    next = insertSteps(next, [createTurn({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } }, ids)], 4);
-    expect(next.steps.map((entry) => entry.id)).toEqual([s1, 'turn-5', stepIds(diagram)[1], s3, 'turn-6']);
+    next = insertSteps(
+      next,
+      [createTurn({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } }, ids)],
+      4
+    );
+    expect(next.steps.map((entry) => entry.id)).toEqual([
+      s1,
+      'turn-5',
+      stepIds(diagram)[1],
+      s3,
+      'turn-6',
+    ]);
     return { diagram: next, ids };
   }
 
@@ -1216,9 +1693,18 @@ describe('turns between steps (D22)', () => {
 
   it('changes what a turn is, and nothing when it is that already', () => {
     const { diagram } = turning();
-    const half = setTurn(diagram, 'turn-6', { kind: 'rotate', rotate: { amount: 'half', direction: 'ccw' } });
-    expect(half.steps[4]).toEqual({ id: 'turn-6', kind: 'rotate', rotate: { amount: 'half', direction: 'ccw' } });
-    expect(setTurn(half, 'turn-6', { kind: 'rotate', rotate: { amount: 'half', direction: 'ccw' } })).toBe(half);
+    const half = setTurn(diagram, 'turn-6', {
+      kind: 'rotate',
+      rotate: { amount: 'half', direction: 'ccw' },
+    });
+    expect(half.steps[4]).toEqual({
+      id: 'turn-6',
+      kind: 'rotate',
+      rotate: { amount: 'half', direction: 'ccw' },
+    });
+    expect(
+      setTurn(half, 'turn-6', { kind: 'rotate', rotate: { amount: 'half', direction: 'ccw' } })
+    ).toBe(half);
     expect(setTurn(half, 'step-2', { kind: 'turn-over', axis: 'vertical' })).toBe(half);
   });
 
@@ -1226,10 +1712,22 @@ describe('turns between steps (D22)', () => {
     const { diagram } = turning();
     // Step 3 to number 2: before step-3, and after the turn before it.
     const moved = moveStep(diagram, 'step-4', indexForStepNumber(diagram, 'step-4', 2));
-    expect(moved.steps.map((entry) => entry.id)).toEqual(['step-2', 'turn-5', 'step-4', 'step-3', 'turn-6']);
+    expect(moved.steps.map((entry) => entry.id)).toEqual([
+      'step-2',
+      'turn-5',
+      'step-4',
+      'step-3',
+      'turn-6',
+    ]);
     // Step 1 to the last number: after the last step, before the turn after it.
     const last = moveStep(diagram, 'step-2', indexForStepNumber(diagram, 'step-2', 3));
-    expect(last.steps.map((entry) => entry.id)).toEqual(['turn-5', 'step-3', 'step-4', 'step-2', 'turn-6']);
+    expect(last.steps.map((entry) => entry.id)).toEqual([
+      'turn-5',
+      'step-3',
+      'step-4',
+      'step-2',
+      'turn-6',
+    ]);
   });
 
   it('pulls a turn-over card as a turn, never into the step it fills', () => {
@@ -1241,9 +1739,18 @@ describe('turns between steps (D22)', () => {
       { kind: 'turn-over', axis: 'vertical' },
       { source: referencesSource({ card: 2 }), picture: stepDiagramPicture(), text: 'Fold 2.' },
     ];
-    const { document, stepIds: made, turnIds } = pullReferencesSteps(diagram, sent, { kind: 'fill', stepId: empty! }, { newId: ids });
+    const {
+      document,
+      stepIds: made,
+      turnIds,
+    } = pullReferencesSteps(diagram, sent, { kind: 'fill', stepId: empty! }, { newId: ids });
     // The turn before the first card goes before the step it fills; the rest after it, in order.
-    expect(document.steps.map((entry) => entry.id)).toEqual([turnIds[0], empty, turnIds[1], made[1]]);
+    expect(document.steps.map((entry) => entry.id)).toEqual([
+      turnIds[0],
+      empty,
+      turnIds[1],
+      made[1],
+    ]);
     expect(made[0]).toBe(empty);
     expect(stepsOf(document).map((step) => step.text)).toEqual(['Fold 1.', 'Fold 2.']);
   });
@@ -1251,19 +1758,35 @@ describe('turns between steps (D22)', () => {
   it('puts a turn-over pulled alone for an empty step before it, the step left for a card', () => {
     const { diagram, ids } = diagramWith(1);
     const [empty] = stepIds(diagram);
-    const result = pullReferencesSteps(diagram, [{ kind: 'turn-over', axis: 'vertical' }], { kind: 'fill', stepId: empty! }, { newId: ids });
+    const result = pullReferencesSteps(
+      diagram,
+      [{ kind: 'turn-over', axis: 'vertical' }],
+      { kind: 'fill', stepId: empty! },
+      { newId: ids }
+    );
     expect(result.stepIds).toEqual([]);
     expect(result.document.steps.map((entry) => entry.id)).toEqual([result.turnIds[0], empty]);
   });
 });
 
 describe('an import’s fold notice', () => {
-  const svg = { id: 'asset-new', kind: 'svg' as const, svg: '<svg/>', widthPx: 4, heightPx: 4, bytes: 6 };
+  const svg = {
+    id: 'asset-new',
+    kind: 'svg' as const,
+    svg: '<svg/>',
+    widthPx: 4,
+    heightPx: 4,
+    bytes: 6,
+  };
   const failed = { ...cpStep('step-import'), importStatus: 'failed' as const };
   const diagram = insertSteps(createDiagram(), [failed], 0);
 
   it('goes with the picture it was about, replaced or taken away', () => {
-    expect(stepById(setStepPicture(diagram, 'step-import', svg), 'step-import')?.importStatus).toBeUndefined();
-    expect(stepById(removeStepPicture(diagram, 'step-import'), 'step-import')?.importStatus).toBeUndefined();
+    expect(
+      stepById(setStepPicture(diagram, 'step-import', svg), 'step-import')?.importStatus
+    ).toBeUndefined();
+    expect(
+      stepById(removeStepPicture(diagram, 'step-import'), 'step-import')?.importStatus
+    ).toBeUndefined();
   });
 });

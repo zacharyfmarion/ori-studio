@@ -25,19 +25,39 @@ vi.mock('../../monitoring', async (importOriginal) => ({
  */
 const HINGE = JSON.parse(
   readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'paper3d', '__fixtures__', 'material', 'hinge_90.rendermodel.json'),
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      '..',
+      '..',
+      'paper3d',
+      '__fixtures__',
+      'material',
+      'hinge_90.rendermodel.json'
+    ),
     'utf8'
   )
 ) as OristudioCpFolded3dRenderModel;
 
 function standing(render: OristudioCpFolded3dRenderModel = HINGE): FoldPlacedScene {
   const scene = diagonalStandingScene();
-  return { ...scene, spatial: { ...scene.spatial, render, face_ids: [0, 1], edge_ids: [0, 1, 2, 3, 4] } };
+  return {
+    ...scene,
+    spatial: { ...scene.spatial, render, face_ids: [0, 1], edge_ids: [0, 1, 2, 3, 4] },
+  };
 }
 
 const input = (shown: FoldPlacedScene): FoldStepPictureInput => ({
   shown,
-  own: { scene: shown, step: 1, sheet: [[0, 0], [1, 0], [1, 1], [0, 1]] },
+  own: {
+    scene: shown,
+    step: 1,
+    sheet: [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+  },
   moment: 'after',
   action: null,
 });
@@ -59,7 +79,13 @@ class SpreadWorkerStub {
   postMessage(request: { generation: number }) {
     posted.push(request);
     setTimeout(() =>
-      this.onmessage?.({ data: { generation: request.generation, kind, message: 'Invalid spread geometry: non-convex spatial cell piece' } })
+      this.onmessage?.({
+        data: {
+          generation: request.generation,
+          kind,
+          message: 'Invalid spread geometry: non-convex spatial cell piece',
+        },
+      })
     );
   }
   terminate() {}
@@ -74,8 +100,16 @@ describe('a Fold step’s 3D picture whose spread is refused, captured again', (
     posted.length = 0;
     kind = 'refused';
     // Two reads of the state, as two captures make them: equal content, other objects.
-    const first = await foldStep3dPicture(input(standing(structuredClone(HINGE))), SPREAD, DEFAULT_DIAGRAM_STYLE);
-    const again = await foldStep3dPicture(input(standing(structuredClone(HINGE))), SPREAD, DEFAULT_DIAGRAM_STYLE);
+    const first = await foldStep3dPicture(
+      input(standing(structuredClone(HINGE))),
+      SPREAD,
+      DEFAULT_DIAGRAM_STYLE
+    );
+    const again = await foldStep3dPicture(
+      input(standing(structuredClone(HINGE))),
+      SPREAD,
+      DEFAULT_DIAGRAM_STYLE
+    );
     expect(first.render).toEqual(AT_REST);
     expect(again.render).toEqual(AT_REST);
     expect(again.picture.captured).toEqual(first.picture.captured);

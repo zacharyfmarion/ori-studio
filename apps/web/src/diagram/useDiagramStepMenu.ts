@@ -61,7 +61,9 @@ export function useDiagramStepMenu(root: RefObject<HTMLElement | null>): {
         return;
       }
       // A press on a page in the Pages view, past its steps: the page's own verbs too.
-      const pageIndex = Number((event.target as Element).closest<HTMLElement>('[data-page]')?.dataset.page);
+      const pageIndex = Number(
+        (event.target as Element).closest<HTMLElement>('[data-page]')?.dataset.page
+      );
       request({
         ...at,
         targetKind: 'empty',

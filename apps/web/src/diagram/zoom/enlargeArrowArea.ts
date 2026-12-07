@@ -11,7 +11,12 @@
  *
  * Pure.
  */
-import { stepsOf, type DiagramDocument, type DiagramStep, type KnownDiagramAnnotation } from '../document/diagramDocument';
+import {
+  stepsOf,
+  type DiagramDocument,
+  type DiagramStep,
+  type KnownDiagramAnnotation,
+} from '../document/diagramDocument';
 import { viewOfStep } from './stepView';
 import { zoomAreas } from './zoomCapture';
 import { zoomIndex, type ZoomArrowFrom, type ZoomIndex } from './zoomIndex';

@@ -50,7 +50,8 @@ type Family = 'precrease' | 'map' | 'pleats';
 function grid(cols: number, rows: number, family: Family = 'precrease'): string {
   const vertices: [number, number][] = [];
   const id = (i: number, j: number) => j * (cols + 1) + i;
-  for (let j = 0; j <= rows; j += 1) for (let i = 0; i <= cols; i += 1) vertices.push([i / cols, j / rows]);
+  for (let j = 0; j <= rows; j += 1)
+    for (let i = 0; i <= cols; i += 1) vertices.push([i / cols, j / rows]);
   const edges: [number, number][] = [];
   const assignment: string[] = [];
   const hint: number[] = [];
@@ -134,10 +135,17 @@ describe.skipIf(!available)('the face cap over the built bridge', () => {
     const sheet = calls.sheet({ shape: { kind: 'square' }, startSide: 'front' });
     if (sheet.status !== 'ok') throw new Error('no sheet');
     // Into an empty sequence, and after a state, as a replay imports it.
-    for (const target of [{ kind: 'empty' } as const, { kind: 'after', state: sheet.state } as const]) {
+    for (const target of [
+      { kind: 'empty' } as const,
+      { kind: 'after', state: sheet.state } as const,
+    ]) {
       const opened = io.importCp({ format: 'fold', text: grid(OVER.cols, OVER.rows) }, target);
       if (opened.status !== 'refused') throw new Error('imported');
-      expect(opened.refusal).toEqual({ code: 'import_too_many_faces', face_count: OVER.faces, limit: FOLD_MAX_FACES });
+      expect(opened.refusal).toEqual({
+        code: 'import_too_many_faces',
+        face_count: OVER.faces,
+        limit: FOLD_MAX_FACES,
+      });
     }
     // 4,160 faces would have taken about 7 × 4,160² bytes, 120 MB; the
     // refusal leaves the heap where the loader and the faces put it.
@@ -164,7 +172,9 @@ describe.skipIf(!available)('the face cap over the built bridge', () => {
       // A branch beside it, from the flat sheet.
       step('fstep-3', null, valleyAt(0.5)),
     ]);
-    const replayer = createFoldReplayer(createFoldEnginePort(sourceOf(engine.calls), engine.version));
+    const replayer = createFoldReplayer(
+      createFoldEnginePort(sourceOf(engine.calls), engine.version)
+    );
     const done = await replayer.run({ loadId: 1, sequence });
     expect(done?.done).toBe(true);
     expect(done?.sheet.status).toBe('ok');
@@ -177,7 +187,10 @@ describe.skipIf(!available)('the face cap over the built bridge', () => {
       },
     });
     // Below it, broken from above; beside it, folded.
-    expect(done?.steps.get('fstep-2')).toMatchObject({ status: 'broken', refusal: { at: 'fstep-1' } });
+    expect(done?.steps.get('fstep-2')).toMatchObject({
+      status: 'broken',
+      refusal: { at: 'fstep-1' },
+    });
     expect(done?.steps.get('fstep-3')?.status).toBe('ok');
     expect(engine.heap()).toBeLessThan(32);
     engine.free();
@@ -187,7 +200,9 @@ describe.skipIf(!available)('the face cap over the built bridge', () => {
 /** `oristudio_layer_order::MAX_STACKED_TRIPLES`, as the engine declares it. */
 const STACK_CAP = Number(
   /pub const MAX_STACKED_TRIPLES: u64 = ([\d_]+);/
-    .exec(readFileSync(resolve(ROOT, '../../crates/oristudio-layer-order/src/problem.rs'), 'utf8'))?.[1]
+    .exec(
+      readFileSync(resolve(ROOT, '../../crates/oristudio-layer-order/src/problem.rs'), 'utf8')
+    )?.[1]
     ?.replaceAll('_', '')
 );
 const choose3 = (d: number) => (d * (d - 1) * (d - 2)) / 6;
@@ -212,7 +227,18 @@ function accordion(strips: number): string {
 function halvings(folds: number): FoldPlainOp[] {
   return Array.from({ length: folds }, (_, k): FoldPlainOp => {
     const y = 2 ** -(k + 1);
-    return { kind: 'valley', line: { via: 'free', through: [[0, y], [1, y]] }, moving: [0.5, 1.5 * y], seed: { scope: 'all' } };
+    return {
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0, y],
+          [1, y],
+        ],
+      },
+      moving: [0.5, 1.5 * y],
+      seed: { scope: 'all' },
+    };
   });
 }
 
@@ -228,7 +254,10 @@ describe.skipIf(!available)('the stacking cap over the built bridge', () => {
     const sheet = calls.sheet({ shape: { kind: 'square' }, startSide: 'front' });
     if (sheet.status !== 'ok') throw new Error('no sheet');
     // Into an empty sequence, and after a state, as a replay imports it.
-    for (const target of [{ kind: 'empty' } as const, { kind: 'after', state: sheet.state } as const]) {
+    for (const target of [
+      { kind: 'empty' } as const,
+      { kind: 'after', state: sheet.state } as const,
+    ]) {
       const opened = io.importCp({ format: 'fold', text: accordion(OVER_DEPTH) }, target);
       if (opened.status !== 'refused') throw new Error('imported');
       expect(opened.refusal).toEqual({
@@ -252,7 +281,9 @@ describe.skipIf(!available)('the stacking cap over the built bridge', () => {
     };
     // Nine halvings: the eighth lands 256 layers deep, under the cap; the
     // ninth would land 512.
-    const folds = halvings(9).map((op, k) => step(`fstep-h${k + 1}`, k === 0 ? null : `fstep-h${k}`, op));
+    const folds = halvings(9).map((op, k) =>
+      step(`fstep-h${k + 1}`, k === 0 ? null : `fstep-h${k}`, op)
+    );
     const sequence = sequenceOf([
       step('fstep-1', null, over),
       step('fstep-2', 'fstep-1', valleyAt(0.5)),
@@ -260,7 +291,9 @@ describe.skipIf(!available)('the stacking cap over the built bridge', () => {
       // A branch beside them, from the flat sheet.
       step('fstep-3', null, valleyAt(0.5)),
     ]);
-    const replayer = createFoldReplayer(createFoldEnginePort(sourceOf(engine.calls), engine.version));
+    const replayer = createFoldReplayer(
+      createFoldEnginePort(sourceOf(engine.calls), engine.version)
+    );
     const done = await replayer.run({ loadId: 1, sequence });
     expect(done?.done).toBe(true);
     expect(done?.steps.get('fstep-1')).toMatchObject({
@@ -271,7 +304,10 @@ describe.skipIf(!available)('the stacking cap over the built bridge', () => {
         cap: { kind: 'stack', deepest: OVER_DEPTH, triples: choose3(OVER_DEPTH), limit: STACK_CAP },
       },
     });
-    expect(done?.steps.get('fstep-2')).toMatchObject({ status: 'broken', refusal: { at: 'fstep-1' } });
+    expect(done?.steps.get('fstep-2')).toMatchObject({
+      status: 'broken',
+      refusal: { at: 'fstep-1' },
+    });
     expect(done?.steps.get('fstep-h8')?.status).toBe('ok');
     expect(done?.steps.get('fstep-h9')).toMatchObject({
       status: 'broken',
@@ -286,49 +322,63 @@ describe.skipIf(!available)('the stacking cap over the built bridge', () => {
   });
 });
 
-describe.skipIf(!available || !process.env.FOLD_MEASURE)('Import CP cost by face count (measurement)', () => {
-  const families = (process.env.FOLD_MEASURE_FAMILIES ?? 'precrease').split(',') as Family[];
-  const sizes = (process.env.FOLD_MEASURE_SIZES ?? '20,40,60,80,100,120,140,160').split(',').map(Number);
+describe.skipIf(!available || !process.env.FOLD_MEASURE)(
+  'Import CP cost by face count (measurement)',
+  () => {
+    const families = (process.env.FOLD_MEASURE_FAMILIES ?? 'precrease').split(',') as Family[];
+    const sizes = (process.env.FOLD_MEASURE_SIZES ?? '20,40,60,80,100,120,140,160')
+      .split(',')
+      .map(Number);
 
-  for (const family of families) {
-    it(`${family} grids`, async () => {
-      for (const n of sizes) {
-        const { calls, io, heap, free } = await freshEngine();
-        const text = grid(n, n, family);
-        const row = [`${family} n=${n} faces=${n * n} bytes=${(text.length / MB).toFixed(1)}MB base=${heap().toFixed(0)}MB`];
-        const seconds = (since: number) => `${((performance.now() - since) / 1000).toFixed(2)}s`;
-        try {
-          let t = performance.now();
-          const opened = io.importCp({ format: 'fold', text }, { kind: 'empty' });
-          row.push(`open ${seconds(t)} ${heap().toFixed(0)}MB ${opened.status === 'ok' ? 'ok' : opened.refusal.code}`);
-          if (opened.status === 'ok') {
-            t = performance.now();
-            const picked = io.importPick(opened.import, opened.components.map(() => 0));
-            row.push(`pick ${seconds(t)} ${heap().toFixed(0)}MB ${picked.status}`);
-            io.releaseImports([opened.import]);
-            if (picked.status === 'ok') {
+    for (const family of families) {
+      it(`${family} grids`, async () => {
+        for (const n of sizes) {
+          const { calls, io, heap, free } = await freshEngine();
+          const text = grid(n, n, family);
+          const row = [
+            `${family} n=${n} faces=${n * n} bytes=${(text.length / MB).toFixed(1)}MB base=${heap().toFixed(0)}MB`,
+          ];
+          const seconds = (since: number) => `${((performance.now() - since) / 1000).toFixed(2)}s`;
+          try {
+            let t = performance.now();
+            const opened = io.importCp({ format: 'fold', text }, { kind: 'empty' });
+            row.push(
+              `open ${seconds(t)} ${heap().toFixed(0)}MB ${opened.status === 'ok' ? 'ok' : opened.refusal.code}`
+            );
+            if (opened.status === 'ok') {
               t = performance.now();
-              calls.scene(picked.state);
-              row.push(`scene ${seconds(t)} ${heap().toFixed(0)}MB`);
-              const sheet = calls.sheet({ shape: { kind: 'square' }, startSide: 'front' });
-              if (sheet.status === 'ok') {
+              const picked = io.importPick(
+                opened.import,
+                opened.components.map(() => 0)
+              );
+              row.push(`pick ${seconds(t)} ${heap().toFixed(0)}MB ${picked.status}`);
+              io.releaseImports([opened.import]);
+              if (picked.status === 'ok') {
                 t = performance.now();
-                const replayed = calls.step(sheet.state, picked.op);
-                row.push(`replay ${seconds(t)} ${heap().toFixed(0)}MB ${replayed.status}`);
+                calls.scene(picked.state);
+                row.push(`scene ${seconds(t)} ${heap().toFixed(0)}MB`);
+                const sheet = calls.sheet({ shape: { kind: 'square' }, startSide: 'front' });
+                if (sheet.status === 'ok') {
+                  t = performance.now();
+                  const replayed = calls.step(sheet.state, picked.op);
+                  row.push(`replay ${seconds(t)} ${heap().toFixed(0)}MB ${replayed.status}`);
+                }
               }
             }
+          } catch (error) {
+            row.push(
+              `THREW ${error instanceof Error ? error.message : String(error)} at ${heap().toFixed(0)}MB`
+            );
           }
-        } catch (error) {
-          row.push(`THREW ${error instanceof Error ? error.message : String(error)} at ${heap().toFixed(0)}MB`);
+          appendFileSync(process.env.FOLD_MEASURE!, `${row.join(' | ')}\n`);
+          // A trapped instance cannot be freed; it is let go with its module.
+          try {
+            free();
+          } catch {
+            // ignore
+          }
         }
-        appendFileSync(process.env.FOLD_MEASURE!, `${row.join(' | ')}\n`);
-        // A trapped instance cannot be freed; it is let go with its module.
-        try {
-          free();
-        } catch {
-          // ignore
-        }
-      }
-    }, 3_600_000);
+      }, 3_600_000);
+    }
   }
-});
+);

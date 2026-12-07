@@ -39,7 +39,8 @@ function lightFigures(page: HTMLElement): void {
   for (const image of page.querySelectorAll('img.landing-figure__image')) {
     for (const attribute of ['src', 'srcset']) {
       const value = image.getAttribute(attribute);
-      if (value) image.setAttribute(attribute, value.replace(/-dark(?=(?:-\d+w)?\.webp)/g, '-light'));
+      if (value)
+        image.setAttribute(attribute, value.replace(/-dark(?=(?:-\d+w)?\.webp)/g, '-light'));
     }
   }
 }
@@ -111,7 +112,10 @@ const RECORD_WAIT_MS = 500;
  * to wait for: the first callback runs before its frame renders. A hidden tab renders no
  * frames, and has no paint to protect.
  */
-function startApp({ entry, afterPaint }: { entry: string; afterPaint: boolean }, win: Window): void {
+function startApp(
+  { entry, afterPaint }: { entry: string; afterPaint: boolean },
+  win: Window
+): void {
   const doc = win.document;
   let observer: PerformanceObserver | null = null;
   let started = false;

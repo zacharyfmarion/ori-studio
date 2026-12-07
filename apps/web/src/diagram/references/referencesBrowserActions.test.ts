@@ -3,7 +3,12 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { createDiagram, createStep, insertSteps } from '../document/diagramDocument';
 import { referencesStep, stepsIn } from '../document/diagramSteps.fixtures';
 import { useSettingsStore } from '../../store/settingsStore';
-import { fillStepFromReferences, openReferencesBrowser, replaceStepFromReferences, toggleReferencesMark } from './referencesBrowserActions';
+import {
+  fillStepFromReferences,
+  openReferencesBrowser,
+  replaceStepFromReferences,
+  toggleReferencesMark,
+} from './referencesBrowserActions';
 
 const analytics = vi.hoisted(() => ({ trackDiagramReferencesBrowserOpened: vi.fn() }));
 vi.mock('../../analytics', async (importOriginal) => ({
@@ -19,7 +24,12 @@ beforeEach(() => {
   const diagram = insertSteps(
     createDiagram({ title: 'D' }),
     [
-      referencesStep('step-r', { plan: 'plan-a', mode: 'find', card: 3, line: { n: [0, 1], d: 0.25 } }),
+      referencesStep('step-r', {
+        plan: 'plan-a',
+        mode: 'find',
+        card: 3,
+        line: { n: [0, 1], d: 0.25 },
+      }),
       createStep(() => 'step-empty'),
     ],
     0
@@ -37,7 +47,10 @@ describe('the ways into the References browser', () => {
   it('fills a selected empty step, and adds after any other (D2)', () => {
     state().selectDiagramStep('step-empty');
     openReferencesBrowser();
-    expect(state().diagramReferencesBrowser?.anchor).toEqual({ kind: 'fill', stepId: 'step-empty' });
+    expect(state().diagramReferencesBrowser?.anchor).toEqual({
+      kind: 'fill',
+      stepId: 'step-empty',
+    });
     state().selectDiagramStep('step-r');
     openReferencesBrowser();
     expect(state().diagramReferencesBrowser?.anchor).toEqual({ kind: 'after', stepId: 'step-r' });
@@ -45,7 +58,10 @@ describe('the ways into the References browser', () => {
 
   it('fills the step it was asked from, and selects it', () => {
     fillStepFromReferences('step-empty');
-    expect(state().diagramReferencesBrowser?.anchor).toEqual({ kind: 'fill', stepId: 'step-empty' });
+    expect(state().diagramReferencesBrowser?.anchor).toEqual({
+      kind: 'fill',
+      stepId: 'step-empty',
+    });
     expect(state().diagramSelectedStepId).toBe('step-empty');
   });
 
@@ -78,7 +94,9 @@ describe('the ways into the References browser', () => {
     );
     useWorkspaceStore.setState({ diagram });
     replaceStepFromReferences('step-m');
-    expect(state().diagramReferencesBrowser).toMatchObject({ marks: { letters: false, highlights: true } });
+    expect(state().diagramReferencesBrowser).toMatchObject({
+      marks: { letters: false, highlights: true },
+    });
   });
 
   // 17d review: switching one mark in a Replace remembered the step's own choice for the other too.
@@ -95,13 +113,19 @@ describe('the ways into the References browser', () => {
     // The pull: the step's letters hidden still, its reference lines now hidden too.
     expect(state().diagramReferencesBrowser?.marks).toEqual({ letters: false, highlights: false });
     // Remembered: only the reference lines, switched; later pulls keep their letters.
-    expect(useSettingsStore.getState().diagramReferencesMarks).toEqual({ letters: true, highlights: false });
+    expect(useSettingsStore.getState().diagramReferencesMarks).toEqual({
+      letters: true,
+      highlights: false,
+    });
     // Opened for a new pull, the menu starts from the remembered choice.
     state().closeDiagramReferencesBrowser();
     openReferencesBrowser();
     toggleReferencesMark('letters');
     expect(state().diagramReferencesBrowser?.marks).toEqual({ letters: false, highlights: false });
-    expect(useSettingsStore.getState().diagramReferencesMarks).toEqual({ letters: false, highlights: false });
+    expect(useSettingsStore.getState().diagramReferencesMarks).toEqual({
+      letters: false,
+      highlights: false,
+    });
     useSettingsStore.getState().setDiagramReferencesMarks({ letters: true, highlights: true });
   });
 });

@@ -10,7 +10,11 @@ import { ringInterior } from './layerPaneFigure';
  * How far `posed`, each outline point turned `turnDeg` clockwise, lies from
  * `held`, once one translation is taken out: 0 when it is the same picture.
  */
-function offTranslation(posed: OristudioCpFoldedPaperScene, held: OristudioCpFoldedPaperScene, turnDeg: number): number {
+function offTranslation(
+  posed: OristudioCpFoldedPaperScene,
+  held: OristudioCpFoldedPaperScene,
+  turnDeg: number
+): number {
   const turn = turnClockwise(turnDeg);
   let offset: Point | null = null;
   let worst = 0;
@@ -28,7 +32,10 @@ function offTranslation(posed: OristudioCpFoldedPaperScene, held: OristudioCpFol
 
 const CAMERAS: readonly { name: string; camera: StripCamera }[] = [
   { name: 'a plain camera', camera: { scale: 1, turnDeg: 0, at: { x: 0, y: 0 } } },
-  { name: 'a model that turns and scales the paper', camera: { scale: 0.4, turnDeg: 30, at: { x: 250, y: -80 } } },
+  {
+    name: 'a model that turns and scales the paper',
+    camera: { scale: 0.4, turnDeg: 30, at: { x: 250, y: -80 } },
+  },
 ];
 
 describe('layerHoldPoses on the pleated strip', () => {
@@ -52,7 +59,8 @@ describe('layerHoldPoses on the pleated strip', () => {
   it('the plan’s measured poses: 2, 4 and 9 upright from the other side alike; 8 and 10 upright on this one', () => {
     // Kernel ids less one.
     const [two, four, nine, eight, ten] = [poses[1]!, poses[3]!, poses[8]!, poses[7]!, poses[9]!];
-    for (const pose of [two, four, nine]) expect(pose).toMatchObject({ side: 'back', paneTurnDeg: two.paneTurnDeg });
+    for (const pose of [two, four, nine])
+      expect(pose).toMatchObject({ side: 'back', paneTurnDeg: two.paneTurnDeg });
     for (const pose of [eight, ten]) expect(pose).toMatchObject({ side: 'front', paneTurnDeg: 90 });
     // The faces above the zigzag on face 1's side of the paper hold it as face 1 does.
     expect(poses[2]).toMatchObject({ side: 'front', paneTurnDeg: 0 });
@@ -64,12 +72,15 @@ describe('layerHoldPoses on the pleated strip', () => {
     const sessionBack = stripScene(fromFirst, 'back', camera);
     const posed = layerHoldPoses({ front: sessionFront, back: sessionBack }, 0)!;
 
-    it.each(STRIP_RINGS.map((_, face) => face))('the session’s picture posed for face %i is the fold from that face', (face) => {
-      const pose = posed[face]!;
-      const shown = pose.side === 'front' ? sessionFront : sessionBack;
-      const heldFront = stripScene(stripFold(face), 'front', camera);
-      expect(offTranslation(shown, heldFront, pose.paneTurnDeg)).toBeLessThan(1e-9);
-    });
+    it.each(STRIP_RINGS.map((_, face) => face))(
+      'the session’s picture posed for face %i is the fold from that face',
+      (face) => {
+        const pose = posed[face]!;
+        const shown = pose.side === 'front' ? sessionFront : sessionBack;
+        const heldFront = stripScene(stripFold(face), 'front', camera);
+        expect(offTranslation(shown, heldFront, pose.paneTurnDeg)).toBeLessThan(1e-9);
+      }
+    );
   });
 
   it('measures from the starting face the session holds, whichever that is', () => {
@@ -81,7 +92,9 @@ describe('layerHoldPoses on the pleated strip', () => {
     for (const face of [0, 1, 8]) {
       const pose = posed[face]!;
       const shown = pose.side === 'front' ? sessionFront : sessionBack;
-      expect(offTranslation(shown, stripScene(stripFold(face), 'front'), pose.paneTurnDeg)).toBeLessThan(1e-9);
+      expect(
+        offTranslation(shown, stripScene(stripFold(face), 'front'), pose.paneTurnDeg)
+      ).toBeLessThan(1e-9);
     }
   });
 });
@@ -99,7 +112,10 @@ describe('layerHoldPoses refuses to guess', () => {
   });
 
   it('a face with no ring, or one from the back with no back scene, has no pose', () => {
-    const unnamed = { ...front, faces: front.faces.map((face, k) => (k === 5 ? { ...face, points: [] } : face)) };
+    const unnamed = {
+      ...front,
+      faces: front.faces.map((face, k) => (k === 5 ? { ...face, points: [] } : face)),
+    };
     const poses = layerHoldPoses({ front: unnamed, back }, 0)!;
     expect(poses[5]).toBeNull();
     expect(poses[4]).not.toBeNull();

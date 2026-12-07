@@ -32,7 +32,10 @@ describe('trackDiagramPageSetupChanged', () => {
 
   it('sends the style as named', () => {
     trackDiagramPageSetupChanged('style', { style: 'export-style' });
-    expect(runtime.track).toHaveBeenCalledWith('diagram page setup changed', { setting: 'style', style: 'export-style' });
+    expect(runtime.track).toHaveBeenCalledWith('diagram page setup changed', {
+      setting: 'style',
+      style: 'export-style',
+    });
   });
 
   it('sends where the title block’s model or pattern now comes from', () => {
@@ -40,14 +43,27 @@ describe('trackDiagramPageSetupChanged', () => {
     trackDiagramPageSetupChanged('title_block_pattern', { titleBlockChoice: 'none' });
     expect(runtime.track.mock.calls).toEqual([
       ['diagram page setup changed', { setting: 'title_block_model', title_block_choice: 'step' }],
-      ['diagram page setup changed', { setting: 'title_block_pattern', title_block_choice: 'none' }],
+      [
+        'diagram page setup changed',
+        { setting: 'title_block_pattern', title_block_choice: 'none' },
+      ],
     ]);
   });
 
   it('sends a crease pattern uploaded for the title block by its format, never its name', () => {
-    trackDiagramPageSetupChanged('title_block_pattern', { titleBlockChoice: 'upload', titleBlockPatternFormat: 'fold' });
+    trackDiagramPageSetupChanged('title_block_pattern', {
+      titleBlockChoice: 'upload',
+      titleBlockPatternFormat: 'fold',
+    });
     expect(runtime.track.mock.calls).toEqual([
-      ['diagram page setup changed', { setting: 'title_block_pattern', title_block_choice: 'upload', title_block_pattern_format: 'fold' }],
+      [
+        'diagram page setup changed',
+        {
+          setting: 'title_block_pattern',
+          title_block_choice: 'upload',
+          title_block_pattern_format: 'fold',
+        },
+      ],
     ]);
   });
 
@@ -55,21 +71,52 @@ describe('trackDiagramPageSetupChanged', () => {
     trackDiagramPageSetupChanged('title_block_subtitle', { titleBlockSubtitle: 'hidden' });
     trackDiagramPageSetupChanged('title_block_note', { titleBlockNote: 'shown' });
     expect(runtime.track.mock.calls).toEqual([
-      ['diagram page setup changed', { setting: 'title_block_subtitle', title_block_subtitle: 'hidden' }],
+      [
+        'diagram page setup changed',
+        { setting: 'title_block_subtitle', title_block_subtitle: 'hidden' },
+      ],
       ['diagram page setup changed', { setting: 'title_block_note', title_block_note: 'shown' }],
     ]);
   });
 
   it('sends how the credits changed and how many there are, bucketed', () => {
-    trackDiagramPageSetupChanged('title_block_credits', { titleBlockCreditChange: 'add', titleBlockCredits: 4 });
-    trackDiagramPageSetupChanged('title_block_credits', { titleBlockCreditChange: 'remove', titleBlockCredits: 0 });
-    trackDiagramPageSetupChanged('title_block_credits', { titleBlockCreditChange: 'step_count_off', titleBlockCredits: 3 });
-    trackDiagramPageSetupChanged('title_block_credits', { titleBlockCreditChange: 'label', titleBlockCredits: 12 });
+    trackDiagramPageSetupChanged('title_block_credits', {
+      titleBlockCreditChange: 'add',
+      titleBlockCredits: 4,
+    });
+    trackDiagramPageSetupChanged('title_block_credits', {
+      titleBlockCreditChange: 'remove',
+      titleBlockCredits: 0,
+    });
+    trackDiagramPageSetupChanged('title_block_credits', {
+      titleBlockCreditChange: 'step_count_off',
+      titleBlockCredits: 3,
+    });
+    trackDiagramPageSetupChanged('title_block_credits', {
+      titleBlockCreditChange: 'label',
+      titleBlockCredits: 12,
+    });
     expect(runtime.track.mock.calls.map(([, properties]) => properties)).toEqual([
-      { setting: 'title_block_credits', title_block_credit_change: 'add', title_block_credit_bucket: '<=5' },
-      { setting: 'title_block_credits', title_block_credit_change: 'remove', title_block_credit_bucket: '<=0' },
-      { setting: 'title_block_credits', title_block_credit_change: 'step_count_off', title_block_credit_bucket: '<=3' },
-      { setting: 'title_block_credits', title_block_credit_change: 'label', title_block_credit_bucket: '>10' },
+      {
+        setting: 'title_block_credits',
+        title_block_credit_change: 'add',
+        title_block_credit_bucket: '<=5',
+      },
+      {
+        setting: 'title_block_credits',
+        title_block_credit_change: 'remove',
+        title_block_credit_bucket: '<=0',
+      },
+      {
+        setting: 'title_block_credits',
+        title_block_credit_change: 'step_count_off',
+        title_block_credit_bucket: '<=3',
+      },
+      {
+        setting: 'title_block_credits',
+        title_block_credit_change: 'label',
+        title_block_credit_bucket: '>10',
+      },
     ]);
   });
 
@@ -77,8 +124,14 @@ describe('trackDiagramPageSetupChanged', () => {
     trackDiagramPageSetupChanged('title_block_model_size', { titleBlockSize: 'custom' });
     trackDiagramPageSetupChanged('title_block_pattern_size', { titleBlockSize: 'default' });
     expect(runtime.track.mock.calls).toEqual([
-      ['diagram page setup changed', { setting: 'title_block_model_size', title_block_size: 'custom' }],
-      ['diagram page setup changed', { setting: 'title_block_pattern_size', title_block_size: 'default' }],
+      [
+        'diagram page setup changed',
+        { setting: 'title_block_model_size', title_block_size: 'custom' },
+      ],
+      [
+        'diagram page setup changed',
+        { setting: 'title_block_pattern_size', title_block_size: 'default' },
+      ],
     ]);
   });
 
@@ -86,8 +139,14 @@ describe('trackDiagramPageSetupChanged', () => {
     trackDiagramPageSetupChanged('title_block_band_color', { titleBlockBand: 'custom' });
     trackDiagramPageSetupChanged('title_block_band_color', { titleBlockBand: 'paper' });
     expect(runtime.track.mock.calls).toEqual([
-      ['diagram page setup changed', { setting: 'title_block_band_color', title_block_band: 'custom' }],
-      ['diagram page setup changed', { setting: 'title_block_band_color', title_block_band: 'paper' }],
+      [
+        'diagram page setup changed',
+        { setting: 'title_block_band_color', title_block_band: 'custom' },
+      ],
+      [
+        'diagram page setup changed',
+        { setting: 'title_block_band_color', title_block_band: 'paper' },
+      ],
     ]);
   });
 });

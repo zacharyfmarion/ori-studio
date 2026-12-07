@@ -4,13 +4,24 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { foldNodeDigest } from '../../fold/document/foldDigest';
-import { SQUARE_PAPER, type FoldModelLine, type FoldOp, type FoldStepNode, type SheetPoint } from '../../fold/document/foldSequenceDocument';
+import {
+  SQUARE_PAPER,
+  type FoldModelLine,
+  type FoldOp,
+  type FoldStepNode,
+  type SheetPoint,
+} from '../../fold/document/foldSequenceDocument';
 import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../../fold/engine/foldEngineCompoundCalls';
 import { prepareRepeat, type RepeatSourceStep } from '../../fold/repeat/repeatPreparation';
 import { createFoldSession, type FoldSession } from '../../fold/session/foldSession';
 import { inProcessFoldRuntime, settle } from '../../fold/session/foldSession.fixtures';
-import { isKnownAnnotation, isStep, type DiagramFoldStepSource, type DiagramStep } from '../document/diagramDocument';
+import {
+  isKnownAnnotation,
+  isStep,
+  type DiagramFoldStepSource,
+  type DiagramStep,
+} from '../document/diagramDocument';
 
 /**
  * Repeat on 3D folded figures in the Diagram (`implementation-plans/fold-3d-repeat.md`,
@@ -31,7 +42,10 @@ import { isKnownAnnotation, isStep, type DiagramFoldStepSource, type DiagramStep
  * session (`foldSession()`) is this test's. Skipped when the bridge has not
  * been built.
  */
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 const available = existsSync(WASM);
 
 const held = vi.hoisted(() => ({ session: null as FoldSession | null }));
@@ -60,7 +74,13 @@ const ANTI: FoldModelLine = { n: [S, S], d: S };
 /** The plan's `raise(c, p, θ)`: a valley along the free line x = c, `moving = on = p`, seed all. */
 const raise = (c: number, p: SheetPoint, angle: number): FoldOp => ({
   kind: 'valley',
-  line: { via: 'free', through: [[c, 0], [c, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [c, 0],
+      [c, 1],
+    ],
+  },
   moving: p,
   seed: { scope: 'all' },
   angle,
@@ -131,7 +151,12 @@ async function fold(plan: readonly Planned[]): Promise<FoldStepNode[]> {
         const { first, last, axis } = planned.repeat;
         const range = folded.slice(first, last + 1);
         const revision = foldNodeDigest(state().foldSequences[0]!.document, range.at(-1)!.id)!;
-        const recipe = prepareRepeat(engine, { parent: current, steps: range, axis, source: { first: range[0]!.id, last: range.at(-1)!.id, revision } });
+        const recipe = prepareRepeat(engine, {
+          parent: current,
+          steps: range,
+          axis,
+          source: { first: range[0]!.id, last: range.at(-1)!.id, revision },
+        });
         if (recipe.status !== 'ready') throw new Error(JSON.stringify(recipe));
         op = recipe.op;
       } else op = planned;
@@ -141,7 +166,13 @@ async function fold(plan: readonly Planned[]): Promise<FoldStepNode[]> {
       if (committed.status !== 'committed') throw new Error(`commit: ${committed.status}`);
       await settle(10);
       const id = steps().at(-1)!.id;
-      folded.push({ id, before: current, after: landed.state, op, ...(landed.rebase ? { rebase: landed.rebase } : {}) });
+      folded.push({
+        id,
+        before: current,
+        after: landed.state,
+        op,
+        ...(landed.rebase ? { rebase: landed.rebase } : {}),
+      });
       current = landed.state;
     }
   } finally {
@@ -151,107 +182,164 @@ async function fold(plan: readonly Planned[]): Promise<FoldStepNode[]> {
   return [...steps()];
 }
 
-describe.skipIf(!available)('Repeat on 3D folded figures in the Diagram (fold-3d-repeat G1–G3)', () => {
-  beforeEach(async () => {
-    forgetFoldMergesForTest();
-    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
-    useSettingsStore.getState().setDiagramFoldMergePrecreases(true);
-    const module = await wasm();
-    held.session = createFoldSession({
-      document: foldSessionDocumentSource(useWorkspaceStore),
-      runtime: inProcessFoldRuntime(() => createFoldEngineCalls(new module.FoldEngine()), module.fold_engine_version()),
+describe.skipIf(!available)(
+  'Repeat on 3D folded figures in the Diagram (fold-3d-repeat G1–G3)',
+  () => {
+    beforeEach(async () => {
+      forgetFoldMergesForTest();
+      useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+      useSettingsStore.getState().setDiagramFoldMergePrecreases(true);
+      const module = await wasm();
+      held.session = createFoldSession({
+        document: foldSessionDocumentSource(useWorkspaceStore),
+        runtime: inProcessFoldRuntime(
+          () => createFoldEngineCalls(new module.FoldEngine()),
+          module.fold_engine_version()
+        ),
+      });
+      held.session.retain();
+      await settle();
     });
-    held.session.retain();
-    await settle();
-  });
 
-  afterEach(() => {
-    held.session?.dispose();
-    held.session = null;
-  });
+    afterEach(() => {
+      held.session?.dispose();
+      held.session = null;
+    });
 
-  it('G1: pulls a Repeat folded from a 3D state as a 3D picture with its words and no marks', async () => {
-    // T2: the blintz, one wall stood, Repeated across x + y = 1, then across x = ½ onto the two walls standing.
-    const path = await fold([...BLINTZ, wall([0.75, 0.75], [0.9, 0.9]), { repeat: { first: 4, last: 4, axis: ANTI } }, { repeat: { first: 4, last: 4, axis: X_HALF } }]);
-    const second = path.at(-1)!;
-    expect(await pullFromFold([{ kind: 'step', step: second.id, moment: 'before' }], { kind: 'end' }, { via: 'diagram_browser' })).toBe(1);
-    const [pulled] = diagramSteps();
-    expect(sourceOf(pulled!).render).toMatchObject({ mode: 'folded-3d', side: 'front' });
-    expect(pulled!.text).toBe('Repeat on the other side.');
-    expect(pulled!.annotations).toEqual([]);
-  }, 60_000);
+    it('G1: pulls a Repeat folded from a 3D state as a 3D picture with its words and no marks', async () => {
+      // T2: the blintz, one wall stood, Repeated across x + y = 1, then across x = ½ onto the two walls standing.
+      const path = await fold([
+        ...BLINTZ,
+        wall([0.75, 0.75], [0.9, 0.9]),
+        { repeat: { first: 4, last: 4, axis: ANTI } },
+        { repeat: { first: 4, last: 4, axis: X_HALF } },
+      ]);
+      const second = path.at(-1)!;
+      expect(
+        await pullFromFold(
+          [{ kind: 'step', step: second.id, moment: 'before' }],
+          { kind: 'end' },
+          { via: 'diagram_browser' }
+        )
+      ).toBe(1);
+      const [pulled] = diagramSteps();
+      expect(sourceOf(pulled!).render).toMatchObject({ mode: 'folded-3d', side: 'front' });
+      expect(pulled!.text).toBe('Repeat on the other side.');
+      expect(pulled!.annotations).toEqual([]);
+    }, 60_000);
 
-  it('G2: pulls a Repeat from flat paper that lands 3D with its callout on the flat picture, at the precrease the other wing stands along', async () => {
-    // Precreased at x = ¾ and x = ¼; the right wing stood along its precrease, then laid flat; that stand
-    // Repeated across x = ½ onto the flat paper, standing the left wing along its precrease: no crease made.
-    const path = await fold([
-      precrease([0.75, 0], [0.75, 1], [0.9, 0.5]),
-      precrease([0.25, 0], [0.25, 1], [0.1, 0.5]),
-      wall([0.75, 0.5], [0.9, 0.5]),
-      { kind: 'valley', line: { via: 'crease', at: [0.75, 0.5] }, moving: [0.9, 0.5], seed: { scope: 'all' }, angle: 180, on: [0.9, 0.5] },
-      { repeat: { first: 2, last: 2, axis: X_HALF } },
-    ]);
-    const repeat = path.at(-1)!;
-    expect(held.session!.store.getState().nodes.get(repeat.id)?.summary?.spatial).toBe(true);
-    expect(held.session!.store.getState().nodes.get(path.at(-2)!.id)?.summary?.spatial).toBeFalsy();
-    const target = { kind: 'step' as const, step: repeat.id };
-    expect(await pullFromFold([{ ...target, moment: 'before' }, { ...target, moment: 'after' }], { kind: 'end' }, { via: 'diagram_browser' })).toBe(2);
-    const [before, after] = diagramSteps();
-    expect(sourceOf(before!).render).toMatchObject({ mode: 'folded-flat', side: 'front' });
-    const marks = before!.annotations.filter(isKnownAnnotation);
-    expect(marks.map((mark) => mark.kind)).toEqual(['callout']);
-    expect(marks[0]).toMatchObject({ text: 'Repeat on the left', imported: 'untouched' });
-    // At the middle of the left wing's precrease, x = ¼: the picture's longer side, the paper's height, is 1.
-    expect(marks[0]!.from[0]).toBeCloseTo(0.25, 1);
-    expect(marks[0]!.from[1]).toBeCloseTo(0.5, 1);
-    expect(before!.text).toBe('Repeat on the other side.');
-    // The state it lands is 3D: pictured in 3D, with no callout of its own (R17).
-    expect(sourceOf(after!).render).toMatchObject({ mode: 'folded-3d' });
-    expect(after!.annotations).toEqual([]);
-  }, 60_000);
+    it('G2: pulls a Repeat from flat paper that lands 3D with its callout on the flat picture, at the precrease the other wing stands along', async () => {
+      // Precreased at x = ¾ and x = ¼; the right wing stood along its precrease, then laid flat; that stand
+      // Repeated across x = ½ onto the flat paper, standing the left wing along its precrease: no crease made.
+      const path = await fold([
+        precrease([0.75, 0], [0.75, 1], [0.9, 0.5]),
+        precrease([0.25, 0], [0.25, 1], [0.1, 0.5]),
+        wall([0.75, 0.5], [0.9, 0.5]),
+        {
+          kind: 'valley',
+          line: { via: 'crease', at: [0.75, 0.5] },
+          moving: [0.9, 0.5],
+          seed: { scope: 'all' },
+          angle: 180,
+          on: [0.9, 0.5],
+        },
+        { repeat: { first: 2, last: 2, axis: X_HALF } },
+      ]);
+      const repeat = path.at(-1)!;
+      expect(held.session!.store.getState().nodes.get(repeat.id)?.summary?.spatial).toBe(true);
+      expect(
+        held.session!.store.getState().nodes.get(path.at(-2)!.id)?.summary?.spatial
+      ).toBeFalsy();
+      const target = { kind: 'step' as const, step: repeat.id };
+      expect(
+        await pullFromFold(
+          [
+            { ...target, moment: 'before' },
+            { ...target, moment: 'after' },
+          ],
+          { kind: 'end' },
+          { via: 'diagram_browser' }
+        )
+      ).toBe(2);
+      const [before, after] = diagramSteps();
+      expect(sourceOf(before!).render).toMatchObject({ mode: 'folded-flat', side: 'front' });
+      const marks = before!.annotations.filter(isKnownAnnotation);
+      expect(marks.map((mark) => mark.kind)).toEqual(['callout']);
+      expect(marks[0]).toMatchObject({ text: 'Repeat on the left', imported: 'untouched' });
+      // At the middle of the left wing's precrease, x = ¼: the picture's longer side, the paper's height, is 1.
+      expect(marks[0]!.from[0]).toBeCloseTo(0.25, 1);
+      expect(marks[0]!.from[1]).toBeCloseTo(0.5, 1);
+      expect(before!.text).toBe('Repeat on the other side.');
+      // The state it lands is 3D: pictured in 3D, with no callout of its own (R17).
+      expect(sourceOf(after!).render).toMatchObject({ mode: 'folded-3d' });
+      expect(after!.annotations).toEqual([]);
+    }, 60_000);
 
-  it('G2 on the axis: points a Repeat that raises the crease on its axis at the paper it moves, on that side', async () => {
-    // The right half raised about x = ½ to 60° and opened flat again; that raise Repeated across x = ½ onto the
-    // flat paper raises the left half about the same crease, which is its own mirror image and says no side.
-    const path = await fold([
-      raise(0.5, [0.75, 0.5], 60),
-      { kind: 'valley', line: { via: 'crease', at: [0.5, 0.5] }, moving: [0.75, 0.5], seed: { scope: 'all' }, angle: 0, on: [0.75, 0.5] },
-      { repeat: { first: 0, last: 0, axis: X_HALF } },
-    ]);
-    const repeat = path.at(-1)!;
-    expect(held.session!.store.getState().nodes.get(repeat.id)?.summary?.spatial).toBe(true);
-    expect(held.session!.store.getState().nodes.get(path.at(-2)!.id)?.summary?.spatial).toBeFalsy();
-    expect(await pullFromFold([{ kind: 'step', step: repeat.id, moment: 'before' }], { kind: 'end' }, { via: 'diagram_browser' })).toBe(1);
-    const [before] = diagramSteps();
-    expect(sourceOf(before!).render).toMatchObject({ mode: 'folded-flat', side: 'front' });
-    const marks = before!.annotations.filter(isKnownAnnotation);
-    expect(marks.map((mark) => mark.kind)).toEqual(['callout']);
-    // As a flat Repeat of a fold along x = ½, unfolded, says it: on the left, at the middle of the half that moves.
-    expect(marks[0]).toMatchObject({ text: 'Repeat on the left', imported: 'untouched' });
-    expect(marks[0]!.from[0]).toBeCloseTo(0.25, 1);
-    expect(marks[0]!.from[1]).toBeCloseTo(0.5, 1);
-  }, 60_000);
+    it('G2 on the axis: points a Repeat that raises the crease on its axis at the paper it moves, on that side', async () => {
+      // The right half raised about x = ½ to 60° and opened flat again; that raise Repeated across x = ½ onto the
+      // flat paper raises the left half about the same crease, which is its own mirror image and says no side.
+      const path = await fold([
+        raise(0.5, [0.75, 0.5], 60),
+        {
+          kind: 'valley',
+          line: { via: 'crease', at: [0.5, 0.5] },
+          moving: [0.75, 0.5],
+          seed: { scope: 'all' },
+          angle: 0,
+          on: [0.75, 0.5],
+        },
+        { repeat: { first: 0, last: 0, axis: X_HALF } },
+      ]);
+      const repeat = path.at(-1)!;
+      expect(held.session!.store.getState().nodes.get(repeat.id)?.summary?.spatial).toBe(true);
+      expect(
+        held.session!.store.getState().nodes.get(path.at(-2)!.id)?.summary?.spatial
+      ).toBeFalsy();
+      expect(
+        await pullFromFold(
+          [{ kind: 'step', step: repeat.id, moment: 'before' }],
+          { kind: 'end' },
+          { via: 'diagram_browser' }
+        )
+      ).toBe(1);
+      const [before] = diagramSteps();
+      expect(sourceOf(before!).render).toMatchObject({ mode: 'folded-flat', side: 'front' });
+      const marks = before!.annotations.filter(isKnownAnnotation);
+      expect(marks.map((mark) => mark.kind)).toEqual(['callout']);
+      // As a flat Repeat of a fold along x = ½, unfolded, says it: on the left, at the middle of the half that moves.
+      expect(marks[0]).toMatchObject({ text: 'Repeat on the left', imported: 'untouched' });
+      expect(marks[0]!.from[0]).toBeCloseTo(0.25, 1);
+      expect(marks[0]!.from[1]).toBeCloseTo(0.5, 1);
+    }, 60_000);
 
-  it('G3: sends a precrease on a 3D model and its Repeat as separate steps, each pictured in 3D, none left out', async () => {
-    // T7's L: the right half stood at 90°; a corner of the half on the table precreased, Repeated across x = ½ onto
-    // the standing half, the mirror tilted. The document alone cannot tell this run from one on flat paper.
-    const [half, corner, repeat] = await fold([
-      raise(0.5, [0.75, 0.5], 90),
-      precrease([0, 0.2], [0.2, 0], [0.05, 0.05], [0.05, 0.05]),
-      { repeat: { first: 1, last: 1, axis: X_HALF } },
-    ]);
-    expect(await foldPathMerges(held.session!, state().foldSequences[0]!.document.id, steps())).toEqual([]);
-    state().moveFoldCursor(repeat!.id);
-    expect(await sendFoldStepsToDiagram('path')).toBe(true);
-    const sent = diagramSteps().map(sourceOf);
-    expect(sent.map(({ step, through, moment }) => [step, through ?? null, moment])).toEqual([
-      [half!.id, null, 'before'],
-      [corner!.id, null, 'before'],
-      [repeat!.id, null, 'before'],
-      [repeat!.id, null, 'after'],
-    ]);
-    expect(sent.map((source) => source.render.mode)).toEqual(['folded-flat', 'folded-3d', 'folded-3d', 'folded-3d']);
-    // No callout on a 3D picture (R17).
-    expect(diagramSteps()[2]!.annotations).toEqual([]);
-  }, 60_000);
-});
+    it('G3: sends a precrease on a 3D model and its Repeat as separate steps, each pictured in 3D, none left out', async () => {
+      // T7's L: the right half stood at 90°; a corner of the half on the table precreased, Repeated across x = ½ onto
+      // the standing half, the mirror tilted. The document alone cannot tell this run from one on flat paper.
+      const [half, corner, repeat] = await fold([
+        raise(0.5, [0.75, 0.5], 90),
+        precrease([0, 0.2], [0.2, 0], [0.05, 0.05], [0.05, 0.05]),
+        { repeat: { first: 1, last: 1, axis: X_HALF } },
+      ]);
+      expect(
+        await foldPathMerges(held.session!, state().foldSequences[0]!.document.id, steps())
+      ).toEqual([]);
+      state().moveFoldCursor(repeat!.id);
+      expect(await sendFoldStepsToDiagram('path')).toBe(true);
+      const sent = diagramSteps().map(sourceOf);
+      expect(sent.map(({ step, through, moment }) => [step, through ?? null, moment])).toEqual([
+        [half!.id, null, 'before'],
+        [corner!.id, null, 'before'],
+        [repeat!.id, null, 'before'],
+        [repeat!.id, null, 'after'],
+      ]);
+      expect(sent.map((source) => source.render.mode)).toEqual([
+        'folded-flat',
+        'folded-3d',
+        'folded-3d',
+        'folded-3d',
+      ]);
+      // No callout on a 3D picture (R17).
+      expect(diagramSteps()[2]!.annotations).toEqual([]);
+    }, 60_000);
+  }
+);

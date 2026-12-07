@@ -2,11 +2,7 @@ import type { Vec2 } from '../annotations/annotationTransform';
 import type { CpCheckClass } from '../annotations/suppressionRegion';
 import { useCpRegions } from './useCpRegions';
 import { SuppressionRegionChip } from './SuppressionRegionChip';
-import {
-  SolveRegionChip,
-  CP_REGION_SOLVE_IDLE,
-  type CpRegionSolveState,
-} from './SolveRegionChip';
+import { SolveRegionChip, CP_REGION_SOLVE_IDLE, type CpRegionSolveState } from './SolveRegionChip';
 
 /** How a host runs a solve and settles its outcome, keyed by region. */
 export interface CpRegionSolveBinding {
@@ -109,7 +105,8 @@ export function CpRegionLayer({ container, solve, onContextMenu }: CpRegionLayer
           onGestureCommit: commitGesture,
           onDelete: () => removeRegion(region.id),
           onContextMenu:
-            onContextMenu && ((clientX: number, clientY: number) => onContextMenu(region.id, clientX, clientY)),
+            onContextMenu &&
+            ((clientX: number, clientY: number) => onContextMenu(region.id, clientX, clientY)),
           onToggleImageHidden: () => toggleRegionImageHidden(region.id),
           onImageOpacity: (opacity: number) => setRegionImageOpacity(region.id, opacity),
           onDeleteImage: () => removeRegionImage(region.id),

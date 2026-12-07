@@ -26,7 +26,10 @@ const GRID_SIDE = 64;
  * face order. A face without a box (null) is never listed. A point outside
  * every widened box gets none.
  */
-export function sheetGrid(boxes: readonly (SheetBox | null)[], pad: number): (sheet: SheetPoint) => readonly number[] {
+export function sheetGrid(
+  boxes: readonly (SheetBox | null)[],
+  pad: number
+): (sheet: SheetPoint) => readonly number[] {
   const all = boxes.flatMap((box, face) => (box ? [face] : []));
   if (all.length < GRID_FACES) return () => all;
   let minX = Infinity;
@@ -48,13 +51,18 @@ export function sheetGrid(boxes: readonly (SheetBox | null)[], pad: number): (sh
   const w = (maxX - minX) / side || 1;
   const h = (maxY - minY) / side || 1;
   // One rule for placing a box and finding a point: it only grows with the coordinate, so a point in a box is in its cells.
-  const cell = (v: number, min: number, size: number) => Math.min(side - 1, Math.max(0, Math.floor((v - min) / size)));
+  const cell = (v: number, min: number, size: number) =>
+    Math.min(side - 1, Math.max(0, Math.floor((v - min) / size)));
   const cells: number[][] = Array.from({ length: side * side }, () => []);
   for (const face of all) {
     const [x0, y0, x1, y1] = boxes[face]!;
     for (let j = cell(y0 - pad, minY, h); j <= cell(y1 + pad, minY, h); j += 1) {
-      for (let i = cell(x0 - pad, minX, w); i <= cell(x1 + pad, minX, w); i += 1) cells[j * side + i]!.push(face);
+      for (let i = cell(x0 - pad, minX, w); i <= cell(x1 + pad, minX, w); i += 1)
+        cells[j * side + i]!.push(face);
     }
   }
-  return ([x, y]) => (x < minX || x > maxX || y < minY || y > maxY ? [] : cells[cell(y, minY, h) * side + cell(x, minX, w)]!);
+  return ([x, y]) =>
+    x < minX || x > maxX || y < minY || y > maxY
+      ? []
+      : cells[cell(y, minY, h) * side + cell(x, minX, w)]!;
 }

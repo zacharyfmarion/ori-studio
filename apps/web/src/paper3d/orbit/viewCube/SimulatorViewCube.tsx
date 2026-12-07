@@ -160,9 +160,7 @@ export function SimulatorViewCube({
   // Compared before writing, so the six `data-hidden` attributes are touched
   // when a face crosses the horizon rather than on every frame of a drag.
   const visibleRef = useRef<number | null>(null);
-  const dragRef = useRef<{ pointerId: number; x: number; y: number; turned: boolean } | null>(
-    null
-  );
+  const dragRef = useRef<{ pointerId: number; x: number; y: number; turned: boolean } | null>(null);
   // Set when a drag ends, and cleared by the press it swallows.
   const swallowPressRef = useRef(false);
   // The viewpoint currently lit, so the previous one can be put out.

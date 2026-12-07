@@ -114,7 +114,9 @@ describe('the order on screen', () => {
     // The same stacks, the same scene.
     expect(restackedScene(scene, stacks)).toBe(restacked);
     expect(restackedScene(scene, null)).toBe(scene);
-    expect(restackedScene(scene, { offsets: new Uint32Array([0, 1]), faces: new Uint32Array([0]) })).toBe(scene);
+    expect(
+      restackedScene(scene, { offsets: new Uint32Array([0, 1]), faces: new Uint32Array([0]) })
+    ).toBe(scene);
   });
 
   it('draws the lines of the faces that show, and every face’s under X-ray, their aux lines with them', () => {
@@ -126,20 +128,44 @@ describe('the order on screen', () => {
         { from: { x: 11, y: 1 }, to: { x: 19, y: 9 }, face: 1 },
       ],
     };
-    const ends = (segments: ReturnType<typeof foldedPaneLines>) => segments.map(([a, b]) => `${a.x},${a.y}-${b.x},${b.y}`);
+    const ends = (segments: ReturnType<typeof foldedPaneLines>) =>
+      segments.map(([a, b]) => `${a.x},${a.y}-${b.x},${b.y}`);
     const sides = (face: number) =>
-      scene.faces[face]!.outline.map((from, i, ring) => `${from.x},${from.y}-${ring[(i + 1) % ring.length]!.x},${ring[(i + 1) % ring.length]!.y}`);
-    expect(ends(foldedPaneLines(scene, false, true))).toEqual([...sides(0), ...sides(2), '1,1-9,9']);
-    expect(ends(foldedPaneLines(scene, true, true))).toEqual([...sides(0), ...sides(1), ...sides(2), '1,1-9,9', '11,1-19,9']);
+      scene.faces[face]!.outline.map(
+        (from, i, ring) =>
+          `${from.x},${from.y}-${ring[(i + 1) % ring.length]!.x},${ring[(i + 1) % ring.length]!.y}`
+      );
+    expect(ends(foldedPaneLines(scene, false, true))).toEqual([
+      ...sides(0),
+      ...sides(2),
+      '1,1-9,9',
+    ]);
+    expect(ends(foldedPaneLines(scene, true, true))).toEqual([
+      ...sides(0),
+      ...sides(1),
+      ...sides(2),
+      '1,1-9,9',
+      '11,1-19,9',
+    ]);
     // The order on screen decides what shows.
-    const turned = restackedScene(scene, { offsets: new Uint32Array([0, 1, 4]), faces: new Uint32Array([0, 1, 2, 0]) });
-    expect(ends(foldedPaneLines(turned, false, true))).toEqual([...sides(0), ...sides(1), '1,1-9,9', '11,1-19,9']);
+    const turned = restackedScene(scene, {
+      offsets: new Uint32Array([0, 1, 4]),
+      faces: new Uint32Array([0, 1, 2, 0]),
+    });
+    expect(ends(foldedPaneLines(turned, false, true))).toEqual([
+      ...sides(0),
+      ...sides(1),
+      '1,1-9,9',
+      '11,1-19,9',
+    ]);
   });
 
   it('leaves out the lines the paper draws in the aux pen when the style leaves that pen out', () => {
     // Face 0's first edge is a flat crease: the paper draws it in the aux pen, as it does the aux lines.
     const base = zScene();
-    const flat = base.faces[0]!.edges.map((edge, i) => (i === 0 ? { ...edge, kind: 'flat' as const } : edge));
+    const flat = base.faces[0]!.edges.map((edge, i) =>
+      i === 0 ? { ...edge, kind: 'flat' as const } : edge
+    );
     const scene: OristudioCpFoldedPaperScene = {
       ...base,
       faces: base.faces.map((face, k) => (k === 0 ? { ...face, edges: flat } : face)),
@@ -232,7 +258,13 @@ describe('Fit: each pane its own content', () => {
     maxX: Math.max(from.x, to.x),
     maxY: Math.max(from.y, to.y),
   });
-  const segment = (color: string, ax: number, ay: number, bx: number, by: number): OristudioCpLineSegment => ({
+  const segment = (
+    color: string,
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number
+  ): OristudioCpLineSegment => ({
     a: { x: ax, y: ay },
     b: { x: bx, y: by },
     active: 'INACTIVE_0',
@@ -280,8 +312,12 @@ describe('Fit: each pane its own content', () => {
     for (const side of ['front', 'back'] as const) {
       const scene = zScene(side);
       const flat = foldedPaneFrame(scene, foldedPaneToUser(0, foldedPivot(scene)))!;
-      const outlines = ringsBounds(scene.faces.map((face) => face.outline), cpModelToSvg)!;
-      for (const key of ['minX', 'minY', 'maxX', 'maxY'] as const) expect(flat[key]).toBeCloseTo(outlines[key]);
+      const outlines = ringsBounds(
+        scene.faces.map((face) => face.outline),
+        cpModelToSvg
+      )!;
+      for (const key of ['minX', 'minY', 'maxX', 'maxY'] as const)
+        expect(flat[key]).toBeCloseTo(outlines[key]);
       expect(flat.maxX - flat.minX).toBeCloseTo(20 * PANE_USER_PER_UNIT);
       expect(flat.maxY - flat.minY).toBeCloseTo(10 * PANE_USER_PER_UNIT);
       // A quarter turn stands it on end, about its own middle.
@@ -317,7 +353,15 @@ describe('the crease two faces meet at', () => {
       faces: [
         face([0, 1, 2, 3], [sheet[0]!, sheet[1]!, sheet[2]!, sheet[3]!]),
         // Its far edge lands on x = 0; the crease stays at x = 10.
-        face([1, 4, 5, 2], [{ x: 10, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 10 }, { x: 10, y: 10 }]),
+        face(
+          [1, 4, 5, 2],
+          [
+            { x: 10, y: 0 },
+            { x: 0, y: 0 },
+            { x: 0, y: 10 },
+            { x: 10, y: 10 },
+          ]
+        ),
       ],
       subfaces: [],
       aux_lines: [],
@@ -326,10 +370,25 @@ describe('the crease two faces meet at', () => {
   };
 
   it('is the side both faces step along, on the crease pattern and on the folded paper', () => {
-    expect(creaseSegments(folded(), [0, 1], 'pattern')).toEqual([[{ x: 10, y: 0 }, { x: 10, y: 10 }]]);
+    expect(creaseSegments(folded(), [0, 1], 'pattern')).toEqual([
+      [
+        { x: 10, y: 0 },
+        { x: 10, y: 10 },
+      ],
+    ]);
     // Read off the first face named, so along its own ring's way round.
-    expect(creaseSegments(folded(), [1, 0], 'pattern')).toEqual([[{ x: 10, y: 10 }, { x: 10, y: 0 }]]);
-    expect(creaseSegments(folded(), [0, 1], 'folded')).toEqual([[{ x: 10, y: 0 }, { x: 10, y: 10 }]]);
+    expect(creaseSegments(folded(), [1, 0], 'pattern')).toEqual([
+      [
+        { x: 10, y: 10 },
+        { x: 10, y: 0 },
+      ],
+    ]);
+    expect(creaseSegments(folded(), [0, 1], 'folded')).toEqual([
+      [
+        { x: 10, y: 0 },
+        { x: 10, y: 10 },
+      ],
+    ]);
   });
 
   it('is nothing for faces that share no side, a face the scene lacks, or a scene that names no points', () => {
@@ -337,6 +396,12 @@ describe('the crease two faces meet at', () => {
     expect(creaseSegments(zScene(), [0, 1], 'pattern')).toEqual([]);
     expect(creaseSegments(folded(), [0, 9], 'folded')).toEqual([]);
     const unnamed = folded();
-    expect(creaseSegments({ ...unnamed, faces: unnamed.faces.map((f) => ({ ...f, points: [] })) }, [0, 1], 'pattern')).toEqual([]);
+    expect(
+      creaseSegments(
+        { ...unnamed, faces: unnamed.faces.map((f) => ({ ...f, points: [] })) },
+        [0, 1],
+        'pattern'
+      )
+    ).toEqual([]);
   });
 });

@@ -52,18 +52,26 @@ function renumbered(input: SimulatorSheetInput, order: number[]): SimulatorSheet
   for (let t = 0; t < triangleCount; t += 1) {
     // Triangles listed backwards, each keeping its winding.
     const from = triangleCount - 1 - t;
-    for (let corner = 0; corner < 3; corner += 1) triangles[t * 3 + corner] = newIndexOf.get(input.triangles[from * 3 + corner]!)!;
+    for (let corner = 0; corner < 3; corner += 1)
+      triangles[t * 3 + corner] = newIndexOf.get(input.triangles[from * 3 + corner]!)!;
   }
-  const edges = [...input.edges].reverse().map(([a, b]) => [newIndexOf.get(b)!, newIndexOf.get(a)!] as const);
+  const edges = [...input.edges]
+    .reverse()
+    .map(([a, b]) => [newIndexOf.get(b)!, newIndexOf.get(a)!] as const);
   const edgeIndexOf = (old: number) => input.edges.length - 1 - old;
-  const creases = [...input.creases].reverse().map((crease) => ({ ...crease, edge: edgeIndexOf(crease.edge) }));
+  const creases = [...input.creases]
+    .reverse()
+    .map((crease) => ({ ...crease, edge: edgeIndexOf(crease.edge) }));
   return { flat, triangles, edges, creases };
 }
 
 describe('the sheet’s order and key', () => {
   it('keeps its key when the sheet moves or is scaled', () => {
     const base = square();
-    const moved = { ...base, flat: base.flat.map((value, index) => value + [3.25, -1.5, 0][index % 3]!) };
+    const moved = {
+      ...base,
+      flat: base.flat.map((value, index) => value + [3.25, -1.5, 0][index % 3]!),
+    };
     const scaled = { ...base, flat: base.flat.map((value) => value * 0.375) };
     expect(simulatorSheetKey(base)).toMatch(/^sk1:/);
     expect(simulatorSheetKey(moved)).toBe(simulatorSheetKey(base));
@@ -88,7 +96,10 @@ describe('the sheet’s order and key', () => {
 
   it('changes its key when a crease’s target or the triangulation changes', () => {
     const base = square();
-    const retargeted = { ...base, creases: base.creases.map((c, i) => (i === 0 ? { ...c, targetAngle: 90 } : c)) };
+    const retargeted = {
+      ...base,
+      creases: base.creases.map((c, i) => (i === 0 ? { ...c, targetAngle: 90 } : c)),
+    };
     // The same four corners split by one diagonal instead of around a centre.
     const rediagonal: SimulatorSheetInput = {
       flat: base.flat.slice(0, 12),
@@ -175,8 +186,12 @@ describe('a shape’s state', () => {
   });
 
   it('refuses a state over a megabyte, and text it did not write', () => {
-    expect(encodeSimulatorShapeState(new Float32Array(SIMULATOR_SHAPE_MAX_BYTES / 4))).not.toBeNull();
-    expect(encodeSimulatorShapeState(new Float32Array(SIMULATOR_SHAPE_MAX_BYTES / 4 + 1))).toBeNull();
+    expect(
+      encodeSimulatorShapeState(new Float32Array(SIMULATOR_SHAPE_MAX_BYTES / 4))
+    ).not.toBeNull();
+    expect(
+      encodeSimulatorShapeState(new Float32Array(SIMULATOR_SHAPE_MAX_BYTES / 4 + 1))
+    ).toBeNull();
     // About 87,000 nodes: the most a shape can hold.
     expect(simulatorShapeBytes(87_000, 0)).toBeLessThan(SIMULATOR_SHAPE_MAX_BYTES);
     expect(simulatorShapeBytes(88_000, 0)).toBeGreaterThan(SIMULATOR_SHAPE_MAX_BYTES);
@@ -195,10 +210,15 @@ describe('pins as points', () => {
     expect(points).toHaveLength(2);
 
     const order = [3, 4, 0, 2, 1];
-    const moved = renumbered({ ...input, flat: input.flat.map((v, i) => v + (i % 3 === 0 ? 5 : 0)) }, order);
+    const moved = renumbered(
+      { ...input, flat: input.flat.map((v, i) => v + (i % 3 === 0 ? 5 : 0)) },
+      order
+    );
     // Triangles were listed backwards: so are their faces.
     const movedGroups = Int32Array.from([13, 12, 11, 10]);
-    expect(facesAtPinPoints(simulatorSheetOf(moved), { ...moved, faceGroups: movedGroups }, points)).toEqual([11, 13]);
+    expect(
+      facesAtPinPoints(simulatorSheetOf(moved), { ...moved, faceGroups: movedGroups }, points)
+    ).toEqual([11, 13]);
   });
 
   it('places a non-convex face’s point inside it', () => {
@@ -215,6 +235,8 @@ describe('pins as points', () => {
   it('places nothing when a point lies on no face', () => {
     const input = square();
     const faceGroups = Int32Array.from([0, 1, 2, 3]);
-    expect(facesAtPinPoints(simulatorSheetOf(input), { ...input, faceGroups }, [[5, 5, 0]])).toBeNull();
+    expect(
+      facesAtPinPoints(simulatorSheetOf(input), { ...input, faceGroups }, [[5, 5, 0]])
+    ).toBeNull();
   });
 });

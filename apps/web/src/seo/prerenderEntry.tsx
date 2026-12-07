@@ -11,7 +11,12 @@ import { ServerPhoneSurface } from '../platform/serverPhoneSurface';
 import { SITE_PAGE_CONTENT } from '../site/sitePageContent';
 import { sitePageDescription, sitePageTitle } from '../site/sitePageLabels';
 import { LANDING_PAGE, PAGE_LOCALES, pagePath, SITE_PAGES, type SitePage } from '../site/sitePages';
-import { DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, PRESET_THEMES, themeCssVariables } from '../themes';
+import {
+  DEFAULT_DARK_THEME,
+  DEFAULT_LIGHT_THEME,
+  PRESET_THEMES,
+  themeCssVariables,
+} from '../themes';
 import { escapeForScriptTag } from './jsonLd';
 import {
   buildPageHtml,
@@ -38,7 +43,9 @@ const LOCALES_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'p
 export function loadLocaleResources(locale: string): Resource {
   const namespaces: ResourceLanguage = {};
   for (const ns of I18N_NAMESPACES) {
-    namespaces[ns] = JSON.parse(readFileSync(join(LOCALES_DIR, locale, `${ns}.json`), 'utf8')) as ResourceLanguage[string];
+    namespaces[ns] = JSON.parse(
+      readFileSync(join(LOCALES_DIR, locale, `${ns}.json`), 'utf8')
+    ) as ResourceLanguage[string];
   }
   return { [locale]: namespaces };
 }
@@ -127,7 +134,10 @@ export function staticPaintConfig(
       paths: servedPaths(page, locale),
       locale,
       themes: Object.fromEntries(
-        themes.map((theme) => [theme.name, { type: theme.type, variables: themeCssVariables(theme) }])
+        themes.map((theme) => [
+          theme.name,
+          { type: theme.type, variables: themeCssVariables(theme) },
+        ])
       ),
       presetNames: PRESET_THEMES.map((theme) => theme.name),
       defaultThemes: { dark: DEFAULT_DARK_THEME.name, light: DEFAULT_LIGHT_THEME.name },
@@ -158,7 +168,12 @@ function callBundle(bundle: string, fn: string, config: unknown): string {
   return `(function(){${bundle}\n__oriStaticPaint.${fn}(${escapeForScriptTag(JSON.stringify(config))})})()`;
 }
 
-function staticPaintFor(page: SitePage, locale: string, scripts: StaticPaintScripts, entry: string): StaticPaint {
+function staticPaintFor(
+  page: SitePage,
+  locale: string,
+  scripts: StaticPaintScripts,
+  entry: string
+): StaticPaint {
   const config = staticPaintConfig(page, locale, entry);
   return {
     phoneMarkup: renderPageMarkup(page, locale, { phone: true }),
@@ -194,11 +209,15 @@ export interface PrerenderedFile {
  * pages exist, which languages, what each one's head says, where each one lands — all of it
  * is answered here from the registry, and all of it is testable without a Vite server.
  */
-export function prerenderSite(template: string, paintScripts?: StaticPaintScripts): PrerenderedFile[] {
+export function prerenderSite(
+  template: string,
+  paintScripts?: StaticPaintScripts
+): PrerenderedFile[] {
   // A painted page's body script is what starts the app, so a template it cannot find the
   // entry in must stop the build rather than ship a page that never boots.
   const entry = paintScripts ? entryScriptPath(template) : null;
-  if (paintScripts && !entry) throw new Error('index.html has no module entry script for the body script to start');
+  if (paintScripts && !entry)
+    throw new Error('index.html has no module entry script for the body script to start');
   return PAGE_LOCALES.flatMap((locale) =>
     SITE_PAGES.flatMap((page) => {
       const paint =

@@ -3,7 +3,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '../../components/ui/Tooltip';
 import type { PropertySheet } from '../../lib/propertyDescriptors';
-import { CANVAS_OBJECT_KINDS, resolveSelectedCanvasObject } from '../canvasObjects/canvasObjectKinds';
+import {
+  CANVAS_OBJECT_KINDS,
+  resolveSelectedCanvasObject,
+} from '../canvasObjects/canvasObjectKinds';
 import { IMAGE, selectionFields } from '../canvasObjects/canvasObjectKinds.fixtures';
 
 const analytics = vi.hoisted(() => ({ track: vi.fn() }));
@@ -12,10 +15,8 @@ vi.mock('../../analytics/runtime', async (importOriginal) => {
   return { ...actual, track: analytics.track };
 });
 
-const {
-  CANVAS_OBJECT_PROPERTY_KINDS,
-  canvasObjectPropertyRegistry,
-} = await import('./canvasObjectPropertyRegistry');
+const { CANVAS_OBJECT_PROPERTY_KINDS, canvasObjectPropertyRegistry } =
+  await import('./canvasObjectPropertyRegistry');
 const { SheetHost } = await import('./SheetHost');
 
 /**
@@ -123,7 +124,9 @@ describe('canvasObjectPropertyRegistry', () => {
         kind: 'image',
         useSheet: () => ({
           ...STUB_SHEET,
-          actions: [{ id: 'duplicate', label: 'Duplicate', icon: 'duplicate', disabled: false, run }],
+          actions: [
+            { id: 'duplicate', label: 'Duplicate', icon: 'duplicate', disabled: false, run },
+          ],
         }),
       },
     });
@@ -138,7 +141,9 @@ describe('canvasObjectPropertyRegistry', () => {
       )
     );
 
-    act(() => host?.querySelector<HTMLButtonElement>('header button[aria-label="Duplicate"]')?.click());
+    act(() =>
+      host?.querySelector<HTMLButtonElement>('header button[aria-label="Duplicate"]')?.click()
+    );
 
     expect(run).toHaveBeenCalledTimes(1);
     expect(analytics.track).toHaveBeenCalledTimes(1);

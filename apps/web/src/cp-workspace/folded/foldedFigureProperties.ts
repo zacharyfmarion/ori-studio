@@ -28,7 +28,11 @@ import type {
   StepperField,
 } from '../../lib/propertyDescriptors';
 import type { HeldFaceRow } from '../held/heldFaceRow';
-import { clampSimulatorZoom, SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from '../../paper3d/orbit/simulatorOrbit';
+import {
+  clampSimulatorZoom,
+  SIMULATOR_MAX_ZOOM,
+  SIMULATOR_MIN_ZOOM,
+} from '../../paper3d/orbit/simulatorOrbit';
 import { degreesToRadians, radiansToDegrees, wrapDegrees } from '../../lib/angleUnits';
 import type { TargetOf } from '../canvasObjects/canvasObjectKinds';
 import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
@@ -217,7 +221,11 @@ export function buildFoldedFigureProperties(
    * spread, since a spread picture carries no shadow paint — said under its
    * label (`foldedFigureShadowWhileSpread`). The setting is kept.
    */
-  const shadowSupport = (): { support: PropertySupport; reason?: string; note?: FieldNote & { kind: 'reason' } } => {
+  const shadowSupport = (): {
+    support: PropertySupport;
+    reason?: string;
+    note?: FieldNote & { kind: 'reason' };
+  } => {
     const answer = appearance('shadow');
     if (answer.support !== 'supported') return answer;
     return foldedFigureShadowWhileSpread(figure, deps.spreadStatus, t) ?? answer;
@@ -233,7 +241,10 @@ export function buildFoldedFigureProperties(
   const pinned = (field: PaperStyleField) => overrides?.[field] !== undefined;
   const resetOf = (field: PaperStyleField) =>
     pinned(field)
-      ? { reset: () => deps.commitOverrides([{ field, value: undefined } as PaperStyleOverrideEdit]) }
+      ? {
+          reset: () =>
+            deps.commitOverrides([{ field, value: undefined } as PaperStyleOverrideEdit]),
+        }
       : {};
   /** A colour row over one style field: effective value, pin on change, reset while pinned. */
   const styleColor = (
@@ -542,7 +553,10 @@ function heldFaceField(
       ? {}
       : {
           resetVerb: {
-            label: t('panels:cpProperties.folded.heldFaceReset', 'Hold the middle of the paper again'),
+            label: t(
+              'panels:cpProperties.folded.heldFaceReset',
+              'Hold the middle of the paper again'
+            ),
             disabled: !row.canPick,
             ...hint,
             run: () => releaseHeldFace(figure),
@@ -606,8 +620,15 @@ function layerOrderField(
   // the Diagram's does while a capture runs, and both verbs wait for it —
   // refused, so the one pressed keeps the focus through the step it started.
   if (figure.status === 'loading') {
-    const waiting = t('panels:cpProperties.folded.layerOrderWaiting', 'Its layer order is being found');
-    const wait = <V extends ControlVerb>(verb: V): V => ({ ...verb, disabled: true, hint: waiting });
+    const waiting = t(
+      'panels:cpProperties.folded.layerOrderWaiting',
+      'Its layer order is being found'
+    );
+    const wait = <V extends ControlVerb>(verb: V): V => ({
+      ...verb,
+      disabled: true,
+      hint: waiting,
+    });
     return {
       ...row,
       support: 'supported',
@@ -622,7 +643,13 @@ function layerOrderField(
   // since its 3D solutions are not the ones its record orders; the flag below.
   const record = foldedFigureLayerOrderRecord(figure);
   if (foldedFigureAwaitsFlatRefold(figure)) {
-    return { ...row, readout: '', support: 'supported', ...(action ? { action } : {}), ...(note ? { note } : {}) };
+    return {
+      ...row,
+      readout: '',
+      support: 'supported',
+      ...(action ? { action } : {}),
+      ...(note ? { note } : {}),
+    };
   }
   // A 3D figure keeps a chosen order for when its creases fold flat again
   // (D13): no pager, Edit… held, and why under the label.
@@ -640,7 +667,8 @@ function layerOrderField(
         kind: 'reason',
         text: t('panels:cpProperties.folded.layerOrderKept3d', {
           count: record.constraints.length,
-          defaultValue_one: 'Layer order works on flat figures. Its constraint is kept for when it folds flat again.',
+          defaultValue_one:
+            'Layer order works on flat figures. Its constraint is kept for when it folds flat again.',
           defaultValue_other:
             'Layer order works on flat figures. Its {{count}} constraints are kept for when it folds flat again.',
         }),
@@ -651,12 +679,19 @@ function layerOrderField(
   // reopened flat figure can still open Layer order…, which folds it first,
   // and a constrained one still steps, folding it as it goes (H6).
   if (!isFoldedFigureReady(figure)) {
-    const refold = t('panels:cpProperties.folded.refoldToChange', 'Refold to change how this figure looks');
+    const refold = t(
+      'panels:cpProperties.folded.refoldToChange',
+      'Refold to change how this figure looks'
+    );
     if (held === 'record' && action && !action.disabled) {
       return { ...row, support: 'supported', previous, next, action, ...(note ? { note } : {}) };
     }
     if (action && !action.disabled) {
-      const wait = <V extends ControlVerb>(verb: V): V => ({ ...verb, disabled: true, hint: refold });
+      const wait = <V extends ControlVerb>(verb: V): V => ({
+        ...verb,
+        disabled: true,
+        hint: refold,
+      });
       return {
         ...row,
         support: 'supported',
@@ -691,7 +726,14 @@ function layerOrderField(
       ...(action ? { action } : {}),
     };
   }
-  return { ...row, support: 'supported', previous, next, ...(action ? { action } : {}), ...(note ? { note } : {}) };
+  return {
+    ...row,
+    support: 'supported',
+    previous,
+    next,
+    ...(action ? { action } : {}),
+    ...(note ? { note } : {}),
+  };
 }
 
 /**
@@ -731,7 +773,10 @@ function layerOrderNote(figure: OristudioCpFoldedFigureEntry, t: TFunction): Fie
       if (!record) return null;
       // An order chosen with no constraint (D16), as the Diagram's row says it.
       if (record.constraints.length === 0) {
-        return { kind: 'status', text: t('panels:cpProperties.folded.chosenOrder', 'Chosen order') };
+        return {
+          kind: 'status',
+          text: t('panels:cpProperties.folded.chosenOrder', 'Chosen order'),
+        };
       }
       return {
         kind: 'status',

@@ -11,7 +11,10 @@ import type { ReferencesSheetAux } from './referencesAuxCreases';
 import { candidateViewSteps, clampCandidateStep } from './referencesCandidateSteps';
 import type { ReferencesPlanVariant, ReferencesResults } from './referencesResults';
 import { sideAt, type ReferencesViewStep } from './referencesSequenceView';
-import { referencesSequenceSubject, type ReferencesStepExportSubject } from './referencesStepExport';
+import {
+  referencesSequenceSubject,
+  type ReferencesStepExportSubject,
+} from './referencesStepExport';
 import type { StepDiagramModel } from '../../lib/stepDiagram/stepDiagramModel';
 import { candidateStepDiagram, planHighlights } from './useReferencesView';
 

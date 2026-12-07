@@ -22,7 +22,11 @@ import type { Point } from '../../../lib/geometry';
 import type { Rgba } from '../../../cp-workspace/renderer/types';
 import { FOLDED_3D_FACE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
 import { toSimBasis } from '../../../paper3d/folded3dMesh';
-import type { SpatialFaceClip, SpatialFaceFill, SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
+import type {
+  SpatialFaceClip,
+  SpatialFaceFill,
+  SpatialFaceFills,
+} from '../../../paper3d/spatialFaceFills';
 import type { FoldModelLine, SheetPoint } from '../../document/foldSequenceDocument';
 import type { FoldPlaneFrame } from '../../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
@@ -41,7 +45,10 @@ export const FOLD_OTHER_PLANES_DIM = 0.35;
  * across that plane's paper, where the pane draws the plane at rest; null off
  * the paper, or for an index of no plane.
  */
-export function foldPlacedLocatedLine(index: FoldPickIndex, sceneLine: FoldModelLine): [Point, Point] | null {
+export function foldPlacedLocatedLine(
+  index: FoldPickIndex,
+  sceneLine: FoldModelLine
+): [Point, Point] | null {
   const toPane = index.placed?.toPane;
   const across = toPane ? lineAcrossPaper(index, sceneLine) : null;
   if (!toPane || !across) return null;
@@ -59,7 +66,11 @@ export function foldPlacedLocatedLine(index: FoldPickIndex, sceneLine: FoldModel
  * the line across the paper; with them spread, each piece lies on its own
  * layer, which one frame of the plane cannot place. Null off the paper.
  */
-export function foldPlacedLocatedLines(index: FoldPickIndex, map: FoldPlacedMap, sceneLine: FoldModelLine): [Point, Point][] | null {
+export function foldPlacedLocatedLines(
+  index: FoldPickIndex,
+  map: FoldPlacedMap,
+  sceneLine: FoldModelLine
+): [Point, Point][] | null {
   if (!index.placed) return null;
   const pieces: [Point, Point][] = [];
   const sheetOf = (face: number, at: Point): SheetPoint | null => {
@@ -112,15 +123,28 @@ export function foldPlacedMovingClip(
   const normal = toSimBasis(lm);
   const length = Math.hypot(normal[0], normal[1], normal[2]);
   if (!(length > 0)) return null;
-  const offset = dot(lm, [centroid[0] - kernel.offset[0], centroid[1] - kernel.offset[1], centroid[2] - kernel.offset[2]]) - kernel.scale * w;
+  const offset =
+    dot(lm, [
+      centroid[0] - kernel.offset[0],
+      centroid[1] - kernel.offset[1],
+      centroid[2] - kernel.offset[2],
+    ]) -
+    kernel.scale * w;
   const k = sign / length;
   return [normal[0] * k, normal[1] * k, normal[2] * k, offset * k];
 }
 
 /** What the tool lights on a 3D state, faces by the engine's ids (`FoldAnalysis.moving`, a tuck's targets). */
 export interface FoldPlacedToolTint {
+  /** Material faces of a two-layer squash under the pointer. */
+  walls?: readonly number[] | null;
   /** What a located fold moves, and the flap under the pointer, cut at the fold line on the picked plane by `clip`. */
-  moving: { faces: readonly number[]; hovered: readonly number[]; plane: number; clip: SpatialFaceClip | null } | null;
+  moving: {
+    faces: readonly number[];
+    hovered: readonly number[];
+    plane: number;
+    clip: SpatialFaceClip | null;
+  } | null;
   /** The layers a tuck may go against, and the ones taken. */
   targets: { listed: readonly number[]; taken: readonly number[] } | null;
 }
@@ -133,30 +157,41 @@ export interface FoldPlacedToolTint {
  * flap under the pointer brighter over it. In `accent`, at the flat tints'
  * strengths. Empty for nothing lit.
  */
-export function foldPlacedToolFills(scene: FoldPlacedScene, tint: FoldPlacedToolTint, accent: Rgba): SpatialFaceFill[] {
+export function foldPlacedToolFills(
+  scene: FoldPlacedScene,
+  tint: FoldPlacedToolTint,
+  accent: Rgba
+): SpatialFaceFill[] {
   const { render, face_ids: ids } = scene.spatial;
   const faceOf = new Map(ids.map((id, face) => [id, face]));
-  const drawn = (named: readonly number[]) => [...new Set(named)].flatMap((id) => {
-    const face = faceOf.get(id);
-    return face === undefined ? [] : [face];
-  });
+  const drawn = (named: readonly number[]) =>
+    [...new Set(named)].flatMap((id) => {
+      const face = faceOf.get(id);
+      return face === undefined ? [] : [face];
+    });
   const color: [number, number, number] = [accent[0], accent[1], accent[2]];
   const fills: SpatialFaceFill[] = [];
   const add = (faces: readonly number[], strength: number, clip?: SpatialFaceClip) => {
-    if (faces.length > 0) fills.push({ faces, color, mix: accent[3] * strength, ...(clip ? { clip } : {}) });
+    if (faces.length > 0)
+      fills.push({ faces, color, mix: accent[3] * strength, ...(clip ? { clip } : {}) });
   };
   if (tint.targets) {
     add(drawn(tint.targets.listed), TINT.faint);
     add(drawn(tint.targets.taken), TINT.picked);
   }
+  if (tint.walls) add(drawn(tint.walls), TINT.emphasis);
   const moving = tint.moving;
   if (moving) {
-    const onPlane = (face: number) => (render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE] ?? -1) === moving.plane;
+    const onPlane = (face: number) =>
+      (render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE] ?? -1) === moving.plane;
     const lay = (faces: readonly number[], strength: number) => {
       // The plane's faces the line crosses move on one side of it (with no side to cut at, none is lit
       // rather than the whole face); paper carried off the plane moves whole.
       if (moving.clip) add(faces.filter(onPlane), strength, moving.clip);
-      add(faces.filter((face) => !onPlane(face)), strength);
+      add(
+        faces.filter((face) => !onPlane(face)),
+        strength
+      );
     };
     lay(drawn(moving.faces), TINT.moving);
     lay(drawn(moving.hovered), TINT.emphasis);
@@ -181,7 +216,10 @@ export function foldPlacedHeldLines(
   const held = new Set(edges);
   for (const crease of scene.creases) {
     if (!held.has(crease.id)) continue;
-    creasePattern.push([{ x: crease.from.x, y: crease.from.y }, { x: crease.to.x, y: crease.to.y }]);
+    creasePattern.push([
+      { x: crease.from.x, y: crease.from.y },
+      { x: crease.to.x, y: crease.to.y },
+    ]);
     const a = map?.sheet([crease.from.x, crease.from.y]) ?? null;
     const b = map?.sheet([crease.to.x, crease.to.y]) ?? null;
     if (a && b) folded.push([a, b]);
@@ -197,31 +235,47 @@ export const FOLD_REFUSED_MIX = 0.32;
  * `danger` on the 3D picture, as the flat painter inks them over a flat
  * state's paper (`refusedFaceInks`). Null for none.
  */
-export function foldPlacedRefusedFills(scene: FoldPlacedScene | null, faces: readonly number[] | undefined, danger: Rgba | null): SpatialFaceFills | null {
+export function foldPlacedRefusedFills(
+  scene: FoldPlacedScene | null,
+  faces: readonly number[] | undefined,
+  danger: Rgba | null
+): SpatialFaceFills | null {
   if (!scene || !faces?.length || !danger) return null;
   const named = new Set(faces);
   const drawn = scene.spatial.face_ids.flatMap((id, face) => (named.has(id) ? [face] : []));
-  return drawn.length > 0 ? [{ faces: drawn, color: [danger[0], danger[1], danger[2]], mix: FOLD_REFUSED_MIX }] : null;
+  return drawn.length > 0
+    ? [{ faces: drawn, color: [danger[0], danger[1], danger[2]], mix: FOLD_REFUSED_MIX }]
+    : null;
 }
 
 /** `#rrggbb` as 0..1 channels. */
 function channels(hex: string): [number, number, number] {
   const value = /^#?([0-9a-f]{6})$/i.exec(hex.trim())?.[1] ?? '808080';
-  return [0, 2, 4].map((at) => parseInt(value.slice(at, at + 2), 16) / 255) as [number, number, number];
+  return [0, 2, 4].map((at) => parseInt(value.slice(at, at + 2), 16) / 255) as [
+    number,
+    number,
+    number,
+  ];
 }
 
 /**
- * Every face of `scene` off `plane`, mixed a little toward the pane's ground
- * (`ground`, `#rrggbb`): once a pick has fixed the plane a fold happens in,
- * the paper it cannot reach steps back. Null with no plane fixed, or none
- * other.
+ * Every face of `scene` off `planes`, mixed a little toward the pane's ground
+ * (`ground`, `#rrggbb`): once a pick is in, the paper of every plane the fold
+ * cannot happen in steps back — with the first pick's plane, those a line
+ * still being located from points may yet take (`foldPlacedOpenPlanes`).
+ * Null with no pick, or no paper off them.
  */
-export function foldPlacedDimFills(scene: FoldPlacedScene | null, plane: number | null, ground: string | null): SpatialFaceFills | null {
-  if (!scene || plane === null || ground === null) return null;
+export function foldPlacedDimFills(
+  scene: FoldPlacedScene | null,
+  planes: readonly number[] | null,
+  ground: string | null
+): SpatialFaceFills | null {
+  if (!scene || planes === null || ground === null) return null;
   const render = scene.spatial.render;
   const faces: number[] = [];
   for (let face = 0; face < render.face_count; face += 1) {
-    if ((render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE] ?? plane) !== plane) faces.push(face);
+    const plane = render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE];
+    if (plane !== undefined && !planes.includes(plane)) faces.push(face);
   }
   return faces.length > 0 ? [{ faces, color: channels(ground), mix: FOLD_OTHER_PLANES_DIM }] : null;
 }

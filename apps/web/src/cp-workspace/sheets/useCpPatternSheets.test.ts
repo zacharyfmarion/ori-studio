@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { cpDocument, movedLines, TWO_SQUARES, twoSquaresIndex } from '../../diagram/capture/capture.fixtures';
+import {
+  cpDocument,
+  movedLines,
+  TWO_SQUARES,
+  twoSquaresIndex,
+} from '../../diagram/capture/capture.fixtures';
 import { drawSheets } from './useCpPatternSheets';
 
 describe('drawSheets', () => {
@@ -15,6 +20,8 @@ describe('drawSheets', () => {
     const document = cpDocument();
     const drawn = drawSheets(document, twoSquaresIndex());
     expect(drawSheets(document, twoSquaresIndex())).not.toBe(drawn);
-    expect(drawSheets(cpDocument(movedLines(TWO_SQUARES, 300, 40)), twoSquaresIndex({ dx: 300, dy: 40 }))).not.toBe(drawn);
+    expect(
+      drawSheets(cpDocument(movedLines(TWO_SQUARES, 300, 40)), twoSquaresIndex({ dx: 300, dy: 40 }))
+    ).not.toBe(drawn);
   });
 });

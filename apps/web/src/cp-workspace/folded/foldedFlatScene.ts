@@ -81,7 +81,11 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
  */
 
 import type { PaperScene } from '@treemaker/origami-simulator';
-import { connectedDrawing, connectedPaperScene, type PreparedConnectedSpread } from '../../layer-spread/connectedScene';
+import {
+  connectedDrawing,
+  connectedPaperScene,
+  type PreparedConnectedSpread,
+} from '../../layer-spread/connectedScene';
 import type {
   OristudioCpFoldedPaperEdgeKind,
   OristudioCpFoldedPaperFace,
@@ -90,7 +94,13 @@ import type {
   OristudioCpFoldedPaperSubface,
 } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
-import { auxLineRuns, flatEdgeRuns, runEnds, runRetreats, type CreaseRun } from './foldedCreaseRuns';
+import {
+  auxLineRuns,
+  flatEdgeRuns,
+  runEnds,
+  runRetreats,
+  type CreaseRun,
+} from './foldedCreaseRuns';
 import { foldedDisplayLayers, type FoldedDisplayLayers } from './foldedDisplayLayers';
 import { affineSpread, layerSpread, type LayerSpreadOptions } from './foldedLayerSpread';
 import type {
@@ -147,21 +157,44 @@ export function foldedFlatPaperScene(
     }
     let ink = connectedInk.get(kernel);
     if (!ink) {
-    const material = foldedFlatPaperScene({ ...kernel, subfaces: [] }, {
-      markHidden: false, toScenePx: p => [p.x, p.y], scale: 1,
-    });
-    ink = [];
-    for (const item of material.items) {
-      if (item.kind === 'line') ink.push(item);
-      if (item.kind === 'face' && item.outline) for (const ring of item.rings) {
-        ring.forEach((a, k) => ink!.push({ kind: 'line', role: item.outline!, face: item.face,
-          a, b: ring[(k + 1) % ring.length]!, onBoundary: [false, false], joined: [true, true], hidden: false }));
+      const material = foldedFlatPaperScene(
+        { ...kernel, subfaces: [] },
+        {
+          markHidden: false,
+          toScenePx: (p) => [p.x, p.y],
+          scale: 1,
+        }
+      );
+      ink = [];
+      for (const item of material.items) {
+        if (item.kind === 'line') ink.push(item);
+        if (item.kind === 'face' && item.outline)
+          for (const ring of item.rings) {
+            ring.forEach((a, k) =>
+              ink!.push({
+                kind: 'line',
+                role: item.outline!,
+                face: item.face,
+                a,
+                b: ring[(k + 1) % ring.length]!,
+                onBoundary: [false, false],
+                joined: [true, true],
+                hidden: false,
+              })
+            );
+          }
       }
-    }
-    connectedInk.set(kernel, ink);
+      connectedInk.set(kernel, ink);
     }
     const spatial = options.presentation?.kind === 'perspective';
-    let drawing = connectedDrawing(kernel, options.connected, options.spread, options.toScenePx, ink, spatial);
+    let drawing = connectedDrawing(
+      kernel,
+      options.connected,
+      options.spread,
+      options.toScenePx,
+      ink,
+      spatial
+    );
     if (spatial) drawing = perspectiveDrawing(drawing, options.connected, options.presentation!);
     return connectedPaperScene(drawing, kernel.sheet * options.scale, !options.live);
   }
@@ -230,8 +263,14 @@ function paintPlan(
   const order = componentOrder(faceCount, groups, kernel.subfaces).flatMap((group) => {
     // One display layer: its faces never overlap one another, so any order is right.
     if (group.every((face) => layers.layerOf[face] === layers.layerOf[group[0]!])) return group;
-    return componentOrder(faceCount, inGroup.get(groupOf[group[0]!]!) ?? [], kernel.subfaces).flatMap((component) =>
-      component.length === 1 ? component : wovenDrawOrder(component, wovenArcs(kernel, ink, component))
+    return componentOrder(
+      faceCount,
+      inGroup.get(groupOf[group[0]!]!) ?? [],
+      kernel.subfaces
+    ).flatMap((component) =>
+      component.length === 1
+        ? component
+        : wovenDrawOrder(component, wovenArcs(kernel, ink, component))
     );
   });
   return { edges, ink, order };
@@ -656,7 +695,11 @@ function wovenInk(
         if (joinReaches(kernel.faces[face]!.outline, corner, polygon, at)) found.add(face);
       }
     });
-    if (found.size > 0) ink.set(subface, [...found].sort((a, b) => a - b));
+    if (found.size > 0)
+      ink.set(
+        subface,
+        [...found].sort((a, b) => a - b)
+      );
   });
   return ink;
 }
@@ -862,7 +905,8 @@ function emitWholeFace(items: PaperItem[], context: EmitContext, face: number): 
   const source = kernel.faces[face]!;
   const hidden = context.markHidden && !context.top.has(face);
   const uniformOutline = outlineRole(source);
-  const lined = kernel.aux_lines.some((aux) => aux.face === face) || context.flatRuns[face]!.some(runRetreats);
+  const lined =
+    kernel.aux_lines.some((aux) => aux.face === face) || context.flatRuns[face]!.some(runRetreats);
   const outline = lined ? undefined : uniformOutline;
   const ring = source.outline.map((point) => context.at(face, point));
   items.push(faceItem(face, source, [ring], hidden, outline));
@@ -969,13 +1013,23 @@ interface AuxPortion {
  * boundary, the cuts a slack apart and clear of its ends, so no stretch is a
  * sliver and its own ends stay its ends.
  */
-function auxPortionsIn(context: EmitContext, index: number, polygon: readonly Point[]): AuxPortion[] {
+function auxPortionsIn(
+  context: EmitContext,
+  index: number,
+  polygon: readonly Point[]
+): AuxPortion[] {
   const { epsilon } = context;
   const aux = context.kernel.aux_lines[index]!;
   const slack = epsilon / edgeLength(aux);
   const crossings: number[] = [];
   for (let i = 0; i < polygon.length; i += 1) {
-    const t = crossingOn(aux.from, aux.to, polygon[i]!, polygon[(i + 1) % polygon.length]!, epsilon);
+    const t = crossingOn(
+      aux.from,
+      aux.to,
+      polygon[i]!,
+      polygon[(i + 1) % polygon.length]!,
+      epsilon
+    );
     if (t !== undefined) crossings.push(t);
   }
   const cuts = [0];
@@ -1001,9 +1055,18 @@ function auxPortionsIn(context: EmitContext, index: number, polygon: readonly Po
  * retreating end keeps what the pull leaves of it, and gives up what the pull
  * takes.
  */
-function auxLine(context: EmitContext, { index, span }: AuxPortion, hidden: boolean): PaperLineItem {
+function auxLine(
+  context: EmitContext,
+  { index, span }: AuxPortion,
+  hidden: boolean
+): PaperLineItem {
   const aux = context.kernel.aux_lines[index]!;
-  const ends = runEnds(context.at(aux.face, aux.from), context.at(aux.face, aux.to), context.auxRuns[index]!, span);
+  const ends = runEnds(
+    context.at(aux.face, aux.from),
+    context.at(aux.face, aux.to),
+    context.auxRuns[index]!,
+    span
+  );
   return {
     kind: 'line',
     role: 'aux',
@@ -1025,7 +1088,15 @@ function emitAuxLines(
     if (aux.face !== face) return;
     const a = context.at(face, aux.from);
     const b = context.at(face, aux.to);
-    items.push({ kind: 'line', role: 'aux', a, b, ...runEnds(a, b, context.auxRuns[index]!), face, hidden });
+    items.push({
+      kind: 'line',
+      role: 'aux',
+      a,
+      b,
+      ...runEnds(a, b, context.auxRuns[index]!),
+      face,
+      hidden,
+    });
   });
 }
 
@@ -1069,7 +1140,15 @@ function outlineLine(
       samePoint(to, own.to, epsilon) ? 1 : (parameterOn(own.from, own.to, to, epsilon) ?? 1),
     ];
     const ends = runEnds(context.at(face, own.from), context.at(face, own.to), run, span);
-    return { kind: 'line', role, a: context.at(face, from), b: context.at(face, to), ...ends, face, hidden };
+    return {
+      kind: 'line',
+      role,
+      a: context.at(face, from),
+      b: context.at(face, to),
+      ...ends,
+      face,
+      hidden,
+    };
   }
   const count = edges.length;
   const previous = edges[(edge + count - 1) % count]!;
@@ -1125,7 +1204,8 @@ function crossingOn(a: Point, b: Point, p: Point, q: Point, epsilon: number): nu
   const sx = q.x - p.x;
   const sy = q.y - p.y;
   const denominator = rx * sy - ry * sx;
-  if (Math.abs(denominator) <= Number.EPSILON * Math.hypot(rx, ry) * Math.hypot(sx, sy)) return undefined;
+  if (Math.abs(denominator) <= Number.EPSILON * Math.hypot(rx, ry) * Math.hypot(sx, sy))
+    return undefined;
   const t = ((p.x - a.x) * sy - (p.y - a.y) * sx) / denominator;
   const u = ((p.x - a.x) * ry - (p.y - a.y) * rx) / denominator;
   const tSlack = epsilon / Math.hypot(rx, ry);

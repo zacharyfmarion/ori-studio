@@ -109,9 +109,9 @@ describe('referencesPhoneScreen', () => {
     expect(referencesPhoneScreen({ screen: 'list', revision: '1:abc' }, failed)).toBe('detail');
     // With patterns to list, a failure is read from a pattern's own detail.
     expect(referencesPhoneHasList({ ...DOC, failed: true })).toBe(true);
-    expect(referencesPhoneScreen({ screen: 'list', revision: '1:abc' }, { ...DOC, failed: true })).toBe(
-      'list'
-    );
+    expect(
+      referencesPhoneScreen({ screen: 'list', revision: '1:abc' }, { ...DOC, failed: true })
+    ).toBe('list');
     // And an empty list that has not failed is still the list: it says so.
     expect(referencesPhoneHasList({ ...DOC, sheets: 0 })).toBe(true);
   });
@@ -143,9 +143,7 @@ describe('useReferencesPhoneFlow', () => {
     expect(selectSheet).toHaveBeenCalledWith(7);
     expect(latest?.screen).toBe('detail');
     expect(latest?.back).not.toBeNull();
-    expect(tracked).toEqual([
-      { event: 'referencesPatternOpened', properties: { source: 'card' } },
-    ]);
+    expect(tracked).toEqual([{ event: 'referencesPatternOpened', properties: { source: 'card' } }]);
   });
 
   // A diagram step's Open in References: the step's sheet, not the list of them.

@@ -42,7 +42,12 @@ interface ExportCursorMark {
   readonly orderKey: string;
 }
 
-const table = createSolutionCursorTable<ExportCursorFigure, null, ExportCursorMark, SolutionCursorOpening>({
+const table = createSolutionCursorTable<
+  ExportCursorFigure,
+  null,
+  ExportCursorMark,
+  SolutionCursorOpening
+>({
   idOf: (figure) => figure.digest,
   markOf: (figure) => ({ orderKey: figure.orderKey }),
   inStep: (mark, figure) => mark.orderKey === figure.orderKey,

@@ -38,7 +38,9 @@ function pinwheel(): OristudioCpFolded3dRenderModel {
   return JSON.parse(readFileSync(join(FIXTURES, 'pinwheel.rendermodel.json'), 'utf8'));
 }
 
-function lines(...pieces: Array<[number, [number, number], [number, number]]>): OristudioCpFolded3dAuxLines {
+function lines(
+  ...pieces: Array<[number, [number, number], [number, number]]>
+): OristudioCpFolded3dAuxLines {
   return {
     faces: pieces.map(([face]) => face),
     points: pieces.flatMap(([, a, b]) => [a[0], a[1], 0, b[0], b[1], 0]),
@@ -96,7 +98,10 @@ describe('folded3dAuxSlots', () => {
     );
     expect(count).toBe(3);
     const piece = (cell: number, slot: number) =>
-      bySlot.get(cell)?.get(slot)?.map(({ ends: [a, b] }) => [a.map(round), b.map(round)]);
+      bySlot
+        .get(cell)
+        ?.get(slot)
+        ?.map(({ ends: [a, b] }) => [a.map(round), b.map(round)]);
     expect(piece(1, 0)).toEqual([
       [
         [5, -50, 0],
@@ -119,7 +124,10 @@ describe('folded3dAuxSlots', () => {
     // segment it was cut at (cell 1's ring: segment 3 is x = 25; cell 0's:
     // segment 0 is).
     const onRing = (cell: number, slot: number) =>
-      bySlot.get(cell)?.get(slot)?.map((cut) => cut.onRing);
+      bySlot
+        .get(cell)
+        ?.get(slot)
+        ?.map((cut) => cut.onRing);
     expect(onRing(1, 0)).toEqual([[[], []]]);
     expect(onRing(1, 1)).toEqual([[[], [3]]]);
     expect(onRing(0, 0)).toEqual([[[0], []]]);
@@ -156,9 +164,24 @@ describe('where an aux cut meets its layer’s outline', () => {
 
   it('says which of its cell’s ring segments each end lies on', () => {
     const { bySlot } = folded3dAuxSlots(pinwheel(), aux);
-    expect(bySlot.get(1)?.get(0)?.map((cut) => cut.onRing)).toEqual([[[1], [3]]]);
-    expect(bySlot.get(1)?.get(1)?.map((cut) => cut.onRing)).toEqual([[[1], [3]]]);
-    expect(bySlot.get(0)?.get(0)?.map((cut) => cut.onRing)).toEqual([[[0], []]]);
+    expect(
+      bySlot
+        .get(1)
+        ?.get(0)
+        ?.map((cut) => cut.onRing)
+    ).toEqual([[[1], [3]]]);
+    expect(
+      bySlot
+        .get(1)
+        ?.get(1)
+        ?.map((cut) => cut.onRing)
+    ).toEqual([[[1], [3]]]);
+    expect(
+      bySlot
+        .get(0)
+        ?.get(0)
+        ?.map((cut) => cut.onRing)
+    ).toEqual([[[0], []]]);
   });
 
   it('flags an end on its own layer’s paper edge, and not one on an edge lying over it', () => {
@@ -202,9 +225,9 @@ describe('folded3dMesh with aux lines', () => {
       );
     }
     // A translucent style shows every layer, and both pieces.
-    expect(
-      auxEdges(withAux, withAux.translucent.edgeStart, withAux.translucent.edgeCount)
-    ).toBe(auxEdges(plain, plain.translucent.edgeStart, plain.translucent.edgeCount) + 2);
+    expect(auxEdges(withAux, withAux.translucent.edgeStart, withAux.translucent.edgeCount)).toBe(
+      auxEdges(plain, plain.translucent.edgeStart, plain.translucent.edgeCount) + 2
+    );
     // On two vertices each, past everything the model had.
     expect(withAux.positions.length).toBe(plain.positions.length + 4 * 3);
   });

@@ -37,20 +37,26 @@ afterEach(() => {
 
 /** A segmented control's option, by its group and its name, as `FoldPaperPane.test.tsx` finds them. */
 const segment = (group: string, name: string) =>
-  host.querySelector<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button[aria-label="${name}"]`) ??
-  [...host.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`)].find(
-    (element) => element.textContent?.trim() === name
-  );
+  host.querySelector<HTMLButtonElement>(
+    `[role="group"][aria-label="${group}"] button[aria-label="${name}"]`
+  ) ??
+  [
+    ...host.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`),
+  ].find((element) => element.textContent?.trim() === name);
 const pressed = (group: string) =>
   [...host.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`)]
     .filter((element) => element.getAttribute('aria-pressed') === 'true')
     .map((element) => element.getAttribute('aria-label') ?? element.textContent?.trim());
 const button = (name: string) =>
-  [...host.querySelectorAll<HTMLButtonElement>('button')].find((element) => element.textContent?.trim() === name);
+  [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+    (element) => element.textContent?.trim() === name
+  );
 /** The Shape row's text, as `FoldPaperPane.test.tsx` reads it. */
 const shapeShown = () =>
   [...host.querySelectorAll('*')]
-    .find((element) => element.textContent?.trim().startsWith('Shape') && element.children.length >= 2)
+    .find(
+      (element) => element.textContent?.trim().startsWith('Shape') && element.children.length >= 2
+    )
     ?.textContent?.replace(/^Shape/, '')
     .trim() ?? null;
 

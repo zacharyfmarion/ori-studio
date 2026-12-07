@@ -46,10 +46,21 @@ function refused<T>(outcome: FoldEngineOutcome<T>): FoldEngineRefused {
 }
 
 /** A valley along the vertical line `x` through these heights, every layer on `moving`'s side. */
-function along(x: number, [low, high]: [number, number], moving: SheetPoint, extra: Partial<FoldPlainOp> = {}): FoldPlainOp {
+function along(
+  x: number,
+  [low, high]: [number, number],
+  moving: SheetPoint,
+  extra: Partial<FoldPlainOp> = {}
+): FoldPlainOp {
   return {
     kind: 'valley',
-    line: { via: 'free', through: [[x, low], [x, high]] },
+    line: {
+      via: 'free',
+      through: [
+        [x, low],
+        [x, high],
+      ],
+    },
     moving,
     seed: { scope: 'all' },
     landing: { kind: 'outer' },
@@ -58,8 +69,21 @@ function along(x: number, [low, high]: [number, number], moving: SheetPoint, ext
 }
 
 /** The fold that stands along the crease through `at`, the flap at `on` set to `angle`, as the document stores one: its `moving` and its seed are that flap. */
-function stands(kind: 'valley' | 'mountain', at: SheetPoint, on: SheetPoint, angle: number): FoldPlainOp {
-  return { kind, line: { via: 'crease', at }, moving: on, seed: { scope: 'flaps', at: [on] }, landing: { kind: 'outer' }, angle, on };
+function stands(
+  kind: 'valley' | 'mountain',
+  at: SheetPoint,
+  on: SheetPoint,
+  angle: number
+): FoldPlainOp {
+  return {
+    kind,
+    line: { via: 'crease', at },
+    moving: on,
+    seed: { scope: 'flaps', at: [on] },
+    landing: { kind: 'outer' },
+    angle,
+    on,
+  };
 }
 
 function land(calls: FoldEngineCalls, state: number, op: FoldEngineOp): number {
@@ -78,7 +102,9 @@ describe.skipIf(!available)('the reach each way through the real bridge', () => 
     const sheet = landed(calls.sheet(SQUARE)).state;
     const expected = { status: 'ok', valley: whole(HALF_TURN), mountain: whole(HALF_TURN) };
     expect(calls.reach(sheet, along(0.5, [0, 1], [0.75, 0.5]))).toEqual(expected);
-    expect(calls.reach(sheet, along(0.5, [0, 1], [0.75, 0.5], { angle: 45, on: [0.75, 0.5] }))).toEqual(expected);
+    expect(
+      calls.reach(sheet, along(0.5, [0, 1], [0.75, 0.5], { angle: 45, on: [0.75, 0.5] }))
+    ).toEqual(expected);
   });
 
   it('stops a standing flap leant over the base one unit short of 135°, which the op stores as 134.9999999°', async () => {
@@ -87,8 +113,16 @@ describe.skipIf(!available)('the reach each way through the real bridge', () => 
     // The left quarter folded flat, the right quarter raised to 90°, and that
     // flap's outer half folded in by 90° in its own plane.
     const quartered = land(calls, sheet, along(0.25, [0, 1], [0.1, 0.5]));
-    const standing = land(calls, quartered, along(0.75, [0, 1], [0.9, 0.5], { angle: 90, on: [0.9, 0.5] }));
-    const edged = land(calls, standing, along(0.875, [0.2, 0.8], [0.95, 0.5], { angle: 90, on: [0.8, 0.5] }));
+    const standing = land(
+      calls,
+      quartered,
+      along(0.75, [0, 1], [0.9, 0.5], { angle: 90, on: [0.9, 0.5] })
+    );
+    const edged = land(
+      calls,
+      standing,
+      along(0.875, [0.2, 0.8], [0.95, 0.5], { angle: 90, on: [0.8, 0.5] })
+    );
 
     const reached = calls.reach(edged, stands('valley', [0.75, 0.5], [0.8, 0.5], 150));
     expect(landed(reached).standing).toEqual({ kind: 'valley', angle: 90 });
@@ -96,7 +130,11 @@ describe.skipIf(!available)('the reach each way through the real bridge', () => 
     expect(leant).toMatchObject({
       extent: 900_000_000,
       limit: 449_999_999,
-      stop: { detent: 449_999_999, code: 'fold_sweeps_through_paper', to: { kind: 'valley', angle: 134.9999999 } },
+      stop: {
+        detent: 449_999_999,
+        code: 'fold_sweeps_through_paper',
+        to: { kind: 'valley', angle: 134.9999999 },
+      },
       to: { extent: { kind: 'valley', angle: 180 }, limit: { kind: 'valley', angle: 134.9999999 } },
     });
     // The other way swings it through flat to a mountain folded flat, clear;
@@ -133,9 +171,21 @@ describe.skipIf(!available)('the reach each way through the real bridge', () => 
     const sheet = landed(calls.sheet(SQUARE)).state;
     // The right half raised 90° and, on it, the paper beyond sheet x = 0.75
     // turned 135°: that paper lies in a plane through the table line x = 0.25.
-    const raised = land(calls, sheet, along(0.5, [0, 1], [0.75, 0.5], { angle: 90, on: [0.75, 0.5] }));
-    const leaning = land(calls, raised, along(0.75, [0.2, 0.8], [0.9, 0.5], { angle: 135, on: [0.6, 0.5] }));
-    const up = (angle?: number) => along(0.25, [0, 1], [0.4, 0.5], { on: [0.4, 0.5], ...(angle === undefined ? {} : { angle }) });
+    const raised = land(
+      calls,
+      sheet,
+      along(0.5, [0, 1], [0.75, 0.5], { angle: 90, on: [0.75, 0.5] })
+    );
+    const leaning = land(
+      calls,
+      raised,
+      along(0.75, [0.2, 0.8], [0.9, 0.5], { angle: 135, on: [0.6, 0.5] })
+    );
+    const up = (angle?: number) =>
+      along(0.25, [0, 1], [0.4, 0.5], {
+        on: [0.4, 0.5],
+        ...(angle === undefined ? {} : { angle }),
+      });
 
     const reached = calls.reach(leaning, up());
     const lifted = way(reached, 'valley');
@@ -164,7 +214,13 @@ describe.skipIf(!available)('the reach each way through the real bridge', () => 
     // under it along, which a closure of `refuse` refuses.
     const top: FoldEngineOp = {
       kind: 'valley',
-      line: { via: 'free', through: [[0.25, 0], [0.25, 1]] },
+      line: {
+        via: 'free',
+        through: [
+          [0.25, 0],
+          [0.25, 1],
+        ],
+      },
       seed: { scope: 'flaps', at: [[0.9, 0.5]] },
       landing: { kind: 'outer' },
       closure: 'refuse',
@@ -183,11 +239,16 @@ describe.skipIf(!available)('the reach each way through the real bridge', () => 
   it('names the paper met at the hinges’ own limit: the half standing at 90°', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE)).state;
-    const raised = land(calls, sheet, along(0.5, [0, 1], [0.75, 0.5], { angle: 90, on: [0.75, 0.5] }));
+    const raised = land(
+      calls,
+      sheet,
+      along(0.5, [0, 1], [0.75, 0.5], { angle: 90, on: [0.75, 0.5] })
+    );
     // The left half folded along that crease toward the right half: it meets
     // it face on at the extent each way, 90° up and 270° round. No stop: the
     // limit is the extent; the paper there is named.
-    const toward = (extra: Partial<FoldPlainOp> = {}) => along(0.5, [0, 1], [0.25, 0.5], { on: [0.25, 0.5], ...extra });
+    const toward = (extra: Partial<FoldPlainOp> = {}) =>
+      along(0.5, [0, 1], [0.25, 0.5], { on: [0.25, 0.5], ...extra });
     const reached = calls.reach(raised, toward());
     const up = way(reached, 'valley');
     const round = way(reached, 'mountain');
@@ -217,7 +278,9 @@ describe.skipIf(!available)('the reach each way through the real bridge', () => 
       expect(landed(standing[letter]).at_limit?.faces).toEqual([right, left]);
     }
     // Single paper meets only its own split-off piece: nothing named.
-    expect(landed(landed(calls.reach(sheet, along(0.5, [0, 1], [0.75, 0.5]))).valley).at_limit).toBeUndefined();
+    expect(
+      landed(landed(calls.reach(sheet, along(0.5, [0, 1], [0.75, 0.5]))).valley).at_limit
+    ).toBeUndefined();
   });
 
   it('is one session query per located line, whatever angle the op stores', async () => {
@@ -234,7 +297,11 @@ describe.skipIf(!available)('the reach each way through the real bridge', () => 
     const query = foldReachQuery(at(90));
     expect(foldReachQuery(at(45))).toBe(query);
     expect(foldReachQuery(along(0.4, [0, 1], [0.75, 0.5]))).not.toBe(query);
-    await expect(query(worker, sheet)).resolves.toEqual({ status: 'ok', valley: whole(HALF_TURN), mountain: whole(HALF_TURN) });
+    await expect(query(worker, sheet)).resolves.toEqual({
+      status: 'ok',
+      valley: whole(HALF_TURN),
+      mountain: whole(HALF_TURN),
+    });
     expect(asked).toBe(1);
   });
 
@@ -245,18 +312,40 @@ describe.skipIf(!available)('the reach each way through the real bridge', () => 
     const precreased = land(calls, sheet, {
       kind: 'precrease',
       direction: 'valley',
-      line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+      line: {
+        via: 'free',
+        through: [
+          [0.5, 0],
+          [0.5, 1],
+        ],
+      },
       moving: [0.75, 0.5],
       seed: { scope: 'all' },
     });
-    const swapped = { ...stands('valley', [0.5, 0.5], [0.75, 0.5], 90), moving: [0.25, 0.5] as const, seed: { scope: 'all' as const } };
+    const swapped = {
+      ...stands('valley', [0.5, 0.5], [0.75, 0.5], 90),
+      moving: [0.25, 0.5] as const,
+      seed: { scope: 'all' as const },
+    };
     const left = land(calls, precreased, swapped);
-    expect(calls.fingerprint(left)).toEqual(calls.fingerprint(land(calls, precreased, stands('valley', [0.5, 0.5], [0.25, 0.5], 90))));
+    expect(calls.fingerprint(left)).toEqual(
+      calls.fingerprint(land(calls, precreased, stands('valley', [0.5, 0.5], [0.25, 0.5], 90)))
+    );
     expect(way(calls.reach(precreased, swapped), 'valley')).toMatchObject({ status: 'ok' });
     // On a 3D state the side is read in the plane of `on`: paper of another plane names none.
-    const raised = land(calls, sheet, along(0.5, [0, 1], [0.75, 0.5], { angle: 90, on: [0.75, 0.5] }));
-    const offPlane = { ...stands('valley', [0.5, 0.5], [0.75, 0.5], 180), moving: [0.25, 0.5] as const };
-    expect(calls.step(raised, offPlane)).toMatchObject({ status: 'refused', refusal: { code: 'not_in_plane' } });
+    const raised = land(
+      calls,
+      sheet,
+      along(0.5, [0, 1], [0.75, 0.5], { angle: 90, on: [0.75, 0.5] })
+    );
+    const offPlane = {
+      ...stands('valley', [0.5, 0.5], [0.75, 0.5], 180),
+      moving: [0.25, 0.5] as const,
+    };
+    expect(calls.step(raised, offPlane)).toMatchObject({
+      status: 'refused',
+      refusal: { code: 'not_in_plane' },
+    });
     // On the flap it lands, as the document stores it.
     expect(calls.step(raised, stands('valley', [0.5, 0.5], [0.75, 0.5], 180)).status).toBe('ok');
   });

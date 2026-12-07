@@ -305,7 +305,10 @@ describe('a material push', () => {
   // material, and once the model is ready the panel pushes the same material
   // again. It reaches the worker after the load's opening settle, and whether
   // the runtime's loop then ticks depends on when the settle's reply lands.
-  const loaded = { ...simulatorRunConfig().solverOptions, ...simulatorMaterialOptions(DEFAULT_SIMULATOR_SETTINGS) };
+  const loaded = {
+    ...simulatorRunConfig().solverOptions,
+    ...simulatorMaterialOptions(DEFAULT_SIMULATOR_SETTINGS),
+  };
   const pushed = simulatorMaterialOptions(DEFAULT_SIMULATOR_SETTINGS);
 
   it('that changes nothing leaves a settled model settled', async () => {
@@ -441,7 +444,10 @@ describe('session tokens', () => {
     expect(await session.tick({ token: info.token })).toBeNull();
     expect(await session.settle(200, { token: info.token })).toBeNull();
     expect(
-      await session.setCamera({ view: { yaw: 0, pitch: 0, zoom: 1 }, width: 8, height: 8 }, info.token)
+      await session.setCamera(
+        { view: { yaw: 0, pitch: 0, zoom: 1 }, width: 8, height: 8 },
+        info.token
+      )
     ).toBeNull();
     session.dispose();
   });
@@ -453,8 +459,9 @@ describe('session tokens', () => {
     // holding every model ever loaded.
     // One past the cap, read from the constant: hard-coding a count meant the
     // test kept passing for the wrong reason the moment the cap moved.
-    const tokens = Array.from({ length: MAX_LIVE_SIMULATOR_SESSIONS + 1 }, () =>
-      session.load(miura(4, 4), {}).token
+    const tokens = Array.from(
+      { length: MAX_LIVE_SIMULATOR_SESSIONS + 1 },
+      () => session.load(miura(4, 4), {}).token
     );
 
     expect(await session.tick({ token: tokens[0]! })).toBeNull();
@@ -470,8 +477,9 @@ describe('session tokens', () => {
     // view and a Diagram step's Pose are not refused at the window cap, so
     // they are counted here instead.
     const session = createSimulatorSession();
-    const windows = Array.from({ length: MAX_CONCURRENT_SIMULATIONS }, () =>
-      session.load(miura(4, 4), {}).token
+    const windows = Array.from(
+      { length: MAX_CONCURRENT_SIMULATIONS },
+      () => session.load(miura(4, 4), {}).token
     );
     const simulate = session.load(miura(4, 4), {}).token;
     const pose = session.load(miura(4, 4), {}).token;
@@ -490,8 +498,9 @@ describe('session tokens', () => {
     // the one being looked at.
     const session = createSimulatorSession();
     const first = session.load(miura(4, 4), {}).token;
-    const rest = Array.from({ length: MAX_LIVE_SIMULATOR_SESSIONS - 1 }, () =>
-      session.load(miura(4, 4), {}).token
+    const rest = Array.from(
+      { length: MAX_LIVE_SIMULATOR_SESSIONS - 1 },
+      () => session.load(miura(4, 4), {}).token
     );
 
     // The oldest session is the one in use; the second-oldest has gone quiet.
@@ -659,7 +668,8 @@ describe('a Diagram step’s picture (flatScene, sessionCapture)', () => {
     expect(b.restored).toEqual({ pins: [], posed: false });
     const reopened = session.sessionCapture({ ...still, token: b.token })!;
     expect(reopened.scene).toEqual(saved.scene);
-    if (typeof reopened.shape === 'string') throw new Error(`expected a shape, got ${reopened.shape}`);
+    if (typeof reopened.shape === 'string')
+      throw new Error(`expected a shape, got ${reopened.shape}`);
     expect([...reopened.shape.state]).toEqual([...saved.shape.state]);
     // Held where it was put: nothing steps it until something changes.
     expect(reopened.settled).toBe(true);
@@ -680,7 +690,8 @@ describe('a Diagram step’s picture (flatScene, sessionCapture)', () => {
     const capture = session.sessionCapture({ ...still, token: info.token })!;
     expect(capture.scene).toEqual(session.flatScene(fold, still));
     expect(capture.settled).toBe(true);
-    if (typeof capture.shape === 'string') throw new Error(`expected a shape, got ${capture.shape}`);
+    if (typeof capture.shape === 'string')
+      throw new Error(`expected a shape, got ${capture.shape}`);
     expect(capture.shape.state.every((value) => value === 0)).toBe(true);
     session.dispose();
   }, 30_000);
@@ -782,7 +793,11 @@ describe('exporting the current view as SVG', () => {
     session.load(miura(6, 6), {});
     await frame(session.settle(2000, {}));
 
-    await session.setCamera({ view: { yaw: 0.8, pitch: -0.6, zoom: 1.2 }, width: 640, height: 480 });
+    await session.setCamera({
+      view: { yaw: 0.8, pitch: -0.6, zoom: 1.2 },
+      width: 640,
+      height: 480,
+    });
     const angled = exportView(session);
     expect(angled).not.toBeNull();
 
@@ -795,7 +810,10 @@ describe('exporting the current view as SVG', () => {
     const session = createSimulatorSession();
     const info = session.load(miura(6, 6), {});
     await frame(session.settle(2000, {}));
-    await session.setRenderSettings({ ...DEFAULT_EXPORT_SETTINGS, mountainColor: [0, 0, 0] }, info.token);
+    await session.setRenderSettings(
+      { ...DEFAULT_EXPORT_SETTINGS, mountainColor: [0, 0, 0] },
+      info.token
+    );
 
     const svg = exportView(session, { token: info.token })!.svg;
     expect(svg).toContain('<path');
@@ -857,11 +875,7 @@ describe('exporting the current view as SVG', () => {
     const screen = onScreenPt(style);
     expect(screen).toEqual({ edge: '0.90', mountain: '3.00', valley: '1.50' });
     expect(linePens(svg)).toEqual(
-      new Set([
-        `#ff00ff ${screen.edge}`,
-        `#ffff00 ${screen.mountain}`,
-        `#00ffff ${screen.valley}`,
-      ])
+      new Set([`#ff00ff ${screen.edge}`, `#ffff00 ${screen.mountain}`, `#00ffff ${screen.valley}`])
     );
     session.dispose();
   }, 30_000);
@@ -884,7 +898,9 @@ describe('exporting the current view as SVG', () => {
     const svg = exportView(session, { token: info.token, style })!.svg;
     const screen = onScreenPt(style);
     expect(screen).toEqual({ edge: '0.90', mountain: '2.00', valley: '2.00' });
-    expect(linePens(svg)).toEqual(new Set([`#ff00ff ${screen.edge}`, `#ff00ff ${screen.mountain}`]));
+    expect(linePens(svg)).toEqual(
+      new Set([`#ff00ff ${screen.edge}`, `#ff00ff ${screen.mountain}`])
+    );
     session.dispose();
   }, 30_000);
 
@@ -1079,9 +1095,7 @@ describe('exporting the current view as SVG', () => {
     expect(strokes(retina.svg)).toEqual(strokes(standard.svg));
 
     // A ratio of 1 is the page as it always was.
-    expect(exportView(session, { token: info.token, devicePixelRatio: 1 })!.svg).toBe(
-      standard.svg
-    );
+    expect(exportView(session, { token: info.token, devicePixelRatio: 1 })!.svg).toBe(standard.svg);
     session.dispose();
   }, 30_000);
 
@@ -1117,11 +1131,25 @@ describe('export snapshots', () => {
   it('exports stable sheet UVs and a frozen pose from the addressed session', async () => {
     const session = createSimulatorSession();
     const fold: FoldDocument = {
-      vertices_coords: [[0, 0, 0], [1, 0, 0], [1, 0, -1], [0, 0, -1]],
-      edges_vertices: [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2]],
+      vertices_coords: [
+        [0, 0, 0],
+        [1, 0, 0],
+        [1, 0, -1],
+        [0, 0, -1],
+      ],
+      edges_vertices: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+        [0, 2],
+      ],
       edges_assignment: ['B', 'B', 'B', 'B', 'V'],
       edges_foldAngle: [null, null, null, null, 120],
-      faces_vertices: [[0, 1, 2], [0, 2, 3]],
+      faces_vertices: [
+        [0, 1, 2],
+        [0, 2, 3],
+      ],
     };
     const info = session.load(fold, {});
     const frozen = session.beginExportSnapshot({ token: info.token })!;
@@ -1136,7 +1164,10 @@ describe('export snapshots', () => {
     expect(folded.split('\n').filter((line) => line.startsWith('vt '))).toEqual(
       flat.split('\n').filter((line) => line.startsWith('vt '))
     );
-    const other = session.load({ ...fold, vertices_coords: fold.vertices_coords.map(([x, y, z]) => [x! * 2, y!, z!]) }, {});
+    const other = session.load(
+      { ...fold, vertices_coords: fold.vertices_coords.map(([x, y, z]) => [x! * 2, y!, z!]) },
+      {}
+    );
     const otherId = session.beginExportSnapshot({ token: other.token })!;
     expect(session.exportObj(otherId)).not.toBe(folded);
     expect(session.exportObj(frozen)).toBe(flat);
@@ -1197,12 +1228,18 @@ describe('export snapshots', () => {
     const session = createSimulatorSession();
     const info = session.load(miura(6, 6), {});
     await frame(session.settle(2000, { token: info.token }));
-    await session.setCamera({ view: { yaw: 0.8, pitch: -0.6, zoom: 1.2 }, width: 640, height: 480 }, info.token);
+    await session.setCamera(
+      { view: { yaw: 0.8, pitch: -0.6, zoom: 1.2 }, width: 640, height: 480 },
+      info.token
+    );
     await session.setRenderSettings(DEFAULT_EXPORT_SETTINGS, info.token);
     const frozen = session.beginExportSnapshot({ token: info.token })!;
     const before = session.exportScene(frozen, UNMARKED);
 
-    await session.setCamera({ view: { yaw: -0.4, pitch: 0.3, zoom: 2 }, width: 320, height: 640 }, info.token);
+    await session.setCamera(
+      { view: { yaw: -0.4, pitch: 0.3, zoom: 2 }, width: 320, height: 640 },
+      info.token
+    );
     await session.setRenderSettings({ ...DEFAULT_EXPORT_SETTINGS, showEdges: false }, info.token);
 
     expect(session.exportScene(frozen, UNMARKED)).toEqual(before);
@@ -1383,7 +1420,10 @@ describe('the export dialog’s page of a simulation', () => {
     // now — and the Default drawing a simulation's folds as edges.
     const writtenWith = (style: PaperStyle): PaperStyle => ({
       ...style,
-      mountainFolds: { ...style.mountainFolds, dash: DEFAULT_PAPER_STYLE.mountainDiagramCreases.dash },
+      mountainFolds: {
+        ...style.mountainFolds,
+        dash: DEFAULT_PAPER_STYLE.mountainDiagramCreases.dash,
+      },
       valleyFolds: { ...style.valleyFolds, dash: DEFAULT_PAPER_STYLE.valleyDiagramCreases.dash },
     });
     const defaults = await dialogPage(
@@ -1470,7 +1510,12 @@ describe('foldScaledForSolver', () => {
         [size, size, 0],
         [0, size, 0],
       ],
-      edges_vertices: [[0, 1], [1, 2], [2, 3], [3, 0]],
+      edges_vertices: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+      ],
       edges_assignment: ['B', 'B', 'B', 'B'],
       faces_vertices: [[0, 1, 2, 3]],
     }) as unknown as FoldDocument;
@@ -1517,8 +1562,9 @@ describe('foldScaledForSolver', () => {
   it('leaves a degenerate fold alone rather than dividing by zero', () => {
     const point = square(0);
     expect(foldScaledForSolver(point)).toBe(point);
-    expect(foldScaledForSolver({ vertices_coords: [] } as unknown as FoldDocument))
-      .toEqual({ vertices_coords: [] });
+    expect(foldScaledForSolver({ vertices_coords: [] } as unknown as FoldDocument)).toEqual({
+      vertices_coords: [],
+    });
   });
 
   it('moves the aux lines drawn on the paper with it', () => {
@@ -1572,7 +1618,13 @@ describe('folded-figure meshes', () => {
 
   it('answers null for a mesh it does not have', async () => {
     const session = createSimulatorSession();
-    expect(await session.setFolded3dMeshCamera(9999, { view: { yaw: 0, pitch: 0, zoom: 1 }, width: 64, height: 64 })).toBeNull();
+    expect(
+      await session.setFolded3dMeshCamera(9999, {
+        view: { yaw: 0, pitch: 0, zoom: 1 },
+        width: 64,
+        height: 64,
+      })
+    ).toBeNull();
     expect(
       await session.setFolded3dMeshRenderSettings(9999, {
         frontColor: [1, 1, 0],
@@ -1616,7 +1668,9 @@ describe('folded-figure meshes', () => {
     });
 
     it('carries the principal point into the frame it draws', () => {
-      expect(drawnCamera({ ...state, principal: [120, -45] }, 4000, 2000).principal).toEqual([120, -45]);
+      expect(drawnCamera({ ...state, principal: [120, -45] }, 4000, 2000).principal).toEqual([
+        120, -45,
+      ]);
     });
 
     it('scales the principal point with a frame drawn smaller than asked, per axis', () => {
@@ -1636,7 +1690,9 @@ describe('folded-figure meshes', () => {
     });
 
     it('drops the shift of a degenerate request rather than dividing by nothing', () => {
-      expect(drawnCamera({ ...state, width: 0, height: 0, principal: [5, 5] }, 1, 1).principal).toEqual([0, 0]);
+      expect(
+        drawnCamera({ ...state, width: 0, height: 0, principal: [5, 5] }, 1, 1).principal
+      ).toEqual([0, 0]);
     });
   });
 
@@ -1715,7 +1771,10 @@ describe('the view a new session opens on', () => {
 
 describe('pinned faces', () => {
   /** Every node of the triangles in crease-pattern face `face`. */
-  function nodesOf(info: { faceGroups: ArrayBuffer; indices: ArrayBuffer }, face: number): number[] {
+  function nodesOf(
+    info: { faceGroups: ArrayBuffer; indices: ArrayBuffer },
+    face: number
+  ): number[] {
     const groups = new Int32Array(info.faceGroups);
     const indices = new Uint32Array(info.indices);
     const nodes = new Set<number>();
@@ -1762,7 +1821,10 @@ describe('pinned faces', () => {
     const session = createSimulatorSession();
     const info = session.load(miura(2, 2), {});
     const face = new Int32Array(info.faceGroups)[0]!;
-    expect(await session.setPinnedFaces([face, face, 99_999])).toMatchObject({ applied: 1, dropped: 1 });
+    expect(await session.setPinnedFaces([face, face, 99_999])).toMatchObject({
+      applied: 1,
+      dropped: 1,
+    });
     session.dispose();
   });
 
@@ -1840,7 +1902,9 @@ describe('pulling the paper', () => {
 
     await session.setPinnedFaces([near]);
     expect(session.beginPull(pointOn(near), drawn)).toEqual({ outcome: 'pinned-face' });
-    expect(session.beginPull({ x: 1, y: 1, cssWidth: SIZE, cssHeight: SIZE }, drawn)).toEqual({ outcome: 'missed' });
+    expect(session.beginPull({ x: 1, y: 1, cssWidth: SIZE, cssHeight: SIZE }, drawn)).toEqual({
+      outcome: 'missed',
+    });
     expect(session.beginPull(pointOn(far), drawn)).toEqual({ outcome: 'pulling' });
     session.dispose();
   });
@@ -2051,7 +2115,14 @@ describe('framing paper the tools shaped', () => {
 
     expect(anchored).toEqual(before);
     // A kept pull holds the camera until its pose ends.
-    expect(before.map((payload) => payload.framingHeld)).toEqual([false, false, false, true, true, false]);
+    expect(before.map((payload) => payload.framingHeld)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+    ]);
   }, 30_000);
 
   it('follows the shape once a pull is let go under `shape`, and moves no paper differently', async () => {
@@ -2059,7 +2130,14 @@ describe('framing paper the tools shaped', () => {
     const shaped = (await script('shape')).map(comparable);
 
     // The press still holds the camera, so the paper stays under the cursor.
-    expect(shaped.map((payload) => payload.framingHeld)).toEqual([false, false, false, true, false, false]);
+    expect(shaped.map((payload) => payload.framingHeld)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+    ]);
     expect(shaped.map(({ framingHeld: _held, ...rest }) => rest)).toEqual(
       anchored.map(({ framingHeld: _held, ...rest }) => rest)
     );
@@ -2071,7 +2149,11 @@ describe('reading and restoring a shape', () => {
   const SIZE = 400;
 
   function bytesOf(array: Float32Array | ArrayBuffer): number[] {
-    return Array.from(array instanceof ArrayBuffer ? new Uint8Array(array) : new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
+    return Array.from(
+      array instanceof ArrayBuffer
+        ? new Uint8Array(array)
+        : new Uint8Array(array.buffer, array.byteOffset, array.byteLength)
+    );
   }
 
   function shapeFrom(read: SimulatorShapeRead | null): SimulatorShape {
@@ -2112,7 +2194,13 @@ describe('reading and restoring a shape', () => {
       const node = indices[triangle * 3 + corner]!;
       for (let axis = 0; axis < 3; axis += 1) centre[axis] += now[node * 3 + axis]! / 3;
     }
-    const drawnCamera = cameraUniforms(view, centroid(now), boundingRadius(now, centroid(now)), SIZE, SIZE);
+    const drawnCamera = cameraUniforms(
+      view,
+      centroid(now),
+      boundingRadius(now, centroid(now)),
+      SIZE,
+      SIZE
+    );
     const screen = projectVertices(centre, drawnCamera, { perspective: false }).screen;
     const press = { x: screen[0]!, y: screen[1]!, cssWidth: SIZE, cssHeight: SIZE };
     const drawn = { camera: drawnCamera, perspective: false };
@@ -2148,7 +2236,10 @@ describe('reading and restoring a shape', () => {
     const drawnA = positionsOf(await a.frameNow());
 
     const b = await folded(session, miura(4, 4), 0);
-    expect(session.restoreShape({ foldPercent: 40, shape }, b.token)).toEqual({ pins: [a.near], posed: true });
+    expect(session.restoreShape({ foldPercent: 40, shape }, b.token)).toEqual({
+      pins: [a.near],
+      posed: true,
+    });
     const after = await b.frameNow();
     // Put back at rest, so nothing steps it.
     expect(after).toMatchObject({ stepsThisTick: 0, posed: true, foldPercent: 40 });
@@ -2171,7 +2262,10 @@ describe('reading and restoring a shape', () => {
     const drawnA = positionsOf(await a.frameNow());
 
     const b = await folded(session, miura(4, 4), 0);
-    expect(session.restoreShape({ foldPercent: 60, shape }, b.token)).toEqual({ pins: [], posed: false });
+    expect(session.restoreShape({ foldPercent: 60, shape }, b.token)).toEqual({
+      pins: [],
+      posed: false,
+    });
     for (let tick = 0; tick < 5; tick += 1) {
       const next = await frame(session.tick({ token: b.token }));
       expect(next.stepsThisTick).toBe(0);
@@ -2195,9 +2289,12 @@ describe('reading and restoring a shape', () => {
     const before = shapeFrom(session.readShape(b.token));
 
     expect(session.restoreShape({ foldPercent: 60, shape }, b.token)).toBe('mismatch');
-    expect(session.restoreShape({ foldPercent: 60, shape: { ...shape, state: shape.state.subarray(1) } }, a.token)).toBe(
-      'mismatch'
-    );
+    expect(
+      session.restoreShape(
+        { foldPercent: 60, shape: { ...shape, state: shape.state.subarray(1) } },
+        a.token
+      )
+    ).toBe('mismatch');
     const after = shapeFrom(session.readShape(b.token));
     expect(bytesOf(after.state)).toEqual(bytesOf(before.state));
     expect(after.pins).toEqual(before.pins);
@@ -2211,11 +2308,17 @@ describe('reading and restoring a shape', () => {
     const a = await posed(session);
     const shape = shapeFrom(session.readShape(a.token));
     const fold = miura(4, 4);
-    const moved = { ...fold, vertices_coords: fold.vertices_coords.map(([x, y, z]) => [x! + 7.25, y! - 3.5, z ?? 0]) };
+    const moved = {
+      ...fold,
+      vertices_coords: fold.vertices_coords.map(([x, y, z]) => [x! + 7.25, y! - 3.5, z ?? 0]),
+    };
 
     const b = await folded(session, moved, 0);
     expect(shapeFrom(session.readShape(b.token)).sheet).toBe(shape.sheet);
-    expect(session.restoreShape({ foldPercent: 40, shape }, b.token)).toEqual({ pins: [a.near], posed: true });
+    expect(session.restoreShape({ foldPercent: 40, shape }, b.token)).toEqual({
+      pins: [a.near],
+      posed: true,
+    });
     session.dispose();
   }, 30_000);
 
@@ -2234,7 +2337,9 @@ describe('reading and restoring a shape', () => {
     const reversed: FoldDocument = {
       ...fold,
       vertices_coords: [...fold.vertices_coords].reverse(),
-      edges_vertices: [...fold.edges_vertices].reverse().map(([u, v]) => [renumber(u), renumber(v)] as [number, number]),
+      edges_vertices: [...fold.edges_vertices]
+        .reverse()
+        .map(([u, v]) => [renumber(u), renumber(v)] as [number, number]),
       edges_assignment: [...fold.edges_assignment!].reverse(),
       edges_foldAngle: [...fold.edges_foldAngle!].reverse(),
       faces_vertices: [...fold.faces_vertices!].reverse().map((face) => face.map(renumber)),
@@ -2255,19 +2360,50 @@ describe('reading and restoring a shape', () => {
     // A 2×2 square slit from its left edge's midpoint to the centre: nodes 4
     // and 5 share a point, one on each side.
     const slit: FoldDocument = {
-      vertices_coords: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [0, 1, 0], [0, 1, 0], [1, 1, 0]],
-      edges_vertices: [[0, 1], [1, 2], [2, 3], [3, 5], [5, 6], [6, 4], [4, 0], [0, 6], [1, 6], [2, 6], [3, 6]],
+      vertices_coords: [
+        [0, 0, 0],
+        [2, 0, 0],
+        [2, 2, 0],
+        [0, 2, 0],
+        [0, 1, 0],
+        [0, 1, 0],
+        [1, 1, 0],
+      ],
+      edges_vertices: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 5],
+        [5, 6],
+        [6, 4],
+        [4, 0],
+        [0, 6],
+        [1, 6],
+        [2, 6],
+        [3, 6],
+      ],
       edges_assignment: ['B', 'B', 'B', 'B', 'B', 'B', 'B', 'V', 'M', 'V', 'M'],
       edges_foldAngle: [null, null, null, null, null, null, null, 90, -90, 90, -90],
-      faces_vertices: [[0, 1, 6], [0, 6, 4], [1, 2, 6], [2, 3, 6], [3, 5, 6]],
+      faces_vertices: [
+        [0, 1, 6],
+        [0, 6, 4],
+        [1, 2, 6],
+        [2, 3, 6],
+        [3, 5, 6],
+      ],
     };
     const session = createSimulatorSession();
     session.dispose();
     const a = await folded(session, slit, 50);
     const shape = shapeFrom(session.readShape(a.token));
     const b = await folded(session, slit, 0);
-    expect(session.restoreShape({ foldPercent: 50, shape }, b.token)).toEqual({ pins: [], posed: false });
-    expect(bytesOf(positionsOf(await b.frameNow()))).toEqual(bytesOf(positionsOf(await a.frameNow())));
+    expect(session.restoreShape({ foldPercent: 50, shape }, b.token)).toEqual({
+      pins: [],
+      posed: false,
+    });
+    expect(bytesOf(positionsOf(await b.frameNow()))).toEqual(
+      bytesOf(positionsOf(await a.frameNow()))
+    );
     session.dispose();
   }, 30_000);
 
@@ -2277,7 +2413,10 @@ describe('reading and restoring a shape', () => {
     const a = await posed(session);
     const shape = shapeFrom(session.readShape(a.token));
     session.restoreShape({ foldPercent: 40, shape }, a.token);
-    expect(await frame(session.tick({ token: a.token }))).toMatchObject({ posed: true, poseEnded: 'restore' });
+    expect(await frame(session.tick({ token: a.token }))).toMatchObject({
+      posed: true,
+      poseEnded: 'restore',
+    });
     expect((await frame(session.tick({ token: a.token }))).poseEnded).toBeNull();
     session.dispose();
   }, 30_000);
@@ -2286,7 +2425,10 @@ describe('reading and restoring a shape', () => {
     const session = createSimulatorSession();
     session.dispose();
     const a = await posed(session);
-    expect(session.restoreShape({ foldPercent: 40, shape: null }, a.token)).toEqual({ pins: [], posed: false });
+    expect(session.restoreShape({ foldPercent: 40, shape: null }, a.token)).toEqual({
+      pins: [],
+      posed: false,
+    });
     const next = await frame(session.tick({ token: a.token }));
     expect(next).toMatchObject({ posed: false, poseEnded: 'restore', foldPercent: 40 });
     expect(next.stepsThisTick).toBeGreaterThan(0);

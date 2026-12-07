@@ -632,7 +632,78 @@ paper its line is picked on. Raised or flat makes no difference to the tool.
     rebuilt when an orbit settles and compared in screen pixels.
   - After the first pick the plane is fixed: only targets on it light up, and
     paper in other planes dims a little. Alt drops a point on the frontmost
-    face.
+    face. **Superseded where planes meet** (owner feedback, 2026-12-03,
+    picking a point on the corner between two faces with Axiom 1): "we should
+    allow for snapping on any face that is connected to that point, not just
+    one of them".
+  - The new rule: while a line is still being located from points, the next
+    pick snaps on every plane whose paper touches each point picked so far
+    where it lies in space — a corner where planes meet, or a corner folded
+    onto another plane's edge — and only paper off those planes dims. That
+    next pick may be an edge or crease too: Axioms 5, 6 and 7's line, picked
+    after their points, may lie on any plane those points touch, as the
+    owner asked ("snapping on any face" connected to the picks). The
+    nearest target wins, the first pick's plane on a tie. A pick on another
+    plane decides the fold's plane: the points before it are taken again on
+    that plane's paper at the same places, so every input of the line is a
+    point of that plane, as the engine takes it (`placed/foldPlacedPicking.ts`,
+    `foldPlacedOpenPlanes`). A point of another plane at a pick's own place —
+    under any sheet point its paper has there, where layers are folded onto
+    one another — would be that pick again, and is not offered. Once a line is
+    picked, and in Free line mode, the plane is fixed as before. Axioms' points
+    are still not judged by the line they make: a point whose line the engine
+    then refuses (held paper, most often) is offered, on any plane, as on the
+    first pick's plane before.
+  - Retrying a refused line (owner decision, 2026-12-03: the refusal shows
+    once it happens, "assuming there is some way to easily clear it and try
+    again"). Once the engine refuses a located line, the next click on a
+    target takes the last click's place, as that click would have taken it —
+    on any plane the picks before it all touch, whose paper stops dimming —
+    and the picks before it stay (`retakesLastPick`, `FoldTools.retake`).
+    What was chosen for the refused line (its side, layers, root, angle)
+    goes with it, as on a new locate. The refusal keeps its place, dimmed,
+    until the new line's own answer replaces it (`FoldToolState.retakeOf`):
+    the tool window's layout never shifts under the click, and the planes it
+    may be made on stay lit. A click off every target still picks the layers
+    there, and Esc or Cancel starts the line over, as before. A precrease of
+    part of its line is left out: a click near its line is one of its points
+    along it. Each retake is counted as `fold line retried` (the tool, and
+    the refusal's code).
+  - What counts as a target, so the promise above holds (review of the
+    first cut, 2026-12-03): only one the click snapped to — a point, an edge
+    or crease, or a free line's end that snapped to a point, which the pick
+    records (`FoldFreePick.snapped`). A free line's end placed where the
+    pointer is picks the layers there, in Free line mode and for a crimp's or
+    pleat's second free line alike. In Existing crease mode on a 3D state, a
+    click on a flap off every crease takes no crease in the refused one's
+    place: its first click's flap rule (`foldFlapHinge`) is not used for a
+    retake, so a click on the moving flap picks its layers. The last click's
+    own target again is no retake either: the same line would come back with
+    its choices dropped, so that click picks the layers too.
+  - One refusal on show decides every surface (`foldRefusalOnShow`): the
+    line's own, the last seed's held over, or the replaced line's while its
+    retake is answered. The hit test, a click, Enter and a queued Enter read
+    it, as the lit planes do. Enter under it commits nothing and is not
+    queued, as the window's disabled commit says; queuing it would show the
+    "Folding as soon as…" note and shift the window. A retake made while
+    another is answered keeps the refusal on show (`retakeOf` stays on the
+    line whose answer it is).
+  - While a retake is answered, the replaced line's refusal is the window's
+    alone, dimmed, its fixes disabled. The panes draw the new line and ink no
+    refusal but its own. The hold lasts while something is coming for the new
+    line — its step, roots, section or a crease's reach. A crease clicked in
+    the refused one's place at the angle it stands at has nothing to fold, so
+    the refusal goes at once, and Fold is the crease's own state again.
+  - How to retry is said in the notice: one muted line under its text, above
+    its actions, by the step being taken again. "Click another point to use it
+    instead of the last one. Esc clears the picks." for a point; "edge or
+    crease" for Axioms 3, 5, 6 and 7's last pick; "Click another crease or
+    folded edge to fold along it instead." in Existing crease mode; Free line
+    says only "Esc clears the picks.", or the point wording while its ends
+    snap. On touch, "Tap … or tap Cancel to start over." The line stays while
+    a retake is answered, so the notice keeps its height under the click.
+  - A pick a retake takes again on another plane moves there on the crease
+    pattern's hover echo too, before the click, as every pick is previewed.
   - Lines the engine would refuse are not offered as snap lines. A line
     across a standing flap that is joined along its whole edge never lights:
     both of its halves are still joined to the base. A line picked anyway
@@ -1992,6 +2063,20 @@ overrule). "Size" was how much the answer changed the plan.
   readout (a `SliderRow` prop); one-shot; defaults
 - [x] Posed preview and held answer (#715)
 - [x] Picks fixed to a plane; valley read from the side seen (#712)
+- [x] A point where planes meet snaps the next pick on every plane it touches,
+  the earlier points taken again on the plane picked (owner feedback,
+  2026-12-03)
+- [x] A refused line's last click taken again by the next click on a target,
+  the picks before it kept, its refusal on show until the new answer; Esc
+  still starts it over (owner decision, 2026-12-03; checked on the owner's
+  file in the browser)
+- [x] A refused line's retake: only snapped targets (a free end that snapped,
+  no flap rule in Existing crease mode), the last pick's own target picking
+  layers; one refusal on show for clicks, Enter and the lit planes; the
+  replaced refusal the window's alone, let go when nothing is coming; the
+  retry hint in the notice (9 locales); the retaken pick on the CP echo
+  (review of the first cut, 2026-12-03; checked on the owner's file in the
+  browser)
 - [x] Changing a fold that stands (click in 3D or CP pane) (wave 2)
 - [x] Give back the tool's letter the user chose after changing a fold that
   stands (Phase 4: after the commit, Esc or another line mode, the letter

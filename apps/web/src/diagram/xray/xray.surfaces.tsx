@@ -86,7 +86,15 @@ export function xraySurfaces(step: DiagramStep) {
 
   // The canvas: its drawing compiled on the view's frame, its windows drawn at the origin.
   const drawing = annotationDrawing(annotations, frame, CARD_FRAME_PX, style, layers);
-  const insides = xrayInsides({ step, drawing, shown: annotations, zoom: viewOfStep(step).zoom, style, framePx: CARD_FRAME_PX, idPrefix: 'x' });
+  const insides = xrayInsides({
+    step,
+    drawing,
+    shown: annotations,
+    zoom: viewOfStep(step).zoom,
+    style,
+    framePx: CARD_FRAME_PX,
+    idPrefix: 'x',
+  });
   const canvas: XRaySurfaceDrawn = {
     frame: { x: 0, y: 0, width: drawing.width, height: drawing.height },
     unitsPerPt: PT_TO_CSS_PX,
@@ -97,9 +105,12 @@ export function xraySurfaces(step: DiagramStep) {
   // A card, as the hook paints it, at one: its frame where the picture is painted.
   const xRays = xraySurfaceOf(step);
   const cardMarkup = fromDataUrl(
-    zoomed ? zoomedStepUrl(zoomed, annotations, style, false, layers, xRays) : annotatedStepUrl(source, annotations, style, 1, false, layers, xRays)
+    zoomed
+      ? zoomedStepUrl(zoomed, annotations, style, false, layers, xRays)
+      : annotatedStepUrl(source, annotations, style, 1, false, layers, xRays)
   );
-  const cardFrame = (zoomed ? paintZoomedPicture(zoomed, style) : paintSource(source, style))!.frame;
+  const cardFrame = (zoomed ? paintZoomedPicture(zoomed, style) : paintSource(source, style))!
+    .frame;
   const card: XRaySurfaceDrawn = {
     frame: cardFrame,
     unitsPerPt: (Math.max(cardFrame.width, cardFrame.height) / CARD_FRAME_PX) * PT_TO_CSS_PX,
@@ -109,7 +120,10 @@ export function xraySurfaces(step: DiagramStep) {
 
   // A page's cell, in pt: its frame and what it reaches in its markup's own units, before the shift that settles it
   // in its room (a `translate` round the whole).
-  const cell = cellPicture(step, {}, style, XRAY_CELL, 'c0-', { hanStyle: 'sc', runs: estimateTextSetter.runs })!;
+  const cell = cellPicture(step, {}, style, XRAY_CELL, 'c0-', {
+    hanStyle: 'sc',
+    runs: estimateTextSetter.runs,
+  })!;
   const settled = /^<g transform="translate\(([-\d.]+) ([-\d.]+)\)">/.exec(cell.markup);
   const [dx, dy] = settled ? [Number(settled[1]), Number(settled[2])] : [0, 0];
   const page: XRaySurfaceDrawn & { boundsPt: PictureBox } = {
@@ -124,7 +138,9 @@ export function xraySurfaces(step: DiagramStep) {
   // there (`posedZoomPicture`).
   const rims = xraySurfaceOf(step, 'rim');
   const poseMarkup = fromDataUrl(
-    zoomed ? posedZoomUrl(zoomed, annotations, style, 0.3, false, rims) : annotatedStepUrl(source, annotations, style, 0.3, false, null, rims)
+    zoomed
+      ? posedZoomUrl(zoomed, annotations, style, 0.3, false, rims)
+      : annotatedStepUrl(source, annotations, style, 0.3, false, null, rims)
   );
   const pose = {
     frame: paintSource(zoomed ? zoomed.source : source, style)!.frame,

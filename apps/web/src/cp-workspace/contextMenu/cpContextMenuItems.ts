@@ -248,14 +248,10 @@ export function cpBlankCanvasMenuItems(deps: CpContextMenuDeps): ContextMenuItem
 export function cpCircleMenuItems(deps: CpContextMenuDeps): ContextMenuItem[] {
   const labels = menuActionLabelIndex(deps.action.t);
   return pruneContextMenuItems([
-    ...contextMenuActionItems(
-      ['cp.changeCircleColor', 'cp.organizeCircles'],
-      deps.action,
-      labels
-    ),
+    ...contextMenuActionItems(['cp.changeCircleColor', 'cp.organizeCircles'], deps.action, labels),
     { kind: 'separator' },
-    ...contextMenuActionItems(['edit.delete'], deps.action, labels).map(
-      (item): ContextMenuItem => (item.kind === 'action' ? { ...item, danger: true } : item)
+    ...contextMenuActionItems(['edit.delete'], deps.action, labels).map((item): ContextMenuItem =>
+      item.kind === 'action' ? { ...item, danger: true } : item
     ),
   ]);
 }

@@ -31,15 +31,23 @@ const SPATIAL = {
 describe('a Fold step’s 3D picture posed (fold-3d-folds plan, Phase 4)', () => {
   it('turns to the other side: the eye opposite, the side named the other, and back again', () => {
     const turned = posedFold3dRender(SPATIAL, 'turn-over');
-    expect(turned).toEqual({ render: { ...SPATIAL, side: 'back', camera: antipodalCamera(SPATIAL.camera) } });
+    expect(turned).toEqual({
+      render: { ...SPATIAL, side: 'back', camera: antipodalCamera(SPATIAL.camera) },
+    });
     expect(posedFold3dRender(turned.render, 'turn-over').render.side).toBe('front');
   });
 
   it('turns from above, or back to the state’s default view from the front, by a view only its state can say', () => {
-    expect(posedFold3dRender({ ...SPATIAL, side: 'back' }, 'view-top')).toEqual({ render: { ...SPATIAL, side: 'back' }, view: 'top' });
+    expect(posedFold3dRender({ ...SPATIAL, side: 'back' }, 'view-top')).toEqual({
+      render: { ...SPATIAL, side: 'back' },
+      view: 'top',
+    });
     const spread = { kind: 'spatial', version: 1, amount: 0.5 } as const;
     // Reset keeps its spread, as a linked pattern's does.
-    expect(posedFold3dRender({ ...SPATIAL, side: 'back', spread }, 'reset')).toEqual({ render: { ...SPATIAL, spread }, view: 'default' });
+    expect(posedFold3dRender({ ...SPATIAL, side: 'back', spread }, 'reset')).toEqual({
+      render: { ...SPATIAL, spread },
+      view: 'default',
+    });
   });
 
   it('spreads its layers at the spatial default, and takes the spread off', () => {
@@ -59,12 +67,21 @@ describe('a Fold step’s pose (D17)', () => {
   it('turns a quarter either way, about the picture, kept in [0, 360)', () => {
     expect(posedFoldRender(FLAT, 'rotate-left')).toEqual({ ...FLAT, rotationDeg: 270 });
     expect(posedFoldRender(FLAT, 'rotate-right')).toEqual({ ...FLAT, rotationDeg: 90 });
-    expect(posedFoldRender(PATTERN, 'rotate-right')).toEqual({ mode: 'crease-pattern', rotationDeg: 180 });
+    expect(posedFoldRender(PATTERN, 'rotate-right')).toEqual({
+      mode: 'crease-pattern',
+      rotationDeg: 180,
+    });
   });
 
   it('turns a flat fold over as Turn Over does: the other side, at the opposite turn', () => {
-    expect(posedFoldRender({ ...FLAT, rotationDeg: 90 }, 'turn-over')).toEqual({ ...FLAT, side: 'back', rotationDeg: 270 });
-    expect(posedFoldRender(posedFoldRender({ ...FLAT, rotationDeg: 90 }, 'turn-over'), 'turn-over')).toEqual({
+    expect(posedFoldRender({ ...FLAT, rotationDeg: 90 }, 'turn-over')).toEqual({
+      ...FLAT,
+      side: 'back',
+      rotationDeg: 270,
+    });
+    expect(
+      posedFoldRender(posedFoldRender({ ...FLAT, rotationDeg: 90 }, 'turn-over'), 'turn-over')
+    ).toEqual({
       ...FLAT,
       rotationDeg: 90,
     });
@@ -83,32 +100,57 @@ describe('a Fold step’s pose (D17)', () => {
 
   it('resets a flat fold upright and from the front, keeping its spread', () => {
     const spread = { kind: 'depth' as const, amount: 0.05, toward: 'down' as const };
-    expect(posedFoldRender({ ...FLAT, side: 'back', rotationDeg: 180, spread }, 'reset')).toEqual({ ...FLAT, spread });
+    expect(posedFoldRender({ ...FLAT, side: 'back', rotationDeg: 180, spread }, 'reset')).toEqual({
+      ...FLAT,
+      spread,
+    });
   });
 
   it('resets a crease pattern upright, on the side its paper is on, as a linked pattern’s Reset does', () => {
-    expect(posedFoldRender({ ...PATTERN, side: 'back' }, 'reset')).toEqual({ mode: 'crease-pattern', rotationDeg: 0, side: 'back' });
+    expect(posedFoldRender({ ...PATTERN, side: 'back' }, 'reset')).toEqual({
+      mode: 'crease-pattern',
+      rotationDeg: 0,
+      side: 'back',
+    });
     expect(posedFoldRender(PATTERN, 'reset')).toEqual({ mode: 'crease-pattern', rotationDeg: 0 });
   });
 });
 
 describe('a Fold step’s spread and angle (Phase 13 on a Fold step)', () => {
   const depth = { kind: 'depth' as const, amount: 0.05, toward: 'down' as const };
-  const affine = { kind: 'affine' as const, amount: 0.04, keep: 'top' as const, skew: 1, axisDeg: 81 };
+  const affine = {
+    kind: 'affine' as const,
+    amount: 0.04,
+    keep: 'top' as const,
+    skew: 1,
+    axisDeg: 81,
+  };
   const starts = { connected: DEFAULT_CONNECTED_SPREAD, any: depth, depth, affine };
 
   it('turns Spread Layers on from the diagram’s start, and off', () => {
-    expect(spreadFoldRender(FLAT, { verb: 'spread-layers' }, starts)).toEqual({ ...FLAT, spread: depth });
-    expect(spreadFoldRender({ ...FLAT, spread: affine }, { verb: 'spread-layers' }, starts)).toEqual(FLAT);
-    expect(spreadFoldRender(FLAT, { verb: 'spread-layers' })).toEqual({ ...FLAT, spread: DEFAULT_LAYER_SPREAD });
+    expect(spreadFoldRender(FLAT, { verb: 'spread-layers' }, starts)).toEqual({
+      ...FLAT,
+      spread: depth,
+    });
+    expect(
+      spreadFoldRender({ ...FLAT, spread: affine }, { verb: 'spread-layers' }, starts)
+    ).toEqual(FLAT);
+    expect(spreadFoldRender(FLAT, { verb: 'spread-layers' })).toEqual({
+      ...FLAT,
+      spread: DEFAULT_LAYER_SPREAD,
+    });
   });
 
   it('starts another kind from its own start, and sets a value of the spread it has', () => {
-    expect(spreadFoldRender({ ...FLAT, spread: depth }, { verb: 'spread-kind', kind: 'affine' }, starts)).toEqual({
+    expect(
+      spreadFoldRender({ ...FLAT, spread: depth }, { verb: 'spread-kind', kind: 'affine' }, starts)
+    ).toEqual({
       ...FLAT,
       spread: affine,
     });
-    expect(spreadFoldRender({ ...FLAT, spread: affine }, { verb: 'spread-axis', axisDeg: 190 }, starts)).toEqual({
+    expect(
+      spreadFoldRender({ ...FLAT, spread: affine }, { verb: 'spread-axis', axisDeg: 190 }, starts)
+    ).toEqual({
       ...FLAT,
       spread: { ...affine, axisDeg: 10 },
     });
@@ -118,25 +160,54 @@ describe('a Fold step’s spread and angle (Phase 13 on a Fold step)', () => {
   });
 
   it('turns a crease pattern or a flat fold to an angle, kept in [0, 360)', () => {
-    expect(rotatedFoldRender({ ...FLAT, spread: depth }, -45)).toEqual({ ...FLAT, spread: depth, rotationDeg: 315 });
-    expect(rotatedFoldRender(PATTERN, 382.5)).toEqual({ mode: 'crease-pattern', rotationDeg: 22.5 });
+    expect(rotatedFoldRender({ ...FLAT, spread: depth }, -45)).toEqual({
+      ...FLAT,
+      spread: depth,
+      rotationDeg: 315,
+    });
+    expect(rotatedFoldRender(PATTERN, 382.5)).toEqual({
+      mode: 'crease-pattern',
+      rotationDeg: 22.5,
+    });
   });
 
   it('starts a Default spread at the shared scale, and updates a saved one when asked (equal opening)', () => {
-    const presentation = { kind: 'perspective' as const, camera: { yaw: 0, pitch: -0.4, zoom: 1 }, orderSide: 'front' as const };
+    const presentation = {
+      kind: 'perspective' as const,
+      camera: { yaw: 0, pitch: -0.4, zoom: 1 },
+      orderSide: 'front' as const,
+    };
     const there: DiagramCpRender = { ...FLAT, presentation };
-    expect(spreadFoldRender({ ...there, spread: affine }, { verb: 'spread-kind', kind: 'connected' }, starts))
-      .toEqual({ ...there, spread: { ...DEFAULT_CONNECTED_SPREAD, version: 3 } });
-    expect(spreadFoldRender(there, { verb: 'spread-layers' }, { ...starts, any: DEFAULT_CONNECTED_SPREAD }))
-      .toEqual({ ...there, spread: { ...DEFAULT_CONNECTED_SPREAD, version: 3 } });
-    expect(spreadFoldRender({ ...FLAT, spread: affine }, { verb: 'spread-kind', kind: 'connected' }, starts))
-      .toEqual({ ...FLAT, spread: { ...DEFAULT_CONNECTED_SPREAD, version: 3 } });
+    expect(
+      spreadFoldRender(
+        { ...there, spread: affine },
+        { verb: 'spread-kind', kind: 'connected' },
+        starts
+      )
+    ).toEqual({ ...there, spread: { ...DEFAULT_CONNECTED_SPREAD, version: 3 } });
+    expect(
+      spreadFoldRender(
+        there,
+        { verb: 'spread-layers' },
+        { ...starts, any: DEFAULT_CONNECTED_SPREAD }
+      )
+    ).toEqual({ ...there, spread: { ...DEFAULT_CONNECTED_SPREAD, version: 3 } });
+    expect(
+      spreadFoldRender(
+        { ...FLAT, spread: affine },
+        { verb: 'spread-kind', kind: 'connected' },
+        starts
+      )
+    ).toEqual({ ...FLAT, spread: { ...DEFAULT_CONNECTED_SPREAD, version: 3 } });
     // A picture saved there keeps version 1 through a value, and takes 3 only from Update.
     const saved: DiagramCpRender = { ...there, spread: DEFAULT_CONNECTED_SPREAD };
-    expect(spreadFoldRender(saved, { verb: 'spread-amount', amount: 0.5 }, starts))
-      .toEqual({ ...saved, spread: { ...DEFAULT_CONNECTED_SPREAD, amount: 0.5 } });
-    expect(spreadFoldRender(saved, { verb: 'spread-equal-opening', amount: 0.02 }, starts))
-      .toEqual({ ...saved, spread: { ...DEFAULT_CONNECTED_SPREAD, version: 3, amount: 0.02 } });
+    expect(spreadFoldRender(saved, { verb: 'spread-amount', amount: 0.5 }, starts)).toEqual({
+      ...saved,
+      spread: { ...DEFAULT_CONNECTED_SPREAD, amount: 0.5 },
+    });
+    expect(spreadFoldRender(saved, { verb: 'spread-equal-opening', amount: 0.02 }, starts)).toEqual(
+      { ...saved, spread: { ...DEFAULT_CONNECTED_SPREAD, version: 3, amount: 0.02 } }
+    );
   });
 });
 
@@ -166,12 +237,18 @@ describe('a Fold step’s crease pattern turned over (Flip creases)', () => {
     const document = insertSteps(createDiagram(), [foldStepStep('s', { render })], 0);
     useWorkspaceStore.getState().installDiagram({ document, readOnly: false, raw: {} });
   }
-  const asked = () => (capture.mock.calls.at(-1)?.[1] as { render: DiagramCpRender } | undefined)?.render;
+  const asked = () =>
+    (capture.mock.calls.at(-1)?.[1] as { render: DiagramCpRender } | undefined)?.render;
 
   it('turns the paper over on its back, its turn run the other way, and back again', async () => {
     install(BACK);
     expect(await flipFoldStepCreases('s', true)).toBe(true);
-    expect(asked()).toEqual({ mode: 'crease-pattern', rotationDeg: 270, side: 'back', flipCreases: true });
+    expect(asked()).toEqual({
+      mode: 'crease-pattern',
+      rotationDeg: 270,
+      side: 'back',
+      flipCreases: true,
+    });
     install({ ...BACK, rotationDeg: 270, flipCreases: true });
     expect(await flipFoldStepCreases('s', false)).toBe(true);
     expect(asked()).toEqual(BACK);
@@ -194,7 +271,11 @@ describe('a Fold step’s crease pattern turned over (Flip creases)', () => {
 });
 
 describe('a Fold step shown in Perspective 3D (equal opening)', () => {
-  const PERSPECTIVE = { kind: 'perspective' as const, camera: { yaw: 0.3, pitch: -0.4, zoom: 1 }, orderSide: 'front' as const };
+  const PERSPECTIVE = {
+    kind: 'perspective' as const,
+    camera: { yaw: 0.3, pitch: -0.4, zoom: 1 },
+    orderSide: 'front' as const,
+  };
   const SHOWN: DiagramCpRender = { ...FLAT, spread: DEFAULT_CONNECTED_SPREAD };
   const SAVED: DiagramCpRender = { ...SHOWN, presentation: PERSPECTIVE };
   const capture = vi.fn();
@@ -216,7 +297,8 @@ describe('a Fold step shown in Perspective 3D (equal opening)', () => {
     const document = insertSteps(createDiagram(), [foldStepStep('s', { render })], 0);
     useWorkspaceStore.getState().installDiagram({ document, readOnly: false, raw: {} });
   }
-  const asked = () => (capture.mock.calls.at(-1)?.[1] as { render: DiagramCpRender } | undefined)?.render;
+  const asked = () =>
+    (capture.mock.calls.at(-1)?.[1] as { render: DiagramCpRender } | undefined)?.render;
 
   it('draws a spread shown in Perspective 3D for the first time by version 2, at its amount', async () => {
     install(SHOWN);
@@ -242,10 +324,19 @@ describe('a Fold step shown in Perspective 3D (equal opening)', () => {
   });
 
   it('restarts a spread under a Diagram kept from Perspective 3D at the shared scale', async () => {
-    const away: DiagramCpRender = { ...SAVED, spread: { ...DEFAULT_CONNECTED_SPREAD, version: 2 }, presentation: { ...PERSPECTIVE, kind: 'diagram' } };
+    const away: DiagramCpRender = {
+      ...SAVED,
+      spread: { ...DEFAULT_CONNECTED_SPREAD, version: 2 },
+      presentation: { ...PERSPECTIVE, kind: 'diagram' },
+    };
     // Spread Layers turned off and on; Default chosen again after another kind.
-    const turnedOn = spreadFoldRender(spreadFoldRender(away, { verb: 'spread-layers' }), { verb: 'spread-layers' });
-    const chosen = spreadFoldRender(spreadFoldRender(away, { verb: 'spread-kind', kind: 'affine' }), { verb: 'spread-kind', kind: 'connected' });
+    const turnedOn = spreadFoldRender(spreadFoldRender(away, { verb: 'spread-layers' }), {
+      verb: 'spread-layers',
+    });
+    const chosen = spreadFoldRender(
+      spreadFoldRender(away, { verb: 'spread-kind', kind: 'affine' }),
+      { verb: 'spread-kind', kind: 'connected' }
+    );
     for (const restarted of [turnedOn, chosen]) {
       expect(restarted).toEqual({ ...away, spread: { ...DEFAULT_CONNECTED_SPREAD, version: 3 } });
       install(restarted);
@@ -255,7 +346,12 @@ describe('a Fold step shown in Perspective 3D (equal opening)', () => {
   });
 
   it('puts a Default spread back to version 1 when Reset leaves it no presentation', () => {
-    const away: DiagramCpRender = { ...FLAT, rotationDeg: 90, spread: { ...DEFAULT_CONNECTED_SPREAD, version: 2 }, presentation: { ...PERSPECTIVE, kind: 'diagram' } };
+    const away: DiagramCpRender = {
+      ...FLAT,
+      rotationDeg: 90,
+      spread: { ...DEFAULT_CONNECTED_SPREAD, version: 2 },
+      presentation: { ...PERSPECTIVE, kind: 'diagram' },
+    };
     expect(posedFoldRender(away, 'reset')).toEqual({ ...FLAT, spread: DEFAULT_CONNECTED_SPREAD });
   });
 });
@@ -264,7 +360,13 @@ describe('a Fold step’s pose verbs (D17)', () => {
   const build = (state: Partial<Parameters<typeof buildDiagramFoldStepPoseActions>[0]> = {}) => {
     const pose = vi.fn();
     const actions = buildDiagramFoldStepPoseActions(
-      { render: FLAT, carriesUnknownAnnotations: false, capturing: false, readOnly: false, ...state },
+      {
+        render: FLAT,
+        carriesUnknownAnnotations: false,
+        capturing: false,
+        readOnly: false,
+        ...state,
+      },
       { t, pose }
     );
     return { actions, pose };
@@ -272,13 +374,27 @@ describe('a Fold step’s pose verbs (D17)', () => {
 
   it('turns a flat fold a quarter either way, over, and back, each by its verb', () => {
     const { actions, pose } = build({ render: { ...FLAT, rotationDeg: 90 } });
-    expect(actions.map((action) => action.id)).toEqual(['rotate-left', 'rotate-right', 'turn-over', 'reset']);
+    expect(actions.map((action) => action.id)).toEqual([
+      'rotate-left',
+      'rotate-right',
+      'turn-over',
+      'reset',
+    ]);
     for (const action of actions) action.run();
-    expect(pose.mock.calls.map(([verb]) => verb)).toEqual(['rotate-left', 'rotate-right', 'turn-over', 'reset']);
+    expect(pose.mock.calls.map(([verb]) => verb)).toEqual([
+      'rotate-left',
+      'rotate-right',
+      'turn-over',
+      'reset',
+    ]);
   });
 
   it('turns a crease pattern but leaves its side to the Front | Back field', () => {
-    expect(build({ render: PATTERN }).actions.map((action) => action.id)).toEqual(['rotate-left', 'rotate-right', 'reset']);
+    expect(build({ render: PATTERN }).actions.map((action) => action.id)).toEqual([
+      'rotate-left',
+      'rotate-right',
+      'reset',
+    ]);
   });
 
   // Its Reset Pose is Pose's own toolbar's, held at the state's default view, which only Pose's view reads: here it
@@ -293,11 +409,17 @@ describe('a Fold step’s pose verbs (D17)', () => {
   });
 
   it('holds every verb while a capture runs, on a read-only diagram, and over a newer build’s marks', () => {
-    for (const state of [{ capturing: true }, { readOnly: true }, { carriesUnknownAnnotations: true }]) {
+    for (const state of [
+      { capturing: true },
+      { readOnly: true },
+      { carriesUnknownAnnotations: true },
+    ]) {
       expect(build(state).actions.every((action) => action.disabled && action.hint)).toBe(true);
     }
     // Reset has nothing to do from the start.
-    expect(build().actions.find((action) => action.id === 'reset')).toMatchObject({ disabled: true });
+    expect(build().actions.find((action) => action.id === 'reset')).toMatchObject({
+      disabled: true,
+    });
   });
 
   it('offers Reset exactly when it would change the picture', () => {

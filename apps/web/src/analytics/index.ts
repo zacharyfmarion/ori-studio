@@ -191,8 +191,17 @@ export {
 export { trackDiagramEnlargementChanged, trackDiagramStepEnlarged } from './trackDiagramZoom';
 export { trackDesktopDownload } from './trackDesktopDownload';
 export { trackSpatialSpreadChanged } from './trackSpatialSpread';
-export { trackFoldChoiceOffered, trackFoldRefused, trackFoldSpreadChanged, trackFoldStepAdded } from './trackFold';
-export { trackLayerConstraintsDismissed, trackLayerConstraintsNeedAttention } from './trackLayerOrder';
+export {
+  trackFoldChoiceOffered,
+  trackFoldLineRetried,
+  trackFoldRefused,
+  trackFoldSpreadChanged,
+  trackFoldStepAdded,
+} from './trackFold';
+export {
+  trackLayerConstraintsDismissed,
+  trackLayerConstraintsNeedAttention,
+} from './trackLayerOrder';
 export { trackHeldFaceChanged } from './trackHeldFace';
 export {
   creasePatternSpreadProperties,
@@ -223,10 +232,7 @@ export {
 
 export { useAppOpenedEvent } from './useAppOpenedEvent';
 export { useBpPatternNotFoundEvent } from './useBpPatternNotFoundEvent';
-export {
-  useLandingSectionViewedEvents,
-  useLandingViewedEvent,
-} from './useLandingViewedEvent';
+export { useLandingSectionViewedEvents, useLandingViewedEvent } from './useLandingViewedEvent';
 export { useWorkspaceViewedEvent } from './useWorkspaceViewedEvent';
 export { useSettingsSectionViewedEvent } from './useSettingsSectionViewedEvent';
 export {
@@ -235,10 +241,7 @@ export {
 } from './useReferencesWaysExploredEvent';
 export { useSitePageViewedEvent } from './useSitePageViewedEvent';
 
-export {
-  getBootstrapSharedProperties,
-  initializePostHog,
-} from './bootstrap';
+export { getBootstrapSharedProperties, initializePostHog } from './bootstrap';
 export type { BootstrapOptions, PostHogClientLike, PostHogEnvironment } from './bootstrap';
 
 export { clearStableId, getOrCreateStableId, peekStableId } from './stableId';

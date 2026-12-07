@@ -49,6 +49,8 @@ export function trackDiagramEnlargementChanged(
     on,
     change,
     ...(value === undefined ? {} : { value }),
-    ...(scale === undefined ? {} : { scale_bucket: bucketCount(scale, DIAGRAM_ENLARGE_SIZE_BUCKETS) }),
+    ...(scale === undefined
+      ? {}
+      : { scale_bucket: bucketCount(scale, DIAGRAM_ENLARGE_SIZE_BUCKETS) }),
   });
 }

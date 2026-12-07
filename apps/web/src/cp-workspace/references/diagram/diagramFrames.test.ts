@@ -40,7 +40,10 @@ const here = (p: readonly [number, number]) => p;
 
 const sequence = plannerSequenceFixture();
 const unit = unitFrame(sequence);
-const model = modelFrame(sequence, decodePlanModel(sequence, mapToModel(planModelPoints(sequence))));
+const model = modelFrame(
+  sequence,
+  decodePlanModel(sequence, mapToModel(planModelPoints(sequence)))
+);
 
 /**
  * Every primitive as a comparable shape, in model space.
@@ -105,7 +108,9 @@ describe('the two frames describe the same picture', () => {
       const card = plannerTurnOverDiagram(sequence, unit, after);
       const view = plannerTurnOverDiagram(sequence, model, after);
       const drawn = card.primitives.filter((p) => p.kind !== 'sheet');
-      expect(inModelSpace(view.primitives, here), `after ${after}`).toEqual(inModelSpace(drawn, image));
+      expect(inModelSpace(view.primitives, here), `after ${after}`).toEqual(
+        inModelSpace(drawn, image)
+      );
     }
     const card = plannerFinishedDiagram(sequence, unit);
     const view = plannerFinishedDiagram(sequence, model);
@@ -159,7 +164,10 @@ describe('the model frame', () => {
           : step
       ),
     };
-    const frame = modelFrame(reached, decodePlanModel(reached, mapToModel(planModelPoints(reached))));
+    const frame = modelFrame(
+      reached,
+      decodePlanModel(reached, mapToModel(planModelPoints(reached)))
+    );
     const [run] = frame.made(reached.steps[1]);
     expect(run).toBeDefined();
     for (const [end, want] of [

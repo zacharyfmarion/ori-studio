@@ -59,7 +59,7 @@ function sorted(value) {
     return Object.fromEntries(
       Object.keys(value)
         .sort()
-        .map((key) => [key, sorted(value[key])]),
+        .map((key) => [key, sorted(value[key])])
     );
   return value;
 }
@@ -86,14 +86,16 @@ export function compareRuns(baseRows, afterRows) {
   const [base, after] = [byQuestion(baseRows), byQuestion(afterRows)];
   const kinds = new Map();
   const tally = (row) => {
-    if (!kinds.has(row.kind)) kinds.set(row.kind, { identical: 0, changed: 0, onlyBase: 0, onlyAfter: 0 });
+    if (!kinds.has(row.kind))
+      kinds.set(row.kind, { identical: 0, changed: 0, onlyBase: 0, onlyAfter: 0 });
     return kinds.get(row.kind);
   };
   const changed = [];
   const onlyBase = [];
   const onlyAfter = [];
   // A Repeat is 3D when either run's row touches 3D.
-  const touches3d = (key, row) => row.kind === 'repeat' && (row.placed || base.get(key)?.placed || after.get(key)?.placed);
+  const touches3d = (key, row) =>
+    row.kind === 'repeat' && (row.placed || base.get(key)?.placed || after.get(key)?.placed);
   for (const [key, row] of base) {
     const other = after.get(key);
     if (touches3d(key, row)) continue;
@@ -104,7 +106,9 @@ export function compareRuns(baseRows, afterRows) {
       tally(row).identical++;
     } else {
       tally(row).changed++;
-      const keyOrderOnly = JSON.stringify(sorted(JSON.parse(verdict(row)))) === JSON.stringify(sorted(JSON.parse(verdict(other))));
+      const keyOrderOnly =
+        JSON.stringify(sorted(JSON.parse(verdict(row)))) ===
+        JSON.stringify(sorted(JSON.parse(verdict(other))));
       changed.push({ key, base: verdict(row), after: verdict(other), keyOrderOnly });
     }
   }
@@ -131,12 +135,25 @@ export function compareRuns(baseRows, afterRows) {
     return statuses;
   };
   const replays = count(after, (row) => row.extra?.replay ?? null);
-  const replayFailures = [...after].filter(([, row]) => row.extra?.replay && row.extra.replay !== 'lands').map(([key, row]) => `${key}: ${row.extra.replay}`);
-  const shadows = count(after, (row) => (row.extra?.shadow === undefined ? null : typeof row.extra.shadow === 'string' ? row.extra.shadow : 'another answer'));
+  const replayFailures = [...after]
+    .filter(([, row]) => row.extra?.replay && row.extra.replay !== 'lands')
+    .map(([key, row]) => `${key}: ${row.extra.replay}`);
+  const shadows = count(after, (row) =>
+    row.extra?.shadow === undefined
+      ? null
+      : typeof row.extra.shadow === 'string'
+        ? row.extra.shadow
+        : 'another answer'
+  );
   const shadowDiffers = [...after]
     .filter(([, row]) => row.extra?.shadow !== undefined && row.extra.shadow !== 'same')
-    .map(([key, row]) => `${key}: ${row.status}${row.code ? ` ${row.code}` : ''} → ${JSON.stringify(row.extra.shadow)}`);
-  const errors = [...base.values(), ...after.values()].filter((row) => row.kind === 'error' || row.error);
+    .map(
+      ([key, row]) =>
+        `${key}: ${row.status}${row.code ? ` ${row.code}` : ''} → ${JSON.stringify(row.extra.shadow)}`
+    );
+  const errors = [...base.values(), ...after.values()].filter(
+    (row) => row.kind === 'error' || row.error
+  );
   return {
     identical: changed.length === 0 && onlyBase.length === 0 && onlyAfter.length === 0,
     replaysLand: replayFailures.length === 0,
@@ -168,24 +185,26 @@ export function printComparison(comparison, shown = 20) {
   list(
     'CHANGED',
     comparison.changed.map(
-      (c) => `${c.key}${c.keyOrderOnly ? ' (key order only)' : ''}\n    base:  ${c.base.slice(0, 400)}\n    after: ${c.after.slice(0, 400)}`,
-    ),
+      (c) =>
+        `${c.key}${c.keyOrderOnly ? ' (key order only)' : ''}\n    base:  ${c.base.slice(0, 400)}\n    after: ${c.after.slice(0, 400)}`
+    )
   );
   list('ONLY IN THE BASE RUN', comparison.onlyBase);
   list('ONLY IN THE AFTER RUN', comparison.onlyAfter);
   list(
     'ERRORS (either run)',
-    comparison.errors.map((row) => `${keyOf(row)}: ${String(row.error).split('\n')[0]}`),
+    comparison.errors.map((row) => `${keyOf(row)}: ${String(row.error).split('\n')[0]}`)
   );
   list('3D RECIPES THAT DID NOT REPLAY', comparison.replayFailures);
   list('FLAT RANGES THE POSES READ OTHERWISE', comparison.shadowDiffers);
   console.log(`\nrows: ${comparison.rows.base} base, ${comparison.rows.after} after`);
   for (const [kind, t] of comparison.kinds)
     console.log(
-      `  ${kind}${kind === 'repeat' ? ', flat' : ''}: ${t.identical} identical, ${t.changed} changed, ${t.onlyBase} only in base, ${t.onlyAfter} only after`,
+      `  ${kind}${kind === 'repeat' ? ', flat' : ''}: ${t.identical} identical, ${t.changed} changed, ${t.onlyBase} only in base, ${t.onlyAfter} only after`
     );
   const counted = (counts) => [...counts].map(([what, n]) => `${n} ${what}`).join(', ') || 'none';
-  for (const side of ['base', 'after']) console.log(`  touching 3D, ${side}: ${counted(comparison.placed[side])}`);
+  for (const side of ['base', 'after'])
+    console.log(`  touching 3D, ${side}: ${counted(comparison.placed[side])}`);
   console.log(`  ready 3D recipes replayed as one step (after): ${counted(comparison.replays)}`);
   console.log(`  flat ranges read again through the poses (after): ${counted(comparison.shadows)}`);
   console.log(comparison.identical ? '\nEVERY ROW BUT THE 3D REPEATS IDENTICAL' : '\nROWS DIFFER');
@@ -194,7 +213,8 @@ export function printComparison(comparison, shown = 20) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [baseFile, afterFile] = process.argv.slice(2);
-  if (!baseFile || !afterFile) throw new Error('usage: repeat-before-after-compare.mjs <base.jsonl> <after.jsonl>');
+  if (!baseFile || !afterFile)
+    throw new Error('usage: repeat-before-after-compare.mjs <base.jsonl> <after.jsonl>');
   const comparison = compareRunFiles(baseFile, afterFile);
   printComparison(comparison);
   process.exitCode = comparison.identical && comparison.replaysLand ? 0 : 1;

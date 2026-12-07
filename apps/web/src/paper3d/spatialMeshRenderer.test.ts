@@ -7,11 +7,7 @@ import {
   type RenderSettings,
 } from '@treemaker/origami-simulator';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
-import {
-  prepareSpatialMaterial,
-  spatialRestMesh,
-  type SpatialMeshOrder,
-} from './folded3dMaterial';
+import { prepareSpatialMaterial, spatialRestMesh, type SpatialMeshOrder } from './folded3dMaterial';
 import { modelRadius } from './folded3dModelReader';
 import { prepareSpatialDrawPlan } from './spatialDrawPlan';
 import { spatialDrawLayout } from './spatialDrawLayout';
@@ -33,7 +29,11 @@ import {
 // tint — rather than the pixels. The tint's own uniforms are the mesh
 // renderer's (`meshRendererDraw.test.ts` in the simulator).
 
-const plane = (faces: number[], orders: [number, number][], normal: [number, number, number]): SpatialPlane => ({
+const plane = (
+  faces: number[],
+  orders: [number, number][],
+  normal: [number, number, number]
+): SpatialPlane => ({
   faces,
   groups: faces,
   orders,
@@ -45,8 +45,23 @@ const plane = (faces: number[], orders: [number, number][], normal: [number, num
 /** An ordered stack on the table and a cyclic one standing, each face with one crease. */
 const ORDER: SpatialMeshOrder = {
   planes: [
-    plane([0, 1, 2], [[0, 1], [1, 2]], [0, 1, 0]),
-    plane([3, 4, 5], [[3, 4], [4, 5], [5, 3]], [1, 0, 0]),
+    plane(
+      [0, 1, 2],
+      [
+        [0, 1],
+        [1, 2],
+      ],
+      [0, 1, 0]
+    ),
+    plane(
+      [3, 4, 5],
+      [
+        [3, 4],
+        [4, 5],
+        [5, 3],
+      ],
+      [1, 0, 0]
+    ),
   ],
   ranges: Array.from({ length: 6 }, (_, f) => ({
     faceIndexStart: f * 3,
@@ -108,7 +123,12 @@ function record(
   ) as unknown as WebGL2RenderingContext;
   const mesh = {
     withDrawBatch: (draw: (state: WebGL2RenderingContext) => void) => draw(gl),
-    render: (_camera: unknown, used: RenderSettings, _target: unknown, options: MeshDrawOptions = {}) => {
+    render: (
+      _camera: unknown,
+      used: RenderSettings,
+      _target: unknown,
+      options: MeshDrawOptions = {}
+    ) => {
       if (!used.showFaces) return;
       colour = true; // `MeshRenderer.render` opens every draw with colour on.
       options.configureDrawState?.(gl);
@@ -141,7 +161,9 @@ describe('tinting a spatial frame', () => {
 
   it('draws the same passes with fills as without, only tinted', () => {
     const plain = record(null);
-    const tinted = record(resolveSpatialFaceTints([{ faces: [1, 4], color: [1, 0, 0], mix: 0.3 }], 6));
+    const tinted = record(
+      resolveSpatialFaceTints([{ faces: [1, 4], color: [1, 0, 0], mix: 0.3 }], 6)
+    );
     expect(perFace(tinted)).toEqual(perFace(plain));
     // A tint splits a run of faces drawn together, and nothing else does.
     expect(tinted.length).toBeGreaterThan(plain.length);
@@ -175,7 +197,12 @@ describe('tinting a spatial frame', () => {
   it('cuts a fold’s moving faces at its line: every draw painting one carries the clip, and only those', () => {
     const fills = [
       { faces: [0, 1, 2, 3, 4, 5], color: [0.1, 0.1, 0.1] as const, mix: 0.35 },
-      { faces: [1, 4], color: [0.33, 0.69, 0.64] as const, mix: 0.3, clip: [1, 0, 0, -0.25] as const },
+      {
+        faces: [1, 4],
+        color: [0.33, 0.69, 0.64] as const,
+        mix: 0.3,
+        clip: [1, 0, 0, -0.25] as const,
+      },
     ];
     const tints = resolveSpatialFaceTints(fills, 6);
     const clips = resolveSpatialFaceClips(fills, 6)!;
@@ -184,7 +211,8 @@ describe('tinting a spatial frame', () => {
     // The same passes, only tinted: a clip splits a run of faces drawn together, and changes nothing else.
     expect(perFace(draws)).toEqual(perFace(plain));
     for (const draw of draws)
-      for (const face of draw.faces) expect(draw.tintClip).toEqual(draw.paints ? clips[face] : undefined);
+      for (const face of draw.faces)
+        expect(draw.tintClip).toEqual(draw.paints ? clips[face] : undefined);
     const clipped = new Set(draws.filter((d) => d.paints && d.tintClip).flatMap((d) => d.faces));
     expect(clipped).toEqual(new Set([1, 4]));
   });
@@ -229,12 +257,24 @@ function framesAgainstPerFace(
   const plan = prepareSpatialDrawPlan(laid.order);
   const ink = prepareSpatialInkPlan(laid.order, plan, mesh.edgeIndices);
   const maskCopy = spatialMaskCopy(laid.faceIndices, plan, ink, limit);
-  const reference = perFacePlans(order, mesh.edgeIndices, plan.map((p) => p.cyclic));
+  const reference = perFacePlans(
+    order,
+    mesh.edgeIndices,
+    plan.map((p) => p.cyclic)
+  );
   const n = order.ranges.length;
   const fills = resolveSpatialFaceTints(
     [
-      { faces: Array.from({ length: n }, (_, f) => f).filter((f) => f % 3 === 0), color: [1, 0, 0], mix: 0.3 },
-      { faces: Array.from({ length: n }, (_, f) => f).filter((f) => f % 5 === 1), color: [0, 1, 0], mix: 0.4 },
+      {
+        faces: Array.from({ length: n }, (_, f) => f).filter((f) => f % 3 === 0),
+        color: [1, 0, 0],
+        mix: 0.3,
+      },
+      {
+        faces: Array.from({ length: n }, (_, f) => f).filter((f) => f % 5 === 1),
+        color: [0, 1, 0],
+        mix: 0.4,
+      },
     ],
     n
   );
@@ -243,12 +283,33 @@ function framesAgainstPerFace(
     [null, fills].map((tints): Frames => {
       const camera = cameraUniforms(view, [0, 0, 0], radius, size, size);
       for (const p of order.planes)
-        sides.add(spatialPlaneSide(p, camera.center.map((v, i) => v + camera.camDist * camera.rotation[6 + i]!) as Point3));
+        sides.add(
+          spatialPlaneSide(
+            p,
+            camera.center.map((v, i) => v + camera.camDist * camera.rotation[6 + i]!) as Point3
+          )
+        );
       const laidMesh = { ...mesh, faceIndices: laid.faceIndices };
       return {
-        got: emulateSpatialFrame({ ...laidMesh, maskCopy }, laid.order, plan, ink, camera, SETTINGS, tints),
+        got: emulateSpatialFrame(
+          { ...laidMesh, maskCopy },
+          laid.order,
+          plan,
+          ink,
+          camera,
+          SETTINGS,
+          tints
+        ),
         today: emulateSpatialFrame(laidMesh, laid.order, plan, ink, camera, SETTINGS, tints),
-        want: emulateSpatialFrame(mesh, order, reference.plan, reference.ink, camera, SETTINGS, tints),
+        want: emulateSpatialFrame(
+          mesh,
+          order,
+          reference.plan,
+          reference.ink,
+          camera,
+          SETTINGS,
+          tints
+        ),
       };
     })
   );
@@ -258,7 +319,12 @@ function framesAgainstPerFace(
 /** How many pixels of each view's frame differ from the right copy's when
  * every copied mask is a triangle short (`short`), or a triangle long, its
  * neighbour's first (`long`). */
-function wrongCopyPixels(order: SpatialMeshOrder, mesh: EmulatedMesh, radius: number, size: number) {
+function wrongCopyPixels(
+  order: SpatialMeshOrder,
+  mesh: EmulatedMesh,
+  radius: number,
+  size: number
+) {
   const laid = spatialDrawLayout(order, mesh.faceIndices);
   const plan = prepareSpatialDrawPlan(laid.order);
   const ink = prepareSpatialInkPlan(laid.order, plan, mesh.edgeIndices);
@@ -267,20 +333,42 @@ function wrongCopyPixels(order: SpatialMeshOrder, mesh: EmulatedMesh, radius: nu
   const laidMesh = { ...mesh, faceIndices: laid.faceIndices };
   const off = (by: number) => ({
     indices: maskCopy.indices,
-    runs: new Map([...maskCopy.runs].map(([ranges, run]) => [ranges, { start: run.start, count: run.count + by }])),
+    runs: new Map(
+      [...maskCopy.runs].map(([ranges, run]) => [
+        ranges,
+        { start: run.start, count: run.count + by },
+      ])
+    ),
   });
   const differing = (wrong: typeof maskCopy) =>
     VIEWS.map((view) => {
       const camera = cameraUniforms(view, [0, 0, 0], radius, size, size);
-      const right = emulateSpatialFrame({ ...laidMesh, maskCopy }, laid.order, plan, ink, camera, SETTINGS);
-      const bad = emulateSpatialFrame({ ...laidMesh, maskCopy: wrong }, laid.order, plan, ink, camera, SETTINGS);
+      const right = emulateSpatialFrame(
+        { ...laidMesh, maskCopy },
+        laid.order,
+        plan,
+        ink,
+        camera,
+        SETTINGS
+      );
+      const bad = emulateSpatialFrame(
+        { ...laidMesh, maskCopy: wrong },
+        laid.order,
+        plan,
+        ink,
+        camera,
+        SETTINGS
+      );
       return bad.color.filter((c, i) => c !== right.color[i]).length;
     });
   return { short: differing(off(-3)), long: differing(off(3)) };
 }
 
 /** Masks of `plan` and `ink` written in more than one run of the face buffer. */
-function multiRunMasks(plan: ReturnType<typeof prepareSpatialDrawPlan>, ink: ReturnType<typeof prepareSpatialInkPlan>) {
+function multiRunMasks(
+  plan: ReturnType<typeof prepareSpatialDrawPlan>,
+  ink: ReturnType<typeof prepareSpatialInkPlan>
+) {
   const lists = new Set([
     ...plan.flatMap((p) => [...p.front, ...p.back].map((g) => g.maskRanges)),
     ...ink.flatMap((g) => g.owners.flatMap((o) => [o.front, o.back])),
@@ -291,7 +379,15 @@ function multiRunMasks(plan: ReturnType<typeof prepareSpatialDrawPlan>, ink: Ret
 describe('a display layer at a time', () => {
   const stacks: [string, number, { columns: number; layers: number }[], boolean][] = [
     ['a precreased stack', 3, [{ columns: 4, layers: 4 }], false],
-    ['two unrelated stacks side by side', 3, [{ columns: 2, layers: 3 }, { columns: 3, layers: 2 }], false],
+    [
+      'two unrelated stacks side by side',
+      3,
+      [
+        { columns: 2, layers: 3 },
+        { columns: 3, layers: 2 },
+      ],
+      false,
+    ],
     ['a stack whose orders close a cycle', 2, [{ columns: 3, layers: 3 }], true],
   ];
   for (const [name, rows, specs, cycle] of stacks)
@@ -389,7 +485,11 @@ describe('a mask a call, from the mesh’s copy of it', () => {
   for (const cycle of [false, true])
     for (const jitter of [0, 0.02])
       it(`draws the frame it drew a run at a time, and the per-face renderer’s: a partial order${cycle ? ' closing a cycle' : ''}, ${jitter ? 'off' : 'on'} its plane`, () => {
-        const { order, mesh } = precreasedStacks(3, [{ columns: 4, layers: 8 }], { cycle, jitter, covers: scatteredLayers });
+        const { order, mesh } = precreasedStacks(3, [{ columns: 4, layers: 8 }], {
+          cycle,
+          jitter,
+          covers: scatteredLayers,
+        });
         const { frames, sides, plan, ink, maskCopy } = framesAgainstPerFace(order, mesh, 4);
         expect(sides).toEqual(new Set(['front', 'back']));
         expect(plan.map((p) => p.cyclic)).toEqual([cycle]);
@@ -412,11 +512,16 @@ describe('a mask a call, from the mesh’s copy of it', () => {
   // mask paper that later paper or depth hides anyway), so this holds it to
   // ones that do.
   it('tells a copy a triangle short of each mask, or one long, from the right one: the pinwheel material', async () => {
-    const model = (await import('./__fixtures__/material/pinwheel.rendermodel.json')).default as OristudioCpFolded3dRenderModel;
+    const model = (await import('./__fixtures__/material/pinwheel.rendermodel.json'))
+      .default as OristudioCpFolded3dRenderModel;
     const rest = spatialRestMesh(model, prepareSpatialMaterial(model));
     const { short, long } = wrongCopyPixels(
       rest.spatial!,
-      { positions: rest.positions, faceIndices: rest.topology.faceIndices, edgeIndices: rest.topology.edgeIndices },
+      {
+        positions: rest.positions,
+        faceIndices: rest.topology.faceIndices,
+        edgeIndices: rest.topology.edgeIndices,
+      },
       modelRadius(model),
       48
     );
@@ -425,16 +530,28 @@ describe('a mask a call, from the mesh’s copy of it', () => {
   });
 
   it('tells a copy a triangle short of each mask from the right one: a partial order closing a cycle', () => {
-    const { order, mesh } = precreasedStacks(3, [{ columns: 4, layers: 8 }], { cycle: true, covers: scatteredLayers });
+    const { order, mesh } = precreasedStacks(3, [{ columns: 4, layers: 8 }], {
+      cycle: true,
+      covers: scatteredLayers,
+    });
     expect(wrongCopyPixels(order, mesh, 4, 40).short.some((n) => n > 0)).toBe(true);
   });
 
   it('draws the same frame with only some masks copied, past a cap', () => {
-    const { order, mesh } = precreasedStacks(3, [{ columns: 4, layers: 8 }], { cycle: true, covers: scatteredLayers });
+    const { order, mesh } = precreasedStacks(3, [{ columns: 4, layers: 8 }], {
+      cycle: true,
+      covers: scatteredLayers,
+    });
     const whole = framesAgainstPerFace(order, mesh, 4);
     const size = whole.maskCopy.indices.length;
     // About half of the copy: some masks copied, a later one too big to fit.
-    const { frames, plan, ink, maskCopy } = framesAgainstPerFace(order, mesh, 4, 40, Math.floor(size / 2));
+    const { frames, plan, ink, maskCopy } = framesAgainstPerFace(
+      order,
+      mesh,
+      4,
+      40,
+      Math.floor(size / 2)
+    );
     const multi = multiRunMasks(plan, ink);
     expect(maskCopy.indices.length).toBeLessThanOrEqual(size / 2);
     expect(multi.some((ranges) => maskCopy.runs.has(ranges))).toBe(true);

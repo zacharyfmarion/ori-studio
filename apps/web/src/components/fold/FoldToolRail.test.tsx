@@ -15,7 +15,10 @@ import {
   foldToolFavoriteIds,
   resetFoldToolFavorites,
 } from '../../fold/tools/foldToolFavorites';
-import { cpToolFavoriteIds, CP_DEFAULT_FAVORITE_ACTION_IDS } from '../../cp-workspace/toolCatalog/cpToolFavorites';
+import {
+  cpToolFavoriteIds,
+  CP_DEFAULT_FAVORITE_ACTION_IDS,
+} from '../../cp-workspace/toolCatalog/cpToolFavorites';
 import { CpToolGlyph } from '../../cp-workspace/toolCatalog/cpToolGlyph';
 import { cpActionByOperation } from '../../lib/oristudioCpActions';
 import { STORAGE_KEYS, storageKey } from '../../lib/storage';
@@ -61,7 +64,9 @@ describe('FoldToolRail', () => {
     const rail = mount(<FoldToolRail groups={foldRailGroups(t, view, verbs())} />);
     expect(byRole(rail, 'complementary', 'Fold tools')).toBeTruthy();
     const toggles = [...rail.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')];
-    expect(toggles.map((toggle) => [toggle.textContent, toggle.getAttribute('aria-expanded')])).toEqual([
+    expect(
+      toggles.map((toggle) => [toggle.textContent, toggle.getAttribute('aria-expanded')])
+    ).toEqual([
       ['Fold', 'true'],
       ['Sinks', 'true'],
       ['Reference points', 'true'],
@@ -87,21 +92,34 @@ describe('FoldToolRail', () => {
     act(() => byRole(rail, 'button', 'Mountain fold').click());
     act(() => byRole(rail, 'button', 'Reverse fold').click());
     act(() => byRole(rail, 'button', 'Crimp').click());
-    expect([...rail.querySelectorAll('button')].some((button) => button.getAttribute('aria-label') === 'Tuck')).toBe(false);
+    expect(
+      [...rail.querySelectorAll('button')].some(
+        (button) => button.getAttribute('aria-label') === 'Tuck'
+      )
+    ).toBe(false);
     act(() => byRole(rail, 'button', 'Open sink').click());
     act(() => byRole(rail, 'button', 'Axiom 6: two points onto two lines').click());
     act(() => byRole(rail, 'button', 'Turn over').click());
-    expect(calls.selectTool.mock.calls).toEqual([['mountain'], ['inside-reverse'], ['crimp'], ['open-sink']]);
+    expect(calls.selectTool.mock.calls).toEqual([
+      ['mountain'],
+      ['inside-reverse'],
+      ['crimp'],
+      ['open-sink'],
+    ]);
     expect(calls.selectLineMode.mock.calls).toEqual([['axiom-6']]);
     expect(calls.turn).toHaveBeenCalledWith({ kind: 'turn-over', axis: 'vertical' });
     // Shown as the tool and the line mode in hand.
     expect(byRole(rail, 'button', 'Valley fold').hasAttribute('data-active')).toBe(true);
-    expect(byRole(rail, 'button', 'Axiom 2: point onto point').hasAttribute('data-active')).toBe(true);
+    expect(byRole(rail, 'button', 'Axiom 2: point onto point').hasAttribute('data-active')).toBe(
+      true
+    );
   });
 
   it('names each tool’s key in its tooltip, from the layout the surface resolves', async () => {
     const keyLabel = (id: FoldShortcutId) => (id === 'fold.toolValley' ? 'V' : undefined);
-    const rail = mount(<FoldToolRail groups={foldRailGroups(t, view, verbs())} keyLabel={keyLabel} />);
+    const rail = mount(
+      <FoldToolRail groups={foldRailGroups(t, view, verbs())} keyLabel={keyLabel} />
+    );
     await act(async () => byRole(rail, 'button', 'Valley fold').focus());
     const tip = allByRole(document.body, 'tooltip').map((element) => element.textContent);
     expect(tip).toContain('Valley fold (V) - Fold the moving side toward you, so it lands on top.');
@@ -113,7 +131,9 @@ describe('FoldToolPickerSheet', () => {
     const calls = verbs();
     const close = vi.fn();
     const groups = foldRailGroups(t, view, calls);
-    const sheet = mount(<FoldToolPickerSheet pickerId="fold-tools" groups={groups} close={close} />);
+    const sheet = mount(
+      <FoldToolPickerSheet pickerId="fold-tools" groups={groups} close={close} />
+    );
     expect(byRole(sheet, 'dialog', 'Fold tools')).toBeTruthy();
     // The starred tools first, then the rail's groups.
     expect([...sheet.querySelectorAll('h3')].map((heading) => heading.textContent)).toEqual([
@@ -121,9 +141,11 @@ describe('FoldToolPickerSheet', () => {
       ...groups.map((group) => group.label),
     ]);
     // The same items as the rail, one row each.
-    expect([...sheet.querySelectorAll('[data-fold-tool]')].map((row) => row.getAttribute('data-fold-tool'))).toEqual(
-      groups.flatMap((group) => group.items.map((item) => item.id))
-    );
+    expect(
+      [...sheet.querySelectorAll('[data-fold-tool]')].map((row) =>
+        row.getAttribute('data-fold-tool')
+      )
+    ).toEqual(groups.flatMap((group) => group.items.map((item) => item.id)));
     act(() => byRole(sheet, 'button', /^Free line/).click());
     expect(calls.selectLineMode).toHaveBeenCalledWith('free');
     expect(close).toHaveBeenCalledTimes(1);
@@ -132,8 +154,16 @@ describe('FoldToolPickerSheet', () => {
   it('keeps unavailable tools disabled in the phone sheet', () => {
     const calls = verbs();
     const close = vi.fn();
-    const sheet = mount(<FoldToolPickerSheet pickerId="fold-tools" groups={foldRailGroups(t, { ...view, readOnly: 'locked' }, calls)} close={close} />);
-    const row = sheet.querySelector<HTMLButtonElement>('[data-fold-tool="valley"] [data-tool-item]');
+    const sheet = mount(
+      <FoldToolPickerSheet
+        pickerId="fold-tools"
+        groups={foldRailGroups(t, { ...view, readOnly: 'locked' }, calls)}
+        close={close}
+      />
+    );
+    const row = sheet.querySelector<HTMLButtonElement>(
+      '[data-fold-tool="valley"] [data-tool-item]'
+    );
     if (!row) throw new Error('no Valley fold row');
     expect(row.getAttribute('aria-disabled')).toBe('true');
     act(() => row.click());
@@ -145,9 +175,17 @@ describe('FoldToolPickerSheet', () => {
   it('heads the sheet with the starred tools, and a star adds one there without moving its row', () => {
     const calls = verbs();
     const close = vi.fn();
-    const sheet = mount(<FoldToolPickerSheet pickerId="fold-tools" groups={foldRailGroups(t, view, calls)} close={close} />);
+    const sheet = mount(
+      <FoldToolPickerSheet
+        pickerId="fold-tools"
+        groups={foldRailGroups(t, view, calls)}
+        close={close}
+      />
+    );
     const favorites = () =>
-      [...sheet.querySelectorAll('[data-fold-favorite]')].map((row) => row.getAttribute('data-fold-favorite'));
+      [...sheet.querySelectorAll('[data-fold-favorite]')].map((row) =>
+        row.getAttribute('data-fold-favorite')
+      );
     expect(favorites()).toEqual(FOLD_DEFAULT_FAVORITE_IDS);
     // Starring is a shortcut, not a move: Squash fold keeps its row in Fold.
     const star = byRole(sheet, 'button', 'Add Squash fold to favorites');
@@ -159,14 +197,22 @@ describe('FoldToolPickerSheet', () => {
     expect(close).not.toHaveBeenCalled();
     expect(calls.selectTool).not.toHaveBeenCalled();
     // Un-starred from Favorites, it leaves them.
-    const unstar = sheet.querySelector<HTMLButtonElement>('[data-fold-favorite="valley"] [data-favorite-toggle]');
+    const unstar = sheet.querySelector<HTMLButtonElement>(
+      '[data-fold-favorite="valley"] [data-favorite-toggle]'
+    );
     act(() => unstar?.click());
     expect(favorites()).toEqual(['mountain', 'precrease', 'turn-over', 'squash']);
     expect(foldToolFavoriteIds()).toEqual(['mountain', 'precrease', 'turn-over', 'squash']);
   });
 
   it('keeps Fold’s favorites apart from Edit’s', () => {
-    const sheet = mount(<FoldToolPickerSheet pickerId="fold-tools" groups={foldRailGroups(t, view, verbs())} close={vi.fn()} />);
+    const sheet = mount(
+      <FoldToolPickerSheet
+        pickerId="fold-tools"
+        groups={foldRailGroups(t, view, verbs())}
+        close={vi.fn()}
+      />
+    );
     act(() => byRole(sheet, 'button', 'Add Squash fold to favorites').click());
     expect(cpToolFavoriteIds()).toEqual(CP_DEFAULT_FAVORITE_ACTION_IDS);
     expect(localStorage.getItem(storageKey(STORAGE_KEYS.foldToolFavorites))).toContain('squash');
@@ -232,7 +278,9 @@ describe('FoldToolGlyph', () => {
     expect(html('fold')).toBe(html('edit'));
     expect(html('fold-compact')).toBe(html('edit-compact'));
     // Decoration: the button around it carries the name.
-    expect(glyphs.querySelector('[data-glyph="fold"]')?.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
+    expect(
+      glyphs.querySelector('[data-glyph="fold"]')?.firstElementChild?.getAttribute('aria-hidden')
+    ).toBe('true');
   });
 
   it('draws Turn over, on the rail and in the menus, as the turn-over icon Edit’s Flip and the Diagram draw', () => {
@@ -250,7 +298,9 @@ describe('FoldToolGlyph', () => {
       </>
     );
     const paths = (which: string) =>
-      [...drawn.querySelectorAll(`[data-glyph="${which}"] svg > *`)].map((shape) => shape.outerHTML);
+      [...drawn.querySelectorAll(`[data-glyph="${which}"] svg > *`)].map(
+        (shape) => shape.outerHTML
+      );
     expect(paths('shared').length).toBeGreaterThan(0);
     expect(paths('rail')).toEqual(paths('shared'));
     expect(paths('menu')).toEqual(paths('shared'));

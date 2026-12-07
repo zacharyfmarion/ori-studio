@@ -16,7 +16,10 @@
  *
  * Pure.
  */
-import { FOLDED_3D_EDGE_ATTR_STRIDE, FOLDED_3D_FACE_ATTR_STRIDE } from '../../engine/oristudioCpTypes';
+import {
+  FOLDED_3D_EDGE_ATTR_STRIDE,
+  FOLDED_3D_FACE_ATTR_STRIDE,
+} from '../../engine/oristudioCpTypes';
 import { faceNormal, planeFrame } from '../../paper3d/folded3dModelReader';
 import type { FoldOp, FoldPaperSide, FoldPlainOp } from '../document/foldSequenceDocument';
 import type { FoldPlacedScene } from '../engine/foldEngineWire';
@@ -30,7 +33,11 @@ import type { FoldRefused } from './refusalNotice';
  * there is nothing to retry — another refusal, or an op that already says
  * its `up`.
  */
-export function needsUpRetry(op: FoldOp, refused: FoldRefused | null, side: FoldPaperSide | undefined): FoldPaperSide | null {
+export function needsUpRetry(
+  op: FoldOp,
+  refused: FoldRefused | null,
+  side: FoldPaperSide | undefined
+): FoldPaperSide | null {
   if (refused?.refusal.code !== 'needs_up' || side === undefined) return null;
   if (op.kind !== 'valley' && op.kind !== 'mountain') return null;
   return op.on !== undefined && op.up === undefined ? side : null;
@@ -91,7 +98,8 @@ export function foldUpSide(op: FoldPlainOp, sight: FoldUpSight): FoldPaperSide {
   if (mover === undefined || across === undefined) return fallback;
   const seesUp = first.seesUp[planeOf(across)];
   if (seesUp === undefined) return fallback;
-  const frontUp = (face: number) => dot(faceNormal(render, face), planeFrame(render, planeOf(face)).up) > 0;
+  const frontUp = (face: number) =>
+    dot(faceNormal(render, face), planeFrame(render, planeOf(face)).up) > 0;
   // The paper across, as the eye saw it then.
   const acrossSeenFront = frontUp(across) === seesUp;
   // The face at `on` and the hinge's face in its plane look the same way.
@@ -101,7 +109,7 @@ export function foldUpSide(op: FoldPlainOp, sight: FoldUpSight): FoldPaperSide {
     op.line.via === 'crease'
       ? op.angle === 180
       : letter !== null && (op.kind === 'valley') === ((letter === 'valley') === alike);
-  return acrossSeenFront !== folded !== !alike ? 'front' : 'back';
+  return (acrossSeenFront !== folded) !== !alike ? 'front' : 'back';
 }
 
 /** The two faces of the render model along a crease, by its id; null where no edge of it joins two. */
@@ -116,4 +124,5 @@ export function hingeFaces(scene: FoldPlacedScene, crease: number): [number, num
   return null;
 }
 
-const dot = (a: readonly number[], b: readonly number[]) => (a[0] ?? 0) * (b[0] ?? 0) + (a[1] ?? 0) * (b[1] ?? 0) + (a[2] ?? 0) * (b[2] ?? 0);
+const dot = (a: readonly number[], b: readonly number[]) =>
+  (a[0] ?? 0) * (b[0] ?? 0) + (a[1] ?? 0) * (b[1] ?? 0) + (a[2] ?? 0) * (b[2] ?? 0);

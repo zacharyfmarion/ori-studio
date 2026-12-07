@@ -10,7 +10,10 @@ import { PRESET_THEMES, themeCssVariables } from '.';
  * (4.5:1) in every theme whose own body text can reach it.
  */
 
-const APP_CSS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'App.css'), 'utf8');
+const APP_CSS = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), '..', 'App.css'),
+  'utf8'
+);
 
 type Rgb = [number, number, number];
 
@@ -86,7 +89,10 @@ function contrast(a: Rgb, b: Rgb): number {
 const DESCRIPTION = declaration('.start-action__description', 'color');
 const BACKGROUNDS = {
   resting: declaration('.start-action', 'background'),
-  hovered: declaration('.start-action:hover:not(:disabled),\n.start-action:focus-visible', 'background'),
+  hovered: declaration(
+    '.start-action:hover:not(:disabled),\n.start-action:focus-visible',
+    'background'
+  ),
 };
 
 describe('start action description contrast', () => {

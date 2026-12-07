@@ -19,7 +19,11 @@ import {
 import { exploriDocument, replaceExploriDocument } from '../../../explori/handles';
 import { queryExplori, ExploriError } from '../../../explori/exploriService';
 import { exploriMatchQuality } from '../../../explori/matchQuality';
-import { exploriTilingLabel, type ExploriDbConfig, type ExploriResult } from '../../../explori/types';
+import {
+  exploriTilingLabel,
+  type ExploriDbConfig,
+  type ExploriResult,
+} from '../../../explori/types';
 import { reportError } from '../../../monitoring';
 import { isPhoneLayout } from '../../../platform/phoneLayout';
 import type { Point } from '../../../lib/geometry';
@@ -71,13 +75,18 @@ function queued<T>(designId: string, work: () => Promise<T>): Promise<T> {
   const next = previous.then(work, work);
   // Swallowed on the *queue* only: the caller still sees the rejection, but one
   // failed edit must not poison every edit behind it.
-  editQueues.set(designId, next.then(undefined, () => undefined));
+  editQueues.set(
+    designId,
+    next.then(undefined, () => undefined)
+  );
   return next;
 }
 
 export const createExploriSlice: WorkspaceSliceCreator<ExploriSlice> = (set, get) => {
   /** Read the design's live document, or null when the design is of another kind. */
-  const documentFor = async (designId: string): Promise<{ handle: number; document: ExploriDocument } | null> => {
+  const documentFor = async (
+    designId: string
+  ): Promise<{ handle: number; document: ExploriDocument } | null> => {
     const design = selectExploriDesign(get(), designId);
     if (!design) return null;
     const handle = await acquireDesignHandle(designId, 'explori');
@@ -331,7 +340,9 @@ export const createExploriSlice: WorkspaceSliceCreator<ExploriSlice> = (set, get
 
     moveExploriNodes: async (updates: readonly TreeVertexUpdate[]) => {
       const designId = get().activeDesignId;
-      return edit(designId, (document) => applyMoves(document, withMirroredMoves(document, updates)));
+      return edit(designId, (document) =>
+        applyMoves(document, withMirroredMoves(document, updates))
+      );
     },
 
     deleteExploriNode: async (nodeId: number) => {
@@ -339,7 +350,10 @@ export const createExploriSlice: WorkspaceSliceCreator<ExploriSlice> = (set, get
       return edit(designId, (document) => {
         if (nodeId === 0) return null;
         const partner = document.symmetry.enabled ? mirrorExploriNodeId(document, nodeId) : null;
-        const removing = new Set([nodeId, ...(partner !== null && partner !== nodeId ? [partner] : [])]);
+        const removing = new Set([
+          nodeId,
+          ...(partner !== null && partner !== nodeId ? [partner] : []),
+        ]);
         // Only a leaf may go: deleting an interior node would orphan whatever
         // hangs below it, and there is no sensible reattachment to guess at.
         for (const id of removing) {
@@ -370,15 +384,17 @@ export const createExploriSlice: WorkspaceSliceCreator<ExploriSlice> = (set, get
       }));
     },
 
-    setExploriEdgeLength: async (edgeId: number, length: number, updates: readonly TreeVertexUpdate[]) => {
+    setExploriEdgeLength: async (
+      edgeId: number,
+      length: number,
+      updates: readonly TreeVertexUpdate[]
+    ) => {
       const designId = get().activeDesignId;
       return edit(designId, (document) => {
         const moved = applyMoves(document, withMirroredMoves(document, updates));
         return {
           ...moved,
-          edges: moved.edges.map((edge) =>
-            edge.id === edgeId ? { ...edge, length } : edge
-          ),
+          edges: moved.edges.map((edge) => (edge.id === edgeId ? { ...edge, length } : edge)),
         };
       });
     },
@@ -508,9 +524,7 @@ export const createExploriSlice: WorkspaceSliceCreator<ExploriSlice> = (set, get
           patchExploriDesign(get(), designId, {
             searching: false,
             error:
-              error instanceof ExploriError
-                ? error.message
-                : 'The search could not be completed.',
+              error instanceof ExploriError ? error.message : 'The search could not be completed.',
           })
         );
         track(ANALYTICS_EVENTS.exploriSearchFailed, {
@@ -536,8 +550,7 @@ export const createExploriSlice: WorkspaceSliceCreator<ExploriSlice> = (set, get
       if (!kind) return false;
       await get().ensureEditCreasePattern();
       const payload = await kind.sendToEdit(held.handle, {
-        editGridDivisions:
-          get().oristudioCpDocument?.document.crease_pattern.grid.grid_size ?? 0,
+        editGridDivisions: get().oristudioCpDocument?.document.crease_pattern.grid.grid_size ?? 0,
         title: exploriTilingLabel(held.document.selected),
       });
       const ok = await get().importAddOristudioCpText(payload);

@@ -9,6 +9,8 @@
     "apps/cp-detect-architecture-inspector"
   ],
   "scripts": {
+    "format": "cargo fmt --all && node scripts/format-changed.mjs --write",
+    "format:check": "cargo fmt --all --check && node scripts/format-changed.mjs --check",
     "dev:web": "npm --workspace @treemaker/web run dev",
     "dev:desktop": "npm --workspace @treemaker/tauri run dev",
     "dev:cp-detect-inspector": "npm --workspace @treemaker/cp-detect-architecture-inspector run dev",
@@ -29,5 +31,8 @@
     "i18n:extract": "npm --workspace @treemaker/web run i18n:extract",
     "i18n:check": "npm --workspace @treemaker/web run i18n:check",
     "bench:sim": "npm run bench:sim --workspace @treemaker/origami-simulator"
+  },
+  "devDependencies": {
+    "prettier": "3.10.2"
   }
 }

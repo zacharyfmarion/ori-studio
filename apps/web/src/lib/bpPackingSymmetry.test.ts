@@ -163,20 +163,35 @@ describe('bpFlapKeepsMirrorSide', () => {
 
   it('accepts a candidate that stays on its own side', () => {
     expect(
-      bpFlapKeepsMirrorSide(paired, { anchor: { x: 9, y: 8 }, width: 3, height: 0 }, sheet('rectangular', 16, 16), BOOK)
+      bpFlapKeepsMirrorSide(
+        paired,
+        { anchor: { x: 9, y: 8 }, width: 3, height: 0 },
+        sheet('rectangular', 16, 16),
+        BOOK
+      )
     ).toBe(true);
   });
 
   it('refuses one that reaches across the line', () => {
     expect(
-      bpFlapKeepsMirrorSide(paired, { anchor: { x: 6, y: 8 }, width: 3, height: 0 }, sheet('rectangular', 16, 16), BOOK)
+      bpFlapKeepsMirrorSide(
+        paired,
+        { anchor: { x: 6, y: 8 }, width: 3, height: 0 },
+        sheet('rectangular', 16, 16),
+        BOOK
+      )
     ).toBe(false);
   });
 
   it('refuses one that merely comes to rest on the line', () => {
     // A zero-extent flap sitting exactly on the mirror *is* its own reflection.
     expect(
-      bpFlapKeepsMirrorSide(paired, { anchor: { x: 8, y: 8 }, width: 0, height: 0 }, sheet('rectangular', 16, 16), BOOK)
+      bpFlapKeepsMirrorSide(
+        paired,
+        { anchor: { x: 8, y: 8 }, width: 0, height: 0 },
+        sheet('rectangular', 16, 16),
+        BOOK
+      )
     ).toBe(false);
   });
 
@@ -186,7 +201,12 @@ describe('bpFlapKeepsMirrorSide', () => {
     // rather than freezing it where it is.
     const straddling = flap(1, 6, 8, 4, 0);
     expect(
-      bpFlapKeepsMirrorSide(straddling, { anchor: { x: 5, y: 8 }, width: 6, height: 0 }, sheet('rectangular', 16, 16), BOOK)
+      bpFlapKeepsMirrorSide(
+        straddling,
+        { anchor: { x: 5, y: 8 }, width: 6, height: 0 },
+        sheet('rectangular', 16, 16),
+        BOOK
+      )
     ).toBe(true);
   });
 });
@@ -391,7 +411,9 @@ describe('mirrorAfterSheetTransform', () => {
     expect(axisAfter('rectangular', BOOK, FLIP_H)).toBe('verticalHalf');
     expect(axisAfter('rectangular', { ...BOOK, quarterTurn: true }, FLIP_H)).toBe('horizontalHalf');
     expect(axisAfter('rectangular', DIAGONAL, FLIP_H)).toBe('antiDiagonal');
-    expect(axisAfter('rectangular', { ...DIAGONAL, quarterTurn: true }, FLIP_H)).toBe('mainDiagonal');
+    expect(axisAfter('rectangular', { ...DIAGONAL, quarterTurn: true }, FLIP_H)).toBe(
+      'mainDiagonal'
+    );
   });
 
   it('exchanges the halves only when the flip is across the mirror', () => {
@@ -483,7 +505,12 @@ describe('a transformed layout keeps its partners', () => {
         const center = bpPackingSheetCenter(layout);
         // A pair, placed by reflecting one member so it starts exactly mirrored.
         const first = { x: 3, y: 5 };
-        const second = mirrorBpFlapAnchor(first, BOX, center, bpPackingSymmetryAxis(layout, mirror));
+        const second = mirrorBpFlapAnchor(
+          first,
+          BOX,
+          center,
+          bpPackingSymmetryAxis(layout, mirror)
+        );
 
         const movedMirror = mirrorAfterSheetTransform('rectangular', mirror, transform);
         const movedFirst = moveFlap(first, transform);
@@ -504,13 +531,14 @@ describe('a transformed layout keeps its partners', () => {
     const center = bpPackingSheetCenter(layout);
     const sideOf = (anchor: Point, mirror: BpMirrorOrientation) => {
       const axis = bpPackingSymmetryAxis(layout, mirror);
-      const [nx, ny] = axis === 'verticalHalf'
-        ? [1, 0]
-        : axis === 'horizontalHalf'
-          ? [0, 1]
-          : axis === 'mainDiagonal'
-            ? [1, -1]
-            : [1, 1];
+      const [nx, ny] =
+        axis === 'verticalHalf'
+          ? [1, 0]
+          : axis === 'horizontalHalf'
+            ? [0, 1]
+            : axis === 'mainDiagonal'
+              ? [1, -1]
+              : [1, 1];
       return Math.sign(nx * (anchor.x - center.x) + ny * (anchor.y - center.y));
     };
 
@@ -597,9 +625,9 @@ describe('buildMirroredBpFlapMoves', () => {
   });
 
   it('returns nothing when the fold has no mirror on this sheet', () => {
-    expect(build([{ id: 1, loc: { x: 3, y: 9 } }], { mirror: DIAGONAL, sheetSize: [16, 10] })).toEqual(
-      []
-    );
+    expect(
+      build([{ id: 1, loc: { x: 3, y: 9 } }], { mirror: DIAGONAL, sheetSize: [16, 10] })
+    ).toEqual([]);
   });
 });
 

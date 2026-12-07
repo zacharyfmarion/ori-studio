@@ -1,0 +1,374 @@
+{
+  "format": "oristudio.project",
+  "schemaVersion": 8,
+  "minimumReaderSchemaVersion": 11,
+  "createdBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "modifiedBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "workspace": {
+    "id": "workspace",
+    "title": "Reverse one of two stacked flaps",
+    "activeDocumentId": "crease-pattern",
+    "designs": [],
+    "creasePattern": null,
+    "unknownDesigns": [],
+    "foldSequences": [
+      {
+        "formatVersion": 2,
+        "id": "fold-stacked-reverse-on-standing-paper",
+        "title": "Reverse one of two stacked flaps",
+        "paper": {
+          "shape": {
+            "kind": "square"
+          },
+          "startSide": "front"
+        },
+        "style": {
+          "preset": "diagram",
+          "style": {
+            "version": 1,
+            "paper": {
+              "front": "#ffffff",
+              "back": "#b3b3b3"
+            },
+            "edges": {
+              "width": 0.5,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "valleyFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                8,
+                2,
+                1,
+                2
+              ],
+              "cap": "butt"
+            },
+            "valleyDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                4,
+                2
+              ],
+              "cap": "butt"
+            },
+            "foldsAsEdges": false,
+            "auxCreases": {
+              "visible": true,
+              "pen": {
+                "width": 0.25,
+                "color": "#231f20",
+                "dash": null,
+                "cap": "butt"
+              }
+            },
+            "arrows": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "round"
+            },
+            "erode": 0.005,
+            "light": {
+              "enabled": true,
+              "azimuth": 322.19347,
+              "elevation": 42.80915
+            }
+          }
+        },
+        "steps": [
+          {
+            "id": "fstep-stacked-reverse-on-standing-paper-1",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0,
+                0
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:48cbeba9c210621c",
+            "note": "Fold the square in half along its diagonal."
+          },
+          {
+            "id": "fstep-stacked-reverse-on-standing-paper-2",
+            "parent": "fstep-stacked-reverse-on-standing-paper-1",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.5,
+                    0.5
+                  ],
+                  [
+                    1,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.4,
+                0.9
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:26e0c5fe589adcf3",
+            "note": "Fold the triangle in half to stack its two tips."
+          },
+          {
+            "id": "fstep-stacked-reverse-on-standing-paper-3",
+            "parent": "fstep-stacked-reverse-on-standing-paper-2",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.25
+                  ],
+                  [
+                    0.125,
+                    0.125
+                  ]
+                ]
+              },
+              "moving": [
+                0.03125,
+                0.09375
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.03125,
+                0.09375
+              ]
+            },
+            "expect": "fs1:d1d6559b265e08ba",
+            "note": "Stand the opposite corner at 90°."
+          },
+          {
+            "id": "fstep-stacked-reverse-on-standing-paper-4",
+            "parent": "fstep-stacked-reverse-on-standing-paper-3",
+            "op": {
+              "kind": "inside-reverse",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      0
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      0.5,
+                      0.5
+                    ]
+                  }
+                ]
+              },
+              "seed": {
+                "scope": "flaps",
+                "at": [
+                  [
+                    0.08333333333333333,
+                    0.75
+                  ]
+                ]
+              },
+              "plane": {
+                "on": [
+                  0.75,
+                  0.19
+                ],
+                "seen": "front"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.7071067811865476,
+                  -0.7071067811865476
+                ],
+                "d": 0.3535533905932738
+              }
+            },
+            "expect": "fs1:bc5741eaa4323f0f",
+            "note": "Inside-reverse the lower flap, leaving the top tip in place."
+          },
+          {
+            "id": "fstep-stacked-reverse-on-standing-paper-5",
+            "parent": "fstep-stacked-reverse-on-standing-paper-3",
+            "op": {
+              "kind": "inside-reverse",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      0
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      0.5,
+                      0.5
+                    ]
+                  }
+                ]
+              },
+              "seed": {
+                "scope": "all"
+              },
+              "plane": {
+                "on": [
+                  0.75,
+                  0.19
+                ],
+                "seen": "front"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.7071067811865476,
+                  -0.7071067811865476
+                ],
+                "d": 0.3535533905932738
+              }
+            },
+            "expect": "fs1:f82376999ccbfde4",
+            "note": "Inside-reverse both stacked flaps together."
+          },
+          {
+            "id": "fstep-stacked-reverse-on-standing-paper-6",
+            "parent": "fstep-stacked-reverse-on-standing-paper-3",
+            "op": {
+              "kind": "inside-reverse",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      0
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      0.5,
+                      0.5
+                    ]
+                  }
+                ]
+              },
+              "seed": {
+                "scope": "flaps",
+                "at": [
+                  [
+                    0.75,
+                    0.08333333333333333
+                  ]
+                ]
+              },
+              "plane": {
+                "on": [
+                  0.75,
+                  0.19
+                ],
+                "seen": "front"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.7071067811865476,
+                  -0.7071067811865476
+                ],
+                "d": 0.3535533905932738
+              }
+            },
+            "expect": "fs1:13a6d94eb2c23b03",
+            "note": "Inside-reverse the top flap, leaving the lower tip in place."
+          }
+        ]
+      }
+    ],
+    "viewState": {
+      "fold": {
+        "v": 1,
+        "sequenceId": "fold-stacked-reverse-on-standing-paper",
+        "cursor": "fstep-stacked-reverse-on-standing-paper-6"
+      }
+    }
+  },
+  "artifacts": {},
+  "extensions": {}
+}

@@ -1,5 +1,8 @@
 import { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
-import type { OristudioCpDocumentSnapshot, OristudioCpLineSegment } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpDocumentSnapshot,
+  OristudioCpLineSegment,
+} from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { foldedSheetCreases } from '../regions/layerOrderRegion';
 import { heldSpotFor, type HeldSpotEntry } from './heldSpots';
@@ -43,7 +46,12 @@ function line([ax, ay, bx, by, color]: Line): OristudioCpLineSegment {
 }
 
 /** A document of two sheets, the index the kernel builds for it, and each sheet's 1-based line ids. */
-export function heldCanvas(left: Point, right: Point, leftExtra: Line[] = [], rightExtra: Line[] = RIGHT_EXTRA) {
+export function heldCanvas(
+  left: Point,
+  right: Point,
+  leftExtra: Line[] = [],
+  rightExtra: Line[] = RIGHT_EXTRA
+) {
   const leftLines = sheetLines(left, leftExtra);
   const rightLines = sheetLines(right, rightExtra);
   const lines = [...leftLines, ...rightLines];
@@ -60,18 +68,37 @@ export function heldCanvas(left: Point, right: Point, leftExtra: Line[] = [], ri
   } as unknown as OristudioCpDocumentSnapshot;
   const outline = ({ x, y }: Point) => [x, y, x + 4, y, x + 4, y + 4, x, y + 4];
   const index = new CpSheetIndex({
-    bounds: new Float64Array([left.x, left.y, left.x + 4, left.y + 4, right.x, right.y, right.x + 4, right.y + 4]),
+    bounds: new Float64Array([
+      left.x,
+      left.y,
+      left.x + 4,
+      left.y + 4,
+      right.x,
+      right.y,
+      right.x + 4,
+      right.y + 4,
+    ]),
     outlineOffsets: new Uint32Array([0, 4, 8]),
     outlineCoords: new Float64Array([...outline(left), ...outline(right)]),
     lineCounts: new Uint32Array([leftLines.length, rightLines.length]),
     lineSheet: new Int32Array(lines.map((_, at) => (at < leftLines.length ? 0 : 1))),
   });
-  const ids = (from: number, count: number) => Array.from({ length: count }, (_, at) => from + at + 1);
-  return { document, index, left: ids(0, leftLines.length), right: ids(leftLines.length, rightLines.length) };
+  const ids = (from: number, count: number) =>
+    Array.from({ length: count }, (_, at) => from + at + 1);
+  return {
+    document,
+    index,
+    left: ids(0, leftLines.length),
+    right: ids(leftLines.length, rightLines.length),
+  };
 }
 
 /** A spot at `point` on the sheet `lines` (of `at`) lie on, keyed to it as it is. */
-export function keyedHeldSpot(at: ReturnType<typeof heldCanvas>, lines: number[], point: Point): HeldSpotEntry {
+export function keyedHeldSpot(
+  at: ReturnType<typeof heldCanvas>,
+  lines: number[],
+  point: Point
+): HeldSpotEntry {
   const creases = foldedSheetCreases(at.document, at.index, lines);
   if (!creases) throw new Error('the lines lie on one sheet');
   return { kind: 'spot', spot: heldSpotFor(creases, point) };

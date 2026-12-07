@@ -7,11 +7,7 @@
  * (`folded3dWindowFigures.ts` there).
  */
 
-import {
-  fitExtent,
-  type OrbitView,
-  type RenderSettings,
-} from '@treemaker/origami-simulator';
+import { fitExtent, type OrbitView, type RenderSettings } from '@treemaker/origami-simulator';
 import type { OristudioCpFoldedFigureDisplayStyle } from '../engine/oristudioCpTypes';
 import type { Folded3dMeshPayload } from './foldedMeshSource';
 import type { PaperStyle } from '../lib/paper/paperStyle';
@@ -157,9 +153,13 @@ export function folded3dMeshPayload(mesh: Folded3dMesh): {
   const auxEnds = mesh.topology.auxEnds?.slice() ?? new Uint8Array(edgeAssignments.length);
   // A skins mesh's faces per run of indices, which its per-face fills split
   // draws by, when it was built for fills (Fold's pane): none otherwise.
-  const faceRuns = !mesh.spatial && mesh.faceRuns
-    ? { start: mesh.faceRuns.start.slice().buffer as ArrayBuffer, face: mesh.faceRuns.face.slice().buffer as ArrayBuffer }
-    : undefined;
+  const faceRuns =
+    !mesh.spatial && mesh.faceRuns
+      ? {
+          start: mesh.faceRuns.start.slice().buffer as ArrayBuffer,
+          face: mesh.faceRuns.face.slice().buffer as ArrayBuffer,
+        }
+      : undefined;
   const payload: Folded3dMeshPayload = {
     positions: positions.buffer as ArrayBuffer,
     textureDim: mesh.topology.textureDim,
@@ -173,7 +173,10 @@ export function folded3dMeshPayload(mesh: Folded3dMesh): {
     sheet: mesh.sheet,
     skins: mesh.skins,
     spatial: mesh.spatial,
-    displacement: mesh.displacement ? packFolded3dPositionTexture(mesh.displacement, mesh.topology.textureDim).buffer as ArrayBuffer : undefined,
+    displacement: mesh.displacement
+      ? (packFolded3dPositionTexture(mesh.displacement, mesh.topology.textureDim)
+          .buffer as ArrayBuffer)
+      : undefined,
     translucent: mesh.translucent,
     undetermined: mesh.undetermined,
     undeterminedFaceAlpha: UNDETERMINED_FACE_ALPHA,

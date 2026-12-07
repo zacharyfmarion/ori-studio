@@ -95,17 +95,34 @@ export type FoldReverseKindOption = FoldKindChoiceOption<FoldReverseKind>;
 export type FoldReversePreference = 'auto' | FoldReverseKind;
 
 /** Select intent before locating a line, without guessing which kind can land. */
-function reversePreference(t: TFunction, requested: FoldReverseKind | null, verbs: FoldToolWindowVerbs, readOnly: boolean): FoldKindChoice<FoldReversePreference> {
+function reversePreference(
+  t: TFunction,
+  requested: FoldReverseKind | null,
+  verbs: FoldToolWindowVerbs,
+  readOnly: boolean
+): FoldKindChoice<FoldReversePreference> {
   const auto = t('tools:fold.reverse.auto', 'Automatic');
   return {
     label: t('tools:fold.reverse.requestedKind', 'Reverse kind'),
     value: requested ?? 'auto',
     options: [
       { value: 'auto', short: auto, label: auto, disabled: false, reason: null },
-      ...FOLD_REVERSE_KINDS.map((value) => ({ value, short: value === 'inside' ? t('tools:fold.reverse.inside', 'Inside') : t('tools:fold.reverse.outside', 'Outside'), label: foldReverseKindLabel(t, value), disabled: false, reason: null })),
+      ...FOLD_REVERSE_KINDS.map((value) => ({
+        value,
+        short:
+          value === 'inside'
+            ? t('tools:fold.reverse.inside', 'Inside')
+            : t('tools:fold.reverse.outside', 'Outside'),
+        label: foldReverseKindLabel(t, value),
+        disabled: false,
+        reason: null,
+      })),
     ],
     disabled: readOnly,
-    note: t('tools:fold.reverse.intentHelp', 'Automatic uses the kind that fits. A chosen kind stays selected if it cannot fold.'),
+    note: t(
+      'tools:fold.reverse.intentHelp',
+      'Automatic uses the kind that fits. A chosen kind stays selected if it cannot fold.'
+    ),
     set: (kind) => verbs.setReverseKind?.(kind === 'auto' ? null : kind),
   };
 }
@@ -147,8 +164,15 @@ export function choiceStepper(
     label,
     value:
       value ??
-      t('tools:fold.reverse.ofCount', '{{index}} of {{total}}', { index: Math.min(index, count - 1) + 1, total: count }),
-    previous: { label: t('tools:fold.reverse.previous', 'Previous'), disabled, run: () => step(-1) },
+      t('tools:fold.reverse.ofCount', '{{index}} of {{total}}', {
+        index: Math.min(index, count - 1) + 1,
+        total: count,
+      }),
+    previous: {
+      label: t('tools:fold.reverse.previous', 'Previous'),
+      disabled,
+      run: () => step(-1),
+    },
     next: { label: t('tools:fold.reverse.next', 'Next'), disabled, run: () => step(1) },
   };
 }
@@ -175,16 +199,38 @@ function reverseControls(
             reason: null,
           })),
           disabled: readOnly,
-          note: t('tools:fold.reverse.bothFit', 'Both kinds fit here: choose which way the tip goes.'),
+          note: t(
+            'tools:fold.reverse.bothFit',
+            'Both kinds fit here: choose which way the tip goes.'
+          ),
           set: (kind) => verbs.setReverseKind?.(kind),
         }
       : null,
-    opening: choiceStepper(t, t('tools:fold.reverse.opening', 'Opening'), reverse.way, reverse.ways, verbs.stepOpening, readOnly),
-    order: choiceStepper(t, t('tools:fold.reverse.order', 'Layer order'), reverse.order, reverse.orders, verbs.stepOrder, readOnly),
+    opening: choiceStepper(
+      t,
+      t('tools:fold.reverse.opening', 'Opening'),
+      reverse.way,
+      reverse.ways,
+      verbs.stepOpening,
+      readOnly
+    ),
+    order: choiceStepper(
+      t,
+      t('tools:fold.reverse.order', 'Layer order'),
+      reverse.order,
+      reverse.orders,
+      verbs.stepOrder,
+      readOnly
+    ),
   };
 }
 
-function previewInstructions(t: TFunction, action: string, host: FoldToolHost, view: FoldToolWindowView): FoldToolInstructions {
+function previewInstructions(
+  t: TFunction,
+  action: string,
+  host: FoldToolHost,
+  view: FoldToolWindowView
+): FoldToolInstructions {
   return {
     heading: t('tools:fold.window.instructions', 'Instructions'),
     items: [
@@ -196,7 +242,14 @@ function previewInstructions(t: TFunction, action: string, host: FoldToolHost, v
     current: 0,
     notes: [
       ...(view.preview ? queuedNote(t, view.preview) : []),
-      ...(view.reverse?.truncated ? [t('tools:fold.reverse.openingsTruncated', 'More openings may exist. Narrow the selected flaps to explore them.')] : []),
+      ...(view.reverse?.truncated
+        ? [
+            t(
+              'tools:fold.reverse.openingsTruncated',
+              'More openings may exist. Narrow the selected flaps to explore them.'
+            ),
+          ]
+        : []),
     ],
   };
 }
@@ -214,7 +267,9 @@ export function reverseToolWindow(
     const title = foldToolLabel(t, 'inside-reverse');
     // Once the line is in: the flaps that reverse, as the preview's steps pick them.
     const then = host.coarse
-      ? t('tools:fold.steps.reverseFinishTouch', 'Pick which flaps reverse, then tap {{action}}.', { action: title })
+      ? t('tools:fold.steps.reverseFinishTouch', 'Pick which flaps reverse, then tap {{action}}.', {
+          action: title,
+        })
       : t('tools:fold.steps.reverseFinish', 'Pick which flaps reverse, then press Enter.');
     return {
       phase: 'locate',
@@ -233,7 +288,8 @@ export function reverseToolWindow(
   }
   const title = foldReverseKindLabel(t, reverse.kind);
   const compound = reverseControls(t, reverse, verbs, readOnly);
-  const settings = 2 + (compound.kind ? 1 : 0) + (compound.opening ? 1 : 0) + (compound.order ? 1 : 0);
+  const settings =
+    2 + (compound.kind ? 1 : 0) + (compound.opening ? 1 : 0) + (compound.order ? 1 : 0);
   return {
     phase: 'preview',
     title,
@@ -248,7 +304,10 @@ export function reverseToolWindow(
       disabled: readOnly,
       swap: verbs.swapSide,
     },
-    layers: preview.section || !preview.refused ? layersSection(t, preview, verbs, readOnly, host.coarse) : null,
+    layers:
+      preview.section || !preview.refused
+        ? layersSection(t, preview, verbs, readOnly, host.coarse)
+        : null,
     refusal: preview.refused
       ? foldRefusalNotice(
           t,

@@ -32,7 +32,9 @@ import {
  * 0.5% to 20% of the model; an affine one moves a point 0.5% to 25% of the
  * way back to the sheet along its axis (in every direction only at no skew).
  */
-export const SPREAD_AMOUNT_RANGE: Readonly<Record<SpreadKind, { readonly min: number; readonly max: number }>> = {
+export const SPREAD_AMOUNT_RANGE: Readonly<
+  Record<SpreadKind, { readonly min: number; readonly max: number }>
+> = {
   connected: { min: 0, max: 2 },
   depth: { min: 0.005, max: 0.2 },
   affine: { min: 0.005, max: 0.25 },
@@ -49,7 +51,11 @@ export const SPREAD_AXIS_RANGE = { min: 0, max: 179 } as const;
  * 2026-10-04: "depth based ON for folded figures, set to down and 2.5%". It
  * was every new flat pose's until affine took its place (2026-10-05).
  */
-export const DEFAULT_DEPTH_SPREAD: DepthSpreadOptions = { kind: 'depth', amount: 0.025, toward: 'down' };
+export const DEFAULT_DEPTH_SPREAD: DepthSpreadOptions = {
+  kind: 'depth',
+  amount: 0.025,
+  toward: 'down',
+};
 
 /**
  * The affine spread Affine starts from when no earlier picture has one: the
@@ -71,7 +77,12 @@ export const DEFAULT_AFFINE_SPREAD: AffineSpreadOptions = {
  * Amount is stored as a height multiplier (0–2); the UI shows 0–100%,
  * so the default multiplier of 0.14 displays as 7%.
  */
-export const DEFAULT_CONNECTED_SPREAD: ConnectedSpread = { kind: 'connected', version: 1, amount: 0.14, reveal: [0.8, 0.6] };
+export const DEFAULT_CONNECTED_SPREAD: ConnectedSpread = {
+  kind: 'connected',
+  version: 1,
+  amount: 0.14,
+  reveal: [0.8, 0.6],
+};
 
 export const DEFAULT_LAYER_SPREAD: LayerSpreadOptions = DEFAULT_CONNECTED_SPREAD;
 
@@ -81,14 +92,21 @@ export const DEFAULT_LAYER_SPREAD: LayerSpreadOptions = DEFAULT_CONNECTED_SPREAD
  */
 export function clampSpreadAmount(kind: SpreadKind, amount: number): number {
   const { min, max } = SPREAD_AMOUNT_RANGE[kind];
-  const fallback = kind === 'connected' ? DEFAULT_CONNECTED_SPREAD.amount : kind === 'depth' ? DEFAULT_DEPTH_SPREAD.amount : DEFAULT_AFFINE_SPREAD.amount;
+  const fallback =
+    kind === 'connected'
+      ? DEFAULT_CONNECTED_SPREAD.amount
+      : kind === 'depth'
+        ? DEFAULT_DEPTH_SPREAD.amount
+        : DEFAULT_AFFINE_SPREAD.amount;
   const within = Number.isFinite(amount) ? Math.min(max, Math.max(min, amount)) : fallback;
   return Number(within.toFixed(4));
 }
 
 /** A skew an affine spread may take: 0 to 1, to a hundredth. */
 export function clampSpreadSkew(skew: number): number {
-  const within = Number.isFinite(skew) ? Math.min(1, Math.max(0, skew)) : DEFAULT_AFFINE_SPREAD.skew;
+  const within = Number.isFinite(skew)
+    ? Math.min(1, Math.max(0, skew))
+    : DEFAULT_AFFINE_SPREAD.skew;
   return Number(within.toFixed(2));
 }
 
@@ -121,7 +139,9 @@ export const DEFAULT_SPREAD_STARTS: LayerSpreadStarts = {
 /** Creation defaults for Diagram and Edit. Persisted values use the version in the file. */
 export const SHARED_CONNECTED_SPREAD: ConnectedSpread = { ...DEFAULT_CONNECTED_SPREAD, version: 3 };
 export const SHARED_SPREAD_STARTS: LayerSpreadStarts = {
-  ...DEFAULT_SPREAD_STARTS, any: SHARED_CONNECTED_SPREAD, connected: SHARED_CONNECTED_SPREAD,
+  ...DEFAULT_SPREAD_STARTS,
+  any: SHARED_CONNECTED_SPREAD,
+  connected: SHARED_CONNECTED_SPREAD,
 };
 
 /** Borrow the controls of another picture when creating a new spread. */
@@ -138,13 +158,17 @@ export function startedSpread(spread: LayerSpreadOptions): LayerSpreadOptions {
  *
  * Diagram and Edit create shared-scale spreads. Other callers retain their own start policy.
  */
-export function spreadStartsAmong(earlier: Iterable<LayerSpreadOptions>, defaults: LayerSpreadStarts = DEFAULT_SPREAD_STARTS): LayerSpreadStarts {
+export function spreadStartsAmong(
+  earlier: Iterable<LayerSpreadOptions>,
+  defaults: LayerSpreadStarts = DEFAULT_SPREAD_STARTS
+): LayerSpreadStarts {
   let any: LayerSpreadOptions | null = null;
   let depth: DepthSpreadOptions | null = null;
   let affine: AffineSpreadOptions | null = null;
   let connected: ConnectedSpread | null = null;
   for (const seen of earlier) {
-    const spread = defaults.connected.version === 3 ? startedSpread(seen) : spreadOutOfPerspective(seen);
+    const spread =
+      defaults.connected.version === 3 ? startedSpread(seen) : spreadOutOfPerspective(seen);
     any ??= spread;
     if (spread.kind === 'depth') depth ??= spread;
     else if (spread.kind === 'affine') affine ??= spread;
@@ -171,10 +195,19 @@ export function spreadOutOfPerspective<Spread extends LayerSpreadOptions>(spread
 }
 
 /** Whether two spreads, or their absence, are one. */
-export function sameSpread(a: LayerSpreadOptions | null | undefined, b: LayerSpreadOptions | null | undefined): boolean {
+export function sameSpread(
+  a: LayerSpreadOptions | null | undefined,
+  b: LayerSpreadOptions | null | undefined
+): boolean {
   if (a === b || (a == null && b == null)) return true;
   if (a == null || b == null || a.kind !== b.kind || a.amount !== b.amount) return false;
-  if (a.kind === 'connected') return b.kind === 'connected' && a.version === b.version && a.reveal[0] === b.reveal[0] && a.reveal[1] === b.reveal[1];
+  if (a.kind === 'connected')
+    return (
+      b.kind === 'connected' &&
+      a.version === b.version &&
+      a.reveal[0] === b.reveal[0] &&
+      a.reveal[1] === b.reveal[1]
+    );
   if (a.kind === 'depth') return b.kind === 'depth' && a.toward === b.toward;
   return b.kind === 'affine' && a.keep === b.keep && a.skew === b.skew && a.axisDeg === b.axisDeg;
 }
@@ -213,7 +246,10 @@ export const LAYER_SPREAD_EDIT_VERBS: ReadonlySet<string> = new Set([
  * itself when the edit is not for its kind — a direction for an affine one, a
  * skew for one by depth — which an edit undone under a drag can leave.
  */
-export function withSpreadField(spread: LayerSpreadOptions, edit: LayerSpreadEdit): LayerSpreadOptions {
+export function withSpreadField(
+  spread: LayerSpreadOptions,
+  edit: LayerSpreadEdit
+): LayerSpreadOptions {
   switch (edit.verb) {
     case 'spread-reveal-axis': {
       if (spread.kind !== 'connected') return spread;
@@ -228,7 +264,9 @@ export function withSpreadField(spread: LayerSpreadOptions, edit: LayerSpreadEdi
         ? { ...spread, amount: clampSpreadAmount(spread.kind, edit.amount) }
         : spread;
     case 'spread-equal-opening':
-      return spread.kind === 'connected' ? { ...spread, version: 3, amount: clampSpreadAmount('connected', edit.amount) } : spread;
+      return spread.kind === 'connected'
+        ? { ...spread, version: 3, amount: clampSpreadAmount('connected', edit.amount) }
+        : spread;
     case 'spread-direction':
       return spread.kind === 'depth' ? { ...spread, toward: edit.toward } : spread;
     case 'spread-keep':
@@ -236,7 +274,9 @@ export function withSpreadField(spread: LayerSpreadOptions, edit: LayerSpreadEdi
     case 'spread-skew':
       return spread.kind === 'affine' ? { ...spread, skew: clampSpreadSkew(edit.skew) } : spread;
     case 'spread-axis':
-      return spread.kind === 'affine' ? { ...spread, axisDeg: clampSpreadAxis(edit.axisDeg) } : spread;
+      return spread.kind === 'affine'
+        ? { ...spread, axisDeg: clampSpreadAxis(edit.axisDeg) }
+        : spread;
   }
 }
 
@@ -246,7 +286,10 @@ export function withSpreadField(spread: LayerSpreadOptions, edit: LayerSpreadEdi
  * through, so a picture that moves need not jump to its spread when it comes
  * to rest. Never stored: a weighted amount may be under the range's minimum.
  */
-export function weightedSpread(spread: LayerSpreadOptions | null, weight: number): LayerSpreadOptions | null {
+export function weightedSpread(
+  spread: LayerSpreadOptions | null,
+  weight: number
+): LayerSpreadOptions | null {
   if (!spread || !(weight > 0)) return null;
   return weight >= 1 ? spread : { ...spread, amount: spread.amount * weight };
 }
@@ -266,7 +309,9 @@ const SPREAD_FIELDS: Readonly<Record<SpreadKind, ReadonlySet<string>>> = {
  * at all, is damage (null). What either means is the caller's: a Diagram step
  * becomes a newer build's, a Fold step carries it.
  */
-export function readLayerSpread(value: unknown): LayerSpreadOptions | undefined | typeof NEWER | null {
+export function readLayerSpread(
+  value: unknown
+): LayerSpreadOptions | undefined | typeof NEWER | null {
   if (value === undefined) return undefined;
   if (!isRecord(value)) return null;
   const kind = value.kind === undefined ? 'depth' : value.kind;
@@ -279,10 +324,21 @@ export function readLayerSpread(value: unknown): LayerSpreadOptions | undefined 
   if (amount === null || amount < 0 || (amount === 0 && known !== 'connected')) return null;
   const past = amount > SPREAD_AMOUNT_RANGE[known].max;
   if (known === 'connected') {
-    if (typeof value.version !== 'number' || !Array.isArray(value.reveal) || value.reveal.length !== 2) return null;
-    const x = finiteNumber(value.reveal[0]), y = finiteNumber(value.reveal[1]);
+    if (
+      typeof value.version !== 'number' ||
+      !Array.isArray(value.reveal) ||
+      value.reveal.length !== 2
+    )
+      return null;
+    const x = finiteNumber(value.reveal[0]),
+      y = finiteNumber(value.reveal[1]);
     if (x === null || y === null) return null;
-    if (past || (value.version !== 1 && value.version !== 2 && value.version !== 3) || Math.hypot(x, y) > 2.00001) return NEWER;
+    if (
+      past ||
+      (value.version !== 1 && value.version !== 2 && value.version !== 3) ||
+      Math.hypot(x, y) > 2.00001
+    )
+      return NEWER;
     return { kind: 'connected', version: value.version, amount, reveal: [x, y] };
   }
   if (known === 'depth') {
@@ -308,10 +364,22 @@ export function readLayerSpread(value: unknown): LayerSpreadOptions | undefined 
 
 /** A spread as a file holds it: every field named, in a fixed order, so a read and a write give back the same bytes. */
 export function writeLayerSpread(spread: LayerSpreadOptions): Record<string, unknown> {
-  if (spread.kind === 'connected') return { kind: spread.kind, version: spread.version, amount: spread.amount, reveal: [...spread.reveal] };
+  if (spread.kind === 'connected')
+    return {
+      kind: spread.kind,
+      version: spread.version,
+      amount: spread.amount,
+      reveal: [...spread.reveal],
+    };
   return spread.kind === 'depth'
     ? { kind: spread.kind, amount: spread.amount, toward: spread.toward }
-    : { kind: spread.kind, amount: spread.amount, keep: spread.keep, skew: spread.skew, axisDeg: spread.axisDeg };
+    : {
+        kind: spread.kind,
+        amount: spread.amount,
+        keep: spread.keep,
+        skew: spread.skew,
+        axisDeg: spread.axisDeg,
+      };
 }
 
 /**

@@ -7,7 +7,15 @@ import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls
 import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
 import type { FoldOp } from '../document/foldSequenceDocument';
 import { prepareRepeat, type RepeatSourceStep } from './repeatPreparation';
-import { faceAt, mappedPoint, modelMap, reflection, repeatSymmetries, sheetRing, verifiedSymmetry } from './repeatGeometry';
+import {
+  faceAt,
+  mappedPoint,
+  modelMap,
+  reflection,
+  repeatSymmetries,
+  sheetRing,
+  verifiedSymmetry,
+} from './repeatGeometry';
 import { insideConvex, toPoint } from '../canvas/foldCanvasGeometry';
 import { appendFoldStep, appendFoldSteps } from '../document/foldSequenceEdits';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
@@ -19,7 +27,7 @@ async function anyScenes() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({
     module: readFileSync(
-      resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'),
+      resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm')
     ),
   });
   const raw = new wasm.FoldEngine();
@@ -40,14 +48,21 @@ describe('sequential Repeat through the public engine', () => {
     if (sheet.status !== 'ok') throw new Error('sheet');
     const op: FoldOp = {
       kind: 'valley',
-      line: { via: 'free', through: [[0.6, 1], [1, 0.6]] },
+      line: {
+        via: 'free',
+        through: [
+          [0.6, 1],
+          [1, 0.6],
+        ],
+      },
       moving: [0.95, 0.95],
       seed: { scope: 'all' },
     };
     const source = e.step(sheet.state, op);
     if (source.status !== 'ok') throw new Error(JSON.stringify(source));
     const request = {
-      parent: source.state, axis,
+      parent: source.state,
+      axis,
       steps: [{ id: 'corner', before: sheet.state, after: source.state, op }],
       source: { first: 'corner', last: 'corner', revision: 'test' },
     };
@@ -56,10 +71,17 @@ describe('sequential Repeat through the public engine', () => {
     let attempts = 0;
     // Exercise both public refusal envelopes at the preparation boundary. All
     // candidates and their replay still come from the native order solver.
-    const prepared = prepareRepeat({ ...e, step: (...args) => {
-      if (attempts++ === 0) return { status: 'refused', refusal, fixes: [], faces: [], vertices: [] };
-      return e.step(...args);
-    } }, request);
+    const prepared = prepareRepeat(
+      {
+        ...e,
+        step: (...args) => {
+          if (attempts++ === 0)
+            return { status: 'refused', refusal, fixes: [], faces: [], vertices: [] };
+          return e.step(...args);
+        },
+      },
+      request
+    );
     expect(prepared.status).toBe('ready');
     if (prepared.status !== 'ready') return;
     expect(prepared.op.steps.at(-1)!.expect).toBe(expected.op.steps.at(-1)!.expect);
@@ -128,7 +150,9 @@ describe('sequential Repeat through the public engine', () => {
     const expanded = appendFoldSteps(original, 's1', prepared.op.steps);
     expect(expanded?.document.steps).toHaveLength(4);
     const read = readFoldSequence(
-      JSON.parse(JSON.stringify(writeFoldSequence({ document: appended!.document, readOnlyRaw: null }))),
+      JSON.parse(
+        JSON.stringify(writeFoldSequence({ document: appended!.document, readOnlyRaw: null }))
+      )
     );
     expect(read?.document.steps.at(-1)?.op?.kind).toBe('repeat');
     const fresh = await engine();
@@ -149,7 +173,9 @@ describe('sequential Repeat through the public engine', () => {
     });
     const bad = {
       ...prepared.op,
-      steps: prepared.op.steps.map((entry, i) => (i === 1 ? { ...entry, expect: 'fs1:incorrect' } : entry)),
+      steps: prepared.op.steps.map((entry, i) =>
+        i === 1 ? { ...entry, expect: 'fs1:incorrect' } : entry
+      ),
     };
     expect(e.step(current, bad)).toMatchObject({
       status: 'refused',
@@ -231,8 +257,9 @@ describe('sequential Repeat through the public engine', () => {
         source: { first: 'end', last: 'end', revision: 'test' },
       });
       expect(prepared, JSON.stringify(prepared)).toMatchObject({ status: 'ready' });
-      if (prepared.status === 'ready') expect(e.step(one.state, prepared.op)).toMatchObject({ status: 'ok' });
-    },
+      if (prepared.status === 'ready')
+        expect(e.step(one.state, prepared.op)).toMatchObject({ status: 'ok' });
+    }
   );
 
   it('refuses a range that already folds across the destination, without changing source states', async () => {
@@ -320,9 +347,9 @@ describe('sequential Repeat through the public engine', () => {
               steps: [{ id: 'r', parent: null, op: prepared.op }],
             },
             readOnlyRaw: null,
-          }),
-        ),
-      ),
+          })
+        )
+      )
     )!;
     const readOp = saved.document.steps[0]!.op;
     if (!readOp) throw new Error('unreadable history recipe');
@@ -356,7 +383,13 @@ describe('sequential Repeat through the public engine', () => {
       if (!node.op) throw new Error('locked');
       let result;
       if (node.op.kind === 'unfold-to') {
-        const dependency = resolveFoldReturn(individual.document, node.parent, node.op, sheetNode, states);
+        const dependency = resolveFoldReturn(
+          individual.document,
+          node.parent,
+          node.op,
+          sheetNode,
+          states
+        );
         if ('code' in dependency) throw new Error(dependency.code);
         result = e.returnTo(state, dependency.target, dependency.history);
       } else result = e.step(state, node.op, node.choices);
@@ -440,7 +473,7 @@ describe('sequential Repeat through the public engine', () => {
       });
       if (expectedFold.status !== 'ok') throw new Error(JSON.stringify(expectedFold));
       expect(prepared.op.steps[1]!.expect).toBe(expectedFold.fingerprint);
-    },
+    }
   );
 
   it('mirrors finite precreases across an oblique axis without extending their material extent', async () => {
@@ -491,44 +524,86 @@ describe('sequential Repeat through the public engine', () => {
   // the half's middle onto the precrease: a crease of the paper the mirror
   // folds, where no one layer lies.
   it.each([
-    ['the vertical book fold across the diagonal y = x', [[0.5, 0], [0.5, 1]], [0.25, 0.5], { n: [-Math.SQRT1_2, Math.SQRT1_2], d: 0 }],
-    ['the vertical book fold across the diagonal x + y = 1', [[0.5, 0], [0.5, 1]], [0.25, 0.5], { n: [Math.SQRT1_2, Math.SQRT1_2], d: Math.SQRT1_2 }],
-    ['the horizontal book fold across the diagonal y = x', [[0, 0.5], [1, 0.5]], [0.5, 0.25], { n: [-Math.SQRT1_2, Math.SQRT1_2], d: 0 }],
-    ['the diagonal y = x across the vertical center line', [[0, 0], [1, 1]], [0.75, 0.25], { n: [1, 0], d: 0.5 }],
-  ] as const)('repeats %s onto the perpendicular precrease', async (_label, through, moving, mirrorAxis) => {
-    const e = await engine();
-    const sheet = e.sheet({ shape: { kind: 'square' }, startSide: 'front' });
-    if (sheet.status !== 'ok') throw new Error('sheet');
-    const mirror = (p: readonly [number, number]) => mappedPoint(reflection(mirrorAxis), p);
-    const precrease = (line: readonly (readonly [number, number])[], toward: readonly [number, number]): FoldOp => ({
-      kind: 'precrease',
-      direction: 'valley',
-      line: { via: 'free', through: [line[0]!, line[1]!] },
-      moving: toward,
-      seed: { scope: 'all' },
-    });
-    const op = precrease(through, moving);
-    const one = e.step(sheet.state, op);
-    if (one.status !== 'ok') throw new Error(JSON.stringify(one));
-    const prepared = prepareRepeat(e, {
-      parent: one.state,
-      axis: mirrorAxis,
-      source: { first: 'a', last: 'a', revision: 'test' },
-      steps: [{ id: 'a', before: sheet.state, after: one.state, op }],
-    });
-    if (prepared.status !== 'ready') throw new Error(JSON.stringify(prepared));
-    expect(prepared.matched).toEqual([0]);
-    const [mirrored] = prepared.op.steps;
-    if (mirrored?.op.kind !== 'precrease' || mirrored.op.seed.scope !== 'flaps') throw new Error(JSON.stringify(mirrored));
-    // It names the half it folds at a point one face holds.
-    const scene = e.scene(one.state);
-    for (const at of mirrored.op.seed.at)
-      expect(scene.faces.filter((_, i) => insideConvex(sheetRing(scene, i), toPoint(at), 1e-6)), at.join(', ')).toHaveLength(1);
-    // The same state as the mirror precreased by hand.
-    const byHand = e.step(one.state, precrease(through.map(mirror), mirror(moving)));
-    if (byHand.status !== 'ok') throw new Error(JSON.stringify(byHand));
-    expect(mirrored.expect).toBe(byHand.fingerprint);
-  });
+    [
+      'the vertical book fold across the diagonal y = x',
+      [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+      [0.25, 0.5],
+      { n: [-Math.SQRT1_2, Math.SQRT1_2], d: 0 },
+    ],
+    [
+      'the vertical book fold across the diagonal x + y = 1',
+      [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+      [0.25, 0.5],
+      { n: [Math.SQRT1_2, Math.SQRT1_2], d: Math.SQRT1_2 },
+    ],
+    [
+      'the horizontal book fold across the diagonal y = x',
+      [
+        [0, 0.5],
+        [1, 0.5],
+      ],
+      [0.5, 0.25],
+      { n: [-Math.SQRT1_2, Math.SQRT1_2], d: 0 },
+    ],
+    [
+      'the diagonal y = x across the vertical center line',
+      [
+        [0, 0],
+        [1, 1],
+      ],
+      [0.75, 0.25],
+      { n: [1, 0], d: 0.5 },
+    ],
+  ] as const)(
+    'repeats %s onto the perpendicular precrease',
+    async (_label, through, moving, mirrorAxis) => {
+      const e = await engine();
+      const sheet = e.sheet({ shape: { kind: 'square' }, startSide: 'front' });
+      if (sheet.status !== 'ok') throw new Error('sheet');
+      const mirror = (p: readonly [number, number]) => mappedPoint(reflection(mirrorAxis), p);
+      const precrease = (
+        line: readonly (readonly [number, number])[],
+        toward: readonly [number, number]
+      ): FoldOp => ({
+        kind: 'precrease',
+        direction: 'valley',
+        line: { via: 'free', through: [line[0]!, line[1]!] },
+        moving: toward,
+        seed: { scope: 'all' },
+      });
+      const op = precrease(through, moving);
+      const one = e.step(sheet.state, op);
+      if (one.status !== 'ok') throw new Error(JSON.stringify(one));
+      const prepared = prepareRepeat(e, {
+        parent: one.state,
+        axis: mirrorAxis,
+        source: { first: 'a', last: 'a', revision: 'test' },
+        steps: [{ id: 'a', before: sheet.state, after: one.state, op }],
+      });
+      if (prepared.status !== 'ready') throw new Error(JSON.stringify(prepared));
+      expect(prepared.matched).toEqual([0]);
+      const [mirrored] = prepared.op.steps;
+      if (mirrored?.op.kind !== 'precrease' || mirrored.op.seed.scope !== 'flaps')
+        throw new Error(JSON.stringify(mirrored));
+      // It names the half it folds at a point one face holds.
+      const scene = e.scene(one.state);
+      for (const at of mirrored.op.seed.at)
+        expect(
+          scene.faces.filter((_, i) => insideConvex(sheetRing(scene, i), toPoint(at), 1e-6)),
+          at.join(', ')
+        ).toHaveLength(1);
+      // The same state as the mirror precreased by hand.
+      const byHand = e.step(one.state, precrease(through.map(mirror), mirror(moving)));
+      if (byHand.status !== 'ok') throw new Error(JSON.stringify(byHand));
+      expect(mirrored.expect).toBe(byHand.fingerprint);
+    }
+  );
 
   // A kite base mirrored across its diagonal. The axiom's first input starts
   // at the tip, where the body and both flaps meet, and both its roots cross
@@ -547,25 +622,45 @@ describe('sequential Repeat through the public engine', () => {
       const t = Math.SQRT2 - 1;
       const bottom: FoldOp = {
         kind: 'valley',
-        line: { via: 'free', through: [[0, 0], [1, t]] },
+        line: {
+          via: 'free',
+          through: [
+            [0, 0],
+            [1, t],
+          ],
+        },
         moving: [0.9, 0.1],
         seed: { scope: 'all' },
       };
       const left: FoldOp = {
         kind: 'valley',
-        line: { via: 'free', through: [[0, 0], [t, 1]] },
+        line: {
+          via: 'free',
+          through: [
+            [0, 0],
+            [t, 1],
+          ],
+        },
         moving: [0.1, 0.9],
         seed: { scope: 'all' },
       };
       const across: FoldOp = {
         kind: 'precrease',
         direction: 'valley',
-        line: { via: 'free', through: [[0.9, 0.3], [0.3, 0.9]] },
+        line: {
+          via: 'free',
+          through: [
+            [0.9, 0.3],
+            [0.3, 0.9],
+          ],
+        },
         moving: [0.9, 0.9],
         seed: { scope: 'all' },
       };
       let base = sheet.state;
-      for (const op of order === 'bottom flap first' ? [bottom, left, across] : [left, bottom, across]) {
+      for (const op of order === 'bottom flap first'
+        ? [bottom, left, across]
+        : [left, bottom, across]) {
         const landed = e.step(base, op);
         if (landed.status !== 'ok') throw new Error(JSON.stringify(landed));
         base = landed.state;
@@ -584,7 +679,10 @@ describe('sequential Repeat through the public engine', () => {
             { kind: 'edge', a: s(crossing), b: s([0.6, 0.6]) },
           ],
         }) as const;
-      const roots = e.axiomCandidates(base, line((p) => p));
+      const roots = e.axiomCandidates(
+        base,
+        line((p) => p)
+      );
       if (roots.status !== 'ok') throw new Error(JSON.stringify(roots));
       expect(roots.candidates).toHaveLength(2);
       const chosen = roots.candidates[root]!.line;
@@ -592,13 +690,19 @@ describe('sequential Repeat through the public engine', () => {
       const end = [0.2, -0.2]
         .map((k) => [crossing[0] - k * chosen.n[1], crossing[1] + k * chosen.n[0]] as const)
         .find(([x, y]) => y > t * x && y < x)!;
-      const precrease = (s: (p: readonly [number, number]) => readonly [number, number]): FoldOp => ({
+      const precrease = (
+        s: (p: readonly [number, number]) => readonly [number, number]
+      ): FoldOp => ({
         kind: 'precrease',
         direction: 'valley',
         line: line(s),
         moving: s([0.9, 0.2]),
         seed: { scope: 'all' },
-        extent: { kind: 'segment', from: { kind: 'point', at: s(crossing) }, to: { kind: 'point', at: s(end) } },
+        extent: {
+          kind: 'segment',
+          from: { kind: 'point', at: s(crossing) },
+          to: { kind: 'point', at: s(end) },
+        },
       });
       const op = precrease((p) => p);
       const source = e.step(base, op, { root: chosen });
@@ -616,16 +720,40 @@ describe('sequential Repeat through the public engine', () => {
         d: expect.closeTo(chosen.d, 9),
       });
       // The same state as folding the mirror by hand.
-      const byHand = e.step(source.state, precrease(swap), { root: { n: swap(chosen.n), d: chosen.d } });
+      const byHand = e.step(source.state, precrease(swap), {
+        root: { n: swap(chosen.n), d: chosen.d },
+      });
       if (byHand.status !== 'ok') throw new Error(JSON.stringify(byHand));
       expect(prepared.op.steps[0]!.expect).toBe(byHand.fingerprint);
       // Its marks are the source's, mirrored.
       const key = (letter: string, ends: (readonly [number, number])[]) =>
-        `${letter} ${ends.map((p) => p.map((v) => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(9)).join(',')).sort().join(' ')}`;
-      const added = (from: number, to: number, s: (p: readonly [number, number]) => readonly [number, number]) => {
-        const old = new Set((e.scene(from).crease_marks ?? []).map((m) => key(m.letter, [[m.from.x, m.from.y], [m.to.x, m.to.y]])));
+        `${letter} ${ends
+          .map((p) => p.map((v) => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(9)).join(','))
+          .sort()
+          .join(' ')}`;
+      const added = (
+        from: number,
+        to: number,
+        s: (p: readonly [number, number]) => readonly [number, number]
+      ) => {
+        const old = new Set(
+          (e.scene(from).crease_marks ?? []).map((m) =>
+            key(m.letter, [
+              [m.from.x, m.from.y],
+              [m.to.x, m.to.y],
+            ])
+          )
+        );
         return (e.scene(to).crease_marks ?? [])
-          .filter((m) => !old.has(key(m.letter, [[m.from.x, m.from.y], [m.to.x, m.to.y]])))
+          .filter(
+            (m) =>
+              !old.has(
+                key(m.letter, [
+                  [m.from.x, m.from.y],
+                  [m.to.x, m.to.y],
+                ])
+              )
+          )
           .map((m) => key(m.letter, [s([m.from.x, m.from.y]), s([m.to.x, m.to.y])]))
           .sort();
       };
@@ -634,7 +762,7 @@ describe('sequential Repeat through the public engine', () => {
       const grouped = e.step(source.state, prepared.op);
       if (grouped.status !== 'ok') throw new Error(JSON.stringify(grouped));
       expect(added(source.state, grouped.state, (p) => p)).toEqual(mirrored);
-    },
+    }
   );
 
   it('rejects an otherwise symmetric silhouette with incompatible hidden layer relationships', async () => {
@@ -678,7 +806,7 @@ describe('sequential Repeat through the public engine', () => {
     const wrong = {
       ...physical,
       subfaces: physical.subfaces.map((cell, i) =>
-        i === 0 ? { ...cell, faces_top_to_bottom: [...cell.faces_top_to_bottom].reverse() } : cell,
+        i === 0 ? { ...cell, faces_top_to_bottom: [...cell.faces_top_to_bottom].reverse() } : cell
       ),
     };
     expect(verifiedSymmetry(wrong, axis)).toBeNull();
@@ -692,13 +820,21 @@ describe('sequential Repeat through the public engine', () => {
     // after each repeat in turn: the range ends before the step the repeat is added after.
     const corner: FoldOp = {
       kind: 'valley',
-      line: { via: 'free', through: [[0.5, 1], [1, 0.5]] },
+      line: {
+        via: 'free',
+        through: [
+          [0.5, 1],
+          [1, 0.5],
+        ],
+      },
       moving: [0.95, 0.95],
       seed: { scope: 'all' },
     };
     const folded = e.step(sheet.state, corner);
     if (folded.status !== 'ok') throw new Error(JSON.stringify(folded));
-    const steps: RepeatSourceStep[] = [{ id: 'corner', before: sheet.state, after: folded.state, op: corner }];
+    const steps: RepeatSourceStep[] = [
+      { id: 'corner', before: sheet.state, after: folded.state, op: corner },
+    ];
     const source = { first: 'corner', last: 'corner', revision: 'test' };
     const across = [
       { n: [1, 0] as const, d: 0.5 },
@@ -718,7 +854,12 @@ describe('sequential Repeat through the public engine', () => {
     }
     // Every corner lies at the centre: a blintz, the square's four corners folded in.
     const blintz = e.scene(parent);
-    for (const p of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+    for (const p of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ] as const) {
       const face = faceAt(blintz, p);
       const at = mappedPoint(modelMap(blintz, face), p);
       expect(Math.hypot(at[0] - 0.5, at[1] - 0.5)).toBeLessThan(1e-9);
@@ -736,7 +877,13 @@ describe('sequential Repeat through the public engine', () => {
     // The right quarter raised to stand at 90°, read on the quarter it raises.
     const raise: FoldOp = {
       kind: 'valley',
-      line: { via: 'free', through: [[0.75, 0], [0.75, 1]] },
+      line: {
+        via: 'free',
+        through: [
+          [0.75, 0],
+          [0.75, 1],
+        ],
+      },
       moving: [0.9, 0.5],
       seed: { scope: 'all' },
       angle: 90,
@@ -756,8 +903,20 @@ describe('sequential Repeat through the public engine', () => {
     expect(prepared.matched).toEqual([0]);
     // The other quarter, raised the same way on its own paper: its `on` mirrored, its letter kept.
     expect(prepared.op.steps).toHaveLength(1);
-    expect(prepared.op.steps[0]!.op).toMatchObject({ kind: 'valley', angle: 90, line: { via: 'free', through: [[0.25, 0], [0.25, 1]] } });
-    expect((prepared.op.steps[0]!.op as Extract<FoldOp, { kind: 'valley' | 'mountain' }>).on![0]).toBeCloseTo(0.1, 12);
+    expect(prepared.op.steps[0]!.op).toMatchObject({
+      kind: 'valley',
+      angle: 90,
+      line: {
+        via: 'free',
+        through: [
+          [0.25, 0],
+          [0.25, 1],
+        ],
+      },
+    });
+    expect(
+      (prepared.op.steps[0]!.op as Extract<FoldOp, { kind: 'valley' | 'mountain' }>).on![0]
+    ).toBeCloseTo(0.1, 12);
     expect(e.live()).toBe(count);
   });
 
@@ -767,7 +926,13 @@ describe('sequential Repeat through the public engine', () => {
     if (sheet.status !== 'ok') throw new Error(JSON.stringify(sheet));
     const quarter = (x: number, moving: number): FoldOp => ({
       kind: 'valley',
-      line: { via: 'free', through: [[x, 0], [x, 1]] },
+      line: {
+        via: 'free',
+        through: [
+          [x, 0],
+          [x, 1],
+        ],
+      },
       moving: [moving, 0.5],
       seed: { scope: 'all' },
     });
@@ -783,7 +948,10 @@ describe('sequential Repeat through the public engine', () => {
     const count = e.live();
     // From flat paper, its step lands 3D: a stale `expect` is a changed step, and nothing is left behind.
     const through = e.step(sheet.state, saved(sheet.state, raise));
-    expect(through).toMatchObject({ status: 'refused', refusal: { code: 'repeat_failed', reason: 'repeat_step_changed', step: 0 } });
+    expect(through).toMatchObject({
+      status: 'refused',
+      refusal: { code: 'repeat_failed', reason: 'repeat_step_changed', step: 0 },
+    });
     expect(e.live()).toBe(count);
     const raised = e.step(sheet.state, raise);
     if (raised.status !== 'ok') throw new Error(JSON.stringify(raised));

@@ -19,7 +19,11 @@
  */
 
 import type { TFunction } from 'i18next';
-import { isLockedStep, turnKindOf, type FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
+import {
+  isLockedStep,
+  turnKindOf,
+  type FoldSequenceDocument,
+} from '../../fold/document/foldSequenceDocument';
 import { foldedLineOf } from '../../fold/engine/foldEngineCompoundWire';
 import { foldCardHandleKey } from '../../fold/sequence/foldCardPictureSource';
 import { foldNodeSentenceStep } from '../../fold/sequence/foldSentenceStep';
@@ -42,7 +46,11 @@ import {
 import { storedFoldStepSource } from '../document/diagramFile';
 import type { PullCard } from '../references/referencesBrowserSelection';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
-import { diagramCreaseWords, foldDiagramMergedSentence, foldDiagramSentence } from './foldDiagramSentence';
+import {
+  diagramCreaseWords,
+  foldDiagramMergedSentence,
+  foldDiagramSentence,
+} from './foldDiagramSentence';
 import type { FoldJoinOffer, FoldMergeKind } from './foldMergeLayout';
 import { captureFoldStep, foldShownSpread, type FoldStepCaptureResult } from './foldStepCapture';
 import type { FoldMergedRun } from './foldStepMerge';
@@ -53,7 +61,12 @@ import type { FoldMergedRun } from './foldStepMerge';
  * (`foldStepMerge.ts`, `foldPrecreaseMerge.ts`) — or a turn between steps.
  */
 export type FoldPullTarget =
-  | { readonly kind: 'step'; readonly step: string; readonly through?: string; readonly moment: DiagramFoldMoment }
+  | {
+      readonly kind: 'step';
+      readonly step: string;
+      readonly through?: string;
+      readonly moment: DiagramFoldMoment;
+    }
   | { readonly kind: 'turn'; readonly turn: TurnKind };
 
 /** A step target: a step at a moment, or a run of steps drawn as one. */
@@ -123,7 +136,14 @@ function entryPicture(
   if (!state) return entry.status === 'pending' && !replayFailed ? PICTURE_PENDING : PICTURE_NONE;
   const render = foldPullRender(document, document.id, target);
   const named = path ?? fingerprint ?? foldCardHandleKey(state);
-  const key = [document.id, target.step, target.through ?? '', target.moment, named, JSON.stringify(render)].join('|');
+  const key = [
+    document.id,
+    target.step,
+    target.through ?? '',
+    target.moment,
+    named,
+    JSON.stringify(render),
+  ].join('|');
   return { status: 'landed', preview: { sequence: document.id, target, render, key } };
 }
 
@@ -178,7 +198,13 @@ function landed(entry: FoldSequenceView['entries'][number]): boolean {
  */
 export function foldBrowserCards(
   t: TFunction,
-  { document, entries, words, frames, failed }: Pick<FoldSequenceView, 'document' | 'entries' | 'words' | 'frames' | 'failed'>,
+  {
+    document,
+    entries,
+    words,
+    frames,
+    failed,
+  }: Pick<FoldSequenceView, 'document' | 'entries' | 'words' | 'frames' | 'failed'>,
   merges: readonly FoldMergedRun[] = [],
   offers: ReadonlyMap<string, FoldJoinOffer> = NO_OFFERS
 ): FoldBrowserCard[] {
@@ -187,12 +213,18 @@ export function foldBrowserCards(
   // The words each card's step will take: the Diagram's (`foldDiagramSentence`), not the strip's lettered ones.
   const wordsAt = (index: number) => {
     const entry = entries[index]!;
-    const parent = frames[index - 1] ?? null, child = frames[index] ?? null;
+    const parent = frames[index - 1] ?? null,
+      child = frames[index] ?? null;
     if (entry.node) {
       // Constructed only between flat states (`diagramFoldConstruction`), so its letter is read off the parent's frame.
       const constructed = diagramFoldConstruction(document.steps, entry.node, parent, child);
       if (constructed !== entry.node) {
-        return foldNodeSentenceStep(constructed, { parent, child, report: foldedLineOf(entry.session), spatial: entry.session.spatial ?? null });
+        return foldNodeSentenceStep(constructed, {
+          parent,
+          child,
+          report: foldedLineOf(entry.session),
+          spatial: entry.session.spatial ?? null,
+        });
       }
     }
     return diagramCreaseWords(words[index] ?? { op: 'unknown' }, parent, child);
@@ -207,13 +239,25 @@ export function foldBrowserCards(
     if (!node || entry.id === null) continue;
     const merge = mergeAt.get(entry.id);
     const run = merge ? entries.slice(index, index + merge.steps.length) : [];
-    if (merge && run.length === merge.steps.length && run.every((step, k) => step.id === merge.steps[k])) {
+    if (
+      merge &&
+      run.length === merge.steps.length &&
+      run.every((step, k) => step.id === merge.steps[k])
+    ) {
       const last = run.at(-1)!;
-      const target: FoldPullStepTarget = { kind: 'step', step: entry.id, through: last.id!, moment: 'before' };
+      const target: FoldPullStepTarget = {
+        kind: 'step',
+        step: entry.id,
+        through: last.id!,
+        moment: 'before',
+      };
       // A Repeat run's words are its steps' but the Repeat, for both sides; a merged run's, its first step's, for every place.
       const said =
         merge.kind === 'repeat'
-          ? foldDiagramMergedSentence(t, run.slice(0, -1).map((_, k) => wordsAt(index + k)))
+          ? foldDiagramMergedSentence(
+              t,
+              run.slice(0, -1).map((_, k) => wordsAt(index + k))
+            )
           : foldDiagramMergedSentence(t, [wordsAt(index)], run.length);
       cards.push({
         index: cards.length,
@@ -230,7 +274,11 @@ export function foldBrowserCards(
       index += run.length - 1;
       continue;
     }
-    if (entry.kind === 'turn' && !isLockedStep(node) && (node.op.kind === 'turn' || node.op.kind === 'rotate')) {
+    if (
+      entry.kind === 'turn' &&
+      !isLockedStep(node) &&
+      (node.op.kind === 'turn' || node.op.kind === 'rotate')
+    ) {
       const turn = turnKindOf(node.op);
       cards.push({
         index: cards.length,
@@ -238,7 +286,12 @@ export function foldBrowserCards(
         number: null,
         ids: [entry.id],
         sentence: turnName(turn, t),
-        picture: entryPicture(document, entry, { kind: 'step', step: entry.id, moment: 'after' }, failed),
+        picture: entryPicture(
+          document,
+          entry,
+          { kind: 'step', step: entry.id, moment: 'after' },
+          failed
+        ),
         step: landed(entry) ? { kind: 'turn', turn } : null,
       });
       continue;
@@ -313,14 +366,29 @@ export async function captureFoldTarget(
   options: { t: TFunction; newId?: DiagramIdFactory; style?: DiagramStyle }
 ): Promise<FoldStepCaptureResult> {
   const { through } = target;
-  const request = { sequence, step: target.step, ...(through !== undefined ? { through } : {}), moment: target.moment };
+  const request = {
+    sequence,
+    step: target.step,
+    ...(through !== undefined ? { through } : {}),
+    moment: target.moment,
+  };
   const result = await captureFoldStep(session, { ...request, render }, options);
-  if (render.spread?.kind !== 'connected' || result.status !== 'captured' || result.captured.kind !== 'over-budget') return result;
+  if (
+    render.spread?.kind !== 'connected' ||
+    result.status !== 'captured' ||
+    result.captured.kind !== 'over-budget'
+  )
+    return result;
   // A 3D state drawn in 3D has no flat spread to drop: one too detailed is left out, as one unspread is.
   if (result.source.render.mode !== 'folded-flat') return result;
   const { spread: _spread, presentation: _presentation, ...unspread } = render;
   const drawn = await captureFoldStep(session, { ...request, render: unspread }, options);
-  if (drawn.status !== 'captured' || drawn.captured.kind !== 'picture' || drawn.captured.picture.kind !== 'scene') return result;
+  if (
+    drawn.status !== 'captured' ||
+    drawn.captured.kind !== 'picture' ||
+    drawn.captured.picture.kind !== 'scene'
+  )
+    return result;
   // Kept as a step whose layers its Default spread can't take is (`captureFoldStep`).
   const source = storedFoldStepSource({ ...drawn.source, render: spreadFailedRender(render) });
   if (!source) throw new Error('The capture made a link the file cannot read');
@@ -329,7 +397,12 @@ export async function captureFoldTarget(
 
 /** A captured Fold step as a pull sends it: its picture, its marks lifted, its words. Null for one with no stored drawing. */
 export function sentFoldStep(result: FoldStepCaptureResult): SentFoldStep | null {
-  if (result.status !== 'captured' || result.captured.kind !== 'picture' || result.captured.picture.kind !== 'scene') return null;
+  if (
+    result.status !== 'captured' ||
+    result.captured.kind !== 'picture' ||
+    result.captured.picture.kind !== 'scene'
+  )
+    return null;
   const picture = result.captured.picture;
   return {
     source: result.source,
@@ -355,7 +428,11 @@ export async function pullFoldTargets(
   session: FoldSession,
   sequence: string,
   targets: readonly FoldPullTarget[],
-  { t, newId = randomDiagramId, style }: { t: TFunction; newId?: DiagramIdFactory; style?: DiagramStyle }
+  {
+    t,
+    newId = randomDiagramId,
+    style,
+  }: { t: TFunction; newId?: DiagramIdFactory; style?: DiagramStyle }
 ): Promise<FoldPulled> {
   const sent: SentDiagramEntry[] = [];
   let failed = 0;
@@ -370,7 +447,11 @@ export async function pullFoldTargets(
         continue;
       }
       const render = foldPullRender(session.store.getState().sequence, sequence, target);
-      const result = await captureFoldTarget(session, sequence, target, render, { t, newId, ...(style ? { style } : {}) });
+      const result = await captureFoldTarget(session, sequence, target, render, {
+        t,
+        newId,
+        ...(style ? { style } : {}),
+      });
       const step = sentFoldStep(result);
       if (!step) {
         failed += 1;

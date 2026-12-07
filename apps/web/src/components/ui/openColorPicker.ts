@@ -11,7 +11,10 @@
  * closes: a caller with nothing to hear from a blur keeps the focus on its own
  * control (`DiagramColorSelect`).
  */
-export function openColorPicker(input: HTMLInputElement, { focusInput = true }: { focusInput?: boolean } = {}): void {
+export function openColorPicker(
+  input: HTMLInputElement,
+  { focusInput = true }: { focusInput?: boolean } = {}
+): void {
   if (focusInput) input.focus();
   if (typeof input.showPicker === 'function') {
     try {

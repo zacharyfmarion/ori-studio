@@ -2,11 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { wcagContrast } from './paperBack';
-import {
-  GROUND_INK_CONTRAST,
-  referencesCreaseAlpha,
-  referencesGroundInk,
-} from './referencesInk';
+import { GROUND_INK_CONTRAST, referencesCreaseAlpha, referencesGroundInk } from './referencesInk';
 
 /** Every built-in theme's ground, ink type and name. */
 function presets(): { name: string; type: 'light' | 'dark'; ground: string }[] {
@@ -51,7 +47,9 @@ describe('the References workspace’s context ink', () => {
   it('derives against the paper it is handed, in the ink it is handed', () => {
     // The aux pen's own colour sets the grey's alpha: a near-black pen on
     // white paper needs less of itself than the theme's mid grey does.
-    expect(referencesCreaseAlpha('#ffffff', '#111111')).toBeLessThan(referencesCreaseAlpha('#ffffff'));
+    expect(referencesCreaseAlpha('#ffffff', '#111111')).toBeLessThan(
+      referencesCreaseAlpha('#ffffff')
+    );
     expect(referencesCreaseAlpha('#ffffff', '#111111')).toBeGreaterThanOrEqual(0.1);
   });
 });
@@ -75,7 +73,15 @@ describe('a mark off the paper, against the page', () => {
   });
 
   it('is always at least 3:1 against its ground', () => {
-    for (const ground of ['#000000', '#15181c', '#404040', '#767676', '#808080', '#c0c0c0', '#ffffff']) {
+    for (const ground of [
+      '#000000',
+      '#15181c',
+      '#404040',
+      '#767676',
+      '#808080',
+      '#c0c0c0',
+      '#ffffff',
+    ]) {
       for (const ink of ['#000000', '#405060', '#db1f24', '#777777', '#ffff32', '#ffffff']) {
         const drawn = referencesGroundInk(ink, ground);
         expect(wcagContrast(drawn, ground), `${ink} on ${ground}`).toBeGreaterThanOrEqual(

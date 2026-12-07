@@ -8,7 +8,12 @@ import { useLayerOrderLongOpen } from '../../layer-order/dialog/useLayerOrderLon
 import type { LayerOrderSessionStatus } from '../../layer-order/dialog/useLayerOrderSession';
 import type { LayerHoldControls } from '../../layer-order/model/layerOrderHold';
 import type { LayerPanesEvents } from '../../layer-order/panes/layerPaneInput';
-import type { LayerFaceMarks, LayerPaneHeld, LayerPanesStacks, LayerPanesView } from '../../layer-order/panes/layerPaneMarks';
+import type {
+  LayerFaceMarks,
+  LayerPaneHeld,
+  LayerPanesStacks,
+  LayerPanesView,
+} from '../../layer-order/panes/layerPaneMarks';
 import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
 import { Button } from '../ui/Button';
 import { ModalFrame } from '../ui/ModalFrame';
@@ -183,7 +188,10 @@ export function LayerOrderDialogFrame({
             onChange={onPhonePaneChange}
             options={[
               { value: 'folded', label: t('dialogs:layerOrder.pane.folded', 'Folded') },
-              { value: 'crease', label: t('dialogs:layerOrder.pane.creasePattern', 'Crease pattern') },
+              {
+                value: 'crease',
+                label: t('dialogs:layerOrder.pane.creasePattern', 'Crease pattern'),
+              },
             ]}
           />
         ) : undefined
@@ -205,7 +213,11 @@ export function LayerOrderDialogFrame({
       history={history}
       footer={
         applyRefusal ? (
-          <p className={styles.footNote} data-layout={phonePane === null ? 'wide' : 'narrow'} role="alert">
+          <p
+            className={styles.footNote}
+            data-layout={phonePane === null ? 'wide' : 'narrow'}
+            role="alert"
+          >
             <CircleAlert size={14} className={styles.footIcon} aria-hidden="true" />
             {applyRefusalText(t, applyRefusal)}
           </p>
@@ -243,21 +255,32 @@ export function LayerOrderDialogFrame({
         </>
       }
     >
-      <div className={styles.body} data-layout={phonePane === null ? 'wide' : 'narrow'} data-session={status.kind}>
+      <div
+        className={styles.body}
+        data-layout={phonePane === null ? 'wide' : 'narrow'}
+        data-session={status.kind}
+      >
         <div className={styles.panes}>{panes}</div>
         {notice ? (
           <div className={styles.noticeArea}>
             <div className={styles.notice}>
               <Notice
                 tone={notice.tone}
-                actions={retryLabel ? [{ id: notice.retry ?? 'retry', label: retryLabel, run: onRetry }] : []}
+                actions={
+                  retryLabel
+                    ? [{ id: notice.retry ?? 'retry', label: retryLabel, run: onRetry }]
+                    : []
+                }
               >
                 <p className={styles.noticeText}>{notice.text}</p>
               </Notice>
             </div>
           </div>
         ) : (
-          <aside className={styles.inspector} aria-label={t('dialogs:layerOrder.details', 'Layer order details')}>
+          <aside
+            className={styles.inspector}
+            aria-label={t('dialogs:layerOrder.details', 'Layer order details')}
+          >
             {status.kind === 'ready' ? (
               inspector
             ) : (

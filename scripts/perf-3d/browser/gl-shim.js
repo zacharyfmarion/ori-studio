@@ -23,18 +23,44 @@
   self.__perf3dGlShim = true;
   const channel = new BroadcastChannel('perf3d-gl');
   const now = () => performance.now();
-  const S = { all: false, byName: false, timer: false, skip: false, sync: false, controlGroup: -1, skipDraw: -1 };
-  const fresh = () => ({ draws: 0, clears: 0, calls: 0, tris: 0, first: 0, byName: S.byName ? {} : null, skipped: 0 });
+  const S = {
+    all: false,
+    byName: false,
+    timer: false,
+    skip: false,
+    sync: false,
+    controlGroup: -1,
+    skipDraw: -1,
+  };
+  const fresh = () => ({
+    draws: 0,
+    clears: 0,
+    calls: 0,
+    tris: 0,
+    first: 0,
+    byName: S.byName ? {} : null,
+    skipped: 0,
+  });
   let cur = fresh();
   let seq = 0;
   const control = { colorOff: false, stencilMask: 0xff, clears1: 0 };
-  const DRAWS = { drawElements: 1, drawArrays: 2, drawRangeElements: 3, drawElementsInstanced: 1, drawArraysInstanced: 2 };
-  const protos = [self.WebGL2RenderingContext?.prototype, self.WebGLRenderingContext?.prototype].filter(Boolean);
+  const DRAWS = {
+    drawElements: 1,
+    drawArrays: 2,
+    drawRangeElements: 3,
+    drawElementsInstanced: 1,
+    drawArraysInstanced: 2,
+  };
+  const protos = [
+    self.WebGL2RenderingContext?.prototype,
+    self.WebGLRenderingContext?.prototype,
+  ].filter(Boolean);
   const originals = new Map(protos.map((proto) => [proto, new Map()]));
   for (const proto of protos)
     for (const name of Object.getOwnPropertyNames(proto)) {
       const d = Object.getOwnPropertyDescriptor(proto, name);
-      if (name !== 'constructor' && d && typeof d.value === 'function') originals.get(proto).set(name, d.value);
+      if (name !== 'constructor' && d && typeof d.value === 'function')
+        originals.get(proto).set(name, d.value);
     }
   // GPU timer queries, one per frame per context, begun at the frame's first draw or clear.
   const queries = new Map();
@@ -86,7 +112,12 @@
               cur.skipped++;
               return undefined;
             }
-            if (S.controlGroup >= 0 && control.colorOff && control.stencilMask === 1 && control.clears1 === S.controlGroup + 1) {
+            if (
+              S.controlGroup >= 0 &&
+              control.colorOff &&
+              control.stencilMask === 1 &&
+              control.clears1 === S.controlGroup + 1
+            ) {
               cur.skipped++;
               return undefined;
             }

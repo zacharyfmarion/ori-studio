@@ -51,7 +51,10 @@ export function foldedSheetCreases(
   index: CpSheetIndex | null,
   lineIds: readonly number[]
 ): StepCreases | null {
-  const folded = selectedFoldableCpLineIds(document, { ...emptyOristudioCpSelection(), lines: [...lineIds] });
+  const folded = selectedFoldableCpLineIds(document, {
+    ...emptyOristudioCpSelection(),
+    lines: [...lineIds],
+  });
   const sheet = sheetHoldingLines(index, folded);
   return index && sheet !== null ? creasesOfSheet(document, index, sheet) : null;
 }

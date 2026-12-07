@@ -2,13 +2,23 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { cameraUniforms, type CameraUniforms, type MeshDrawOptions, type RenderSettings } from '@treemaker/origami-simulator';
+import {
+  cameraUniforms,
+  type CameraUniforms,
+  type MeshDrawOptions,
+  type RenderSettings,
+} from '@treemaker/origami-simulator';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import { folded3dMesh, type Folded3dMesh } from './folded3dMesh';
 import { folded3dMeshPayload } from './folded3dWindow';
 import { folded3dDrawPasses, FoldedMeshSource } from './foldedMeshSource';
 import { skinsFaceCount, skinsTintRuns, tintedDrawPasses } from './skinsFaceFills';
-import { resolveSpatialFaceClips, resolveSpatialFaceTints, type SpatialFaceFills, type SpatialFaceTint } from './spatialFaceFills';
+import {
+  resolveSpatialFaceClips,
+  resolveSpatialFaceTints,
+  type SpatialFaceFills,
+  type SpatialFaceTint,
+} from './spatialFaceFills';
 
 /**
  * Per-face fills on the skins mesh, the fallback a state the material path
@@ -40,7 +50,12 @@ vi.mock('@treemaker/origami-simulator', async (importOriginal) => {
     getParameter: (name: number) => (name === 3 ? 24 : name === 4 ? 8 : null),
   };
   class RecordingMeshRenderer {
-    render(_camera: unknown, settings: RenderSettings, _target: unknown, options: MeshDrawOptions = {}) {
+    render(
+      _camera: unknown,
+      settings: RenderSettings,
+      _target: unknown,
+      options: MeshDrawOptions = {}
+    ) {
       recorded.draws.push({ settings, options });
     }
     withDrawBatch(draw: (state: typeof gl) => void) {
@@ -56,10 +71,19 @@ vi.mock('@treemaker/origami-simulator', async (importOriginal) => {
 });
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
-const NAMES = ['hinge_90', 'strip_coupled', 'pinwheel', 'pinwheel_cyclic', 'box_90', 'spikes_small'] as const;
+const NAMES = [
+  'hinge_90',
+  'strip_coupled',
+  'pinwheel',
+  'pinwheel_cyclic',
+  'box_90',
+  'spikes_small',
+] as const;
 
 function skinsOf(name: string): { model: OristudioCpFolded3dRenderModel; mesh: Folded3dMesh } {
-  const model = JSON.parse(readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')) as OristudioCpFolded3dRenderModel;
+  const model = JSON.parse(
+    readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')
+  ) as OristudioCpFolded3dRenderModel;
   // Built as Fold's pane builds its fallback: with its runs.
   const built = folded3dMesh(model, null, { faceRuns: true });
   if (built.kind !== 'mesh') throw new Error(`${name}: no mesh`);
@@ -135,7 +159,8 @@ function paintedBy(draws: typeof recorded.draws): Painted {
     if (options.clear ?? true) painted.clears.push(at);
     if (settings.showFaces) {
       const { start, count } = options.faceRange ?? { start: 0, count: 0 };
-      for (let i = start; i < start + count; i += 1) painted.indices.push({ index: i, tint: options.tint, alpha: settings.faceAlpha });
+      for (let i = start; i < start + count; i += 1)
+        painted.indices.push({ index: i, tint: options.tint, alpha: settings.faceAlpha });
     }
     if (settings.showEdges && (options.edgeRange?.count ?? 1) > 0) {
       painted.creases.push({ range: options.edgeRange, after: painted.indices.length });
@@ -163,7 +188,8 @@ describe('the skins mesh’s faces per run of indices', () => {
         expect(runs.start[run + 1]!).toBeGreaterThan(runs.start[run]!);
         // Merged with the run before it when that drew the same face.
         if (run > 0) expect(runs.face[run]).not.toBe(runs.face[run - 1]);
-        for (let i = runs.start[run]!; i < runs.start[run + 1]!; i += 1) expect(want[i]).toBe(runs.face[run]);
+        for (let i = runs.start[run]!; i < runs.start[run + 1]!; i += 1)
+          expect(want[i]).toBe(runs.face[run]);
       }
     });
   }
@@ -175,7 +201,10 @@ describe('the skins mesh’s faces per run of indices', () => {
     expect([...new Int32Array(payload.faceRuns!.face)]).toEqual([...mesh.faceRuns!.face]);
     expect(transferables).toContain(payload.faceRuns!.start);
     expect(payload.faceRuns!.start).not.toBe(mesh.faceRuns!.start.buffer);
-    const spatial = { ...mesh, spatial: { planes: [], ranges: [], triangleFaces: [], edgeFaces: [] } };
+    const spatial = {
+      ...mesh,
+      spatial: { planes: [], ranges: [], triangleFaces: [], edgeFaces: [] },
+    };
     expect(folded3dMeshPayload(spatial).payload.faceRuns).toBeUndefined();
   });
 
@@ -201,11 +230,17 @@ describe('fills on the skins fallback', () => {
   it('splits nothing and asks for no tint with no fills, or none on a face drawn', () => {
     const { mesh } = skinsOf('box_90');
     const { payload } = folded3dMeshPayload(mesh);
-    const passes = folded3dDrawPasses(payload, OPAQUE, cameraUniforms(VIEWS[0]!, [0, 0, 0], mesh.radius, 64, 64));
+    const passes = folded3dDrawPasses(
+      payload,
+      OPAQUE,
+      cameraUniforms(VIEWS[0]!, [0, 0, 0], mesh.radius, 64, 64)
+    );
     expect(tintedDrawPasses(passes, null)).toBe(passes);
     expect(skinsTintRuns(mesh.faceRuns, null)).toBeNull();
     expect(skinsTintRuns(mesh.faceRuns, [])).toBeNull();
-    expect(skinsTintRuns(mesh.faceRuns, [{ faces: [10_000], color: [1, 0, 0], mix: 0.5 }])).toBeNull();
+    expect(
+      skinsTintRuns(mesh.faceRuns, [{ faces: [10_000], color: [1, 0, 0], mix: 0.5 }])
+    ).toBeNull();
     expect(skinsTintRuns(mesh.faceRuns, [{ faces: [0], color: [1, 0, 0], mix: 0 }])).toBeNull();
   });
 
@@ -232,7 +267,9 @@ describe('fills on the skins fallback', () => {
           source.setFaceFills(fills);
           const tinted = paintedBy(frameOf(source, camera, settings));
           // The same paper in the same order, at the same alpha.
-          expect(tinted.indices.map((p) => [p.index, p.alpha])).toEqual(plain.indices.map((p) => [p.index, p.alpha]));
+          expect(tinted.indices.map((p) => [p.index, p.alpha])).toEqual(
+            plain.indices.map((p) => [p.index, p.alpha])
+          );
           // Each index painted with its own face's composite tint, and no other.
           for (const { index, tint } of tinted.indices) expect(tint).toEqual(tints[want[index]!]);
           // The same creases, each after the same paper; the frame cleared once, first.
@@ -257,11 +294,19 @@ describe('fills on the skins fallback', () => {
     const source = FoldedMeshSource.create({} as OffscreenCanvas, payload)!;
     const want = facePerIndex(mesh);
     const camera = cameraUniforms(VIEWS[0]!, [0, 0, 0], mesh.radius, 64, 64);
-    const shown = [...new Set(paintedBy(frameOf(source, camera, OPAQUE)).indices.map(({ index }) => want[index]!))];
+    const shown = [
+      ...new Set(
+        paintedBy(frameOf(source, camera, OPAQUE)).indices.map(({ index }) => want[index]!)
+      ),
+    ];
     const moving = shown.slice(0, 2);
     expect(moving.length).toBe(2);
     const fills: SpatialFaceFills = [
-      { faces: Array.from({ length: model.face_count }, (_, f) => f), color: [0.2, 0.2, 0.2], mix: 0.18 },
+      {
+        faces: Array.from({ length: model.face_count }, (_, f) => f),
+        color: [0.2, 0.2, 0.2],
+        mix: 0.18,
+      },
       { faces: moving, color: [0.33, 0.69, 0.64], mix: 0.3, clip: [0, 0, 1, 0] },
     ];
     const clips = resolveSpatialFaceClips(fills, skinsFaceCount(mesh.slots.face))!;
@@ -274,13 +319,21 @@ describe('fills on the skins fallback', () => {
       for (let i = start; i < start + count; i += 1) clipOf.set(i, options.tintClip);
     }
     for (const [index, clip] of clipOf) expect(clip).toEqual(clips[want[index]!]);
-    expect([...clipOf].filter(([, clip]) => clip).map(([index]) => want[index]!).every((face) => moving.includes(face))).toBe(true);
+    expect(
+      [...clipOf]
+        .filter(([, clip]) => clip)
+        .map(([index]) => want[index]!)
+        .every((face) => moving.includes(face))
+    ).toBe(true);
     expect([...clipOf.values()].some(Boolean)).toBe(true);
   });
 
   it('leaves a wireframe as it was, since it paints no paper', () => {
     const { mesh } = skinsOf('box_90');
-    const source = FoldedMeshSource.create({} as OffscreenCanvas, folded3dMeshPayload(mesh).payload)!;
+    const source = FoldedMeshSource.create(
+      {} as OffscreenCanvas,
+      folded3dMeshPayload(mesh).payload
+    )!;
     const camera = cameraUniforms(VIEWS[0]!, [0, 0, 0], mesh.radius, 64, 64);
     const wireframe = { ...OPAQUE, showFaces: false };
     const plain = frameOf(source, camera, wireframe);
@@ -294,12 +347,16 @@ describe('fills on the skins fallback', () => {
     const { payload } = folded3dMeshPayload(mesh);
     const source = FoldedMeshSource.create({} as OffscreenCanvas, payload)!;
     const planeOf = (face: number) => model.face_attr[face * 4]!;
-    const others = Array.from({ length: model.face_count }, (_, f) => f).filter((f) => planeOf(f) !== 0);
+    const others = Array.from({ length: model.face_count }, (_, f) => f).filter(
+      (f) => planeOf(f) !== 0
+    );
     expect(others.length).toBeGreaterThan(0);
     const want = facePerIndex(mesh);
     const camera = cameraUniforms(VIEWS[0]!, [0, 0, 0], mesh.radius, 64, 64);
     // A face of another plane the frame shows: the refusal names it.
-    const shown = paintedBy(frameOf(source, camera, OPAQUE)).indices.map(({ index }) => want[index]!);
+    const shown = paintedBy(frameOf(source, camera, OPAQUE)).indices.map(
+      ({ index }) => want[index]!
+    );
     const refused = [shown.find((face) => planeOf(face) !== 0)!];
     expect(refused[0]).toBeDefined();
     source.setFaceFills([
@@ -313,7 +370,8 @@ describe('fills on the skins fallback', () => {
       const kind = face === refused[0] ? 'refused' : planeOf(face) !== 0 ? 'dimmed' : 'plain';
       seen.add(kind);
       if (kind === 'plain') expect(tint).toBeUndefined();
-      else if (kind === 'dimmed') [0.2, 0.2, 0.2, 0.18].forEach((value, i) => expect(tint![i]).toBeCloseTo(value, 12));
+      else if (kind === 'dimmed')
+        [0.2, 0.2, 0.2, 0.18].forEach((value, i) => expect(tint![i]).toBeCloseTo(value, 12));
       // The refused ink over the dim: one mix toward their composite.
       else expect(tint![3]).toBeCloseTo(1 - (1 - 0.18) * (1 - 0.32), 12);
     }

@@ -43,12 +43,18 @@ const SQUARE_RIM = [
   ],
 ];
 
-export function cpSource(render: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 }): DiagramCpSource {
+export function cpSource(
+  render: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 }
+): DiagramCpSource {
   return {
     kind: 'cp',
     scope: {
       kind: 'segment',
-      region: { boundary: SQUARE_RIM, bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 }, segmentIdHint: 0 },
+      region: {
+        boundary: SQUARE_RIM,
+        bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 },
+        segmentIdHint: 0,
+      },
     },
     fingerprint: 'fp-1',
     thumbnail: {
@@ -97,7 +103,9 @@ export const SENT_MODEL: StepDiagramModel = {
 };
 
 /** Where a sequence card came from: the unit square's sheet. */
-export function referencesSource(patch: Partial<DiagramReferencesSource> = {}): DiagramReferencesSource {
+export function referencesSource(
+  patch: Partial<DiagramReferencesSource> = {}
+): DiagramReferencesSource {
   const { scope, thumbnail } = cpSource();
   if (scope.kind !== 'segment') throw new Error('a region');
   return {
@@ -106,7 +114,12 @@ export function referencesSource(patch: Partial<DiagramReferencesSource> = {}): 
     fingerprint: 'fp-sheet',
     thumbnail,
     mode: 'sequence',
-    settings: { precreaseGrid: true, gridWhereNeeded: true, allowDanglingFolds: true, mergeSymmetricSteps: true },
+    settings: {
+      precreaseGrid: true,
+      gridWhereNeeded: true,
+      allowDanglingFolds: true,
+      mergeSymmetricSteps: true,
+    },
     card: 2,
     line: { n: [0, 1], d: 0.5 },
     side: 'front',
@@ -114,7 +127,10 @@ export function referencesSource(patch: Partial<DiagramReferencesSource> = {}): 
   };
 }
 
-export function stepDiagramPicture(mirrored = false, model = SENT_MODEL): DiagramStepDiagramPicture {
+export function stepDiagramPicture(
+  mirrored = false,
+  model = SENT_MODEL
+): DiagramStepDiagramPicture {
   return { kind: 'step-diagram', model, mirrored, key: mirrored ? 'steps-1-back' : 'steps-1' };
 }
 
@@ -152,7 +168,10 @@ export function foldStepStep(
 }
 
 /** A step sent from References: its card's picture and sentence. */
-export function referencesStep(id: string, patch: Partial<DiagramReferencesSource> = {}): DiagramStep {
+export function referencesStep(
+  id: string,
+  patch: Partial<DiagramReferencesSource> = {}
+): DiagramStep {
   return {
     ...createStep(() => id),
     source: referencesSource(patch),

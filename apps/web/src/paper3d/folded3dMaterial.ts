@@ -8,21 +8,13 @@ import {
   type SpatialPlane,
   type SpreadInput,
 } from '@oristudio/layer-spread';
-import {
-  EDGE_CODE,
-  EDGE_BOUNDARY_A,
-  EDGE_BOUNDARY_B,
-} from '@treemaker/origami-simulator';
+import { EDGE_CODE, EDGE_BOUNDARY_A, EDGE_BOUNDARY_B } from '@treemaker/origami-simulator';
 import type {
   OristudioCpFolded3dRenderModel,
   OristudioCpFolded3dAuxLines,
 } from '../engine/oristudioCpTypes';
 import { triangulateSpreadFace } from './triangulateSpreadFace';
-import {
-  toSimBasis,
-  type Folded3dMesh,
-  type Folded3dRange,
-} from './folded3dMesh';
+import { toSimBasis, type Folded3dMesh, type Folded3dRange } from './folded3dMesh';
 import { modelCentroid, modelRadius } from './folded3dModelReader';
 import { clampSpatialSpreadAmount } from './spatialSpreadAmount';
 import { spatialDrawWork } from './spatialDrawWork';
@@ -61,8 +53,7 @@ export interface SpatialMaterial {
 }
 
 const key = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b}:${a}`);
-const dot = (a: number[], b: number[]) =>
-  a.reduce((s, x, i) => s + x * b[i]!, 0);
+const dot = (a: number[], b: number[]) => a.reduce((s, x, i) => s + x * b[i]!, 0);
 
 /**
  * Distinct ordered pairs of faces the cell stacks write (`plane.orders`, each
@@ -102,9 +93,7 @@ const SPATIAL_RELATIONS = 50_000;
 const SPATIAL_DRAWS = 2_000_000;
 
 /** One immutable material source per kernel ordering solution. */
-export function prepareSpatialMaterial(
-  model: OristudioCpFolded3dRenderModel
-): SpatialMaterial {
+export function prepareSpatialMaterial(model: OristudioCpFolded3dRenderModel): SpatialMaterial {
   const source = model.material;
   if (!source || source.version !== 1 || model.undetermined_cells)
     throw new Error('A determined material source is required');
@@ -119,9 +108,7 @@ export function prepareSpatialMaterial(
   if (
     positions.flat().some((v) => !Number.isFinite(v)) ||
     faces.some(
-      (f) =>
-        f.length < 3 ||
-        f.some((v) => !Number.isInteger(v) || v < 0 || v >= positions.length)
+      (f) => f.length < 3 || f.some((v) => !Number.isInteger(v) || v < 0 || v >= positions.length)
     )
   )
     throw new Error('Invalid material identity');
@@ -135,9 +122,7 @@ export function prepareSpatialMaterial(
   const center = min.map((v, i) => (v + max[i]!) / 2) as Point3;
   const scale = Math.max(...max.map((v, i) => v - min[i]!)) / 2;
   if (!(scale > 0)) throw new Error('Empty spatial material');
-  const normalized = positions.map(
-    (p) => p.map((v, i) => (v - center[i]!) / scale) as Point3
-  );
+  const normalized = positions.map((p) => p.map((v, i) => (v - center[i]!) / scale) as Point3);
   const triangles: Triangle[] = [],
     triangle_faces: number[] = [];
   const sheetScale = Math.max(model.span, 1e-12);
@@ -171,23 +156,18 @@ export function prepareSpatialMaterial(
       parent[find(fs[1]!)] = find(fs[0]!);
   });
   const groups = faces.map((_, f) => find(f));
-  const planes: SpatialPlane[] = Array.from(
-    { length: model.plane_count },
-    (_, p) => {
-      const frame = model.plane_frames.slice(12 * p, 12 * p + 12);
-      const fs = faces.flatMap((_, f) =>
-        model.face_attr[4 * f] === p ? [f] : []
-      );
-      return {
-        normal: frame.slice(0, 3) as Point3,
-        origin: frame.slice(3, 6) as Point3,
-        faces: fs,
-        groups: fs.map((f) => groups[f]!),
-        orders: [],
-        witnesses: [],
-      };
-    }
-  );
+  const planes: SpatialPlane[] = Array.from({ length: model.plane_count }, (_, p) => {
+    const frame = model.plane_frames.slice(12 * p, 12 * p + 12);
+    const fs = faces.flatMap((_, f) => (model.face_attr[4 * f] === p ? [f] : []));
+    return {
+      normal: frame.slice(0, 3) as Point3,
+      origin: frame.slice(3, 6) as Point3,
+      faces: fs,
+      groups: fs.map((f) => groups[f]!),
+      orders: [],
+      witnesses: [],
+    };
+  });
   const cells: SpatialSpreadInput['cells'] = [];
   const faceCount = faces.length;
   const written = new Uint32Array(Math.ceil((faceCount * faceCount) / 32));
@@ -196,15 +176,10 @@ export function prepareSpatialMaterial(
   let pairs = 0,
     visits = 0;
   for (let c = 0; c < model.cell_count; c++) {
-    const [p, start, count, stackStart, stackCount, unknown] =
-      model.cell_attr.slice(7 * c, 7 * c + 6) as [
-        number,
-        number,
-        number,
-        number,
-        number,
-        number,
-      ];
+    const [p, start, count, stackStart, stackCount, unknown] = model.cell_attr.slice(
+      7 * c,
+      7 * c + 6
+    ) as [number, number, number, number, number, number];
     if (unknown) throw new Error('Unknown spatial stack');
     const stack = model.cell_stack.slice(stackStart, stackStart + stackCount);
     const plane = planes[p]!;
@@ -224,8 +199,7 @@ export function prepareSpatialMaterial(
             if (written[bit >>> 5]! & (1 << (bit & 31))) continue;
             written[bit >>> 5]! |= 1 << (bit & 31);
           }
-          if (++pairs > SPATIAL_ORDER_PAIRS)
-            throw new Error('Spatial order budget');
+          if (++pairs > SPATIAL_ORDER_PAIRS) throw new Error('Spatial order budget');
           plane.orders.push([lo, hi]);
         }
     }
@@ -237,10 +211,7 @@ export function prepareSpatialMaterial(
           .slice(3 * (start + i), 3 * (start + i + 1))
           .map((v, a) => (v - center[a]!) / scale) as Point3
     );
-    const xy = ring.flatMap((v) => [
-      dot(v, frame.slice(6, 9)),
-      dot(v, frame.slice(9, 12)),
-    ]);
+    const xy = ring.flatMap((v) => [dot(v, frame.slice(6, 9)), dot(v, frame.slice(9, 12))]);
     const tris = earcut(xy);
     for (let i = 0; i < tris.length; i += 3)
       cells.push({
@@ -285,10 +256,7 @@ export function posedMaterialPositions(
 ): Point3[] {
   const { source, scale } = prepared;
   return source.positions.map(
-    (p, v) =>
-      p.map(
-        (x, a) => x + amount * scale * solution.displacements[v]![a]!
-      ) as Point3
+    (p, v) => p.map((x, a) => x + amount * scale * solution.displacements[v]![a]!) as Point3
   );
 }
 
@@ -334,9 +302,7 @@ function materialMesh(
 ): Folded3dMesh {
   const { source, input } = prepared;
   const center = modelCentroid(model);
-  const posed = material.map(
-    (p) => p.map((x, a) => x - center[a]!) as Point3
-  );
+  const posed = material.map((p) => p.map((x, a) => x - center[a]!) as Point3);
   const positions: number[] = posed.flatMap((p) => toSimBasis(p));
   const faceIndices: number[] = [],
     edgeIndices: number[] = [],
@@ -376,13 +342,7 @@ function materialMesh(
       } as SpreadInput,
     };
   };
-  const addEdge = (
-    a: number,
-    b: number,
-    assignment: number,
-    face: number,
-    ends = 0
-  ) => {
+  const addEdge = (a: number, b: number, assignment: number, face: number, ends = 0) => {
     edgeIndices.push(a, b);
     assignments.push(assignment);
     auxEnds.push(ends);
@@ -423,26 +383,15 @@ function materialMesh(
       for (const line of linesOf[face]!) {
         const ends = [0, 1].map((k) => {
           const p = aux.points.slice(6 * line + 3 * k, 6 * line + 3 * k + 3);
-          return [
-            dot(p, frame.slice(6, 9)),
-            dot(p, frame.slice(9, 12)),
-          ] as Point;
+          return [dot(p, frame.slice(6, 9)), dot(p, frame.slice(9, 12))] as Point;
         });
-        for (const segment of faceLineSegments(
-          binding,
-          face,
-          ends[0]!,
-          ends[1]!
-        )) {
+        for (const segment of faceLineSegments(binding, face, ends[0]!, ends[1]!)) {
           const a = positions.length / 3;
           for (const weights of [segment.wa, segment.wb])
             positions.push(
               ...toSimBasis(
                 [0, 1, 2].map((axis) =>
-                  weights.reduce(
-                    (sum, w, k) => sum + w * posed[segment.ids[k]!]![axis]!,
-                    0
-                  )
+                  weights.reduce((sum, w, k) => sum + w * posed[segment.ids[k]!]![axis]!, 0)
                 ) as Point3
               )
             );
@@ -450,24 +399,18 @@ function materialMesh(
             ring.some((u, i) => {
               const v = ring[(i + 1) % ring.length]!,
                 edge = edgeMap.get(key(u, v));
-              if (edge === undefined || source.fold_degrees[edge] === 0)
-                return false;
+              if (edge === undefined || source.fold_degrees[edge] === 0) return false;
               const start = xy[u]!,
                 end = xy[v]!,
                 dx = end[0] - start[0],
                 dy = end[1] - start[1];
               const length2 = dx * dx + dy * dy;
               if (!length2) return false;
-              const t =
-                ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) /
-                length2;
+              const t = ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / length2;
               return (
                 t >= -1e-8 &&
                 t <= 1 + 1e-8 &&
-                Math.hypot(
-                  point[0] - start[0] - t * dx,
-                  point[1] - start[1] - t * dy
-                ) <=
+                Math.hypot(point[0] - start[0] - t * dx, point[1] - start[1] - t * dy) <=
                   model.span * 1e-8
               );
             });
@@ -506,10 +449,7 @@ function materialMesh(
     center: [0, 0, 0],
     radius: modelRadius(model),
     sheet: model.span,
-    maxStackDepth: input.cells.reduce(
-      (depth, c) => Math.max(depth, c.faces.length),
-      1
-    ),
+    maxStackDepth: input.cells.reduce((depth, c) => Math.max(depth, c.faces.length), 1),
     slots: {
       count: 0,
       cell: new Int32Array(),

@@ -4,7 +4,10 @@ import type {
   OristudioCpFoldedPaperScene,
 } from '../../engine/oristudioCpTypes';
 import { stackDepth, xrayFaceAlpha } from '../../layer-order/panes/layerPaneFigure';
-import { hasConnectedDrawing, type PreparedConnectedSpread } from '../../layer-spread/connectedScene';
+import {
+  hasConnectedDrawing,
+  type PreparedConnectedSpread,
+} from '../../layer-spread/connectedScene';
 import { spreadGeometry } from '../../layer-spread/spreadGeometry';
 import type { PaperScene } from '../../lib/paper/paperScene';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
@@ -25,11 +28,26 @@ import {
   type FoldedFigureSpreadFrame,
 } from './foldedFigureSpreadFrame';
 import { foldedFigureSpreadReachIds, setFoldedFigureSpreadReach } from './foldedFigureSpreadReach';
-import { setFoldedFigureSpreadStatus, type FoldedFigureSpreadStatus } from './foldedFigureSpreadStatus';
-import { FoldedSpreadPreparations, type SpreadFold, type SpreadPreparationRequest } from './foldedFlatSpreadLeases';
-import { foldedFigureSpreadDrawable, foldedFigureSpreadScene, foldedPaperSceneKey } from './foldedFlatSpreadScene';
+import {
+  setFoldedFigureSpreadStatus,
+  type FoldedFigureSpreadStatus,
+} from './foldedFigureSpreadStatus';
+import {
+  FoldedSpreadPreparations,
+  type SpreadFold,
+  type SpreadPreparationRequest,
+} from './foldedFlatSpreadLeases';
+import {
+  foldedFigureSpreadDrawable,
+  foldedFigureSpreadScene,
+  foldedPaperSceneKey,
+} from './foldedFlatSpreadScene';
 import { foldedFlatPaperScene } from './foldedFlatScene';
-import { foldedFlatScenes, subscribeFoldedFlatScenes, type FoldedFlatSceneTable } from './foldedFlatScenes';
+import {
+  foldedFlatScenes,
+  subscribeFoldedFlatScenes,
+  type FoldedFlatSceneTable,
+} from './foldedFlatScenes';
 import type { LayerSpreadOptions } from './foldedLayerSpread';
 
 /** What the canvas is looking at: the camera and the drawing buffer's size, device px. */
@@ -102,7 +120,12 @@ export function useFoldedFlatSpread(
   }, []);
 
   const requests = useMemo(
-    () => spreadRequests(figures, table, (figure) => figure.id === activeId || foldedFigureInView(figure, view?.() ?? null)),
+    () =>
+      spreadRequests(
+        figures,
+        table,
+        (figure) => figure.id === activeId || foldedFigureInView(figure, view?.() ?? null)
+      ),
     [figures, table, activeId, view]
   );
   useEffect(() => {
@@ -154,9 +177,14 @@ export function useFoldedFlatSpread(
       const built = build(figure);
       if (!built || !figure.snapshot) continue;
       kept.add(figure.id);
-      setFoldedFigureSpreadReach(figure.id, { snapshot: figure.snapshot, handle: figure.handle, ...built.reach });
+      setFoldedFigureSpreadReach(figure.id, {
+        snapshot: figure.snapshot,
+        handle: figure.handle,
+        ...built.reach,
+      });
     }
-    for (const id of foldedFigureSpreadReachIds()) if (!kept.has(id)) setFoldedFigureSpreadReach(id, null);
+    for (const id of foldedFigureSpreadReachIds())
+      if (!kept.has(id)) setFoldedFigureSpreadReach(id, null);
   }, [figures, build, gesture]);
   useEffect(
     () => () => {
@@ -165,7 +193,10 @@ export function useFoldedFlatSpread(
     []
   );
 
-  return useCallback((figure: OristudioCpFoldedFigureEntry) => build(figure)?.picture ?? null, [build]);
+  return useCallback(
+    (figure: OristudioCpFoldedFigureEntry) => build(figure)?.picture ?? null,
+    [build]
+  );
 }
 
 /** A figure's spread picture, and how far it reaches from the pivot along the figure's own axes. */
@@ -196,10 +227,19 @@ export function spreadRequests(
 ): SpreadPreparationRequest[] {
   const requests: SpreadPreparationRequest[] = [];
   for (const figure of figures) {
-    if (foldedFigureSpreadOptions(figure)?.kind !== 'connected' || !foldedFigureSpreadDrawable(figure)) continue;
+    if (
+      foldedFigureSpreadOptions(figure)?.kind !== 'connected' ||
+      !foldedFigureSpreadDrawable(figure)
+    )
+      continue;
     const scene = foldedFigureSpreadScene(figure, table);
     if (!scene) continue;
-    requests.push({ id: figure.id, fold: spreadFold(figure, scene), scene, priority: urgent(figure) ? 1 : 0 });
+    requests.push({
+      id: figure.id,
+      fold: spreadFold(figure, scene),
+      scene,
+      priority: urgent(figure) ? 1 : 0,
+    });
   }
   return requests;
 }
@@ -211,9 +251,13 @@ export function spreadRequests(
  * changes and a write of its colours or an aux-line refetch keeps; the
  * snapshot, or the scene itself, for a reopened figure.
  */
-function spreadFold(figure: OristudioCpFoldedFigureEntry, scene: OristudioCpFoldedPaperScene): SpreadFold {
+function spreadFold(
+  figure: OristudioCpFoldedFigureEntry,
+  scene: OristudioCpFoldedPaperScene
+): SpreadFold {
   // Handle 0 is a valid wasm slot index; only null/undefined means "not ready".
-  if (figure.handle != null && figure.snapshot) return `${figure.handle} ${foldedPaperSceneKey(figure.snapshot)}`;
+  if (figure.handle != null && figure.snapshot)
+    return `${figure.handle} ${foldedPaperSceneKey(figure.snapshot)}`;
   return figure.snapshot ?? scene;
 }
 
@@ -247,7 +291,13 @@ export function foldedFigureInView(
   if (!view || view.width <= 0 || view.height <= 0) return true;
   const bounds = foldedFigureUserAabb(figure);
   if (!bounds) return false;
-  return userBoundsVisibleShare(bounds, view.camera, { width: view.width, height: view.height, dpr: 1 }) > 0;
+  return (
+    userBoundsVisibleShare(bounds, view.camera, {
+      width: view.width,
+      height: view.height,
+      dpr: 1,
+    }) > 0
+  );
 }
 
 const depths = new WeakMap<OristudioCpFoldedPaperScene, number>();
@@ -270,7 +320,8 @@ function buildSpread(
   cache: Map<string, CachedSpread>
 ): BuiltSpread | null {
   const spread = foldedFigureSpreadOptions(figure);
-  const kernel = spread && foldedFigureSpreadDrawable(figure) ? foldedFigureSpreadScene(figure, table) : null;
+  const kernel =
+    spread && foldedFigureSpreadDrawable(figure) ? foldedFigureSpreadScene(figure, table) : null;
   let prepared: PreparedConnectedSpread | null = null;
   if (spread?.kind === 'connected' && kernel) {
     // By its fold: the canvas reads this in the render a refetched scene
@@ -290,7 +341,9 @@ function buildSpread(
   const key = JSON.stringify([spread, frame.pivot.x, frame.pivot.y, frame.rotation, style]);
   let cached = cache.get(figure.id);
   if (!cached || cached.kernel !== kernel || cached.prepared !== prepared || cached.key !== key) {
-    const built = prepared ? connectedSpread(kernel, prepared, spread, frame, style!) : paintedSpread(kernel, spread, frame);
+    const built = prepared
+      ? connectedSpread(kernel, prepared, spread, frame, style!)
+      : paintedSpread(kernel, spread, frame);
     if (!built) {
       cache.delete(figure.id);
       return null;
@@ -300,7 +353,12 @@ function buildSpread(
   }
   const xray = figure.displayStyle === 'Transparent3' ? xrayAlphaOf(kernel) : null;
   const picture: FoldedFigureSpreadPicture = cached.geometry
-    ? { kind: 'connected', geometry: cached.geometry, xray: xray === null ? null : { faceAlpha: xray }, pivot: frame.pivot }
+    ? {
+        kind: 'connected',
+        geometry: cached.geometry,
+        xray: xray === null ? null : { faceAlpha: xray },
+        pivot: frame.pivot,
+      }
     : { kind: 'scene', scene: cached.scene!, faceAlpha: xray ?? 1, pivot: frame.pivot };
   return { picture, reach: cached.reach };
 }
@@ -343,7 +401,8 @@ function paintedSpread(
   });
   const reach = spreadReachFromPivot(frame, (visit) => {
     for (const item of scene.items) {
-      if (item.kind === 'face') for (const ring of item.rings) for (const [x, y] of ring) visit(x, y);
+      if (item.kind === 'face')
+        for (const ring of item.rings) for (const [x, y] of ring) visit(x, y);
       else if (item.kind === 'line') {
         visit(item.a[0], item.a[1]);
         visit(item.b[0], item.b[1]);

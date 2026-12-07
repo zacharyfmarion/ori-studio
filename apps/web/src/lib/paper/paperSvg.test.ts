@@ -47,10 +47,7 @@ const paint = (scene = sheetWithCrease(), style = DEFAULT_PAPER_STYLE, page = TI
   paperSceneToSvg(scene, style, page);
 
 /** Every `<tag …/>` element in the page, as its attribute map. */
-function elements(
-  svg: string,
-  tag: 'line' | 'path' | 'rect' | 'circle'
-): Record<string, string>[] {
+function elements(svg: string, tag: 'line' | 'path' | 'rect' | 'circle'): Record<string, string>[] {
   const found: Record<string, string>[] = [];
   for (const match of svg.matchAll(new RegExp(`<${tag}\\s([^>]*)/>`, 'g'))) {
     const attrs: Record<string, string> = {};
@@ -167,13 +164,28 @@ describe('the page', () => {
     expect(pageMarginPt(wide, FIXTURE_PAGE)).toBeCloseTo(5 * PT_PER_MM, 9);
     expect(ROOM).toBeCloseTo(DEFAULT_PAPER_STYLE.edges.width / 2, 9);
     // The aux pen counts only when aux creases show.
-    const aux = { ...DEFAULT_PAPER_STYLE, auxCreases: { visible: true, pen: { ...DEFAULT_PAPER_STYLE.auxCreases.pen, width: 4 } } };
+    const aux = {
+      ...DEFAULT_PAPER_STYLE,
+      auxCreases: { visible: true, pen: { ...DEFAULT_PAPER_STYLE.auxCreases.pen, width: 4 } },
+    };
     expect(widestPenPt(aux)).toBe(4);
-    expect(widestPenPt({ ...aux, auxCreases: { ...aux.auxCreases, visible: false } })).toBeLessThan(4);
+    expect(widestPenPt({ ...aux, auxCreases: { ...aux.auxCreases, visible: false } })).toBeLessThan(
+      4
+    );
     // And the diagram-crease pens, which a step's page draws its fold in.
     const diagram = withPen('edges', { width: 0.1 });
-    expect(widestPenPt({ ...diagram, mountainDiagramCreases: { ...diagram.mountainDiagramCreases, width: 5 } })).toBe(5);
-    expect(widestPenPt({ ...diagram, valleyDiagramCreases: { ...diagram.valleyDiagramCreases, width: 6 } })).toBe(6);
+    expect(
+      widestPenPt({
+        ...diagram,
+        mountainDiagramCreases: { ...diagram.mountainDiagramCreases, width: 5 },
+      })
+    ).toBe(5);
+    expect(
+      widestPenPt({
+        ...diagram,
+        valleyDiagramCreases: { ...diagram.valleyDiagramCreases, width: 6 },
+      })
+    ).toBe(6);
     const { svg, widthPt } = paint(sheetWithCrease(), wide, TIGHT);
     expect(widthPt).toBeCloseTo(FIXTURE_SHEET_PX * PT_PER_CSS_PX + 3, 6);
     const [sheet] = faces(svg);
@@ -193,7 +205,10 @@ describe('the page', () => {
     expect(widestPenPt(surfacePaperStyle(heavy, PAPER_STYLE_POLICIES['folded-3d']))).toBe(0.5);
     expect(widestPenPt(surfacePaperStyle(heavy, PAPER_STYLE_POLICIES.simulator))).toBe(2);
     // A diagram crease widened past everything counts only where it is drawn.
-    const wide = { ...diagram, mountainDiagramCreases: { ...diagram.mountainDiagramCreases, width: 4 } };
+    const wide = {
+      ...diagram,
+      mountainDiagramCreases: { ...diagram.mountainDiagramCreases, width: 4 },
+    };
     expect(widestPenPt(surfacePaperStyle(wide, PAPER_STYLE_POLICIES['folded-3d']))).toBe(0.5);
     expect(widestPenPt(surfacePaperStyle(wide, PAPER_STYLE_POLICIES.references))).toBe(4);
   });
@@ -241,7 +256,10 @@ describe('faces', () => {
     const [sheet] = faces(paint(scene).svg);
     const want = paperFaceFill(DEFAULT_PAPER_STYLE, 'back', shade);
     const [r, g, b] = shadeColor(hexToUnitRgb(DEFAULT_PAPER_STYLE.paper.back), shade);
-    const channel = (v: number) => Math.round(v * 255).toString(16).padStart(2, '0');
+    const channel = (v: number) =>
+      Math.round(v * 255)
+        .toString(16)
+        .padStart(2, '0');
     expect(want).toBe(`#${channel(r)}${channel(g)}${channel(b)}`);
     expect(sheet).toMatchObject({
       fill: want,
@@ -301,7 +319,9 @@ describe('faces', () => {
     expect(svg).not.toContain('<polygon');
     const [sheet] = faces(svg);
     const at = (px: number) => (px * PT_PER_CSS_PX + ROOM).toFixed(2);
-    expect(sheet!.d).toBe(`M${at(0)},${at(0)}L${at(100)},${at(0)}L${at(100)},${at(100)}L${at(0)},${at(100)}Z`);
+    expect(sheet!.d).toBe(
+      `M${at(0)},${at(0)}L${at(100)},${at(0)}L${at(100)},${at(100)}L${at(0)},${at(100)}Z`
+    );
     expect(sheet!['fill-rule']).toBeUndefined();
   });
 
@@ -328,7 +348,10 @@ describe('faces', () => {
     it('strokes every ring of a region with holes', () => {
       const { svg } = paint(sceneOf([face([SQUARE, hole], { outline: 'edge' })]));
       const [path] = faces(svg);
-      expect(path).toMatchObject({ 'fill-rule': 'evenodd', stroke: DEFAULT_PAPER_STYLE.edges.color });
+      expect(path).toMatchObject({
+        'fill-rule': 'evenodd',
+        stroke: DEFAULT_PAPER_STYLE.edges.color,
+      });
       expect(path!.d!.match(/M/g)).toHaveLength(2);
     });
 
@@ -336,7 +359,10 @@ describe('faces', () => {
       const style = withPen('edges', { dash: [4, 2] });
       const { svg } = paint(sceneOf([face([SQUARE], { outline: 'edge' })]), style);
       const [sheet] = faces(svg);
-      expect(sheet).toMatchObject({ stroke: sheet!.fill, 'stroke-width': SEAM_STROKE_WIDTH_PT.toFixed(2) });
+      expect(sheet).toMatchObject({
+        stroke: sheet!.fill,
+        'stroke-width': SEAM_STROKE_WIDTH_PT.toFixed(2),
+      });
       const edges = lines(svg);
       expect(edges).toHaveLength(4);
       const runs = [4, 2].map((run) => run * style.edges.width);
@@ -391,11 +417,15 @@ describe('groups', () => {
   });
 
   it('closes a group in a body for another writer’s page', () => {
-    const body = paperSceneSvgBody(sceneOf([face([SQUARE], { group: 'patches-1' })]), DEFAULT_PAPER_STYLE, {
-      project: ([x, y]) => [x, y],
-      unitsPerPt: 1,
-      keepHiddenFaces: true,
-    });
+    const body = paperSceneSvgBody(
+      sceneOf([face([SQUARE], { group: 'patches-1' })]),
+      DEFAULT_PAPER_STYLE,
+      {
+        project: ([x, y]) => [x, y],
+        unitsPerPt: 1,
+        keepHiddenFaces: true,
+      }
+    );
     expect(body.startsWith('  <g id="patches-1">')).toBe(true);
     expect(body.endsWith('</g>')).toBe(true);
   });
@@ -471,8 +501,15 @@ describe('lines', () => {
       ...DEFAULT_PAPER_STYLE,
       edges: { width: 0.8, color: '#123456', dash: null, cap: 'round' },
     };
-    expect(lines(paint(sceneOf([line('diagram-hidden', [0, 10], [100, 10])]), style).svg)).toMatchObject([
-      { stroke: '#123456', 'stroke-width': '0.80', 'stroke-dasharray': '0.80 1.60', 'stroke-linecap': 'butt' },
+    expect(
+      lines(paint(sceneOf([line('diagram-hidden', [0, 10], [100, 10])]), style).svg)
+    ).toMatchObject([
+      {
+        stroke: '#123456',
+        'stroke-width': '0.80',
+        'stroke-dasharray': '0.80 1.60',
+        'stroke-linecap': 'butt',
+      },
     ]);
   });
 
@@ -536,7 +573,12 @@ describe('lines', () => {
     const BUTT = withPen('mountainFolds', { width: 1, color: '#aa0000', dash: null, cap: 'butt' });
     const drawn = (joined: [boolean, boolean] | undefined, style = BUTT, erode = 0) =>
       paint(
-        sceneOf([line('mountain', [0, 10], [100, 10], { ...(joined ? { joined } : {}), onBoundary: [true, false] })]),
+        sceneOf([
+          line('mountain', [0, 10], [100, 10], {
+            ...(joined ? { joined } : {}),
+            onBoundary: [true, false],
+          }),
+        ]),
         { ...style, erode }
       ).svg;
 
@@ -556,10 +598,16 @@ describe('lines', () => {
     });
 
     it('leaves a dashed pen, a round one and an end erode pulled back as they are', () => {
-      const dashed = drawn([true, true], withPen('mountainFolds', { ...BUTT.mountainFolds, dash: [4, 2] }));
+      const dashed = drawn(
+        [true, true],
+        withPen('mountainFolds', { ...BUTT.mountainFolds, dash: [4, 2] })
+      );
       expect(lines(dashed)).toMatchObject([{ 'stroke-linecap': 'butt' }]);
       expect(elements(dashed, 'circle')).toHaveLength(0);
-      const round = drawn([false, true], withPen('mountainFolds', { ...BUTT.mountainFolds, cap: 'round' }));
+      const round = drawn(
+        [false, true],
+        withPen('mountainFolds', { ...BUTT.mountainFolds, cap: 'round' })
+      );
       expect(lines(round)).toMatchObject([{ 'stroke-linecap': 'round' }]);
       expect(elements(round, 'circle')).toHaveLength(0);
       // Erode pulls the flagged end back to leave a gap on purpose: that end
@@ -776,7 +824,9 @@ describe('erode', () => {
       [0, 0],
       [10, 0],
     ]);
-    expect(erodeLine(line('mountain', [0, 0], [10, 0], { onBoundary: [true, false] }), 8)).toBeNull();
+    expect(
+      erodeLine(line('mountain', [0, 0], [10, 0], { onBoundary: [true, false] }), 8)
+    ).toBeNull();
   });
 
   it('draws a cut piece by its crease’s erosion on the page', () => {

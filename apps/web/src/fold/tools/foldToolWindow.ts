@@ -84,16 +84,31 @@ import {
   type FoldReversePreference,
   type FoldReverseWindowView,
 } from './reverse/reverseToolWindow';
-import { sinkToolWindow, type FoldSinkControls, type FoldSinkWindowView } from './sink/sinkToolWindow';
-import { rotateToolWindow, type FoldRotateControls, type FoldRotateWindowView } from './rotate/rotateToolWindow';
+import {
+  sinkToolWindow,
+  type FoldSinkControls,
+  type FoldSinkWindowView,
+} from './sink/sinkToolWindow';
+import {
+  rotateToolWindow,
+  type FoldRotateControls,
+  type FoldRotateWindowView,
+} from './rotate/rotateToolWindow';
 import {
   repeatToolWindow,
   type FoldRepeatControls,
   type FoldRepeatWindowVerbs,
   type FoldRepeatWindowView,
 } from '../repeat/repeatToolWindow';
-import { unfoldToolWindow, type FoldUnfoldWindowVerbs, type FoldUnfoldWindowView } from '../return/unfoldToolWindow';
-import { adjustOrderToolWindow, type FoldAdjustOrderWindowView } from '../order/adjustOrderToolWindow';
+import {
+  unfoldToolWindow,
+  type FoldUnfoldWindowVerbs,
+  type FoldUnfoldWindowView,
+} from '../return/unfoldToolWindow';
+import {
+  adjustOrderToolWindow,
+  type FoldAdjustOrderWindowView,
+} from '../order/adjustOrderToolWindow';
 import {
   creaseCollapseToolWindow,
   type FoldCreaseCollapseControls,
@@ -101,7 +116,11 @@ import {
   type FoldCreaseCollapseWindowView,
 } from '../creaseCollapse/creaseCollapseToolWindow';
 import type { TurnRotation } from '../../lib/steps/turn';
-import { tuckToolWindow, type FoldTuckControls, type FoldTuckWindowView } from './tuck/tuckToolWindow';
+import {
+  tuckToolWindow,
+  type FoldTuckControls,
+  type FoldTuckWindowView,
+} from './tuck/tuckToolWindow';
 import {
   vertexToolWindow,
   type FoldVertexControls,
@@ -161,6 +180,20 @@ export interface FoldPreview {
    * height, and says they are not yet this fold's by dimming them.
    */
   held?: boolean;
+  /**
+   * The refusal shown is the line's this one's last click took the place of
+   * (`foldWindowShown`), held while this one is answered: its fixes are not
+   * this line's, and none can be taken.
+   */
+  retaken?: boolean;
+  /**
+   * A refused line's last click can be made again (`retakesLastPick`): what
+   * the step it was is, which the refusal says how to retry by
+   * (`FoldWindowNotice.retry`) — a point, an edge or crease, a crease or
+   * folded edge to fold along, or one that does not snap, which only Esc
+   * starts over.
+   */
+  retry?: FoldRetryStep;
   /** A free line drawn on the crease pattern across layers the folded form puts apart (`FoldBuiltStep.acrossLayers`). */
   acrossLayers?: boolean;
   /** Enter was pressed while the preview was landing: the fold commits as soon as it has. */
@@ -252,7 +285,8 @@ export interface FoldToolHost {
 
 /** The window's calls; the store binds them. */
 export interface FoldToolWindowVerbs
-  extends Pick<FoldRailVerbs, 'selectTool' | 'selectLineMode'>,
+  extends
+    Pick<FoldRailVerbs, 'selectTool' | 'selectLineMode'>,
     FoldFixVerbs,
     FoldVertexWindowVerbs {
   setFreeLineSnap?: (enabled: boolean) => void;
@@ -310,7 +344,13 @@ export interface FoldDivideControls {
     set: (mode: FoldDivideSettings['mode']) => void;
   };
   /** The equal parts, in count mode; null in ratio mode. */
-  parts: { label: string; value: number; min: number; max: number; set: (parts: number) => void } | null;
+  parts: {
+    label: string;
+    value: number;
+    min: number;
+    max: number;
+    set: (parts: number) => void;
+  } | null;
   /** The two halves of the ratio, as Edit's ratio fields spell them, in ratio mode; null in count mode. */
   ratio: {
     left: { label: string; value: string; set: (value: string) => boolean };
@@ -418,10 +458,23 @@ export interface FoldStepChoice {
  * engine refusal with its fixes (`refusalNotice`), or a sequence tool's own
  * (`repeat_axis_drawn`, `return_source_changed`, …), under a code of its own.
  */
-export type FoldWindowNotice = Omit<FoldRefusalNoticeModel, 'code'> & { code: string };
+export type FoldWindowNotice = Omit<FoldRefusalNoticeModel, 'code'> & {
+  code: string;
+  /** How to try the refused line again, under the refusal's sentence (`FoldPreview.retry`). */
+  retry?: string;
+};
+
+/** The step a refused line's last click made (`FoldPreview.retry`). */
+export type FoldRetryStep = 'point' | 'line' | 'crease' | 'free';
 
 export interface FoldToolWindowModel {
-  freeLineSnap?: { label: string; help: string; checked: boolean; disabled: boolean; set: (enabled: boolean) => void };
+  freeLineSnap?: {
+    label: string;
+    help: string;
+    checked: boolean;
+    disabled: boolean;
+    set: (enabled: boolean) => void;
+  };
   reversePreference?: FoldKindChoice<FoldReversePreference>;
   phase: 'locate' | 'preview' | 'divide';
   title: string;
@@ -489,7 +542,10 @@ function divideControls(
     const parsed = parseOrieditaRatioHalfInput(value);
     if (!parsed) return false;
     setDivide({
-      ratio: ratioExpressionFromHalves(side === 'left' ? parsed : halves.left, side === 'right' ? parsed : halves.right),
+      ratio: ratioExpressionFromHalves(
+        side === 'left' ? parsed : halves.left,
+        side === 'right' ? parsed : halves.right
+      ),
     });
     return true;
   };
@@ -516,8 +572,16 @@ function divideControls(
     ratio:
       settings.mode === 'ratio'
         ? {
-            left: { label: t('tools:fold.divide.left', 'From the start'), value: formatOrieditaRatioHalf(halves.left), set: half('left') },
-            right: { label: t('tools:fold.divide.right', 'To the end'), value: formatOrieditaRatioHalf(halves.right), set: half('right') },
+            left: {
+              label: t('tools:fold.divide.left', 'From the start'),
+              value: formatOrieditaRatioHalf(halves.left),
+              set: half('left'),
+            },
+            right: {
+              label: t('tools:fold.divide.right', 'To the end'),
+              value: formatOrieditaRatioHalf(halves.right),
+              set: half('right'),
+            },
             readout: t('tools:fold.divide.computed', 'Computed ratio {{s}} : {{t}}', {
               s: formatOrieditaRatioNumber(computed.ratioS),
               t: formatOrieditaRatioNumber(computed.ratioT),
@@ -549,33 +613,74 @@ export function settingsMeta(t: TFunction, count: number): string {
 /** What a drawn line's points snap to while Snap to points is on: the note, and the switch's help. */
 function freeSnapNote(t: TFunction, coarse: boolean): string {
   return coarse
-    ? t('tools:fold.note.freeSnapTouch', 'Snap to nearby point targets; otherwise use exactly where you tap.')
-    : t('tools:fold.note.freeSnap', 'Snap to nearby point targets; otherwise use exactly where you click.');
+    ? t(
+        'tools:fold.note.freeSnapTouch',
+        'Snap to nearby point targets; otherwise use exactly where you tap.'
+      )
+    : t(
+        'tools:fold.note.freeSnap',
+        'Snap to nearby point targets; otherwise use exactly where you click.'
+      );
 }
 
 /** What snaps under each line mode, and on a pointer with keys, the keys that change it. */
-export function lineModeNotes(t: TFunction, mode: FoldLineModeId, host: FoldToolHost, snapFree = false): string[] {
+export function lineModeNotes(
+  t: TFunction,
+  mode: FoldLineModeId,
+  host: FoldToolHost,
+  snapFree = false
+): string[] {
   const clear = t('tools:fold.note.clear', 'Esc clears the picks.');
   if (mode === 'free') {
     if (snapFree) {
       if (host.coarse) return [freeSnapNote(t, true)];
-      return [freeSnapNote(t, false),
-        t('tools:fold.note.freePoint', 'Hold {{modifier}} to put a point down anywhere, without snapping.', { modifier: host.alt }), clear];
+      return [
+        freeSnapNote(t, false),
+        t(
+          'tools:fold.note.freePoint',
+          'Hold {{modifier}} to put a point down anywhere, without snapping.',
+          { modifier: host.alt }
+        ),
+        clear,
+      ];
     }
     return host.coarse
-      ? [t('tools:fold.note.freeTouch', 'No snapping: the line runs exactly through the points you tap.')]
-      : [t('tools:fold.note.free', 'No snapping: the line runs exactly through the points you click.'), clear];
+      ? [
+          t(
+            'tools:fold.note.freeTouch',
+            'No snapping: the line runs exactly through the points you tap.'
+          ),
+        ]
+      : [
+          t(
+            'tools:fold.note.free',
+            'No snapping: the line runs exactly through the points you click.'
+          ),
+          clear,
+        ];
   }
   if (mode === 'crease') {
-    return [t('tools:fold.note.crease', 'Folding along a precrease refolds it; along a folded edge, it unfolds the flap.')];
+    return [
+      t(
+        'tools:fold.note.crease',
+        'Folding along a precrease refolds it; along a folded edge, it unfolds the flap.'
+      ),
+    ];
   }
-  const snap = t('tools:fold.note.snap', 'Points snap to corners, marks, crease crossings, midpoints and edges.');
+  const snap = t(
+    'tools:fold.note.snap',
+    'Points snap to corners, marks, crease crossings, midpoints and edges.'
+  );
   if (host.coarse) return [snap];
   return [
     snap,
-    t('tools:fold.note.freePoint', 'Hold {{modifier}} to put a point down anywhere, without snapping.', {
-      modifier: host.alt,
-    }),
+    t(
+      'tools:fold.note.freePoint',
+      'Hold {{modifier}} to put a point down anywhere, without snapping.',
+      {
+        modifier: host.alt,
+      }
+    ),
     clear,
   ];
 }
@@ -596,11 +701,17 @@ export function locateInstructions(
   const finish =
     then ??
     (host.coarse
-      ? t('tools:fold.steps.finishTouch', 'Pick the fold and the layers, then tap {{action}}.', { action })
+      ? t('tools:fold.steps.finishTouch', 'Pick the fold and the layers, then tap {{action}}.', {
+          action,
+        })
       : t('tools:fold.steps.finish', 'Pick the fold and the layers, then press Enter.'));
   // A precrease of part of its line: its points along the line, once it is located.
   const extent = view.tool === 'precrease' ? view.extent : undefined;
-  const items = [...lineModeSteps(t, view.lineMode, host.coarse), ...extentLocateSteps(t, extent, host.coarse), finish];
+  const items = [
+    ...lineModeSteps(t, view.lineMode, host.coarse),
+    ...extentLocateSteps(t, extent, host.coarse),
+    finish,
+  ];
   return {
     heading: t('tools:fold.window.instructions', 'Instructions'),
     items,
@@ -626,7 +737,9 @@ function previewInstructions(
       ...(along?.along ?? []),
       t('tools:fold.steps.pickLayers', 'Pick which layers move.'),
       host.coarse
-        ? t('tools:fold.steps.commitTouch', 'Tap {{action}} to fold.', { action: along ? action : foldToolLabel(t, kind) })
+        ? t('tools:fold.steps.commitTouch', 'Tap {{action}} to fold.', {
+            action: along ? action : foldToolLabel(t, kind),
+          })
         : t('tools:fold.steps.commit', 'Press Enter to fold.'),
     ],
     // Picking layers is optional: the top flap folds unless the folder picks
@@ -653,13 +766,20 @@ function previewInstructions(
  * (`FoldAngleWindowView.hinge`): its angle, then the commit. Its side and
  * layers are there to change, as along a line.
  */
-function hingeInstructions(t: TFunction, kind: FoldKind, host: FoldToolHost, preview: FoldPreview): FoldToolInstructions {
+function hingeInstructions(
+  t: TFunction,
+  kind: FoldKind,
+  host: FoldToolHost,
+  preview: FoldPreview
+): FoldToolInstructions {
   return {
     heading: t('tools:fold.window.instructions', 'Instructions'),
     items: [
       t('tools:fold.steps.setAngle', 'Set the fold angle.'),
       host.coarse
-        ? t('tools:fold.steps.commitTouch', 'Tap {{action}} to fold.', { action: foldToolLabel(t, kind) })
+        ? t('tools:fold.steps.commitTouch', 'Tap {{action}} to fold.', {
+            action: foldToolLabel(t, kind),
+          })
         : t('tools:fold.steps.commit', 'Press Enter to fold.'),
     ],
     current: 0,
@@ -678,7 +798,11 @@ export function queuedNote(t: TFunction, preview: FoldPreview): string[] {
     : [];
 }
 
-export function lineModeSelect(t: TFunction, view: FoldToolWindowView, verbs: FoldToolWindowVerbs): FoldLineModeSelect {
+export function lineModeSelect(
+  t: TFunction,
+  view: FoldToolWindowView,
+  verbs: FoldToolWindowVerbs
+): FoldLineModeSelect {
   return {
     label: t('tools:fold.window.lineMode', 'Locate line'),
     value: view.lineMode,
@@ -707,29 +831,31 @@ export function layersSection(
     locked: new Set(preview.locked ?? []),
   };
   const seed = section && preview.layers ? layerSeedView(section, preview.layers, flaps) : flaps;
-  const picker = section ? foldSectionPicker(t, section, seed, { interval: preview.interval }) : null;
+  const picker = section
+    ? foldSectionPicker(t, section, seed, { interval: preview.interval })
+    : null;
   const woven = section !== null && isWoven(section);
   const help = preview.layers
     ? precreaseLayersHelp(t, woven, coarse)
     : coarse
-    ? woven
-      ? t(
-          'tools:fold.window.layersHelpWovenTouch',
-          'These layers weave through each other, so the stack shown is the one where you last touched the line. Tap a layer to include or exclude its flap.'
-        )
-      : t(
-          'tools:fold.window.layersHelpTouch',
-          'Tap a layer to include or exclude its flap. Brackets show where a fold joins two layers.'
-        )
-    : woven
-      ? t(
-          'tools:fold.window.layersHelpWoven',
-          'These layers weave through each other, so the stack shown is the one under the pointer. Click a layer to include or exclude its flap.'
-        )
-      : t(
-          'tools:fold.window.layersHelp',
-          'Click a layer to include or exclude its flap. Brackets show where a fold joins two layers.'
-        );
+      ? woven
+        ? t(
+            'tools:fold.window.layersHelpWovenTouch',
+            'These layers weave through each other, so the stack shown is the one where you last touched the line. Tap a layer to include or exclude its flap.'
+          )
+        : t(
+            'tools:fold.window.layersHelpTouch',
+            'Tap a layer to include or exclude its flap. Brackets show where a fold joins two layers.'
+          )
+      : woven
+        ? t(
+            'tools:fold.window.layersHelpWoven',
+            'These layers weave through each other, so the stack shown is the one under the pointer. Click a layer to include or exclude its flap.'
+          )
+        : t(
+            'tools:fold.window.layersHelp',
+            'Click a layer to include or exclude its flap. Brackets show where a fold joins two layers.'
+          );
   return {
     title: t('tools:fold.window.layers', 'Layers'),
     summary: picker ? foldLayersSummary(t, picker) : null,
@@ -760,7 +886,11 @@ export function layersSection(
  * they crease together." Layers by their numbers in the picker; a woven
  * stack's rows not on show are left unnamed. Null when no pick joins any.
  */
-function joinedLayersNote(t: TFunction, picker: FoldSectionPickerModel, layers: FoldPreviewLayers): string | null {
+function joinedLayersNote(
+  t: TFunction,
+  picker: FoldSectionPickerModel,
+  layers: FoldPreviewLayers
+): string | null {
   const numberOf = new Map(picker.rows.map((row) => [row.index, row.layer]));
   const joined = (row: number) => {
     const rows = layers.picks[row]?.rows ?? [];
@@ -783,7 +913,11 @@ function joinedLayersNote(t: TFunction, picker: FoldSectionPickerModel, layers: 
  * creased with them while any is. While nothing is chosen, the flaps the
  * default top flap takes.
  */
-function layerSeedView(section: FoldCrossSection, layers: FoldPreviewLayers, flaps: FoldSeedView): FoldSeedView {
+function layerSeedView(
+  section: FoldCrossSection,
+  layers: FoldPreviewLayers,
+  flaps: FoldSeedView
+): FoldSeedView {
   const chosen = new Set(layers.chosen);
   const creased = new Set(layers.creased);
   const view = { offered: layers.offered, chosen, creased };
@@ -791,7 +925,9 @@ function layerSeedView(section: FoldCrossSection, layers: FoldPreviewLayers, fla
   const picked = new Set<number>();
   const added = new Set<number>();
   section.flaps.forEach((_, flap) => {
-    const rows = section.rows.flatMap((row, index) => (row.flap === flap && layers.offered[index] ? [index] : []));
+    const rows = section.rows.flatMap((row, index) =>
+      row.flap === flap && layers.offered[index] ? [index] : []
+    );
     if (rows.length > 0 && rows.every((index) => chosen.has(index))) picked.add(flap);
     else if (rows.some((index) => creased.has(index))) added.add(flap);
   });
@@ -833,22 +969,121 @@ export function foldToolWindow(
   host: FoldToolHost
 ): FoldToolWindowModel | null {
   const shown = toolWindow(t, view, verbs, host);
-  const model = shown && view.preview?.held ? { ...shown, held: true } : shown;
+  const model =
+    shown && view.preview
+      ? retriedWindow(t, shown, view.preview, host, view.readOnly !== null)
+      : shown;
   const construction = view.vertex
-    ? { swivelInput: view.vertex.swivelInput, squashHinge: view.vertex.squashHinge, lineTaken: view.vertex.lineTaken }
+    ? {
+        swivelInput: view.vertex.swivelInput,
+        squashHinge: view.vertex.squashHinge,
+        lineTaken: view.vertex.lineTaken,
+      }
     : {};
-  const freeLine = (usesLineMode(view.tool, construction) && view.lineMode === 'free') ||
-    ((view.tool === 'crimp' || view.tool === 'pleat') && (view.lineMode === 'free' || (view.secondLineMode ?? 'free') === 'free')) ||
+  const freeLine =
+    (usesLineMode(view.tool, construction) && view.lineMode === 'free') ||
+    ((view.tool === 'crimp' || view.tool === 'pleat') &&
+      (view.lineMode === 'free' || (view.secondLineMode ?? 'free') === 'free')) ||
     // Repeat's axis, drawn as a free line while one may be drawn.
     (view.tool === 'repeat' && view.repeat?.drawing === true && view.lineMode === 'free');
-  if (!model || !freeLine || view.freeLineSnap === undefined || !verbs.setFreeLineSnap) return model;
-  return { ...model, freeLineSnap: {
-    label: t('tools:fold.window.snapFreeLine', 'Snap to points'),
-    help: freeSnapNote(t, host.coarse),
-    checked: view.freeLineSnap,
-    disabled: view.readOnly !== null,
-    set: verbs.setFreeLineSnap,
-  } };
+  if (!model || !freeLine || view.freeLineSnap === undefined || !verbs.setFreeLineSnap)
+    return model;
+  return {
+    ...model,
+    freeLineSnap: {
+      label: t('tools:fold.window.snapFreeLine', 'Snap to points'),
+      help: freeSnapNote(t, host.coarse),
+      checked: view.freeLineSnap,
+      disabled: view.readOnly !== null,
+      set: verbs.setFreeLineSnap,
+    },
+  };
+}
+
+/**
+ * A located line's window as its answers stand: the last seed's, or the
+ * replaced line's, dimmed while this one's are on their way (`held`), the
+ * replaced line's fixes not to be taken (`retaken`); and under a refusal's
+ * sentence, how to try the line again (`retry`), where a click can. Every
+ * tool's refusal gets the same.
+ */
+function retriedWindow(
+  t: TFunction,
+  model: FoldToolWindowModel,
+  preview: FoldPreview,
+  host: FoldToolHost,
+  readOnly: boolean
+): FoldToolWindowModel {
+  const shown = preview.held ? { ...model, held: true } : model;
+  const { refusal } = shown;
+  const retry = preview.retry && !readOnly ? retryHint(t, preview.retry, host) : null;
+  if (!refusal || (!preview.retaken && !retry)) return shown;
+  return {
+    ...shown,
+    refusal: {
+      ...refusal,
+      ...(preview.retaken
+        ? { actions: refusal.actions.map((action) => ({ ...action, disabled: true })) }
+        : {}),
+      ...(retry ? { retry } : {}),
+    },
+  };
+}
+
+/**
+ * How a refused line is tried again (`FoldPreview.retry`): another target
+ * for its last click, by what that click picked, or — a free line's end that
+ * does not snap, which a click picks layers beside — starting over.
+ */
+function retryHint(t: TFunction, step: FoldRetryStep, host: FoldToolHost): string {
+  if (host.coarse) {
+    const cancel = t('tools:fold.window.cancel', 'Cancel');
+    switch (step) {
+      case 'point':
+        return t(
+          'tools:fold.retry.pointTouch',
+          'Tap another point to use it instead of the last one, or tap {{cancel}} to start over.',
+          { cancel }
+        );
+      case 'line':
+        return t(
+          'tools:fold.retry.lineTouch',
+          'Tap another edge or crease to use it instead of the last one, or tap {{cancel}} to start over.',
+          { cancel }
+        );
+      case 'crease':
+        return t(
+          'tools:fold.retry.creaseTouch',
+          'Tap another crease or folded edge to fold along it instead, or tap {{cancel}} to start over.',
+          { cancel }
+        );
+      case 'free':
+        return t('tools:fold.retry.freeTouch', 'Tap {{cancel}} to start over.', { cancel });
+    }
+  }
+  const clear = t('tools:fold.note.clear', 'Esc clears the picks.');
+  switch (step) {
+    case 'point':
+      return t(
+        'tools:fold.retry.point',
+        'Click another point to use it instead of the last one. {{clear}}',
+        { clear }
+      );
+    case 'line':
+      return t(
+        'tools:fold.retry.line',
+        'Click another edge or crease to use it instead of the last one. {{clear}}',
+        { clear }
+      );
+    case 'crease':
+      return t(
+        'tools:fold.retry.crease',
+        'Click another crease or folded edge to fold along it instead. {{clear}}',
+        { clear }
+      );
+    case 'free':
+      return clear;
+  }
 }
 
 function toolWindow(
@@ -889,13 +1124,21 @@ function toolWindow(
   if (view.tool === 'pleat') return pleatToolWindow(t, view, verbs, host);
   if (view.tool === 'crimp') return crimpToolWindow(t, view, verbs, host);
   if (view.tool === 'tuck') return tuckToolWindow(t, view, verbs, host);
-  if (isVertexTool(view.tool)) return view.vertex ? vertexToolWindow(t, view, view.vertex, verbs, host) : null;
+  if (isVertexTool(view.tool))
+    return view.vertex ? vertexToolWindow(t, view, view.vertex, verbs, host) : null;
   if (isSinkTool(view.tool)) return sinkToolWindow(t, view, verbs, host);
-  if (view.tool === 'rotate') return view.rotate ? rotateToolWindow(t, view, view.rotate, verbs, host) : null;
-  if (view.tool === 'adjust-order') return view.adjustOrder ? adjustOrderToolWindow(t, view, view.adjustOrder, verbs, host) : null;
-  if (view.tool === 'collapse') return view.creaseCollapse ? creaseCollapseToolWindow(t, view, view.creaseCollapse, verbs, host) : null;
-  if (view.tool === 'unfold-to') return view.unfold ? unfoldToolWindow(t, view, view.unfold, verbs, host) : null;
-  if (view.tool === 'repeat') return view.repeat ? repeatToolWindow(t, view, view.repeat, verbs, host) : null;
+  if (view.tool === 'rotate')
+    return view.rotate ? rotateToolWindow(t, view, view.rotate, verbs, host) : null;
+  if (view.tool === 'adjust-order')
+    return view.adjustOrder ? adjustOrderToolWindow(t, view, view.adjustOrder, verbs, host) : null;
+  if (view.tool === 'collapse')
+    return view.creaseCollapse
+      ? creaseCollapseToolWindow(t, view, view.creaseCollapse, verbs, host)
+      : null;
+  if (view.tool === 'unfold-to')
+    return view.unfold ? unfoldToolWindow(t, view, view.unfold, verbs, host) : null;
+  if (view.tool === 'repeat')
+    return view.repeat ? repeatToolWindow(t, view, view.repeat, verbs, host) : null;
   if (!isFoldKind(view.tool)) return null;
   const kind = view.tool;
   const title = foldToolLabel(t, kind);
@@ -923,7 +1166,10 @@ function toolWindow(
     };
   }
 
-  const foldAngle = kind !== 'precrease' && preview.angle ? foldAngleControl(t, preview.angle, verbs, readOnly) : null;
+  const foldAngle =
+    kind !== 'precrease' && preview.angle
+      ? foldAngleControl(t, preview.angle, verbs, readOnly)
+      : null;
   // A fold blocked at every angle: its refusal names what is in the way.
   const inTheWay = kind !== 'precrease' ? blockedEverywhere(preview.angle) : null;
   // A fold along a crease of a 3D state: its side and layers are chosen as
@@ -936,7 +1182,9 @@ function toolWindow(
     phase: 'preview',
     title,
     meta: settingsMeta(t, extent || foldAngle ? 4 : 3),
-    instructions: madeAlready ? hingeInstructions(t, kind, host, preview) : previewInstructions(t, kind, host, preview, extentView, action),
+    instructions: madeAlready
+      ? hingeInstructions(t, kind, host, preview)
+      : previewInstructions(t, kind, host, preview, extentView, action),
     lineMode: null,
     kind: {
       label: t('tools:fold.window.kind', 'Fold'),
@@ -960,7 +1208,10 @@ function toolWindow(
     },
     // A fold refused before its layers were found has none to show: the
     // refusal says why, and "finding the layers" would never end.
-    layers: preview.section || !preview.refused ? layersSection(t, preview, verbs, readOnly, host.coarse) : null,
+    layers:
+      preview.section || !preview.refused
+        ? layersSection(t, preview, verbs, readOnly, host.coarse)
+        : null,
     refusal: preview.refused
       ? foldRefusalNotice(
           t,
@@ -969,7 +1220,9 @@ function toolWindow(
             kind,
             readOnly,
             ...sectionFlapNames(preview.section),
-            ...(extentView ? { extent: { mode: extentView.mode, allLayers: preview.seed === 'all' } } : {}),
+            ...(extentView
+              ? { extent: { mode: extentView.mode, allLayers: preview.seed === 'all' } }
+              : {}),
             ...(preview.movingPoint ? { movingPoint: true } : {}),
             ...(inTheWay ? { inTheWay: blockerWords(t, inTheWay) } : {}),
           },
@@ -989,7 +1242,12 @@ function toolWindow(
       commit: {
         label: action,
         shortcut: 'fold.commit',
-        disabled: readOnly || preview.landing || preview.refused !== null || preview.incomplete === true || hinge?.unchanged === true,
+        disabled:
+          readOnly ||
+          preview.landing ||
+          preview.refused !== null ||
+          preview.incomplete === true ||
+          hinge?.unchanged === true,
         run: verbs.commit,
       },
     },

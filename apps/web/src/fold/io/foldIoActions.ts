@@ -9,7 +9,10 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { handleMenuAction, type MenuActionId } from '../../commands/menuActions';
-import { sendToEditButtonModel, type SendToEditButtonModel } from '../../designKinds/sendToEditActions';
+import {
+  sendToEditButtonModel,
+  type SendToEditButtonModel,
+} from '../../designKinds/sendToEditActions';
 import { useWorkspaceCapabilities } from '../../store/workspaceStore/useWorkspaceCapabilities';
 import { foldSendToEditSource, type FoldActionDeps, type FoldCommand } from '../foldActions';
 
@@ -35,7 +38,9 @@ export const FOLD_IO_ACTION_DEPS: Pick<
   importCp: dispatch(FOLD_IO_COMMAND_MENU_IDS['import-cp']),
   sendToEdit: dispatch(FOLD_IO_COMMAND_MENU_IDS['send-to-edit']),
   sendToDiagram: (scope) =>
-    dispatch(FOLD_IO_COMMAND_MENU_IDS[scope === 'step' ? 'send-to-diagram' : 'send-path-to-diagram'])(),
+    dispatch(
+      FOLD_IO_COMMAND_MENU_IDS[scope === 'step' ? 'send-to-diagram' : 'send-path-to-diagram']
+    )(),
   exportFold: dispatch(FOLD_IO_COMMAND_MENU_IDS['export-fold']),
   exportSteps: dispatch(FOLD_IO_COMMAND_MENU_IDS['export-steps']),
 };

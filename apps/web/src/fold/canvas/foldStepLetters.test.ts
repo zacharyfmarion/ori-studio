@@ -16,7 +16,10 @@ const pointOnto = (inputs: FoldRef[]): FoldOp => ({
   seed: { scope: 'all' },
 });
 
-const round = ({ x, y }: { x: number; y: number }) => [Math.round(x * 1e9) / 1e9, Math.round(y * 1e9) / 1e9];
+const round = ({ x, y }: { x: number; y: number }) => [
+  Math.round(x * 1e9) / 1e9,
+  Math.round(y * 1e9) / 1e9,
+];
 
 describe('the letters on the folded pane', () => {
   const sheet = flatSquareScene();
@@ -35,7 +38,10 @@ describe('the letters on the folded pane', () => {
       [0.5, 1],
     ]);
     // The picture and the sentence: every letter on one is in the other.
-    const sentence = foldStepSentence(t, foldSentenceStepOf(op, { parent, child: null, report: null }));
+    const sentence = foldStepSentence(
+      t,
+      foldSentenceStepOf(op, { parent, child: null, report: null })
+    );
     for (const { letter } of letters) expect(sentence).toContain(`point ${letter}`);
   });
 
@@ -51,9 +57,9 @@ describe('the letters on the folded pane', () => {
   it('leave the sheet’s own corners to the sentence, which names them by description', () => {
     const op = pointOnto([point(1, 0), point(0, 1)]);
     expect(foldStepLetters(op, parent, sheet)).toEqual([]);
-    expect(foldStepSentence(t, foldSentenceStepOf(op, { parent, child: null, report: null }))).toContain(
-      'bottom-right corner'
-    );
+    expect(
+      foldStepSentence(t, foldSentenceStepOf(op, { parent, child: null, report: null }))
+    ).toContain('bottom-right corner');
     // Without the frame the sentence names them by letter too, and so does the pane.
     expect(foldStepLetters(op, null, sheet).map(({ letter }) => letter)).toEqual(['P', 'Q']);
   });
@@ -64,7 +70,11 @@ describe('the letters on the folded pane', () => {
       line: {
         via: 'axiom',
         axiom: 5,
-        inputs: [{ kind: 'mark', at: [0.25, 0], mark: 'fmark-1' }, point(0.5, 0.5), { kind: 'edge', a: [0, 0.25], b: [1, 0.75] }],
+        inputs: [
+          { kind: 'mark', at: [0.25, 0], mark: 'fmark-1' },
+          point(0.5, 0.5),
+          { kind: 'edge', a: [0, 0.25], b: [1, 0.75] },
+        ],
       },
       seed: { scope: 'all' },
     };
@@ -87,7 +97,17 @@ describe('the letters on the folded pane', () => {
   });
 
   it('have nothing to letter for a line not found by an axiom', () => {
-    const free: FoldOp = { kind: 'valley', line: { via: 'free', through: [[0.5, 0], [0.5, 1]] }, seed: { scope: 'all' } };
+    const free: FoldOp = {
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0.5, 0],
+          [0.5, 1],
+        ],
+      },
+      seed: { scope: 'all' },
+    };
     expect(foldStepLetters(free, parent, sheet)).toEqual([]);
     expect(foldStepLetters({ kind: 'turn', axis: 'vertical' }, parent, sheet)).toEqual([]);
   });
@@ -103,10 +123,22 @@ describe('the letters on the folded pane', () => {
     const letters = foldStepLetters(pinch, parent, sheet);
     expect(letters.map(({ letter }) => letter)).toEqual(['P', 'Q', 'R']);
     expect(round(letters[2]!.at)).toEqual([0.25, 0.5]);
-    const sentence = foldStepSentence(t, foldSentenceStepOf(pinch, { parent, child: null, report: null }));
+    const sentence = foldStepSentence(
+      t,
+      foldSentenceStepOf(pinch, { parent, child: null, report: null })
+    );
     expect(sentence).toContain('a short pinch at point R');
     // Along a free line, the pinch alone is lettered.
-    const free: FoldPrecreaseOp = { ...pinch, line: { via: 'free', through: [[0, 0.5], [1, 0.5]] } };
+    const free: FoldPrecreaseOp = {
+      ...pinch,
+      line: {
+        via: 'free',
+        through: [
+          [0, 0.5],
+          [1, 0.5],
+        ],
+      },
+    };
     expect(foldStepLetters(free, parent, sheet).map(({ letter }) => letter)).toEqual(['P']);
   });
 });

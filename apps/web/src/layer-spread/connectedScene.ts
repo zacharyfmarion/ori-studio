@@ -19,7 +19,10 @@ import {
 import type { OristudioCpFoldedPaperScene } from '../engine/oristudioCpTypes';
 import type { Point } from '../lib/geometry';
 import type { PaperItem, PaperLineItem, PaperScene, ScenePoint } from '../lib/paper/paperScene';
-import { scenePoint, type ConnectedSpreadSource } from '../cp-workspace/folded/connectedSpreadSource';
+import {
+  scenePoint,
+  type ConnectedSpreadSource,
+} from '../cp-workspace/folded/connectedSpreadSource';
 
 export interface PreparedConnectedSpread {
   source: ConnectedSpreadSource;
@@ -41,7 +44,8 @@ export interface ConnectedDrawing {
 export interface ConnectedPaperScene extends PaperScene {
   connected: ConnectedDrawing;
 }
-export const hasConnectedDrawing = (scene: PaperScene): scene is ConnectedPaperScene => 'connected' in scene;
+export const hasConnectedDrawing = (scene: PaperScene): scene is ConnectedPaperScene =>
+  'connected' in scene;
 
 const visibilityCache = new WeakMap<ConnectedSpreadSource, ReturnType<typeof visibility>>();
 /** Topology and side are fixed for a source; no camera/amount edit changes them. */
@@ -73,10 +77,15 @@ export function connectedPoseVisibility(
   source: ConnectedSpreadSource,
   positions: readonly Point3[],
   back = source.back,
-  base: Visibility = connectedVisibility(source),
+  base: Visibility = connectedVisibility(source)
 ): Visibility {
   const { triangles, triangleFaces, faces } = source.input;
-  return poseVisibility(base, connectedChains(source), { positions, triangles, triangleFaces, rings: faces }, back);
+  return poseVisibility(
+    base,
+    connectedChains(source),
+    { positions, triangles, triangleFaces, rings: faces },
+    back
+  );
 }
 
 /** Shared placed geometry. Reveal is screen-relative, after the host's turn.
@@ -88,7 +97,7 @@ export function connectedDrawing(
   spread: ConnectedSpread,
   toScenePx: (point: Point) => ScenePoint,
   baseInk: readonly PaperItem[],
-  perspective = false,
+  perspective = false
 ): ConnectedDrawing {
   const { source, solution } = prepared,
     { input, back } = source;
@@ -148,7 +157,11 @@ export function connectedDrawing(
   return { mesh, rings: input.faces, front: kernel.faces.map((f) => f.front_up), ink };
 }
 
-export function connectedPaperScene(drawing: ConnectedDrawing, sheet: number, resolved = false): PaperScene {
+export function connectedPaperScene(
+  drawing: ConnectedDrawing,
+  sheet: number,
+  resolved = false
+): PaperScene {
   const { mesh, front, ink } = drawing;
   const items: PaperItem[] = [];
   // The first item for a material face is its whole ring. Stored annotation
@@ -161,7 +174,7 @@ export function connectedPaperScene(drawing: ConnectedDrawing, sheet: number, re
       rings: [ring.map((v) => mesh.positions[v]!.slice(0, 2) as ScenePoint)],
       shade: 1,
       hidden: true,
-    }),
+    })
   );
   const fragments = resolved
     ? visibleFragments(mesh)
@@ -194,8 +207,15 @@ export function connectedPaperScene(drawing: ConnectedDrawing, sheet: number, re
         ...edge.line,
         a: at(lo),
         b: at(hi),
-        whole: edge.line.whole ?? { a: edge.line.a, b: edge.line.b, onBoundary: edge.line.onBoundary },
-        joined: [lo > 0 || edge.line.joined?.[0] === true, hi < 1 || edge.line.joined?.[1] === true],
+        whole: edge.line.whole ?? {
+          a: edge.line.a,
+          b: edge.line.b,
+          onBoundary: edge.line.onBoundary,
+        },
+        joined: [
+          lo > 0 || edge.line.joined?.[0] === true,
+          hi < 1 || edge.line.joined?.[1] === true,
+        ],
       });
     }
   }
@@ -206,14 +226,16 @@ export function connectedPaperScene(drawing: ConnectedDrawing, sheet: number, re
     bounds.maxX = Math.max(bounds.maxX, p[0]);
     bounds.maxY = Math.max(bounds.maxY, p[1]);
   }
-  return resolved ? { items, sheet, bounds } : ({ items, sheet, bounds, connected: drawing } as ConnectedPaperScene);
+  return resolved
+    ? { items, sheet, bounds }
+    : ({ items, sheet, bounds, connected: drawing } as ConnectedPaperScene);
 }
 
 /** Material point under the visible triangle, even on a warped/inverted face. */
 export function connectedPick(
   prepared: PreparedConnectedSpread,
   drawing: ConnectedDrawing,
-  point: ScenePoint,
+  point: ScenePoint
 ): { face: number; point: Point } | null {
   const pick = pickSpread(drawing.mesh, point);
   if (!pick) return null;

@@ -292,10 +292,13 @@ export type ActionField = Omit<FieldBase, 'reset'> & {
  * commit. A drag is one gesture on the continuous protocol; `reset` puts
  * the default back.
  */
-export type RevealField = FieldBase & { kind: 'reveal' } & ContinuousCommit<readonly [number, number]>;
+export type RevealField = FieldBase & { kind: 'reveal' } & ContinuousCommit<
+    readonly [number, number]
+  >;
 
 /** The eight ways a compass offers, clockwise from up and to the left. */
-export type CompassDirection = 'up-left' | 'up' | 'up-right' | 'right' | 'down-right' | 'down' | 'down-left' | 'left';
+export type CompassDirection =
+  'up-left' | 'up' | 'up-right' | 'right' | 'down-right' | 'down' | 'down-left' | 'left';
 
 /**
  * One of eight ways, round a centre — which way a depth spread's deeper

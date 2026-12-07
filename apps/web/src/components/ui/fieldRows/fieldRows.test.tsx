@@ -6,7 +6,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CollapsibleSection } from '../CollapsibleSection';
 import { ColorField } from '../ColorField';
 import { TooltipProvider } from '../Tooltip';
-import { FieldRow, NumberRow, SegmentedRow, SelectRow, SliderRow, TextRow, ToggleRow } from './index';
+import {
+  FieldRow,
+  NumberRow,
+  SegmentedRow,
+  SelectRow,
+  SliderRow,
+  TextRow,
+  ToggleRow,
+} from './index';
 
 /**
  * The shared field-row kit: the shell every options pane's rows share, and the
@@ -57,8 +65,10 @@ function rerender(ui: React.ReactElement) {
  */
 function withFieldRowStyles(check: () => void) {
   const style = document.createElement('style');
-  style.textContent = readFileSync(resolve(process.cwd(), 'src/components/ui/fieldRows/FieldRow.module.css'), 'utf8')
-    .replace(/\.([a-z]+)\b/g, '[data-field-$1]');
+  style.textContent = readFileSync(
+    resolve(process.cwd(), 'src/components/ui/fieldRows/FieldRow.module.css'),
+    'utf8'
+  ).replace(/\.([a-z]+)\b/g, '[data-field-$1]');
   document.head.append(style);
   try {
     check();
@@ -101,7 +111,13 @@ describe('ToggleRow', () => {
     expect(switchOf()?.hasAttribute('aria-describedby')).toBe(false);
 
     rerender(
-      <ToggleRow label="Lighting" checked inherited={false} onChange={() => {}} onReset={() => {}} />
+      <ToggleRow
+        label="Lighting"
+        checked
+        inherited={false}
+        onChange={() => {}}
+        onReset={() => {}}
+      />
     );
     expect(view.querySelector('[data-field-reset]')).toBeNull();
     expect(view.querySelector('button[aria-label="Reset Lighting to default"]')).toBeNull();
@@ -165,7 +181,15 @@ describe('ToggleRow', () => {
 
   it('dims a disabled row but not the reason it cannot be switched, which is what is left to read', () => {
     withFieldRowStyles(() => {
-      const view = render(<ToggleRow label="Title block" checked={false} disabled note="Needs two rows or more" onChange={() => {}} />);
+      const view = render(
+        <ToggleRow
+          label="Title block"
+          checked={false}
+          disabled
+          note="Needs two rows or more"
+          onChange={() => {}}
+        />
+      );
       const opacity = (selector: string) => getComputedStyle(view.querySelector(selector)!).opacity;
       const color = (selector: string) => getComputedStyle(view.querySelector(selector)!).color;
       expect(opacity('[data-field-label]')).toBe('0.5');
@@ -173,23 +197,44 @@ describe('ToggleRow', () => {
       // In the label's ink, not the quieter one "Overridden" wears.
       expect(color('[data-field-note]')).toBe(color('[data-field-label]'));
       // "Overridden" dims with its row, as it always has.
-      rerender(<ToggleRow label="Grid" checked disabled inherited={false} onChange={() => {}} onReset={() => {}} />);
+      rerender(
+        <ToggleRow
+          label="Grid"
+          checked
+          disabled
+          inherited={false}
+          onChange={() => {}}
+          onReset={() => {}}
+        />
+      );
       expect(view.querySelector('[data-field-note]')?.textContent).toBe('Overridden');
       expect(opacity('[data-field-note]')).toBe('0.5');
     });
   });
 
   it('says why it cannot be switched on the note’s line, read with the switch', () => {
-    const view = render(<ToggleRow label="Title block" checked={false} disabled note="Needs two rows or more" onChange={() => {}} />);
+    const view = render(
+      <ToggleRow
+        label="Title block"
+        checked={false}
+        disabled
+        note="Needs two rows or more"
+        onChange={() => {}}
+      />
+    );
     const row = view.querySelector('[data-field-row]')!;
     const note = view.querySelector('[data-field-note]');
     expect(note?.textContent).toBe('Needs two rows or more');
     expect([...row.children].map(part)).toEqual(['label', 'value:toggle', 'note']);
-    expect(view.querySelector('button[role="switch"]')?.getAttribute('aria-describedby')).toBe(note?.id);
+    expect(view.querySelector('button[role="switch"]')?.getAttribute('aria-describedby')).toBe(
+      note?.id
+    );
     // Without one, the row has no note's line.
     rerender(<ToggleRow label="Title block" checked={false} onChange={() => {}} />);
     expect(view.querySelector('[data-field-note]')).toBeNull();
-    expect(view.querySelector('button[role="switch"]')?.hasAttribute('aria-describedby')).toBe(false);
+    expect(view.querySelector('button[role="switch"]')?.hasAttribute('aria-describedby')).toBe(
+      false
+    );
   });
 
   it('resets rather than pins when an override is switched back to the value it inherits', () => {
@@ -206,7 +251,13 @@ describe('ToggleRow', () => {
     // A pin that happens to agree with what it inherits: switching away from
     // it is an edit like any other.
     rerender(
-      <ToggleRow label="Aux" checked={false} inherited={false} onChange={onChange} onReset={onReset} />
+      <ToggleRow
+        label="Aux"
+        checked={false}
+        inherited={false}
+        onChange={onChange}
+        onReset={onReset}
+      />
     );
     act(() => button?.click());
     expect(onChange).toHaveBeenCalledWith(true);
@@ -251,7 +302,9 @@ describe('NumberRow', () => {
         <NumberRow label="Steps on page 1" help="Its own count." value={9} onCommit={() => {}} />
       </TooltipProvider>
     );
-    expect(view.querySelector('[data-field-help]')?.getAttribute('aria-label')).toBe('Its own count.');
+    expect(view.querySelector('[data-field-help]')?.getAttribute('aria-label')).toBe(
+      'Its own count.'
+    );
   });
 });
 
@@ -297,19 +350,35 @@ describe('SelectRow and SegmentedRow', () => {
         onChange={onChange}
       />
     );
-    const buttons = view.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Align"] button');
+    const buttons = view.querySelectorAll<HTMLButtonElement>(
+      '[role="group"][aria-label="Align"] button'
+    );
     act(() => buttons[1]?.click());
     expect(onChange).toHaveBeenCalledWith('right');
   });
   it('step in under the row they qualify, a select as the other rows do', () => {
     const view = render(
       <>
-        <SelectRow label="Model" value="auto" options={[{ id: 'auto', label: 'Auto' }]} onChange={() => {}} />
-        <SelectRow label="Crease pattern" nested value="auto" options={[{ id: 'auto', label: 'Auto' }]} onChange={() => {}} />
+        <SelectRow
+          label="Model"
+          value="auto"
+          options={[{ id: 'auto', label: 'Auto' }]}
+          onChange={() => {}}
+        />
+        <SelectRow
+          label="Crease pattern"
+          nested
+          value="auto"
+          options={[{ id: 'auto', label: 'Auto' }]}
+          onChange={() => {}}
+        />
       </>
     );
     const nestedOf = (label: string) =>
-      view.querySelector(`button[aria-label="${label}"]`)!.closest('[data-field-row]')!.hasAttribute('data-nested');
+      view
+        .querySelector(`button[aria-label="${label}"]`)!
+        .closest('[data-field-row]')!
+        .hasAttribute('data-nested');
     expect(nestedOf('Model')).toBe(false);
     expect(nestedOf('Crease pattern')).toBe(true);
   });
@@ -321,7 +390,12 @@ describe('SelectRow and SegmentedRow', () => {
         label="Symmetry axis"
         value="b"
         options={[
-          { id: 'a', label: 'Diagonal', disabled: true, description: 'Stops at operation 1: a long reason that runs on and on.' },
+          {
+            id: 'a',
+            label: 'Diagonal',
+            disabled: true,
+            description: 'Stops at operation 1: a long reason that runs on and on.',
+          },
           { id: 'b', label: 'Center line' },
         ]}
         onChange={() => {}}
@@ -336,9 +410,13 @@ describe('SelectRow and SegmentedRow', () => {
     const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
     expect(list.hasAttribute('data-capped')).toBe(true);
     expect(list.style.getPropertyValue('--select-max-width')).toBe('280px');
-    const disabled = [...list.querySelectorAll('[role="option"]')].find((option) => option.textContent?.startsWith('Diagonal'))!;
+    const disabled = [...list.querySelectorAll('[role="option"]')].find((option) =>
+      option.textContent?.startsWith('Diagonal')
+    )!;
     expect(disabled.getAttribute('aria-disabled')).toBe('true');
-    expect(disabled.querySelector('[title]')?.getAttribute('title')).toBe('Stops at operation 1: a long reason that runs on and on.');
+    expect(disabled.querySelector('[title]')?.getAttribute('title')).toBe(
+      'Stops at operation 1: a long reason that runs on and on.'
+    );
   });
 });
 
@@ -388,7 +466,9 @@ describe('SliderRow', () => {
 
   it('holds a drag itself and hands the value over once where it is let go', () => {
     const onCommit = vi.fn();
-    const view = render(<SliderRow label="Nesting" min={0} max={1} step={0.05} value={0.8} onCommit={onCommit} />);
+    const view = render(
+      <SliderRow label="Nesting" min={0} max={1} step={0.05} value={0.8} onCommit={onCommit} />
+    );
     const input = view.querySelector<HTMLInputElement>('input[type="range"]');
     if (!input) throw new Error('no slider');
     const readout = () => view.querySelector('[data-field-readout]')?.textContent;
@@ -418,7 +498,7 @@ describe('SliderRow', () => {
     expect(onCommit).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the value with the step\'s decimals', () => {
+  it("shows the value with the step's decimals", () => {
     const view = render(
       <SliderRow label="Weight" min={0} max={2} step={0.1} value={0.7} onChange={() => {}} />
     );
@@ -426,7 +506,11 @@ describe('SliderRow', () => {
   });
 
   describe('with a range, detents and an exact readout (the Fold angle)', () => {
-    const angleRow = (props: Partial<Parameters<typeof SliderRow>[0]> & { onCommit: (value: number, input: 'slider' | 'typed') => void }) => (
+    const angleRow = (
+      props: Partial<Parameters<typeof SliderRow>[0]> & {
+        onCommit: (value: number, input: 'slider' | 'typed') => void;
+      }
+    ) => (
       <SliderRow
         label="Fold angle"
         min={0}
@@ -435,9 +519,20 @@ describe('SliderRow', () => {
         bigStep={15}
         range={{ from: 1, to: 134.9999999 }}
         blocked={{ above: 'The base is in the way' }}
-        detents={[{ value: 0 }, { value: 45 }, { value: 90 }, { value: 135 }, { value: 180 }, { value: 134.9999999, strong: true, title: 'Until it touches' }]}
+        detents={[
+          { value: 0 },
+          { value: 45 },
+          { value: 90 },
+          { value: 135 },
+          { value: 180 },
+          { value: 134.9999999, strong: true, title: 'Until it touches' },
+        ]}
         format={(value) => `${Number(value.toFixed(2))}°`}
-        exact={{ label: 'Exact fold angle', title: 'Type an exact angle', text: (value) => String(Number(value.toFixed(2))) }}
+        exact={{
+          label: 'Exact fold angle',
+          title: 'Type an exact angle',
+          text: (value) => String(Number(value.toFixed(2))),
+        }}
         {...props}
       />
     );
@@ -465,18 +560,28 @@ describe('SliderRow', () => {
       // From 1°: below it is no paper in the way, but no turn either — a hairline with no words.
       expect(view.querySelector('[data-slider-blocked="below"]')?.getAttribute('title')).toBeNull();
       // Ticks only inside the range and off its ends: 45°, 90° and the touch angle, which is strong.
-      const ticks = [...view.querySelectorAll('[data-slider-detent]')].map((tick) => tick.getAttribute('data-slider-detent'));
+      const ticks = [...view.querySelectorAll('[data-slider-detent]')].map((tick) =>
+        tick.getAttribute('data-slider-detent')
+      );
       expect(ticks).toEqual(['45', '90', '134.9999999']);
-      expect(view.querySelector('[data-slider-detent="134.9999999"]')?.hasAttribute('data-strong')).toBe(true);
-      expect(view.querySelector('[data-slider-detent="134.9999999"]')?.getAttribute('title')).toBe('Until it touches');
+      expect(
+        view.querySelector('[data-slider-detent="134.9999999"]')?.hasAttribute('data-strong')
+      ).toBe(true);
+      expect(view.querySelector('[data-slider-detent="134.9999999"]')?.getAttribute('title')).toBe(
+        'Until it touches'
+      );
       // The thumb is not on either hairline: both take the press, and say why.
       expect(above?.hasAttribute('data-under-thumb')).toBe(false);
     });
 
     it('lets the thumb be grabbed where a value set past the range puts it on the hairline', () => {
       const view = render(angleRow({ onCommit: vi.fn(), value: 180 }));
-      expect(view.querySelector('[data-slider-blocked="above"]')?.hasAttribute('data-under-thumb')).toBe(true);
-      expect(view.querySelector('[data-slider-blocked="below"]')?.hasAttribute('data-under-thumb')).toBe(false);
+      expect(
+        view.querySelector('[data-slider-blocked="above"]')?.hasAttribute('data-under-thumb')
+      ).toBe(true);
+      expect(
+        view.querySelector('[data-slider-blocked="below"]')?.hasAttribute('data-under-thumb')
+      ).toBe(false);
     });
 
     it('clamps a drag past the range, and End, to where it stops', () => {
@@ -585,25 +690,37 @@ describe('SliderRow', () => {
       const onCommit = vi.fn();
       const view = render(angleRow({ onCommit }));
       const onFill = () =>
-        [...view.querySelectorAll('[data-slider-detent]')].filter((tick) => tick.hasAttribute('data-on-fill')).map((tick) => tick.getAttribute('data-slider-detent'));
+        [...view.querySelectorAll('[data-slider-detent]')]
+          .filter((tick) => tick.hasAttribute('data-on-fill'))
+          .map((tick) => tick.getAttribute('data-slider-detent'));
       expect(onFill()).toEqual(['45', '90']);
       // Under a drag the fill follows the thumb, and the marks with it.
       move(slider(view), '60');
       expect(onFill()).toEqual(['45']);
     });
 
-    it('sizes the readout\'s box for the widest text the row shows in it, the readout\'s and the field\'s', () => {
+    it("sizes the readout's box for the widest text the row shows in it, the readout's and the field's", () => {
       const view = render(angleRow({ onCommit: vi.fn() }));
       const box = () => view.querySelector('[data-slider-exact]')?.parentElement;
       // Without a widest value named, the slider's end.
-      expect([box()?.getAttribute('data-widest'), box()?.getAttribute('data-widest-field')]).toEqual(['180°', '180']);
+      expect([
+        box()?.getAttribute('data-widest'),
+        box()?.getAttribute('data-widest-field'),
+      ]).toEqual(['180°', '180']);
       rerender(
         angleRow({
           onCommit: vi.fn(),
-          exact: { label: 'Exact fold angle', text: (value) => String(Number(value.toFixed(2))), widest: 179.99 },
+          exact: {
+            label: 'Exact fold angle',
+            text: (value) => String(Number(value.toFixed(2))),
+            widest: 179.99,
+          },
         })
       );
-      expect([box()?.getAttribute('data-widest'), box()?.getAttribute('data-widest-field')]).toEqual(['179.99°', '179.99']);
+      expect([
+        box()?.getAttribute('data-widest'),
+        box()?.getAttribute('data-widest-field'),
+      ]).toEqual(['179.99°', '179.99']);
       // Opening the field keeps the box: the field is in it, as the readout was.
       act(() => view.querySelector<HTMLElement>('[data-slider-exact]')?.click());
       expect(view.querySelector('[data-slider-exact="field"]')?.parentElement).toBe(box());
@@ -613,7 +730,11 @@ describe('SliderRow', () => {
     it('sets nothing when the field closes with the text it opened with, so a value finer than it shows stays', () => {
       const onCommit = vi.fn();
       const view = render(
-        angleRow({ onCommit, value: 37.147, exact: { label: 'Exact rotation', text: (value) => String(Number(value.toFixed(1))) } })
+        angleRow({
+          onCommit,
+          value: 37.147,
+          exact: { label: 'Exact rotation', text: (value) => String(Number(value.toFixed(1))) },
+        })
       );
       const open = () => {
         act(() => view.querySelector<HTMLElement>('[data-slider-exact]')?.click());
@@ -649,19 +770,35 @@ describe('SliderRow', () => {
       // Every other slider row keeps the row's own grid: no class of the slider's on it.
       rerender(<SliderRow label="Opacity" min={0} max={100} value={50} onChange={() => {}} />);
       expect(row()?.classList.length).toBe(exact - 1);
-      rerender(<SliderRow label="Fold angle" min={0} max={180} value={90} detents={[{ value: 90 }]} onCommit={vi.fn()} />);
+      rerender(
+        <SliderRow
+          label="Fold angle"
+          min={0}
+          max={180}
+          value={90}
+          detents={[{ value: 90 }]}
+          onCommit={vi.fn()}
+        />
+      );
       expect(row()?.classList.length).toBe(exact - 1);
     });
 
-    it('keeps today\'s markup for a row with none of them', () => {
-      const view = render(<SliderRow label="Opacity" min={0} max={100} value={50} onChange={() => {}} />);
+    it("keeps today's markup for a row with none of them", () => {
+      const view = render(
+        <SliderRow label="Opacity" min={0} max={100} value={50} onChange={() => {}} />
+      );
       expect(view.querySelector('[data-slider-rail]')).toBeNull();
       expect(view.querySelector('[data-slider-exact]')).toBeNull();
-      expect(view.querySelector('[data-field-readout] [data-min]')?.getAttribute('data-max')).toBe('100');
+      expect(view.querySelector('[data-field-readout] [data-min]')?.getAttribute('data-max')).toBe(
+        '100'
+      );
     });
 
     it('brings a turn typed or Shift-stepped past either end round from the other, where any other row stops it', () => {
-      const turnRow = (onCommit: (value: number, input: 'slider' | 'typed') => void, extra: { wrap?: boolean } = {}) => (
+      const turnRow = (
+        onCommit: (value: number, input: 'slider' | 'typed') => void,
+        extra: { wrap?: boolean } = {}
+      ) => (
         <SliderRow
           label="Rotation"
           min={0}
@@ -688,7 +825,9 @@ describe('SliderRow', () => {
       };
       const shiftRight = (view: HTMLElement) =>
         act(() => {
-          slider(view).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
+          slider(view).dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true })
+          );
         });
       const wraps = vi.fn();
       const turning = render(turnRow(wraps, { wrap: true }));
@@ -709,14 +848,24 @@ describe('SliderRow', () => {
     });
   });
 
-  it('sizes its readout by both ends, in the row\'s format, and reads only the value', () => {
+  it("sizes its readout by both ends, in the row's format, and reads only the value", () => {
     const view = render(
-      <SliderRow label="Amount" min={0} max={100} value={7} format={(value) => `${value}%`} onChange={() => {}} />
+      <SliderRow
+        label="Amount"
+        min={0}
+        max={100}
+        value={7}
+        format={(value) => `${value}%`}
+        onChange={() => {}}
+      />
     );
     const readout = view.querySelector('[data-field-readout]');
     // The ends are the CSS's to draw unseen, so "7%" holds the width of "100%".
     const sizer = readout?.querySelector('[data-min]');
-    expect([sizer?.getAttribute('data-min'), sizer?.getAttribute('data-max')]).toEqual(['0%', '100%']);
+    expect([sizer?.getAttribute('data-min'), sizer?.getAttribute('data-max')]).toEqual([
+      '0%',
+      '100%',
+    ]);
     expect(readout?.textContent).toBe('7%');
   });
 });
@@ -748,16 +897,16 @@ describe('TextRow', () => {
 describe('CollapsibleSection', () => {
   it('folds its body and its header action behind the title', () => {
     const view = render(
-      <CollapsibleSection
-        title="Paper"
-        collapsible
-        action={<button type="button">reset</button>}
-      >
+      <CollapsibleSection title="Paper" collapsible action={<button type="button">reset</button>}>
         <div data-testid="body" />
       </CollapsibleSection>
     );
     expect(view.querySelector('[data-testid="body"]')).toBeNull();
-    expect(view.querySelector('.collapsible-section__header button[type="button"]:not(.collapsible-section__toggle)')).toBeNull();
+    expect(
+      view.querySelector(
+        '.collapsible-section__header button[type="button"]:not(.collapsible-section__toggle)'
+      )
+    ).toBeNull();
     const toggle = view.querySelector<HTMLButtonElement>('.collapsible-section__toggle');
     expect(toggle?.getAttribute('aria-expanded')).toBe('false');
     act(() => toggle?.click());
@@ -822,7 +971,14 @@ describe('ColorField as a row', () => {
   it('is a FieldRow: its label points at the swatch, and the clear stays its own', () => {
     const onClear = vi.fn();
     const view = render(
-      <ColorField label="Front" layout="row" value="#ff0000" divider={false} onChange={() => {}} onClear={onClear} />
+      <ColorField
+        label="Front"
+        layout="row"
+        value="#ff0000"
+        divider={false}
+        onChange={() => {}}
+        onClear={onClear}
+      />
     );
     const row = view.querySelector('[data-field-row]');
     const label = view.querySelector<HTMLLabelElement>('label[data-field-label]');
@@ -833,12 +989,16 @@ describe('ColorField as a row', () => {
     expect(swatch?.closest('[data-field-value]')?.getAttribute('data-field-value')).toBe('color');
     // Not the row's reset: the field's own clear, as in its other layouts.
     expect(view.querySelector('[data-field-reset]')).toBeNull();
-    act(() => view.querySelector<HTMLButtonElement>('button[aria-label="Reset Front to default"]')?.click());
+    act(() =>
+      view.querySelector<HTMLButtonElement>('button[aria-label="Reset Front to default"]')?.click()
+    );
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 
   it('keeps its other layouts out of the row', () => {
-    const view = render(<ColorField label="Background" layout="inline" value="#ffffff" onChange={() => {}} />);
+    const view = render(
+      <ColorField label="Background" layout="inline" value="#ffffff" onChange={() => {}} />
+    );
     expect(view.querySelector('[data-field-row]')).toBeNull();
     expect(view.querySelector('label')?.textContent).toBe('Background');
   });

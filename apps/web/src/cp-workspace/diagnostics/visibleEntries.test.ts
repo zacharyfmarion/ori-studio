@@ -23,10 +23,7 @@ function ruleEntry(
   return { ...entry(id), rule, violation_color: violationColor, point: { x: 0, y: 0 } };
 }
 
-function result(
-  operation: string,
-  ids: string[]
-): OristudioCpCommandResult {
+function result(operation: string, ids: string[]): OristudioCpCommandResult {
   return {
     operation,
     status: 'OracleTested',
@@ -171,7 +168,9 @@ describe('visibleCpDiagnosticEntry', () => {
   it('returns null for a hidden or unknown id', () => {
     expect(visibleCpDiagnosticEntry(entries, 'check1-1')).toBeNull();
     expect(visibleCpDiagnosticEntry(entries, null)).toBeNull();
-    expect(visibleCpDiagnosticEntry(visibleCpDiagnosticEntries(camv, null, false), 'camv-1')).toBeNull();
+    expect(
+      visibleCpDiagnosticEntry(visibleCpDiagnosticEntries(camv, null, false), 'camv-1')
+    ).toBeNull();
   });
 });
 

@@ -115,8 +115,6 @@ export interface GestureUpVerdict {
   action: 'forward' | 'ignore';
 }
 
-
-
 /**
  * Pointer types that participate in camera gestures.
  *
@@ -187,11 +185,7 @@ export function createTouchArbiter(): TouchArbiter {
       : null;
   };
 
-  const add = (
-    pointer: GesturePointer,
-    role: ContactRole,
-    origin: GestureOrigin
-  ): Contact => {
+  const add = (pointer: GesturePointer, role: ContactRole, origin: GestureOrigin): Contact => {
     const contact: Contact = {
       id: pointer.pointerId,
       coarse: isCoarsePointer(pointer.pointerType),
@@ -318,7 +312,6 @@ export function createTouchArbiter(): TouchArbiter {
       if (contacts.size === 0) previous = null;
       return { action: contact.role === 'forward' ? 'forward' : 'ignore' };
     },
-
 
     reset(): void {
       contacts.clear();

@@ -33,10 +33,7 @@ export function useTauriNativeMenu(): void {
   // the menu would keep the chords it was built with until something else
   // happened to invalidate the signature.
   const defaultsSource = useShortcutStore((state) => state.defaultsSource);
-  const resolution = useMemo(
-    () => ({ overrides, defaultsSource }),
-    [overrides, defaultsSource]
-  );
+  const resolution = useMemo(() => ({ overrides, defaultsSource }), [overrides, defaultsSource]);
   const capabilities = useWorkspaceCapabilities();
   // Translated menu labels so the native macOS bar localizes with the app; the signature
   // below then includes the localized text, so switching language rebuilds the OS menu.

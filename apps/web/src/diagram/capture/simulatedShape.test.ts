@@ -8,8 +8,17 @@ const READ = { sheet: 'sk1:sheet', pins: [], posed: false, state: STATE };
 describe('a simulated step’s saved positions', () => {
   it('store what Pose read, settled or not, and put the same floats back', () => {
     const saved = storedSimulatedShape(READ, false)!;
-    expect(saved).toEqual({ sheet: 'sk1:sheet', state: encodeSimulatorShapeState(STATE), settled: false });
-    expect(simulatorShapeOf(saved)).toEqual({ sheet: 'sk1:sheet', pins: [], posed: false, state: STATE });
+    expect(saved).toEqual({
+      sheet: 'sk1:sheet',
+      state: encodeSimulatorShapeState(STATE),
+      settled: false,
+    });
+    expect(simulatorShapeOf(saved)).toEqual({
+      sheet: 'sk1:sheet',
+      pins: [],
+      posed: false,
+      state: STATE,
+    });
     expect(savedShapeOf(saved)?.settled).toBe(false);
     expect(savedShapeOf(storedSimulatedShape(READ, true))?.settled).toBe(true);
   });

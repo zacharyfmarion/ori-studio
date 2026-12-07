@@ -24,7 +24,12 @@ describe('stepSequenceTool', () => {
     ]);
     expect(outs[0].commit).toBeNull();
     expect(outs[0].livePoints).toEqual([{ x: 1, y: 2 }]);
-    expect(outs[1].commit).toEqual({ points: [{ x: 1, y: 2 }, { x: 9, y: 9 }] });
+    expect(outs[1].commit).toEqual({
+      points: [
+        { x: 1, y: 2 },
+        { x: 9, y: 9 },
+      ],
+    });
     expect(outs[1].state).toEqual({ points: [] });
   });
 
@@ -33,7 +38,10 @@ describe('stepSequenceTool', () => {
       { kind: 'down', point: { x: 1, y: 1 } },
       { kind: 'move', point: { x: 5, y: 5 } },
     ]);
-    expect(outs[1].livePoints).toEqual([{ x: 1, y: 1 }, { x: 5, y: 5 }]);
+    expect(outs[1].livePoints).toEqual([
+      { x: 1, y: 1 },
+      { x: 5, y: 5 },
+    ]);
     expect(outs[1].commit).toBeNull();
   });
 
@@ -46,7 +54,11 @@ describe('stepSequenceTool', () => {
     expect(outs[0].commit).toBeNull();
     expect(outs[1].commit).toBeNull();
     expect(outs[2].commit).toEqual({
-      points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }],
+      points: [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 1, y: 1 },
+      ],
     });
   });
 
@@ -78,9 +90,15 @@ describe('stepSequenceTool', () => {
         ignored: true,
         commit: null,
         state: { points: [{ x: 0, y: 0 }] },
-        livePoints: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        livePoints: [
+          { x: 0, y: 0 },
+          { x: 1, y: 1 },
+        ],
       });
-      expect(outs[2].livePoints).toEqual([{ x: 0, y: 0 }, { x: 50, y: 50 }]);
+      expect(outs[2].livePoints).toEqual([
+        { x: 0, y: 0 },
+        { x: 50, y: 50 },
+      ]);
     });
 
     it('gates the second pair the same way, then commits four distinct points', () => {
@@ -97,7 +115,12 @@ describe('stepSequenceTool', () => {
       );
       expect(outs[3].ignored).toBe(true);
       expect(outs[4].commit).toEqual({
-        points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 20, y: 20 }, { x: 30, y: 20 }],
+        points: [
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+          { x: 20, y: 20 },
+          { x: 30, y: 20 },
+        ],
       });
     });
 
@@ -114,7 +137,13 @@ describe('stepSequenceTool', () => {
         distinctPairs
       );
       expect(outs[2].ignored).toBeUndefined();
-      expect(outs[2].state).toEqual({ points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 0 }] });
+      expect(outs[2].state).toEqual({
+        points: [
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+          { x: 10, y: 0 },
+        ],
+      });
     });
 
     it('is exact when no tolerance is given, and refuses a non-finite press', () => {
@@ -130,7 +159,12 @@ describe('stepSequenceTool', () => {
       );
       expect(outs[1].ignored).toBe(true);
       expect(outs[2].ignored).toBe(true);
-      expect(outs[3].commit).toEqual({ points: [{ x: 0, y: 0 }, { x: 0.001, y: 0 }] });
+      expect(outs[3].commit).toEqual({
+        points: [
+          { x: 0, y: 0 },
+          { x: 0.001, y: 0 },
+        ],
+      });
     });
 
     it('is off by default', () => {
@@ -138,7 +172,12 @@ describe('stepSequenceTool', () => {
         { kind: 'down', point: { x: 0, y: 0 }, tolerance: 2 },
         { kind: 'down', point: { x: 0, y: 0 }, tolerance: 2 },
       ]);
-      expect(outs[1].commit).toEqual({ points: [{ x: 0, y: 0 }, { x: 0, y: 0 }] });
+      expect(outs[1].commit).toEqual({
+        points: [
+          { x: 0, y: 0 },
+          { x: 0, y: 0 },
+        ],
+      });
     });
   });
 

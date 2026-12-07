@@ -46,7 +46,10 @@ export function useFoldSpreadView(source: DiagramFoldStepSource | null, live: bo
           source.render.side,
         ])
       : null;
-  const [read, setRead] = useState<{ key: string; scene: OristudioCpFoldedPaperScene | null } | null>(null);
+  const [read, setRead] = useState<{
+    key: string;
+    scene: OristudioCpFoldedPaperScene | null;
+  } | null>(null);
   useEffect(() => {
     if (!live || !key || !source) return;
     let current = true;
@@ -58,7 +61,10 @@ export function useFoldSpreadView(source: DiagramFoldStepSource | null, live: bo
           const result = await fold.readFoldStepCapture(session, source, t);
           if (!current) return;
           // A state that went 3D since has no flat layers to spread: its next capture draws it in 3D.
-          const shown = result.status === 'ready' && !result.input.picture.shown.spatial ? result.input.picture.shown : null;
+          const shown =
+            result.status === 'ready' && !result.input.picture.shown.spatial
+              ? result.input.picture.shown
+              : null;
           if (!shown || source.render.mode !== 'folded-flat') {
             setRead({ key, scene: null });
             return;
@@ -88,7 +94,9 @@ export function useFoldSpreadView(source: DiagramFoldStepSource | null, live: bo
       if (solved.get(key) === view) setSolved(key, null);
     };
   }, [live, key, view]);
-  const shared = useSyncExternalStore(subscribeSolved, () => (key ? (solved.get(key) ?? null) : null));
+  const shared = useSyncExternalStore(subscribeSolved, () =>
+    key ? (solved.get(key) ?? null) : null
+  );
   const preparing = !!(live && key && (read?.key !== key || status === 'preparing'));
   return { view, preparing, solved: view ?? shared };
 }

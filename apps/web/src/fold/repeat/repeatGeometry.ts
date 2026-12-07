@@ -31,7 +31,13 @@ import {
 } from '../canvas/foldCanvasGeometry';
 import type { FoldModelLine, FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldVec3 } from '../engine/foldEngineSpatialWire';
-import type { FoldAnalysis, FoldIsometry, FoldRefusalBody, FoldScene, FoldView } from '../engine/foldEngineWire';
+import type {
+  FoldAnalysis,
+  FoldIsometry,
+  FoldRefusalBody,
+  FoldScene,
+  FoldView,
+} from '../engine/foldEngineWire';
 import {
   compose,
   composePose,
@@ -60,7 +66,7 @@ export const REPEAT_TOL = 1e-6;
 export class RepeatFailure extends Error {
   constructor(
     readonly code: string,
-    readonly refusal?: FoldRefusalBody,
+    readonly refusal?: FoldRefusalBody
   ) {
     super(code);
   }
@@ -113,7 +119,9 @@ export function overlap(a: readonly Point[], b: readonly Point[]): Point[] {
 }
 /** The first face of a flat scene holding sheet point `p`, its rings read in place. */
 export function faceAt(scene: FoldScene, p: SheetPoint): number {
-  const f = scene.faces.findIndex((_, i) => insideConvex(sheetRing(scene, i), toPoint(p), REPEAT_TOL));
+  const f = scene.faces.findIndex((_, i) =>
+    insideConvex(sheetRing(scene, i), toPoint(p), REPEAT_TOL)
+  );
   if (f < 0) throw new RepeatFailure('repeat_reference');
   return f;
 }
@@ -143,7 +151,8 @@ export function segmentParameter(s: RepeatSegment, p: Point): number | null {
   const x = s.b.x - s.a.x,
     y = s.b.y - s.a.y,
     length = Math.hypot(x, y);
-  if (length < 1e-10 || Math.abs(x * (p.y - s.a.y) - y * (p.x - s.a.x)) > 1e-7 * length) return null;
+  if (length < 1e-10 || Math.abs(x * (p.y - s.a.y) - y * (p.x - s.a.x)) > 1e-7 * length)
+    return null;
   return ((p.x - s.a.x) * x + (p.y - s.a.y) * y) / (length * length);
 }
 /** Whether segment `s` holds sheet point `p`: on its line, between its ends or within 1e-7 of one. */
@@ -175,11 +184,16 @@ export const viewEye = (view: Pick<FoldView, 'flipped'>): FoldVec3 => [0, 0, vie
  * pair a face with the mirror of its neighbour, and the frame then comes out
  * turned by the fold between them.
  */
-export function frameBetween(source: RepeatState, target: RepeatState, map: FoldIsometry, at: SheetPoint): RepeatPose {
+export function frameBetween(
+  source: RepeatState,
+  target: RepeatState,
+  map: FoldIsometry,
+  at: SheetPoint
+): RepeatPose {
   const face = faceHolding(source, at);
   return composePose(
     target.faces[mirroredFaceAt(source, face, target, map, mappedPoint(map, at))]!.pose,
-    composePose(liftSheetMap(map), invertPose(source.faces[face]!.pose)),
+    composePose(liftSheetMap(map), invertPose(source.faces[face]!.pose))
   );
 }
 /**
@@ -195,7 +209,7 @@ export function correspondingFrame(
   source: RepeatStateOrScene,
   target: RepeatStateOrScene,
   map: FoldIsometry,
-  at: SheetPoint,
+  at: SheetPoint
 ): FoldIsometry {
   return planeOfFrame(frameBetween(repeatStateOf(source), repeatStateOf(target), map, at));
 }
@@ -231,7 +245,7 @@ export function viewFrameBetween(
   source: RepeatState,
   target: RepeatState,
   map: FoldIsometry,
-  carried: RepeatPose | undefined,
+  carried: RepeatPose | undefined
 ): RepeatPose {
   const read: RepeatPose[] = [];
   for (const face of source.faces) {
@@ -270,12 +284,17 @@ export function planeFrameBetween(
   target: RepeatState,
   map: FoldIsometry,
   at: SheetPoint,
-  atTarget?: SheetPoint,
+  atTarget?: SheetPoint
 ): FoldIsometry {
   const face = faceHolding(source, at);
   const mirrored =
-    atTarget === undefined ? mirroredFaceAt(source, face, target, map, mappedPoint(map, at)) : faceHolding(target, atTarget);
-  return compose(target.faces[mirrored]!.inPlane, compose(map, invertIsometry(source.faces[face]!.inPlane)));
+    atTarget === undefined
+      ? mirroredFaceAt(source, face, target, map, mappedPoint(map, at))
+      : faceHolding(target, atTarget);
+  return compose(
+    target.faces[mirrored]!.inPlane,
+    compose(map, invertIsometry(source.faces[face]!.inPlane))
+  );
 }
 /** Less shared area than this is a touch along a boundary, not shared paper. */
 const SHARED_AREA = 1e-12;
@@ -285,9 +304,11 @@ function mirroredFaceAt(
   face: number,
   target: RepeatState,
   map: FoldIsometry,
-  at: SheetPoint,
+  at: SheetPoint
 ): number {
-  const holding = target.faces.flatMap((f, i) => (insideConvex(f.ring, toPoint(at), REPEAT_TOL) ? [i] : []));
+  const holding = target.faces.flatMap((f, i) =>
+    insideConvex(f.ring, toPoint(at), REPEAT_TOL) ? [i] : []
+  );
   if (!holding.length) throw new RepeatFailure('repeat_reference');
   if (holding.length === 1) return holding[0]!;
   const mirrored = source.faces[face]!.ring.map((p) => applyIsometry(map, p));
@@ -331,7 +352,11 @@ export interface RepeatMaterial {
  * carried whole and needs no witness: the engine carries it, and Repeat's
  * test of the step checks where it lands.
  */
-export function flapMaterial(before: RepeatState, analysis: FoldAnalysis, plane?: number): RepeatMaterial[] {
+export function flapMaterial(
+  before: RepeatState,
+  analysis: FoldAnalysis,
+  plane?: number
+): RepeatMaterial[] {
   const position = new Map(before.faces.map((face, index) => [face.id, index]));
   const keep = analysis.side === 'positive' ? 1 : -1;
   return [...new Set([...analysis.picked, ...analysis.added])].map((f) => {
@@ -366,7 +391,11 @@ export function flapMaterial(before: RepeatState, analysis: FoldAnalysis, plane?
  * moves lands, mirrored, on the first diagonal itself — a spot the engine
  * refuses, as no one layer lies there.
  */
-export function mirroredWitness(material: RepeatMaterial, target: RepeatState, map: FoldIsometry): SheetPoint {
+export function mirroredWitness(
+  material: RepeatMaterial,
+  target: RepeatState,
+  map: FoldIsometry
+): SheetPoint {
   const at = mappedPoint(map, material.witness);
   const holding = target.faces.filter((face) => insideConvex(face.ring, toPoint(at), REPEAT_TOL));
   if (holding.length === 1) return at;
@@ -453,7 +482,12 @@ export function mirrorSide(m: RepeatPose): RepeatMirrorSide | null {
  * same way, `g` on `f`'s front iff `f` is not on `g`'s; opposite ways, iff
  * it is.
  */
-export function sideOf(state: RepeatState, pairs: ReadonlyMap<string, boolean>, f: number, g: number): boolean | undefined {
+export function sideOf(
+  state: RepeatState,
+  pairs: ReadonlyMap<string, boolean>,
+  f: number,
+  g: number
+): boolean | undefined {
   if (f < g) return pairs.get(`${f}:${g}`);
   const held = pairs.get(`${g}:${f}`);
   if (held === undefined) return undefined;
@@ -492,7 +526,7 @@ export function orderKept(
   owners: readonly (readonly number[])[],
   sign: 1 | -1,
   asked: (a: number, b: number) => boolean = () => true,
-  turned: (a: number, b: number, x: number, y: number) => boolean = () => false,
+  turned: (a: number, b: number, x: number, y: number) => boolean = () => false
 ): boolean {
   const source = from.order(),
     target = to.order();
@@ -533,7 +567,10 @@ export function orderKept(
  * a state read with sides, keeps its side. A tilted mirror repeats as the
  * same side does.
  */
-export function verifiedSymmetry(state: RepeatStateOrScene, sheet: FoldModelLine): RepeatSymmetry | null {
+export function verifiedSymmetry(
+  state: RepeatStateOrScene,
+  sheet: FoldModelLine
+): RepeatSymmetry | null {
   return verifiedSymmetryFrame(state, sheet)?.symmetry ?? null;
 }
 
@@ -545,7 +582,7 @@ export function verifiedSymmetry(state: RepeatStateOrScene, sheet: FoldModelLine
  */
 export function verifiedSymmetryFrame(
   state: RepeatStateOrScene,
-  sheet: FoldModelLine,
+  sheet: FoldModelLine
 ): { symmetry: RepeatSymmetry; frame: RepeatPose } | null {
   const read = repeatStateOf(state);
   if (read.faces.length > 512) throw new RepeatFailure('repeat_limit');
@@ -583,7 +620,10 @@ export function verifiedSymmetryFrame(
   return { symmetry: { sheet, side }, frame: h };
 }
 /** Every reflection of a convex polygon permutes its vertices. */
-export function repeatSymmetries(state: RepeatStateOrScene, outline: readonly SheetPoint[]): RepeatSymmetry[] {
+export function repeatSymmetries(
+  state: RepeatStateOrScene,
+  outline: readonly SheetPoint[]
+): RepeatSymmetry[] {
   const read = repeatStateOf(state);
   const found: RepeatSymmetry[] = [];
   for (let i = 0; i < outline.length; i++)
@@ -599,8 +639,9 @@ export function repeatSymmetries(state: RepeatStateOrScene, outline: readonly Sh
         !outline.every((v) =>
           outline.some(
             (w) =>
-              Math.hypot(...(mappedPoint(m, v).map((x, k) => x - w[k]!) as [number, number])) < REPEAT_TOL,
-          ),
+              Math.hypot(...(mappedPoint(m, v).map((x, k) => x - w[k]!) as [number, number])) <
+              REPEAT_TOL
+          )
         )
       )
         continue;

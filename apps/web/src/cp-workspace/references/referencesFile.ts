@@ -40,7 +40,12 @@ function isFiniteNumber(value: unknown): value is number {
 function boundsOf(value: unknown): ModelBounds | null {
   if (!isRecord(value)) return null;
   const { minX, minY, maxX, maxY } = value;
-  if (!isFiniteNumber(minX) || !isFiniteNumber(minY) || !isFiniteNumber(maxX) || !isFiniteNumber(maxY)) {
+  if (
+    !isFiniteNumber(minX) ||
+    !isFiniteNumber(minY) ||
+    !isFiniteNumber(maxX) ||
+    !isFiniteNumber(maxY)
+  ) {
     return null;
   }
   return { minX, minY, maxX, maxY };

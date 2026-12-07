@@ -109,7 +109,8 @@ export function ensureCpSheetSimulationArtifacts(
   if (!document) return Promise.resolve(null);
   const fingerprint = creaseFingerprint(document);
   const key = `${sheet}:${auxLinesAreFacets ? 'facets' : 'drawn'}`;
-  const hit = cachedSimulations?.fingerprint === fingerprint ? cachedSimulations.sheets.get(key) : undefined;
+  const hit =
+    cachedSimulations?.fingerprint === fingerprint ? cachedSimulations.sheets.get(key) : undefined;
   if (hit) return Promise.resolve(hit);
   const flightKey = `${fingerprint}#${key}`;
   const running = simulationsInFlight.get(flightKey);
@@ -119,7 +120,12 @@ export function ensureCpSheetSimulationArtifacts(
     const artifacts = await ensureCpSheetArtifacts(document, sheet);
     const index = await ensureCpSheetIndex(document);
     if (!artifacts || !index) return artifacts;
-    const source = await simulationSourceFold(document, index.lines(sheet), artifacts.fold, auxLinesAreFacets);
+    const source = await simulationSourceFold(
+      document,
+      index.lines(sheet),
+      artifacts.fold,
+      auxLinesAreFacets
+    );
     const meshed: FoldArtifacts = {
       ...foldArtifactsSimulating(artifacts.fold, source),
       segments: artifacts.segments,

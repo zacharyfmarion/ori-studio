@@ -36,7 +36,8 @@ import {
 import type { DiagramStepActionId, DiagramStepChoice, DiagramStepGroup } from './diagramActions';
 
 /** Everything in the step catalog that is drawn with an icon: a verb, a choice, a group. */
-export type DiagramActionIconId = DiagramStepActionId | DiagramStepChoice['id'] | DiagramStepGroup['id'];
+export type DiagramActionIconId =
+  DiagramStepActionId | DiagramStepChoice['id'] | DiagramStepGroup['id'];
 
 /**
  * A step verb's icon, by its id: the card's menu, the Step pane's rows and

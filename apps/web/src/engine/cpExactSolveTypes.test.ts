@@ -6,7 +6,7 @@
  * two of those shapes are missing the field a naive reader would consult, and a
  * fixture that filled them in would test nothing.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from 'vitest';
 import {
   CP_EXACT_SOLVE_GATE_REASONS,
   CP_EXACT_SOLVE_PREFLIGHT_REASONS,
@@ -22,15 +22,15 @@ import {
   type CpExactSolveStatus,
   type CpExactSolveTheoremReport,
   type CpExactSolvedGraph,
-} from "./cpExactSolveTypes";
+} from './cpExactSolveTypes';
 
 function graph(
   movement_report: CpExactSolveMovementReport,
-  status: CpExactSolveStatus = "failed",
-  theorem_residual_report: CpExactSolveTheoremReport = {},
+  status: CpExactSolveStatus = 'failed',
+  theorem_residual_report: CpExactSolveTheoremReport = {}
 ): CpExactSolvedGraph {
   return {
-    schema: "oristudio/cp-compiler/exact-solved-graph-v1",
+    schema: 'oristudio/cp-compiler/exact-solved-graph-v1',
     vertices_exact: [{ x: 0, y: 0 }],
     edges_exact: [],
     movement_report,
@@ -46,7 +46,7 @@ function graph(
  * checker wants, and the three odd-degree vertices went in and came back out.
  */
 const MID_SOLVE_RESIDUALS: CpExactSolveTheoremReport = {
-  schema: "oristudio/cp-compiler/exact-solve-theorem-report-v1",
+  schema: 'oristudio/cp-compiler/exact-solve-theorem-report-v1',
   before: {
     max_kawasaki_residual_degrees: 14.367,
     odd_degree_vertices: [11, 42, 87],
@@ -72,28 +72,28 @@ const MOVED = [
   },
 ];
 
-describe("classifyCpExactSolve", () => {
-  it("reads an exactly solved run, with what moved and how far", () => {
+describe('classifyCpExactSolve', () => {
+  it('reads an exactly solved run, with what moved and how far', () => {
     const outcome = classifyCpExactSolve(
       graph(
         {
           timed_out: false,
           accepted: true,
           rejection_reasons: [],
-          termination: "sparse_ftol+polish(rounds=3)",
+          termination: 'sparse_ftol+polish(rounds=3)',
           elapsed_seconds: 3.5,
           max_vertex_movement: 0.02,
           moved_vertices: MOVED,
           attempted_moved_vertices: MOVED,
         },
-        "solved",
+        'solved'
       ),
-      "refinement",
+      'refinement'
     );
 
     expect(outcome).toEqual({
-      kind: "solved",
-      stage: "refinement",
+      kind: 'solved',
+      stage: 'refinement',
       movedVertices: MOVED,
       // The solved geometry rides along beside the report, because the report is
       // not a placement channel: it is filtered on the solver's own start and end
@@ -109,69 +109,60 @@ describe("classifyCpExactSolve", () => {
     expect(primaryCpExactSolveReason(outcome)).toBeNull();
   });
 
-  it("does not call an accepted-but-ambiguous run solved", () => {
+  it('does not call an accepted-but-ambiguous run solved', () => {
     // The bug this split exists for. `accepted` is the solver's verdict on
     // whether to KEEP the answer; `status` is its verdict on whether the answer
     // is exact. Reading only the first reported a run that landed ~7,500x above
     // the flat-fold epsilon as "Solved", over an editor showing seventy
     // untouched angle errors.
     const outcome = classifyCpExactSolve(
-      graph(
-        { timed_out: false, accepted: true, rejection_reasons: [] },
-        "ambiguous",
-      ),
-      "refinement",
+      graph({ timed_out: false, accepted: true, rejection_reasons: [] }, 'ambiguous'),
+      'refinement'
     );
 
-    expect(outcome.kind).toBe("ambiguous");
+    expect(outcome.kind).toBe('ambiguous');
     expect(isCpExactSolveAccepted(outcome)).toBe(true);
   });
 
-  it("explains an ambiguous run rather than leaving the caller with no reason", () => {
+  it('explains an ambiguous run rather than leaving the caller with no reason', () => {
     // A null here is read by callers as "nothing to say" and falls through to
     // their own fallback — which in the region chip is the malformed-input
     // sentence, i.e. a different lie replacing the first one.
     const outcome = classifyCpExactSolve(
-      graph(
-        { timed_out: false, accepted: true, rejection_reasons: [] },
-        "ambiguous",
-      ),
-      "refinement",
+      graph({ timed_out: false, accepted: true, rejection_reasons: [] }, 'ambiguous'),
+      'refinement'
     );
 
-    expect(primaryCpExactSolveReason(outcome)).toBe("above_fold_precision");
+    expect(primaryCpExactSolveReason(outcome)).toBe('above_fold_precision');
   });
 
-  it("reads an accepted-with-failed-status run as ambiguous, never as solved", () => {
+  it('reads an accepted-with-failed-status run as ambiguous, never as solved', () => {
     // Not a shape the solver emits today — `candidate_status_failed` rejects it
     // — so this pins the direction the `else` falls in if the gate ever widens.
     const outcome = classifyCpExactSolve(
-      graph(
-        { timed_out: false, accepted: true, rejection_reasons: [] },
-        "failed",
-      ),
-      "refinement",
+      graph({ timed_out: false, accepted: true, rejection_reasons: [] }, 'failed'),
+      'refinement'
     );
 
-    expect(outcome.kind).toBe("ambiguous");
+    expect(outcome.kind).toBe('ambiguous');
   });
 
-  it("carries the before and after figures a completion sentence is built from", () => {
+  it('carries the before and after figures a completion sentence is built from', () => {
     const outcome = classifyCpExactSolve(
       graph(
         {
           timed_out: false,
           accepted: true,
           rejection_reasons: [],
-          termination: "sparse_ftol",
+          termination: 'sparse_ftol',
         },
-        "ambiguous",
-        MID_SOLVE_RESIDUALS,
+        'ambiguous',
+        MID_SOLVE_RESIDUALS
       ),
-      "refinement",
+      'refinement'
     );
 
-    expect(outcome.kind === "ambiguous" && outcome.residuals).toEqual({
+    expect(outcome.kind === 'ambiguous' && outcome.residuals).toEqual({
       maxKawasakiDegreesBefore: 14.367,
       maxKawasakiDegreesAfter: 0.00747,
       oddDegreeVerticesBefore: 3,
@@ -183,10 +174,10 @@ describe("classifyCpExactSolve", () => {
     });
     // No `+polish(rounds=N)` suffix on an accepted solve: the polish loop ran
     // and every round it computed was refused by the acceptance gate.
-    expect(outcome.kind === "ambiguous" && outcome.polishAdopted).toBe(false);
+    expect(outcome.kind === 'ambiguous' && outcome.polishAdopted).toBe(false);
   });
 
-  it("takes the polish count from the report, not from the termination string", () => {
+  it('takes the polish count from the report, not from the termination string', () => {
     // The two signals are one number rendered twice, so they only disagree when
     // the string is wrong — which is the case worth pinning, because the string
     // is the one that can silently break. `termination` already gets a prefix
@@ -199,18 +190,18 @@ describe("classifyCpExactSolve", () => {
           timed_out: false,
           accepted: true,
           rejection_reasons: [],
-          termination: "sparse_ftol",
+          termination: 'sparse_ftol',
           polish: {
-            stop_reason: "max_rounds",
+            stop_reason: 'max_rounds',
             rounds_attempted: 6,
             rounds_adopted: 6,
           },
         },
-        "solved",
+        'solved'
       ),
-      "refinement",
+      'refinement'
     );
-    expect(adopted.kind === "solved" && adopted.polishAdopted).toBe(true);
+    expect(adopted.kind === 'solved' && adopted.polishAdopted).toBe(true);
 
     const refused = classifyCpExactSolve(
       graph(
@@ -218,26 +209,26 @@ describe("classifyCpExactSolve", () => {
           timed_out: false,
           accepted: true,
           rejection_reasons: [],
-          termination: "sparse_ftol+polish(rounds=3)",
+          termination: 'sparse_ftol+polish(rounds=3)',
           polish: {
-            stop_reason: "round_refused",
+            stop_reason: 'round_refused',
             rounds_attempted: 1,
             rounds_adopted: 0,
             refused_round: {
               kawasaki_degrees: 8e-4,
               kawasaki_regressed: false,
-              rejection_reasons: ["movement_budget_exceeded"],
+              rejection_reasons: ['movement_budget_exceeded'],
             },
           },
         },
-        "ambiguous",
+        'ambiguous'
       ),
-      "refinement",
+      'refinement'
     );
-    expect(refused.kind === "ambiguous" && refused.polishAdopted).toBe(false);
+    expect(refused.kind === 'ambiguous' && refused.polishAdopted).toBe(false);
   });
 
-  it("still reads the termination suffix when there is no polish object", () => {
+  it('still reads the termination suffix when there is no polish object', () => {
     // A report that predates `movement_report.polish` — the fallback exists so
     // one does not read as "polish never ran".
     const outcome = classifyCpExactSolve(
@@ -246,81 +237,72 @@ describe("classifyCpExactSolve", () => {
           timed_out: false,
           accepted: true,
           rejection_reasons: [],
-          termination: "sparse_ftol+polish(rounds=2)",
+          termination: 'sparse_ftol+polish(rounds=2)',
         },
-        "solved",
+        'solved'
       ),
-      "refinement",
+      'refinement'
     );
-    expect(outcome.kind === "solved" && outcome.polishAdopted).toBe(true);
+    expect(outcome.kind === 'solved' && outcome.polishAdopted).toBe(true);
   });
 
-  it("reports missing residuals as null rather than as zeroes", () => {
+  it('reports missing residuals as null rather than as zeroes', () => {
     // `0` is what a perfect solve measures, so a filled-in zero reads as
     // "already exact" — the most wrong sentence available.
     const outcome = classifyCpExactSolve(
-      graph(
-        { timed_out: false, accepted: true, rejection_reasons: [] },
-        "ambiguous",
-      ),
-      "refinement",
+      graph({ timed_out: false, accepted: true, rejection_reasons: [] }, 'ambiguous'),
+      'refinement'
     );
 
-    expect(outcome.kind === "ambiguous" && outcome.residuals).toBeNull();
+    expect(outcome.kind === 'ambiguous' && outcome.residuals).toBeNull();
   });
 
-  it("tells the two accepted kinds apart while agreeing they were accepted", () => {
+  it('tells the two accepted kinds apart while agreeing they were accepted', () => {
     const solved = classifyCpExactSolve(
-      graph({ accepted: true, rejection_reasons: [] }, "solved"),
-      "refinement",
+      graph({ accepted: true, rejection_reasons: [] }, 'solved'),
+      'refinement'
     );
     const rejected = classifyCpExactSolve(
-      graph({ accepted: false, rejection_reasons: ["objective_not_improved"] }),
-      "geometry",
+      graph({ accepted: false, rejection_reasons: ['objective_not_improved'] }),
+      'geometry'
     );
 
     expect(isCpExactSolveAccepted(solved)).toBe(true);
     expect(isCpExactSolveAccepted(rejected)).toBe(false);
   });
 
-  it("reports a rejection by its tokens", () => {
+  it('reports a rejection by its tokens', () => {
     const outcome = classifyCpExactSolve(
       graph({
         timed_out: false,
         accepted: false,
-        rejection_reasons: [
-          "movement_budget_exceeded",
-          "objective_not_improved",
-        ],
+        rejection_reasons: ['movement_budget_exceeded', 'objective_not_improved'],
         elapsed_seconds: 0.4,
       }),
-      "geometry",
+      'geometry'
     );
 
     expect(outcome).toMatchObject({
-      kind: "rejected",
-      stage: "geometry",
-      reasons: ["movement_budget_exceeded", "objective_not_improved"],
+      kind: 'rejected',
+      stage: 'geometry',
+      reasons: ['movement_budget_exceeded', 'objective_not_improved'],
     });
-    expect(primaryCpExactSolveReason(outcome)).toBe("movement_budget_exceeded");
+    expect(primaryCpExactSolveReason(outcome)).toBe('movement_budget_exceeded');
   });
 
-  it("carries what a refused answer would have broken, read off candidate_after", () => {
+  it('carries what a refused answer would have broken, read off candidate_after', () => {
     // On a rejection `after` is `before` — the solver returns the coordinates
     // it was given — so only `candidate_after` can say why the answer was
     // refused, and none of it is drawn as a marker.
     const solved = {
-      schema: "oristudio/cp-detect/exact-solve-v1",
-      status: "failed",
+      schema: 'oristudio/cp-detect/exact-solve-v1',
+      status: 'failed',
       vertices_exact: [],
       edges_exact: [],
       movement_report: {
         timed_out: false,
         accepted: false,
-        rejection_reasons: [
-          "candidate_status_failed",
-          "movement_budget_exceeded",
-        ],
+        rejection_reasons: ['candidate_status_failed', 'movement_budget_exceeded'],
         elapsed_seconds: 0.2,
       },
       theorem_residual_report: {
@@ -335,8 +317,8 @@ describe("classifyCpExactSolve", () => {
         },
       },
     } as unknown as CpExactSolvedGraph;
-    const outcome = classifyCpExactSolve(solved, "refinement");
-    expect(outcome.kind === "rejected" && outcome.candidate).toEqual({
+    const outcome = classifyCpExactSolve(solved, 'refinement');
+    expect(outcome.kind === 'rejected' && outcome.candidate).toEqual({
       degenerateEdges: 0,
       unmodeledCrossings: 1,
       boundaryFailures: 2,
@@ -345,34 +327,32 @@ describe("classifyCpExactSolve", () => {
     });
   });
 
-  it("reports no findings, rather than zeroes, when the report predates candidate_after", () => {
+  it('reports no findings, rather than zeroes, when the report predates candidate_after', () => {
     const outcome = classifyCpExactSolve(
       graph({
         timed_out: false,
         accepted: false,
-        rejection_reasons: ["candidate_status_failed"],
+        rejection_reasons: ['candidate_status_failed'],
       }),
-      "geometry",
+      'geometry'
     );
-    expect(outcome.kind === "rejected" && outcome.candidate).toBeNull();
+    expect(outcome.kind === 'rejected' && outcome.candidate).toBeNull();
   });
 
-  it("drops a token it has no sentence for rather than surfacing it raw", () => {
+  it('drops a token it has no sentence for rather than surfacing it raw', () => {
     const outcome = classifyCpExactSolve(
       graph({
         timed_out: false,
         accepted: false,
-        rejection_reasons: ["some_future_gate", "degenerate_edges_worsened"],
+        rejection_reasons: ['some_future_gate', 'degenerate_edges_worsened'],
       }),
-      "geometry",
+      'geometry'
     );
 
-    expect(outcome.kind === "rejected" && outcome.reasons).toEqual([
-      "degenerate_edges_worsened",
-    ]);
+    expect(outcome.kind === 'rejected' && outcome.reasons).toEqual(['degenerate_edges_worsened']);
   });
 
-  it("calls a timeout a timeout on the boolean, never on the reason string", () => {
+  it('calls a timeout a timeout on the boolean, never on the reason string', () => {
     // The trap this exists for: a timed-out run also carries a
     // `rejection_reasons` entry, and it is a formatted sentence with a number in
     // it. Matched as a token it is unrecognised; matched by substring it is a
@@ -381,28 +361,28 @@ describe("classifyCpExactSolve", () => {
       graph({
         timed_out: true,
         accepted: false,
-        rejection_reasons: ["exact solve timed out after 25.000s"],
+        rejection_reasons: ['exact solve timed out after 25.000s'],
         timeout_seconds: 25,
         elapsed_seconds: 25.03,
         moved_vertices: [],
         attempted_moved_vertices: MOVED,
         attempted_max_vertex_movement: 0.02,
       }),
-      "refinement",
+      'refinement'
     );
 
     expect(outcome).toEqual({
-      kind: "timeout",
-      stage: "refinement",
+      kind: 'timeout',
+      stage: 'refinement',
       partialMovedVertices: MOVED,
       partialMaxMovement: 0.02,
       timeoutSeconds: 25,
       elapsedSeconds: 25.03,
     });
-    expect(primaryCpExactSolveReason(outcome)).toBe("timeout");
+    expect(primaryCpExactSolveReason(outcome)).toBe('timeout');
   });
 
-  it("offers the partial from attempted_moved_vertices, not from moved_vertices", () => {
+  it('offers the partial from attempted_moved_vertices, not from moved_vertices', () => {
     // On a timeout `moved_vertices` is empty — the solver returned the input
     // coordinates — so a UI reading it would say "0 vertices moved" over a run
     // that did real work and has a partial worth taking.
@@ -412,78 +392,68 @@ describe("classifyCpExactSolve", () => {
         moved_vertices: [],
         attempted_moved_vertices: MOVED,
       }),
-      "refinement",
+      'refinement'
     );
 
-    expect(
-      outcome.kind === "timeout" && outcome.partialMovedVertices,
-    ).toHaveLength(2);
+    expect(outcome.kind === 'timeout' && outcome.partialMovedVertices).toHaveLength(2);
   });
 
-  it("recognises the malformed shape, which carries no rejection_reasons at all", () => {
+  it('recognises the malformed shape, which carries no rejection_reasons at all', () => {
     // `{status: "not_run", blockers: [...]}`. A surface reading only
     // `rejection_reasons` shows "no reason" here, which is the specific failure
     // this branch exists to prevent.
     const outcome = classifyCpExactSolve(
       graph({
-        status: "not_run",
+        status: 'not_run',
         blockers: [
-          "boundary references missing corner vertex 400",
-          "selected span 12 references missing vertex 300",
+          'boundary references missing corner vertex 400',
+          'selected span 12 references missing vertex 300',
         ],
       }),
-      "geometry",
+      'geometry'
     );
 
     expect(outcome).toEqual({
-      kind: "malformed",
-      stage: "geometry",
+      kind: 'malformed',
+      stage: 'geometry',
       blockerCount: 2,
     });
-    expect(primaryCpExactSolveReason(outcome)).toBe("malformed_input");
+    expect(primaryCpExactSolveReason(outcome)).toBe('malformed_input');
   });
 
-  it("does not mistake a malformed run for an untimed rejection", () => {
+  it('does not mistake a malformed run for an untimed rejection', () => {
     // Both `timed_out` and `accepted` are absent from the not_run shape, so
     // testing them first reads "not timed out, not accepted" and reports a
     // rejection with an empty reason list. Malformed has to be checked first.
-    const outcome = classifyCpExactSolve(
-      graph({ status: "not_run", blockers: ["x"] }),
-      "geometry",
-    );
-    expect(outcome.kind).not.toBe("rejected");
+    const outcome = classifyCpExactSolve(graph({ status: 'not_run', blockers: ['x'] }), 'geometry');
+    expect(outcome.kind).not.toBe('rejected');
   });
 
-  it("treats a blockers-only report as malformed even without the status field", () => {
-    const outcome = classifyCpExactSolve(
-      graph({ blockers: ["x", "y", "z"] }),
-      "geometry",
-    );
-    expect(outcome).toMatchObject({ kind: "malformed", blockerCount: 3 });
+  it('treats a blockers-only report as malformed even without the status field', () => {
+    const outcome = classifyCpExactSolve(graph({ blockers: ['x', 'y', 'z'] }), 'geometry');
+    expect(outcome).toMatchObject({ kind: 'malformed', blockerCount: 3 });
   });
 
-  it("survives a report with none of the numeric fields", () => {
+  it('survives a report with none of the numeric fields', () => {
     const outcome = classifyCpExactSolve(
-      graph({ accepted: true, rejection_reasons: [] }, "solved"),
-      "geometry",
+      graph({ accepted: true, rejection_reasons: [] }, 'solved'),
+      'geometry'
     );
     expect(outcome).toMatchObject({
-      kind: "solved",
+      kind: 'solved',
       maxMovement: 0,
       elapsedSeconds: 0,
     });
-    expect(outcome.kind === "solved" && outcome.movedVertices).toEqual([]);
+    expect(outcome.kind === 'solved' && outcome.movedVertices).toEqual([]);
   });
 });
 
-describe("cpExactSolveResiduals", () => {
+describe('cpExactSolveResiduals', () => {
   function report(theorem: CpExactSolveTheoremReport) {
-    return cpExactSolveResiduals(
-      graph({ accepted: true }, "ambiguous", theorem),
-    );
+    return cpExactSolveResiduals(graph({ accepted: true }, 'ambiguous', theorem));
   }
 
-  it("round-trips both sides of the theorem report", () => {
+  it('round-trips both sides of the theorem report', () => {
     expect(report(MID_SOLVE_RESIDUALS)).toEqual({
       maxKawasakiDegreesBefore: 14.367,
       maxKawasakiDegreesAfter: 0.00747,
@@ -496,71 +466,64 @@ describe("cpExactSolveResiduals", () => {
     });
   });
 
-  it("keeps a genuine zero, which is what an exact solve measures", () => {
+  it('keeps a genuine zero, which is what an exact solve measures', () => {
     expect(
       report({
         before: { max_kawasaki_residual_degrees: 0.4, odd_degree_vertices: [] },
         after: { max_kawasaki_residual_degrees: 0, odd_degree_vertices: [] },
-      }),
+      })
     ).toMatchObject({ maxKawasakiDegreesAfter: 0, oddDegreeVerticesAfter: 0 });
   });
 
-  it("refuses a half-written side rather than inventing the other half", () => {
+  it('refuses a half-written side rather than inventing the other half', () => {
     // `analysis_json` writes both fields together, so one without the other
     // means the payload is not the report we think it is.
     expect(
       report({
         before: MID_SOLVE_RESIDUALS.before,
         after: { odd_degree_vertices: [] },
-      }),
+      })
     ).toBeNull();
     expect(report({ before: MID_SOLVE_RESIDUALS.before })).toBeNull();
     expect(report({})).toBeNull();
   });
 });
 
-describe("the reason vocabulary", () => {
-  it("is the nine solver tokens plus the three endings it writes no token for", () => {
+describe('the reason vocabulary', () => {
+  it('is the nine solver tokens plus the three endings it writes no token for', () => {
     expect(CP_EXACT_SOLVE_PREFLIGHT_REASONS).toHaveLength(2);
     expect(CP_EXACT_SOLVE_GATE_REASONS).toHaveLength(7);
     expect(CP_EXACT_SOLVE_REASONS).toHaveLength(12);
-    expect(CP_EXACT_SOLVE_REASONS).toContain("timeout");
-    expect(CP_EXACT_SOLVE_REASONS).toContain("malformed_input");
-    expect(CP_EXACT_SOLVE_REASONS).toContain("above_fold_precision");
+    expect(CP_EXACT_SOLVE_REASONS).toContain('timeout');
+    expect(CP_EXACT_SOLVE_REASONS).toContain('malformed_input');
+    expect(CP_EXACT_SOLVE_REASONS).toContain('above_fold_precision');
   });
 
-  it("recognises every token it lists and nothing else", () => {
-    for (const reason of CP_EXACT_SOLVE_REASONS)
-      expect(isCpExactSolveReason(reason)).toBe(true);
-    expect(isCpExactSolveReason("preflight_degenerate_edge")).toBe(false);
-    expect(isCpExactSolveReason("")).toBe(false);
+  it('recognises every token it lists and nothing else', () => {
+    for (const reason of CP_EXACT_SOLVE_REASONS) expect(isCpExactSolveReason(reason)).toBe(true);
+    expect(isCpExactSolveReason('preflight_degenerate_edge')).toBe(false);
+    expect(isCpExactSolveReason('')).toBe(false);
   });
 });
 
-describe("cpExactSolveAngleFamily", () => {
-  const solvedWith = (
-    movement_report: CpExactSolveMovementReport,
-  ): CpExactSolvedGraph =>
+describe('cpExactSolveAngleFamily', () => {
+  const solvedWith = (movement_report: CpExactSolveMovementReport): CpExactSolvedGraph =>
     ({
-      schema: "test",
+      schema: 'test',
       vertices_exact: [],
       edges_exact: [],
       movement_report,
       theorem_residual_report: {},
-      status: "ambiguous",
+      status: 'ambiguous',
     }) as CpExactSolvedGraph;
 
-  it("is null when the report has no grid block", () => {
+  it('is null when the report has no grid block', () => {
     expect(cpExactSolveAngleFamily(solvedWith({}))).toBeNull();
-    expect(
-      cpExactSolveAngleFamily(solvedWith({ polish: { pinned_family: null } })),
-    ).toBeNull();
-    expect(
-      cpExactSolveAngleFamily(solvedWith({ polish: { pinned_family: {} } })),
-    ).toBeNull();
+    expect(cpExactSolveAngleFamily(solvedWith({ polish: { pinned_family: null } }))).toBeNull();
+    expect(cpExactSolveAngleFamily(solvedWith({ polish: { pinned_family: {} } }))).toBeNull();
   });
 
-  it("reads the last attempt, which is the one that was judged", () => {
+  it('reads the last attempt, which is the one that was judged', () => {
     const family = cpExactSolveAngleFamily(
       solvedWith({
         polish: {
@@ -568,80 +531,74 @@ describe("cpExactSolveAngleFamily", () => {
             step_degrees: 22.5,
             carriers: 328,
             adopted: false,
-            stop_reason: "refused",
+            stop_reason: 'refused',
             attempts: [
               {
                 tolerance_degrees: 1.5,
-                refusals: ["candidate_status_failed"],
+                refusals: ['candidate_status_failed'],
                 kawasaki_over_bar: 165,
               },
               {
                 tolerance_degrees: 0.75,
-                refusals: ["pinned_kawasaki_regressed"],
+                refusals: ['pinned_kawasaki_regressed'],
                 kawasaki_over_bar: 33,
               },
             ],
           },
         },
-      }),
+      })
     );
     expect(family).toEqual({
       stepDegrees: 22.5,
       adopted: false,
-      stopReason: "refused",
-      refusals: ["pinned_kawasaki_regressed"],
+      stopReason: 'refused',
+      refusals: ['pinned_kawasaki_regressed'],
       verticesOverBar: 33,
     });
   });
 
-  it("reads an adopted snap", () => {
+  it('reads an adopted snap', () => {
     const family = cpExactSolveAngleFamily(
       solvedWith({
         polish: {
           pinned_family: {
             step_degrees: 22.5,
             adopted: true,
-            stop_reason: "adopted",
-            attempts: [
-              { tolerance_degrees: 1.5, refusals: [], kawasaki_over_bar: 0 },
-            ],
+            stop_reason: 'adopted',
+            attempts: [{ tolerance_degrees: 1.5, refusals: [], kawasaki_over_bar: 0 }],
           },
         },
-      }),
+      })
     );
     expect(family?.adopted).toBe(true);
-    expect(family?.stopReason).toBe("adopted");
+    expect(family?.stopReason).toBe('adopted');
     expect(family?.refusals).toEqual([]);
   });
 });
 
-describe("cpExactSolvePleats", () => {
-  const solvedWith = (
-    movement_report: CpExactSolveMovementReport,
-  ): CpExactSolvedGraph =>
+describe('cpExactSolvePleats', () => {
+  const solvedWith = (movement_report: CpExactSolveMovementReport): CpExactSolvedGraph =>
     ({
-      schema: "test",
+      schema: 'test',
       vertices_exact: [],
       edges_exact: [],
       movement_report,
       theorem_residual_report: {},
-      status: "ambiguous",
+      status: 'ambiguous',
     }) as CpExactSolvedGraph;
 
-  it("is null when the report has no pleat block", () => {
+  it('is null when the report has no pleat block', () => {
     expect(cpExactSolvePleats(solvedWith({}))).toBeNull();
-    expect(
-      cpExactSolvePleats(solvedWith({ polish: { pleat_runs: null } })),
-    ).toBeNull();
+    expect(cpExactSolvePleats(solvedWith({ polish: { pleat_runs: null } }))).toBeNull();
   });
 
-  it("counts the runs and their creases, and reads the spreads as percentages", () => {
+  it('counts the runs and their creases, and reads the spreads as percentages', () => {
     const pleats = cpExactSolvePleats(
       solvedWith({
         polish: {
           pleat_runs: {
             adopted: true,
-            stop_reason: "adopted",
+            stop_reason: 'adopted',
             ties: 31,
             spread_before: 0.25,
             spread_after: 0,
@@ -652,11 +609,11 @@ describe("cpExactSolvePleats", () => {
             ],
           },
         },
-      }),
+      })
     );
     expect(pleats).toEqual({
       adopted: true,
-      stopReason: "adopted",
+      stopReason: 'adopted',
       runs: 2,
       creases: 36,
       ties: 31,
@@ -666,22 +623,22 @@ describe("cpExactSolvePleats", () => {
     });
   });
 
-  it("keeps a refusal legible", () => {
+  it('keeps a refusal legible', () => {
     const pleats = cpExactSolvePleats(
       solvedWith({
         polish: {
           pleat_runs: {
             adopted: false,
-            stop_reason: "refused",
+            stop_reason: 'refused',
             ties: 3,
-            refusals: ["movement_budget_exceeded"],
+            refusals: ['movement_budget_exceeded'],
             runs: [{ creases: 5 }],
           },
         },
-      }),
+      })
     );
     expect(pleats?.adopted).toBe(false);
-    expect(pleats?.refusals).toEqual(["movement_budget_exceeded"]);
+    expect(pleats?.refusals).toEqual(['movement_budget_exceeded']);
     expect(pleats?.spreadBeforePct).toBeNull();
   });
 });

@@ -123,7 +123,11 @@ export function diagramMarks(
   for (const primitive of primitives) {
     if (primitive.kind === 'point') {
       const point = project(primitive.at);
-      marks.push(primitive.radius === undefined ? point : { ...point, radius: primitive.radius * project.scale });
+      marks.push(
+        primitive.radius === undefined
+          ? point
+          : { ...point, radius: primitive.radius * project.scale }
+      );
     }
   }
   return marks;
@@ -298,7 +302,9 @@ export function placeLabels(
     bounds: options.bounds,
     reserved: options.reserved ?? [],
     rings: diagramMarks(primitives, project).map((ring) =>
-      ring.radius === undefined ? ring : { ...ring, radius: ring.radius + markRingWidth(project) / 2 }
+      ring.radius === undefined
+        ? ring
+        : { ...ring, radius: ring.radius + markRingWidth(project) / 2 }
     ),
     ringRadius,
     lines: diagramLines(primitives, project),
@@ -309,7 +315,9 @@ export function placeLabels(
     if (primitive.kind !== 'label') return;
     const point = project(primitive.at);
     const width = labelWidth(primitive.text, size);
-    const ownRing = obstacles.rings.find((ring) => Math.hypot(ring.x - point.x, ring.y - point.y) <= edge);
+    const ownRing = obstacles.rings.find(
+      (ring) => Math.hypot(ring.x - point.x, ring.y - point.y) <= edge
+    );
     const reach = (ownRing?.radius ?? ringRadius) + DIAGRAM_LABEL_INK.standoff * project.ink;
     let best: { placement: LabelPlacement; cost: number } | null = null;
     // Tight against the mark first; half a letter further out is still beside it.

@@ -46,12 +46,25 @@ function drawingOf(scene: PaperScene): { points: ScenePoint[]; segments: Segment
 }
 
 /** Whether each of `points` lies within `within` of one of `segments`, looked up in squares of `cell`, no smaller than `within`. */
-function allNear(points: readonly ScenePoint[], segments: readonly Segment[], within: number, cell: number): boolean {
+function allNear(
+  points: readonly ScenePoint[],
+  segments: readonly Segment[],
+  within: number,
+  cell: number
+): boolean {
   const grid = new Map<string, Segment[]>();
   for (const segment of segments) {
     const [[ax, ay], [bx, by]] = segment;
-    for (let i = Math.floor(Math.min(ax, bx) / cell); i <= Math.floor(Math.max(ax, bx) / cell); i += 1) {
-      for (let j = Math.floor(Math.min(ay, by) / cell); j <= Math.floor(Math.max(ay, by) / cell); j += 1) {
+    for (
+      let i = Math.floor(Math.min(ax, bx) / cell);
+      i <= Math.floor(Math.max(ax, bx) / cell);
+      i += 1
+    ) {
+      for (
+        let j = Math.floor(Math.min(ay, by) / cell);
+        j <= Math.floor(Math.max(ay, by) / cell);
+        j += 1
+      ) {
         const key = `${i},${j}`;
         const near = grid.get(key);
         if (near) near.push(segment);
@@ -63,7 +76,8 @@ function allNear(points: readonly ScenePoint[], segments: readonly Segment[], wi
     const [i, j] = [Math.floor(point[0] / cell), Math.floor(point[1] / cell)];
     for (let di = -1; di <= 1; di += 1) {
       for (let dj = -1; dj <= 1; dj += 1) {
-        for (const [a, b] of grid.get(`${i + di},${j + dj}`) ?? []) if (distanceToSegment(point, a, b) <= within) return true;
+        for (const [a, b] of grid.get(`${i + di},${j + dj}`) ?? [])
+          if (distanceToSegment(point, a, b) <= within) return true;
       }
     }
     return false;
@@ -76,5 +90,8 @@ export function scenesDrawAlike(a: PaperScene, b: PaperScene): boolean {
   const within = Math.max(DRAWN_ALIKE_WITHIN * longer, 4 * storedSceneStep(a.sheet));
   const cell = Math.max(within, longer / 128);
   const [first, second] = [drawingOf(a), drawingOf(b)];
-  return allNear(first.points, second.segments, within, cell) && allNear(second.points, first.segments, within, cell);
+  return (
+    allNear(first.points, second.segments, within, cell) &&
+    allNear(second.points, first.segments, within, cell)
+  );
 }

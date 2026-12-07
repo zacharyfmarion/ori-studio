@@ -3,7 +3,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { regionReferenceFor } from '../cp-workspace/regions/regionReference';
 import { sheetRegions } from '../cp-workspace/sheets/cpSheetRegions';
-import { twoSheetDocument, twoSheetFold, twoSheetIndex } from '../cp-workspace/sheets/twoSheetsTestFixture';
+import {
+  twoSheetDocument,
+  twoSheetFold,
+  twoSheetIndex,
+} from '../cp-workspace/sheets/twoSheetsTestFixture';
 import { CpSheetIndex } from '../engine/oristudioCpSheetIndex';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { useSimulateSource, type SimulateSource } from './useSimulateSource';

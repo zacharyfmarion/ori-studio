@@ -16,31 +16,86 @@
     <meta charset="utf-8" />
     <title>Start figure tuner</title>
     <style>
-      :root { color-scheme: dark; }
-      body {
-        margin: 0; display: grid; grid-template-columns: 1fr 380px; height: 100vh;
-        font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
-        background: #14181d; color: #cdd6e0;
+      :root {
+        color-scheme: dark;
       }
-      #stage { display: grid; place-items: center; }
-      canvas { width: min(70vh, 100%); aspect-ratio: 1; cursor: grab; touch-action: none; }
-      canvas:active { cursor: grabbing; }
-      aside { padding: 20px; border-left: 1px solid #2a3038; overflow: auto; }
-      h1 { font-size: 15px; margin: 0 0 4px; }
-      p { color: #8b95a3; line-height: 1.5; }
-      label { display: block; margin: 14px 0 4px; color: #8b95a3; }
-      input[type=range] { width: 100%; }
-      code, pre {
-        background: #0e1216; border: 1px solid #2a3038; border-radius: 6px;
-        padding: 10px; display: block; white-space: pre-wrap; word-break: break-all;
-        color: #9ece6a; user-select: all;
+      body {
+        margin: 0;
+        display: grid;
+        grid-template-columns: 1fr 380px;
+        height: 100vh;
+        font:
+          13px ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        background: #14181d;
+        color: #cdd6e0;
+      }
+      #stage {
+        display: grid;
+        place-items: center;
+      }
+      canvas {
+        width: min(70vh, 100%);
+        aspect-ratio: 1;
+        cursor: grab;
+        touch-action: none;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      aside {
+        padding: 20px;
+        border-left: 1px solid #2a3038;
+        overflow: auto;
+      }
+      h1 {
+        font-size: 15px;
+        margin: 0 0 4px;
+      }
+      p {
+        color: #8b95a3;
+        line-height: 1.5;
+      }
+      label {
+        display: block;
+        margin: 14px 0 4px;
+        color: #8b95a3;
+      }
+      input[type='range'] {
+        width: 100%;
+      }
+      code,
+      pre {
+        background: #0e1216;
+        border: 1px solid #2a3038;
+        border-radius: 6px;
+        padding: 10px;
+        display: block;
+        white-space: pre-wrap;
+        word-break: break-all;
+        color: #9ece6a;
+        user-select: all;
       }
       button {
-        margin-top: 12px; padding: 8px 12px; border-radius: 6px; cursor: pointer;
-        background: #2a3038; color: #cdd6e0; border: 1px solid #3a424c;
+        margin-top: 12px;
+        padding: 8px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+        background: #2a3038;
+        color: #cdd6e0;
+        border: 1px solid #3a424c;
       }
-      .row { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
-      .val { color: #cdd6e0; }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+      .val {
+        color: #cdd6e0;
+      }
     </style>
   </head>
   <body>
@@ -48,18 +103,20 @@
     <aside>
       <h1>Start figure tuner</h1>
       <p>
-        Drag the figure until it stands the way it should — this drag is
-        unclamped, unlike the real one. <b>Bake</b> folds the current view into
-        the orientation, so the figure sits at yaw&nbsp;0 with its up on the
-        axis the turn goes around — which is what makes it circle rather than
-        swing. Then run the printed command.
+        Drag the figure until it stands the way it should — this drag is unclamped, unlike the real
+        one. <b>Bake</b> folds the current view into the orientation, so the figure sits at
+        yaw&nbsp;0 with its up on the axis the turn goes around — which is what makes it circle
+        rather than swing. Then run the printed command.
       </p>
 
       <div class="row"><label for="pitch">pitch</label><span class="val" id="pitchVal"></span></div>
       <input type="range" id="pitch" min="-3.14" max="0" step="0.01" />
       <div class="row"><label for="yaw">yaw</label><span class="val" id="yawVal"></span></div>
       <input type="range" id="yaw" min="-3.15" max="3.15" step="0.01" />
-      <div class="row"><label for="roll">roll — spin the picture upright</label><span class="val" id="rollVal"></span></div>
+      <div class="row">
+        <label for="roll">roll — spin the picture upright</label
+        ><span class="val" id="rollVal"></span>
+      </div>
       <input type="range" id="roll" min="-3.15" max="3.15" step="0.01" value="0" />
 
       <button id="bake">Bake this view into the orientation</button>
@@ -137,7 +194,8 @@
         }
         document.getElementById('rollVal').textContent = roll.toFixed(3);
         const o = effectiveOrient().map((v) => Number(v.toFixed(4)));
-        document.getElementById('orient').textContent = `--orient ${o.join(',')}  --yaw ${view.yaw.toFixed(3)} --pitch ${view.pitch.toFixed(4)}`;
+        document.getElementById('orient').textContent =
+          `--orient ${o.join(',')}  --yaw ${view.yaw.toFixed(3)} --pitch ${view.pitch.toFixed(4)}`;
         document.getElementById('cmd').textContent =
           `node scripts/generate-start-figure.mjs \\\n` +
           `  --source "$ORISTUDIO_NON_FLAT_CORPUS_DIR/plant/penguin_other_angles.osf" \\\n` +
@@ -157,13 +215,26 @@
         draw();
       };
 
-      const rotX = (a) => [[1,0,0],[0,Math.cos(a),-Math.sin(a)],[0,Math.sin(a),Math.cos(a)]];
-      const rotY = (a) => [[Math.cos(a),0,Math.sin(a)],[0,1,0],[-Math.sin(a),0,Math.cos(a)]];
-      const rotZ = (a) => [[Math.cos(a),-Math.sin(a),0],[Math.sin(a),Math.cos(a),0],[0,0,1]];
-      const mul = (A,B) => A.map((r,i)=>B[0].map((_,j)=>r.reduce((s,_v,k)=>s+A[i][k]*B[k][j],0)));
+      const rotX = (a) => [
+        [1, 0, 0],
+        [0, Math.cos(a), -Math.sin(a)],
+        [0, Math.sin(a), Math.cos(a)],
+      ];
+      const rotY = (a) => [
+        [Math.cos(a), 0, Math.sin(a)],
+        [0, 1, 0],
+        [-Math.sin(a), 0, Math.cos(a)],
+      ];
+      const rotZ = (a) => [
+        [Math.cos(a), -Math.sin(a), 0],
+        [Math.sin(a), Math.cos(a), 0],
+        [0, 0, 1],
+      ];
+      const mul = (A, B) =>
+        A.map((r, i) => B[0].map((_, j) => r.reduce((s, _v, k) => s + A[i][k] * B[k][j], 0)));
       const transpose = (A) => A[0].map((_, j) => A.map((r) => r[j]));
       // Matches `orient()` in startFigureMesh.ts: Rz·Ry·Rx.
-      const eulerZYX = ([rx,ry,rz]) => mul(mul(rotZ(rz), rotY(ry)), rotX(rx));
+      const eulerZYX = ([rx, ry, rz]) => mul(mul(rotZ(rz), rotY(ry)), rotX(rx));
       /** Inverse of {@link eulerZYX}, for R = Rz(rz)·Ry(ry)·Rx(rx). */
       function eulerFromMatrix(R) {
         const ry = Math.asin(Math.max(-1, Math.min(1, -R[2][0])));
@@ -183,7 +254,11 @@
        */
       const cameraRotation = (yaw, pitch) => {
         const [cp, sp] = [Math.cos(pitch), Math.sin(pitch)];
-        const pitchPart = [[1,0,0],[0,-sp,cp],[0,-cp,-sp]];
+        const pitchPart = [
+          [1, 0, 0],
+          [0, -sp, cp],
+          [0, -cp, -sp],
+        ];
         return mul(pitchPart, rotY(yaw));
       };
 
@@ -215,7 +290,9 @@
         drag = { x: e.clientX, y: e.clientY };
         draw();
       });
-      const stop = () => { drag = null; };
+      const stop = () => {
+        drag = null;
+      };
       canvas.addEventListener('pointerup', stop);
       canvas.addEventListener('pointercancel', stop);
 
@@ -239,7 +316,10 @@
         rebuild();
         draw();
       });
-      addEventListener('resize', () => { rebuild(); draw(); });
+      addEventListener('resize', () => {
+        rebuild();
+        draw();
+      });
 
       rebuild();
       draw();

@@ -23,9 +23,15 @@ export function outsideMarginNote(t: TFunction): string {
 }
 
 /** The export notice's sentence about the steps with a part past the margin, in `language`. */
-export function outsideMarginSentence(numbers: readonly number[], t: TFunction, language: string): string {
+export function outsideMarginSentence(
+  numbers: readonly number[],
+  t: TFunction,
+  language: string
+): string {
   const steps = formatStepNumbers(numbers, language, t);
   return numbers.length === 1
     ? t('dialogs:diagramExport.marginStep', 'Part of step {{steps}} crosses the margin.', { steps })
-    : t('dialogs:diagramExport.marginSteps', 'Parts of steps {{steps}} cross the margin.', { steps });
+    : t('dialogs:diagramExport.marginSteps', 'Parts of steps {{steps}} cross the margin.', {
+        steps,
+      });
 }

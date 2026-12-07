@@ -6,7 +6,12 @@ import {
   noteFoldedFigureSpreadSet,
   resetFoldedFigureSpreadRecency,
 } from './foldedFigureSpreadStarts';
-import { DEFAULT_AFFINE_SPREAD, DEFAULT_CONNECTED_SPREAD, SHARED_CONNECTED_SPREAD, DEFAULT_DEPTH_SPREAD } from './layerSpreadSettings';
+import {
+  DEFAULT_AFFINE_SPREAD,
+  DEFAULT_CONNECTED_SPREAD,
+  SHARED_CONNECTED_SPREAD,
+  DEFAULT_DEPTH_SPREAD,
+} from './layerSpreadSettings';
 
 function figure(id: string, spread?: LayerSpreadOptions): OristudioCpFoldedFigureEntry {
   return {
@@ -46,7 +51,11 @@ describe('what a figure’s spread starts from', () => {
     const figures = [figure('a', wide), figure('b', down), figure('c')];
     noteFoldedFigureSpreadSet('b');
     noteFoldedFigureSpreadSet('a');
-    expect(foldedFigureSpreadStarts(figures, 'c')).toMatchObject({ any: { ...wide, version: 3 }, connected: { ...wide, version: 3 }, depth: down });
+    expect(foldedFigureSpreadStarts(figures, 'c')).toMatchObject({
+      any: { ...wide, version: 3 },
+      connected: { ...wide, version: 3 },
+      depth: down,
+    });
     noteFoldedFigureSpreadSet('b');
     expect(foldedFigureSpreadStarts(figures, 'c').any).toBe(down);
   });
@@ -60,9 +69,14 @@ describe('what a figure’s spread starts from', () => {
   });
 
   it('never starts a figure from a newer build’s spread, or from its own', () => {
-    const newer = { ...figure('a'), spread: { kind: 'newer' as const, saved: { spread: { kind: 'radial' } } } };
+    const newer = {
+      ...figure('a'),
+      spread: { kind: 'newer' as const, saved: { spread: { kind: 'radial' } } },
+    };
     noteFoldedFigureSpreadSet('a');
     noteFoldedFigureSpreadSet('c');
-    expect(foldedFigureSpreadStarts([newer, figure('c', wide)], 'c').any).toEqual(SHARED_CONNECTED_SPREAD);
+    expect(foldedFigureSpreadStarts([newer, figure('c', wide)], 'c').any).toEqual(
+      SHARED_CONNECTED_SPREAD
+    );
   });
 });

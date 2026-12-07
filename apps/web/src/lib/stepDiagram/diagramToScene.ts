@@ -13,17 +13,18 @@
  */
 import type { Rgba } from '../../cp-workspace/renderer/types';
 import type { StrokeGeometry } from '../../cp-workspace/renderer/types';
-import type {
-  DiagramLineStyleName,
-  StepDiagramPrimitive,
-} from './stepDiagramModel';
+import type { DiagramLineStyleName, StepDiagramPrimitive } from './stepDiagramModel';
 import {
   erodeCreaseOnSheet,
   paperSpan,
   type DiagramSheet,
   type SheetPoint,
 } from './stepDiagramGeometry';
-import { DEFAULT_DIAGRAM_CREASES, canLeavePaper, type DiagramCreaseOptions } from './DiagramPrimitives';
+import {
+  DEFAULT_DIAGRAM_CREASES,
+  canLeavePaper,
+  type DiagramCreaseOptions,
+} from './DiagramPrimitives';
 import {
   DIAGRAM_LINE_INK,
   diagramDashPatterns,
@@ -64,7 +65,9 @@ export interface DiagramSceneOptions {
 }
 
 /** A line to pack, and the ink it is drawn in when that is not its style's. */
-type DiagramLine = Omit<Extract<StepDiagramPrimitive, { kind: 'line' }>, 'ink' | 'hidden'> & { ink?: Rgba };
+type DiagramLine = Omit<Extract<StepDiagramPrimitive, { kind: 'line' }>, 'ink' | 'hidden'> & {
+  ink?: Rgba;
+};
 
 /**
  * Split a step's primitives, and pack the lines for upload.
@@ -98,7 +101,8 @@ export function diagramToScene(
       // A colour of its own and stretches behind a flap are a Diagram solid
       // line's (17a), which never reaches this canvas: References sets neither.
       const { ink: _own, hidden: _behind, ...primitive } = each;
-      if (canLeavePaper(each) && options.paper) lines.push(...splitAtPaper(primitive, options.paper));
+      if (canLeavePaper(each) && options.paper)
+        lines.push(...splitAtPaper(primitive, options.paper));
       else if (primitive.style !== 'crease' && primitive.style !== 'aux') lines.push(primitive);
       else if (primitive.style === 'crease' || creases.showAux) {
         const ends = options.sheet

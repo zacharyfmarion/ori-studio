@@ -22,7 +22,10 @@ import { isFolded3dFigure } from './foldedFigureCapabilities';
 import { getFolded3dOrbit, subscribeFolded3dOrbit } from './folded3dRuntime';
 import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { foldedFigureGesture } from './foldedFigureGesture';
-import { buildFoldedFigureProperties, type FoldedFigurePropertyDeps } from './foldedFigureProperties';
+import {
+  buildFoldedFigureProperties,
+  type FoldedFigurePropertyDeps,
+} from './foldedFigureProperties';
 import type { FoldedFigureSpread } from './foldedFigureSpread';
 import { useFigureSpacingNotice } from './useFigureSpacingNotice';
 import { foldedFigureSpreadStarts } from './foldedFigureSpreadStarts';
@@ -170,12 +173,15 @@ export function useFoldedFigureProperties(target: TargetOf<'folded-figure'>): Pr
   // under the toolbar's own label, through the same React-free functions.
   const verbs = useMemo(
     () => ({
-      foldAnother: (target: OristudioCpFoldedFigureEntry) => void showAnotherFoldedSolution(target.id, t),
-      foldPrevious: (target: OristudioCpFoldedFigureEntry) => void showPreviousFoldedSolution(target.id, t),
+      foldAnother: (target: OristudioCpFoldedFigureEntry) =>
+        void showAnotherFoldedSolution(target.id, t),
+      foldPrevious: (target: OristudioCpFoldedFigureEntry) =>
+        void showPreviousFoldedSolution(target.id, t),
       exportFigure: (target: OristudioCpFoldedFigureEntry) => exportFoldedFigure(target.id, t),
       duplicate: (target: OristudioCpFoldedFigureEntry) => void duplicateFoldedFigure(target.id, t),
       remove: (target: OristudioCpFoldedFigureEntry) => void deleteFoldedFigure(target.id, t),
-      openLayerOrder: (target: OristudioCpFoldedFigureEntry) => void openFoldedFigureLayerOrder(target.id, t),
+      openLayerOrder: (target: OristudioCpFoldedFigureEntry) =>
+        void openFoldedFigureLayerOrder(target.id, t),
       reviewLayerOrder: (target: OristudioCpFoldedFigureEntry) =>
         void openFoldedFigureLayerOrder(target.id, t, { via: 'review' }),
       dismissDetachedLayerOrder: (target: OristudioCpFoldedFigureEntry) =>
@@ -197,7 +203,10 @@ export function useFoldedFigureProperties(target: TargetOf<'folded-figure'>): Pr
   // A constrained figure's readout and ends are where its solutions cursor
   // stands, which moves without the figure changing (an answer after a turn
   // over, the cursor let go): read again whenever it does.
-  const cursorVersion = useSyncExternalStore(subscribeFoldedSolutionCursor, foldedSolutionCursorVersion);
+  const cursorVersion = useSyncExternalStore(
+    subscribeFoldedSolutionCursor,
+    foldedSolutionCursorVersion
+  );
   const storedCamera = figure.camera ?? DEFAULT_FOLDED_3D_CAMERA;
   const liveCamera = useMemo<LiveValue<FoldedFigureCamera>>(
     () => ({

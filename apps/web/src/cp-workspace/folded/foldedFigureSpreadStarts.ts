@@ -17,7 +17,11 @@
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
 import { foldedFigureSpreadOptions } from './foldedFigureSpread';
 import type { LayerSpreadOptions } from './foldedLayerSpread';
-import { SHARED_SPREAD_STARTS, spreadStartsAmong, type LayerSpreadStarts } from './layerSpreadSettings';
+import {
+  SHARED_SPREAD_STARTS,
+  spreadStartsAmong,
+  type LayerSpreadStarts,
+} from './layerSpreadSettings';
 
 /** How many recently set figures are remembered: far more than a canvas holds at once. */
 const REMEMBERED = 64;

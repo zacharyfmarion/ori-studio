@@ -13,9 +13,8 @@ import type { BpOptimizerDialogOptions } from '../store/bpOptimizerUiStore';
 
 const cancelMock = vi.hoisted(() => vi.fn());
 vi.mock('../store/workspaceStore/oristudioBpRuntime', async (importOriginal) => {
-  const actual = await importOriginal<
-    typeof import('../store/workspaceStore/oristudioBpRuntime')
-  >();
+  const actual =
+    await importOriginal<typeof import('../store/workspaceStore/oristudioBpRuntime')>();
   return { ...actual, cancelActiveOristudioBpOptimizer: cancelMock };
 });
 
@@ -259,35 +258,35 @@ describe('symmetry row', () => {
     const sheet = { kind: sheetKind, width: 20, height: 20, grid: {} };
     useWorkspaceStore.setState({
       ...singleBoxPleatDesignTab({
-      symmetry: {
-        enabled: true,
-        fold: 'book',
-        quarterTurn: false,
-        sidesSwapped: false,
-        angle: 90,
-        loc: { x: 10, y: 10 },
-        // Leaves a and b are paired; a pair exists because the user made one, so
-        // the fixture declares it rather than relying on where the two sit.
-        pairs: [{ v1: 1, v2: 2 }],
-        ...symmetry,
-      },
-      document: {
-        snapshot: {
-          tree: {
-            sheet,
-            vertices: [
-              { id: 0, name: 'root', loc: { x: 10, y: 10 }, isLeaf: false },
-              { id: 1, name: 'a', loc: { x: 6, y: 12 }, isLeaf: true },
-              { id: 2, name: 'b', loc: { x: 14, y: 12 }, isLeaf: true },
-              ...(stray ? [{ id: 3, name: 'c', loc: { x: 3, y: 4 }, isLeaf: true }] : []),
-            ],
-            edges: [
-              { id: 0, vertices: [0, 1], length: 4 },
-              { id: 1, vertices: [0, 2], length: 4 },
-            ],
-          },
+        symmetry: {
+          enabled: true,
+          fold: 'book',
+          quarterTurn: false,
+          sidesSwapped: false,
+          angle: 90,
+          loc: { x: 10, y: 10 },
+          // Leaves a and b are paired; a pair exists because the user made one, so
+          // the fixture declares it rather than relying on where the two sit.
+          pairs: [{ v1: 1, v2: 2 }],
+          ...symmetry,
         },
-      } as never,
+        document: {
+          snapshot: {
+            tree: {
+              sheet,
+              vertices: [
+                { id: 0, name: 'root', loc: { x: 10, y: 10 }, isLeaf: false },
+                { id: 1, name: 'a', loc: { x: 6, y: 12 }, isLeaf: true },
+                { id: 2, name: 'b', loc: { x: 14, y: 12 }, isLeaf: true },
+                ...(stray ? [{ id: 3, name: 'c', loc: { x: 3, y: 4 }, isLeaf: true }] : []),
+              ],
+              edges: [
+                { id: 0, vertices: [0, 1], length: 4 },
+                { id: 1, vertices: [0, 2], length: 4 },
+              ],
+            },
+          },
+        } as never,
       }),
     });
   }

@@ -65,8 +65,19 @@ const { service, paperSvgToPng } = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 // The 3D preview needs WebGL and a worker: the dialog's tests read what it is handed.
 vi.mock('./ObjSpreadPreview', () => ({
-  ObjSpreadPreview: ({ preparation, spread }: { preparation: { status: string }; spread: PaperObjSpread }) => (
-    <div data-obj-spread-preview="" data-status={preparation.status} data-on={String(spread.on)} data-amount={String(spread.amount)} />
+  ObjSpreadPreview: ({
+    preparation,
+    spread,
+  }: {
+    preparation: { status: string };
+    spread: PaperObjSpread;
+  }) => (
+    <div
+      data-obj-spread-preview=""
+      data-status={preparation.status}
+      data-on={String(spread.on)}
+      data-amount={String(spread.amount)}
+    />
   ),
 }));
 vi.mock('../../platform/fileService', async (importOriginal) => ({
@@ -83,7 +94,20 @@ const SCENE: PaperScene = {
   bounds: { minX: 0, minY: 0, maxX: 100, maxY: 50 },
   sheet: 100,
   items: [
-    { kind: 'face', face: 0, side: 'front', rings: [[[0, 0], [100, 0], [100, 50]]], shade: 1, hidden: false },
+    {
+      kind: 'face',
+      face: 0,
+      side: 'front',
+      rings: [
+        [
+          [0, 0],
+          [100, 0],
+          [100, 50],
+        ],
+      ],
+      shade: 1,
+      hidden: false,
+    },
   ],
 };
 
@@ -156,9 +180,7 @@ function type(input: HTMLInputElement, value: string) {
 /** Makes the next SVG save wait until the returned function settles it. */
 function holdNextSave(): (name: string) => Promise<void> {
   let settle: (result: { name: string; path: null }) => void = () => {};
-  service.saveTextFile.mockImplementationOnce(
-    () => new Promise((resolve) => (settle = resolve))
-  );
+  service.saveTextFile.mockImplementationOnce(() => new Promise((resolve) => (settle = resolve)));
   return async (name) => {
     await act(async () => settle({ name, path: null }));
   };
@@ -202,41 +224,53 @@ afterEach(() => {
 });
 
 describe('PaperExportModal', () => {
-  it.each(['simulator', 'inline-simulation'] as const)('saves the captured OBJ from %s without image options', async (surface) => {
-    const build = vi.fn(async () => 'v 0 0 0\nvt 0 0\nf 1/1 1/1 1/1\n');
-    const opened = target({ surface, obj: { unavailableReason: null, build } });
-    await open(opened);
-    await act(async () => button('OBJ')?.click());
-    expect(button('Export OBJ')?.disabled).toBe(false);
-    expect(text()).toContain('ready for texturing in your 3D software');
-    expect(text()).not.toContain('Keep hidden faces');
-    expect(text()).not.toContain('Resolution');
-    expect(field('Size')).toBeNull();
-    expect(text()).not.toMatch(/\d+ × \d+ mm/);
-    await submit();
-    expect(build).toHaveBeenCalledTimes(1);
-    expect(service.saveTextFile).toHaveBeenCalledWith(expect.objectContaining({
-      contents: 'v 0 0 0\nvt 0 0\nf 1/1 1/1 1/1\n', suggestedName: 'Crane.obj', extensions: ['obj'],
-    }));
-    expect(service.saveBinaryFile).not.toHaveBeenCalled();
-    expect(paperSvgToPng).not.toHaveBeenCalled();
-    expect(useSettingsStore.getState().paperExport.simulation.format).toBe('obj');
-    expect(useSettingsStore.getState().paperExport['folded-figure'].format).toBe('svg');
-    expect(opened.release).toHaveBeenCalledTimes(1);
-    await open(target({ surface, obj: opened.obj }));
-    expect(button('Export OBJ')?.disabled).toBe(false);
-  });
+  it.each(['simulator', 'inline-simulation'] as const)(
+    'saves the captured OBJ from %s without image options',
+    async (surface) => {
+      const build = vi.fn(async () => 'v 0 0 0\nvt 0 0\nf 1/1 1/1 1/1\n');
+      const opened = target({ surface, obj: { unavailableReason: null, build } });
+      await open(opened);
+      await act(async () => button('OBJ')?.click());
+      expect(button('Export OBJ')?.disabled).toBe(false);
+      expect(text()).toContain('ready for texturing in your 3D software');
+      expect(text()).not.toContain('Keep hidden faces');
+      expect(text()).not.toContain('Resolution');
+      expect(field('Size')).toBeNull();
+      expect(text()).not.toMatch(/\d+ × \d+ mm/);
+      await submit();
+      expect(build).toHaveBeenCalledTimes(1);
+      expect(service.saveTextFile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contents: 'v 0 0 0\nvt 0 0\nf 1/1 1/1 1/1\n',
+          suggestedName: 'Crane.obj',
+          extensions: ['obj'],
+        })
+      );
+      expect(service.saveBinaryFile).not.toHaveBeenCalled();
+      expect(paperSvgToPng).not.toHaveBeenCalled();
+      expect(useSettingsStore.getState().paperExport.simulation.format).toBe('obj');
+      expect(useSettingsStore.getState().paperExport['folded-figure'].format).toBe('svg');
+      expect(opened.release).toHaveBeenCalledTimes(1);
+      await open(target({ surface, obj: opened.obj }));
+      expect(button('Export OBJ')?.disabled).toBe(false);
+    }
+  );
 
-  it.each(['folded-3d', 'folded-flat'] as const)('saves a folded figure’s OBJ from %s and remembers it for figures alone', async (surface) => {
-    const build = vi.fn(async () => 'v 0 0 0\nvt 0 0\nf 1/1 1/1 1/1\n');
-    await open(target({ surface, obj: { unavailableReason: null, build } }));
-    await act(async () => button('OBJ')?.click());
-    expect(text()).toContain('ready for texturing in your 3D software');
-    await submit();
-    expect(service.saveTextFile).toHaveBeenCalledWith(expect.objectContaining({ suggestedName: 'Crane.obj' }));
-    expect(useSettingsStore.getState().paperExport['folded-figure'].format).toBe('obj');
-    expect(useSettingsStore.getState().paperExport.simulation.format).toBe('svg');
-  });
+  it.each(['folded-3d', 'folded-flat'] as const)(
+    'saves a folded figure’s OBJ from %s and remembers it for figures alone',
+    async (surface) => {
+      const build = vi.fn(async () => 'v 0 0 0\nvt 0 0\nf 1/1 1/1 1/1\n');
+      await open(target({ surface, obj: { unavailableReason: null, build } }));
+      await act(async () => button('OBJ')?.click());
+      expect(text()).toContain('ready for texturing in your 3D software');
+      await submit();
+      expect(service.saveTextFile).toHaveBeenCalledWith(
+        expect.objectContaining({ suggestedName: 'Crane.obj' })
+      );
+      expect(useSettingsStore.getState().paperExport['folded-figure'].format).toBe('obj');
+      expect(useSettingsStore.getState().paperExport.simulation.format).toBe('svg');
+    }
+  );
 
   describe('an OBJ whose spread the dialog sets', () => {
     const VIEW: PaperObjSpreadView = {
@@ -245,7 +279,9 @@ describe('PaperExportModal', () => {
       version: 3,
     };
     function spreading(overrides: Partial<PaperObjSpreadSource> = {}) {
-      const build = vi.fn(async (spread?: PaperObjSpread) => `o ${spread?.on ? spread.amount : 'flat'}\n`);
+      const build = vi.fn(
+        async (spread?: PaperObjSpread) => `o ${spread?.on ? spread.amount : 'flat'}\n`
+      );
       const spread: PaperObjSpreadSource = {
         kind: 'connected',
         initial: { on: true, amount: 0.14 },
@@ -286,7 +322,9 @@ describe('PaperExportModal', () => {
       expect(stage()?.dataset.on).toBe('false');
       await submit();
       expect(build).toHaveBeenCalledWith({ on: false, amount: 0.14 });
-      expect(service.saveTextFile).toHaveBeenCalledWith(expect.objectContaining({ contents: 'o flat\n' }));
+      expect(service.saveTextFile).toHaveBeenCalledWith(
+        expect.objectContaining({ contents: 'o flat\n' })
+      );
     });
 
     it('says why a figure with no fold to give has no mesh, and keeps its pictures', async () => {
@@ -307,7 +345,12 @@ describe('PaperExportModal', () => {
       const { opened, build } = spreading({
         kind: 'spatial',
         initial: { on: true, amount: 1 },
-        prepare: vi.fn(async (): Promise<PaperObjSpreadView> => ({ kind: 'spatial', model, camera: null, version: 2 })),
+        prepare: vi.fn(async (): Promise<PaperObjSpreadView> => ({
+          kind: 'spatial',
+          model,
+          camera: null,
+          version: 2,
+        })),
       });
       await open(opened, null, 'obj');
       await flush();
@@ -342,7 +385,9 @@ describe('PaperExportModal', () => {
   });
 
   it('restores the image draft when switching away from OBJ', async () => {
-    await open(target({ surface: 'simulator', obj: { unavailableReason: null, build: async () => '' } }));
+    await open(
+      target({ surface: 'simulator', obj: { unavailableReason: null, build: async () => '' } })
+    );
     const before = field('Size')?.value;
     await act(async () => button('OBJ')?.click());
     await act(async () => button('PNG')?.click());
@@ -351,18 +396,38 @@ describe('PaperExportModal', () => {
     expect(text()).toContain('Resolution');
   });
 
-  it.each(['empty', 'error'] as const)('can export a mesh when the image preview is %s', async (status) => {
-    await open(target({
-      surface: 'simulator', obj: { unavailableReason: null, build: async () => 'o frozen\n' },
-      buildScene: async () => { if (status === 'error') throw new Error('image failed'); return null; },
-    }), null, 'obj');
-    expect(button('Export OBJ')?.disabled).toBe(false);
-    await submit();
-    expect(service.saveTextFile).toHaveBeenCalledWith(expect.objectContaining({ contents: 'o frozen\n' }));
-  });
+  it.each(['empty', 'error'] as const)(
+    'can export a mesh when the image preview is %s',
+    async (status) => {
+      await open(
+        target({
+          surface: 'simulator',
+          obj: { unavailableReason: null, build: async () => 'o frozen\n' },
+          buildScene: async () => {
+            if (status === 'error') throw new Error('image failed');
+            return null;
+          },
+        }),
+        null,
+        'obj'
+      );
+      expect(button('Export OBJ')?.disabled).toBe(false);
+      await submit();
+      expect(service.saveTextFile).toHaveBeenCalledWith(
+        expect.objectContaining({ contents: 'o frozen\n' })
+      );
+    }
+  );
 
   it('explains unavailable sheet UVs and leaves image export available', async () => {
-    await open(target({ surface: 'simulator', obj: { unavailableReason: 'nonplanar-sheet', build: async () => null } }), null, 'obj');
+    await open(
+      target({
+        surface: 'simulator',
+        obj: { unavailableReason: 'nonplanar-sheet', build: async () => null },
+      }),
+      null,
+      'obj'
+    );
     expect(button('Export OBJ')?.disabled).toBe(true);
     expect(text()).toContain('OBJ needs an unfolded sheet');
     await act(async () => button('SVG')?.click());
@@ -370,8 +435,15 @@ describe('PaperExportModal', () => {
   });
 
   it('keeps the dialog open for failed or cancelled OBJ saves, and remembers only success', async () => {
-    const build = vi.fn<() => Promise<string | null>>().mockResolvedValueOnce(null).mockResolvedValue('o frozen\n');
-    await open(target({ surface: 'simulator', obj: { unavailableReason: null, build } }), null, 'obj');
+    const build = vi
+      .fn<() => Promise<string | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue('o frozen\n');
+    await open(
+      target({ surface: 'simulator', obj: { unavailableReason: null, build } }),
+      null,
+      'obj'
+    );
     await submit();
     expect(text()).toContain('This captured simulation is no longer available');
     expect(service.saveTextFile).not.toHaveBeenCalled();
@@ -386,9 +458,18 @@ describe('PaperExportModal', () => {
 
   it('does not offer a late OBJ to save after its dialog was replaced', async () => {
     let finish: (obj: string) => void = () => {};
-    const build = () => new Promise<string>((resolve) => { finish = resolve; });
-    await open(target({ surface: 'simulator', obj: { unavailableReason: null, build } }), null, 'obj');
-    await act(async () => { button('Export OBJ')?.click(); });
+    const build = () =>
+      new Promise<string>((resolve) => {
+        finish = resolve;
+      });
+    await open(
+      target({ surface: 'simulator', obj: { unavailableReason: null, build } }),
+      null,
+      'obj'
+    );
+    await act(async () => {
+      button('Export OBJ')?.click();
+    });
     await open(target({ title: 'Replacement' }));
     await act(async () => finish('o frozen\n'));
     expect(service.saveTextFile).not.toHaveBeenCalled();
@@ -455,7 +536,9 @@ describe('PaperExportModal', () => {
     await act(async () => {
       dialog()?.querySelector('form')?.requestSubmit();
     });
-    expect(service.saveTextFile).toHaveBeenCalledWith(expect.objectContaining({ suggestedName: 'Crane.svg' }));
+    expect(service.saveTextFile).toHaveBeenCalledWith(
+      expect.objectContaining({ suggestedName: 'Crane.svg' })
+    );
     expect(dialog()).toBeNull();
   });
 
@@ -495,7 +578,12 @@ describe('PaperExportModal', () => {
     useSettingsStore.setState({
       paperExport: {
         ...paperExport,
-        'folded-figure': { ...paperExport['folded-figure'], format: 'png', sheet: { mm: 1000 }, pngDpi: 600 },
+        'folded-figure': {
+          ...paperExport['folded-figure'],
+          format: 'png',
+          sheet: { mm: 1000 },
+          pngDpi: 600,
+        },
       },
     });
     await open(target());
@@ -529,7 +617,10 @@ describe('PaperExportModal', () => {
   it('sizes a picture with no sheet in it by the figure, and says so', async () => {
     const { paperExport } = useSettingsStore.getState();
     useSettingsStore.setState({
-      paperExport: { ...paperExport, 'folded-figure': { ...paperExport['folded-figure'], sheet: { mm: 50 } } },
+      paperExport: {
+        ...paperExport,
+        'folded-figure': { ...paperExport['folded-figure'], sheet: { mm: 50 } },
+      },
     });
     await open(target({ sizeMeasures: 'figure' }));
     expect(field('Sheet size')).toBeNull();
@@ -540,9 +631,8 @@ describe('PaperExportModal', () => {
 
   it('puts Size and Margin on rows of one kind, each labelled beside its field', async () => {
     const rowLabel = (label: string) =>
-      field(label)
-        ?.closest('.export-modal__field-row')
-        ?.querySelector('.export-modal__label')?.textContent ?? null;
+      field(label)?.closest('.export-modal__field-row')?.querySelector('.export-modal__label')
+        ?.textContent ?? null;
     for (const sizeMeasures of ['sheet', 'figure'] as const) {
       await open(target({ sizeMeasures }));
       expect(rowLabel(sizeMeasures === 'sheet' ? 'Sheet size' : 'Figure size')).toBe('Size');
@@ -780,7 +870,8 @@ describe('PaperExportModal on a target with several pages', () => {
       ...overrides,
     });
 
-  const scopeGroup = () => document.querySelector<HTMLElement>('[role="group"][aria-label="Steps"]');
+  const scopeGroup = () =>
+    document.querySelector<HTMLElement>('[role="group"][aria-label="Steps"]');
   const pagerLabel = () =>
     document.querySelector('.paper-export__pager [aria-live]')?.textContent ?? null;
   const caption = () => document.querySelector('.paper-export__caption')?.textContent ?? '';
@@ -1009,7 +1100,9 @@ describe('PaperExportModal diagram marks', () => {
   const stepText = () => dialog('Export step 3')?.textContent ?? '';
   // The sections are found by their headings.
   const sections = (title?: string) =>
-    [...(dialog(title)?.querySelectorAll('.export-modal__label') ?? [])].map((label) => label.textContent);
+    [...(dialog(title)?.querySelectorAll('.export-modal__label') ?? [])].map(
+      (label) => label.textContent
+    );
   const toggle = (name: string, title?: string) =>
     dialog(title)?.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`) ?? null;
 
@@ -1030,7 +1123,11 @@ describe('PaperExportModal diagram marks', () => {
     await open(
       target({
         marks: ['letters', 'highlights'],
-        fixedPicture: { svg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>', widthPx: 10, heightPx: 10 },
+        fixedPicture: {
+          svg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+          widthPx: 10,
+          heightPx: 10,
+        },
       })
     );
     expect(sections()).toEqual(['Format']);

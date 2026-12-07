@@ -25,17 +25,30 @@ describe('toolOptionFrame', () => {
   const viewport = { width: 300, height: 200 };
 
   it('clips just the edges outside the pane as the pattern pans and zooms', () => {
-    expect(toolOptionFrame(view(1, [60, 50]), BOUNDS, viewport))
-      .toEqual(toolOptionFrame(view(1, [60, 50]), BOUNDS));
-    expect(toolOptionFrame(view(4, [-180, 100]), BOUNDS, viewport))
-      .toEqual({ left: 8, top: 84, width: 228, height: 108 });
-    expect(toolOptionFrame(view(10, [-300, -180]), BOUNDS, viewport))
-      .toEqual({ left: 8, top: 8, width: 284, height: 184 });
+    expect(toolOptionFrame(view(1, [60, 50]), BOUNDS, viewport)).toEqual(
+      toolOptionFrame(view(1, [60, 50]), BOUNDS)
+    );
+    expect(toolOptionFrame(view(4, [-180, 100]), BOUNDS, viewport)).toEqual({
+      left: 8,
+      top: 84,
+      width: 228,
+      height: 108,
+    });
+    expect(toolOptionFrame(view(10, [-300, -180]), BOUNDS, viewport)).toEqual({
+      left: 8,
+      top: 8,
+      width: 284,
+      height: 184,
+    });
   });
 
   it('keeps an offscreen pattern anchored at the nearest pane edge', () => {
-    expect(toolOptionFrame(view(1, [400, -300]), BOUNDS, viewport))
-      .toEqual({ left: 292, top: 8, width: 0, height: 0 });
+    expect(toolOptionFrame(view(1, [400, -300]), BOUNDS, viewport)).toEqual({
+      left: 292,
+      top: 8,
+      width: 0,
+      height: 0,
+    });
   });
   it('encloses the geometry with a constant screen-space margin', () => {
     const frame = toolOptionFrame(view(1), BOUNDS);
@@ -140,9 +153,21 @@ describe('toolOptionInView', () => {
   });
 
   it('slides them left off the right edge, and leaves them pinned where they fit', () => {
-    const right = toolOptionInView({ left: 300, top: 200, width: 70, height: 70 }, header, note, phone, COVERED);
+    const right = toolOptionInView(
+      { left: 300, top: 200, width: 70, height: 70 },
+      header,
+      note,
+      phone,
+      COVERED
+    );
     expect(300 + 70 - header.width + right.headerShift).toBe(375 - 8 - header.width);
-    const middle = toolOptionInView({ left: 40, top: 200, width: 300, height: 70 }, header, note, phone, COVERED);
+    const middle = toolOptionInView(
+      { left: 40, top: 200, width: 300, height: 70 },
+      header,
+      note,
+      phone,
+      COVERED
+    );
     expect(middle.headerShift).toBe(0);
     expect(middle.noteShift).toBe(0);
     expect(middle.headerTop).toBe(-header.height);

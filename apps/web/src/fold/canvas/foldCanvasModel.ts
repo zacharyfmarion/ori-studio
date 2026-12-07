@@ -11,7 +11,13 @@ import type { Rgba } from '../../cp-workspace/renderer/types';
 import type { CpToolOptionBounds } from '../../cp-workspace/toolOptions/toolOptionWindow';
 import type { Point } from '../../lib/geometry';
 import { FOLD_SWIVEL_KINDS, isVertexOp } from '../document/foldSequenceDocument';
-import type { FoldCrossSection, FoldFlap, FoldLayerJoin, FoldLetter, FoldScene } from '../engine/foldEngineWire';
+import type {
+  FoldCrossSection,
+  FoldFlap,
+  FoldLayerJoin,
+  FoldLetter,
+  FoldScene,
+} from '../engine/foldEngineWire';
 import {
   choosesLayers,
   chosenRows,
@@ -27,14 +33,20 @@ import type { FoldCrimpLines } from '../tools/crimp/crimpStep';
 import { sameFlap } from '../tools/crossSection';
 import { lineAcrossPaper } from '../tools/foldStepBuilder';
 import type { FoldPickIndex } from './foldPicking';
-import { lineModeInput } from '../tools/foldToolRegistry';
-import type { FoldPreview, FoldPreviewLayers } from '../tools/foldToolWindow';
+import { lineModeInput, nextStep } from '../tools/foldToolRegistry';
+import type { FoldPreview, FoldPreviewLayers, FoldRetryStep } from '../tools/foldToolWindow';
 import type { FoldReverseWindowView } from '../tools/reverse/reverseToolWindow';
 import { pocketNames } from '../tools/sink/sinkStep';
 import type { FoldSinkWindowView } from '../tools/sink/sinkToolWindow';
 import { isSinkRefusalCode } from '../engine/foldEngineSinkWire';
 import type { FoldTuckWindowView } from '../tools/tuck/tuckToolWindow';
-import { isLocated, locatesTakenLine, type FoldToolState } from '../tools/foldToolState';
+import {
+  foldToolInput,
+  isLocated,
+  locatesTakenLine,
+  retakesLastPick,
+  type FoldToolState,
+} from '../tools/foldToolState';
 import type { FoldExtentMode } from '../tools/precrease/precreaseExtent';
 import { isLineTool, isSinkTool, isVertexTool, type FoldKeyLabel } from '../tools/foldToolCatalog';
 import { SWIVEL_TARGET_FROM } from '../tools/vertex/vertexInputs';
@@ -70,7 +82,10 @@ export function foldWindowPreview(
   if (!isLocated(tools)) return null;
   const section = preview.section;
   // A precrease's rows pick layers on flat paper only (`picksLayers`); on a 3D state they pick flaps.
-  const layers = picksLayers(tools) && section ? precreaseLayersPreview(tools, preview, section, sheetScale) : null;
+  const layers =
+    picksLayers(tools) && section
+      ? precreaseLayersPreview(tools, preview, section, sheetScale)
+      : null;
   const flaps = section?.flaps ?? [];
   // What the step asks for, which is the seed it was built with — the
   // tools', the default top flap resolved — or, along a fold being
@@ -93,11 +108,15 @@ export function foldWindowPreview(
     const at = flap ? sectionIndex(flaps, flap) : -1;
     return at >= 0 ? [at] : [];
   });
-  const narrower = preview.refused && preview.seedFix ? preview.seedFix.flaps.map((flap) => sectionIndex(flaps, flap)) : [];
+  const narrower =
+    preview.refused && preview.seedFix
+      ? preview.seedFix.flaps.map((flap) => sectionIndex(flaps, flap))
+      : [];
   // The flaps a reverse fold or crimp cannot land without: kept picked.
   const locked = ((preview.reverse ?? preview.crimp)?.locked ?? [])
     .map((flap) => sectionIndex(flaps, flap))
     .filter((index) => index >= 0);
+  const retry = retryStep(tools);
   return {
     section,
     interval,
@@ -105,20 +124,44 @@ export function foldWindowPreview(
     added,
     refused: preview.refused,
     ...(preview.refused && preview.moverFix ? { movingPoint: true } : {}),
-    ...(narrower.length > 0 && narrower.every((index) => index >= 0) ? { narrowerSeed: narrower } : {}),
+    ...(narrower.length > 0 && narrower.every((index) => index >= 0)
+      ? { narrowerSeed: narrower }
+      : {}),
     ...(locked.length > 0 ? { locked } : {}),
     landing: preview.landing,
-    // The last seed's answers, standing in while this one's are on their way (`foldShownPreview`).
+    // The last seed's answers, or the replaced line's, standing in while this one's are on their way
+    // (`foldShownPreview`, `foldWindowShown`).
     ...(preview.held ? { held: true } : {}),
-    acrossLayers: preview.build.status === 'built' && preview.build.acrossLayers === true && !tools.override,
+    ...(preview.retaken ? { retaken: true } : {}),
+    ...(retry ? { retry } : {}),
+    acrossLayers:
+      preview.build.status === 'built' && preview.build.acrossLayers === true && !tools.override,
     ...(queued ? { queued } : {}),
-    ...(preview.orderResolution?.waiting && !preview.orderResolution.active ? { searching: true } : {}),
+    ...(preview.orderResolution?.waiting && !preview.orderResolution.active
+      ? { searching: true }
+      : {}),
     ...(preview.extent?.state.status === 'incomplete' ? { incomplete: true } : {}),
     ...(preview.angle ? { angle: preview.angle } : {}),
     ...(layers ? { layers } : {}),
     // A precrease on a 3D state: why its picks crease whole flaps rather than chosen layers.
     ...(tools.tool === 'precrease' && !picksLayers(tools) ? { layersFlatOnly: true } : {}),
   };
+}
+
+/**
+ * The step a located line's last click made, which a refusal says how to try
+ * the line again by (`FoldPreview.retry`): a point, an edge or crease, a
+ * crease or folded edge to fold along, or a free line's end that snaps to
+ * nothing. Null while the last click is not made again (`retakesLastPick`).
+ */
+export function retryStep(tools: FoldToolState): FoldRetryStep | null {
+  if (!retakesLastPick(tools)) return null;
+  const input = foldToolInput(tools);
+  const step = input ? nextStep(input, tools.picks.length - 1) : null;
+  if (!step) return null;
+  if (step.snap === 'free') return step.snapFree && tools.freeLineSnap ? 'point' : 'free';
+  if (step.snap === 'crease-required') return step.edges ? 'line' : 'crease';
+  return 'point';
 }
 
 /**
@@ -146,8 +189,15 @@ export function precreaseLayersPreview(
         : null;
   const picks = layerPicks(section, preview.layerGroups ?? null, offeredRows(section, stretch));
   const chosen = choosesLayers(tools, tools.seed);
-  const rows = chosen ? chosenRows(section, tools.seed, preview.analysis?.moving ?? null) : { chosen: [], creased: [] };
-  return { offered: picks.map((pick) => pick.rows.length > 0), picks, ...rows, hovered: tools.hoveredLayer };
+  const rows = chosen
+    ? chosenRows(section, tools.seed, preview.analysis?.moving ?? null)
+    : { chosen: [], creased: [] };
+  return {
+    offered: picks.map((pick) => pick.rows.length > 0),
+    picks,
+    ...rows,
+    hovered: tools.hoveredLayer,
+  };
 }
 
 /** What the pointer over the Layers section lights on the canvas (`foldCanvasHover`). */
@@ -179,7 +229,10 @@ export function foldCanvasHover(
     return flap ? { faces: flap.faces, joins: [] } : NO_HOVER;
   }
   const layers = precreaseLayersPreview(tools, preview, section, sheetScale);
-  const hovered = hoveredLayerPick(section, layers.picks, { row: tools.hoveredLayer, flap: tools.hoveredFlap });
+  const hovered = hoveredLayerPick(section, layers.picks, {
+    row: tools.hoveredLayer,
+    flap: tools.hoveredFlap,
+  });
   const chosen = layers.chosen.flatMap((row) => layers.picks[row]?.joins ?? []);
   const joins = uniqueJoins([...chosen, ...(hovered?.joins ?? [])]);
   return hovered || joins.length > 0 ? { faces: hovered?.faces ?? [], joins } : NO_HOVER;
@@ -204,7 +257,12 @@ export function foldAlongOverlay(
   if (!extent) return null;
   const segment = mode === 'segment';
   return {
-    folded: { pieces: extent.along.folded.pieces, picks, segment, faint: extent.state.status !== 'incomplete' },
+    folded: {
+      pieces: extent.along.folded.pieces,
+      picks,
+      segment,
+      faint: extent.state.status !== 'incomplete',
+    },
     'crease-pattern': { pieces: extent.along.creasePattern.pieces, picks, segment, faint: true },
   };
 }
@@ -215,10 +273,23 @@ export function foldAlongOverlay(
  * with the one taken. Absent for every other tool, and while nothing is
  * located.
  */
-export function foldReverseWindowView(tools: FoldToolState, preview: FoldToolPreview): FoldReverseWindowView | undefined {
+export function foldReverseWindowView(
+  tools: FoldToolState,
+  preview: FoldToolPreview
+): FoldReverseWindowView | undefined {
   const reverse = preview.reverse;
   if (tools.tool !== 'inside-reverse') return undefined;
-  if (!reverse || !isLocated(tools)) return { kind: tools.compound.reverseKind ?? 'inside', requested: tools.compound.reverseKind, kinds: [], known: false, ways: 0, way: 0, orders: 0, order: 0 };
+  if (!reverse || !isLocated(tools))
+    return {
+      kind: tools.compound.reverseKind ?? 'inside',
+      requested: tools.compound.reverseKind,
+      kinds: [],
+      known: false,
+      ways: 0,
+      way: 0,
+      orders: 0,
+      order: 0,
+    };
   const ways = reverse.ways.length;
   const orders = reverse.orders.length;
   return {
@@ -240,7 +311,10 @@ export function foldReverseWindowView(tools: FoldToolState, preview: FoldToolPre
  * opens at ℓ1 and the orders it leaves, each with the one taken. Absent for
  * every other tool, and while its lines are still being located.
  */
-export function foldCrimpWindowView(tools: FoldToolState, preview: FoldToolPreview): FoldReverseWindowView | undefined {
+export function foldCrimpWindowView(
+  tools: FoldToolState,
+  preview: FoldToolPreview
+): FoldReverseWindowView | undefined {
   const crimp = preview.crimp;
   if (tools.tool !== 'crimp' || !crimp || !isLocated(tools)) return undefined;
   const ways = crimp.ways.length;
@@ -261,7 +335,10 @@ export function foldCrimpWindowView(tools: FoldToolState, preview: FoldToolPrevi
  * listed to tuck against with the one taken, and the orders it leaves.
  * Absent for every other tool, and while its line is still being located.
  */
-export function foldTuckWindowView(tools: FoldToolState, preview: FoldToolPreview): FoldTuckWindowView | undefined {
+export function foldTuckWindowView(
+  tools: FoldToolState,
+  preview: FoldToolPreview
+): FoldTuckWindowView | undefined {
   const tuck = preview.tuck;
   if (tools.tool !== 'tuck' || !tuck || !isLocated(tools)) return undefined;
   const orders = tuck.orders.length;
@@ -284,7 +361,10 @@ export function foldTuckWindowView(tools: FoldToolState, preview: FoldToolPrevie
  * fourth rays and layers, the orders. Absent for every other tool. Before
  * every click is in, only the direction is known.
  */
-export function foldVertexWindowView(tools: FoldToolState, preview: FoldToolPreview): FoldVertexWindowView | undefined {
+export function foldVertexWindowView(
+  tools: FoldToolState,
+  preview: FoldToolPreview
+): FoldVertexWindowView | undefined {
   const { tool } = tools;
   if (!isVertexTool(tool)) return undefined;
   const vertex = preview.vertex;
@@ -301,7 +381,12 @@ export function foldVertexWindowView(tools: FoldToolState, preview: FoldToolPrev
   // What the petal fold creases itself, as the engine describes the flap folded.
   const petal = vertex?.answer?.analysis ?? analysis;
   const valleyMountain = tool === 'swivel' && tools.swivelInput === 'valley-mountain';
-  const lineBy = tool === 'petal' ? tools.petalHinge : tool === 'swivel' && !valleyMountain ? tools.swivelTarget : null;
+  const lineBy =
+    tool === 'petal'
+      ? tools.petalHinge
+      : tool === 'swivel' && !valleyMountain
+        ? tools.swivelTarget
+        : null;
   // A swivel whose creases meet on a folded edge has no ridge; every swivel
   // folds the way and kind asked, and offers the others that land.
   const onFold = valleyMountain || swivelFoldPick(tools) !== null;
@@ -310,7 +395,11 @@ export function foldVertexWindowView(tools: FoldToolState, preview: FoldToolPrev
   const kinds = vertex?.kinds;
   const swivelKinds = onFold && kinds ? FOLD_SWIVEL_KINDS.filter((_, k) => kinds[k]) : null;
   // A swivel's meeting point nothing can swing from: its next click takes another.
-  const nothingSwings = tool === 'swivel' && !valleyMountain && tools.picks.length === 1 && swivelReachesNothing(vertex?.reach ?? null);
+  const nothingSwings =
+    tool === 'swivel' &&
+    !valleyMountain &&
+    tools.picks.length === 1 &&
+    swivelReachesNothing(vertex?.reach ?? null);
   // A swivel's crease that runs on to another folded edge: its other end, which a second swivel can share.
   const otherEndOffered = swivelOtherEndOffered(tools, vertex?.base ?? null);
   return {
@@ -347,7 +436,9 @@ export function foldVertexWindowView(tools: FoldToolState, preview: FoldToolPrev
     described: vertex?.base != null,
     known: preview.step !== null,
     target: tools.compound.squashTarget ? 'point' : 'hinge',
-    ...(tool === 'squash' && vertex?.base && !squashAimable(vertex.base) ? { spineFixed: true as const } : {}),
+    ...(tool === 'squash' && vertex?.base && !squashAimable(vertex.base)
+      ? { spineFixed: true as const }
+      : {}),
     ...(tool === 'squash' && vertex?.squash ? { squash: vertex.squash } : {}),
     fourths: fourths.length,
     fourth: Math.max(0, fourths.indexOf(vertex?.emergent ?? -1)),
@@ -362,7 +453,9 @@ export function foldVertexWindowView(tools: FoldToolState, preview: FoldToolPrev
       return at < 0 ? null : at + 1;
     },
     ...(lineBy ? { lineBy } : {}),
-    ...(analysis?.kind === 'swivel-by-edge' ? { ridge: vertex?.emergent === 1 ? 'end' : 'foot' } : {}),
+    ...(analysis?.kind === 'swivel-by-edge'
+      ? { ridge: vertex?.emergent === 1 ? 'end' : 'foot' }
+      : {}),
     ...(petal?.kind === 'petal'
       ? {
           petalScores: {
@@ -460,13 +553,21 @@ export function foldFreeLineStart(tools: FoldToolState): FoldFreePick | FoldPoin
   }
   const valleyMountain = tools.tool === 'swivel' && tools.swivelInput === 'valley-mountain';
   if (tools.tool === 'swivel' && !valleyMountain) {
-    const pick = tools.swivelTarget === 'points' && tools.picks.length === SWIVEL_TARGET_FROM + 1 ? tools.picks.at(-1) : undefined;
+    const pick =
+      tools.swivelTarget === 'points' && tools.picks.length === SWIVEL_TARGET_FROM + 1
+        ? tools.picks.at(-1)
+        : undefined;
     return pick?.kind === 'point' ? pick : null;
   }
   const first = lineModeInput(tools.lineMode).steps.length;
   const [mode, from] =
-    (tools.tool === 'crimp' || tools.tool === 'pleat') && tools.picks.length > first ? [tools.secondLineMode, first] : [tools.lineMode, 0];
-  const pick = (isLineTool(tools.tool) || valleyMountain) && mode === 'free' && tools.picks.length === from + 1 ? tools.picks[from] : undefined;
+    (tools.tool === 'crimp' || tools.tool === 'pleat') && tools.picks.length > first
+      ? [tools.secondLineMode, first]
+      : [tools.lineMode, 0];
+  const pick =
+    (isLineTool(tools.tool) || valleyMountain) && mode === 'free' && tools.picks.length === from + 1
+      ? tools.picks[from]
+      : undefined;
   return pick?.kind === 'free' ? pick : null;
 }
 
@@ -485,8 +586,12 @@ export function foldShownPicks(
   preview: Pick<FoldToolPreview, 'vertex'>,
   hovering = false
 ): readonly FoldPick[] {
-  const described = hovering || (preview.vertex?.answer ?? preview.vertex?.base)?.analysis.kind === 'swivel-by-edge';
-  return tools.tool === 'swivel' && described ? tools.picks.slice(1, SWIVEL_TARGET_FROM) : tools.picks;
+  const described =
+    hovering ||
+    (preview.vertex?.answer ?? preview.vertex?.base)?.analysis.kind === 'swivel-by-edge';
+  return tools.tool === 'swivel' && described
+    ? tools.picks.slice(1, SWIVEL_TARGET_FROM)
+    : tools.picks;
 }
 
 /**
@@ -515,7 +620,10 @@ export function foldLocatedLines(
  */
 export function takenLinesPending(
   index: FoldPickIndex | null,
-  tools: Pick<FoldToolState, 'tool' | 'swivelInput' | 'squashHinge' | 'takenLine' | 'otherEnd' | 'vertexDirection'>,
+  tools: Pick<
+    FoldToolState,
+    'tool' | 'swivelInput' | 'squashHinge' | 'takenLine' | 'otherEnd' | 'vertexDirection'
+  >,
   located: FoldToolPreview['locatedLine']
 ): FoldPendingCreases | null {
   if (!index || !locatesTakenLine(tools)) return null;
@@ -529,11 +637,7 @@ export function takenLinesPending(
   const lines: [FoldToolState['takenLine'] | null | undefined, FoldLetter][] =
     tools.tool === 'squash'
       ? [[takenLine ?? located, tools.vertexDirection]]
-      : [
-          ...first,
-          [takenLine, 'valley'],
-          [located, takenLine ? 'mountain' : 'valley'],
-        ];
+      : [...first, [takenLine, 'valley'], [located, takenLine ? 'mountain' : 'valley']];
   const folded = lines.flatMap(([line, letter]) => {
     const segment = line ? lineAcrossPaper(index, line.sceneLine) : null;
     return segment ? [{ line: segment, letter }] : [];
@@ -559,7 +663,11 @@ export function chooserKeys(keyLabel: FoldKeyLabel, coarse: boolean): string | n
  * keys that step it (`chooserKeys`), or — none to offer — its arrows alone.
  * Whole sentences each, never a clause joined on.
  */
-export function foldChoiceNote(t: TFunction, kind: FoldCanvasChoice['kind'], keys: string | null): string {
+export function foldChoiceNote(
+  t: TFunction,
+  kind: FoldCanvasChoice['kind'],
+  keys: string | null
+): string {
   return keys === null ? choiceNoteNoKeys(t, kind) : choiceNoteWithKeys(t, kind, keys);
 }
 
@@ -624,18 +732,30 @@ function choiceNoteNoKeys(t: TFunction, kind: FoldCanvasChoice['kind']): string 
         'More than one layer takes the tuck: the brightest is the one taken. Step through them.'
       );
     case 'emergent':
-      return t('tools:fold.chooser.noKeys.emergent', 'More than one fourth crease lets these creases lie flat. Step through them.');
+      return t(
+        'tools:fold.chooser.noKeys.emergent',
+        'More than one fourth crease lets these creases lie flat. Step through them.'
+      );
     case 'ridge':
-      return t('tools:fold.chooser.noKeys.ridge', 'Either ridge lets the swivel lie flat. Step through them.');
+      return t(
+        'tools:fold.chooser.noKeys.ridge',
+        'Either ridge lets the swivel lie flat. Step through them.'
+      );
     case 'root':
-      return t('tools:fold.chooser.noKeys.root', 'This axiom has more than one fold here. Step through them.');
+      return t(
+        'tools:fold.chooser.noKeys.root',
+        'This axiom has more than one fold here. Step through them.'
+      );
     case 'opening':
       return t(
         'tools:fold.chooser.noKeys.opening',
         'The flap opens more than one way: the lit layers stay together. Step through them.'
       );
     case 'order':
-      return t('tools:fold.chooser.noKeys.order', 'The layers can land stacked more than one way. Step through them.');
+      return t(
+        'tools:fold.chooser.noKeys.order',
+        'The layers can land stacked more than one way. Step through them.'
+      );
   }
 }
 
@@ -644,8 +764,12 @@ function choiceNoteNoKeys(t: TFunction, kind: FoldCanvasChoice['kind']): string 
  * yet. A vertex fold folds along no one line: its picture's line is a single crease from its center, too
  * short to hang the chooser on, so a vertex fold's chooser frames the paper.
  */
-export function chooserBounds(preview: FoldToolPreview, scene: FoldScene | null): CpToolOptionBounds | null {
-  const vertexFold = Boolean(preview.vertex) || (preview.step ? isVertexOp(preview.step.op) : false);
+export function chooserBounds(
+  preview: FoldToolPreview,
+  scene: FoldScene | null
+): CpToolOptionBounds | null {
+  const vertexFold =
+    Boolean(preview.vertex) || (preview.step ? isVertexOp(preview.step.op) : false);
   const line = vertexFold ? null : preview.action?.line;
   if (line) return boundsOf(line);
   return scene ? boundsOf(scene.subfaces.flatMap((cell) => cell.polygon)) : null;

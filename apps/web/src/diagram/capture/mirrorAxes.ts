@@ -71,7 +71,10 @@ export function mirrorAxes(points: readonly Point[], least = 0): number[] {
     const dx = q.x - first.x;
     const dy = q.y - first.y;
     // Onto another rim point: the line between them, turned a quarter; onto itself: the line through it.
-    const along = Math.hypot(dx, dy) > tolerance ? Math.atan2(dy, dx) + Math.PI / 2 : Math.atan2(first.y - cy, first.x - cx);
+    const along =
+      Math.hypot(dx, dy) > tolerance
+        ? Math.atan2(dy, dx) + Math.PI / 2
+        : Math.atan2(first.y - cy, first.x - cx);
     candidates.push(norm180((along * 180) / Math.PI));
   }
   const axes: number[] = [];
@@ -175,7 +178,10 @@ export function foldedMirrorAxes(read: FoldedPicture): number[] {
     const ring = face.outline;
     ring.forEach((point, index) => {
       const next = ring[(index + 1) % ring.length]!;
-      const along = (t: number): Point => ({ x: point.x + (next.x - point.x) * t, y: point.y + (next.y - point.y) * t });
+      const along = (t: number): Point => ({
+        x: point.x + (next.x - point.x) * t,
+        y: point.y + (next.y - point.y) * t,
+      });
       points.push(point, along(1 / 3), along(2 / 3));
     });
   }

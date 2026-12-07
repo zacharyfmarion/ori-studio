@@ -203,7 +203,9 @@ describe('ReferencesViewControlsPanel', () => {
   it('shows auxiliary creases as the paper style says until set, and switching back resets to it', () => {
     const style = (visible: boolean) =>
       act(() =>
-        useSettingsStore.getState().setPaperStyleFields('display', { 'auxCreases.visible': visible })
+        useSettingsStore
+          .getState()
+          .setPaperStyleFields('display', { 'auxCreases.visible': visible })
       );
     style(true);
     const rendered = render();
@@ -254,7 +256,9 @@ describe('ReferencesViewControlsPanel export action', () => {
     expect(lead?.textContent?.trim()).toBe('Export all steps…');
     // The section that used to hold it is gone.
     expect(
-      [...rendered.querySelectorAll('.collapsible-section__title')].map((title) => title.textContent)
+      [...rendered.querySelectorAll('.collapsible-section__title')].map(
+        (title) => title.textContent
+      )
     ).not.toContain('Export');
   });
 

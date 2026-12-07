@@ -12,7 +12,11 @@ vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
 function prepared(): PreparedDiagramPages {
   return {
     layout: { paper: { widthMm: 210, heightMm: 148 }, pages: [{}, {}, {}] },
-    compose: (index: number) => ({ svg: `<svg xmlns="http://www.w3.org/2000/svg" id="page-${index}"/>`, widthPt: 1, heightPt: 1 }),
+    compose: (index: number) => ({
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" id="page-${index}"/>`,
+      widthPt: 1,
+      heightPt: 1,
+    }),
   } as unknown as PreparedDiagramPages;
 }
 
@@ -35,7 +39,8 @@ describe('printDiagram', () => {
     const request = print.mock.calls[0]![0];
     expect(request).toMatchObject({ widthMm: 210, heightMm: 148 });
     expect(request.pages).toHaveLength(3);
-    const svg = (url: string) => new TextDecoder().decode(Uint8Array.from(atob(url.split(',')[1]!), (c) => c.charCodeAt(0)));
+    const svg = (url: string) =>
+      new TextDecoder().decode(Uint8Array.from(atob(url.split(',')[1]!), (c) => c.charCodeAt(0)));
     expect(request.pages.map(svg)).toEqual([0, 1, 2].map((index) => prepared().compose(index).svg));
   });
 
@@ -62,7 +67,9 @@ describe('printDiagram', () => {
   it('reports a failure and says it, as the export does', async () => {
     withSteps();
     const print = vi.fn().mockRejectedValue(new Error('webview.print not allowed'));
-    await expect(printDiagram({ prepare: () => Promise.resolve(prepared()), print })).resolves.toBe(false);
+    await expect(printDiagram({ prepare: () => Promise.resolve(prepared()), print })).resolves.toBe(
+      false
+    );
     expect(mocks.reportError).toHaveBeenCalledWith(expect.any(Error), { surface: 'diagram:print' });
     expect(mocks.toastError).toHaveBeenCalledWith('The diagram couldn’t be printed', {
       description: 'webview.print not allowed',

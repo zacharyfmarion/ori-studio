@@ -34,7 +34,10 @@ import { measuresTitleBlock, noteTitleBlockEdit } from './titleBlockEdits';
  * it, and no other page moves; a file opens as it was saved.
  */
 
-const setter = fontTextSetter((key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null, 'sc');
+const setter = fontTextSetter(
+  (key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null,
+  'sc'
+);
 const layout = (document: DiagramDocument): DiagramPagesLayout => layoutDiagram(document, setter);
 
 const LOREM = [
@@ -78,12 +81,16 @@ function edited(document: DiagramDocument, note: string): DiagramDocument {
 
 /** `document` with what its layout measured and packed taken in, as the store adopts them. */
 function adopted(document: DiagramDocument, pages = layout(document)): DiagramDocument {
-  const measured = pages.titleBlockRoom === undefined ? document : setTitleBlockRoom(document, pages.titleBlockRoom);
+  const measured =
+    pages.titleBlockRoom === undefined
+      ? document
+      : setTitleBlockRoom(document, pages.titleBlockRoom);
   return adoptPageArrangements(measured, pages.packed ?? {});
 }
 
 const blockOf = (pages: DiagramPagesLayout) => pages.pages[0]!.titleBlock!;
-const counts = (document: DiagramDocument) => paginate(stepsOf(document), document.page).map((page) => page.steps.length);
+const counts = (document: DiagramDocument) =>
+  paginate(stepsOf(document), document.page).map((page) => page.steps.length);
 const printable = (document: DiagramDocument) => {
   const { heightMm, marginMm } = printPaper(document.page);
   return heightMm - 2 * marginMm;
@@ -112,10 +119,13 @@ describe('the flow’s title block grows to its words after an edit of them', ()
     expect(block.geometry.model).toEqual(blockOf(was).geometry.model);
     // Page 1 keeps its steps, packed afresh under the block; no other page moves.
     expect(counts(after)).toEqual(counts(before));
-    expect(pages.pages.map((page) => page.cells.map((cell) => cell.stepId))).toEqual(was.pages.map((page) => page.cells.map((cell) => cell.stepId)));
+    expect(pages.pages.map((page) => page.cells.map((cell) => cell.stepId))).toEqual(
+      was.pages.map((page) => page.cells.map((cell) => cell.stepId))
+    );
     expect(Object.keys(pages.packed ?? {})).toEqual(['s0']);
     const foot = block.geometry.block.y + block.geometry.block.h;
-    for (const cell of pages.pages[0]!.cells) expect(cell.cellMm.y, cell.stepId).toBeGreaterThanOrEqual(foot - 1e-9);
+    for (const cell of pages.pages[0]!.cells)
+      expect(cell.cellMm.y, cell.stepId).toBeGreaterThanOrEqual(foot - 1e-9);
     expect(pages.pages[0]!.packing!.k).toBeLessThan(was.pages[0]!.packing!.k);
     // Every later page as it was, held: its steps where they were. Only the path comes in where page 1's leaves now.
     for (const index of [1, 2]) {
@@ -126,11 +136,15 @@ describe('the flow’s title block grows to its words after an edit of them', ()
 
   it('keeps the block at its share for words that fit it: nothing re-packs', () => {
     const before = held();
-    const pages = layout(edited(before, 'Use thin paper.\nReverse fold the neck and the tail at the same angle.'));
+    const pages = layout(
+      edited(before, 'Use thin paper.\nReverse fold the neck and the tail at the same angle.')
+    );
     expect(pages.titleBlockRoom).toBeLessThan(blockOf(layout(before)).geometry.block.h);
     expect(blockOf(pages).geometry.block).toEqual(blockOf(layout(before)).geometry.block);
     expect(pages.packed).toBeUndefined();
-    expect(pages.pages.map((page) => page.cells)).toEqual(layout(before).pages.map((page) => page.cells));
+    expect(pages.pages.map((page) => page.cells)).toEqual(
+      layout(before).pages.map((page) => page.cells)
+    );
   });
 
   it('holds what it grew to once taken in, through a file, and opens a file as it was saved whatever its words need', () => {
@@ -150,9 +164,14 @@ describe('the flow’s title block grows to its words after an edit of them', ()
     expect(measuresTitleBlock(opened)).toBe(false);
     // A room that is no length is dropped alone, as damage: the block at its share.
     const written = JSON.parse(JSON.stringify(writeDiagram(kept)));
-    const damaged = readDiagram({ ...written, titleBlockContent: { ...written.titleBlockContent, room: 'tall' } })!.document;
+    const damaged = readDiagram({
+      ...written,
+      titleBlockContent: { ...written.titleBlockContent, room: 'tall' },
+    })!.document;
     expect(damaged.titleBlockContent).toEqual({ ...kept.titleBlockContent, room: undefined });
-    expect(layout(opened).pages.map((page) => page.cells)).toEqual(pages.pages.map((page) => page.cells));
+    expect(layout(opened).pages.map((page) => page.cells)).toEqual(
+      pages.pages.map((page) => page.cells)
+    );
     // A file whose words need more than it says — saved before blocks grew — opens as saved: the block at its share,
     // the note's end cut with "…", nothing packed.
     const unsaid = setTitleBlockContent(held(), { note: LOREM });
@@ -165,7 +184,10 @@ describe('the flow’s title block grows to its words after an edit of them', ()
   });
 
   it('grows no further than half the printable height, and cuts the note’s end with “…” there', () => {
-    const long = Array.from({ length: 80 }, (_, index) => `Line ${index + 1} of a very long note.`).join('\n');
+    const long = Array.from(
+      { length: 80 },
+      (_, index) => `Line ${index + 1} of a very long note.`
+    ).join('\n');
     const after = edited(held(), long);
     const pages = layout(after);
     const block = blockOf(pages);
@@ -173,19 +195,25 @@ describe('the flow’s title block grows to its words after an edit of them', ()
     expect(block.note!.cut).toBe(true);
     expect(block.note!.lines.at(-1)!.ellipsis).toBe(true);
     expect(counts(after)).toEqual(counts(held()));
-    expect(grownTitleBlockMm(after.page, 1000)).toBeCloseTo(TITLE_BLOCK_MOST_SHARE * printable(after), 9);
+    expect(grownTitleBlockMm(after.page, 1000)).toBeCloseTo(
+      TITLE_BLOCK_MOST_SHARE * printable(after),
+      9
+    );
   });
 
   it('sets the description’s lines 1.4 times its size apart, and grows for them at that (Zach, 2026-10-15)', () => {
     // "increase the description line spacing a bit": it took a caption's 4.1 mm at 3.2 mm, 1.28 times its size.
-    const lines = (count: number) => Array.from({ length: count }, (_, index) => `Use thin paper, note ${index + 1}.`).join('\n');
+    const lines = (count: number) =>
+      Array.from({ length: count }, (_, index) => `Use thin paper, note ${index + 1}.`).join('\n');
     const [three, six] = [layout(edited(held(), lines(3))), layout(edited(held(), lines(6)))];
     const set = blockOf(six).note!;
     expect(set.cut).toBe(false);
     expect(set.lines).toHaveLength(6);
     expect(set.leadingMm / set.sizeMm).toBeCloseTo(1.4, 9);
     // The block grows by the three lines more at that leading, measured to half a millimetre.
-    expect(Math.abs(six.titleBlockRoom! - three.titleBlockRoom! - 3 * set.leadingMm)).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(six.titleBlockRoom! - three.titleBlockRoom! - 3 * set.leadingMm)
+    ).toBeLessThanOrEqual(0.5);
   });
 
   it('grows for the description as it prints it, its indents and blank lines kept (Zach, 2026-10-15)', () => {
@@ -199,21 +227,36 @@ describe('the flow’s title block grows to its words after an edit of them', ()
     const set = block.note!;
     expect(set.cut).toBe(false);
     expect(block.geometry.block.h).toBe(pages.titleBlockRoom);
-    const typed = setter.paragraph(note, block.geometry.column.w, set.sizeMm, Number.MAX_SAFE_INTEGER, 400, 'pre-wrap').lines;
+    const typed = setter.paragraph(
+      note,
+      block.geometry.column.w,
+      set.sizeMm,
+      Number.MAX_SAFE_INTEGER,
+      400,
+      'pre-wrap'
+    ).lines;
     expect(set.lines.map((line) => line.text)).toEqual(typed.map((line) => line.text));
     expect(set.lines.filter((line) => line.text === '')).toHaveLength(3);
     // Each paragraph's first line indented; a wrapped line of one at the margin.
-    const firsts = set.lines.filter((line, index) => index === 0 || set.lines[index - 1]!.text === '');
+    const firsts = set.lines.filter(
+      (line, index) => index === 0 || set.lines[index - 1]!.text === ''
+    );
     expect(firsts).toHaveLength(4);
     for (const line of firsts) expect(line.runs[0]!.xMm).toBeGreaterThan(5);
-    for (const line of set.lines.filter((line) => line.text !== '' && !firsts.includes(line))) expect(line.runs[0]!.xMm).toBe(0);
+    for (const line of set.lines.filter((line) => line.text !== '' && !firsts.includes(line)))
+      expect(line.runs[0]!.xMm).toBe(0);
     // Every line inside the grown block.
     const last = set.firstBaseline + (set.lines.length - 1) * set.leadingMm;
-    expect(last + 0.24 * set.sizeMm).toBeLessThanOrEqual(block.geometry.block.y + block.geometry.block.h + 1e-9);
+    expect(last + 0.24 * set.sizeMm).toBeLessThanOrEqual(
+      block.geometry.block.y + block.geometry.block.h + 1e-9
+    );
   });
 
   it('cuts an indented description with “…” at half the printable height, its blank lines counted', () => {
-    const note = Array.from({ length: 40 }, (_, index) => `    Paragraph ${index + 1} of a very long description.`).join('\n\n');
+    const note = Array.from(
+      { length: 40 },
+      (_, index) => `    Paragraph ${index + 1} of a very long description.`
+    ).join('\n\n');
     const after = edited(held(), note);
     const block = blockOf(layout(after));
     expect(block.geometry.block.h).toBeCloseTo(TITLE_BLOCK_MOST_SHARE * printable(after), 9);
@@ -222,7 +265,9 @@ describe('the flow’s title block grows to its words after an edit of them', ()
     expect(set.lines.at(-1)!.ellipsis).toBe(true);
     expect(set.lines.some((line) => line.text === '')).toBe(true);
     const last = set.firstBaseline + (set.lines.length - 1) * set.leadingMm;
-    expect(last + 0.24 * set.sizeMm).toBeLessThanOrEqual(block.geometry.block.y + block.geometry.block.h + 1e-9);
+    expect(last + 0.24 * set.sizeMm).toBeLessThanOrEqual(
+      block.geometry.block.y + block.geometry.block.h + 1e-9
+    );
   });
 
   it('keeps a grid’s block in its whole rows: a note past them is cut with “…”', () => {
@@ -230,13 +275,21 @@ describe('the flow’s title block grows to its words after an edit of them', ()
     const pages = layout(edited(before, LOREM));
     expect(blockOf(pages).geometry.block).toEqual(blockOf(layout(before)).geometry.block);
     expect(blockOf(pages).note!.cut).toBe(true);
-    expect(pages.pages.map((page) => page.cells)).toEqual(layout(before).pages.map((page) => page.cells));
+    expect(pages.pages.map((page) => page.cells)).toEqual(
+      layout(before).pages.map((page) => page.cells)
+    );
   });
 
   it('signs page 1 with the grown height alone: a block at its share signs as before, and no other page reads it', () => {
     const document = held();
     const slots = cellSlots(document);
-    const input = (titleBlockRoomMm?: number) => ({ steps: stepsOf(document).map((step) => ({ ...step, turnsBefore: [], turnsAfter: [] })), pages: paginate(stepsOf(document), document.page), setup: document.page, title: document.title, titleBlockRoomMm });
+    const input = (titleBlockRoomMm?: number) => ({
+      steps: stepsOf(document).map((step) => ({ ...step, turnsBefore: [], turnsAfter: [] })),
+      pages: paginate(stepsOf(document), document.page),
+      setup: document.page,
+      title: document.title,
+      titleBlockRoomMm,
+    });
     const share = 0.23 * printable(document);
     expect(pageSignature(input(), 0)).toBe(slots.signatures[0]);
     expect(pageSignature(input(share - 1), 0)).toBe(pageSignature(input(), 0));
@@ -244,7 +297,10 @@ describe('the flow’s title block grows to its words after an edit of them', ()
     expect(pageSignature(input(share + 1), 1)).toBe(pageSignature(input(), 1));
     // With the block off, a room says nothing.
     const off = setPageSetup(document, { titleBlock: { enabled: false, heightShare: 0.23 } });
-    const offInput = (titleBlockRoomMm?: number) => ({ ...input(titleBlockRoomMm), setup: off.page });
+    const offInput = (titleBlockRoomMm?: number) => ({
+      ...input(titleBlockRoomMm),
+      setup: off.page,
+    });
     expect(pageSignature(offInput(share + 50), 0)).toBe(pageSignature(offInput(), 0));
   });
 });
@@ -268,7 +324,9 @@ describe('through the store', () => {
     const edit = state().diagram!;
     expect(measuresTitleBlock(edit)).toBe(true);
     const pages = layout(edit);
-    expect(state().adoptDiagramPageArrangements(pages.packed ?? {}, edit, pages.titleBlockRoom)).toBe(true);
+    expect(
+      state().adoptDiagramPageArrangements(pages.packed ?? {}, edit, pages.titleBlockRoom)
+    ).toBe(true);
     const grown = state().diagram!;
     expect(grown.titleBlockContent?.room).toBe(pages.titleBlockRoom);
     expect(Object.keys(grown.pageArrangements ?? {})).toContain('s0');

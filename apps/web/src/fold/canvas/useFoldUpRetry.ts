@@ -25,13 +25,20 @@ export interface FoldUpRetry {
  * key, so a new line, side, seed or angle builds a step that is asked as it
  * is first.
  */
-export function useFoldUpRetry(built: FoldToolStep | null, side: FoldPaperSide | undefined): FoldUpRetry {
+export function useFoldUpRetry(
+  built: FoldToolStep | null,
+  side: FoldPaperSide | undefined
+): FoldUpRetry {
   const [asked, setAsked] = useState<{ key: string; up: FoldPaperSide } | null>(null);
   const retried = built !== null && asked !== null && asked.key === built.key ? asked : null;
   const step = useMemo<FoldToolStep | null>(() => {
     if (!built || !retried) return built;
     const op = withFoldUp(built.op, retried.up);
-    return { op, ...(built.choices ? { choices: built.choices } : {}), key: foldStepInputKey({ op, choices: built.choices }) };
+    return {
+      op,
+      ...(built.choices ? { choices: built.choices } : {}),
+      key: foldStepInputKey({ op, choices: built.choices }),
+    };
   }, [built, retried]);
   return {
     step,

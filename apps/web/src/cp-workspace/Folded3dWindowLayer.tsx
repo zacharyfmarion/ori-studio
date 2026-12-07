@@ -1,19 +1,9 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OrbitView } from '@treemaker/origami-simulator';
 import { useCpOverlayViews } from './cpOverlayViewStore';
 import { overlayCssPerModel, overlayModelToCss } from './annotations/annotationTransform';
-import {
-  canvasWindowPlacement,
-  windowScreenAngle,
-} from './canvasObjects/canvasWindowPlacement';
+import { canvasWindowPlacement, windowScreenAngle } from './canvasObjects/canvasWindowPlacement';
 import { useSettledScale } from './canvasObjects/useSettledScale';
 import { foldedFigureBox } from './adapters/cpFoldedToScene';
 import { useFolded3dAuxLines } from './folded/folded3dAuxLines';
@@ -30,10 +20,7 @@ import { useFolded3dMeshRuntime } from '../paper3d/useFolded3dMeshRuntime';
 import { useSpatialFoldedMesh } from './folded/useSpatialFoldedMesh';
 import { spatialDrawAmount } from './folded/spatialSpreadSettings';
 import { spatialAmount } from './folded/folded3dSpread';
-import {
-  SimulatorViewport,
-  type SimulatorViewportHandle,
-} from '../simulator/SimulatorViewport';
+import { SimulatorViewport, type SimulatorViewportHandle } from '../simulator/SimulatorViewport';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../lib/simulatorSettings';
 import type { OristudioCpFoldedFigureEntry } from '../engine/oristudioCpTypes';
 
@@ -203,7 +190,10 @@ function Folded3dWindow({
   }, [model, aux]);
   const spatialMesh = useSpatialFoldedMesh(figure, model, aux);
   const amount = spatialAmount(figure);
-  const displacementScale = spatialDrawAmount(figure.spread?.kind === 'spatial' ? figure.spread : null, spatialMesh?.spreadGain);
+  const displacementScale = spatialDrawAmount(
+    figure.spread?.kind === 'spatial' ? figure.spread : null,
+    spatialMesh?.spreadGain
+  );
   const mesh = amount != null && amount > 0 ? spatialMesh : legacyMesh;
 
   const presentFrame = useCallback((bitmap: ImageBitmap) => {
@@ -221,12 +211,14 @@ function Folded3dWindow({
   const renderSettings = useMemo(
     () =>
       figure.folded3d
-        ? { ...folded3dWindowRenderSettings({
-            style: paperStyle,
-            displayStyle: figure.displayStyle,
-            devicePixelRatio:
-              typeof window === 'undefined' ? 1 : (window.devicePixelRatio ?? 1),
-          }), displacementScale }
+        ? {
+            ...folded3dWindowRenderSettings({
+              style: paperStyle,
+              displayStyle: figure.displayStyle,
+              devicePixelRatio: typeof window === 'undefined' ? 1 : (window.devicePixelRatio ?? 1),
+            }),
+            displacementScale,
+          }
         : undefined,
     [figure.folded3d, figure.displayStyle, paperStyle, displacementScale]
   );
@@ -240,11 +232,7 @@ function Folded3dWindow({
    */
   const pushCamera = useCallback(
     (view: OrbitView, width: number, height: number) => {
-      setCamera(
-        { ...view, zoom: view.zoom * folded3dFrameFillZoom(width, height) },
-        width,
-        height
-      );
+      setCamera({ ...view, zoom: view.zoom * folded3dFrameFillZoom(width, height) }, width, height);
     },
     [setCamera]
   );

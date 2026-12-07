@@ -29,7 +29,11 @@ import { sameJson } from '../../lib/documentFile';
 import type { Point } from '../../lib/geometry';
 import { chooseRegionCreases, type StepCreases } from '../regions/regionCreases';
 import type { RegionFound } from '../regions/regionIdentity';
-import { boundariesMatch, regionReferenceFor, type RegionReference } from '../regions/regionReference';
+import {
+  boundariesMatch,
+  regionReferenceFor,
+  type RegionReference,
+} from '../regions/regionReference';
 
 /** A sheet's held spot, as the project file keeps it (`heldFacesFile.ts`). */
 export interface HeldSpot {
@@ -66,7 +70,10 @@ export interface HeldSpotOfSheet {
 }
 
 /** The spot at `point` (crease-pattern coordinates) on the sheet `creases` are of, keyed to it as it is now. */
-export function heldSpotFor(creases: Pick<StepCreases, 'sheet' | 'fingerprint'>, point: Point): HeldSpot {
+export function heldSpotFor(
+  creases: Pick<StepCreases, 'sheet' | 'fingerprint'>,
+  point: Point
+): HeldSpot {
   const { minX, minY } = creases.sheet.bounds;
   return {
     region: regionReferenceFor(creases.sheet),
@@ -151,7 +158,8 @@ export function withoutHeldSpot(
   sheet: number
 ): readonly HeldSpotEntry[] {
   const kept = entries.filter(
-    (entry) => entry.kind !== 'spot' || sheetOfHeldSpot(document, index, entry.spot)?.sheet.id !== sheet
+    (entry) =>
+      entry.kind !== 'spot' || sheetOfHeldSpot(document, index, entry.spot)?.sheet.id !== sheet
   );
   return kept.length === entries.length ? entries : kept;
 }
@@ -170,7 +178,11 @@ export function withHeldSpot(
 
 /** `spot` keyed again to the sheet `creases` found it on, as that sheet is now; the same spot when nothing moved. */
 function reanchored(spot: HeldSpot, creases: StepCreases): HeldSpot {
-  const now: HeldSpot = { region: regionReferenceFor(creases.sheet), fingerprint: creases.fingerprint, at: spot.at };
+  const now: HeldSpot = {
+    region: regionReferenceFor(creases.sheet),
+    fingerprint: creases.fingerprint,
+    at: spot.at,
+  };
   return sameJson(now, spot) ? spot : now;
 }
 

@@ -134,11 +134,16 @@ export function isWoven(section: Pick<FoldCrossSection, 'order'>): boolean {
  * section's start as its intervals are. Null for a section that is not
  * woven, where every interval is shown at once, and off both ends.
  */
-export function wovenIntervalAt(section: FoldCrossSection | null, at: { x: number; y: number }): number | null {
+export function wovenIntervalAt(
+  section: FoldCrossSection | null,
+  at: { x: number; y: number }
+): number | null {
   if (!section || !isWoven(section)) return null;
   const along = distanceAlong(section, at);
   if (along === null) return null;
-  const index = section.intervals.findIndex((interval) => along >= interval.start && along <= interval.end);
+  const index = section.intervals.findIndex(
+    (interval) => along >= interval.start && along <= interval.end
+  );
   return index >= 0 ? index : null;
 }
 
@@ -147,7 +152,10 @@ export function wovenIntervalAt(section: FoldCrossSection | null, at: { x: numbe
  * distance from its start: how its intervals and spans are measured. Null
  * for a section with no length.
  */
-function distanceAlong(section: Pick<FoldCrossSection, 'from' | 'to'>, at: { x: number; y: number }): number | null {
+function distanceAlong(
+  section: Pick<FoldCrossSection, 'from' | 'to'>,
+  at: { x: number; y: number }
+): number | null {
   const dx = section.to.x - section.from.x;
   const dy = section.to.y - section.from.y;
   const length = Math.hypot(dx, dy);
@@ -176,7 +184,8 @@ export function flapsAlong(
   const [lo, hi] = ta <= tb ? [ta, tb] : [tb, ta];
   const crossed = new Set<number>();
   for (const row of section.rows) {
-    if (row.spans.some(([start, end]) => Math.min(hi, end) - Math.max(lo, start) > CROSSES)) crossed.add(row.flap);
+    if (row.spans.some(([start, end]) => Math.min(hi, end) - Math.max(lo, start) > CROSSES))
+      crossed.add(row.flap);
   }
   return [...crossed].filter((flap) => flap < section.flaps.length).sort((x, y) => x - y);
 }
@@ -209,7 +218,9 @@ export function flapNumbers(section: FoldCrossSection | null, flapCount: number)
  * one row order: its top is the top of the stack the picker shows first, its
  * first interval's. Null for a section with no rows.
  */
-export function topFlapOf(section: Pick<FoldCrossSection, 'rows' | 'order' | 'intervals'>): number | null {
+export function topFlapOf(
+  section: Pick<FoldCrossSection, 'rows' | 'order' | 'intervals'>
+): number | null {
   const index = isWoven(section) ? section.intervals[0]?.rows[0] : 0;
   return index === undefined ? null : (section.rows[index]?.flap ?? null);
 }
@@ -236,7 +247,10 @@ function rowState(flap: number, seed: FoldSeedView, index: number): FoldSectionR
 
 /** Why a precrease cannot choose a row's layer: its tooltip's. */
 export function uncreasableLayerReason(t: TFunction): string {
-  return t('tools:fold.section.notCrossed', 'The line doesn’t cross this layer here, so it can’t be creased.');
+  return t(
+    'tools:fold.section.notCrossed',
+    'The line doesn’t cross this layer here, so it can’t be creased.'
+  );
 }
 
 /** A picked flap the fold cannot land without (`FoldSeedView.locked`). */
@@ -246,7 +260,11 @@ function isLocked(flap: number, seed: FoldSeedView): boolean {
 
 /** Why a flap cannot be left out, by its name: what its chip's and its rows' tooltips say. */
 export function lockedFlapReason(t: TFunction, flap: string): string {
-  return t('tools:fold.flap.locked', '{{flap}} can’t be left out: the fold doesn’t land without it.', { flap });
+  return t(
+    'tools:fold.flap.locked',
+    '{{flap}} can’t be left out: the fold doesn’t land without it.',
+    { flap }
+  );
 }
 
 /**
@@ -264,24 +282,42 @@ function rowLabel(
   const above = layer - 1;
   if (locked) {
     return unordered
-      ? t('tools:fold.section.rowLockedBeside', 'Layer {{layer}}, {{flap}}, beside layer {{above}}, can’t be left out', {
+      ? t(
+          'tools:fold.section.rowLockedBeside',
+          'Layer {{layer}}, {{flap}}, beside layer {{above}}, can’t be left out',
+          {
+            layer,
+            flap,
+            above,
+          }
+        )
+      : t('tools:fold.section.rowLocked', 'Layer {{layer}}, {{flap}}, can’t be left out', {
           layer,
           flap,
-          above,
-        })
-      : t('tools:fold.section.rowLocked', 'Layer {{layer}}, {{flap}}, can’t be left out', { layer, flap });
+        });
   }
   if (state === 'added') {
     return unordered
-      ? t('tools:fold.section.rowAddedBeside', 'Layer {{layer}}, {{flap}}, moves with the fold, beside layer {{above}}', {
+      ? t(
+          'tools:fold.section.rowAddedBeside',
+          'Layer {{layer}}, {{flap}}, moves with the fold, beside layer {{above}}',
+          {
+            layer,
+            flap,
+            above,
+          }
+        )
+      : t('tools:fold.section.rowAdded', 'Layer {{layer}}, {{flap}}, moves with the fold', {
           layer,
           flap,
-          above,
-        })
-      : t('tools:fold.section.rowAdded', 'Layer {{layer}}, {{flap}}, moves with the fold', { layer, flap });
+        });
   }
   return unordered
-    ? t('tools:fold.section.rowBeside', 'Layer {{layer}}, {{flap}}, beside layer {{above}}', { layer, flap, above })
+    ? t('tools:fold.section.rowBeside', 'Layer {{layer}}, {{flap}}, beside layer {{above}}', {
+        layer,
+        flap,
+        above,
+      })
     : t('tools:fold.section.row', 'Layer {{layer}}, {{flap}}', { layer, flap });
 }
 
@@ -295,7 +331,8 @@ function extent(row: FoldCrossSectionRow): readonly [number, number] {
 /** The stacks do not order row `index` against the row above it: they meet the line apart. */
 function unorderedAbove(section: FoldCrossSection, index: number): boolean {
   return (
-    section.order.kind === 'layered' && section.order.unordered.some(([i, j]) => i === index - 1 && j === index)
+    section.order.kind === 'layered' &&
+    section.order.unordered.some(([i, j]) => i === index - 1 && j === index)
   );
 }
 
@@ -384,7 +421,10 @@ export function foldSectionPicker(
 
   return {
     label: woven
-      ? t('tools:fold.section.labelWoven', 'Layers at the fold line under the pointer, top to bottom')
+      ? t(
+          'tools:fold.section.labelWoven',
+          'Layers at the fold line under the pointer, top to bottom'
+        )
       : t('tools:fold.section.label', 'Layers at the fold line, top to bottom'),
     multiple,
     picks: seed.layers ? 'layers' : 'flaps',
@@ -395,7 +435,11 @@ export function foldSectionPicker(
 }
 
 /** A chip per flap, in the order the flaps are numbered: the keyboard path to picking them (D14). */
-export function foldFlapChips(t: TFunction, section: FoldCrossSection, seed: FoldSeedView): FoldFlapChip[] {
+export function foldFlapChips(
+  t: TFunction,
+  section: FoldCrossSection,
+  seed: FoldSeedView
+): FoldFlapChip[] {
   const numbers = flapNumbers(section, section.flaps.length);
   return section.flaps
     .map((_, flap) => flap)
@@ -449,7 +493,9 @@ export function foldFlapChips(t: TFunction, section: FoldCrossSection, seed: Fol
  * side — display layers, never faces (D14 cross-section, 2).
  */
 export function foldLayersSummary(t: TFunction, picker: FoldSectionPickerModel): string {
-  const moving = picker.rows.filter((row) => row.state === 'picked' || row.state === 'added').length;
+  const moving = picker.rows.filter(
+    (row) => row.state === 'picked' || row.state === 'added'
+  ).length;
   return t('tools:fold.window.layersMoving', {
     count: picker.rows.length,
     moving,

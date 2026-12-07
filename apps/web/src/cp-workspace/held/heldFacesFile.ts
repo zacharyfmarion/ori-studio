@@ -128,7 +128,9 @@ function isNewerEntry(value: Record<string, unknown>): boolean {
 function readPoint(value: unknown): Point | null {
   if (!isRecord(value)) return null;
   const { x, y } = value;
-  return typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y) ? { x, y } : null;
+  return typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y)
+    ? { x, y }
+    : null;
 }
 
 /** An entry as the bag saves it: this build's spot in a fixed field order, a newer build's as it came. */
@@ -140,7 +142,12 @@ function writtenHeldSpot({ region, fingerprint, at }: HeldSpot): Record<string, 
   return {
     region: {
       boundary: region.boundary.map((ring) => ring.map(({ x, y }) => ({ x, y }))),
-      bounds: { minX: region.bounds.minX, minY: region.bounds.minY, maxX: region.bounds.maxX, maxY: region.bounds.maxY },
+      bounds: {
+        minX: region.bounds.minX,
+        minY: region.bounds.minY,
+        maxX: region.bounds.maxX,
+        maxY: region.bounds.maxY,
+      },
       segmentIdHint: region.segmentIdHint,
     },
     fingerprint,

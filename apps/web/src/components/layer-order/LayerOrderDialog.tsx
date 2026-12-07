@@ -50,7 +50,10 @@ export function LayerOrderDialog({ opening }: { opening: LayerOrderDialogOpening
   const apply = applyState(state);
   const notice = openNotice(state);
   // A tinted face with no letter at this zoom on any pane in view (D7's addition).
-  const hidden = lettersHidden(dialog.unlettered, phonePane === null ? null : phonePane === 'crease' ? 'pattern' : 'folded');
+  const hidden = lettersHidden(
+    dialog.unlettered,
+    phonePane === null ? null : phonePane === 'crease' ? 'pattern' : 'folded'
+  );
 
   return (
     <LayerOrderDialogFrame
@@ -61,7 +64,13 @@ export function LayerOrderDialog({ opening }: { opening: LayerOrderDialogOpening
       returnFocus={opening.returnFocus}
       phonePane={phonePane}
       onPhonePaneChange={setPane}
-      tools={<LayerOrderViewTools view={dialog.view} onChange={dialog.setView} disabled={status.kind !== 'ready'} />}
+      tools={
+        <LayerOrderViewTools
+          view={dialog.view}
+          onChange={dialog.setView}
+          disabled={status.kind !== 'ready'}
+        />
+      }
       panes={
         <LayerOrderPanes
           status={status}

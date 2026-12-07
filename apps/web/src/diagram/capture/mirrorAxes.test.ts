@@ -53,7 +53,10 @@ describe('mirrorAxes', () => {
     nearly[7] = { x: nearly[7]!.x + 1e-3, y: nearly[7]!.y };
     expect(mirrorAxes(nearly)).toEqual([]);
     // A kernel's float noise is no asymmetry.
-    const noisy = symmetric(HALF, 112.5).map(({ x, y }, index) => ({ x: x + (index % 2 ? 1e-9 : -1e-9), y }));
+    const noisy = symmetric(HALF, 112.5).map(({ x, y }, index) => ({
+      x: x + (index % 2 ? 1e-9 : -1e-9),
+      y,
+    }));
     expect(mirrorAxes(noisy)[0]).toBeCloseTo(112.5, 6);
   });
 
@@ -61,7 +64,12 @@ describe('mirrorAxes', () => {
     const doubled = symmetric(HALF, 67.5);
     expect(mirrorAxes([...doubled, ...doubled])[0]).toBeCloseTo(67.5, 6);
     expect(mirrorAxes([{ x: 1, y: 1 }])).toEqual([]);
-    expect(mirrorAxes([{ x: 1, y: 1 }, { x: 1, y: 1 }])).toEqual([]);
+    expect(
+      mirrorAxes([
+        { x: 1, y: 1 },
+        { x: 1, y: 1 },
+      ])
+    ).toEqual([]);
   });
 
   it('finds the axis of points kept to a fixed step once told the step, as a capture keeps its faces', () => {
@@ -88,7 +96,9 @@ describe('mirrorAxes', () => {
     // A row of 500,000 and one point farther along its line, which alone is
     // farthest from their centroid: the row's line is its only axis.
     const row = Array.from({ length: 500_000 }, (_, i) => ({ x: i / 500_000, y: 0 }));
-    expect(mirrorAxes([{ x: 1.5, y: 0 }, ...row]).map((axis) => Number(axis.toFixed(6)))).toEqual([0]);
+    expect(mirrorAxes([{ x: 1.5, y: 0 }, ...row]).map((axis) => Number(axis.toFixed(6)))).toEqual([
+      0,
+    ]);
   }, 30_000);
 });
 
@@ -112,7 +122,10 @@ describe('uprightTurn', () => {
 
 describe('foldedMirrorAxes', () => {
   const read = (faces: Point[][]): FoldedPicture =>
-    ({ snapshot: {}, scene: { faces: faces.map((outline) => ({ outline })) } }) as unknown as FoldedPicture;
+    ({
+      snapshot: {},
+      scene: { faces: faces.map((outline) => ({ outline })) },
+    }) as unknown as FoldedPicture;
 
   it('measures the faces’ corners and points along their edges, once per figure read', () => {
     // Two triangles mirror images of each other in x = 0.

@@ -82,7 +82,9 @@ export const ZOOM_GAP_MM = 2;
 export const ZOOM_LINE_OVERSHOOT = 0.04;
 
 /** An area's, or a frame's, shape: a circle when it has a radius, else a rounded rectangle. */
-export function zoomShapeOf(outline: Pick<DiagramZoomOutline, 'radius' | 'size'>): DiagramZoomShape {
+export function zoomShapeOf(
+  outline: Pick<DiagramZoomOutline, 'radius' | 'size'>
+): DiagramZoomShape {
   return outline.radius === undefined && outline.size !== undefined ? 'rounded' : 'circle';
 }
 
@@ -92,7 +94,10 @@ export function zoomShapeOf(outline: Pick<DiagramZoomOutline, 'radius' | 'size'>
  * frame runs off the paper at a corner and would print broken cut. A chosen
  * one is kept whatever the shape, so changing Shape never overrides it.
  */
-export function zoomEdgeOf(shape: DiagramZoomShape, edge: DiagramZoomEdge | undefined): DiagramZoomEdge {
+export function zoomEdgeOf(
+  shape: DiagramZoomShape,
+  edge: DiagramZoomEdge | undefined
+): DiagramZoomEdge {
   return edge ?? (shape === 'circle' ? 'cut' : 'whole');
 }
 
@@ -112,11 +117,15 @@ export function zoomOutlineOf(
 }
 
 /** An area set to `outline`: its centre, and its circle's radius or its rectangle's size and turn. */
-export function withZoomOutline(area: KnownDiagramAnnotation, outline: DiagramZoomOutline): KnownDiagramAnnotation {
+export function withZoomOutline(
+  area: KnownDiagramAnnotation,
+  outline: DiagramZoomOutline
+): KnownDiagramAnnotation {
   const { radius: _radius, size: _size, angle: _angle, ...rest } = area;
   const centre = withinReach(outline.centre);
   const at = { from: centre, to: [centre[0], centre[1]] as [number, number] };
-  if (zoomShapeOf(outline) === 'circle') return { ...rest, ...at, radius: zoomRadiusWithin(outline.radius!) };
+  if (zoomShapeOf(outline) === 'circle')
+    return { ...rest, ...at, radius: zoomRadiusWithin(outline.radius!) };
   const angle = rectangleAngle(outline.angle ?? 0);
   return {
     ...rest,
@@ -132,7 +141,10 @@ export function withZoomOutline(area: KnownDiagramAnnotation, outline: DiagramZo
  * which takes in its long side. A circle made a square and back is the circle
  * it was. The same outline when it is that shape already.
  */
-export function outlineAsShape(outline: DiagramZoomOutline, shape: DiagramZoomShape): DiagramZoomOutline {
+export function outlineAsShape(
+  outline: DiagramZoomOutline,
+  shape: DiagramZoomShape
+): DiagramZoomOutline {
   if (zoomShapeOf(outline) === shape) return outline;
   const centre: [number, number] = [outline.centre[0], outline.centre[1]];
   if (shape === 'rounded') {
@@ -146,13 +158,21 @@ export function outlineAsShape(outline: DiagramZoomOutline, shape: DiagramZoomSh
  * An area as the other shape ({@link outlineAsShape}). Its Edge, when chosen,
  * is kept; unsaid, it follows the new shape by itself ({@link zoomEdgeOf}).
  */
-export function withZoomShape(area: KnownDiagramAnnotation, shape: DiagramZoomShape): KnownDiagramAnnotation {
+export function withZoomShape(
+  area: KnownDiagramAnnotation,
+  shape: DiagramZoomShape
+): KnownDiagramAnnotation {
   const outline = zoomOutlineOf(area);
-  return zoomShapeOf(outline) === shape ? area : withZoomOutline(area, outlineAsShape(outline, shape));
+  return zoomShapeOf(outline) === shape
+    ? area
+    : withZoomOutline(area, outlineAsShape(outline, shape));
 }
 
 /** An area at Size `scale`, held to its range; Fill for null. */
-export function withZoomScale(area: KnownDiagramAnnotation, scale: number | null): KnownDiagramAnnotation {
+export function withZoomScale(
+  area: KnownDiagramAnnotation,
+  scale: number | null
+): KnownDiagramAnnotation {
   const { scale: _was, ...rest } = area;
   if (scale === null || !Number.isFinite(scale)) return rest;
   return {
@@ -162,13 +182,19 @@ export function withZoomScale(area: KnownDiagramAnnotation, scale: number | null
 }
 
 /** An area drawing its frames `edge`; its shape's own for null, unsaid. */
-export function withZoomEdge(area: KnownDiagramAnnotation, edge: DiagramZoomEdge | null): KnownDiagramAnnotation {
+export function withZoomEdge(
+  area: KnownDiagramAnnotation,
+  edge: DiagramZoomEdge | null
+): KnownDiagramAnnotation {
   const { edge: _was, ...rest } = area;
   return edge === null ? rest : { ...rest, edge };
 }
 
 /** An area anchored at `anchor`, a point on the paper; the default rule for null. */
-export function withZoomAnchor(area: KnownDiagramAnnotation, anchor: PicturePoint | null): KnownDiagramAnnotation {
+export function withZoomAnchor(
+  area: KnownDiagramAnnotation,
+  anchor: PicturePoint | null
+): KnownDiagramAnnotation {
   const { anchor: _was, ...rest } = area;
   return anchor === null ? rest : { ...rest, anchor: [anchor[0], anchor[1]] };
 }
@@ -205,7 +231,8 @@ export function zoomCore(outline: DiagramZoomOutline): {
   radius: number;
 } {
   const radius = zoomCornerRadius(outline);
-  if (zoomShapeOf(outline) === 'circle') return { core: [[outline.centre[0], outline.centre[1]]], radius };
+  if (zoomShapeOf(outline) === 'circle')
+    return { core: [[outline.centre[0], outline.centre[1]]], radius };
   const [w, h] = outline.size!;
   const [hx, hy] = [Math.max(0, w / 2 - radius), Math.max(0, h / 2 - radius)];
   const corners: PicturePoint[] = [
@@ -240,8 +267,13 @@ export function distanceOutside(outline: DiagramZoomOutline, point: PicturePoint
  * convex along it: its least is found by thirds, and the stretch where that is
  * nothing is one, its ends found by halves.
  */
-export function stretchInside(outline: DiagramZoomOutline, from: PicturePoint, to: PicturePoint): [number, number] | null {
-  const outside = (t: number) => distanceOutside(outline, [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
+export function stretchInside(
+  outline: DiagramZoomOutline,
+  from: PicturePoint,
+  to: PicturePoint
+): [number, number] | null {
+  const outside = (t: number) =>
+    distanceOutside(outline, [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
   let [lo, hi] = [0, 1];
   for (let step = 0; step < 200 && hi - lo > 1e-13; step += 1) {
     const [a, b] = [lo + (hi - lo) / 3, hi - (hi - lo) / 3];
@@ -266,7 +298,8 @@ export function stretchInside(outline: DiagramZoomOutline, from: PicturePoint, t
 /** How far `point` is from an outline's rim, either side of it. */
 export function distanceToRim(outline: DiagramZoomOutline, point: PicturePoint): number {
   const { core, radius } = zoomCore(outline);
-  const inside = core.length === 1 ? 0 : insideConvex(core, point) ? -depthInConvex(core, point) : 0;
+  const inside =
+    core.length === 1 ? 0 : insideConvex(core, point) ? -depthInConvex(core, point) : 0;
   const away = inside < 0 ? inside : distanceToConvex(core, point);
   return Math.abs(away - radius);
 }
@@ -279,7 +312,8 @@ export function distanceToRim(outline: DiagramZoomOutline, point: PicturePoint):
  * an enlarged step, Revision 3).
  */
 export function zoomOutlineInset(outline: DiagramZoomOutline, by: number): DiagramZoomOutline {
-  if (zoomShapeOf(outline) === 'circle') return { ...outline, radius: Math.max(0, outline.radius! - by) };
+  if (zoomShapeOf(outline) === 'circle')
+    return { ...outline, radius: Math.max(0, outline.radius! - by) };
   const [width, height] = outline.size!;
   return { ...outline, size: [Math.max(0, width - 2 * by), Math.max(0, height - 2 * by)] };
 }
@@ -289,7 +323,11 @@ export function zoomOutlineInset(outline: DiagramZoomOutline, by: number): Diagr
  * (96, the ring a cut is measured on), a rounded rectangle along its four
  * sides exactly and `perCorner` points round each corner, turned with it.
  */
-export function zoomOutlinePoints(outline: DiagramZoomOutline, sides = 96, perCorner = 32): PicturePoint[] {
+export function zoomOutlinePoints(
+  outline: DiagramZoomOutline,
+  sides = 96,
+  perCorner = 32
+): PicturePoint[] {
   if (zoomShapeOf(outline) === 'circle') {
     const r = outline.radius!;
     return Array.from({ length: sides }, (_, index): PicturePoint => {
@@ -311,7 +349,9 @@ export function zoomOutlinePoints(outline: DiagramZoomOutline, sides = 96, perCo
   for (const { at, from } of corners) {
     for (let index = 0; index <= perCorner; index += 1) {
       const a = from + ((Math.PI / 2) * index) / perCorner;
-      points.push(turnedAbout(outline, [at[0] + radius * Math.cos(a), at[1] + radius * Math.sin(a)]));
+      points.push(
+        turnedAbout(outline, [at[0] + radius * Math.cos(a), at[1] + radius * Math.sin(a)])
+      );
     }
   }
   return points;
@@ -334,7 +374,12 @@ export function frameWindow(outline: DiagramZoomOutline): PictureBox {
   const { core, radius } = zoomCore(outline);
   const xs = core.map(([x]) => x);
   const ys = core.map(([, y]) => y);
-  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [minX, maxX, minY, maxY] = [
+    Math.min(...xs),
+    Math.max(...xs),
+    Math.min(...ys),
+    Math.max(...ys),
+  ];
   return {
     x: minX - radius,
     y: minY - radius,

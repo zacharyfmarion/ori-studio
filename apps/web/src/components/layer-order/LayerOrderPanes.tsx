@@ -64,12 +64,27 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
   const wheelGesture = useSettingsStore((state) => state.cpWheelGesture);
   const snapRadius = useSettingsStore((state) => state.cpSnapRadius);
   const inks = useLayerPaneInks(root, themeKey);
-  const inputs = { status, request, letters, view, base, marks, stacks, held, inks, element: root, themeKey };
+  const inputs = {
+    status,
+    request,
+    letters,
+    view,
+    base,
+    marks,
+    stacks,
+    held,
+    inks,
+    element: root,
+    themeKey,
+  };
   const pattern = useLayerPatternPane(inputs);
   const folded = useLayerFoldedPane(inputs);
 
   // The cameras: each pane's own zoom, and Fit for both.
-  const cameras = useRef<Record<LayerPaneId, CpSurfaceControls | null>>({ pattern: null, folded: null });
+  const cameras = useRef<Record<LayerPaneId, CpSurfaceControls | null>>({
+    pattern: null,
+    folded: null,
+  });
   const patternCamera = useCallback((controls: CpSurfaceControls | null) => {
     cameras.current.pattern = controls;
   }, []);
@@ -82,7 +97,8 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
   }, []);
   const [zoom, setZoom] = useState<Record<LayerPaneId, number>>({ pattern: 100, folded: 100 });
   const zoomOf = useCallback(
-    (pane: LayerPaneId) => (percent: number) => setZoom((was) => (was[pane] === percent ? was : { ...was, [pane]: percent })),
+    (pane: LayerPaneId) => (percent: number) =>
+      setZoom((was) => (was[pane] === percent ? was : { ...was, [pane]: percent })),
     []
   );
   const onPatternZoom = useMemo(() => zoomOf('pattern'), [zoomOf]);
@@ -143,7 +159,10 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
           ref={patternCamera}
           channels={pattern}
           label={t('dialogs:layerOrder.creasePane', 'Crease pattern')}
-          canvasLabel={t('dialogs:layerOrder.creaseCanvas', 'The crease pattern. Pick a face on it; drag to pan, scroll to zoom.')}
+          canvasLabel={t(
+            'dialogs:layerOrder.creaseCanvas',
+            'The crease pattern. Pick a face on it; drag to pan, scroll to zoom.'
+          )}
           onZoomPercentChange={onPatternZoom}
           {...shared}
         >
@@ -174,8 +193,14 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
               canvasLabel={
                 // As Side reads it: from the held face's front.
                 sideSeen(view) === 'back'
-                  ? t('dialogs:layerOrder.foldedCanvasBack', 'The folded figure from the back. Pick the face on top; drag to pan, scroll to zoom.')
-                  : t('dialogs:layerOrder.foldedCanvasFront', 'The folded figure from the front. Pick the face on top; drag to pan, scroll to zoom.')
+                  ? t(
+                      'dialogs:layerOrder.foldedCanvasBack',
+                      'The folded figure from the back. Pick the face on top; drag to pan, scroll to zoom.'
+                    )
+                  : t(
+                      'dialogs:layerOrder.foldedCanvasFront',
+                      'The folded figure from the front. Pick the face on top; drag to pan, scroll to zoom.'
+                    )
               }
               onZoomPercentChange={onFoldedZoom}
               {...shared}
@@ -183,9 +208,15 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
               {wide && (
                 <LayerOrderPaneToolbar
                   label={t('dialogs:layerOrder.zoom.foldedBar', 'Folded figure view')}
-                  zoomOutLabel={t('dialogs:layerOrder.zoom.foldedOut', 'Zoom out the folded figure')}
+                  zoomOutLabel={t(
+                    'dialogs:layerOrder.zoom.foldedOut',
+                    'Zoom out the folded figure'
+                  )}
                   zoomInLabel={t('dialogs:layerOrder.zoom.foldedIn', 'Zoom in the folded figure')}
-                  resetLabel={t('dialogs:layerOrder.zoom.foldedReset', 'Reset the folded figure zoom')}
+                  resetLabel={t(
+                    'dialogs:layerOrder.zoom.foldedReset',
+                    'Reset the folded figure zoom'
+                  )}
                   fitLabel={fitLabel}
                   zoomPercent={zoom.folded}
                   onZoomOut={() => cameras.current.folded?.zoomOut()}
@@ -197,9 +228,16 @@ export function LayerOrderPanes(props: LayerOrderPanesProps) {
               )}
             </LayerOrderPane>
           ) : (
-            <section className={styles.waiting} aria-label={t('dialogs:layerOrder.foldedPane', 'Folded figure')}>
+            <section
+              className={styles.waiting}
+              aria-label={t('dialogs:layerOrder.foldedPane', 'Folded figure')}
+            >
               {status.kind === 'opening' && (
-                <span className={styles.loading} role="status" aria-label={t('dialogs:layerOrder.foldedLoading', 'Loading the folded figure')}>
+                <span
+                  className={styles.loading}
+                  role="status"
+                  aria-label={t('dialogs:layerOrder.foldedLoading', 'Loading the folded figure')}
+                >
                   <PictureLoading />
                 </span>
               )}

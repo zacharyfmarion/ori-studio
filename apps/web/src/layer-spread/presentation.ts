@@ -16,12 +16,18 @@ export interface SpreadPresentation {
   orderSide: 'front' | 'back';
 }
 const FIELDS = new Set(['kind', 'camera', 'orderSide']);
-export function readSpreadPresentation(value: unknown): SpreadPresentation | undefined | null | typeof NEWER {
+export function readSpreadPresentation(
+  value: unknown
+): SpreadPresentation | undefined | null | typeof NEWER {
   if (value === undefined) return undefined;
   if (!isRecord(value)) return null;
   if (hasNewerKey(value, FIELDS)) return NEWER;
   if (typeof value.kind !== 'string' || typeof value.orderSide !== 'string') return null;
-  if (!['diagram', 'perspective'].includes(value.kind) || !['front', 'back'].includes(value.orderSide)) return NEWER;
+  if (
+    !['diagram', 'perspective'].includes(value.kind) ||
+    !['front', 'back'].includes(value.orderSide)
+  )
+    return NEWER;
   if (isRecord(value.camera) && hasNewerKey(value.camera, FOLDED_FIGURE_CAMERA_KEYS)) return NEWER;
   const camera = readFoldedFigureCamera(value.camera);
   if (!camera) return null;
@@ -35,10 +41,13 @@ export function readSpreadPresentation(value: unknown): SpreadPresentation | und
 /** Hysteresis at edge-on views is retained in the recipe and during a drag. */
 export function spreadCameraSide(
   camera: FoldedFigureCamera,
-  previous: SpreadPresentation['orderSide'],
+  previous: SpreadPresentation['orderSide']
 ): SpreadPresentation['orderSide'] {
   return orderSide(viewDepthAxis(viewRotationFor(camera))[1], previous);
 }
-export function withSpreadCamera(presentation: SpreadPresentation, camera: FoldedFigureCamera): SpreadPresentation {
+export function withSpreadCamera(
+  presentation: SpreadPresentation,
+  camera: FoldedFigureCamera
+): SpreadPresentation {
   return { ...presentation, camera, orderSide: spreadCameraSide(camera, presentation.orderSide) };
 }

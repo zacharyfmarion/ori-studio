@@ -32,10 +32,21 @@ const FLAP: FoldPetalAnalysis = {
 
 const engine = {
   // Below the hinge, a flap; above it, none.
-  compoundAnalysis: vi.fn(async (_at: unknown, op: { petal: [number, number] }): Promise<unknown> =>
-    op.petal[1] < 0.5
-      ? { status: 'ok', family: 'vertex', analysis: { kind: 'petal', ...FLAP }, emergents: [], orders: null }
-      : { status: 'refused', refusal: { code: 'petal_no_flap', faces: [0], cause: 'no_corner' }, fixes: [] }
+  compoundAnalysis: vi.fn(
+    async (_at: unknown, op: { petal: [number, number] }): Promise<unknown> =>
+      op.petal[1] < 0.5
+        ? {
+            status: 'ok',
+            family: 'vertex',
+            analysis: { kind: 'petal', ...FLAP },
+            emergents: [],
+            orders: null,
+          }
+        : {
+            status: 'refused',
+            refusal: { code: 'petal_no_flap', faces: [0], cause: 'no_corner' },
+            fixes: [],
+          }
   ),
 };
 const session = {
@@ -46,9 +57,24 @@ const session = {
   })),
 } as unknown as FoldSessionSurface;
 
-const point = (x: number, y: number): FoldPick => ({ kind: 'point', provenance: 'free', sheet: [x, y], mark: null, scene: { x, y } });
-const free = (x: number, y: number): FoldPick => ({ kind: 'free', pane: 'folded', scene: { x, y }, sheet: [x, y] });
-const hit = (pick: FoldPick): FoldHit => ({ pane: 'folded', at: pick.kind === 'segment' ? pick.scene[0] : pick.scene ?? { x: 0, y: 0 }, pick });
+const point = (x: number, y: number): FoldPick => ({
+  kind: 'point',
+  provenance: 'free',
+  sheet: [x, y],
+  mark: null,
+  scene: { x, y },
+});
+const free = (x: number, y: number): FoldPick => ({
+  kind: 'free',
+  pane: 'folded',
+  scene: { x, y },
+  sheet: [x, y],
+});
+const hit = (pick: FoldPick): FoldHit => ({
+  pane: 'folded',
+  at: pick.kind === 'segment' ? pick.scene[0] : (pick.scene ?? { x: 0, y: 0 }),
+  pick,
+});
 
 let host: HTMLDivElement;
 let root: Root;
@@ -84,17 +110,38 @@ afterEach(() => {
   host.remove();
 });
 
-const petal = (picks: readonly FoldPick[]): FoldToolState => ({ ...FOLD_TOOL_INITIAL, tool: 'petal', petalHinge: 'points', picks });
+const petal = (picks: readonly FoldPick[]): FoldToolState => ({
+  ...FOLD_TOOL_INITIAL,
+  tool: 'petal',
+  petalHinge: 'points',
+  picks,
+});
 
 describe('a petal fold’s marks', () => {
   it('draws the hinge in its pen as its ends are clicked: to the point under the pointer, then between both', async () => {
     await render(petal([point(0.2, 0.5)]));
     expect(seen?.regions).toBeNull();
     await hover(point(0.8, 0.5));
-    expect(seen?.pending?.folded).toEqual([{ line: [{ x: 0.2, y: 0.5 }, { x: 0.8, y: 0.5 }], letter: 'valley' }]);
+    expect(seen?.pending?.folded).toEqual([
+      {
+        line: [
+          { x: 0.2, y: 0.5 },
+          { x: 0.8, y: 0.5 },
+        ],
+        letter: 'valley',
+      },
+    ]);
     await render(petal([point(0.2, 0.5), point(0.8, 0.5)]));
     await hover(null);
-    expect(seen?.pending?.folded).toEqual([{ line: [{ x: 0.2, y: 0.5 }, { x: 0.8, y: 0.5 }], letter: 'valley' }]);
+    expect(seen?.pending?.folded).toEqual([
+      {
+        line: [
+          { x: 0.2, y: 0.5 },
+          { x: 0.8, y: 0.5 },
+        ],
+        letter: 'valley',
+      },
+    ]);
     // Any other tool: nothing.
     await render({ ...FOLD_TOOL_INITIAL, tool: 'rabbit-ear', picks: [point(0, 1)] });
     expect(seen?.regions).toBeNull();
@@ -121,7 +168,11 @@ describe('a petal fold’s marks', () => {
     // The flap on the sheet too: the kite, on the one face.
     expect(regions['crease-pattern'].polygons[0]?.length).toBeGreaterThan(0);
     // The hinge the direction's way, the kite creases the other.
-    expect(seen?.pending?.folded.map((crease) => crease.letter)).toEqual(['valley', 'mountain', 'mountain']);
+    expect(seen?.pending?.folded.map((crease) => crease.letter)).toEqual([
+      'valley',
+      'mountain',
+      'mountain',
+    ]);
     expect(seen?.hovered?.corner).toEqual([0.5, 0.1]);
     // Elsewhere below the hinge, the same flap: asked nothing more.
     await hover(free(0.3, 0.2));

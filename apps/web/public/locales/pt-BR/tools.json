@@ -843,6 +843,14 @@
         "text": "Um ponto das camadas que se movem cairia por um fio dentro da borda de outra camada.",
         "title": "Um ponto cai logo dentro de uma borda"
       },
+      "squashClearance": {
+        "text": "Ao abrir ou fechar, a aba atravessaria o papel marcado. Afaste esse papel do caminho da aba.",
+        "title": "A aba precisa de mais espaço"
+      },
+      "squashPlane": {
+        "text": "Use uma aba com uma dobra que sirva de dobradiça em um painel deitado ou erguido.",
+        "title": "Escolha uma aba de duas camadas"
+      },
       "stackedTooDeep": {
         "fold": "Esta dobra empilharia as camadas demais para que a ordem delas seja determinada: até {{deepest, number}} umas sobre as outras. Dobre menos camadas.",
         "pattern": "Este padrão de vincos empilha suas camadas demais para que a ordem delas seja determinada: até {{deepest, number}} umas sobre as outras. Importe um padrão mais simples.",
@@ -895,6 +903,15 @@
         "text": "Desdobre ao longo de uma borda dobrada e redobre ao longo de um vinco plano.",
         "title": "Não é esse tipo de vinco"
       }
+    },
+    "retry": {
+      "crease": "Clique em outro vinco ou borda dobrada para dobrar ao longo dele em vez disso. {{clear}}",
+      "creaseTouch": "Toque em outro vinco ou borda dobrada para dobrar ao longo dele em vez disso, ou toque em {{cancel}} para recomeçar.",
+      "freeTouch": "Toque em {{cancel}} para recomeçar.",
+      "line": "Clique em outra borda ou vinco para usá-lo no lugar do último. {{clear}}",
+      "lineTouch": "Toque em outra borda ou vinco para usá-lo no lugar do último, ou toque em {{cancel}} para recomeçar.",
+      "point": "Clique em outro ponto para usá-lo no lugar do último. {{clear}}",
+      "pointTouch": "Toque em outro ponto para usá-lo no lugar do último, ou toque em {{cancel}} para recomeçar."
     },
     "reverse": {
       "auto": "Automático",

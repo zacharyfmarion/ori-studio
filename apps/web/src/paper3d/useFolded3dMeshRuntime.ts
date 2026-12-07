@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { transfer } from 'comlink';
-import type {
-  CameraUniforms,
-  OrbitView,
-  RenderSettings,
-} from '@treemaker/origami-simulator';
+import type { CameraUniforms, OrbitView, RenderSettings } from '@treemaker/origami-simulator';
 import {
   releaseSimulatorClient,
   retainSimulatorClient,
@@ -50,14 +46,29 @@ interface CameraAsked {
 /** Numbers, or lists of them, the same value for value: what the worker draws from, compared as it reads it. */
 function sameNumbers(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
-  return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, k) => Object.is(value, b[k]));
+  return (
+    Array.isArray(a) &&
+    Array.isArray(b) &&
+    a.length === b.length &&
+    a.every((value, k) => Object.is(value, b[k]))
+  );
 }
 
 /** Whether two cameras ask the very same frame: every number of the view, the size and the principal point. */
 function sameAsked(a: CameraAsked, b: CameraAsked): boolean {
-  if (!sameNumbers(a.width, b.width) || !sameNumbers(a.height, b.height) || !sameNumbers(a.principal, b.principal)) return false;
-  const views = [a.view as unknown as Record<string, unknown>, b.view as unknown as Record<string, unknown>] as const;
-  return [...new Set([...Object.keys(views[0]), ...Object.keys(views[1])])].every((key) => sameNumbers(views[0][key], views[1][key]));
+  if (
+    !sameNumbers(a.width, b.width) ||
+    !sameNumbers(a.height, b.height) ||
+    !sameNumbers(a.principal, b.principal)
+  )
+    return false;
+  const views = [
+    a.view as unknown as Record<string, unknown>,
+    b.view as unknown as Record<string, unknown>,
+  ] as const;
+  return [...new Set([...Object.keys(views[0]), ...Object.keys(views[1])])].every((key) =>
+    sameNumbers(views[0][key], views[1][key])
+  );
 }
 
 /**
@@ -71,7 +82,10 @@ function sameAsked(a: CameraAsked, b: CameraAsked): boolean {
  * over and closed.
  */
 function drawnWhole(bitmap: ImageBitmap, asked: CameraAsked): boolean {
-  const largest = fitRenderWithin(asked, { width: MAX_BITMAP_RENDER_EDGE, height: MAX_BITMAP_RENDER_EDGE });
+  const largest = fitRenderWithin(asked, {
+    width: MAX_BITMAP_RENDER_EDGE,
+    height: MAX_BITMAP_RENDER_EDGE,
+  });
   return bitmap.width === largest.width && bitmap.height === largest.height;
 }
 
@@ -231,72 +245,74 @@ export function useFolded3dMeshRuntime(options: {
    * Both camera and settings use this pump, so a slider cannot build a second
    * queue or race an orbit reply. A generation change still rejects old meshes.
    */
-  const flush = useCallback(function send(): void {
-    const client = clientRef.current,
-      token = tokenRef.current;
-    const camera = cameraRef.current,
-      settings = settingsRef.current;
-    if (
-      !client ||
-      token === undefined ||
-      busyRef.current ||
-      !dirtyRef.current ||
-      (!camera && !settings)
-    )
-      return;
-    const generation = generationRef.current;
-    const request = {};
-    busyRef.current = request;
-    dirtyRef.current = false;
-    // Fills ride along only when they changed; absent keeps the worker's.
-    const fills: [] | [SpatialFaceFills | null] = fillsPendingRef.current
-      ? [fillsRef.current]
-      : [];
-    fillsPendingRef.current = false;
-    // Settings ride along with every message.
-    settingsPendingRef.current = false;
-    sentRef.current = camera;
-    coalescedRef.current = false;
-    // Whether a reply is still this mesh's: one for a mesh since replaced is not.
-    const current = () =>
-      generationRef.current === generation && tokenRef.current === token;
-    const started = beginCameraMessage();
-    void (
-      camera
-        ? client.setFolded3dMeshCamera(token, camera, settings ?? undefined, ...fills)
-        : client.setFolded3dMeshRenderSettings(token, settings!, ...fills)
-    )
-      .then((frame) => {
-        if (!current()) {
-          frame?.bitmap?.close();
-          return;
-        }
-        if (!frame) {
-          // A missing token means eviction. Reload using the latest view.
-          tokenRef.current = undefined;
-          setStatus('loading');
-          setReloadNonce((nonce) => nonce + 1);
-          return;
-        }
-        const { bitmap } = frame;
-        // Measured before it is handed over: the caller closes it.
-        const whole = bitmap !== null && (camera === null || drawnWhole(bitmap, camera));
-        if (bitmap) onFrameRef.current(bitmap, frame.camera);
-        // No picture, or not the whole of it: the same camera must draw again.
-        if (!whole) forget(camera);
-      })
-      .catch(() => {
-        if (current()) forget(camera);
-      })
-      .finally(() => {
-        endCameraMessage(started);
-        // A previous mesh must not release the new mesh's in-flight guard.
-        if (busyRef.current !== request) return;
-        busyRef.current = null;
-        send();
-      });
-    recordSimulatorProbe('cameraDispatch', performance.now() - started);
-  }, [forget]);
+  const flush = useCallback(
+    function send(): void {
+      const client = clientRef.current,
+        token = tokenRef.current;
+      const camera = cameraRef.current,
+        settings = settingsRef.current;
+      if (
+        !client ||
+        token === undefined ||
+        busyRef.current ||
+        !dirtyRef.current ||
+        (!camera && !settings)
+      )
+        return;
+      const generation = generationRef.current;
+      const request = {};
+      busyRef.current = request;
+      dirtyRef.current = false;
+      // Fills ride along only when they changed; absent keeps the worker's.
+      const fills: [] | [SpatialFaceFills | null] = fillsPendingRef.current
+        ? [fillsRef.current]
+        : [];
+      fillsPendingRef.current = false;
+      // Settings ride along with every message.
+      settingsPendingRef.current = false;
+      sentRef.current = camera;
+      coalescedRef.current = false;
+      // Whether a reply is still this mesh's: one for a mesh since replaced is not.
+      const current = () => generationRef.current === generation && tokenRef.current === token;
+      const started = beginCameraMessage();
+      void (
+        camera
+          ? client.setFolded3dMeshCamera(token, camera, settings ?? undefined, ...fills)
+          : client.setFolded3dMeshRenderSettings(token, settings!, ...fills)
+      )
+        .then((frame) => {
+          if (!current()) {
+            frame?.bitmap?.close();
+            return;
+          }
+          if (!frame) {
+            // A missing token means eviction. Reload using the latest view.
+            tokenRef.current = undefined;
+            setStatus('loading');
+            setReloadNonce((nonce) => nonce + 1);
+            return;
+          }
+          const { bitmap } = frame;
+          // Measured before it is handed over: the caller closes it.
+          const whole = bitmap !== null && (camera === null || drawnWhole(bitmap, camera));
+          if (bitmap) onFrameRef.current(bitmap, frame.camera);
+          // No picture, or not the whole of it: the same camera must draw again.
+          if (!whole) forget(camera);
+        })
+        .catch(() => {
+          if (current()) forget(camera);
+        })
+        .finally(() => {
+          endCameraMessage(started);
+          // A previous mesh must not release the new mesh's in-flight guard.
+          if (busyRef.current !== request) return;
+          busyRef.current = null;
+          send();
+        });
+      recordSimulatorProbe('cameraDispatch', performance.now() - started);
+    },
+    [forget]
+  );
 
   /**
    * Load each mesh it is given, one load in flight and only the newest mesh
@@ -321,19 +337,13 @@ export function useFolded3dMeshRuntime(options: {
         // The same private canvas every inline simulation renders into, grown to
         // whichever window has asked for the most pixels. Requested before the
         // load because the mesh's GL context comes from it.
-        await client.attachBitmapOutput(
-          INITIAL_RENDER_EDGE,
-          INITIAL_RENDER_EDGE
-        );
+        await client.attachBitmapOutput(INITIAL_RENDER_EDGE, INITIAL_RENDER_EDGE);
         // Buffers are copied by `folded3dMeshPayload` and then transferred, so
         // the mesh itself survives to be uploaded again after an eviction.
         const { payload, transferables } = folded3dMeshPayload(mesh);
-        const info = await client.loadFolded3dMesh(
-          transfer(payload, transferables)
-        );
+        const info = await client.loadFolded3dMesh(transfer(payload, transferables));
         if (cancelled) {
-          if (info)
-            void client.releaseFolded3dMesh(info.token).catch(() => undefined);
+          if (info) void client.releaseFolded3dMesh(info.token).catch(() => undefined);
           return;
         }
         if (!info) {
@@ -382,20 +392,13 @@ export function useFolded3dMeshRuntime(options: {
       const token = tokenRef.current;
       tokenRef.current = undefined;
       if (token !== undefined) {
-        void clientRef.current
-          ?.releaseFolded3dMesh(token)
-          .catch(() => undefined);
+        void clientRef.current?.releaseFolded3dMesh(token).catch(() => undefined);
       }
     };
   }, [mesh, reloadNonce, flush]);
 
   const setCamera = useCallback(
-    (
-      view: OrbitView,
-      width: number,
-      height: number,
-      principal?: readonly [number, number]
-    ) => {
+    (view: OrbitView, width: number, height: number, principal?: readonly [number, number]) => {
       const camera: CameraAsked = principal
         ? { view, width, height, principal }
         : { view, width, height };
@@ -405,7 +408,12 @@ export function useFolded3dMeshRuntime(options: {
       // behind it is dropped with it. One still on its way may yet fail, or
       // come back short: then this camera is sent after it (`forget`).
       const sent = sentRef.current;
-      if (sent && !settingsPendingRef.current && !fillsPendingRef.current && sameAsked(sent, camera)) {
+      if (
+        sent &&
+        !settingsPendingRef.current &&
+        !fillsPendingRef.current &&
+        sameAsked(sent, camera)
+      ) {
         dirtyRef.current = false;
         if (busyRef.current) coalescedRef.current = true;
         return;

@@ -21,35 +21,34 @@ export interface FoldAngleBadgeLayerProps {
   candidates?: readonly FoldAngleBadge[];
 }
 
-export const FoldAngleBadgeLayer = forwardRef<HTMLDivElement, FoldAngleBadgeLayerProps>(function FoldAngleBadgeLayer(
-  { badges, candidates = [] },
-  ref
-) {
-  return (
-    <div
-      ref={ref}
-      className={styles.layer}
-      data-fold-angle-badges=""
-      style={{
-        position: 'absolute',
-        inset: 0,
-        pointerEvents: 'none',
-        overflow: 'visible',
-        // Same band as the measure and text layers: above the WebGL canvas and
-        // grid, below the annotation overlay.
-        zIndex: 7,
-      }}
-      aria-hidden="true"
-    >
-      {badges.map((badge) => (
-        <Badge key={badge.lineId} badge={badge} />
-      ))}
-      {candidates.map((badge) => (
-        <Badge key={`candidate-${badge.lineId}`} badge={badge} candidate />
-      ))}
-    </div>
-  );
-});
+export const FoldAngleBadgeLayer = forwardRef<HTMLDivElement, FoldAngleBadgeLayerProps>(
+  function FoldAngleBadgeLayer({ badges, candidates = [] }, ref) {
+    return (
+      <div
+        ref={ref}
+        className={styles.layer}
+        data-fold-angle-badges=""
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          overflow: 'visible',
+          // Same band as the measure and text layers: above the WebGL canvas and
+          // grid, below the annotation overlay.
+          zIndex: 7,
+        }}
+        aria-hidden="true"
+      >
+        {badges.map((badge) => (
+          <Badge key={badge.lineId} badge={badge} />
+        ))}
+        {candidates.map((badge) => (
+          <Badge key={`candidate-${badge.lineId}`} badge={badge} candidate />
+        ))}
+      </div>
+    );
+  }
+);
 
 function Badge({ badge, candidate = false }: { badge: FoldAngleBadge; candidate?: boolean }) {
   return (

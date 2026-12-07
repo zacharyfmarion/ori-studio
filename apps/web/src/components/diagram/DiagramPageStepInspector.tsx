@@ -1,6 +1,10 @@
 import { PenLine, Rotate3d, RotateCcw, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { diagramStepChoice, diagramStepCommand, type DiagramStepCommand } from '../../diagram/actions/diagramActions';
+import {
+  diagramStepChoice,
+  diagramStepCommand,
+  type DiagramStepCommand,
+} from '../../diagram/actions/diagramActions';
 import { useCreasePatternSide } from '../../diagram/capture/useCreasePatternSide';
 import { isLockedStep, stepNumber, type DiagramStep } from '../../diagram/document/diagramDocument';
 import { resetPlacement } from '../../diagram/pages/placementActions';
@@ -28,9 +32,13 @@ import { DiagramStepShowAs } from './DiagramStepShowAs';
  */
 export function DiagramPageStepInspector({ step }: { step: DiagramStep }) {
   const { t } = useTranslation();
-  const number = useWorkspaceStore((state) => (state.diagram ? stepNumber(state.diagram, step.id) : null));
+  const number = useWorkspaceStore((state) =>
+    state.diagram ? stepNumber(state.diagram, step.id) : null
+  );
   const part: PagePart =
-    useWorkspaceStore((state) => (state.diagramSelectedStepId === step.id ? state.diagramPagesPart : null)) ?? 'frame';
+    useWorkspaceStore((state) =>
+      state.diagramSelectedStepId === step.id ? state.diagramPagesPart : null
+    ) ?? 'frame';
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const actions = useDiagramStepActions(step.id);
   const poseActions = useDiagramPoseActions(step.id);
@@ -51,7 +59,13 @@ export function DiagramPageStepInspector({ step }: { step: DiagramStep }) {
   return (
     <>
       <DiagramInspectorHeader
-        title={part === 'frame' ? stepName : <DiagramInspectorCrumb parent={stepName} child={labels[part]} />}
+        title={
+          part === 'frame' ? (
+            stepName
+          ) : (
+            <DiagramInspectorCrumb parent={stepName} child={labels[part]} />
+          )
+        }
         action={
           <>
             <CommandIcon command={diagramStepCommand(actions, 'adjust-pose')} icon={Rotate3d} />
@@ -84,7 +98,13 @@ export function DiagramPageStepInspector({ step }: { step: DiagramStep }) {
  * One of the step's verbs from its catalog as an icon: refused rather than
  * disabled, saying why on hover, as the catalog's hint has it.
  */
-function CommandIcon({ command, icon: Icon }: { command: DiagramStepCommand | null; icon: LucideIcon }) {
+function CommandIcon({
+  command,
+  icon: Icon,
+}: {
+  command: DiagramStepCommand | null;
+  icon: LucideIcon;
+}) {
   if (!command) return null;
   return (
     <IconButton

@@ -61,8 +61,7 @@ function themeNamesForSection(rendered: HTMLElement, label: string): string[] {
 
 function shortcutRowFor(label: string): HTMLElement {
   const row = Array.from(container?.querySelectorAll('.settings-shortcuts__row') ?? []).find(
-    (element) =>
-      element.querySelector('.settings-shortcuts__copy span')?.textContent === label
+    (element) => element.querySelector('.settings-shortcuts__copy span')?.textContent === label
   );
   expect(row).toBeDefined();
   return row as HTMLElement;
@@ -367,9 +366,7 @@ describe('SettingsModal', () => {
     // this replaced gave for free.
     act(() => {
       (
-        toggleRowFor(FOLD_WARNING_LABEL).querySelector(
-          '.settings-toggle-row__label'
-        ) as HTMLElement
+        toggleRowFor(FOLD_WARNING_LABEL).querySelector('.settings-toggle-row__label') as HTMLElement
       ).click();
     });
 
@@ -526,16 +523,16 @@ describe('SettingsModal', () => {
   // the key runs it on the Edit canvas, and can be moved here like any other.
   it('lists Fold with layer order… on Shift+G after Fold estimate, and rebinds it', () => {
     renderModal('shortcuts');
-    const labels = Array.from(container?.querySelectorAll('.settings-shortcuts__copy span') ?? []).map(
-      (element) => element.textContent
-    );
+    const labels = Array.from(
+      container?.querySelectorAll('.settings-shortcuts__copy span') ?? []
+    ).map((element) => element.textContent);
     expect(labels[labels.indexOf('Fold estimate') + 1]).toBe('Fold with layer order…');
     const row = shortcutRowFor('Fold with layer order…');
     expect(row.querySelector('.settings-shortcuts__capture')?.textContent).toBe('Shift+G');
     expect(row.querySelector('.settings-shortcuts__default')?.textContent).toBe('Shift+G');
-    expect(dispatch(['viewport', 'crease-pattern', 'global'], { key: 'G', shiftKey: true })).toEqual([
-      'cp.action.fold-with-layer-order',
-    ]);
+    expect(
+      dispatch(['viewport', 'crease-pattern', 'global'], { key: 'G', shiftKey: true })
+    ).toEqual(['cp.action.fold-with-layer-order']);
     // Only on the crease pattern: elsewhere the canvas's scope is not in the stack.
     expect(dispatch(['viewport', 'global'], { key: 'G', shiftKey: true })).toEqual([]);
 
@@ -547,10 +544,12 @@ describe('SettingsModal', () => {
     expect(useShortcutStore.getState().overrides['cp.action.fold-with-layer-order']).toEqual([
       { alt: true, shift: true, key: 'k' },
     ]);
-    expect(dispatch(['viewport', 'crease-pattern', 'global'], { key: 'k', altKey: true, shiftKey: true })).toEqual([
-      'cp.action.fold-with-layer-order',
-    ]);
-    expect(dispatch(['viewport', 'crease-pattern', 'global'], { key: 'G', shiftKey: true })).toEqual([]);
+    expect(
+      dispatch(['viewport', 'crease-pattern', 'global'], { key: 'k', altKey: true, shiftKey: true })
+    ).toEqual(['cp.action.fold-with-layer-order']);
+    expect(
+      dispatch(['viewport', 'crease-pattern', 'global'], { key: 'G', shiftKey: true })
+    ).toEqual([]);
   });
 
   /*
@@ -1014,7 +1013,7 @@ describe('SettingsModal', () => {
     ]);
   });
 
-  it("confirms the defaults switch with counts that match what changes", async () => {
+  it('confirms the defaults switch with counts that match what changes', async () => {
     const rendered = renderModal('shortcuts');
     expect(defaultsToggleChecked()).toBe(false);
     expect(rendered.textContent).toContain('Use Oriedita defaults');
@@ -1123,9 +1122,9 @@ describe('SettingsModal', () => {
 
     // And the warning was earned: P reaches the customization, not the default
     // the confirmation counted as moving.
-    expect(getResolvedShortcuts('cp.action.perpendicular-draw', useShortcutStore.getState())).toEqual([
-      { key: 'p' },
-    ]);
+    expect(
+      getResolvedShortcuts('cp.action.perpendicular-draw', useShortcutStore.getState())
+    ).toEqual([{ key: 'p' }]);
     expect(dispatch(['crease-pattern', 'global'], { key: 'p' })).toEqual([
       'cp.action.line-type.mountain',
     ]);
@@ -1183,7 +1182,9 @@ describe('SettingsModal', () => {
       capture.click();
     });
     pressChord({ key: 'j' });
-    expect(shortcutRowFor('Mountain').querySelector('.settings-shortcuts__capture')?.textContent).toBe('J');
+    expect(
+      shortcutRowFor('Mountain').querySelector('.settings-shortcuts__capture')?.textContent
+    ).toBe('J');
 
     const reset = shortcutRowFor('Mountain').querySelector(
       '[aria-label="Reset Mountain shortcut"]'
@@ -1193,7 +1194,9 @@ describe('SettingsModal', () => {
     });
 
     // Back onto M, not onto the A the Ori Studio table ships.
-    expect(shortcutRowFor('Mountain').querySelector('.settings-shortcuts__capture')?.textContent).toBe('M');
+    expect(
+      shortcutRowFor('Mountain').querySelector('.settings-shortcuts__capture')?.textContent
+    ).toBe('M');
   });
 
   it('closes on Escape', () => {

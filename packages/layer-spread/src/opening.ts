@@ -24,12 +24,18 @@ export interface SpreadOpening {
 }
 
 /** The triangle of `face` holding `point`, or the nearest to holding it. */
-function triangleAt(input: SpreadInput, triangles: readonly number[], point: readonly [number, number]): number {
+function triangleAt(
+  input: SpreadInput,
+  triangles: readonly number[],
+  point: readonly [number, number]
+): number {
   let best = triangles[0]!;
   let bestOutside = Infinity;
   for (const t of triangles) {
     const [i, j, k] = input.triangles[t]!;
-    const a = input.xy[i]!, b = input.xy[j]!, c = input.xy[k]!;
+    const a = input.xy[i]!,
+      b = input.xy[j]!,
+      c = input.xy[k]!;
     const det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
     if (det === 0) continue;
     const u = ((point[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (point[1] - a[1])) / det;
@@ -49,11 +55,19 @@ export function spreadOpening(input: SpreadInput, heights: readonly number[]): S
   const slopes: [number, number][] = [];
   let paper = 0;
   for (const [i, j, k] of input.triangles) {
-    const a = input.xy[i]!, b = input.xy[j]!, c = input.xy[k]!;
+    const a = input.xy[i]!,
+      b = input.xy[j]!,
+      c = input.xy[k]!;
     const det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-    const hb = heights[j]! - heights[i]!, hc = heights[k]! - heights[i]!;
+    const hb = heights[j]! - heights[i]!,
+      hc = heights[k]! - heights[i]!;
     const gradient: [number, number] =
-      det === 0 ? [0, 0] : [(hb * (c[1] - a[1]) - hc * (b[1] - a[1])) / det, (hc * (b[0] - a[0]) - hb * (c[0] - a[0])) / det];
+      det === 0
+        ? [0, 0]
+        : [
+            (hb * (c[1] - a[1]) - hc * (b[1] - a[1])) / det,
+            (hc * (b[0] - a[0]) - hb * (c[0] - a[0])) / det,
+          ];
     gradients.push(gradient);
     const area = Math.abs(det) / 2;
     paper += area;
@@ -61,25 +75,34 @@ export function spreadOpening(input: SpreadInput, heights: readonly number[]): S
   }
   const byFace: number[][] = input.faces.map(() => []);
   input.triangleFaces.forEach((face, t) => byFace[face]?.push(t));
-  let parting = 0, weight = 0;
+  let parting = 0,
+    weight = 0;
   for (const cell of input.cells) {
     if (cell.faces.length < 2 || !(cell.area > 0)) continue;
-    const at = cell.faces.map((face) => (byFace[face]?.length ? gradients[triangleAt(input, byFace[face]!, cell.point)]! : null));
+    const at = cell.faces.map((face) =>
+      byFace[face]?.length ? gradients[triangleAt(input, byFace[face]!, cell.point)]! : null
+    );
     for (let k = 0; k + 1 < at.length; k++) {
-      const upper = at[k], lower = at[k + 1];
+      const upper = at[k],
+        lower = at[k + 1];
       if (!upper || !lower) continue;
       parting += cell.area * Math.hypot(upper[0] - lower[0], upper[1] - lower[1]);
       weight += cell.area;
     }
   }
   slopes.sort((p, q) => p[0] - q[0]);
-  let steep = 0, covered = 0;
+  let steep = 0,
+    covered = 0;
   for (const [slope, area] of slopes) {
     covered += area;
     steep = slope;
     if (covered >= 0.99 * paper) break;
   }
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, highest = 0;
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity,
+    highest = 0;
   input.xy.forEach(([x, y], v) => {
     minX = Math.min(minX, x);
     minY = Math.min(minY, y);
@@ -88,5 +111,9 @@ export function spreadOpening(input: SpreadInput, heights: readonly number[]): S
     highest = Math.max(highest, Math.abs(heights[v] ?? 0));
   });
   const diagonal = Math.hypot(maxX - minX, maxY - minY);
-  return { opening: weight > 0 ? parting / weight : 0, steep, reach: diagonal > 0 ? highest / diagonal : 0 };
+  return {
+    opening: weight > 0 ? parting / weight : 0,
+    steep,
+    reach: diagonal > 0 ? highest / diagonal : 0,
+  };
 }

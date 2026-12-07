@@ -1,9 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OristudioCpFoldedFigureEntry, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedFigureEntry,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import { foldedFigureObjScene } from './foldedFigureObjScene';
 
 const mock = vi.hoisted(() => ({
-  state: { oristudioCpDocument: { handle: 7, document: { crease_pattern: { line_segments: [] } } } as unknown },
+  state: {
+    oristudioCpDocument: {
+      handle: 7,
+      document: { crease_pattern: { line_segments: [] } },
+    } as unknown,
+  },
   stale: vi.fn(() => false),
   route: vi.fn(() => ({ kind: 'flat', lineIds: [1, 2, 3] })),
   liveScene: vi.fn(),
@@ -14,19 +22,30 @@ const mock = vi.hoisted(() => ({
     free: vi.fn(async () => {}),
   },
 }));
-vi.mock('../../store/workspaceStore', () => ({ useWorkspaceStore: { getState: () => mock.state } }));
-vi.mock('../../store/workspaceStore/cpFoldRuntimeBindings', () => ({ createCpFoldRuntime: () => mock.runtime }));
+vi.mock('../../store/workspaceStore', () => ({
+  useWorkspaceStore: { getState: () => mock.state },
+}));
+vi.mock('../../store/workspaceStore/cpFoldRuntimeBindings', () => ({
+  createCpFoldRuntime: () => mock.runtime,
+}));
 vi.mock('../../store/workspaceStore/oristudioCpRuntime', () => ({
   getOristudioCpFoldedFigurePaperScene: mock.liveScene,
 }));
-vi.mock('./foldedFigureStaleness', () => ({ isFoldedFigureStale: mock.stale, reselectFoldableLineIds: () => [1, 2, 3, 4] }));
+vi.mock('./foldedFigureStaleness', () => ({
+  isFoldedFigureStale: mock.stale,
+  reselectFoldableLineIds: () => [1, 2, 3, 4],
+}));
 vi.mock('./foldRoute', () => ({ resolveFoldRoute: mock.route }));
 
-const SCENE = { faces: [{ outline: [], points: [], front_up: true, edges: [] }] } as unknown as OristudioCpFoldedPaperScene;
+const SCENE = {
+  faces: [{ outline: [], points: [], front_up: true, edges: [] }],
+} as unknown as OristudioCpFoldedPaperScene;
 const MODEL = { state: 'front', rotation: 0, scale: 1 };
 
 /** A flat figure reopened from its file: its picture and snapshot, no handle, solution 3 shown. */
-function reopened(overrides: Partial<OristudioCpFoldedFigureEntry> = {}): OristudioCpFoldedFigureEntry {
+function reopened(
+  overrides: Partial<OristudioCpFoldedFigureEntry> = {}
+): OristudioCpFoldedFigureEntry {
   return {
     id: 'figure',
     handle: null,
@@ -50,17 +69,26 @@ beforeEach(() => {
   mock.stale.mockReturnValue(false);
   mock.route.mockReturnValue({ kind: 'flat', lineIds: [1, 2, 3] });
   mock.runtime.fold.mockResolvedValue(folded(1));
-  mock.runtime.foldToCase.mockResolvedValue({ discoveredCases: 3, currentCase: 3, displayStyle: 'Paper5', outcome: 'Solved' });
+  mock.runtime.foldToCase.mockResolvedValue({
+    discoveredCases: 3,
+    currentCase: 3,
+    displayStyle: 'Paper5',
+    outcome: 'Solved',
+  });
   mock.runtime.paperScene.mockResolvedValue(SCENE);
   mock.liveScene.mockResolvedValue(SCENE);
 });
 
 describe('foldedFigureObjScene', () => {
   it('has none for a 3D figure, a fold with no layer order, or a figure with no recorded creases', () => {
-    expect(foldedFigureObjScene(reopened({ folded3d: {} as OristudioCpFoldedFigureEntry['folded3d'] }))).toBeNull();
+    expect(
+      foldedFigureObjScene(reopened({ folded3d: {} as OristudioCpFoldedFigureEntry['folded3d'] }))
+    ).toBeNull();
     expect(foldedFigureObjScene(reopened({ snapshot: null }))).toBeNull();
     expect(
-      foldedFigureObjScene(reopened({ snapshot: { ...reopened().snapshot!, outcome: 'NoSolutions' } }))
+      foldedFigureObjScene(
+        reopened({ snapshot: { ...reopened().snapshot!, outcome: 'NoSolutions' } })
+      )
     ).toBeNull();
     expect(foldedFigureObjScene(reopened({ sourceBounds: null }))).toBeNull();
   });
@@ -88,16 +116,31 @@ describe('foldedFigureObjScene', () => {
   });
 
   it('refuses a fold that would not be the one drawn, and lets it go', async () => {
-    mock.runtime.foldToCase.mockResolvedValue({ discoveredCases: 2, currentCase: 2, displayStyle: 'Paper5', outcome: 'Solved' });
-    await expect(foldedFigureObjScene(reopened())!()).rejects.toMatchObject({ reason: 'needs-refold' });
+    mock.runtime.foldToCase.mockResolvedValue({
+      discoveredCases: 2,
+      currentCase: 2,
+      displayStyle: 'Paper5',
+      outcome: 'Solved',
+    });
+    await expect(foldedFigureObjScene(reopened())!()).rejects.toMatchObject({
+      reason: 'needs-refold',
+    });
     expect(mock.runtime.paperScene).not.toHaveBeenCalled();
     expect(mock.runtime.free).toHaveBeenCalledWith(42);
   });
 
   it.each([
     ['its creases moved since it was folded', () => mock.stale.mockReturnValue(true), reopened()],
-    ['its layer order was set by hand', () => {}, reopened({ snapshot: { ...reopened().snapshot!, shown_order: 'given' } })],
-    ['its creases now fold in 3D', () => mock.route.mockReturnValue({ kind: 'spatial', lineIds: [1] }), reopened()],
+    [
+      'its layer order was set by hand',
+      () => {},
+      reopened({ snapshot: { ...reopened().snapshot!, shown_order: 'given' } }),
+    ],
+    [
+      'its creases now fold in 3D',
+      () => mock.route.mockReturnValue({ kind: 'spatial', lineIds: [1] }),
+      reopened(),
+    ],
   ])('refuses without folding when %s', async (_why, arrange, figure) => {
     arrange();
     await expect(foldedFigureObjScene(figure)!()).rejects.toMatchObject({ reason: 'needs-refold' });

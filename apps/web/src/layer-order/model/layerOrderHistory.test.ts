@@ -12,8 +12,10 @@ import {
 } from './layerOrderHistory';
 
 /** Undo and redo with nothing in flight: the move lands at once, from the past as it is. */
-const undone = <T>(history: LayerHistory<T>, present: T) => landed(history, history.past.length, { kind: 'undo', present });
-const redone = <T>(history: LayerHistory<T>, present: T) => landed(history, history.past.length, { kind: 'redo', present });
+const undone = <T>(history: LayerHistory<T>, present: T) =>
+  landed(history, history.past.length, { kind: 'undo', present });
+const redone = <T>(history: LayerHistory<T>, present: T) =>
+  landed(history, history.past.length, { kind: 'redo', present });
 
 describe('the local history', () => {
   it('starts empty', () => {
@@ -53,18 +55,33 @@ describe('a commit or a step landing', () => {
 
   it('with nothing recorded since, moves as a new edit, undo and redo do', () => {
     expect(landed(start, 2, { kind: 'record', entry: 'c' })).toEqual(recorded(start, 'c'));
-    expect(landed(start, 2, { kind: 'undo', present: 'c' })).toEqual({ past: ['a'], future: ['c', 'x', 'y'] });
-    expect(landed(start, 2, { kind: 'redo', present: 'c' })).toEqual({ past: ['a', 'b', 'c'], future: ['y'] });
+    expect(landed(start, 2, { kind: 'undo', present: 'c' })).toEqual({
+      past: ['a'],
+      future: ['c', 'x', 'y'],
+    });
+    expect(landed(start, 2, { kind: 'redo', present: 'c' })).toEqual({
+      past: ['a', 'b', 'c'],
+      future: ['y'],
+    });
     expect(landed(start, 2, { kind: 'none' })).toBe(start);
   });
 
   it('keeps the sentence’s edits made while it was in flight on top of it, with the future they dropped', () => {
     // Asked with two entries in the past; two edits went on while it ran, dropping the future.
     const since = recorded(recorded(start, 'e1'), 'e2');
-    expect(landed(since, 2, { kind: 'record', entry: 'c' })).toEqual({ past: ['a', 'b', 'c', 'e1', 'e2'], future: [] });
+    expect(landed(since, 2, { kind: 'record', entry: 'c' })).toEqual({
+      past: ['a', 'b', 'c', 'e1', 'e2'],
+      future: [],
+    });
     // An undo asked then takes back 'b', the entry before the edits; its redo went with the future.
-    expect(landed(since, 2, { kind: 'undo', present: 'c' })).toEqual({ past: ['a', 'e1', 'e2'], future: [] });
-    expect(landed(since, 2, { kind: 'redo', present: 'c' })).toEqual({ past: ['a', 'b', 'c', 'e1', 'e2'], future: [] });
+    expect(landed(since, 2, { kind: 'undo', present: 'c' })).toEqual({
+      past: ['a', 'e1', 'e2'],
+      future: [],
+    });
+    expect(landed(since, 2, { kind: 'redo', present: 'c' })).toEqual({
+      past: ['a', 'b', 'c', 'e1', 'e2'],
+      future: [],
+    });
     expect(landed(since, 2, { kind: 'none' })).toBe(since);
   });
 });

@@ -15,11 +15,20 @@
  * Pure types, constants and predicates: no React, no store, no wasm.
  */
 
-import type { OristudioCpFolded3dAuxLines, OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFolded3dAuxLines,
+  OristudioCpFolded3dRenderModel,
+} from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import type { FoldPaperSide } from '../document/foldSequenceDocument';
 // Types only: `foldEngineWire.ts` imports this module's lists, so nothing here runs from it.
-import type { FoldIsometry, FoldReport, FoldSceneCrease, FoldSceneCreaseMark, FoldView } from './foldEngineWire';
+import type {
+  FoldIsometry,
+  FoldReport,
+  FoldSceneCrease,
+  FoldSceneCreaseMark,
+  FoldView,
+} from './foldEngineWire';
 
 /**
  * A 3D state's and a 3D fold's own refusals, in `SpatialRefusal::code`'s
@@ -49,6 +58,10 @@ export const FOLD_SPATIAL_REFUSAL_CODES = [
   'edit_seed',
   'edit_crossing',
   'needs_up',
+  'compound_working_plane',
+  'compound_clearance',
+  'squash_working_plane',
+  'squash_clearance',
   'up_not_in_face',
   'fold_paper_held',
   'folds_past_flat',
@@ -103,7 +116,9 @@ export type FoldSceneErrorCode = (typeof FOLD_SCENE_ERROR_CODES)[number];
  * caller asked what a 3D state has no answer for yet.
  */
 export function isFoldPlacedParent(error: unknown): boolean {
-  return Boolean(error && typeof error === 'object' && 'code' in error && error.code === 'placed_parent');
+  return Boolean(
+    error && typeof error === 'object' && 'code' in error && error.code === 'placed_parent'
+  );
 }
 
 /** A 3D state's open creases, front-relative, and how many planes its paper lies in. */

@@ -62,14 +62,14 @@ describe('parseJavaProperties', () => {
       // continuation backslash leaves the *next* line able to open a comment.
       // All three expectations were read off java.util.Properties.load().
       const bogus = parseJavaProperties(
-        'foldAction=ctrl shift Z\n\\\n!angleBisectorAction=ctrl pressed B\n',
+        'foldAction=ctrl shift Z\n\\\n!angleBisectorAction=ctrl pressed B\n'
       );
       expect([...bogus.keys()]).toEqual(['foldAction']);
 
       // Worse than a bogus key: the "comment" ends in a backslash, so reading it
       // as data swallows the real binding on the line after it.
       const swallowed = parseJavaProperties(
-        '\\\n# a comment ending in a backslash \\\nfoldAction=ctrl shift Z\n',
+        '\\\n# a comment ending in a backslash \\\nfoldAction=ctrl shift Z\n'
       );
       expect([...swallowed.keys()]).toEqual(['foldAction']);
       expect(swallowed.get('foldAction')).toEqual({ kind: 'value', value: 'ctrl shift Z' });

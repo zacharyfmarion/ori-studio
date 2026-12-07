@@ -107,9 +107,7 @@ export function selectComponent(fold, index) {
   const components = vertexComponents(vertices.length, edges);
   const chosen = components[index];
   if (!chosen) {
-    throw new Error(
-      `--component ${index}: file has ${components.length} component(s)`
-    );
+    throw new Error(`--component ${index}: file has ${components.length} component(s)`);
   }
   const vertexMap = new Map(chosen.map((v, i) => [v, i]));
   const keptEdges = [];
@@ -128,9 +126,7 @@ export function selectComponent(fold, index) {
   for (const key of EDGE_ARRAYS) {
     if (Array.isArray(fold[key])) out[key] = keptEdges.map((e) => fold[key][e]);
   }
-  out.faces_vertices = keptFaces.map((f) =>
-    faces[f].map((v) => vertexMap.get(v))
-  );
+  out.faces_vertices = keptFaces.map((f) => faces[f].map((v) => vertexMap.get(v)));
   for (const key of FACE_ARRAYS) {
     if (!Array.isArray(fold[key])) continue;
     out[key] = keptFaces.map((f) =>
@@ -221,16 +217,10 @@ function main(argv) {
     );
   }
   if (Array.isArray(fold.edges_foldAngle)) {
-    out.edges_foldAngle = fold.edges_foldAngle.map((a) =>
-      round(a, options.precision)
-    );
+    out.edges_foldAngle = fold.edges_foldAngle.map((a) => round(a, options.precision));
   }
 
-  process.stdout.write(
-    options.pretty
-      ? `${JSON.stringify(out, null, 2)}\n`
-      : JSON.stringify(out)
-  );
+  process.stdout.write(options.pretty ? `${JSON.stringify(out, null, 2)}\n` : JSON.stringify(out));
 }
 
 if (process.argv[1] && import.meta.url.endsWith(basename(process.argv[1]))) {

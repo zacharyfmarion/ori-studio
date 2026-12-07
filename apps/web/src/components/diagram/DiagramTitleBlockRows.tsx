@@ -1,9 +1,21 @@
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
-import { TITLE_BLOCK_ART_SIZE_DEFAULTS, TITLE_BLOCK_ART_SIZE_RANGE } from '../../diagram/document/diagramDocument';
+import {
+  TITLE_BLOCK_ART_SIZE_DEFAULTS,
+  TITLE_BLOCK_ART_SIZE_RANGE,
+} from '../../diagram/document/diagramDocument';
 import type { TitleBlockPartChoices } from '../../diagram/pages/titleBlockChoices';
-import { useDiagramTitleBlock, type TitleBlockArtSize } from '../../diagram/pages/useDiagramTitleBlock';
-import { SelectRow, SliderRow, TextAreaRow, ToggleRow, type SelectRowOption } from '../ui/fieldRows';
+import {
+  useDiagramTitleBlock,
+  type TitleBlockArtSize,
+} from '../../diagram/pages/useDiagramTitleBlock';
+import {
+  SelectRow,
+  SliderRow,
+  TextAreaRow,
+  ToggleRow,
+  type SelectRowOption,
+} from '../ui/fieldRows';
 import { DiagramTitleBlockBandColorRow } from './DiagramTitleBlockBandColorRow';
 import { DiagramTitleBlockCredits } from './DiagramTitleBlockCredits';
 
@@ -31,11 +43,17 @@ export function DiagramTitleBlockRows() {
   const { t, i18n } = useTranslation();
   const block = useDiagramTitleBlock();
   const { readOnly } = block;
-  const step = (number: number) => t('panels:diagram.pagePane.titleBlock.step', 'Step {{number}}', { number });
-  const auto = (number: number) => t('panels:diagram.pagePane.titleBlock.auto', 'Auto (step {{number}})', { number });
+  const step = (number: number) =>
+    t('panels:diagram.pagePane.titleBlock.step', 'Step {{number}}', { number });
+  const auto = (number: number) =>
+    t('panels:diagram.pagePane.titleBlock.auto', 'Auto (step {{number}})', { number });
   const none = t('panels:diagram.pagePane.titleBlock.none', 'None');
   /** Auto, each step offered, `more` (the pattern's file), and None. */
-  const options = (part: TitleBlockPartChoices, autoNone: string, more: SelectRowOption[] = []): SelectRowOption[] => [
+  const options = (
+    part: TitleBlockPartChoices,
+    autoNone: string,
+    more: SelectRowOption[] = []
+  ): SelectRowOption[] => [
     { id: 'auto', label: part.autoNumber === null ? autoNone : auto(part.autoNumber) },
     ...part.steps.map((each) => ({ id: each.choice, label: step(each.number) })),
     ...more,
@@ -53,9 +71,13 @@ export function DiagramTitleBlockRows() {
       t('panels:diagram.pagePane.titleBlock.autoNoneLinked', 'Auto (none linked)'),
       part.file ? [{ id: 'upload', label: part.file.name }] : []
     ),
-    { id: UPLOAD_PATTERN, label: t('panels:diagram.pagePane.titleBlock.uploadPattern', 'Upload a CP or FOLD file…') },
+    {
+      id: UPLOAD_PATTERN,
+      label: t('panels:diagram.pagePane.titleBlock.uploadPattern', 'Upload a CP or FOLD file…'),
+    },
   ];
-  const percent = (value: number) => new Intl.NumberFormat(i18n.language, { style: 'percent' }).format(value / 100);
+  const percent = (value: number) =>
+    new Intl.NumberFormat(i18n.language, { style: 'percent' }).format(value / 100);
   /**
    * A size's slider, in percent of the block's height, handed over where it is let go: only as far as keeps the
    * model on the pattern's corner with the other size as it is.
@@ -75,7 +97,11 @@ export function DiagramTitleBlockRows() {
         valueText={percent}
         disabled={readOnly}
         onCommit={(value) => block.setSize(key, value / 100)}
-        onReset={block.sizes[key] !== TITLE_BLOCK_ART_SIZE_DEFAULTS[key] ? () => block.setSize(key, 'default') : undefined}
+        onReset={
+          block.sizes[key] !== TITLE_BLOCK_ART_SIZE_DEFAULTS[key]
+            ? () => block.setSize(key, 'default')
+            : undefined
+        }
       />
     );
   };
@@ -87,7 +113,11 @@ export function DiagramTitleBlockRows() {
           'panels:diagram.pagePane.titleBlock.showHelp',
           'The title and its credits, the crease pattern and the finished model, at the top of the first page.'
         )}
-        note={block.fits ? undefined : t('panels:diagram.pagePane.titleBlock.needsRows', 'Needs two rows or more')}
+        note={
+          block.fits
+            ? undefined
+            : t('panels:diagram.pagePane.titleBlock.needsRows', 'Needs two rows or more')
+        }
         checked={block.shown}
         disabled={readOnly || !block.fits}
         onChange={block.setEnabled}
@@ -142,19 +172,29 @@ export function DiagramTitleBlockRows() {
               'The finished model, drawn from a step’s picture. Auto uses the last step with one.'
             )}
             note={reason(block.model, (number) =>
-              t('panels:diagram.pages.titleBlock.stepNoPicture', 'Step {{number}} has no picture yet', { number })
+              t(
+                'panels:diagram.pages.titleBlock.stepNoPicture',
+                'Step {{number}} has no picture yet',
+                { number }
+              )
             )}
             nested
             value={block.model.value}
             disabled={readOnly}
-            options={options(block.model, t('panels:diagram.pagePane.titleBlock.autoNoPicture', 'Auto (no pictures)'))}
+            options={options(
+              block.model,
+              t('panels:diagram.pagePane.titleBlock.autoNoPicture', 'Auto (no pictures)')
+            )}
             onChange={block.setModel}
           />
           {block.model.value !== 'none' &&
             sizeRow(
               'modelSize',
               t('panels:diagram.pagePane.titleBlock.modelSize', 'Model size'),
-              t('panels:diagram.pagePane.titleBlock.modelSizeHelp', 'The model’s height, as a share of the title block’s.')
+              t(
+                'panels:diagram.pagePane.titleBlock.modelSizeHelp',
+                'The model’s height, as a share of the title block’s.'
+              )
             )}
           <SelectRow
             label={t('panels:diagram.pagePane.titleBlock.pattern', 'Crease pattern')}
@@ -164,9 +204,16 @@ export function DiagramTitleBlockRows() {
             )}
             note={
               block.pattern.file && !block.pattern.file.gives
-                ? t('panels:diagram.pages.titleBlock.fileNoPattern', 'The uploaded file has no folds')
+                ? t(
+                    'panels:diagram.pages.titleBlock.fileNoPattern',
+                    'The uploaded file has no folds'
+                  )
                 : reason(block.pattern, (number) =>
-                    t('panels:diagram.pages.titleBlock.stepNoPattern', 'Step {{number}} has no crease pattern', { number })
+                    t(
+                      'panels:diagram.pages.titleBlock.stepNoPattern',
+                      'Step {{number}} has no crease pattern',
+                      { number }
+                    )
                   )
             }
             nested
@@ -174,7 +221,9 @@ export function DiagramTitleBlockRows() {
             disabled={readOnly}
             options={patternOptions(block.pattern)}
             // The upload entry opens the picker inside this very event: a browser allows one only from a gesture.
-            onChange={(choice) => (choice === UPLOAD_PATTERN ? block.uploadPattern() : block.setPattern(choice))}
+            onChange={(choice) =>
+              choice === UPLOAD_PATTERN ? block.uploadPattern() : block.setPattern(choice)
+            }
           />
           {block.pattern.value !== 'none' &&
             sizeRow(

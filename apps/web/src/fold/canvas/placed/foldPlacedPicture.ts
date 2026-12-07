@@ -32,13 +32,22 @@ import { foldPosedMesh } from './foldPlacedSpread';
 import { foldStateDefaultView } from './foldPlacedViews';
 
 /** The card's page, as a flat state's card has it (`foldStatePicture`'s). */
-const CARD_PAGE = { sheet: { mm: 30 }, paddingMm: 0.5, background: null, keepHiddenFaces: false } as const;
+const CARD_PAGE = {
+  sheet: { mm: 30 },
+  paddingMm: 0.5,
+  background: null,
+  keepHiddenFaces: false,
+} as const;
 
 /** The square the picture is built in, CSS px: the page fits the figure, so only the pens' allowance reads it. */
 const CARD_BOX_PX = 300;
 
 /** The camera a card is drawn at: the state's default view under its home camera, the model filling the box. */
-export function foldPlacedCardCamera(scene: FoldPlacedScene, built: Pick<FoldPlacedMesh, 'kernel'>, mesh: Pick<Folded3dMesh, 'center' | 'radius'>): CameraUniforms {
+export function foldPlacedCardCamera(
+  scene: FoldPlacedScene,
+  built: Pick<FoldPlacedMesh, 'kernel'>,
+  mesh: Pick<Folded3dMesh, 'center' | 'radius'>
+): CameraUniforms {
   const home = foldHomeRotation(scene.view);
   const view = foldOrbitView(foldStateDefaultView(scene, home), foldHomeOrient(home, built.kernel));
   return cameraUniforms(
@@ -63,18 +72,28 @@ export function foldPlacedPictureScene(
 ): PaperScene | null {
   if (!built) return null;
   const drawn = mesh ?? built.mesh;
-  const picture = folded3dPaperScene(drawn, scene.spatial.render, foldPlacedCardCamera(scene, built, drawn), {
-    style,
-    markHidden: true,
-    tolerances: FOLD_KERNEL_TOLERANCES,
-    displayStyle: 'Paper5',
-  });
+  const picture = folded3dPaperScene(
+    drawn,
+    scene.spatial.render,
+    foldPlacedCardCamera(scene, built, drawn),
+    {
+      style,
+      markHidden: true,
+      tolerances: FOLD_KERNEL_TOLERANCES,
+      displayStyle: 'Paper5',
+    }
+  );
   return picture.items.length > 0 ? picture : null;
 }
 
 function svgUrl(picture: PaperScene | null, style: PaperStyle): string | null {
   if (!picture) return null;
-  const { svg } = paperSceneToSvg(picture, surfacePaperStyle(style, PAPER_STYLE_POLICIES['folded-3d']), CARD_PAGE, 'figure');
+  const { svg } = paperSceneToSvg(
+    picture,
+    surfacePaperStyle(style, PAPER_STYLE_POLICIES['folded-3d']),
+    CARD_PAGE,
+    'figure'
+  );
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 

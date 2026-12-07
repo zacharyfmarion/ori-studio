@@ -203,7 +203,8 @@ export function prepareSvgForRaster(text: string, maxDimension: number): Prepare
     (image.getAttribute('href') ?? image.getAttributeNS(XLINK_NS, 'href') ?? '').startsWith('data:')
   );
   for (const image of embedded) image.remove();
-  const markupWithoutEmbeddedImages = embedded.length > 0 ? serializer.serializeToString(root) : null;
+  const markupWithoutEmbeddedImages =
+    embedded.length > 0 ? serializer.serializeToString(root) : null;
   return { markup, markupWithoutEmbeddedImages, ...raster };
 }
 

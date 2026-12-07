@@ -36,7 +36,10 @@ export function createAppFoldStartingSheetFlow(): FoldStartingSheetFlow {
  * as `useFoldImportFlow` is Import CP's: made when the dialog mounts, let go
  * when it unmounts.
  */
-export function useFoldStartingSheetFlow(): { flow: FoldStartingSheetFlow | null; state: FoldStartingSheetState } {
+export function useFoldStartingSheetFlow(): {
+  flow: FoldStartingSheetFlow | null;
+  state: FoldStartingSheetState;
+} {
   const [flow, setFlow] = useState<FoldStartingSheetFlow | null>(null);
   useEffect(() => {
     const made = createAppFoldStartingSheetFlow();

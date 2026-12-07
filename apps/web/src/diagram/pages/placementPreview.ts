@@ -1,6 +1,13 @@
 import type { DiagramPagesLayout, LayoutCell } from './diagramPageLayout';
 import { flowLane, handoverHeight } from './flowLane';
-import { lanePicture, laneFollowsPlacement, markOutsideMargin, partBox, translateCell, type PagePart } from './pagePlacement';
+import {
+  lanePicture,
+  laneFollowsPlacement,
+  markOutsideMargin,
+  partBox,
+  translateCell,
+  type PagePart,
+} from './pagePlacement';
 
 /**
  * Local preview geometry. No font loading, layout, document writes, or
@@ -23,7 +30,7 @@ export function previewPlacement(
   dx: number,
   dy: number,
   factor = 1,
-  caption?: LayoutCell['text'],
+  caption?: LayoutCell['text']
 ): DiagramPagesLayout {
   const layout: DiagramPagesLayout = {
     ...base,
@@ -45,7 +52,10 @@ export function previewPlacement(
     };
     page.cells[index] = cell;
     // The lane runs through the picture: it follows the step where the drag moves or resizes it.
-    follows.set(pageIndex, { index, follows: part === 'frame' || part === 'picture' || factor !== 1 || laneFollowsPlacement(old) });
+    follows.set(pageIndex, {
+      index,
+      follows: part === 'frame' || part === 'picture' || factor !== 1 || laneFollowsPlacement(old),
+    });
     // Symbols are re-placed on drop, once the final layout is ready.
   });
   // The pages whose lane may move: the step's, and the ones before and after it, whose lane meets it.
@@ -78,7 +88,13 @@ export function previewPlacement(
     const shared = (before: number) => {
       const [a, b] = [layout.pages[before]?.flow, layout.pages[before + 1]?.flow];
       const [aStops, bStops] = [stops[before], stops[before + 1]];
-      return a && b && aStops && bStops ? handoverHeight({ plan: a.plan, stops: aStops }, { plan: b.plan, stops: bStops }, halfWidth) : null;
+      return a && b && aStops && bStops
+        ? handoverHeight(
+            { plan: a.plan, stops: aStops },
+            { plan: b.plan, stops: bStops },
+            halfWidth
+          )
+        : null;
     };
     const flow = {
       ...page.flow,

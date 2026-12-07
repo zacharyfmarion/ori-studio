@@ -7,7 +7,10 @@ const menu = vi.hoisted(() => ({ handleMenuAction: vi.fn() }));
 vi.mock('../commands/menuActions', () => ({ handleMenuAction: menu.handleMenuAction }));
 
 const capabilities = vi.hoisted(() => ({
-  value: {} as Record<string, { enabled: boolean; visible: boolean; label: string; reason: string }>,
+  value: {} as Record<
+    string,
+    { enabled: boolean; visible: boolean; label: string; reason: string }
+  >,
 }));
 
 vi.mock('../store/workspaceStore/useWorkspaceCapabilities', () => ({
@@ -78,29 +81,32 @@ describe('the canvas history pills', () => {
     expect(buttons().map((each) => each.getAttribute('aria-label'))).toEqual(['Undo', 'Redo']);
   });
 
-  it.each(['diagram', 'fold'] as const)('leaves the %s workspace’s to its own toolbar', (workspace) => {
-    // Both have a history of their own, but their panes open with a toolbar
-    // where the lane sits, and pills there would cover its right end (measured
-    // on Fold at 375px: Undo and Redo over the Settings pill). Their buttons
-    // are in the toolbar instead.
-    useLayoutStore.setState({ activeWorkspace: workspace });
+  it.each(['diagram', 'fold'] as const)(
+    'leaves the %s workspace’s to its own toolbar',
+    (workspace) => {
+      // Both have a history of their own, but their panes open with a toolbar
+      // where the lane sits, and pills there would cover its right end (measured
+      // on Fold at 375px: Undo and Redo over the Settings pill). Their buttons
+      // are in the toolbar instead.
+      useLayoutStore.setState({ activeWorkspace: workspace });
 
-    render();
+      render();
 
-    expect(buttons()).toHaveLength(0);
-  });
+      expect(buttons()).toHaveLength(0);
+    }
+  );
 
   it.each(['design', 'simulate', 'references'] as const)(
     'renders nothing in the %s workspace',
     (workspace) => {
-    // Simulate and References show both in their Edit menu, but they act on the
-    // crease pattern you are not looking at; Design's panes are a separate piece
-    // of work. A pill that edits something off-screen is worse than no pill.
-    useLayoutStore.setState({ activeWorkspace: workspace });
+      // Simulate and References show both in their Edit menu, but they act on the
+      // crease pattern you are not looking at; Design's panes are a separate piece
+      // of work. A pill that edits something off-screen is worse than no pill.
+      useLayoutStore.setState({ activeWorkspace: workspace });
 
-    render();
+      render();
 
-    expect(buttons()).toHaveLength(0);
+      expect(buttons()).toHaveLength(0);
     }
   );
 

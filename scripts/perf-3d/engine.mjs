@@ -21,7 +21,9 @@ import { fmt, load, machine, now, options, perfDir, readModel, stats } from './l
 
 const opt = options();
 if (!opt.get('label') || !opt.get('osf')) {
-  throw new Error('usage: node scripts/perf-3d/engine.mjs --label <label> --osf <model.osf> [--reps 5] [--landmarks]');
+  throw new Error(
+    'usage: node scripts/perf-3d/engine.mjs --label <label> --osf <model.osf> [--reps 5] [--landmarks]'
+  );
 }
 const label = opt.get('label');
 const reps = Number(opt.get('reps', 5));
@@ -34,11 +36,16 @@ mkdirSync(outDir, { recursive: true });
 const loadStart = load();
 
 const app = await import(pathToFileURL(join(buildDir, 'app.mjs')).href);
-const wasm = await import(pathToFileURL(join(buildDir, 'fold-wasm', 'oristudio_fold_wasm.js')).href);
+const wasm = await import(
+  pathToFileURL(join(buildDir, 'fold-wasm', 'oristudio_fold_wasm.js')).href
+);
 wasm.initSync({ module: readFileSync(join(buildDir, 'fold-wasm', 'oristudio_fold_wasm_bg.wasm')) });
 const build = JSON.parse(readFileSync(join(buildDir, 'build.json'), 'utf8'));
 
-const sequences = (model.doc.workspace?.foldSequences ?? []).map((raw, index) => ({ index, held: app.readFoldSequence(raw) }));
+const sequences = (model.doc.workspace?.foldSequences ?? []).map((raw, index) => ({
+  index,
+  held: app.readFoldSequence(raw),
+}));
 
 /** What a 3D scene holds, by count (never its contents). */
 function characterise(scene, summary) {
@@ -107,8 +114,18 @@ function planePoints(scene, key) {
   const home = app.foldHomeRotation(scene.view);
   const pivot = app.foldMeshPivot(built, home);
   const orient = app.foldHomeOrient(home, built.kernel);
-  const frame = { view: { origin: [500, 900], ex: [600, 0], ey: [0, -600] }, viewport: { width: 1600, height: 1000, dpr: 2 } };
-  const camera = app.foldPlacedCameraUniforms(app.foldPlacedCamera(frame, pivot, app.foldOrbitView({ yaw: 0, pitch: -0.65, roll: 0 }, orient)), built.mesh);
+  const frame = {
+    view: { origin: [500, 900], ex: [600, 0], ey: [0, -600] },
+    viewport: { width: 1600, height: 1000, dpr: 2 },
+  };
+  const camera = app.foldPlacedCameraUniforms(
+    app.foldPlacedCamera(
+      frame,
+      pivot,
+      app.foldOrbitView({ yaw: 0, pitch: -0.65, roll: 0 }, orient)
+    ),
+    built.mesh
+  );
   const map = app.foldPlacedMap(scene.spatial, built, { camera, pivot, turn: 0, mesh: built.mesh });
   const points = Array.from({ length: map.planes }, (_, p) => {
     const face = map.planeFaces(p)[0];
@@ -145,9 +162,12 @@ async function replayOnce(sequence, rep) {
     returnTo: async (current, target, history) => calls.returnTo(current, target, history),
     release: async (states) => calls.release(states),
   };
-  const replayer = app.createFoldReplayer(app.createFoldEnginePort(source, wasm.fold_engine_version()), {
-    capacity: sequence.steps.length + 1,
-  });
+  const replayer = app.createFoldReplayer(
+    app.createFoldEnginePort(source, wasm.fold_engine_version()),
+    {
+      capacity: sequence.steps.length + 1,
+    }
+  );
   const started = now();
   const result = await replayer.run({ sequence, loadId: 1 });
   const replayMs = now() - started;
@@ -185,12 +205,21 @@ async function replayOnce(sequence, rep) {
         row.cloneMs = now() - t;
       }
       if (rep === 0) {
-        row.counts = row.placed ? characterise(scene, summary) : { faces: summary.faces, summaryPairs: summary.pairs, bytes: { scene: JSON.stringify(scene).length } };
+        row.counts = row.placed
+          ? characterise(scene, summary)
+          : {
+              faces: summary.faces,
+              summaryPairs: summary.pairs,
+              bytes: { scene: JSON.stringify(scene).length },
+            };
         if (row.placed) {
           const base = join(outDir, `seq${sequence.index}-step${k}`);
           writeFileSync(`${base}.scene.json`, JSON.stringify(scene));
           writeFileSync(`${base}.report.json`, JSON.stringify(reports.get(node.id) ?? null));
-          writeFileSync(`${base}.op.json`, JSON.stringify({ op: node.op, spread: node.spread ?? null }));
+          writeFileSync(
+            `${base}.op.json`,
+            JSON.stringify({ op: node.op, spread: node.spread ?? null })
+          );
           row.saved = `${base}.scene.json`;
         }
       }
@@ -221,7 +250,11 @@ async function replayOnce(sequence, rep) {
           }
         }
         // The answers, for client.mjs's plane pick index (the first hover after a settle).
-        if (rep === 0) writeFileSync(join(outDir, `seq${sequence.index}-step${k}.landmarks.json`), JSON.stringify(answers));
+        if (rep === 0)
+          writeFileSync(
+            join(outDir, `seq${sequence.index}-step${k}.landmarks.json`),
+            JSON.stringify(answers)
+          );
       }
     }
     steps.push(row);
@@ -256,7 +289,9 @@ for (const { index, held } of sequences) {
   const runs = [];
   for (let rep = 0; rep < reps; rep++) {
     runs.push(await replayOnce(sequence, rep));
-    console.log(`  sequence ${index}: run ${rep + 1}/${reps}, replay ${fmt(runs.at(-1).replayMs)} ms, load ${load()[0]}`);
+    console.log(
+      `  sequence ${index}: run ${rep + 1}/${reps}, replay ${fmt(runs.at(-1).replayMs)} ms, load ${load()[0]}`
+    );
   }
   const first = runs[0];
   const pick = (k, key) => stats(runs.map((r) => r.steps[k][key]));
@@ -265,7 +300,11 @@ for (const { index, held } of sequences) {
     const toHere = runs.map((r) => {
       let total = r.sheetMs ?? 0;
       const byId = new Map(r.steps.map((s) => [s.id, s]));
-      for (let at = sequence.steps[k]; at; at = at.parent ? sequence.steps.find((s) => s.id === at.parent) : null)
+      for (
+        let at = sequence.steps[k];
+        at;
+        at = at.parent ? sequence.steps.find((s) => s.id === at.parent) : null
+      )
         total += byId.get(at.id)?.stepMs ?? 0;
       return total;
     });
@@ -285,32 +324,51 @@ for (const { index, held } of sequences) {
       sceneWarmMs: pick(k, 'sceneWarmMs'),
       cloneMs: row.placed ? pick(k, 'cloneMs') : undefined,
       landmarksMs: row.landmarksMs
-        ? Object.fromEntries(Object.keys(row.landmarksMs).map((key) => [key, stats(runs.map((r) => r.steps[k].landmarksMs?.[key]))]))
+        ? Object.fromEntries(
+            Object.keys(row.landmarksMs).map((key) => [
+              key,
+              stats(runs.map((r) => r.steps[k].landmarksMs?.[key])),
+            ])
+          )
         : undefined,
       landmarkCounts: row.landmarkCounts,
       counts: row.counts,
       saved: row.saved,
     };
   });
-  report.sequences.push({ index, steps: rows.length, sheetMs: stats(runs.map((r) => r.sheetMs)), replayMs: stats(runs.map((r) => r.replayMs)), rows });
+  report.sequences.push({
+    index,
+    steps: rows.length,
+    sheetMs: stats(runs.map((r) => r.sheetMs)),
+    replayMs: stats(runs.map((r) => r.replayMs)),
+    rows,
+  });
 }
 report.loadEnd = load();
 writeFileSync(join(outDir, 'engine.json'), JSON.stringify(report, null, 1) + '\n');
 
-console.log(`engine ${report.engineVersion}, ${reps} runs, load ${loadStart.join(' ')} -> ${report.loadEnd.join(' ')}`);
+console.log(
+  `engine ${report.engineVersion}, ${reps} runs, load ${loadStart.join(' ')} -> ${report.loadEnd.join(' ')}`
+);
 for (const s of report.sequences) {
   if (!s.rows) {
     console.log(`sequence ${s.index}: ${s.status}`);
     continue;
   }
-  console.log(`sequence ${s.index}: whole replay ${fmt(s.replayMs.median)} ms (median; min ${fmt(s.replayMs.min)}, max ${fmt(s.replayMs.max)})`);
+  console.log(
+    `sequence ${s.index}: whole replay ${fmt(s.replayMs.median)} ms (median; min ${fmt(s.replayMs.min)}, max ${fmt(s.replayMs.max)})`
+  );
   for (const r of s.rows) {
     console.log(
       `  step ${r.index} ${r.kind}${r.angle !== null ? ` ${r.angle}deg` : ''} ${r.status}${r.placed ? ' 3D' : ''}: ` +
         `step ${fmt(r.stepMs.median)}, to here ${fmt(r.toHereMs.median)}, fingerprint ${fmt(r.fingerprintMs.median)}, ` +
         `scene cold ${fmt(r.sceneColdMs.median)} warm ${fmt(r.sceneWarmMs.median)}` +
         (r.cloneMs ? `, clone ${fmt(r.cloneMs.median)}` : '') +
-        (r.landmarksMs ? `, landmarks ${Object.entries(r.landmarksMs).map(([key, t]) => `${key} ${fmt(t.median)}`).join(', ')}` : '') +
+        (r.landmarksMs
+          ? `, landmarks ${Object.entries(r.landmarksMs)
+              .map(([key, t]) => `${key} ${fmt(t.median)}`)
+              .join(', ')}`
+          : '') +
         ' ms'
     );
     if (r.placed && r.counts) {

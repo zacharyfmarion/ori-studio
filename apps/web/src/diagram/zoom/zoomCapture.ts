@@ -52,12 +52,14 @@ export type ZoomImprint = NonNullable<DiagramStepZoom['imprint']>;
 
 /** Where a capture is taken from: an area drawn on an earlier step, or an earlier enlarged step's frame. */
 export type ZoomSource =
-  { step: DiagramStep; area: KnownDiagramAnnotation } | { step: DiagramStep; zoom: DiagramStepZoom };
+  | { step: DiagramStep; area: KnownDiagramAnnotation }
+  | { step: DiagramStep; zoom: DiagramStepZoom };
 
 /** A step's enlarge areas, in their order. */
 export function zoomAreas(step: DiagramStep): KnownDiagramAnnotation[] {
   return step.annotations.filter(
-    (annotation): annotation is KnownDiagramAnnotation => isKnownAnnotation(annotation) && annotation.kind === 'zoom'
+    (annotation): annotation is KnownDiagramAnnotation =>
+      isKnownAnnotation(annotation) && annotation.kind === 'zoom'
   );
 }
 
@@ -118,7 +120,9 @@ export function areaWasOf(stepId: string, area: KnownDiagramAnnotation): Diagram
   return {
     stepId,
     outline: zoomOutlineOf(area),
-    ...(area.anchor !== undefined ? { anchor: [area.anchor[0], area.anchor[1]] as [number, number] } : {}),
+    ...(area.anchor !== undefined
+      ? { anchor: [area.anchor[0], area.anchor[1]] as [number, number] }
+      : {}),
     ...(area.scale !== undefined ? { scale: area.scale } : {}),
     ...(area.edge !== undefined ? { edge: area.edge } : {}),
   };
@@ -165,7 +169,8 @@ export function anchorOf(
   picked?: PicturePoint
 ): { face: number; on: PicturePoint; picked: boolean } | null {
   const pickedFace = picked ? faceAt(faces, picked) : null;
-  if (picked && pickedFace !== null) return { face: pickedFace, on: [picked[0], picked[1]], picked: true };
+  if (picked && pickedFace !== null)
+    return { face: pickedFace, on: [picked[0], picked[1]], picked: true };
   if (faces.kind === 'crease-pattern') {
     const placement = facePlacement(faces, 0);
     return placement
@@ -186,7 +191,11 @@ export function anchorOf(
  * the paper through its anchor face, with the anchor's point. Null when the
  * step has no faces.
  */
-export function imprintOn(step: DiagramStep, frame: DiagramZoomOutline, picked?: PicturePoint): ZoomImprint | null {
+export function imprintOn(
+  step: DiagramStep,
+  frame: DiagramZoomOutline,
+  picked?: PicturePoint
+): ZoomImprint | null {
   const faces = paperFacesOf(step);
   if (!faces) return null;
   const drawn = toScene(faces, frame);
@@ -226,7 +235,9 @@ export type ZoomPlaced = 'face' | 'sheet' | 'picture' | null;
  */
 export function heldFrame(frame: DiagramZoomOutline): DiagramZoomOutline {
   const centre = withinReach(frame.centre, PICTURE_REACH);
-  return centre[0] === frame.centre[0] && centre[1] === frame.centre[1] ? frame : { ...frame, centre };
+  return centre[0] === frame.centre[0] && centre[1] === frame.centre[1]
+    ? frame
+    : { ...frame, centre };
 }
 
 /**
@@ -289,7 +300,8 @@ export function capture(
     ...(taken.edge !== undefined ? { edge: taken.edge } : {}),
     ...(taken.areaWas ? { areaWas: taken.areaWas } : {}),
   };
-  const anchor = placed === 'face' || placed === 'sheet' ? (imprint?.picked ? 'picked' : 'auto') : 'none';
+  const anchor =
+    placed === 'face' || placed === 'sheet' ? (imprint?.picked ? 'picked' : 'auto') : 'none';
   return { zoom, placed, anchor };
 }
 
@@ -299,7 +311,9 @@ export function capture(
  * with its provenance, wherever it sits now, in the diagram's order.
  */
 export function stepsFrom(document: DiagramDocument, areaId: string): string[] {
-  return document.steps.filter((entry) => !isTurn(entry) && entry.zoom?.from === areaId).map((entry) => entry.id);
+  return document.steps
+    .filter((entry) => !isTurn(entry) && entry.zoom?.from === areaId)
+    .map((entry) => entry.id);
 }
 
 /**
@@ -341,7 +355,8 @@ export function seededZoom(document: DiagramDocument, stepId: string): DiagramSt
 function runOrigin(document: DiagramDocument, stepId: string): ZoomSource | null {
   let source = captureSource(document, stepId);
   // Each step's capture source is earlier than it: this walks back, and ends.
-  while (source && 'zoom' in source && !source.step.picture) source = captureSource(document, source.step.id);
+  while (source && 'zoom' in source && !source.step.picture)
+    source = captureSource(document, source.step.id);
   return source;
 }
 
@@ -414,7 +429,13 @@ export function firstLinkPose(
       return { render, from };
     case 'folded-flat':
       return {
-        render: { mode: 'folded-flat', side: render.side, rotationDeg: render.rotationDeg, foldCase: 1, ...(spread ? { spread } : {}) },
+        render: {
+          mode: 'folded-flat',
+          side: render.side,
+          rotationDeg: render.rotationDeg,
+          foldCase: 1,
+          ...(spread ? { spread } : {}),
+        },
         from,
       };
     case 'folded-3d':

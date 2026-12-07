@@ -40,8 +40,7 @@ export type KeyStrokeRejectReason =
   | 'ctrl-meta-unrepresentable';
 
 export type ParsedKeyStroke =
-  | { ok: true; chord: KeyChord }
-  | { ok: false; reason: KeyStrokeRejectReason };
+  { ok: true; chord: KeyChord } | { ok: false; reason: KeyStrokeRejectReason };
 
 /**
  * `ctrl` and `meta` get their own slots rather than both writing `primary`, so

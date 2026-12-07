@@ -76,11 +76,13 @@ export function summaryLine(model: ReportModel): string {
   const files = model.fileChanges.length + model.caseChanges.length;
   const parts = [`diagram corpus: ${changed} of ${model.steps} steps changed`];
   if (files > 0) parts.push(`${files} file-level change${files === 1 ? '' : 's'}`);
-  if (model.alreadyBroken.length > 0) parts.push(`${model.alreadyBroken.length} problems already broken before`);
+  if (model.alreadyBroken.length > 0)
+    parts.push(`${model.alreadyBroken.length} problems already broken before`);
   return parts.join('; ');
 }
 
-const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+const plural = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
 
 function sceneOf(dir: string, record: Extract<CaptureRecord, { outcome: 'captured' }>): PaperScene {
   return JSON.parse(readGz(dir, record.scene)) as PaperScene;
@@ -107,7 +109,9 @@ function captureLabel(record: CaptureRecord): string {
     case 'captured':
       return record.spreadFailed ? 'captured (spread failed)' : 'captured';
     case 'over-budget':
-      return record.spreadFailed ? 'too detailed to keep as vector (spread failed)' : 'too detailed to keep as vector';
+      return record.spreadFailed
+        ? 'too detailed to keep as vector (spread failed)'
+        : 'too detailed to keep as vector';
     case 'not-captured':
       return record.detail ? `${record.status} (${record.detail})` : record.status;
     case 'threw':
@@ -123,7 +127,8 @@ function captureReasons(
   after: CaptureRecord,
   dirs: { before: string; after: string }
 ): string[] | 'rounding' {
-  if (before.outcome !== after.outcome) return [`Capture: ${captureLabel(before)} → ${captureLabel(after)}`];
+  if (before.outcome !== after.outcome)
+    return [`Capture: ${captureLabel(before)} → ${captureLabel(after)}`];
   if (before.outcome !== 'captured' || after.outcome !== 'captured') {
     const a = captureLabel(before);
     const b = captureLabel(after);
@@ -136,7 +141,11 @@ function captureReasons(
       case 'same':
         break;
       case 'rounding':
-        if (before.paperFacesSha256 === after.paperFacesSha256 && before.sourceSha256 === after.sourceSha256) return 'rounding';
+        if (
+          before.paperFacesSha256 === after.paperFacesSha256 &&
+          before.sourceSha256 === after.sourceSha256
+        )
+          return 'rounding';
         break;
       case 'order':
         reasons.push('Draw order changed: the same lines and faces, drawn in another order');
@@ -150,9 +159,14 @@ function captureReasons(
     }
   }
   if (before.spreadFailed !== after.spreadFailed) {
-    reasons.push(after.spreadFailed ? 'Its spread now fails, so it is drawn unspread' : 'Its spread no longer fails');
+    reasons.push(
+      after.spreadFailed
+        ? 'Its spread now fails, so it is drawn unspread'
+        : 'Its spread no longer fails'
+    );
   }
-  if (before.paperFacesSha256 !== after.paperFacesSha256) reasons.push('Paper faces changed (x-ray, zoom and mark carry read them)');
+  if (before.paperFacesSha256 !== after.paperFacesSha256)
+    reasons.push('Paper faces changed (x-ray, zoom and mark carry read them)');
   if (before.fingerprint !== after.fingerprint) {
     reasons.push(`Link fingerprint changed: ${before.fingerprint} → ${after.fingerprint}`);
   } else if (before.sourceSha256 !== after.sourceSha256) {
@@ -163,7 +177,10 @@ function captureReasons(
 
 const AUX_PROBLEM = (record: WindowRecord) => record.strayInk.aux ?? 0;
 const OTHER_STRAY = (record: WindowRecord) =>
-  Object.entries(record.strayInk).reduce((total, [role, px]) => (role === 'aux' ? total : total + (px ?? 0)), 0);
+  Object.entries(record.strayInk).reduce(
+    (total, [role, px]) => (role === 'aux' ? total : total + (px ?? 0)),
+    0
+  );
 
 function windowProblem(record: WindowRecord): string {
   const lines = record.strayLines.aux ?? 0;
@@ -179,7 +196,11 @@ interface StepDiff {
   show: 'capture' | 'repaint';
 }
 
-function diffStep(before: StepResult, after: StepResult, dirs: { before: string; after: string }): StepDiff {
+function diffStep(
+  before: StepResult,
+  after: StepResult,
+  dirs: { before: string; after: string }
+): StepDiff {
   const reasons: string[] = [];
   const broken: string[] = [];
   let rounding = false;
@@ -190,7 +211,8 @@ function diffStep(before: StepResult, after: StepResult, dirs: { before: string;
     (before.capture.outcome === 'captured' && before.capture.timingSensitive) ||
     (after.capture.outcome === 'captured' && after.capture.timingSensitive);
   if (timing) notCompared = 'over 10 s, timing-sensitive';
-  else if (before.capture.outcome === 'skipped' && after.capture.outcome === 'skipped') notCompared = before.capture.reason;
+  else if (before.capture.outcome === 'skipped' && after.capture.outcome === 'skipped')
+    notCompared = before.capture.reason;
   else {
     const capture = captureReasons(before.capture, after.capture, dirs);
     if (capture === 'rounding') rounding = true;
@@ -204,7 +226,10 @@ function diffStep(before: StepResult, after: StepResult, dirs: { before: string;
   const errorBefore = failed(before.repaint);
   const errorAfter = failed(after.repaint);
   if (errorBefore || errorAfter) {
-    if (errorBefore !== errorAfter) reasons.push(`Repainting the stored picture: ${errorBefore ?? 'painted'} → ${errorAfter ?? 'painted'}`);
+    if (errorBefore !== errorAfter)
+      reasons.push(
+        `Repainting the stored picture: ${errorBefore ?? 'painted'} → ${errorAfter ?? 'painted'}`
+      );
   } else if ('picture' in before.repaint && 'picture' in after.repaint) {
     if ((before.repaint.picture?.sha256 ?? null) !== (after.repaint.picture?.sha256 ?? null)) {
       reasons.push(
@@ -219,20 +244,31 @@ function diffStep(before: StepResult, after: StepResult, dirs: { before: string;
   }
 
   if (before.status && after.status) {
-    if (before.status.link !== after.status.link) reasons.push(`Status: ${before.status.link} → ${after.status.link}`);
+    if (before.status.link !== after.status.link)
+      reasons.push(`Status: ${before.status.link} → ${after.status.link}`);
     if (before.status.refresh !== after.status.refresh) {
-      reasons.push(`Refresh: ${before.status.refresh ?? 'not needed'} → ${after.status.refresh ?? 'not needed'}`);
+      reasons.push(
+        `Refresh: ${before.status.refresh ?? 'not needed'} → ${after.status.refresh ?? 'not needed'}`
+      );
     }
     if (before.status.lightingChanged !== after.status.lightingChanged) {
-      reasons.push(after.status.lightingChanged ? 'Now reads as lit by another style' : 'No longer reads as lit by another style');
+      reasons.push(
+        after.status.lightingChanged
+          ? 'Now reads as lit by another style'
+          : 'No longer reads as lit by another style'
+      );
     }
-    if (before.status.readSha256 !== after.status.readSha256) reasons.push('The file now reads its paper faces, marks or zoom area differently');
+    if (before.status.readSha256 !== after.status.readSha256)
+      reasons.push('The file now reads its paper faces, marks or zoom area differently');
   }
 
-  const windowError = (record: StepResult['window']) => (record && 'error' in record ? record.error : null);
+  const windowError = (record: StepResult['window']) =>
+    record && 'error' in record ? record.error : null;
   if (windowError(before.window) || windowError(after.window)) {
     if (windowError(before.window) !== windowError(after.window)) {
-      reasons.push(`3D window check: ${windowError(before.window) ?? 'ran'} → ${windowError(after.window) ?? 'ran'}`);
+      reasons.push(
+        `3D window check: ${windowError(before.window) ?? 'ran'} → ${windowError(after.window) ?? 'ran'}`
+      );
     }
   } else if (before.window || after.window) {
     if (!before.window || !after.window || 'error' in before.window || 'error' in after.window) {
@@ -244,14 +280,20 @@ function diffStep(before: StepResult, after: StepResult, dirs: { before: string;
       else if (isAux) reasons.push(`New problem: ${windowProblem(after.window)}`);
       else if (wasAux) reasons.push(`Fixed: ${windowProblem(before.window)}`);
       const more = OTHER_STRAY(after.window) - OTHER_STRAY(before.window);
-      if (more > 0) reasons.push(`3D window check: ${more} px more fold or edge ink over bare paper than before`);
+      if (more > 0)
+        reasons.push(
+          `3D window check: ${more} px more fold or edge ink over bare paper than before`
+        );
       if (after.window.missingInk > before.window.missingInk) {
-        reasons.push(`3D window check: ${after.window.missingInk - before.window.missingInk} px more window ink the picture leaves out`);
+        reasons.push(
+          `3D window check: ${after.window.missingInk - before.window.missingInk} px more window ink the picture leaves out`
+        );
       }
     }
   }
 
-  const probeProblem = (record: StepResult['probe']) => (record?.outcome === 'checked' ? record.problem : null);
+  const probeProblem = (record: StepResult['probe']) =>
+    record?.outcome === 'checked' ? record.problem : null;
   const wasProbe = probeProblem(before.probe);
   const isProbe = probeProblem(after.probe);
   if (isProbe && wasProbe) broken.push(`Aux probe: ${isProbe}`);
@@ -270,30 +312,49 @@ function diffFile(before: CaseResult, after: CaseResult): { reasons: string[]; b
     if (a !== b) reasons.push(`The file check ran ${a ? 'before only' : 'after only'}`);
     return { reasons, broken };
   }
-  if (a.readOnly !== b.readOnly) reasons.push(b.readOnly ? 'Now opens read-only' : 'No longer opens read-only');
+  if (a.readOnly !== b.readOnly)
+    reasons.push(b.readOnly ? 'Now opens read-only' : 'No longer opens read-only');
   const locked = (ids: string[]) => (ids.length > 0 ? ids.join(', ') : 'none');
-  if (locked(a.locked) !== locked(b.locked)) reasons.push(`Locked steps: ${locked(a.locked)} → ${locked(b.locked)}`);
+  if (locked(a.locked) !== locked(b.locked))
+    reasons.push(`Locked steps: ${locked(a.locked)} → ${locked(b.locked)}`);
   const assets = (file: typeof a) => JSON.stringify(file.assets);
-  if (assets(a) !== assets(b)) reasons.push(`Assets read differently: ${a.assets.length} → ${b.assets.length}`);
+  if (assets(a) !== assets(b))
+    reasons.push(`Assets read differently: ${a.assets.length} → ${b.assets.length}`);
   if (a.firstSave.sha256 !== b.firstSave.sha256) {
-    reasons.push(`The first save writes something different (${a.firstSave.bytes} → ${b.firstSave.bytes} bytes)`);
+    reasons.push(
+      `The first save writes something different (${a.firstSave.bytes} → ${b.firstSave.bytes} bytes)`
+    );
   }
-  if (a.fixedPoint !== b.fixedPoint) reasons.push(b.fixedPoint ? 'A second save now changes nothing' : 'A second save now changes the file again');
+  if (a.fixedPoint !== b.fixedPoint)
+    reasons.push(
+      b.fixedPoint
+        ? 'A second save now changes nothing'
+        : 'A second save now changes the file again'
+    );
   if (a.reader.written !== b.reader.written || a.reader.needed !== b.reader.needed) {
-    reasons.push(`Reader version written ${a.reader.written} → ${b.reader.written} (needed ${a.reader.needed} → ${b.reader.needed})`);
+    reasons.push(
+      `Reader version written ${a.reader.written} → ${b.reader.written} (needed ${a.reader.needed} → ${b.reader.needed})`
+    );
   }
   for (const problem of b.problems) {
     if (a.problems.includes(problem)) broken.push(problem);
     else reasons.push(`New problem: ${problem}`);
   }
-  for (const problem of a.problems) if (!b.problems.includes(problem)) reasons.push(`Fixed: ${problem}`);
+  for (const problem of a.problems)
+    if (!b.problems.includes(problem)) reasons.push(`Fixed: ${problem}`);
   return { reasons, broken };
 }
 
 /** What a changed step is shown by: its captures when either side has one, else its repaints. */
-function picturesFor(before: StepResult, after: StepResult, show: StepDiff['show']): ReportPictures | null {
-  const scene = (side: StepResult) => (side.capture.outcome === 'captured' ? side.capture.scene : null);
-  const repaint = (side: StepResult) => ('picture' in side.repaint ? (side.repaint.picture?.svg ?? null) : null);
+function picturesFor(
+  before: StepResult,
+  after: StepResult,
+  show: StepDiff['show']
+): ReportPictures | null {
+  const scene = (side: StepResult) =>
+    side.capture.outcome === 'captured' ? side.capture.scene : null;
+  const repaint = (side: StepResult) =>
+    'picture' in side.repaint ? (side.repaint.picture?.svg ?? null) : null;
   const captures = { kind: 'capture' as const, before: scene(before), after: scene(after) };
   const repaints = { kind: 'repaint' as const, before: repaint(before), after: repaint(after) };
   const has = (pictures: ReportPictures) => pictures.before !== null || pictures.after !== null;
@@ -302,13 +363,21 @@ function picturesFor(before: StepResult, after: StepResult, show: StepDiff['show
   return has(repaints) ? repaints : null;
 }
 
-export function diffResults(before: DatasetResults, after: DatasetResults, dirs: { before: string; after: string }): ReportModel {
+export function diffResults(
+  before: DatasetResults,
+  after: DatasetResults,
+  dirs: { before: string; after: string }
+): ReportModel {
   const model: ReportModel = {
     before: before.label,
     after: after.label,
     bridges: Object.keys({ ...before.bridges, ...after.bridges })
       .filter((name) => before.bridges[name] !== after.bridges[name])
-      .map((name) => ({ name, before: (before.bridges[name] ?? 'none').slice(0, 12), after: (after.bridges[name] ?? 'none').slice(0, 12) })),
+      .map((name) => ({
+        name,
+        before: (before.bridges[name] ?? 'none').slice(0, 12),
+        after: (after.bridges[name] ?? 'none').slice(0, 12),
+      })),
     files: 0,
     steps: 0,
     notCompared: {},
@@ -328,25 +397,36 @@ export function diffResults(before: DatasetResults, after: DatasetResults, dirs:
       continue;
     }
     if (kase.sha256 !== other.sha256) {
-      model.caseChanges.push({ slug: kase.slug, reason: 'the two sides read different copies of this file' });
+      model.caseChanges.push({
+        slug: kase.slug,
+        reason: 'the two sides read different copies of this file',
+      });
       continue;
     }
     if (kase.outcome !== other.outcome) {
       model.caseChanges.push({
         slug: kase.slug,
-        reason: other.outcome === 'failed' ? `now fails: ${other.error ?? 'unknown error'}` : `no longer fails (was: ${kase.error ?? 'unknown error'})`,
+        reason:
+          other.outcome === 'failed'
+            ? `now fails: ${other.error ?? 'unknown error'}`
+            : `no longer fails (was: ${kase.error ?? 'unknown error'})`,
       });
       continue;
     }
     if (kase.outcome === 'failed') {
-      model.alreadyBroken.push({ slug: kase.slug, step: null, problem: `The case fails: ${other.error ?? kase.error ?? 'unknown error'}` });
+      model.alreadyBroken.push({
+        slug: kase.slug,
+        step: null,
+        problem: `The case fails: ${other.error ?? kase.error ?? 'unknown error'}`,
+      });
       continue;
     }
     model.files += 1;
     model.styles[kase.slug] = other.style;
     const file = diffFile(kase, other);
     if (file.reasons.length > 0) model.fileChanges.push({ slug: kase.slug, reasons: file.reasons });
-    for (const problem of file.broken) model.alreadyBroken.push({ slug: kase.slug, step: null, problem });
+    for (const problem of file.broken)
+      model.alreadyBroken.push({ slug: kase.slug, step: null, problem });
 
     const afterSteps = new Map(other.steps.map((step) => [step.id, step]));
     for (const step of kase.steps) {
@@ -354,13 +434,26 @@ export function diffResults(before: DatasetResults, after: DatasetResults, dirs:
       afterSteps.delete(step.id);
       model.steps += 1;
       if (!next) {
-        model.changedSteps.push({ slug: kase.slug, id: step.id, number: step.number, render: step.render, reasons: ['Read before only'], pictures: null });
+        model.changedSteps.push({
+          slug: kase.slug,
+          id: step.id,
+          number: step.number,
+          render: step.render,
+          reasons: ['Read before only'],
+          pictures: null,
+        });
         continue;
       }
       const diff = diffStep(step, next, dirs);
-      if (diff.notCompared) model.notCompared[diff.notCompared] = (model.notCompared[diff.notCompared] ?? 0) + 1;
+      if (diff.notCompared)
+        model.notCompared[diff.notCompared] = (model.notCompared[diff.notCompared] ?? 0) + 1;
       if (diff.rounding) model.rounding += 1;
-      for (const problem of diff.broken) model.alreadyBroken.push({ slug: kase.slug, step: { id: step.id, number: step.number }, problem });
+      for (const problem of diff.broken)
+        model.alreadyBroken.push({
+          slug: kase.slug,
+          step: { id: step.id, number: step.number },
+          problem,
+        });
       if (diff.reasons.length === 0) continue;
       model.changedSteps.push({
         slug: kase.slug,
@@ -373,10 +466,18 @@ export function diffResults(before: DatasetResults, after: DatasetResults, dirs:
     }
     for (const step of afterSteps.values()) {
       model.steps += 1;
-      model.changedSteps.push({ slug: kase.slug, id: step.id, number: step.number, render: step.render, reasons: ['Read after only'], pictures: null });
+      model.changedSteps.push({
+        slug: kase.slug,
+        id: step.id,
+        number: step.number,
+        render: step.render,
+        reasons: ['Read after only'],
+        pictures: null,
+      });
     }
   }
-  for (const kase of afterBySlug.values()) model.caseChanges.push({ slug: kase.slug, reason: 'ran after only' });
+  for (const kase of afterBySlug.values())
+    model.caseChanges.push({ slug: kase.slug, reason: 'ran after only' });
   return model;
 }
 
@@ -391,7 +492,10 @@ function viewBoxOf(svg: string): ViewBox | null {
   if (!root) return null;
   const box = /\bviewBox="([^"]+)"/i.exec(root)?.[1];
   if (box) {
-    const numbers = box.trim().split(/[\s,]+/).map(Number);
+    const numbers = box
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
     if (numbers.length === 4 && numbers.every(Number.isFinite)) return numbers as ViewBox;
   }
   const width = Number(/\bwidth="([\d.]+)/i.exec(root)?.[1]);
@@ -405,12 +509,19 @@ function fitted(svg: string, box: ViewBox | null): string {
   return svg.replace(/<svg\b[^>]*>/i, (root) =>
     root
       .replace(/\s(width|height|viewBox|preserveAspectRatio)="[^"]*"/gi, '')
-      .replace(/<svg\b/i, `<svg viewBox="${box.join(' ')}" preserveAspectRatio="xMidYMid meet" width="100%" height="100%"`)
+      .replace(
+        /<svg\b/i,
+        `<svg viewBox="${box.join(' ')}" preserveAspectRatio="xMidYMid meet" width="100%" height="100%"`
+      )
   );
 }
 
 /** The two SVGs a changed step shows: captures painted together, or each side's repaint as it is. */
-function stepSvgs(step: ReportStep, model: ReportModel, dirs: { before: string; after: string }): [string | null, string | null] {
+function stepSvgs(
+  step: ReportStep,
+  model: ReportModel,
+  dirs: { before: string; after: string }
+): [string | null, string | null] {
   const pictures = step.pictures;
   if (!pictures) return [null, null];
   const read = (dir: string, path: string | null) => (path ? readGz(dir, path) : null);
@@ -422,7 +533,10 @@ function stepSvgs(step: ReportStep, model: ReportModel, dirs: { before: string; 
 }
 
 const escape = (text: string) =>
-  text.replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!);
+  text.replace(
+    /[&<>"]/g,
+    (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!
+  );
 
 const STYLE = `
 :root { --bg: #fafaf9; --fg: #1c1917; --muted: #57534e; --line: #e7e5e4; --panel: #ffffff; --radius: 8px; color-scheme: light; }
@@ -451,7 +565,11 @@ code { font-size: 13px; }
 `;
 
 /** Writes the page and the pictures it shows into `outDir`; returns the page's path. */
-export function writeReport(model: ReportModel, dirs: { before: string; after: string }, outDir: string): string {
+export function writeReport(
+  model: ReportModel,
+  dirs: { before: string; after: string },
+  outDir: string
+): string {
   mkdirSync(join(outDir, 'pictures'), { recursive: true });
   const body: string[] = [];
   body.push(`<h1>Diagram corpus: before and after</h1>`);
@@ -470,14 +588,18 @@ ${model.alreadyBroken.length > 0 ? `<p>${plural(model.alreadyBroken.length, 'pro
 </div>`);
 
   if (model.caseChanges.length > 0) {
-    body.push(`<h2>Files that ran differently</h2><ul class="reasons">${model.caseChanges
-      .map((change) => `<li><code>${escape(change.slug)}</code>: ${escape(change.reason)}</li>`)
-      .join('')}</ul>`);
+    body.push(
+      `<h2>Files that ran differently</h2><ul class="reasons">${model.caseChanges
+        .map((change) => `<li><code>${escape(change.slug)}</code>: ${escape(change.reason)}</li>`)
+        .join('')}</ul>`
+    );
   }
   if (model.fileChanges.length > 0) {
     body.push(`<h2>Changes to whole files</h2>`);
     for (const change of model.fileChanges) {
-      body.push(`<h3><code>${escape(change.slug)}</code></h3><ul class="reasons">${change.reasons.map((reason) => `<li>${escape(reason)}</li>`).join('')}</ul>`);
+      body.push(
+        `<h3><code>${escape(change.slug)}</code></h3><ul class="reasons">${change.reasons.map((reason) => `<li>${escape(reason)}</li>`).join('')}</ul>`
+      );
     }
   }
 
@@ -495,7 +617,8 @@ ${model.alreadyBroken.length > 0 ? `<p>${plural(model.alreadyBroken.length, 'pro
       const panel = (side: 'before' | 'after') => {
         const svg = svgs[side];
         const caption = side === 'before' ? 'Before' : 'After';
-        if (!svg) return `<figure><figcaption>${caption}</figcaption><div class="frame none">No picture</div></figure>`;
+        if (!svg)
+          return `<figure><figcaption>${caption}</figcaption><div class="frame none">No picture</div></figure>`;
         const box = viewBoxOf(svg);
         const aspect = box ? `aspect-ratio: ${box[2]} / ${box[3]};` : 'aspect-ratio: 1;';
         const name = `pictures/${slug}--${step.id}--${side}.svg`;
@@ -509,12 +632,14 @@ ${model.alreadyBroken.length > 0 ? `<p>${plural(model.alreadyBroken.length, 'pro
   }
 
   if (model.alreadyBroken.length > 0) {
-    body.push(`<h2>Already broken before</h2><p>Problems a check finds on both sides. Not changes; listed so they stay in view.</p><ul class="reasons">${model.alreadyBroken
-      .map(
-        (entry) =>
-          `<li><code>${escape(entry.slug)}</code>${entry.step ? ` step ${entry.step.number} <code>${escape(entry.step.id)}</code>` : ''}: ${escape(entry.problem)}</li>`
-      )
-      .join('')}</ul>`);
+    body.push(
+      `<h2>Already broken before</h2><p>Problems a check finds on both sides. Not changes; listed so they stay in view.</p><ul class="reasons">${model.alreadyBroken
+        .map(
+          (entry) =>
+            `<li><code>${escape(entry.slug)}</code>${entry.step ? ` step ${entry.step.number} <code>${escape(entry.step.id)}</code>` : ''}: ${escape(entry.problem)}</li>`
+        )
+        .join('')}</ul>`
+    );
   }
 
   const page = `<!doctype html>

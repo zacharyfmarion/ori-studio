@@ -75,7 +75,9 @@ describe('WelcomeRoute', () => {
 
     expect(button('Create a CP').disabled).toBe(false);
     expect(gateway.prefetchWorkspace).not.toHaveBeenCalled();
-    expect(Object.values(gateway.startActions).some((action) => action.mock.calls.length > 0)).toBe(false);
+    expect(Object.values(gateway.startActions).some((action) => action.mock.calls.length > 0)).toBe(
+      false
+    );
   });
 
   it('takes over a prerendered copy of itself when it mounts, where the reader left it', () => {
@@ -157,7 +159,12 @@ describe('WelcomeRoute', () => {
     const fire = (type: string, withFiles: File[] = []) => {
       const event = new Event(type, { bubbles: true, cancelable: true });
       Object.defineProperty(event, 'dataTransfer', {
-        value: { types: ['Files'], items: [{ kind: 'file', type: '' }], files: withFiles, dropEffect: 'none' },
+        value: {
+          types: ['Files'],
+          items: [{ kind: 'file', type: '' }],
+          files: withFiles,
+          dropEffect: 'none',
+        },
       });
       act(() => page.dispatchEvent(event));
     };

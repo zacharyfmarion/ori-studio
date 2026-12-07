@@ -307,7 +307,8 @@ export function baseFoldedPaint(
   const clash = new Set(marks.clash);
   const side = view.side;
   const changed = new Set(marks.changed?.[side] ?? []);
-  const offered = marks.picking === 'object' ? new Set(notInClash(marks.pickable, clash)) : new Set<LayerFace>();
+  const offered =
+    marks.picking === 'object' ? new Set(notInClash(marks.pickable, clash)) : new Set<LayerFace>();
   const subject = marks.subject !== null && !clash.has(marks.subject) ? marks.subject : null;
   const offeredSpots: number[] = [];
   const subjectSpots: number[] = [];
@@ -328,7 +329,9 @@ export function baseFoldedPaint(
   if (subject !== null) {
     push(
       tints,
-      subjectAll ? { faces: [subject], ink: 'pick', alpha: TINT.hover } : { spots: subjectSpots, ink: 'pick', alpha: TINT.hover }
+      subjectAll
+        ? { faces: [subject], ink: 'pick', alpha: TINT.hover }
+        : { spots: subjectSpots, ink: 'pick', alpha: TINT.hover }
     );
   }
   push(tints, { faces: marks.clash, ink: 'danger', alpha: clashAlpha(marks) });
@@ -360,14 +363,21 @@ export function pointerPanePaint(marks: LayerFaceMarks, pane: LayerPaneId): Laye
   const rowFaces = notInClash(marks.row, clash);
   const rowRung = pane === 'pattern' ? TINT.picked : TINT.hover;
   const pointed =
-    marks.pointed !== null && marks.pointed !== marks.subject && !marks.objects.includes(marks.pointed) && !clash.has(marks.pointed)
+    marks.pointed !== null &&
+    marks.pointed !== marks.subject &&
+    !marks.objects.includes(marks.pointed) &&
+    !clash.has(marks.pointed)
       ? marks.pointed
       : null;
   const tints: LayerPaneTint[] = [];
   // Faint faces and the rest take different alphas to land on the same rung.
   const tintAt = (faces: readonly LayerFace[], rung: number) => {
     push(tints, { faces: faces.filter((face) => !faint.has(face)), ink: 'pick', alpha: rung });
-    push(tints, { faces: faces.filter((face) => faint.has(face)), ink: 'pick', alpha: overAlpha(rung, TINT.faint) });
+    push(tints, {
+      faces: faces.filter((face) => faint.has(face)),
+      ink: 'pick',
+      alpha: overAlpha(rung, TINT.faint),
+    });
   };
   tintAt(rowFaces, rowRung);
   if (pointed !== null) tintAt([pointed], TINT.hover);

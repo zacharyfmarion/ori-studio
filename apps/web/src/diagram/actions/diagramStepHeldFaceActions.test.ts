@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DiagramCpRender } from '../document/diagramDocument';
-import { buildDiagramStepHeldFaceRow, type DiagramStepHeldFaceState } from './diagramStepHeldFaceActions';
+import {
+  buildDiagramStepHeldFaceRow,
+  type DiagramStepHeldFaceState,
+} from './diagramStepHeldFaceActions';
 import { buildDiagramStepLayerOrderRow } from './diagramStepLayerOrderActions';
 
 /** i18next's fallback, as the app shows it with no translation. */
@@ -62,7 +65,10 @@ describe('the Step pane’s Held face row', () => {
     for (const patch of cases) {
       const verbs = deps();
       const pick = buildDiagramStepHeldFaceRow(state(patch), verbs)!.actions[0]!;
-      const edit = buildDiagramStepLayerOrderRow({ ...state(patch), record: null }, { t, open: vi.fn() })!.edit;
+      const edit = buildDiagramStepLayerOrderRow(
+        { ...state(patch), record: null },
+        { t, open: vi.fn() }
+      )!.edit;
       expect({ disabled: pick.disabled, waiting: pick.waiting }, JSON.stringify(patch)).toEqual({
         disabled: edit.disabled,
         waiting: edit.waiting,
@@ -82,13 +88,17 @@ describe('the Step pane’s Held face row', () => {
     expect(readOnly.reset).not.toHaveBeenCalled();
 
     const busy = deps();
-    const waiting = buildDiagramStepHeldFaceRow(state({ picked: true, busy: true }), busy)!.actions[1]!;
+    const waiting = buildDiagramStepHeldFaceRow(state({ picked: true, busy: true }), busy)!
+      .actions[1]!;
     expect(waiting).toMatchObject({ disabled: false, waiting: true, hint: CAPTURING });
     waiting.run();
     expect(busy.reset).not.toHaveBeenCalled();
 
     // A see-through step cannot open the dialog, but can still be put back on its sheet's face.
-    const seeThrough = buildDiagramStepHeldFaceRow(state({ picked: true, seeThrough: true }), deps())!;
+    const seeThrough = buildDiagramStepHeldFaceRow(
+      state({ picked: true, seeThrough: true }),
+      deps()
+    )!;
     expect(seeThrough.actions[0]!.disabled).toBe(true);
     expect(seeThrough.actions[1]).toMatchObject({ disabled: false, waiting: false });
   });
@@ -101,7 +111,10 @@ describe('the Step pane’s Held face row', () => {
       { mode: 'defox', snapshot: '{}' },
     ];
     for (const render of others) {
-      expect(buildDiagramStepHeldFaceRow(state({ render, picked: true }), deps()), render.mode).toBeNull();
+      expect(
+        buildDiagramStepHeldFaceRow(state({ render, picked: true }), deps()),
+        render.mode
+      ).toBeNull();
     }
   });
 });

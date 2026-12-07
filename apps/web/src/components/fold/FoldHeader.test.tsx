@@ -10,7 +10,11 @@ vi.mock('../../store/workspaceStore/useWorkspaceCapabilities', () => ({
 }));
 
 import i18n from '../../i18n';
-import { buildFoldActions, type FoldActionContext, type FoldActionDeps } from '../../fold/foldActions';
+import {
+  buildFoldActions,
+  type FoldActionContext,
+  type FoldActionDeps,
+} from '../../fold/foldActions';
 import { foldTools } from '../../fold/tools/foldToolState';
 import { TooltipProvider } from '../ui/Tooltip';
 import { FoldHeader } from './FoldHeader';
@@ -62,7 +66,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const render = (props: Partial<ComponentProps<typeof FoldHeader>> & { bound?: FoldActionDeps; context?: FoldActionContext }) => {
+const render = (
+  props: Partial<ComponentProps<typeof FoldHeader>> & {
+    bound?: FoldActionDeps;
+    context?: FoldActionContext;
+  }
+) => {
   const { bound = deps(), context = CONTEXT, ...rest } = props;
   act(() =>
     root.render(
@@ -80,7 +89,8 @@ const render = (props: Partial<ComponentProps<typeof FoldHeader>> & { bound?: Fo
 };
 
 const button = (name: string) =>
-  [...host.querySelectorAll('button')].find((each) => each.textContent === name) as HTMLButtonElement | undefined;
+  [...host.querySelectorAll('button')].find((each) => each.textContent === name) as
+    HTMLButtonElement | undefined;
 describe('FoldHeader', () => {
   it('counts the steps, with no views to switch between', () => {
     render({ stepCount: 3 });
@@ -138,7 +148,10 @@ describe('FoldHeader', () => {
       title: 'Made with a newer Ori Studio: this sequence opens read-only.',
     });
     render({ context: { ...CONTEXT, state: 'broken' } });
-    expect(button('Send to Edit')).toMatchObject({ disabled: true, title: 'This step no longer folds.' });
+    expect(button('Send to Edit')).toMatchObject({
+      disabled: true,
+      title: 'This step no longer folds.',
+    });
   });
 
   it('keeps to one row on a phone: no count, and the verbs in one menu', async () => {
@@ -170,9 +183,13 @@ describe('FoldHeader', () => {
       expect(button(name), name).toBeUndefined();
       expect(host.querySelector(`button[aria-label="${name}"]`), name).toBeNull();
     }
-    const more = host.querySelector<HTMLButtonElement>('button[aria-label="Import, send and export"]');
+    const more = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Import, send and export"]'
+    );
     act(() => {
-      more?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+      more?.dispatchEvent(
+        new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
+      );
     });
     const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')];
     // Repeat is the wide header's alone: the phone's tool sheet offers it.
@@ -200,17 +217,28 @@ describe('FoldHeader', () => {
     // jsdom lays nothing out: each button is 100px, the row as wide as `rowWidth`.
     let rowWidth = 0;
     const spies = [
-      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
-        return this.matches('[data-fit-level] > *') ? 100 * this.querySelectorAll('button').length : 0;
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        return this.matches('[data-fit-level] > *')
+          ? 100 * this.querySelectorAll('button').length
+          : 0;
       }),
       vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(() => 0),
-      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+        this: HTMLElement
+      ) {
         return this.matches('[data-fit-level]') ? rowWidth : 0;
       }),
-      vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(() => document.body),
+      vi
+        .spyOn(HTMLElement.prototype, 'offsetParent', 'get')
+        .mockImplementation(() => document.body),
     ];
     try {
-      const shown = () => [...host.querySelectorAll('button')].map((each) => each.getAttribute('aria-label') ?? each.textContent);
+      const shown = () =>
+        [...host.querySelectorAll('button')].map(
+          (each) => each.getAttribute('aria-label') ?? each.textContent
+        );
       // Wide enough: every verb on the row, as on a desktop.
       rowWidth = 2000;
       render({});
@@ -270,6 +298,9 @@ describe('FoldHeader', () => {
         actions: [],
       },
     });
-    expect(button('Send to Edit')).toMatchObject({ disabled: true, title: 'This step no longer folds.' });
+    expect(button('Send to Edit')).toMatchObject({
+      disabled: true,
+      title: 'This step no longer folds.',
+    });
   });
 });

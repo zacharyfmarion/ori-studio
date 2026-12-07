@@ -95,13 +95,20 @@ export * as seen from './apps/web/src/fold/sequence/foldSeenSides';
 /** Every `.osf` under `input`, sorted, each with the name a row gives it: from the folder named. */
 function inventory(input) {
   const root = path.resolve(input);
-  if (!statSync(root).isDirectory()) return root.endsWith('.osf') ? [{ path: root, name: path.basename(root) }] : [];
+  if (!statSync(root).isDirectory())
+    return root.endsWith('.osf') ? [{ path: root, name: path.basename(root) }] : [];
   const found = [];
   const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    )) {
       const child = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(child);
-      else if (entry.name.endsWith('.osf')) found.push({ path: child, name: path.join(path.basename(root), path.relative(root, child)) });
+      else if (entry.name.endsWith('.osf'))
+        found.push({
+          path: child,
+          name: path.join(path.basename(root), path.relative(root, child)),
+        });
     }
   };
   walk(root);
@@ -133,7 +140,8 @@ function landedTree(nodes, result, rebases) {
     if (visited.has(node)) continue;
     visited.add(node);
     const replayed = result.steps.get(node.id);
-    if (!replayed?.state || !node.op || (replayed.status !== 'ok' && replayed.status !== 'changed')) continue;
+    if (!replayed?.state || !node.op || (replayed.status !== 'ok' && replayed.status !== 'changed'))
+      continue;
     // The port's handles are `{ generation, id }`; the calls take the id.
     const before = parent ? parent.step.after : result.sheet.state.id;
     const rebase = rebases.get(replayed.state.id);
@@ -147,9 +155,11 @@ function landedTree(nodes, result, rebases) {
     };
     const here = { step, parent, size: 1 };
     landed.push(here);
-    for (const child of [...(children.get(node.id) ?? [])].reverse()) stack.push({ node: child, parent: here });
+    for (const child of [...(children.get(node.id) ?? [])].reverse())
+      stack.push({ node: child, parent: here });
   }
-  for (let i = landed.length - 1; i >= 0; i--) if (landed[i].parent) landed[i].parent.size += landed[i].size;
+  for (let i = landed.length - 1; i >= 0; i--)
+    if (landed[i].parent) landed[i].parent.size += landed[i].size;
   return landed;
 }
 
@@ -196,7 +206,9 @@ async function runCheckout({ side, checkout, out, inputs }) {
       count++;
     }
     written += count;
-    say(`${n + 1}/${files.length} ${count} rows ${(performance.now() - fileStarted).toFixed(0)} ms ${file.name}`);
+    say(
+      `${n + 1}/${files.length} ${count} rows ${(performance.now() - fileStarted).toFixed(0)} ms ${file.name}`
+    );
   }
   say(`${written} rows in ${((performance.now() - started) / 1000).toFixed(1)} s -> ${rows}`);
   return rows;
@@ -206,7 +218,8 @@ async function runCheckout({ side, checkout, out, inputs }) {
 async function questions(app, wasm, stored) {
   let ids = 0;
   const held = app.readFoldSequence(stored, { newId: (prefix) => `${prefix}-harness-${++ids}` });
-  if (!held || held.readOnlyRaw) return [{ kind: 'sequence', skipped: held ? 'read-only' : 'unreadable' }];
+  if (!held || held.readOnlyRaw)
+    return [{ kind: 'sequence', skipped: held ? 'read-only' : 'unreadable' }];
   const document = held.document;
   const raw = new wasm.FoldEngine();
   const calls = { ...app.createFoldEngineCalls(raw), ...app.createFoldEngineCompoundCalls(raw) };
@@ -230,7 +243,10 @@ async function questions(app, wasm, stored) {
     const result = await replayer.run({ sequence: document, loadId: 1 });
     if (!result?.sheet.state) return [{ kind: 'sequence', skipped: 'sheet' }];
     // The replay itself, step by step (Validation 2): flat and 3D alike, it must not change.
-    for (const [step, replayed] of [[null, result.sheet], ...document.steps.map((node) => [node.id, result.steps.get(node.id)])])
+    for (const [step, replayed] of [
+      [null, result.sheet],
+      ...document.steps.map((node) => [node.id, result.steps.get(node.id)]),
+    ])
       rows.push({
         kind: 'replay',
         step,
@@ -261,7 +277,10 @@ async function questions(app, wasm, stored) {
       }
       const [before, between, after] = three.map((state) => app.flatSceneOf(calls.scene(state)));
       try {
-        rows.push({ ...pair, relation: app.verification.stepRelation(before, between, between, after) });
+        rows.push({
+          ...pair,
+          relation: app.verification.stepRelation(before, between, between, after),
+        });
       } catch (error) {
         rows.push({ ...pair, ...failure(error) });
       }
@@ -285,10 +304,15 @@ async function questions(app, wasm, stored) {
             ...(eye ? { eye } : {}),
           };
           const started = performance.now();
-          const prepared = app.runFoldSearch(app.preparation.prepareRepeatSearch(calls, request), Infinity);
+          const prepared = app.runFoldSearch(
+            app.preparation.prepareRepeatSearch(calls, request),
+            Infinity
+          );
           const ms = performance.now() - started;
           const touches3d = [first.step.before, ...steps.map((step) => step.after)].some(placed);
-          const extra = app.preparation.repeatReader ? checks(app, calls, request, prepared, touches3d) : null;
+          const extra = app.preparation.repeatReader
+            ? checks(app, calls, request, prepared, touches3d)
+            : null;
           rows.push({
             kind: 'repeat',
             first: first.step.id,
@@ -307,7 +331,9 @@ async function questions(app, wasm, stored) {
                 }
               : {}),
             ...(prepared.status === 'ready' ? { op: prepared.op, matched: prepared.matched } : {}),
-            ...(prepared.status === 'choice' ? { step: prepared.step, prefix: prepared.prefix, candidates: prepared.candidates } : {}),
+            ...(prepared.status === 'choice'
+              ? { step: prepared.step, prefix: prepared.prefix, candidates: prepared.candidates }
+              : {}),
             ...(extra ? { extra } : {}),
             ms: Number(ms.toFixed(2)),
           });
@@ -342,17 +368,31 @@ function checks(app, calls, request, prepared, touches3d) {
     const landed = calls.step(request.parent, prepared.op);
     if (landed.status !== 'ok') return { replay: landed.refusal.reason ?? landed.refusal.code };
     calls.release([landed.state]);
-    return { replay: landed.fingerprint === prepared.op.steps.at(-1).expect ? 'lands' : 'another state' };
+    return {
+      replay: landed.fingerprint === prepared.op.steps.at(-1).expect ? 'lands' : 'another state',
+    };
   }
   let shadow;
   try {
-    shadow = app.runFoldSearch(app.preparation.prepareRepeatSearch(calls, request, { reader: 'poses' }), Infinity);
+    shadow = app.runFoldSearch(
+      app.preparation.prepareRepeatSearch(calls, request, { reader: 'poses' }),
+      Infinity
+    );
   } catch (error) {
     return { shadow: failure(error).error };
   }
-  const answer = (p) => ({ status: p.status, code: p.code ?? null, step: p.step ?? null, matched: p.matched ?? null });
-  if (JSON.stringify(answer(shadow)) !== JSON.stringify(answer(prepared))) return { shadow: answer(shadow) };
-  return { shadow: JSON.stringify(shadow) === JSON.stringify(prepared) ? 'same' : 'same answer, another recipe' };
+  const answer = (p) => ({
+    status: p.status,
+    code: p.code ?? null,
+    step: p.step ?? null,
+    matched: p.matched ?? null,
+  });
+  if (JSON.stringify(answer(shadow)) !== JSON.stringify(answer(prepared)))
+    return { shadow: answer(shadow) };
+  return {
+    shadow:
+      JSON.stringify(shadow) === JSON.stringify(prepared) ? 'same' : 'same answer, another recipe',
+  };
 }
 
 /** What threw: its message, compared, and its stack, which names the run's own bundle and is not. */
@@ -375,7 +415,11 @@ function run(job) {
     const worker = new Worker(fileURLToPath(import.meta.url), { workerData: job });
     worker.on('message', (message) => console.log(message));
     worker.on('error', reject);
-    worker.on('exit', (code) => (code === 0 ? resolve(path.join(job.out, `${job.side}.jsonl`)) : reject(new Error(`${job.side} exited with ${code}`))));
+    worker.on('exit', (code) =>
+      code === 0
+        ? resolve(path.join(job.out, `${job.side}.jsonl`))
+        : reject(new Error(`${job.side} exited with ${code}`))
+    );
   });
 }
 
@@ -389,12 +433,15 @@ async function main() {
       serial: { type: 'boolean', default: false },
     },
   });
-  if (!values.base || !values.after) throw new Error('Name both checkouts: --base <checkout> --after <checkout>');
+  if (!values.base || !values.after)
+    throw new Error('Name both checkouts: --base <checkout> --after <checkout>');
   const [base, after] = [values.base, values.after].map((checkout) => path.resolve(checkout));
   for (const checkout of [base, after])
     if (!existsSync(path.join(checkout, WASM, 'oristudio_fold_wasm_bg.wasm')))
       throw new Error(`${checkout} has no built Fold wasm: run build:oristudio-fold-wasm there`);
-  const inputs = (positionals.length ? positionals : [path.join(after, 'tests', 'fixtures')]).map((input) => path.resolve(input));
+  const inputs = (positionals.length ? positionals : [path.join(after, 'tests', 'fixtures')]).map(
+    (input) => path.resolve(input)
+  );
   const out = path.resolve(values.out);
   mkdirSync(out, { recursive: true });
   const jobs = [

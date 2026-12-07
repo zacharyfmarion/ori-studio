@@ -27,13 +27,15 @@ interface FixturePicture {
 }
 
 function stepOf({ name, render, side, picture }: FixturePicture): DiagramStep {
-  const base = render ? cpStep(name, render as DiagramCpRender) : referencesStep(name, { side: side ?? 'front' });
+  const base = render
+    ? cpStep(name, render as DiagramCpRender)
+    : referencesStep(name, { side: side ?? 'front' });
   return { ...base, picture: picture as DiagramPicture };
 }
 
-export const REAL_PICTURES: readonly { name: string; step: DiagramStep }[] = (pictures as FixturePicture[]).map(
-  (fixture) => ({ name: fixture.name, step: stepOf(fixture) })
-);
+export const REAL_PICTURES: readonly { name: string; step: DiagramStep }[] = (
+  pictures as FixturePicture[]
+).map((fixture) => ({ name: fixture.name, step: stepOf(fixture) }));
 
 export function realPicture(name: string): DiagramStep {
   const found = REAL_PICTURES.find((entry) => entry.name === name);
@@ -44,7 +46,11 @@ export function realPicture(name: string): DiagramStep {
 export type Segment = [PicturePoint, PicturePoint];
 
 /** A picture read the long way: its points to snap to, its segments, and whether its own lines cross. */
-export function readLongWay(step: DiagramStep): { points: PicturePoint[]; segments: Segment[]; crossings: boolean } {
+export function readLongWay(step: DiagramStep): {
+  points: PicturePoint[];
+  segments: Segment[];
+  crossings: boolean;
+} {
   const { picture, source } = step;
   if (picture?.kind === 'step-diagram') {
     const model: StepDiagramModel = picture.model;
@@ -61,7 +67,8 @@ export function readLongWay(step: DiagramStep): { points: PicturePoint[]; segmen
     }
     return { points, segments, crossings: true };
   }
-  if (picture?.kind !== 'scene' || source?.kind !== 'cp') throw new Error('a scene of a linked pattern');
+  if (picture?.kind !== 'scene' || source?.kind !== 'cp')
+    throw new Error('a scene of a linked pattern');
   const mode = source.render.mode;
   const scene = JSON.parse(picture.sceneJson) as PaperScene;
   const { minX, minY, maxX, maxY } = scene.bounds;
@@ -92,7 +99,10 @@ export const distance = (a: PicturePoint, b: PicturePoint) => Math.hypot(a[0] - 
 export function onSegment(at: PicturePoint, [a, b]: Segment): boolean {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
-  const t = Math.max(0, Math.min(1, ((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / (dx * dx + dy * dy)));
+  const t = Math.max(
+    0,
+    Math.min(1, ((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / (dx * dx + dy * dy))
+  );
   return distance(at, [a[0] + t * dx, a[1] + t * dy]) < 1e-6;
 }
 
@@ -108,9 +118,15 @@ export function allCrossings(segments: readonly Segment[]): PicturePoint[] {
       const denominator = rx * sy - ry * sx;
       if (Math.abs(denominator) < 1e-12) continue;
       // Along one line, to a stored scene's rounding: no crossing.
-      const offFirst = (p: PicturePoint) => Math.abs((p[0] - a[0]) * ry - (p[1] - a[1]) * rx) / Math.hypot(rx, ry);
-      const offSecond = (p: PicturePoint) => Math.abs((p[0] - c[0]) * sy - (p[1] - c[1]) * sx) / Math.hypot(sx, sy);
-      if ((offFirst(c) <= 5e-5 && offFirst(d) <= 5e-5) || (offSecond(a) <= 5e-5 && offSecond(b) <= 5e-5)) continue;
+      const offFirst = (p: PicturePoint) =>
+        Math.abs((p[0] - a[0]) * ry - (p[1] - a[1]) * rx) / Math.hypot(rx, ry);
+      const offSecond = (p: PicturePoint) =>
+        Math.abs((p[0] - c[0]) * sy - (p[1] - c[1]) * sx) / Math.hypot(sx, sy);
+      if (
+        (offFirst(c) <= 5e-5 && offFirst(d) <= 5e-5) ||
+        (offSecond(a) <= 5e-5 && offSecond(b) <= 5e-5)
+      )
+        continue;
       const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / denominator;
       const u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / denominator;
       if (t < 0 || t > 1 || u < 0 || u > 1) continue;
@@ -125,7 +141,8 @@ export function allCrossings(segments: readonly Segment[]): PicturePoint[] {
 /** Pointers on a grid over the frame and a little past it. */
 export function pointerGrid(step: number): PicturePoint[] {
   const out: PicturePoint[] = [];
-  for (let x = -0.05; x <= 1.05; x += step) for (let y = -0.05; y <= 1.05; y += step) out.push([x, y]);
+  for (let x = -0.05; x <= 1.05; x += step)
+    for (let y = -0.05; y <= 1.05; y += step) out.push([x, y]);
   return out;
 }
 

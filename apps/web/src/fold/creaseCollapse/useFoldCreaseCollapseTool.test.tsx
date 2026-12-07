@@ -7,7 +7,10 @@ import type { FoldSessionSurface } from '../session/useFoldSession';
 import { createFoldTools, type FoldToolState } from '../tools/foldToolState';
 import type { FoldCollapsePieceIndex } from './creaseCollapsePieces';
 import type { FoldCollapsePick } from './creaseCollapsePicks';
-import { useFoldCreaseCollapseMarks, type FoldCreaseCollapseMarks } from './useFoldCreaseCollapseMarks';
+import {
+  useFoldCreaseCollapseMarks,
+  type FoldCreaseCollapseMarks,
+} from './useFoldCreaseCollapseMarks';
 import { CREASE_COLLAPSE_DELAY_MS, useFoldCreaseCollapseTool } from './useFoldCreaseCollapseTool';
 
 /**
@@ -22,15 +25,34 @@ vi.mock('../../analytics', () => ({ trackFoldRefused: vi.fn() }));
 const scene = { faces: [] } as unknown as FoldScene;
 vi.mock('../session/useFoldSession', () => ({ useFoldStateQuery: () => scene }));
 const index = {
-  pieces: [{ sheet: [[0, 0], [0.5, 0.5]] }],
+  pieces: [
+    {
+      sheet: [
+        [0, 0],
+        [0.5, 0.5],
+      ],
+    },
+  ],
   images: [],
   creasePattern: null,
   folded: null,
 } as unknown as FoldCollapsePieceIndex;
-vi.mock('./creaseCollapsePieces', () => ({ collapsePieceIndex: () => index, collapsePieceAt: () => null }));
+vi.mock('./creaseCollapsePieces', () => ({
+  collapsePieceIndex: () => index,
+  collapsePieceAt: () => null,
+}));
 
-const pick: FoldCollapsePick = { a: [0, 0], b: [0.5, 0.5], to: 'valley', was: 'open', letter: 'valley' };
-const notFlat = { status: 'refused', refusal: { code: 'collapse_not_flat_at_vertex', point: [0.5, 0.5] } };
+const pick: FoldCollapsePick = {
+  a: [0, 0],
+  b: [0.5, 0.5],
+  to: 'valley',
+  was: 'open',
+  letter: 'valley',
+};
+const notFlat = {
+  status: 'refused',
+  refusal: { code: 'collapse_not_flat_at_vertex', point: [0.5, 0.5] },
+};
 const session = {
   cursor: { state: { generation: 1, id: 1 } },
   withState: vi.fn(() => Promise.resolve({ status: 'answered', value: notFlat })),

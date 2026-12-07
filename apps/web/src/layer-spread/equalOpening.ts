@@ -1,4 +1,9 @@
-import { spreadOpening, type ConnectedSpread, type SpreadOpening, type SpreadSolution } from '@oristudio/layer-spread';
+import {
+  spreadOpening,
+  type ConnectedSpread,
+  type SpreadOpening,
+  type SpreadSolution,
+} from '@oristudio/layer-spread';
 import { SPREAD_AMOUNT_RANGE } from '../cp-workspace/folded/layerSpreadSettings';
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import type { PreparedConnectedSpread } from './connectedScene';
@@ -62,7 +67,8 @@ const gains = new WeakMap<SpreadSolution, number>();
  */
 export function equalOpeningGainOf({ opening, steep, reach }: SpreadOpening): number {
   const wanted = opening > 1e-9 ? tanDeg(FULL_OPENING_DEG) / (FULL_HEIGHT * opening) : 1;
-  const steepest = steep > 0 ? Math.max(1, tanDeg(STEEPEST_AT_FULL_DEG) / (FULL_HEIGHT * steep)) : Infinity;
+  const steepest =
+    steep > 0 ? Math.max(1, tanDeg(STEEPEST_AT_FULL_DEG) / (FULL_HEIGHT * steep)) : Infinity;
   const highest = reach > 0 ? Math.max(1, HIGHEST_AT_FULL / (FULL_HEIGHT * reach)) : Infinity;
   return Math.min(wanted, steepest, highest, MAX_GAIN);
 }
@@ -77,7 +83,11 @@ export function equalOpeningGain({ source, solution }: PreparedConnectedSpread):
 }
 
 /** Multiplier on the stored Amount. Versions 1 and 2 retain their saved policy. */
-export function connectedHeightScale(spread: Pick<ConnectedSpread, 'version'>, prepared: PreparedConnectedSpread, perspective: boolean): number {
+export function connectedHeightScale(
+  spread: Pick<ConnectedSpread, 'version'>,
+  prepared: PreparedConnectedSpread,
+  perspective: boolean
+): number {
   if (spread.version === 3) return equalOpeningGain(prepared);
   if (!perspective) return 1;
   return spread.version === 1 ? DOUBLED : DOUBLED * equalOpeningGain(prepared);
@@ -89,7 +99,11 @@ export function connectedHeightScale(spread: Pick<ConnectedSpread, 'version'>, p
  * its picking and captures (`connectedDrawing`), and a flat figure's OBJ,
  * which is the paper as Perspective 3D lifts it.
  */
-export function connectedDrawAmount(spread: Pick<ConnectedSpread, 'version' | 'amount'>, prepared: PreparedConnectedSpread, perspective: boolean): number {
+export function connectedDrawAmount(
+  spread: Pick<ConnectedSpread, 'version' | 'amount'>,
+  prepared: PreparedConnectedSpread,
+  perspective: boolean
+): number {
   return spread.amount * connectedHeightScale(spread, prepared, perspective);
 }
 
@@ -105,12 +119,19 @@ export function spreadInPerspective<Spread extends LayerSpreadOptions>(spread: S
  * (`presentation.ts`), and the pose comes back at its own version — a
  * version 1 picture as it was saved, with its Update.
  */
-export function entersPerspective(from: SpreadPresentation | undefined, to: SpreadPresentation['kind']): boolean {
+export function entersPerspective(
+  from: SpreadPresentation | undefined,
+  to: SpreadPresentation['kind']
+): boolean {
   return to === 'perspective' && from === undefined;
 }
 
 /** Unclamped so the controls can disclose when preserving this view exceeds 100%. */
-export function sharedOpeningAmount(spread: ConnectedSpread, prepared: PreparedConnectedSpread, perspective: boolean): number {
+export function sharedOpeningAmount(
+  spread: ConnectedSpread,
+  prepared: PreparedConnectedSpread,
+  perspective: boolean
+): number {
   if (spread.version === 2 && perspective) return DOUBLED * spread.amount;
   return connectedDrawAmount(spread, prepared, perspective) / equalOpeningGain(prepared);
 }

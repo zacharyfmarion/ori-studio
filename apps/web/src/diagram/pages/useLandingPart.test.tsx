@@ -6,7 +6,8 @@ import { useLandingPart } from './useLandingPart';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type Draft = Parameters<typeof useLandingPart>[0];
-const draft = (page: number, pending: boolean) => ({ page, ...(pending ? { pending: {} } : {}) }) as unknown as Draft;
+const draft = (page: number, pending: boolean) =>
+  ({ page, ...(pending ? { pending: {} } : {}) }) as unknown as Draft;
 
 let root: Root;
 let host: HTMLDivElement;

@@ -72,10 +72,7 @@ describe('the flap menu', () => {
   });
 
   it('greys the trigger when the selection cannot move at all', () => {
-    const items = bpPackingMenuItems(
-      { kind: 'flap', count: 1 },
-      deps({ canNudge: () => false })
-    );
+    const items = bpPackingMenuItems({ kind: 'flap', count: 1 }, deps({ canNudge: () => false }));
 
     expect(submenu(items, 'bp-nudge')?.disabled).toBe(true);
   });
@@ -108,10 +105,7 @@ describe('the flap menu', () => {
 
   it('unpairs the flap it was built for', () => {
     const unpair = vi.fn();
-    const items = bpPackingMenuItems(
-      { kind: 'flap', count: 1 },
-      deps({ unpairableId: 4, unpair })
-    );
+    const items = bpPackingMenuItems({ kind: 'flap', count: 1 }, deps({ unpairableId: 4, unpair }));
     const row = items.find((item) => 'id' in item && item.id === 'bp-unpair');
 
     if (row && row.kind === 'action') row.onSelect();
@@ -130,8 +124,15 @@ describe('the sheet menu', () => {
   it('offers the grid, transform and optimizer verbs the Design menu has', () => {
     const items = bpPackingMenuItems({ kind: 'sheet' }, deps());
 
-    expect(ids(items)).toEqual(['bp.layout.subdivide', 'bp.layout.unsubdivide', 'bp-transform', 'bp.optimize.layout']);
-    expect(submenu(items, 'bp-transform')?.items.filter((i) => i.kind !== 'separator')).toHaveLength(4);
+    expect(ids(items)).toEqual([
+      'bp.layout.subdivide',
+      'bp.layout.unsubdivide',
+      'bp-transform',
+      'bp.optimize.layout',
+    ]);
+    expect(
+      submenu(items, 'bp-transform')?.items.filter((i) => i.kind !== 'separator')
+    ).toHaveLength(4);
   });
 
   it('collapses to nothing but the survivors when the context hides the sheet verbs', () => {
@@ -141,9 +142,12 @@ describe('the sheet menu', () => {
         { visible: false },
       ])
     );
-    const items = bpPackingMenuItems({ kind: 'sheet' }, deps({
-      action: { capabilities: capabilities(hidden), run: vi.fn() },
-    }));
+    const items = bpPackingMenuItems(
+      { kind: 'sheet' },
+      deps({
+        action: { capabilities: capabilities(hidden), run: vi.fn() },
+      })
+    );
 
     expect(ids(items)).toEqual(['bp-transform']);
     expect(items[0]?.kind).not.toBe('separator');

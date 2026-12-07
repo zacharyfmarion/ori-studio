@@ -7,7 +7,11 @@ import type {
   OristudioCpFoldedPaperScene,
 } from '../../engine/oristudioCpTypes';
 import { connectedSpreadSource } from './connectedSpreadSource';
-import { posedMaterialPositions, prepareSpatialMaterial, type SpatialSpreadSolution } from '../../paper3d/folded3dMaterial';
+import {
+  posedMaterialPositions,
+  prepareSpatialMaterial,
+  type SpatialSpreadSolution,
+} from '../../paper3d/folded3dMaterial';
 import { toSimBasis } from '../../paper3d/folded3dMesh';
 import { connectedDrawAmount, equalOpeningGain } from '../../layer-spread/equalOpening';
 import { spatialOpeningGain } from '../../layer-spread/spatialOpening';
@@ -37,7 +41,11 @@ const MATERIAL = MODEL.material!;
 
 type Vec = [number, number, number];
 const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const cross = (a: Vec, b: Vec): Vec => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 const vertex = (mesh: FoldedFigureObjMesh, v: number): Vec => [
@@ -102,9 +110,21 @@ describe('folded3dObjMesh', () => {
     // front up: along the strip is +x, down the pattern +z. The mountain fold
     // at x = 100 takes the next face away from the front, down 100.
     const span = (v: number, w: number) => sub(vertex(mesh, v), vertex(mesh, w));
-    expect(span(4, 0)).toEqual([expect.closeTo(0.25, 6), expect.closeTo(0, 6), expect.closeTo(0, 6)]);
-    expect(span(1, 0)).toEqual([expect.closeTo(0, 6), expect.closeTo(0, 6), expect.closeTo(0.25, 6)]);
-    expect(span(6, 4)).toEqual([expect.closeTo(0, 6), expect.closeTo(-0.25, 6), expect.closeTo(0, 6)]);
+    expect(span(4, 0)).toEqual([
+      expect.closeTo(0.25, 6),
+      expect.closeTo(0, 6),
+      expect.closeTo(0, 6),
+    ]);
+    expect(span(1, 0)).toEqual([
+      expect.closeTo(0, 6),
+      expect.closeTo(0, 6),
+      expect.closeTo(0.25, 6),
+    ]);
+    expect(span(6, 4)).toEqual([
+      expect.closeTo(0, 6),
+      expect.closeTo(-0.25, 6),
+      expect.closeTo(0, 6),
+    ]);
     // The first face's front is up.
     expect(onFileAxes(MODEL.face_normals.slice(0, 3) as Vec)[1]).toBeCloseTo(1, 9);
   });
@@ -127,12 +147,23 @@ describe('folded3dObjMesh', () => {
       max_order_violation: 0,
       displacements: MATERIAL.positions.map((_, i) => [0, 0, i % 2 === 0 ? 0.05 : -0.05]),
     };
-    const spread = folded3dObjMesh(MATERIAL, posedMaterialPositions(prepared, solution, 2), MODEL.span);
+    const spread = folded3dObjMesh(
+      MATERIAL,
+      posedMaterialPositions(prepared, solution, 2),
+      MODEL.span
+    );
     // Relative to vertex 0, so the recentring drops out.
     for (let v = 1; v < MATERIAL.positions.length; v++) {
-      const moved = onFileAxes(sub(solution.displacements[v]! as Vec, solution.displacements[0]! as Vec));
-      const delta = sub(sub(vertex(spread, v), vertex(spread, 0)), sub(vertex(mesh, v), vertex(mesh, 0)));
-      delta.forEach((d, axis) => expect(d).toBeCloseTo((2 * prepared.scale * moved[axis]!) / MODEL.span, 5));
+      const moved = onFileAxes(
+        sub(solution.displacements[v]! as Vec, solution.displacements[0]! as Vec)
+      );
+      const delta = sub(
+        sub(vertex(spread, v), vertex(spread, 0)),
+        sub(vertex(mesh, v), vertex(mesh, 0))
+      );
+      delta.forEach((d, axis) =>
+        expect(d).toBeCloseTo((2 * prepared.scale * moved[axis]!) / MODEL.span, 5)
+      );
     }
     expect(spread.triangles).toEqual(mesh.triangles);
   });
@@ -147,7 +178,11 @@ function halfFold(flipped = false): OristudioCpFoldedPaperScene {
   // The rear pass is the front mirrored, its stack read from the back.
   const at = (x: number, y: number) => ({ x: flipped ? 600 - x : x, y });
   const edges = (outline: { x: number; y: number }[]) =>
-    outline.map((from, i) => ({ from, to: outline[(i + 1) % outline.length]!, kind: 'border' as const }));
+    outline.map((from, i) => ({
+      from,
+      to: outline[(i + 1) % outline.length]!,
+      kind: 'border' as const,
+    }));
   const left = [at(400, 0), at(200, 0), at(200, 200), at(400, 200)];
   const right = [at(200, 0), at(400, 0), at(400, 200), at(200, 200)];
   return {
@@ -223,7 +258,10 @@ describe('foldedFlatObjMesh', () => {
   });
 
   it('lifts the layers apart by a Default spread toward the viewer, the top layer nearest', () => {
-    const lifted = foldedFlatObjMesh(kernel, connectedSpreadSource(kernel), { solution: LIFT, amount: 0.5 });
+    const lifted = foldedFlatObjMesh(kernel, connectedSpreadSource(kernel), {
+      solution: LIFT,
+      amount: 0.5,
+    });
     // Half of a lift of 1 in the solve's frame, whose unit is half the folded 200: 50 of the sheet's 400.
     expect(vertex(lifted, 0)[1] - vertex(lifted, 2)[1]).toBeCloseTo(0.125, 6);
     expect(vertex(lifted, 1)[1] - vertex(lifted, 2)[1]).toBeCloseTo(0.0625, 6);
@@ -235,8 +273,14 @@ describe('foldedFlatObjMesh', () => {
 
   it('writes the rear pass as the same paper turned over, never mirrored', () => {
     const rear = halfFold(true);
-    const front = foldedFlatObjMesh(kernel, connectedSpreadSource(kernel), { solution: LIFT, amount: 0.5 });
-    const back = foldedFlatObjMesh(rear, connectedSpreadSource(rear), { solution: LIFT, amount: 0.5 });
+    const front = foldedFlatObjMesh(kernel, connectedSpreadSource(kernel), {
+      solution: LIFT,
+      amount: 0.5,
+    });
+    const back = foldedFlatObjMesh(rear, connectedSpreadSource(rear), {
+      solution: LIFT,
+      amount: 0.5,
+    });
     // From the back the bottom layer is the nearest.
     expect(vertex(back, 2)[1]).toBeGreaterThan(vertex(back, 0)[1]);
     // A turn keeps the handedness of the lifted corners and every distance between them.
@@ -249,7 +293,8 @@ describe('foldedFlatObjMesh', () => {
       [1, 3],
       [2, 5],
     ]) {
-      const length = (mesh: FoldedFigureObjMesh) => Math.hypot(...sub(vertex(mesh, v!), vertex(mesh, w!)));
+      const length = (mesh: FoldedFigureObjMesh) =>
+        Math.hypot(...sub(vertex(mesh, v!), vertex(mesh, w!)));
       expect(length(back)).toBeCloseTo(length(front), 6);
     }
     normals(back).forEach((normal, t) => {
@@ -288,14 +333,22 @@ describe('folded3dFigureObjExport', () => {
     }) as unknown as OristudioCpFoldedFigureEntry;
 
   it('offers nothing for a model with no material source', () => {
-    expect(folded3dFigureObjExport(figure(null), { ...MODEL, material: undefined }, new AbortController().signal)).toBeUndefined();
+    expect(
+      folded3dFigureObjExport(
+        figure(null),
+        { ...MODEL, material: undefined },
+        new AbortController().signal
+      )
+    ).toBeUndefined();
   });
 
   it('writes the fold as it is without a spread, solving nothing', async () => {
     mock.solve.mockClear();
     const obj = folded3dFigureObjExport(figure(null), MODEL, new AbortController().signal)!;
     expect(obj.unavailableReason).toBeNull();
-    expect(await obj.build()).toBe(foldedFigureObj(folded3dObjMesh(MATERIAL, MATERIAL.positions, MODEL.span)));
+    expect(await obj.build()).toBe(
+      foldedFigureObj(folded3dObjMesh(MATERIAL, MATERIAL.positions, MODEL.span))
+    );
     expect(mock.solve).not.toHaveBeenCalled();
   });
 
@@ -331,24 +384,40 @@ describe('folded3dFigureObjExport', () => {
     const gain = spatialOpeningGain(prepared.input, solution);
     // Large enough that the drawn amount leaves the stored Amount's 0–4 range.
     expect(gain).toBeGreaterThan(1);
-    const obj = folded3dFigureObjExport(figure(4, 'folded', 2), MODEL, new AbortController().signal)!;
+    const obj = folded3dFigureObjExport(
+      figure(4, 'folded', 2),
+      MODEL,
+      new AbortController().signal
+    )!;
     await expect(obj.spread!.prepare()).resolves.toMatchObject({ kind: 'spatial', version: 2 });
     const posed = MATERIAL.positions.map(
-      (p, v) => p.map((x, axis) => x + 4 * gain * prepared.scale * solution.displacements[v]![axis]!) as Point3
+      (p, v) =>
+        p.map(
+          (x, axis) => x + 4 * gain * prepared.scale * solution.displacements[v]![axis]!
+        ) as Point3
     );
     expect(await obj.build()).toBe(foldedFigureObj(folded3dObjMesh(MATERIAL, posed, MODEL.span)));
   });
 
   it('offers no spread for a fold with no determined layer order, and writes it as folded', async () => {
-    const obj = folded3dFigureObjExport(figure(1, 'no_layer_order'), MODEL, new AbortController().signal)!;
+    const obj = folded3dFigureObjExport(
+      figure(1, 'no_layer_order'),
+      MODEL,
+      new AbortController().signal
+    )!;
     expect(obj.spread).toBeUndefined();
-    expect(await obj.build()).toBe(foldedFigureObj(folded3dObjMesh(MATERIAL, MATERIAL.positions, MODEL.span)));
+    expect(await obj.build()).toBe(
+      foldedFigureObj(folded3dObjMesh(MATERIAL, MATERIAL.positions, MODEL.span))
+    );
     await expect(obj.build({ on: true, amount: 1 })).rejects.toThrow('determined, closed fold');
   });
 
   it('opens the dialog on the spatial spread the window draws, else off at the amount Spread layers turns on at', () => {
     expect(folded3dFigureObjSpread(figure(1.5))).toEqual({ on: true, amount: 1.5 });
-    expect(folded3dFigureObjSpread(figure(null))).toEqual({ on: false, amount: DEFAULT_SPATIAL_SPREAD_AMOUNT });
+    expect(folded3dFigureObjSpread(figure(null))).toEqual({
+      on: false,
+      amount: DEFAULT_SPATIAL_SPREAD_AMOUNT,
+    });
     // A spread the window does not draw — the X-ray look — is not the figure's own as shown.
     expect(folded3dFigureObjSpread({ ...figure(1.5), displayStyle: 'Transparent3' })).toEqual({
       on: false,
@@ -368,15 +437,30 @@ describe('folded3dFigureObjExport', () => {
     };
     mock.solve.mockResolvedValue(solution);
     const camera = { yaw: 0.4, pitch: 0.2, zoom: 1 };
-    const obj = folded3dFigureObjExport({ ...figure(null), camera }, MODEL, new AbortController().signal)!;
+    const obj = folded3dFigureObjExport(
+      { ...figure(null), camera },
+      MODEL,
+      new AbortController().signal
+    )!;
     expect(obj.spread?.kind).toBe('spatial');
     // With no spread of its own, the Amount is read as the one Spread layers would turn on.
     const version = DEFAULT_SPATIAL_SPREAD.version;
-    await expect(obj.spread!.prepare()).resolves.toEqual({ kind: 'spatial', model: MODEL, camera, version });
+    await expect(obj.spread!.prepare()).resolves.toEqual({
+      kind: 'spatial',
+      model: MODEL,
+      camera,
+      version,
+    });
     await expect(obj.spread!.unspread()).resolves.toBe(true);
     const prepared = prepareSpatialMaterial(MODEL);
-    const posed = posedMaterialPositions(prepared, solution, 2 * spatialOpeningGain(prepared.input, solution));
-    expect(await obj.build({ on: true, amount: 2 })).toBe(foldedFigureObj(folded3dObjMesh(MATERIAL, posed, MODEL.span)));
+    const posed = posedMaterialPositions(
+      prepared,
+      solution,
+      2 * spatialOpeningGain(prepared.input, solution)
+    );
+    expect(await obj.build({ on: true, amount: 2 })).toBe(
+      foldedFigureObj(folded3dObjMesh(MATERIAL, posed, MODEL.span))
+    );
     expect(await obj.build({ on: false, amount: 2 })).toBe(
       foldedFigureObj(folded3dObjMesh(MATERIAL, MATERIAL.positions, MODEL.span))
     );
@@ -386,11 +470,15 @@ describe('folded3dFigureObjExport', () => {
 
 describe('foldedFigureObjSpread', () => {
   it('opens on the figure’s own Default spread at its version, else on none as a new Default spread starts', () => {
-    expect(foldedFigureObjSpread({ kind: 'connected', version: 1, amount: 0.5, reveal: [0.3, 0.2] })).toEqual({
+    expect(
+      foldedFigureObjSpread({ kind: 'connected', version: 1, amount: 0.5, reveal: [0.3, 0.2] })
+    ).toEqual({
       initial: { on: true, amount: 0.5 },
       version: 1,
     });
-    expect(foldedFigureObjSpread({ kind: 'connected', version: 3, amount: 0.5, reveal: [0.3, 0.2] })).toEqual({
+    expect(
+      foldedFigureObjSpread({ kind: 'connected', version: 3, amount: 0.5, reveal: [0.3, 0.2] })
+    ).toEqual({
       initial: { on: true, amount: 0.5 },
       version: 3,
     });
@@ -444,7 +532,9 @@ describe('foldedFlatFigureObjExport', () => {
     const amount = connectedDrawAmount({ version: 1, amount: 0.25 }, prepared, true);
     expect(amount).toBe(0.5);
     expect(await obj.build({ on: true, amount: 0.25 })).toBe(
-      foldedFigureObj(foldedFlatObjMesh(kernel, connectedSpreadSource(kernel), { solution: LIFT, amount }))
+      foldedFigureObj(
+        foldedFlatObjMesh(kernel, connectedSpreadSource(kernel), { solution: LIFT, amount })
+      )
     );
     expect(mock.prepare).toHaveBeenCalledExactlyOnceWith(kernel);
   });
@@ -457,7 +547,12 @@ describe('foldedFlatFigureObjExport', () => {
     // Not version 1's doubling: the file follows the version.
     expect(gain).not.toBeCloseTo(2, 6);
     expect(await obj.build({ on: true, amount: 0.25 })).toBe(
-      foldedFigureObj(foldedFlatObjMesh(kernel, connectedSpreadSource(kernel), { solution: LIFT, amount: 0.25 * gain }))
+      foldedFigureObj(
+        foldedFlatObjMesh(kernel, connectedSpreadSource(kernel), {
+          solution: LIFT,
+          amount: 0.25 * gain,
+        })
+      )
     );
   });
 
@@ -498,7 +593,10 @@ it('keeps the posing the window draws: the spread mesh is the shared posing less
   const posed = posedMaterialPositions(prepared, solution, 1);
   posed.forEach((p: Point3, v) =>
     p.forEach((x, axis) =>
-      expect(x).toBeCloseTo(MATERIAL.positions[v]![axis]! + prepared.scale * solution.displacements[v]![axis]!, 9)
+      expect(x).toBeCloseTo(
+        MATERIAL.positions[v]![axis]! + prepared.scale * solution.displacements[v]![axis]!,
+        9
+      )
     )
   );
 });

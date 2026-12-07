@@ -82,9 +82,7 @@ describe('dashTableUniforms', () => {
       expect(patterns.length).toBeLessThanOrEqual(MAX_DASH_SLOTS);
       const slots = dashTableUniforms(patterns, 1);
       const undecided = slots[UNASSIGNED_DASH_SLOT - 1];
-      expect(period(undecided)).toBe(
-        ORISTUDIO_DASH_UNASSIGNED.reduce((sum, run) => sum + run, 0)
-      );
+      expect(period(undecided)).toBe(ORISTUDIO_DASH_UNASSIGNED.reduce((sum, run) => sum + run, 0));
     }
   });
 
@@ -122,15 +120,21 @@ describe('the slots the program reads', () => {
       expect(source, `slot ${slot}`).toContain(`dashOn${slot}: slot${slot}.on,`);
       expect(source, `slot ${slot}`).toContain(`dashOff${slot}: slot${slot}.off,`);
       // And each uniform fed from its own slot's props, not a neighbour's.
-      expect(source, `slot ${slot}`).toContain(`u_dashOn${slot}: (_ctx, props) => props.dashOn${slot},`);
-      expect(source, `slot ${slot}`).toContain(`u_dashOff${slot}: (_ctx, props) => props.dashOff${slot},`);
+      expect(source, `slot ${slot}`).toContain(
+        `u_dashOn${slot}: (_ctx, props) => props.dashOn${slot},`
+      );
+      expect(source, `slot ${slot}`).toContain(
+        `u_dashOff${slot}: (_ctx, props) => props.dashOff${slot},`
+      );
       expect(source, `slot ${slot}`).toContain(`vDashOn = u_dashOn${slot};`);
     }
     expect(source).not.toContain(`u_dashOn${MAX_DASH_SLOTS + 1}`);
   });
 
   it('carries a pattern in the last slot to the last lane', () => {
-    const patterns = Array.from({ length: MAX_DASH_SLOTS }, (_, i) => (i === MAX_DASH_SLOTS - 1 ? [5, 1] : []));
+    const patterns = Array.from({ length: MAX_DASH_SLOTS }, (_, i) =>
+      i === MAX_DASH_SLOTS - 1 ? [5, 1] : []
+    );
     const slots = dashTableUniforms(patterns, 1);
     expect(slots).toHaveLength(MAX_DASH_SLOTS);
     expect(period(slots[MAX_DASH_SLOTS - 1]!)).toBe(6);
@@ -138,31 +142,48 @@ describe('the slots the program reads', () => {
   });
 });
 
-
 describe('shared stroke commands', () => {
   function context() {
     const draws: ReturnType<typeof vi.fn>[] = [];
-    const regl = Object.assign(vi.fn((_config: unknown) => { const draw = vi.fn(); draws.push(draw); return draw; }), {
-      buffer: vi.fn(() => Object.assign(vi.fn(), { destroy: vi.fn() })),
-    });
+    const regl = Object.assign(
+      vi.fn((_config: unknown) => {
+        const draw = vi.fn();
+        draws.push(draw);
+        return draw;
+      }),
+      {
+        buffer: vi.fn(() => Object.assign(vi.fn(), { destroy: vi.fn() })),
+      }
+    );
     return { regl, draws, gl: regl as unknown as ReturnType<typeof createREGL> };
   }
   const geometry = (x: number) => ({
-    a: new Float32Array([x, 0]), b: new Float32Array([x, 1]), color: new Float32Array([1, 0, 0, 1]),
-    widthMul: new Float32Array([1]), count: 1,
+    a: new Float32Array([x, 0]),
+    b: new Float32Array([x, 1]),
+    color: new Float32Array([1, 0, 0, 1]),
+    widthMul: new Float32Array([1]),
+    count: 1,
   });
-  const frame = { view: { origin: [0, 0], ex: [1, 0], ey: [0, 1] }, viewport: { width: 100, height: 100, dpr: 1 }, widthPx: 1 } as const;
+  const frame = {
+    view: { origin: [0, 0], ex: [1, 0], ey: [0, 1] },
+    viewport: { width: 100, height: 100, dpr: 1 },
+    widthPx: 1,
+  } as const;
   it('compiles once for many faces, keeps their buffers independent and releases the last owner', () => {
-    const {regl, draws, gl} = context();
-    const a = createStrokeProgram(gl, {depthOrdered: true});
-    const b = createStrokeProgram(gl, {depthOrdered: true});
+    const { regl, draws, gl } = context();
+    const a = createStrokeProgram(gl, { depthOrdered: true });
+    const b = createStrokeProgram(gl, { depthOrdered: true });
     expect(regl).toHaveBeenCalledOnce();
     const quad = regl.buffer.mock.results[0]!.value;
-    a.setData(geometry(1)); b.setData(geometry(2));
-    a.draw(frame); b.draw(frame);
-    const first = draws[0]!.mock.calls[0]![0], second = draws[0]!.mock.calls[1]![0];
+    a.setData(geometry(1));
+    b.setData(geometry(2));
+    a.draw(frame);
+    b.draw(frame);
+    const first = draws[0]!.mock.calls[0]![0],
+      second = draws[0]!.mock.calls[1]![0];
     expect(first.aBuf).not.toBe(second.aBuf);
-    a.dispose(); a.dispose();
+    a.dispose();
+    a.dispose();
     expect(first.aBuf.destroy).toHaveBeenCalledOnce();
     expect(second.aBuf.destroy).not.toHaveBeenCalled();
     expect(quad.destroy).not.toHaveBeenCalled();
@@ -170,16 +191,24 @@ describe('shared stroke commands', () => {
     expect(draws[0]).toHaveBeenCalledTimes(3);
     b.dispose();
     expect(quad.destroy).toHaveBeenCalledOnce();
-    const c = createStrokeProgram(gl, {depthOrdered: true});
+    const c = createStrokeProgram(gl, { depthOrdered: true });
     expect(regl).toHaveBeenCalledTimes(2);
     c.dispose();
   });
   it('never shares commands across contexts or different depth modes', () => {
-    const a = context(), b = context();
-    const owners = [createStrokeProgram(a.gl), createStrokeProgram(a.gl, {depthOrdered:true}), createStrokeProgram(b.gl)];
-    expect(a.regl).toHaveBeenCalledTimes(2); expect(b.regl).toHaveBeenCalledOnce();
-    expect(a.regl.mock.calls[0]![0]).toMatchObject({depth:{enable:false}});
-    expect(a.regl.mock.calls[1]![0]).toMatchObject({depth:{enable:true,mask:true,func:'lequal'}});
-    owners.forEach(owner=>owner.dispose());
+    const a = context(),
+      b = context();
+    const owners = [
+      createStrokeProgram(a.gl),
+      createStrokeProgram(a.gl, { depthOrdered: true }),
+      createStrokeProgram(b.gl),
+    ];
+    expect(a.regl).toHaveBeenCalledTimes(2);
+    expect(b.regl).toHaveBeenCalledOnce();
+    expect(a.regl.mock.calls[0]![0]).toMatchObject({ depth: { enable: false } });
+    expect(a.regl.mock.calls[1]![0]).toMatchObject({
+      depth: { enable: true, mask: true, func: 'lequal' },
+    });
+    owners.forEach((owner) => owner.dispose());
   });
 });
