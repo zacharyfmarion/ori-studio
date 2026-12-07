@@ -921,7 +921,8 @@ describe('CommandDialogModal', () => {
       (rendered.querySelector('[aria-label="Include folded figure"]') as HTMLButtonElement).click();
     });
 
-    expect(rendered.textContent).toContain('no foldable creases');
+    // Said as an alert, under the switch that asked for the figure.
+    expect(rendered.querySelector('[role="alert"]')?.textContent).toContain('no foldable creases');
     await act(async () => {
       findButton('Export SVG').click();
       await result;
