@@ -8,7 +8,8 @@
 //! checker with a newly built problem. Every applied fold satisfies:
 //!
 //! - **the snap invariant**: no vertex changes band between the line asked
-//!   for and the line folded along, and none is a near miss;
+//!   for and the line folded along, and none of the paper the fold moves or
+//!   splits is a near miss;
 //! - vertices move rigidly: a moving-side vertex of a moved face lands at its
 //!   reflection across the folded line, every other vertex stays put (a
 //!   precrease returns every vertex);
@@ -55,14 +56,25 @@ fn check_fold(parent: &State, op: &PlainFold, folded: &Folded, precrease: bool) 
     assert_valid(child);
     assert!(child.residual() <= TOL);
 
-    // The snap invariant.
-    for v in 0..parent.vertices().len() {
+    // The snap invariant. A near miss on paper the fold leaves alone is
+    // deferred, not folded through: only the faces it moves or splits must
+    // have none.
+    let moved: BTreeSet<_> = applied.moving.iter().copied().collect();
+    let mut participates = vec![false; parent.vertices().len()];
+    for face in parent.faces().iter().filter(|f| moved.contains(&f.id)) {
+        for &v in &face.ring {
+            participates[v.0 as usize] = true;
+        }
+    }
+    for (v, &participating) in participates.iter().enumerate() {
         let Some(p) = parent.vertex_image(VertexId(v as u32)) else {
             continue;
         };
         let asked = band(oriented(&op.line, op.side, p));
         let folded_along = band(oriented(&applied.line, applied.side, p));
-        assert_ne!(asked, 9, "vertex {v} folded as a near miss");
+        if participating {
+            assert_ne!(asked, 9, "vertex {v} folded as a near miss");
+        }
         assert_eq!(
             asked, folded_along,
             "the snap moved vertex {v} across a band"
@@ -71,7 +83,6 @@ fn check_fold(parent: &State, op: &PlainFold, folded: &Folded, precrease: bool) 
 
     // Rigid motion of every old vertex.
     let reflect = |p: Point| applied.line.reflect_point(p);
-    let moved: BTreeSet<_> = applied.moving.iter().copied().collect();
     let mut moves = vec![false; parent.vertices().len()];
     for face in parent.faces().iter().filter(|f| moved.contains(&f.id)) {
         for &v in &face.ring {
@@ -312,7 +323,7 @@ fn random_tucks_land_only_valid_states() {
 /// A face between μ/2 and μ wide (which the thin-piece rule allows) landing
 /// across another overlaps it by its own width, less than μ. That is the face,
 /// not a sliver between two faces, so it lands (found by the campaign on a
-/// regular heptagon, seed 2, sequence 21; `tests/fixtures/thin-face-landing.json`).
+/// regular heptagon, seed 2, sequence 101; `tests/fixtures/thin-face-landing.json`).
 #[test]
 fn a_thin_face_landing_across_another_is_no_sliver() {
     use oristudio_geometry::convex;

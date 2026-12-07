@@ -10,6 +10,7 @@
 
 use std::path::PathBuf;
 
+use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::{State, VertexId};
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::wire::{BridgeError, Choices, Op, Outcome, Paper};
@@ -518,6 +519,9 @@ fn anchors_that_do_not_resolve_are_refusals() {
     let mut bridge = Bridge::new();
     let sheet = square(&mut bridge);
     let along = |line: Value, moving: Value| json!({ "kind": "mountain", "line": line, "moving": moving, "seed": { "scope": "all" } });
+    // A free line through two points closer than the minimum feature.
+    let short = 0.5 + 0.2 * MIN_FEATURE;
+    let gap = short - 0.5;
     let cases = [
         (
             along(
@@ -528,12 +532,12 @@ fn anchors_that_do_not_resolve_are_refusals() {
         ),
         (
             along(
-                json!({ "via": "free", "through": [[0.5, 0.5], [0.5, 0.5002]] }),
+                json!({ "via": "free", "through": [[0.5, 0.5], [0.5, short]] }),
                 json!([0.75, 0.5]),
             ),
             json!({
                 "code": "free_line_too_short",
-                "a": [0.5, 0.5], "b": [0.5, 0.5002], "distance": 0.0002
+                "a": [0.5, 0.5], "b": [0.5, short], "distance": gap
             }),
         ),
         (
@@ -570,8 +574,8 @@ fn anchors_that_do_not_resolve_are_refusals() {
         let mut body = refused["refusal"].clone();
         // The distance is the engine's arithmetic, compared within rounding.
         if let Some(distance) = body.get_mut("distance") {
-            assert!((number(distance) - 0.0002).abs() < 1e-12, "{refused}");
-            *distance = json!(0.0002);
+            assert!((number(distance) - gap).abs() < 1e-12, "{refused}");
+            *distance = json!(gap);
         }
         assert_eq!(body, expected, "{step}");
         assert_eq!(refused["fixes"], json!([]));
@@ -1017,7 +1021,9 @@ fn axioms_refuse_by_the_engines_codes() {
 
 /// `oristudio-fold`'s sliver strip: a 1 × ½ strip with its left end folded
 /// over at x = 0.3, covering x ∈ [0.3, 0.6]; folding the right end at
-/// x = 0.79995 lands its corners 1e-4 inside that layer.
+/// [`NARROW`] lands its corners a tenth of μ inside that layer.
+const NARROW: f64 = 0.8 - 0.05 * MIN_FEATURE;
+
 fn strip(bridge: &mut Bridge) -> u32 {
     let sheet = sheet_of(bridge, json!({ "kind": "rectangle", "aspect": [1.0, 0.5] }));
     land(
@@ -1037,20 +1043,20 @@ fn a_resolved_narrow_overlap_replays_without_a_line_correction() {
     let mut bridge = Bridge::new();
     let parent = strip(&mut bridge);
     let free = json!({ "kind": "valley",
-        "line": { "via": "free", "through": [[0.79995, 0.0], [0.79995, 0.5]] },
+        "line": { "via": "free", "through": [[NARROW, 0.0], [NARROW, 0.5]] },
         "moving": [0.9, 0.25], "seed": { "scope": "all" } });
     let axiom = json!({ "kind": "valley",
         "line": { "via": "axiom", "axiom": 4, "inputs": [
-            { "kind": "point", "at": [0.79995, 0.25] },
+            { "kind": "point", "at": [NARROW, 0.25] },
             { "kind": "edge", "a": [0.3, 0.0], "b": [1.0, 0.0] }] },
         "moving": [0.9, 0.25], "seed": { "scope": "all" } });
     for (op, choices) in [
         (free, json!({})),
-        (axiom, json!({ "root": { "n": [1.0, 0.0], "d": 0.79995 } })),
+        (axiom, json!({ "root": { "n": [1.0, 0.0], "d": NARROW } })),
     ] {
         let (state, result) = land_with(&mut bridge, parent, op.clone(), choices.clone());
         assert_eq!(result["summary"]["pairs"], 3);
-        assert_eq!(result["report"]["line"]["d"], 0.79995);
+        assert_eq!(result["report"]["line"]["d"], NARROW);
         let (replay, _) = land_with(&mut bridge, parent, op, choices);
         assert_eq!(
             bridge.flat_state(state).unwrap().parts(),
@@ -1217,9 +1223,10 @@ fn the_cross_section_has_rows_and_the_bends_that_join_them() {
 
     // The section describes the layers before selection. Folding either
     // layer this close to the spine still refuses and offers its landmark.
+    let near = 0.5 - 0.5 * MIN_FEATURE;
     let inspection = ok(bridge.cross_section(
         book,
-        &line([1.0, 0.0], 0.5 - 1e-4),
+        &line([1.0, 0.0], near),
         oristudio_fold::Side::Negative,
     ));
     assert_eq!(inspection["section"]["layers"], 2);
@@ -1228,7 +1235,7 @@ fn the_cross_section_has_rows_and_the_bends_that_join_them() {
         book,
         json!({
             "kind": "valley",
-            "line": { "via": "free", "through": [[0.4999, 0.0], [0.4999, 1.0]] },
+            "line": { "via": "free", "through": [[near, 0.0], [near, 1.0]] },
             "moving": [0.25, 0.3], "seed": { "scope": "all" }
         }),
     );
