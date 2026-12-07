@@ -301,11 +301,11 @@ It replaces (view, tilt) with the nearest face-on view:
 
 - The scene's view (`HomeView`, `crates/oristudio-fold/src/view.rs:115-120`) gains `tilt` only when one is present: a row-major 3×3 rotation of the model frame.
 - The tilt crosses the bridge unconverted (`SpatialParts::home_view`, `crates/oristudio-fold/src/spatial/view.rs:145-150`). The engine's model frame is the web's: sheet units, y up, z up from the table. The kernel-to-model conversion that `foldPlacedCamera` uses is for the mesh's kernel frame, and the tilt never goes through it.
-- `foldHomeRotation(view)` (`foldPlacedCamera.ts:115-119`) composes the tilt. So every reader that passes it the whole view sees the turn with no code of its own:
+- `foldHomeRotation(view)` (`foldPlacedCamera.ts:126-130`) composes the tilt. So every reader that passes it the whole view sees the turn with no code of its own:
   - `foldPlacedSides` and `foldDefaultEye` (`apps/web/src/fold/sequence/foldSeenSides.ts:71-108`);
-  - the card camera (`foldPlacedPicture.ts:46-51`) and the Diagram camera (`apps/web/src/diagram/fold/foldStep3dCamera.ts:42-47`);
+  - the card camera (`foldPlacedPicture.ts:46-51`) and the Diagram camera (`apps/web/src/diagram/fold/foldStep3dCamera.ts:44-49`);
   - Import CP's viewed side (`apps/web/src/fold/io/foldImportUp.ts:37`).
-- The pane is not one of them. It builds its home from `flipped` and `rotation` alone, and keys it on them (`useFoldPlacedPane.ts:304-307`). Branch C passes it the whole `summary.view` and puts the tilt in `homeKey` (section 5, and "Pane" in C's checklist). Until C lands, the pane shows a stored `rotate-3d` state untilted.
+- The pane is not one of them. It builds its home from `flipped` and `rotation` alone, and keys it on them (`useFoldPlacedPane.ts:305-308`). Branch C passes it the whole `summary.view` and puts the tilt in `homeKey` (section 5, and "Pane" in C's checklist). Until C lands, the pane shows a stored `rotate-3d` state untilted.
 - A new `foldUntiltedHomeRotation(view)` returns E, for the pane's frame (section 5).
 
 ### 5. The Rotate tool on a 3D state (Wave 1, branch C)
@@ -386,7 +386,7 @@ It replaces (view, tilt) with the nearest face-on view:
 - A tilted state's pivot is placed by E: `foldFramePivot(frame, foldUntiltedHomeRotation(view))` (:42-44). So:
   - the turn happens about the frame centre, in place;
   - D15's shrink reads the same height (`foldTableShrink`, `foldPlacedCamera.ts:284-287`).
-- The pane's home is `foldHomeRotation` of the whole `summary.view`, tilt included, and its `homeKey` includes the tilt, so the home memo and the switch see the turn. Today it reads only `flipped` and `rotation` for both (`useFoldPlacedPane.ts:304-307`; section 4, "Wire").
+- The pane's home is `foldHomeRotation` of the whole `summary.view`, tilt included, and its `homeKey` includes the tilt, so the home memo and the switch see the turn. Today it reads only `flipped` and `rotation` for both (`useFoldPlacedPane.ts:305-308`; section 4, "Wire").
 
 All of this is bit-identical when the tilt is None, because then E = H.
 
@@ -894,11 +894,20 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
   - [x] A re-base keeps the eye with display y up.
   - [ ] Re-pinned tests are listed in the PR, with the reason for each.
 - [x] Validation: lint, typecheck, vitest (Node 22, `apps/web`), and `npm run i18n:check`.
-- [ ] One review, one fix; branch pushed.
+- [x] One review, one fix; branch pushed (`claude/fold-3d-hold-still-facing`, fb3cafb4c). The fix round's sync first merged the feature branch at 7bd0734d2; its conflicts were #755's formatting and `.hashes.json`, regenerated with `i18n:stamp`. The review had no must-fix; its four should-fixes are in:
+  - [x] The bench's README and Lane 6 say that across the two conventions only the 12 `fold-camera-*.png` compare; the Diagram Pose picture and `captures.mjs` scenes compare within one convention.
+  - [x] Lane 7's base is the stage-1 feature tree; what stage 1 costs against main is read from the Node bench.
+  - [x] Front view wears one icon in Fold's 3D view menu and a Fold step's Pose (`FrontViewIcon`; provisional, L15).
+  - [x] Section 9 lists the orient of Fold-linked 3D cards captured before Facing you.
 
 #### Stage 1 integration
 
-- [ ] B merged, then A, into the feature branch on local green: lint, typecheck, vitest, the two crates' tests, and `build:wasm`.
+- [x] B merged, then A, into the feature branch on local green: lint, typecheck, vitest, the two crates' tests, and `build:wasm`. Merged on `claude/fold-3d-hold-still-s1`, which the integration PR brings into the feature branch: B at fb3cafb4c, then A at 8859d4d41, each with `--no-ff`.
+  - The one conflict was `.hashes.json`, where both sides appended keys to each target locale. Both sides' keys are kept, and the file is byte-identical to what `i18n:stamp` writes over the merged catalogs. `foldPlacedCamera.ts`, its test, the nine `tools.json` and this plan merged without a conflict: A changes the home camera and B the orbit's frame, and they meet only in `foldHomeOrient(home, …)`.
+  - Green: eslint on the 54 changed web files, typecheck, `i18n:check`, `format:check`, and vitest over `src/fold`, `src/diagram` and `src/components/fold` (534 files, 6,677 tests); for the two crates, fmt, clippy `-D warnings` and their tests (1,187 passed). The fold bridge was rebuilt; it is the only bridge built from a changed crate.
+- Stage-1 proof, against the feature branch's head before the merge (7bd0734d2), not main:
+  - Lane 1: `diagram corpus: 0 of 420 steps changed; 9 problems already broken before`.
+  - Lane 3: the harness exits 0 over the fixtures and the external corpus (152 files, 123,053 rows a side). Every row is identical, the 687 3D Repeats and each run's own checks included. The default eye the harness sends moved by 10° to 54° at every one of the 77 landed 3D states, so the new default view changed no 3D Repeat answer in these files.
 - [ ] Integration PR into the feature branch, merged.
 - Until C lands, the pane shows a stored `rotate-3d` state untilted (section 4, "Wire"), while the card and Diagram cameras and the FOLD export already compose the tilt. Only a file can hold such a step before C, since no tool makes one.
 
@@ -931,7 +940,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
   - [ ] `FoldToolWindow.tsx` renders it on a 3D state.
   - [ ] `NumberField` gets `bigStep`; the flat Rotate window's degrees field steps by 1°, and 15° with Shift (L18).
 - [ ] Pane.
-  - [ ] The home is `foldHomeRotation` of the whole `summary.view`, and `homeKey` includes the tilt; both read only `flipped` and `rotation` today (`useFoldPlacedPane.ts:304-307`).
+  - [ ] The home is `foldHomeRotation` of the whole `summary.view`, and `homeKey` includes the tilt; both read only `flipped` and `rotation` today (`useFoldPlacedPane.ts:305-308`).
   - [ ] Frame key in `foldNextFrame`.
   - [ ] Pivot from E.
   - [ ] T composed on both the GPU path and the CPU path.
