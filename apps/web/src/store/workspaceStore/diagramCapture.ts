@@ -527,6 +527,12 @@ export async function runDiagramCapture(
     const document = start.cp.document;
     const sheets = await abandonOnEngineLoss(ensureCpSheetIndex(document));
     const { diagram } = store.get();
+    // A saved Defox view this replaces: a flat fold is shown as it showed it.
+    const replaced = diagram ? stepById(diagram, stepId)?.source : null;
+    const defoxView =
+      replaced?.kind === 'cp' && replaced.render.mode === 'defox'
+        ? replaced.render.snapshot
+        : undefined;
     const capture = (runtime: CpCaptureRuntime, stop?: AbortSignal) =>
       captureStep(runtime, {
         document,
@@ -543,6 +549,7 @@ export async function runDiagramCapture(
         // A flat fold moved to another face keeps its order with a record the engine makes of it.
         reheld: { resolve: layerOrderResolver(request.layerOrders), ...(stop ? { stop } : {}) },
         ...captureLayerOrderOf(request, stop),
+        ...(defoxView !== undefined ? { defoxView } : {}),
         ...(request.carry ? { carry: request.carry } : {}),
         // Creases a 3D Send to Edit landed fold in the order Fold sent, as Edit's figure of them does.
         givenOrder: figuresGivenOrder(document, store.get().oristudioCpFoldedFigures),

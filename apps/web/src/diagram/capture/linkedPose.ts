@@ -45,6 +45,7 @@ import {
   type DiagramSpreadStarts,
   type DiagramStyle,
 } from '../document/diagramDocument';
+import { asDefoxShowed } from '../import/defoxViewPose';
 import type { StepCreases } from './captureCreases';
 import {
   captureCreasePattern,
@@ -370,6 +371,35 @@ export async function poseLinkedStep(
   };
 
   /**
+   * The folded form as a saved Defox view showed it (`defoxViewPose.ts`): a
+   * flat fold held turned over to the side the view showed up, and turned as
+   * it lay. Creases that fold in 3D, and a view that says nothing of the
+   * fold, start as any step does.
+   */
+  const foldedAsDefoxShowed = async (snapshot: string): Promise<LinkedPoseResult> => {
+    const target = renderToShowAs({ render, remembered }, 'folded', spreadStart.any);
+    if (target.mode !== 'folded-flat' || spatialRoute) return foldedAsRemembered();
+    const hold = (side: 'front' | 'back') =>
+      session.flat(
+        document,
+        creases.foldLineIds,
+        startingFace,
+        side,
+        target.foldCase,
+        undefined,
+        layerOrder
+      );
+    if (!(await hold(target.side))) return foldedAsRemembered();
+    const pose = await asDefoxShowed(
+      snapshot,
+      target,
+      await session.flatPaperScene(),
+      async (side) => ((await hold(side)) ? { scene: await session.flatPaperScene() } : null)
+    );
+    return pose ? flat(pose) : foldedAsRemembered();
+  };
+
+  /**
    * The simulator's model from a camera: flat, the one fold % a picture is
    * taken at outside Pose, unless Pose's live solver is handed in (D19), with
    * the positions it drew from.
@@ -425,7 +455,9 @@ export async function poseLinkedStep(
     );
   }
   if (render.mode === 'defox')
-    return verb === 'show-folded' ? foldedAsRemembered() : { status: 'unavailable' };
+    return verb === 'show-folded'
+      ? foldedAsDefoxShowed(render.snapshot)
+      : { status: 'unavailable' };
   if (render.mode === 'simulated') {
     switch (verb) {
       case 'show-folded':

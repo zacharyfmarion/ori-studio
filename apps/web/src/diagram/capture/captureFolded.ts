@@ -82,6 +82,7 @@ import {
 import { storedCpSource, storedSceneJson } from '../document/diagramFile';
 import { storedPaperFaces } from '../document/paperFacesFile';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
+import { asDefoxShowed } from '../import/defoxViewPose';
 import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
@@ -587,6 +588,12 @@ export interface CaptureStepRequest {
    */
   layerOrder?: CaptureLayerOrder;
   /**
+   * The saved Defox view the capture replaces (its render's snapshot): a flat
+   * fold is shown as the view showed it, its side up and its turn
+   * (`defoxViewPose.ts`), in place of `carry`. Absent for every other step.
+   */
+  defoxView?: string;
+  /**
    * For a step starting its flat pose afresh, the step before's page
    * (`poseCarryFor`): folded flat, the step takes the pose that keeps the
    * most paper where that step showed it, not `render`'s side and turn.
@@ -857,8 +864,20 @@ export async function captureStep(
   let held = first;
   try {
     let posed: DiagramFlatRender = render;
-    // A fresh flat pose starts where the step before left the paper: turned, and over onto the other side when it must be.
-    const fold = request.carry && held.picture.scene ? foldOfScene(held.picture.scene) : null;
+    // A saved Defox view replaced: the fold shown as the view showed it, over on the other side when it must be.
+    const shown = request.defoxView
+      ? await asDefoxShowed(request.defoxView, render, held.picture.scene ?? null, async (side) => {
+          const over = await foldFlat(side);
+          if (over.kind !== 'folded') return null;
+          await runtime.free(held.handle);
+          held = over;
+          return { scene: held.picture.scene ?? null };
+        })
+      : null;
+    if (shown) posed = shown;
+    // Otherwise a fresh flat pose starts where the step before left the paper: turned, and over onto the other side when it must be.
+    const fold =
+      !shown && request.carry && held.picture.scene ? foldOfScene(held.picture.scene) : null;
     let carried =
       request.carry && fold ? carriedFlatPose(request.carry, fold, render.side) : undefined;
     if (carried?.status === 'carried') {

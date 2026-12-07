@@ -78,10 +78,43 @@ const FLAT = (side: 'front' | 'back', rotationDeg: number): DiagramCpRender => (
   foldCase: 1,
 });
 
+/**
+ * The half fold as Defox saves it (`defoxViewPose.ts`): its unit sheet folded
+ * along y = ½, the near half held still, the view turned over and turned an
+ * eighth.
+ */
+const DEFOX_VIEW = JSON.stringify({
+  fold: {
+    V: [
+      [0, 0],
+      [1, 0],
+      [1, 0.5],
+      [0, 0.5],
+      [0, 1],
+      [1, 1],
+    ],
+    Vf: [
+      [0, 0],
+      [1, 0],
+      [1, 0.5],
+      [0, 0.5],
+      [0, 0],
+      [1, 0],
+    ],
+    FV: [
+      [0, 1, 2, 3],
+      [3, 2, 5, 4],
+    ],
+    Ff: [false, true],
+  },
+  params: { flip0: true, rotate: 0.625 },
+});
+
 async function capture(
   runtime: CpCaptureRuntime,
   render: DiagramCpRender,
-  carry?: PoseCarrySource
+  carry?: PoseCarrySource,
+  defoxView?: string
 ) {
   const result = await captureStep(runtime, {
     document: cpDocument(),
@@ -93,6 +126,7 @@ async function capture(
     hold: NEW_LINK_HOLD,
     heldSpots: NO_HELD_SPOTS,
     ...(carry ? { carry } : {}),
+    ...(defoxView ? { defoxView } : {}),
   });
   if (result.status !== 'captured') throw new Error(`not captured: ${result.status}`);
   return result;
@@ -205,5 +239,79 @@ describe('Pose’s Show as Folded with a carry', () => {
     });
     expect(result.status === 'posed' && result.carry).toBeUndefined();
     expect(carry).not.toHaveBeenCalled();
+  });
+
+  it('shows a saved Defox view’s fold as the view showed it, and asks for no carry', async () => {
+    const before = pageOf(await capture(kernel(), FLAT('front', 30)));
+    const carry = vi.fn(() => ({ status: 'source' as const, source: before }));
+    const result = await poseLinkedStep(
+      sessionOver(kernel()),
+      {
+        document: cpDocument(),
+        creases: creases(),
+        startingFace: 1,
+        render: { mode: 'defox', snapshot: DEFOX_VIEW },
+        style: DEFAULT_DIAGRAM_STYLE,
+        carry,
+      },
+      { verb: 'show-folded' }
+    );
+    expect(result.status === 'posed' && result.render).toMatchObject({
+      mode: 'folded-flat',
+      side: 'back',
+      rotationDeg: 315,
+    });
+    expect(carry).not.toHaveBeenCalled();
+  });
+
+  it('starts a saved Defox view that says nothing where the step before left the paper', async () => {
+    const before = pageOf(await capture(kernel(), FLAT('front', 30)));
+    const carry = vi.fn(() => ({ status: 'source' as const, source: before }));
+    const result = await poseLinkedStep(
+      sessionOver(kernel()),
+      {
+        document: cpDocument(),
+        creases: creases(),
+        startingFace: 1,
+        render: { mode: 'defox', snapshot: '{"fold":' },
+        style: DEFAULT_DIAGRAM_STYLE,
+        carry,
+      },
+      { verb: 'show-folded' }
+    );
+    expect(result.status === 'posed' && result.render).toMatchObject({
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 30,
+    });
+    expect(carry).toHaveBeenCalledOnce();
+  });
+});
+
+describe('captureStep replacing a saved Defox view', () => {
+  it('shows the fold as the view showed it: folded on the other side, then turned', async () => {
+    const runtime = kernel();
+    const result = await capture(runtime, FLAT('front', 0), undefined, DEFOX_VIEW);
+    expect(result.source.render).toMatchObject({ side: 'back', rotationDeg: 315 });
+    // Folded on the front, as asked, then on the back from the same face: both figures freed.
+    expect(vi.mocked(runtime.fold).mock.calls.map(([, , model]) => model?.state)).toEqual([
+      'Front0',
+      'Back1',
+    ]);
+    expect(vi.mocked(runtime.free).mock.calls.map(([handle]) => handle)).toEqual([101, 102]);
+  });
+
+  it('takes the view’s pose over the step before’s: it is this step’s own picture', async () => {
+    const before = await capture(kernel(), FLAT('front', 30));
+    const after = await capture(kernel(), FLAT('front', 0), pageOf(before), DEFOX_VIEW);
+    expect(after.source.render).toMatchObject({ side: 'back', rotationDeg: 315 });
+    expect(after.carried).toBeUndefined();
+  });
+
+  it('starts where the step before left the paper when the view says nothing', async () => {
+    const before = await capture(kernel(), FLAT('front', 30));
+    const after = await capture(kernel(), FLAT('front', 0), pageOf(before), '{"fold":');
+    expect(after.source.render).toMatchObject({ side: 'front', rotationDeg: 30 });
+    expect(after.carried).toMatchObject({ status: 'carried', rotationDeg: 30 });
   });
 });
