@@ -95,6 +95,12 @@ import {
   type FoldRotateWindowView,
 } from './rotate/rotateToolWindow';
 import {
+  rotate3dToolWindow,
+  type FoldRotate3dControls,
+  type FoldRotate3dWindowVerbs,
+  type FoldRotate3dWindowView,
+} from './rotate/rotate3dToolWindow';
+import {
   repeatToolWindow,
   type FoldRepeatControls,
   type FoldRepeatWindowVerbs,
@@ -262,6 +268,8 @@ export interface FoldToolWindowView extends FoldToolsView {
   extent?: FoldExtentWindowView;
   /** The Rotate tool's rotation (`tools/rotate`); absent where the surface offers none. */
   rotate?: FoldRotateWindowView;
+  /** The Rotate tool's 3D turn, on a 3D state (`tools/rotate/rotate3dToolWindow`): the window is the 3D one. */
+  rotate3d?: FoldRotate3dWindowView;
   /** Adjust order's: whether the Layer order dialog can open on the step on screen (`fold/order`). */
   adjustOrder?: FoldAdjustOrderWindowView;
   /** Collapse's: the letter in hand, the creases set and where they stand (`fold/creaseCollapse`). */
@@ -328,6 +336,8 @@ export interface FoldToolWindowVerbs
   dragFoldAngle?: (angle: number | null) => void;
   /** How far and which way Rotate turns the model (`tools/rotate`). */
   setRotation?: (rotation: TurnRotation) => void;
+  /** Rotate's 3D turn on a 3D state: a field's angle, and Set upright (`tools/rotate/rotate3dToolWindow`). */
+  rotate3d?: FoldRotate3dWindowVerbs;
   // The sequence tools'.
   unfold?: FoldUnfoldWindowVerbs;
   repeat?: FoldRepeatWindowVerbs;
@@ -441,6 +451,16 @@ export interface FoldWindowButton {
 }
 
 /**
+ * A button beside Cancel and the commit, for a verb of the tool's own that is
+ * no step: Rotate's Set upright on a 3D state, with Edit's icon and words.
+ */
+export interface FoldWindowAside extends FoldWindowButton {
+  icon: 'upright';
+  /** What it does, its tooltip before its key. */
+  title: string;
+}
+
+/**
  * A step of the path to choose, by its key: Unfold to step's step to return
  * to, Repeat's first step and its last. Only the steps the tool can take are
  * offered.
@@ -506,14 +526,19 @@ export interface FoldToolWindowModel {
   foldAngle?: FoldAngleControl | null;
   /** Rotate's amount, exact angle and direction (`tools/rotate`); absent for every other tool. */
   rotate?: FoldRotateControls;
+  /** Rotate's three angles on a 3D state (`tools/rotate/rotate3dToolWindow`); absent otherwise. */
+  rotate3d?: FoldRotate3dControls;
   /** The step a sequence tool acts toward: Unfold to step's target, Repeat's first step (its last is Repeat's own, `repeat.end`). */
   steps?: FoldStepChoice | null;
   /** Repeat's axis, how it is saved, and a layer order to choose (`fold/repeat`); absent for every other tool. */
   repeat?: FoldRepeatControls;
   /** Collapse's letter control and its status line (`fold/creaseCollapse`); absent for every other tool. */
   creaseCollapse?: FoldCreaseCollapseControls;
-  /** Cancel and the commit; a window that offers one thing (Adjust order's) has no Cancel. */
-  footer: { cancel?: FoldWindowButton; commit: FoldWindowButton } | null;
+  /**
+   * Cancel and the commit; a window that offers one thing (Adjust order's) has
+   * no Cancel, and one with a verb of its own that is no step has it aside.
+   */
+  footer: { aside?: FoldWindowAside; cancel?: FoldWindowButton; commit: FoldWindowButton } | null;
   /** The layers and the refusal are the last seed's, until this one's are in (`FoldPreview.held`). */
   held?: boolean;
 }
@@ -1127,8 +1152,13 @@ function toolWindow(
   if (isVertexTool(view.tool))
     return view.vertex ? vertexToolWindow(t, view, view.vertex, verbs, host) : null;
   if (isSinkTool(view.tool)) return sinkToolWindow(t, view, verbs, host);
+  // On a 3D state, the 3D window: the rings' fields and Set upright (fold-3d-hold-still.md §5).
   if (view.tool === 'rotate')
-    return view.rotate ? rotateToolWindow(t, view, view.rotate, verbs, host) : null;
+    return view.rotate3d
+      ? rotate3dToolWindow(t, view, view.rotate3d, verbs, host)
+      : view.rotate
+        ? rotateToolWindow(t, view, view.rotate, verbs, host)
+        : null;
   if (view.tool === 'adjust-order')
     return view.adjustOrder ? adjustOrderToolWindow(t, view, view.adjustOrder, verbs, host) : null;
   if (view.tool === 'collapse')

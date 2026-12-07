@@ -7,6 +7,7 @@ import {
   type Folded3dMeshStatus,
 } from '../../../paper3d/useFolded3dMeshRuntime';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
+import { FoldRotateRingsUnder, type FoldRotateRingsProps } from './FoldRotateRings';
 
 /**
  * The folded pane's 3D view (`implementation-plans/fold-3d-folds.md`, "The
@@ -21,12 +22,19 @@ import { FoldPaperBitmap } from './FoldPaperBitmap';
  * no runtime runs: the pane paints the core's vector scene on its own
  * canvas, and this view only counts as shown. Until the worker's answer is
  * in, nothing is drawn and the pane shows its loading mark.
+ *
+ * While the Rotate tool's rings are up, their far halves are drawn under the
+ * paper, on the pane's ground, and the paper's canvas goes clear over them:
+ * its frames clear transparent where there is no paper.
  */
 export function FoldPlacedPaper({
   layer,
+  rings = null,
   onStatus,
 }: {
   layer: FoldPlacedLayer;
+  /** The Rotate tool's rings on a 3D state, while they are up; null otherwise. */
+  rings?: FoldRotateRingsProps | null;
   /** Whether its picture is in: the pane shows the loading mark, or that 3D cannot be drawn here. */
   onStatus: (status: Folded3dMeshStatus) => void;
 }) {
@@ -43,7 +51,8 @@ export function FoldPlacedPaper({
   return (
     <>
       {drawer === 'gpu' && <FoldPlacedGpuRuntime layer={layer} onStatus={onStatus} />}
-      <FoldPaperBitmap canvasRef={layer.canvasRef} />
+      {rings && <FoldRotateRingsUnder {...rings} />}
+      <FoldPaperBitmap canvasRef={layer.canvasRef} ground={!rings} />
     </>
   );
 }

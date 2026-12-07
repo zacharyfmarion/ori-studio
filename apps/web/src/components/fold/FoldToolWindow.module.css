@@ -65,3 +65,8 @@
 .footer[data-single] {
   grid-template-columns: 1fr;
 }
+
+/* A verb of the tool's own that is no step (Rotate's Set upright on a 3D state): the window's width, above the pair. */
+.aside {
+  grid-column: 1 / -1;
+}

@@ -497,6 +497,8 @@
       "freeTouch": "No snapping: the line runs exactly through the points you tap.",
       "openSinkSquare": "The line across the point sets how deep it sinks, and must be exactly square to its centre line: Axiom 4 draws one.",
       "queued": "Folding as soon as the preview is ready…",
+      "rotate3dCancel": "Esc puts the model back without adding the turn.",
+      "rotate3dSteps": "Rings, − / + and the arrow keys turn by whole degrees. Hold Shift to step by 15°.",
       "rotateCancel": "Esc puts Rotate down without adding the turn.",
       "rotatePreview": "The folded pane shows the model turned as it will be.",
       "rotateRefused": "This turn cannot be added here.",
@@ -917,9 +919,18 @@
     },
     "rotate": {
       "amount": "Amount",
+      "apply": "Apply",
       "degrees": "Exact angle",
       "direction": "Direction",
-      "presetTooltip": "{{fraction}} turn, {{degrees}}°"
+      "frontBack": "Tilt front/back",
+      "frontBackTitle": "Turns the top toward the front (+) or the back (−)",
+      "leftRight": "Tilt left/right",
+      "leftRightTitle": "Turns the top toward the right (+) or the left (−)",
+      "presetTooltip": "{{fraction}} turn, {{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "Take the direction pointing up on screen as the model's up",
+      "spin": "Spin",
+      "spinTitle": "Turns the model about the vertical: counterclockwise from above (+) or clockwise (−)"
     },
     "scopeLabel": "fold",
     "section": {
@@ -1018,6 +1029,8 @@
       "repeatRange": "Choose the first and last steps to repeat. The repeat is added after the step on screen.",
       "reverseFinish": "Pick which flaps reverse, then press Enter.",
       "reverseFinishTouch": "Pick which flaps reverse, then tap {{action}}.",
+      "rotate3dLook": "Drag empty space to look around it.",
+      "rotate3dTurn": "Drag a ring, or type an angle, to turn the model.",
       "rotateCommit": "Press Enter to add the turn.",
       "rotateCommitTouch": "Tap {{action}} to add the turn.",
       "rotateDirection": "Choose which way it turns.",

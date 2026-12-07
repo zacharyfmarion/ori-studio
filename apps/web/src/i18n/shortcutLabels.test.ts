@@ -38,6 +38,13 @@ describe('shortcutActionLabel', () => {
     expect(getShortcutDefinition('fold.topView')!.label).toBe('Front View');
   });
 
+  it('names the 3D Rotate window’s Set upright with Edit’s words, bindable with no default key', () => {
+    const definition = getShortcutDefinition('fold.setUpright')!;
+    expect(shortcutActionLabel(keyOf, definition)).toBe('panels:simulator.setUpright');
+    expect(definition.scope).toBe('fold');
+    expect(definition.defaultChords).toEqual([]);
+  });
+
   it('names every placement key on the pages, and its scope, from the catalogue', () => {
     const placement = SHORTCUT_DEFINITIONS.filter(
       (definition) => definition.scope === 'diagram-place'
