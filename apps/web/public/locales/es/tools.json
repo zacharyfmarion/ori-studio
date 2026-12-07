@@ -675,6 +675,10 @@
         "segment": "Los dos puntos están demasiado cerca a lo largo de la línea para marcar entre ellos. Haz clic en dos puntos más separados o pellizca ahí en su lugar.",
         "title": "Demasiado corto para marcar"
       },
+      "flatParent": {
+        "text": "Aquí el modelo está plano, así que no puede girar en 3D. Elimina este paso o, en su lugar, usa Girar o Dar la vuelta.",
+        "title": "Necesita un modelo 3D"
+      },
       "insideInfeasible": {
         "title": "No puede ir hacia dentro"
       },

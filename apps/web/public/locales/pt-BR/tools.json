@@ -675,6 +675,10 @@
         "segment": "Os dois pontos estão perto demais ao longo da linha para vincar entre eles. Clique em dois pontos mais afastados, ou belisque ali em vez disso.",
         "title": "Curto demais para vincar"
       },
+      "flatParent": {
+        "text": "Aqui o modelo está plano, então não pode girar em 3D. Exclua este passo ou, em vez disso, use Girar ou Virar.",
+        "title": "Precisa de um modelo 3D"
+      },
       "insideInfeasible": {
         "title": "Não dá para ir para dentro"
       },
