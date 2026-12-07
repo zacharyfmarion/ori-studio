@@ -7,9 +7,10 @@
  *
  * - **A 2D turn reads as one.** A turn that is a turn over or a rotation
  *   (`foldTurn3dKind`) says that turn's name, as its Diagram card draws its
- *   symbol: "Turn over, side to side." So does one that is a 2D turn as near
- *   as the words say angles, to a hundredth of a degree (`formatTurnDegrees`):
- *   a part that rounds to 0° is not named.
+ *   symbol: "Turn over, side to side." That reading is made as near as the
+ *   words say angles, to a hundredth of a degree (`foldTurn3dAsSaid`), for
+ *   the sentence, the label, the badge and the card alike: a part that rounds
+ *   to 0° is not named.
  * - **Whole sentences (plan D14).** Every mix of parts and ways is a sentence
  *   of its own, one literal `t()` call each, and only the angles are
  *   interpolated, so a language orders the parts as it says them.
@@ -19,13 +20,7 @@
 import type { TFunction } from 'i18next';
 import { formatTurnDegrees } from '../lib/steps/turn';
 import { turnName } from '../lib/steps/turnWords';
-import { foldTurn3dKind, type FoldTurn3d } from './document/foldSequenceDocument';
-
-/** An angle as the words say it: to a hundredth of a degree. */
-function said(degrees: number): number {
-  const rounded = Math.round(degrees * 100) / 100;
-  return rounded === 0 ? 0 : rounded;
-}
+import { foldTurn3dAsSaid, foldTurn3dKind, type FoldTurn3d } from './document/foldSequenceDocument';
 
 /** The parts a turn names, each its way or null when it does not turn; and their angles, unsigned. */
 interface TurnParts {
@@ -51,14 +46,10 @@ function partsOf(turn: FoldTurn3d): TurnParts {
 
 /** A 3D turn's sentence: a 2D turn's name, or its parts. */
 export function turn3dSentence(t: TFunction, turn: FoldTurn3d): string {
-  const shown: FoldTurn3d = {
-    frontBack: said(turn.frontBack),
-    leftRight: said(turn.leftRight),
-    spin: said(turn.spin),
-  };
-  const kin = foldTurn3dKind(shown);
+  // The one reading of a 2D kin every surface takes, at the words' precision.
+  const kin = foldTurn3dKind(turn);
   if (kin) return t('panels:fold.sentence.turn', '{{turn}}.', { turn: turnName(kin, t) });
-  const { key, angles } = partsOf(shown);
+  const { key, angles } = partsOf(foldTurn3dAsSaid(turn));
   switch (key) {
     case 'front':
       return t(

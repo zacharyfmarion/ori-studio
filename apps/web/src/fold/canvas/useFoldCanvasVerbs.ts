@@ -17,6 +17,7 @@ import type { TurnKind } from '../../lib/steps/turn';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
 import {
+  isFoldTurnOp,
   isLockedStep,
   isSwivelEdgeOp,
   isSwivelOnFoldOp,
@@ -676,8 +677,7 @@ export function useFoldCanvasVerbs(
       if (
         !step ||
         !index ||
-        step.op.kind === 'turn' ||
-        step.op.kind === 'rotate' ||
+        isFoldTurnOp(step.op) ||
         step.op.kind === 'cp-jump' ||
         step.op.kind === 'adjust-order' ||
         step.op.kind === 'collapse' ||

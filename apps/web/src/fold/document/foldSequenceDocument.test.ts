@@ -5,6 +5,7 @@ import { FOLD_MAGNITUDE_FULL, FOLD_MAGNITUDE_UNITS_PER_DEGREE } from '../../lib/
 import {
   canonicalFoldAngle,
   createFoldSequence,
+  foldStepLandsStraightOn,
   foldTurn3dKind,
   foldTurnKind,
   isFoldTurnOp,
@@ -164,6 +165,26 @@ describe('the rest of the vocabulary', () => {
     };
     for (const op of [valley, { ...valley, kind: 'mountain' } as const])
       expect(isFoldTurnOp(op)).toBe(false);
+  });
+
+  it('sees only the state a readable 3D turn lands straight on (L28)', () => {
+    const at = (op: FoldOp) => ({ id: 's', parent: 'p', op });
+    expect(
+      foldStepLandsStraightOn(
+        at({ kind: 'rotate-3d', turn: { frontBack: 0, leftRight: 0, spin: 180 } })
+      )
+    ).toBe(true);
+    expect(foldStepLandsStraightOn(at({ kind: 'turn', axis: 'vertical' }))).toBe(false);
+    expect(
+      foldStepLandsStraightOn(
+        at({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } })
+      )
+    ).toBe(false);
+    expect(
+      foldStepLandsStraightOn({ id: 's', parent: 'p', unknown: { op: { kind: 'rotate-3d' } } })
+    ).toBe(false);
+    expect(foldStepLandsStraightOn(null)).toBe(false);
+    expect(foldStepLandsStraightOn(undefined)).toBe(false);
   });
 
   it('spells a 3D turn that is a 2D one as that turn (L19), and any other as none', () => {

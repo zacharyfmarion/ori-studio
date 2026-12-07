@@ -33,7 +33,9 @@
  * target's (`planeFrameBetween`), and a view operation, which turns the
  * whole model, is read through the whole model's frame, never the first
  * face's (`viewFrameBetween`): it has a mirror only where that keeps the
- * line of sight (R13).
+ * line of sight (R13). The line of sight is each state's home camera's, a
+ * state turned in 3D through its tilt (`displayFrameBetween`); a rotation
+ * seen through a tilt has no mirror yet.
  */
 import { isFoldCompoundOp, type FoldCompoundOpKind } from '../engine/foldEngineCompoundWire';
 import { FOLD_MAGNITUDE_FULL, foldMagnitudeToDegrees } from '../../lib/foldAngle';
@@ -59,6 +61,7 @@ import type { FoldIsometry } from '../engine/foldEngineWire';
 import {
   compose,
   correspondingFrame,
+  displayFrameBetween,
   faceHolding,
   frameBetween,
   mappedPoint,
@@ -250,8 +253,18 @@ export function mirrorOperation(
     compoundPlane && context.placed
       ? { plane: { on: compoundPlane.on, seen: compoundPlane.seen } }
       : {};
-  const seen = () =>
-    compose(target.viewTransform, compose(frame(), invertIsometry(source.viewTransform)));
+  // A view operation's mirror is read from one display to the other, each the
+  // model as its home camera shows it. A state turned in 3D is shown through
+  // its tilt, off the table, so there the two are read in space
+  // (`displayFrameBetween`); between views with none, in the plane, each
+  // view's transform about the frame's plane isometry, as they always were.
+  // Only 3D paper has a tilt — flat paper is never turned in 3D, and a fold
+  // that lands flat is seen face on — so a tilted range is read in space.
+  const throughTilt = space !== null && !!(source.view.tilt || target.view.tilt);
+  const seen = (): FoldIsometry =>
+    throughTilt
+      ? displayFrameBetween(source.view, space!, target.view)
+      : compose(target.viewTransform, compose(frame(), invertIsometry(source.viewTransform)));
   const vector = (v: SheetPoint, f = compoundPlane?.frame ?? frame()): SheetPoint => {
     return [f[0] * v[0] + f[1] * v[1], f[3] * v[0] + f[4] * v[1]];
   };
@@ -434,7 +447,11 @@ export function mirrorOperation(
       break;
     case 'rotate': {
       // A turn of the view about the line of sight: the mirror in the plane
-      // turns its sense, and so does seeing it from the other side.
+      // turns its sense, and so does seeing it from the other side. Seen
+      // through a 3D turn, the line of sight is off the table's up, and which
+      // way a mirror turns the sense there is not designed (R13 on 3D turns,
+      // deferred with L21): it has no mirror.
+      if (throughTilt) throw new RepeatFailure('repeat_view_axis');
       const s = seen();
       next =
         (s[0] * s[4] - s[1] * s[3]) * (behind ? -1 : 1) < 0

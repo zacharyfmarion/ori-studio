@@ -25,7 +25,10 @@
  *
  * Pure: no React, no store, no engine.
  */
-import { isLockedStep, type FoldStepNode } from '../../fold/document/foldSequenceDocument';
+import {
+  foldStepLandsStraightOn,
+  type FoldStepNode,
+} from '../../fold/document/foldSequenceDocument';
 import type { FoldPlacedScene } from '../../fold/engine/foldEngineWire';
 import {
   FOLD_FRONT_VIEW,
@@ -69,13 +72,11 @@ export function foldStateDiagramCamera(
 /**
  * The view a state's card starts at, and that Reset Pose returns to, by the
  * step that landed the state: straight on (`'top'`) for a 3D turn's, since the
- * turn chose the model's front (L28); every other state's default view, read
- * from the home after earlier turns.
+ * turn chose the model's front (L28, `foldStepLandsStraightOn`); every other
+ * state's default view, read from the home after earlier turns.
  */
 export function foldStateHomeView(landedBy: FoldStepNode | null | undefined): FoldStateView {
-  return landedBy && !isLockedStep(landedBy) && landedBy.op.kind === 'rotate-3d'
-    ? 'top'
-    : 'default';
+  return foldStepLandsStraightOn(landedBy) ? 'top' : 'default';
 }
 
 /** How far from the front view's eye a camera may look and still be straight on: float noise, no more. */
