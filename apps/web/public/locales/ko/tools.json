@@ -442,10 +442,13 @@
       "swapSide": "움직이는 쪽 바꾸기"
     },
     "keys": {
+      "facePaper": "이 종이를 정면으로",
+      "frontView": "정면에서 보기",
       "nextBranch": "다음 분기",
       "nextStep": "다음 단계",
       "previousBranch": "이전 분기",
-      "previousStep": "이전 단계"
+      "previousStep": "이전 단계",
+      "resetView": "3D 보기 재설정"
     },
     "latch": {
       "freePoint": "자유 점"

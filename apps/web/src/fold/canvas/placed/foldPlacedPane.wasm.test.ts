@@ -22,8 +22,9 @@ import {
 } from '../../engine/foldEngineWire';
 import { foldedDisplayOffset } from '../foldPaneScenes';
 import {
-  FOLD_TOP_VIEW,
+  FOLD_FRONT_VIEW,
   applyMat3,
+  dot,
   foldHomeOrient,
   foldHomeRotation,
   foldOrbitView,
@@ -39,11 +40,12 @@ import { foldDefaultView, foldEyeDirection, foldRaisedHinge } from './foldPlaced
  * The folded pane's 3D layer on real 3D states, over the real bridge
  * (`implementation-plans/fold-3d-folds.md`, "The pane turns 3D", D16): the
  * switch from the flat painter to the 3D paper core keeps geometry and
- * colours. At the top view every vertex of the paper that stayed on the
- * table is drawn where the flat painter drew it, under the shader's own
- * projection; tests pin vertices, not pixels. The default view is the
- * mockup's camera: down at the paper that stayed, round toward the face of
- * the flap just raised.
+ * colours. At the front view every vertex of the held face is drawn where
+ * the flat painter drew it, under the shader's own projection; tests pin
+ * vertices, not pixels. The default view is the mockup's
+ * (`implementation-plans/fold-3d-hold-still.md`, L9): in front of the held
+ * face standing upright, a little to the side and above (or below) it, where
+ * the face of the flap just raised shows.
  *
  * Skipped when the bridge has not been built (a fresh worktree before
  * `build:wasm`); CI builds it before the web tests run.
@@ -141,7 +143,7 @@ const paneDevice = (x: number, y: number): [number, number] => [
 ];
 
 describe.skipIf(!available)('the 3D layer on real 3D states', () => {
-  it('draws the paper that stayed on the table at the top view where the flat painter drew it (D16)', async () => {
+  it('draws the held face at the front view where the flat painter drew it (D16)', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE)).state;
     const raised = landed(calls.step(sheet, RAISE));
@@ -153,7 +155,7 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
       if (!built) return;
       const home = foldHomeRotation(scene.view);
       const pivot = foldMeshPivot(built, home);
-      // A raised flap lifts the centroid off the table: the zoom correction is at work.
+      // A raised flap lifts the centroid out of the held face's plane: the zoom correction is at work.
       expect(pivot.display[2]).toBeGreaterThan(0.01);
       // The flat sheet's offset and this state's: the same view, so the same place.
       const offset = foldedDisplayOffset(scene, [
@@ -166,7 +168,7 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
       const request = foldPlacedCamera(
         frame,
         pivot,
-        foldOrbitView(FOLD_TOP_VIEW, foldHomeOrient(home, built.kernel))
+        foldOrbitView(FOLD_FRONT_VIEW, foldHomeOrient(home, built.kernel))
       );
       const camera: CameraUniforms = cameraUniforms(
         request.view,
@@ -177,11 +179,11 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
         request.principal
       );
       const material = prepareSpatialMaterial(scene.spatial.render).source;
-      let onTable = 0;
+      let held = 0;
       material.positions.forEach((k, v) => {
         const model = kernelToModel(built.kernel, k as unknown as Vec3);
         if (Math.abs(model[2]) > 1e-9) return;
-        onTable += 1;
+        held += 1;
         const sim = toSimBasis([
           k[0]! - built.centroid[0],
           k[1]! - built.centroid[1],
@@ -202,7 +204,7 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
         expect(Math.abs(gpu.x - ex)).toBeLessThan(5e-3);
         expect(Math.abs(gpu.y - ey)).toBeLessThan(5e-3);
       });
-      expect(onTable).toBeGreaterThanOrEqual(4);
+      expect(held).toBeGreaterThanOrEqual(4);
     }
   });
 
@@ -224,7 +226,7 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
     expect(placed.backColor).toEqual(flat.backColor);
   });
 
-  it('looks down at the paper that stayed from 50°, 30° round from the front toward the face of the flap just raised', async () => {
+  it('sees the flap just raised from 30° to the side its lifted face looks, 20° above level, the held face upright', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE)).state;
     const raised = landed(calls.step(sheet, RAISE));
@@ -233,18 +235,18 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
     const hinge = foldRaisedHinge(scene.spatial, home, raised.spatial ?? null);
     expect(hinge).not.toBeNull();
     if (!hinge) return;
-    // The book's crease runs along y; the face that was up now faces the half that stayed, on the table.
+    // The book's crease runs along y; the face that faced you now faces the half that stayed (−x).
     expect(Math.abs(hinge.axis[1])).toBeCloseTo(1, 9);
     expect(hinge.seen[0]).toBeCloseTo(-1, 9);
-    expect(hinge.raised).toBe(false);
-    // The mockup's camera for a flap on the right: 50° above the table, 30° to the left of the front.
+    // The mockup's camera for a flap on the right: 30° to the left of straight on, 20° above level.
     const view = foldDefaultView(hinge);
     expect(view.yaw).toBeCloseTo((-30 * Math.PI) / 180, 9);
-    expect(view.pitch).toBeCloseTo((-40 * Math.PI) / 180, 9);
+    expect(view.pitch).toBeCloseTo((-70 * Math.PI) / 180, 9);
     expect(view.roll).toBe(0);
     const eye = foldEyeDirection(view);
-    expect(eye[2]).toBeCloseTo(Math.sin((50 * Math.PI) / 180), 9);
+    expect(eye[1]).toBeCloseTo(Math.sin((20 * Math.PI) / 180), 9);
     expect(eye[0]).toBeLessThan(0);
+    expect(eye[2]).toBeGreaterThan(0);
     // Without the step's report, the scene alone names the same hinge and side.
     expect(foldRaisedHinge(scene.spatial, home, null)).toEqual(hinge);
     // A flap raised on the left is seen from 30° to the right.
@@ -253,9 +255,9 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
       foldRaisedHinge(leftScene.spatial, foldHomeRotation(leftScene.view), null)
     );
     expect(left.yaw).toBeCloseTo((30 * Math.PI) / 180, 9);
-    expect(left.pitch).toBeCloseTo((-40 * Math.PI) / 180, 9);
-    // Turned over, the flap hangs below the table, its back facing where it came from (model +x): the
-    // eye leans that way, where no paper hides it, as it does for a mountain flap, still from above.
+    expect(left.pitch).toBeCloseTo((-70 * Math.PI) / 180, 9);
+    // Turned over, the flap stands behind the held face, its back facing where it came from (model +x):
+    // the eye turns that way, as it does for any flap, still from above.
     const turned = landed(calls.step(raised.state, { kind: 'turn', axis: 'vertical' }));
     const back = placedScene(calls, turned.state);
     const backHome = foldHomeRotation(back.view);
@@ -266,11 +268,11 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
     backHinge!.seen.forEach((value, i) => expect(value).toBeCloseTo(flapBack[i]!, 9));
     const backView = foldDefaultView(backHinge);
     expect(Math.sign(foldEyeDirection(backView)[0])).toBe(Math.sign(flapBack[0]));
-    expect(backView.pitch).toBeCloseTo((-40 * Math.PI) / 180, 9);
+    expect(backView.pitch).toBeCloseTo((-70 * Math.PI) / 180, 9);
     expect(backView.roll).toBe(0);
   });
 
-  it('sees a flap raised at the front from behind, over the paper that stayed, and one raised at the back from the front', async () => {
+  it('sees a flap raised from the bottom edge from 20° above and one raised from the top edge from 20° below, straight in front', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE)).state;
     const raised = landed(calls.step(sheet, BOTTOM_UP));
@@ -279,29 +281,34 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
     const hinge = foldRaisedHinge(scene.spatial, home, raised.spatial ?? null);
     expect(hinge).not.toBeNull();
     if (!hinge) return;
-    // The crease runs along x; the face that was up now looks back, at the half that stayed (+y).
+    // The crease runs along x; the face that faced you now looks up, at the half that stayed (+y).
     expect(Math.abs(hinge.axis[0])).toBeCloseTo(1, 9);
     expect(hinge.seen[1]).toBeCloseTo(Math.sin((84 * Math.PI) / 180), 9);
     const view = foldDefaultView(hinge);
-    expect(Math.abs(view.yaw)).toBeCloseTo(Math.PI, 9);
-    expect(view.pitch).toBeCloseTo((-40 * Math.PI) / 180, 9);
+    expect(view.yaw).toBe(0);
+    expect(view.pitch).toBeCloseTo((-70 * Math.PI) / 180, 9);
     expect(view.roll).toBe(0);
-    // The eye is above the half that stayed and looks at the face the flap lifted, not at its back.
+    // The eye is above level and looks at the face the flap lifted, not at its back.
     const eye = foldEyeDirection(view);
-    expect(eye[1]).toBeGreaterThan(0.6);
+    expect(eye[1]).toBeCloseTo(Math.sin((20 * Math.PI) / 180), 9);
     expect(
       eye[0] * hinge.seen[0] + eye[1] * hinge.seen[1] + eye[2] * hinge.seen[2]
-    ).toBeGreaterThan(0.5);
-    // The top half raised is a flap at the back, its lifted face looking at the front: seen from the front.
+    ).toBeGreaterThan(0.4);
+    // The top half raised looks down with its lifted face: seen from below level.
     const top = placedScene(calls, landed(calls.step(sheet, TOP_UP)).state);
-    const backView = foldDefaultView(
-      foldRaisedHinge(top.spatial, foldHomeRotation(top.view), null)
-    );
-    expect(backView.yaw).toBeCloseTo(0, 9);
-    expect(backView.pitch).toBeCloseTo((-40 * Math.PI) / 180, 9);
+    const topHinge = foldRaisedHinge(top.spatial, foldHomeRotation(top.view), null);
+    expect(topHinge!.seen[1]).toBeCloseTo(-Math.sin((84 * Math.PI) / 180), 9);
+    const below = foldDefaultView(topHinge);
+    expect(below.yaw).toBe(0);
+    expect(below.pitch).toBeCloseTo((-110 * Math.PI) / 180, 9);
+    const under = foldEyeDirection(below);
+    expect(under[1]).toBeCloseTo(-Math.sin((20 * Math.PI) / 180), 9);
+    expect(
+      under[0] * topHinge!.seen[0] + under[1] * topHinge!.seen[1] + under[2] * topHinge!.seen[2]
+    ).toBeGreaterThan(0.4);
   });
 
-  it('looks lower, from the flap’s side of the paper it stands on, at a strip raised from a standing flap', async () => {
+  it('sees a strip raised from a standing flap by the same rule: its lifted face’s side and height', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE)).state;
     const raised = landed(calls.step(sheet, RAISE));
@@ -311,11 +318,16 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
     const home = foldHomeRotation(scene.view);
     const hinge = foldRaisedHinge(scene.spatial, home, strip.spatial ?? null);
     expect(hinge).not.toBeNull();
-    expect(hinge!.raised).toBe(true);
+    // The strip's hinge stands upright on the standing half; its lifted face looks away from you (−z).
+    expect(Math.abs(hinge!.axis[1])).toBeCloseTo(1, 9);
+    expect(Math.abs(hinge!.seen[0])).toBeLessThan(1e-6);
+    expect(hinge!.seen[2]).toBeCloseTo(-1, 9);
+    // Neither left nor right, nor down: straight in front, 20° above level. L9 reads only the lifted face's
+    // left and right, up and down, so a face that looks away from you is seen from its back.
     const view = foldDefaultView(hinge);
-    expect(view.pitch).toBeCloseTo((38 - 90) * (Math.PI / 180), 9);
-    // The strip lies on the base's side of the standing half (−x): the eye looks from there, 30° round.
-    expect(view.yaw).toBeCloseTo((-30 * Math.PI) / 180, 9);
+    expect(view.yaw).toBe(0);
+    expect(view.pitch).toBeCloseTo((-70 * Math.PI) / 180, 9);
     expect(view.roll).toBe(0);
+    expect(dot(foldEyeDirection(view), hinge!.seen)).toBeLessThan(0);
   });
 });

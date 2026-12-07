@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { folded3dMesh } from '../../../paper3d/folded3dMesh';
 import type { FoldPlainOp, SheetPoint } from '../../document/foldSequenceDocument';
 import { resolveFoldPick, type FoldPickIndex } from '../foldPicking';
-import { FOLD_TOP_VIEW, type FoldOrbitAngles } from './foldPlacedCamera';
+import { FOLD_FRONT_VIEW, type FoldOrbitAngles } from './foldPlacedCamera';
 import { foldPlacedMap, type FoldPlacedMap } from './foldPlacedMap';
 import type { FoldPlacedMesh } from './foldPlacedMesh';
 import { foldPlacedHitTest } from './foldPlacedPicking';
@@ -58,7 +58,7 @@ const GRID: SheetPoint[] = [0.05, 0.15, 0.25, 0.35, 0.42, 0.58, 0.65, 0.75, 0.85
 
 const VIEWS = (r: Raised): FoldOrbitAngles[] => [
   r.defaultView,
-  FOLD_TOP_VIEW,
+  FOLD_FRONT_VIEW,
   lookingFrom([1, 0, 0.3]),
   lookingFrom([-0.4, -1, 0.5]),
 ];
@@ -147,7 +147,7 @@ describe.skipIf(!available)('the placed map on the skins fallback', () => {
     // On the table, sheet (0.2, 0.3) folded up lies on (0.2, 0.7): one place, two layers.
     const upper: SheetPoint = [0.2, 0.3];
     const lower: SheetPoint = [0.2, 0.7];
-    // From above the table and from below it: a different layer on top.
+    // From in front of the held half and from behind it: a different layer on top.
     const layers = new Set<number>();
     for (const angles of [r.defaultView, lookingFrom([-0.3, 0.2, -1])]) {
       const material = r.mapAt(angles);

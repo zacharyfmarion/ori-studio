@@ -474,10 +474,13 @@
       "swapSide": "Trocar o lado que se move"
     },
     "keys": {
+      "facePaper": "Olhar este papel de frente",
+      "frontView": "Vista de frente",
       "nextBranch": "Próximo ramo",
       "nextStep": "Próximo passo",
       "previousBranch": "Ramo anterior",
-      "previousStep": "Passo anterior"
+      "previousStep": "Passo anterior",
+      "resetView": "Redefinir vista 3D"
     },
     "latch": {
       "freePoint": "Ponto livre"

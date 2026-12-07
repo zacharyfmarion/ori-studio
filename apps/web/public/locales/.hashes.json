@@ -6866,9 +6866,7 @@
     "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
-    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
-    "panels:fold.canvas.view3d.top": "5d7ff318f955",
-    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3d.resetTitle": "592f88310800",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "tools:fold.placed.unavailable": "2c49723eefbe",
     "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
@@ -7079,7 +7077,13 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:diagram.pose.frontView": "82432cdbb8a9",
+    "panels:fold.canvas.view3d.front": "e119acb00272",
+    "panels:fold.canvas.view3d.frontTitle": "39194e4f6ccb",
+    "tools:fold.keys.facePaper": "a0a1d7a365ed",
+    "tools:fold.keys.frontView": "82432cdbb8a9",
+    "tools:fold.keys.resetView": "a074ee8d32df"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -13948,9 +13952,7 @@
     "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
-    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
-    "panels:fold.canvas.view3d.top": "5d7ff318f955",
-    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3d.resetTitle": "592f88310800",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "tools:fold.placed.unavailable": "2c49723eefbe",
     "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
@@ -14161,7 +14163,13 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:diagram.pose.frontView": "82432cdbb8a9",
+    "panels:fold.canvas.view3d.front": "e119acb00272",
+    "panels:fold.canvas.view3d.frontTitle": "39194e4f6ccb",
+    "tools:fold.keys.facePaper": "a0a1d7a365ed",
+    "tools:fold.keys.frontView": "82432cdbb8a9",
+    "tools:fold.keys.resetView": "a074ee8d32df"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21032,9 +21040,7 @@
     "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
-    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
-    "panels:fold.canvas.view3d.top": "5d7ff318f955",
-    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3d.resetTitle": "592f88310800",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "tools:fold.placed.unavailable": "2c49723eefbe",
     "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
@@ -21245,7 +21251,13 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:diagram.pose.frontView": "82432cdbb8a9",
+    "panels:fold.canvas.view3d.front": "e119acb00272",
+    "panels:fold.canvas.view3d.frontTitle": "39194e4f6ccb",
+    "tools:fold.keys.facePaper": "a0a1d7a365ed",
+    "tools:fold.keys.frontView": "82432cdbb8a9",
+    "tools:fold.keys.resetView": "a074ee8d32df"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27724,9 +27736,7 @@
     "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
-    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
-    "panels:fold.canvas.view3d.top": "5d7ff318f955",
-    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3d.resetTitle": "592f88310800",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "tools:fold.placed.unavailable": "2c49723eefbe",
     "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
@@ -27894,7 +27904,13 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:diagram.pose.frontView": "82432cdbb8a9",
+    "panels:fold.canvas.view3d.front": "e119acb00272",
+    "panels:fold.canvas.view3d.frontTitle": "39194e4f6ccb",
+    "tools:fold.keys.facePaper": "a0a1d7a365ed",
+    "tools:fold.keys.frontView": "82432cdbb8a9",
+    "tools:fold.keys.resetView": "a074ee8d32df"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -34373,9 +34389,7 @@
     "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
-    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
-    "panels:fold.canvas.view3d.top": "5d7ff318f955",
-    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3d.resetTitle": "592f88310800",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "tools:fold.placed.unavailable": "2c49723eefbe",
     "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
@@ -34543,7 +34557,13 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:diagram.pose.frontView": "82432cdbb8a9",
+    "panels:fold.canvas.view3d.front": "e119acb00272",
+    "panels:fold.canvas.view3d.frontTitle": "39194e4f6ccb",
+    "tools:fold.keys.facePaper": "a0a1d7a365ed",
+    "tools:fold.keys.frontView": "82432cdbb8a9",
+    "tools:fold.keys.resetView": "a074ee8d32df"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -41412,9 +41432,7 @@
     "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
-    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
-    "panels:fold.canvas.view3d.top": "5d7ff318f955",
-    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3d.resetTitle": "592f88310800",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "tools:fold.placed.unavailable": "2c49723eefbe",
     "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
@@ -41625,7 +41643,13 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:diagram.pose.frontView": "82432cdbb8a9",
+    "panels:fold.canvas.view3d.front": "e119acb00272",
+    "panels:fold.canvas.view3d.frontTitle": "39194e4f6ccb",
+    "tools:fold.keys.facePaper": "a0a1d7a365ed",
+    "tools:fold.keys.frontView": "82432cdbb8a9",
+    "tools:fold.keys.resetView": "a074ee8d32df"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -48494,9 +48518,7 @@
     "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
-    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
-    "panels:fold.canvas.view3d.top": "5d7ff318f955",
-    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3d.resetTitle": "592f88310800",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "tools:fold.placed.unavailable": "2c49723eefbe",
     "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
@@ -48707,7 +48729,13 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:diagram.pose.frontView": "82432cdbb8a9",
+    "panels:fold.canvas.view3d.front": "e119acb00272",
+    "panels:fold.canvas.view3d.frontTitle": "39194e4f6ccb",
+    "tools:fold.keys.facePaper": "a0a1d7a365ed",
+    "tools:fold.keys.frontView": "82432cdbb8a9",
+    "tools:fold.keys.resetView": "a074ee8d32df"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -55186,9 +55214,7 @@
     "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
     "panels:fold.canvas.view3d.menu": "869daf0a7c20",
     "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
-    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
-    "panels:fold.canvas.view3d.top": "5d7ff318f955",
-    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3d.resetTitle": "592f88310800",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "tools:fold.placed.unavailable": "2c49723eefbe",
     "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
@@ -55356,6 +55382,12 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:diagram.pose.frontView": "82432cdbb8a9",
+    "panels:fold.canvas.view3d.front": "e119acb00272",
+    "panels:fold.canvas.view3d.frontTitle": "39194e4f6ccb",
+    "tools:fold.keys.facePaper": "a0a1d7a365ed",
+    "tools:fold.keys.frontView": "82432cdbb8a9",
+    "tools:fold.keys.resetView": "a074ee8d32df"
   }
 }

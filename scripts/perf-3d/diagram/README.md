@@ -48,6 +48,14 @@ status, render, words and marks, and exits 1 on any difference; `cmp` on the
 `--scenes` files says the same byte for byte. Run it over the fold fixtures
 (`tests/fixtures/fold-examples/*.osf`) as well as the model.
 
+A 3D step compares only between two builds of one orbit convention
+(`../README.md`, Cameras). Its import is at the state's default view, which
+Facing you changed (`implementation-plans/fold-3d-hold-still.md`, L9). The
+rests and the sweep's orbit are offsets from that view, and a stored camera's
+angles and orient are its convention's. So a table build and a facing build
+store different scenes for it by design, and its words can differ where they
+read a letter at the default view.
+
 **Timing.** `series.mjs` runs both sides interleaved, a fresh process per run,
 each started only under `--max-load` (the 1-minute load average, default 4),
 and prints each phase's median with every run and the loads:

@@ -490,10 +490,13 @@
       "swapSide": "Поменять подвижную сторону"
     },
     "keys": {
+      "facePaper": "Смотреть на эту бумагу прямо",
+      "frontView": "Вид спереди",
       "nextBranch": "Следующая ветка",
       "nextStep": "Следующий шаг",
       "previousBranch": "Предыдущая ветка",
-      "previousStep": "Предыдущий шаг"
+      "previousStep": "Предыдущий шаг",
+      "resetView": "Сбросить 3D-вид"
     },
     "latch": {
       "freePoint": "Свободная точка"

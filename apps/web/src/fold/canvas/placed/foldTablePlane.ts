@@ -1,7 +1,7 @@
 /**
  * Whether paper lies on the table (`implementation-plans/fold-3d-folds.md`,
- * D12): the one predicate the analytics' `plane` and the default view's
- * height both ask.
+ * D12), the plane of the paper that stayed: the one predicate the
+ * analytics' `plane` asks.
  *
  * Pure: no React, no store.
  */

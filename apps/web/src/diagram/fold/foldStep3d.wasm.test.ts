@@ -434,7 +434,7 @@ describe.skipIf(!available)(
         side: 'back',
         camera: foldStateDiagramCamera(scene, 'default', 'back'),
       });
-      // From above, on the side it shows: the state's top view, seen from below.
+      // Front View, on the side it shows: the state's held face straight on (Fold's front view), seen from behind.
       expect(await poseDiagramFoldStep3d(id, 'view-top')).toBe(true);
       expect(renderOf()).toMatchObject({
         side: 'back',
@@ -518,6 +518,11 @@ describe.skipIf(!available)(
       const host = document.createElement('div');
       const root = createRoot(host);
       await act(async () => root.render(createElement(Harness)));
+      // A Fold state's held face stands facing you: Pose's view from above is Fold's front view, by that name
+      // and with its mark; it still runs, and is counted, as View From Above.
+      const front = pose!.actions.find((action) => action.id === 'view-top');
+      expect(front?.label).toBe('Front View');
+      expect(front?.icon).toBe('front-view');
       const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
       const last = { yaw: 0.9, pitch: -0.5, zoom: 1.1 };
       try {

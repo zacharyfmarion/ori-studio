@@ -6,7 +6,8 @@
  *
  * Four frames, every map between them a function here:
  *
- * - **model**: Fold's model frame, sheet units, y up, z up from the table;
+ * - **model**: Fold's model frame, sheet units, y up, z off the plane the
+ *   paper that stayed lies in (Edit's table);
  * - **display**: the model as its home camera shows it (`foldHomeRotation`,
  *   the step's view: turned over is seen from −z, then rotated about z), so
  *   its x and y are the flat scene's and its z points at the eye at rest;
@@ -17,13 +18,17 @@
  *   camera turns.
  *
  * The orbit is a {@link SimulatorOrbitView} whose `orient` is the home
- * camera in the sim basis ({@link foldHomeOrient}): yaw 0, pitch 0 and roll
- * 0 is the top view, the 2D pane's picture; the view cube's Top is the step's
- * face-on view and its Bottom the back. It turns as a turntable about the
- * table's normal ({@link FOLD_TURNTABLE}). Its zoom is never read: the pane
- * zooms with its 2D camera, and {@link foldPlacedCamera} turns that into the
- * orbit's zoom, corrected so paper on the table holds its place at the top
- * view under the core's perspective (D15).
+ * camera in the sim basis ({@link foldHomeOrient}). The held face stands
+ * upright, facing you, as the flat sheet does
+ * (`implementation-plans/fold-3d-hold-still.md`, "Facing you"; owner,
+ * 2026-12-03): yaw 0, pitch −π/2 and roll 0 is the front view
+ * ({@link FOLD_FRONT_VIEW}), the 2D pane's picture and the view cube's
+ * Front; the cube's Top looks down from above the paper's top edge and its
+ * Bottom up from below it. It turns as a turntable about the display's y,
+ * the paper's up on screen ({@link FOLD_TURNTABLE}). Its zoom is never read:
+ * the pane zooms with its 2D camera, and {@link foldPlacedCamera} turns that
+ * into the orbit's zoom, corrected so paper in the held face's plane holds
+ * its place at the front view under the core's perspective (D15).
  *
  * Pure: no React, no DOM, no worker.
  */
@@ -59,8 +64,14 @@ export const IDENTITY: Mat3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 /** The mesh basis (`toSimBasis`): kernel `(x, y, z)` to `(x, z, −y)`. */
 const SIM_BASIS: Mat3 = [1, 0, 0, 0, 0, 1, 0, -1, 0];
 
-/** The camera's rotation at yaw 0 and pitch 0: the y/z swap every orbit view starts from. */
-const FACE_ON: Mat3 = viewRotation(0, 0);
+/**
+ * The camera's rotation at the front view ({@link FOLD_FRONT_VIEW}): diag(1,
+ * 1, −1) to rounding, what every orbit turns from. The orbit at the front
+ * view turns nothing, so its picture is the flat pane's (D15, D16): the
+ * hand-off between 2D and 3D, the zoom correction and the flat homography
+ * all meet the flat painter there.
+ */
+const FACING: Mat3 = viewRotation(0, -Math.PI / 2);
 
 export function applyMat3(m: Mat3, v: Vec3): [number, number, number] {
   return [
@@ -162,25 +173,30 @@ export function kernelDirectionToModel(
 }
 
 /**
- * The orbit's `orient` for a home camera: the sim basis turned so that yaw,
- * pitch and roll 0 draw the display frame face on — view x along display x,
- * view y along display y, depth toward the eye. In the frame the camera's
- * angles turn in, the display direction `(x, y, z)` is `(x, z, y)`
- * ({@link displayToOrbitDirection}), so the cube's Top looks down the
- * display's z: the step's own view.
+ * The orbit's `orient` for a home camera: the sim basis turned so that the
+ * front view ({@link FOLD_FRONT_VIEW}) draws the display frame face on —
+ * view x along display x, view y along display y, depth toward the eye. In
+ * the frame the camera's angles turn in, the display direction `(x, y, z)` is
+ * `(x, y, −z)` ({@link displayToOrbitDirection}), so the cube's Front looks
+ * down the display's z, the step's own view, and its Top looks down the
+ * display's y, from above the paper's top edge.
  */
 export function foldHomeOrient(home: Mat3, kernel: FoldKernelFrame): Mat3 {
-  // view = H · L̂⁻¹ · S⁻¹ · p_sim at rest, and the camera draws FACE_ON · orient · p_sim.
+  // view = H · L̂⁻¹ · S⁻¹ · p_sim at rest, and the camera draws FACING · orient · p_sim at the front view.
   const toDisplay = multiplyMat3(
     home,
     multiplyMat3(transposeMat3(kernel.linear), transposeMat3(SIM_BASIS))
   );
-  return multiplyMat3(transposeMat3(FACE_ON), toDisplay);
+  return multiplyMat3(transposeMat3(FACING), toDisplay);
 }
 
-/** A display-frame direction in the frame the orbit's angles turn in: what `lookFrom` takes. */
+/**
+ * A display-frame direction in the frame the orbit's angles turn in: what
+ * `lookFrom` takes. `(x, y, z)` is `(x, y, −z)`, so display +z, straight at
+ * the eye at rest, is the view cube's Front.
+ */
 export function displayToOrbitDirection(direction: Vec3): [number, number, number] {
-  return applyMat3(transposeMat3(FACE_ON), direction);
+  return applyMat3(transposeMat3(FACING), direction);
 }
 
 /** The angles of an orbit, relative to its home camera: what the per-sequence store keeps. */
@@ -190,18 +206,24 @@ export interface FoldOrbitAngles {
   roll: number;
 }
 
-export const FOLD_TOP_VIEW: FoldOrbitAngles = { yaw: 0, pitch: 0, roll: 0 };
+/**
+ * The front view: the held face upright and facing you, straight on, as the
+ * flat pane draws it, and the view cube's Front. Its camera is
+ * {@link FACING}, so the orbit there turns nothing.
+ */
+export const FOLD_FRONT_VIEW: FoldOrbitAngles = { yaw: 0, pitch: -Math.PI / 2, roll: 0 };
 
 /**
- * The pane's orbit is a turntable (the mockup's camera; owner, 2026-11-30:
- * "the 'up' direction should be handled properly"): yaw spins the model about
- * the table's normal as the home camera presents it, the display's z, and
- * pitch is how far the eye has come down from straight above — 0 is the top
- * view, −π/2 looks along the table, −π straight up at it from below (the
- * cube's Bottom). The eye never goes over either pole and nothing rolls, so
- * the table's normal is up on screen however the model is turned. Turn over
- * and Rotate turn the home camera, so the model is still turned about its
- * table afterwards.
+ * The pane's orbit is a turntable (owner, 2026-11-30: "the 'up' direction
+ * should be handled properly"; the held face facing you, 2026-12-03): yaw
+ * spins the model about the display's y, the paper's up on screen as the
+ * home camera presents it, a positive yaw moving the eye toward display +x;
+ * pitch is how far the eye has come down from straight above the paper's
+ * top edge — 0 is the view cube's Top, −π/2 the front view, −π straight up
+ * from below (the cube's Bottom). The eye never goes over either pole and
+ * nothing rolls, so the paper's up stays up on screen however the model is
+ * turned. Turn over and Rotate turn the home camera, and the turntable turns
+ * about the display's y under the new one.
  */
 export const FOLD_TURNTABLE: OrbitTurntable = { minPitch: -Math.PI, maxPitch: 0 };
 
@@ -238,12 +260,12 @@ function rollMatrix(roll: number): Mat3 {
 
 /**
  * The orbit as a rotation of the display frame: what it does to the picture
- * at rest. Identity at the top view.
+ * at rest. Identity at the front view.
  */
 export function foldOrbitRotation(angles: FoldOrbitAngles): Mat3 {
   return multiplyMat3(
     multiplyMat3(rollMatrix(angles.roll), viewRotation(angles.yaw, angles.pitch)),
-    transposeMat3(FACE_ON)
+    transposeMat3(FACING)
   );
 }
 
@@ -258,7 +280,7 @@ const POLE = 1e-9;
  * spin on screen as well as its eye.
  */
 export function foldOrbitAnglesOf(rotation: Mat3): FoldOrbitAngles {
-  const camera = multiplyMat3(rotation, FACE_ON);
+  const camera = multiplyMat3(rotation, FACING);
   const eye: Vec3 = [camera[6], camera[7], camera[8]];
   const flat = Math.hypot(eye[0], eye[2]);
   const yaw = flat < POLE ? 0 : Math.atan2(eye[0], -eye[2]);
@@ -321,9 +343,10 @@ function eyeDistance(radius: number): number {
 }
 
 /**
- * How much the core's perspective shrinks paper on the table at the top view:
- * the table lies the pivot's height behind the pivot, which the camera's
- * scale is measured at. Dividing the scale by it is D15's zoom correction.
+ * How much the core's perspective shrinks paper in the held face's plane (the
+ * table of the model frame, display z = 0) at the front view: that plane lies
+ * the pivot's height behind the pivot, which the camera's scale is measured
+ * at. Dividing the scale by it is D15's zoom correction.
  */
 export function foldTableShrink(pivot: FoldPlacedPivot): number {
   const distance = eyeDistance(pivot.radius);
@@ -353,13 +376,13 @@ export interface FoldPlacedCameraRequest {
  * The worker's camera for one paint of the pane: the 2D camera's pan and zoom
  * and the orbit's turn, on the mesh whose pivot this is.
  *
- * - The pivot is drawn where the 2D camera draws its point on the table at
- *   the top view (the principal point, `CameraUniforms.principal`), and the
- *   orbit turns the paper about it, so a pan slides the picture and never
- *   turns it.
- * - The scale is the 2D camera's, divided by the perspective's shrink at the
- *   table ({@link foldTableShrink}), so at the top view paper on the table is
- *   drawn exactly where and as large as the flat painter draws it (D15, D16).
+ * - The pivot is drawn where the 2D camera draws its point in the held face's
+ *   plane at the front view (the principal point, `CameraUniforms.principal`),
+ *   and the orbit turns the paper about it, so a pan slides the picture and
+ *   never turns it.
+ * - The scale is the 2D camera's, divided by the perspective's shrink at that
+ *   plane ({@link foldTableShrink}), so at the front view paper in it is drawn
+ *   exactly where and as large as the flat painter draws it (D15, D16).
  * - A turn of the 2D camera on screen is a roll.
  *
  * `pivotAt` overrides where the pivot is drawn, in device px: a camera that
@@ -472,12 +495,12 @@ export type FoldHomography = readonly [
 
 /**
  * A flat state's picture under the orbit camera: the homography that carries
- * the flat painter's device px at the top view to where the 3D camera draws
- * the same paper. Exact, because every face of a flat state lies on the
- * table, and a plane seen in perspective is a projective image of itself.
+ * the flat painter's device px at the front view to where the 3D camera draws
+ * the same paper. Exact, because every face of a flat state lies in one plane,
+ * and a plane seen in perspective is a projective image of itself.
  *
  * This is how the hand-off back to 2D draws: the flat painter's own picture,
- * turned by the camera as it eases to the top view, where the map is the
+ * turned by the camera as it eases to the front view, where the map is the
  * identity and the flat painter takes over unchanged.
  */
 export function foldFlatHomography(
@@ -547,7 +570,7 @@ export function applyHomography(h: FoldHomography, x: number, y: number): [numbe
   return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w];
 }
 
-/** Whether a homography moves nothing more than `epsilon` px over a box: the top view's. */
+/** Whether a homography moves nothing more than `epsilon` px over a box: the front view's. */
 export function isIdentityHomography(
   h: FoldHomography,
   width: number,

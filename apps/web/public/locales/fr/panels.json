@@ -1646,6 +1646,7 @@
       "foldPercent": "Pourcentage de pliage",
       "foldStep": "Plier d’un pas",
       "front": "Recto",
+      "frontView": "Voir de face",
       "heldFace": "Face immobile",
       "heldFaceAutoHint": "Immobilise la même face que dans Édition",
       "heldFacePick": "Choisir",
@@ -2020,11 +2021,11 @@
       "view3d": {
         "facePaper": "Voir ce papier de face",
         "facePaperTitle": "Tourner pour regarder de face le papier sous le pointeur",
+        "front": "Vue de face",
+        "frontTitle": "Regarder la face immobile de face, telle que l’étape la montre",
         "menu": "Vue 3D",
         "reset": "Réinitialiser la vue",
-        "resetTitle": "Revenir à la vue propre à l’étape, inclinée vers son dernier rabat relevé",
-        "top": "Vue de dessus",
-        "topTitle": "Regarder le modèle d’en haut, tel que l’étape le montre"
+        "resetTitle": "Tourner vers la vue propre à l’étape : de face, ou inclinée vers son dernier rabat relevé"
       },
       "view3dUnavailable": "Ce navigateur ne peut pas dessiner le modèle en 3D"
     },

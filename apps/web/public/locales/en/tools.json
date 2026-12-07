@@ -458,10 +458,13 @@
       "swapSide": "Swap moving side"
     },
     "keys": {
+      "facePaper": "Face This Paper",
+      "frontView": "Front View",
       "nextBranch": "Next Branch",
       "nextStep": "Next Step",
       "previousBranch": "Previous Branch",
-      "previousStep": "Previous Step"
+      "previousStep": "Previous Step",
+      "resetView": "Reset 3D View"
     },
     "latch": {
       "freePoint": "Free point"

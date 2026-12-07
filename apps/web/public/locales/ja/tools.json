@@ -442,10 +442,13 @@
       "swapSide": "動く側を入れ替え"
     },
     "keys": {
+      "facePaper": "この紙を正面に",
+      "frontView": "正面から見る",
       "nextBranch": "次の分岐",
       "nextStep": "次のステップ",
       "previousBranch": "前の分岐",
-      "previousStep": "前のステップ"
+      "previousStep": "前のステップ",
+      "resetView": "3D表示をリセット"
     },
     "latch": {
       "freePoint": "自由な点"
