@@ -335,6 +335,11 @@ export interface SimulatorPinResult {
   bitmap: ImageBitmap | null;
 }
 
+/** What an emphasis request sends back: the redrawn frame, in bitmap-present mode. */
+export interface SimulatorEmphasisResult {
+  bitmap: ImageBitmap | null;
+}
+
 /** Folded geometry snapshot handed to the exporters. */
 export interface SimulatorExportGeometry {
   /** xyz per vertex, in the solver's normalized (centered, unit-radius) space. */
@@ -1551,6 +1556,26 @@ const api = {
   },
 
   /**
+   * Draw these crease-pattern faces over every layer, in the pin tint, until
+   * the next call: the pin a tool window row points at. It moves nothing, and
+   * an export never shows it. Only a GPU-render session draws it; the
+   * canvas-2D fallback draws its own on the main thread. Null for a session
+   * that has gone.
+   */
+  async setEmphasizedFaces(
+    faces: readonly number[],
+    token?: SimulatorSessionToken
+  ): Promise<SimulatorEmphasisResult | null> {
+    const active = sessionFor(token);
+    if (!active) return null;
+    if (!active.gpuRender) return { bitmap: null };
+    active.gpuRender.setEmphasisTriangles(trianglesOfFaces(active, faces));
+    const bitmap = await renderGpu(active.gpuRender, active.view);
+    const result: SimulatorEmphasisResult = { bitmap };
+    return bitmap ? transfer(result, [bitmap]) : result;
+  },
+
+  /**
    * The crease-pattern faces under a press or a box, against the frame this
    * session last drew — the camera it drew with and the positions as they are.
    *
@@ -2595,6 +2620,16 @@ function followFit(solver: WebglSolver, state: SessionView, settled: boolean): b
   state.radius = framing.radius;
   state.fitted = true;
   return arrived;
+}
+
+/** The triangles of these crease-pattern faces; ids this model does not have find none. */
+function trianglesOfFaces(active: Session, faces: readonly number[]): number[] {
+  const wanted = new Set(faces);
+  const triangles: number[] = [];
+  for (let triangle = 0; triangle < active.faceGroups.length; triangle += 1) {
+    if (wanted.has(active.faceGroups[triangle]!)) triangles.push(triangle);
+  }
+  return triangles;
 }
 
 /**

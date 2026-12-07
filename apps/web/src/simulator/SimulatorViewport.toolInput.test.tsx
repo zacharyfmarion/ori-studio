@@ -134,7 +134,6 @@ describe('SimulatorViewport tool input', () => {
       {
         kind: 'box',
         rect: { left: 20, top: 20, right: 120, bottom: 120 },
-        shift: false,
         touch: false,
       },
       { width: 400, height: 300 }
@@ -145,11 +144,11 @@ describe('SimulatorViewport tool input', () => {
   it('reads a release near the press as a click where it landed', () => {
     render({});
 
-    pointer('pointerdown', 30, 40, { shiftKey: true });
+    pointer('pointerdown', 30, 40);
     pointer('pointerup', 32, 41);
 
     expect(onGesture).toHaveBeenCalledWith(
-      { kind: 'click', point: { x: 20, y: 20 }, shift: true, touch: false },
+      { kind: 'click', point: { x: 20, y: 20 }, touch: false },
       { width: 400, height: 300 }
     );
   });

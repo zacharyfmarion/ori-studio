@@ -3649,14 +3649,13 @@
         "trigger": "Werkzeuge"
       },
       "pin": {
-        "box": "Einen Rahmen aufziehen, um die Flächen darin zu fixieren, oder eine Fläche anklicken.",
+        "box": "Einen Rahmen aufziehen, um die Flächen darin zu fixieren.",
+        "click": "Eine Fläche anklicken, um sie zu fixieren oder zu lösen.",
         "description": "Hält Flächen an ihrem Platz, während sich der Rest des Papiers faltet.",
         "label": "Fixieren",
         "orbitApple": "Mit Cmd ziehen dreht das Modell.",
         "orbitMiddle": "Mit der mittleren Maustaste ziehen dreht das Modell.",
-        "shift": "Mit Umschalt ziehen fügt Fixierungen hinzu. Umschalt-Klick fixiert eine Fläche oder löst sie.",
         "throughLayers": "Durch alle Lagen auswählen",
-        "touchBox": "Einen Rahmen aufziehen, um die Flächen darin zu fixieren.",
         "touchOrbit": "Zu Orbit wechseln, um das Modell zu drehen.",
         "touchTap": "Eine Fläche antippen, um sie zu fixieren oder zu lösen."
       },
@@ -3664,7 +3663,10 @@
         "clear": "Fixierungen aufheben",
         "count_one": "1 Fläche fixiert",
         "count_other": "{{count}} Flächen fixiert",
-        "title": "Fixierungen"
+        "face": "Fläche {{number}}",
+        "list": "Fixierte Flächen",
+        "title": "Fixierungen",
+        "unpin": "Fläche {{number}} lösen"
       },
       "pose": {
         "meta": "Gehalten",

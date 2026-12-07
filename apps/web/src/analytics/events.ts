@@ -1734,6 +1734,12 @@ export const ANALYTICS_EVENTS = {
    */
   simulatorPinsCleared: 'simulator pins cleared',
   /**
+   * One pin was removed from the tool window's list of pins, with the set's
+   * size after as a bucket. Whether people manage pins a row at a time, or
+   * only ever click on the model and Clear.
+   */
+  simulatorPinRemoved: 'simulator pin removed',
+  /**
    * A simulator tool's option changed. Generic over tool and option, so a later
    * tool's options need no event of their own; values are `on` and `off`.
    */
@@ -2399,9 +2405,9 @@ export type SimulatorToolOptionSource = 'tool-window' | 'context-menu' | 'shortc
 /**
  * Threshold ladder for how many faces are pinned.
  *
- * Starts at 0, unlike {@link COUNT_BUCKETS}: a gesture that empties the set is
- * the answer to a question here (did a plain click on nothing clear it), and a
- * ladder that starts at 1 files an empty set with a single face.
+ * Starts at 0, unlike {@link COUNT_BUCKETS}: an edit that empties the set is
+ * the answer to a question here (was the last pin unpinned rather than
+ * cleared), and a ladder that starts at 1 files an empty set with a single face.
  */
 export const SIMULATOR_PIN_COUNT_BUCKETS = [0, 1, 5, 20, 100, 500] as const;
 

@@ -559,7 +559,7 @@ follows; a mock of the options comes before Phase 7.
 | Simulate workspace | In Pose? | Where | Stored or transient |
 | --- | --- | --- | --- |
 | Orbit (O, the resting tool): drag orbits, Shift-drag rolls, wheel zooms, double-click resets | Yes. It is already Pose's only drag behaviour; roll is still absorbed into `orient` | Rail, first. Pose opens on it | Transient. The camera goes into `render.view`, as now |
-| Pin (P): a box pins the faces in it, Shift-box adds, a click takes the front face, Shift-click toggles; on touch, a tap toggles | Yes | Rail | Stored: pins as sheet points in `render.shape`, with the positions they hold |
+| Pin (P): a box adds the faces in it, a click or tap pins or unpins the front face (since 2026-12-07; before, a plain box or click replaced the set and Shift added or toggled) | Yes | Rail | Stored: pins as sheet points in `render.shape`, with the positions they hold |
 | Pull (U): drag against the pins; letting go keeps the pose; Esc cancels; refused with no pins | Yes | Rail | Stored: `posed` plus positions and crease angles |
 | Spring back | Yes | Pose bar, refused with a hint while not posed; also the context menu | Its effect is stored at the next rest |
 | Clear pins | Yes | Pose bar, refused with a hint while nothing is pinned; also the context menu | Its effect is stored at the next rest |

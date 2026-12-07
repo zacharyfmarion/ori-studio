@@ -3997,14 +3997,13 @@
         "trigger": "Ferramentas"
       },
       "pin": {
-        "box": "Arraste uma caixa para fixar as faces dentro dela, ou clique em uma face.",
+        "box": "Arraste uma caixa para fixar as faces dentro dela.",
+        "click": "Clique em uma face para fixá-la ou soltá-la.",
         "description": "Mantém faces no lugar enquanto o resto do papel dobra.",
         "label": "Fixar",
         "orbitApple": "Arrastar com Cmd gira o modelo.",
         "orbitMiddle": "Arraste com o botão do meio para girar o modelo.",
-        "shift": "Arrastar com Shift adiciona às fixações. Shift+clique fixa ou solta uma face.",
         "throughLayers": "Selecionar através de todas as camadas",
-        "touchBox": "Arraste uma caixa para fixar as faces dentro dela.",
         "touchOrbit": "Mude para Órbita para girar o modelo.",
         "touchTap": "Toque em uma face para fixá-la ou soltá-la."
       },
@@ -4013,7 +4012,10 @@
         "count_one": "1 face fixada",
         "count_many": "{{count}} faces fixadas",
         "count_other": "{{count}} faces fixadas",
-        "title": "Fixações"
+        "face": "Face {{number}}",
+        "list": "Faces fixadas",
+        "title": "Fixações",
+        "unpin": "Soltar a face {{number}}"
       },
       "pose": {
         "meta": "Mantida",

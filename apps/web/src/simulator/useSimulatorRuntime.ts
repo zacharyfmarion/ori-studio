@@ -244,6 +244,14 @@ export interface SimulatorRuntime {
     forModel: SimulatorModelView
   ) => Promise<SimulatorPinOutcome | null>;
   /**
+   * Draw these faces over every layer in the pin tint, in place of any drawn
+   * before: the pin a tool window row points at. GPU-render mode only — the
+   * canvas-2D fallback draws it from its highlights — and stale, like a pin
+   * set, for any model but `forModel`. Sent in order with the pin sets.
+   * Resolves whether the worker drew it; rejects if the worker does.
+   */
+  setEmphasizedFaces: (faces: readonly number[], forModel: SimulatorModelView) => Promise<boolean>;
+  /**
    * Grip the paper under a press and start pulling it, or say why not. Null
    * when `forModel` is no longer the model on screen, or the session is gone.
    * `drawn` is the canvas-2D path's frame; the GPU path leaves it out.
@@ -897,6 +905,25 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     []
   );
 
+  const setEmphasizedFaces = useCallback(
+    (faces: readonly number[], forModel: SimulatorModelView): Promise<boolean> => {
+      const send = async (): Promise<boolean> => {
+        const client = clientRef.current;
+        if (!client || !gpuActiveRef.current) return false;
+        if (modelRef.current !== forModel || tokenRef.current === undefined) return false;
+        const result = await client.setEmphasizedFaces([...faces], tokenRef.current);
+        if (!result) return false;
+        if (result.bitmap)
+          onFrameRef.current?.({ ...lastScalarsRef.current, bitmap: result.bitmap });
+        return true;
+      };
+      const sent = pinQueueRef.current.then(send, send);
+      pinQueueRef.current = sent.catch(() => undefined);
+      return sent;
+    },
+    []
+  );
+
   /**
    * A pull's moves, coalesced as camera messages are: at most one in flight,
    * the newest waiting behind it. A pull's begin, moves and end reach the worker
@@ -1082,6 +1109,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     setRenderSettings,
     pickFaces,
     setPinnedFaces,
+    setEmphasizedFaces,
     beginPull,
     movePull,
     endPull,

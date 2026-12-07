@@ -12,7 +12,7 @@ function sample(
   y: number,
   extra: Partial<SimulatorPointerInput> = {}
 ): SimulatorPointerInput {
-  return { kind, point: { x, y }, shift: false, touch: false, ...extra };
+  return { kind, point: { x, y }, touch: false, ...extra };
 }
 
 /** Feed a whole pointer sequence; every output, in order. */
@@ -38,7 +38,6 @@ describe('boxGestureEngine', () => {
     expect(outs[2].gesture).toEqual({
       kind: 'click',
       point: { x: 10, y: 20 },
-      shift: false,
       touch: false,
     });
   });
@@ -50,7 +49,6 @@ describe('boxGestureEngine', () => {
     expect(outs[2].gesture).toEqual({
       kind: 'box',
       rect: { left: 10, top: 60, right: 50, bottom: 100 },
-      shift: false,
       touch: false,
     });
     expect(outs[2].state).toEqual(boxGestureEngine.initialState);
@@ -75,14 +73,14 @@ describe('boxGestureEngine', () => {
     expect(outs[1].gesture?.kind).toBe('box');
   });
 
-  it('takes Shift and the pointer kind from the press', () => {
+  it('takes the pointer kind from the press', () => {
     const outs = run([
-      sample('down', 0, 0, { shift: true, touch: true }),
-      sample('move', 40, 40, { shift: false }),
-      sample('up', 40, 40, { shift: false }),
+      sample('down', 0, 0, { touch: true }),
+      sample('move', 40, 40, { touch: false }),
+      sample('up', 40, 40, { touch: false }),
     ]);
 
-    expect(outs[2].gesture).toMatchObject({ kind: 'box', shift: true, touch: true });
+    expect(outs[2].gesture).toMatchObject({ kind: 'box', touch: true });
   });
 
   it('ends with nothing on cancel, and ignores samples with no press behind them', () => {

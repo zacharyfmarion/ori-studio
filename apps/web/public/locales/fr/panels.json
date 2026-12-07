@@ -3999,14 +3999,13 @@
         "trigger": "Outils"
       },
       "pin": {
-        "box": "Tracez un cadre pour épingler les faces qu’il contient, ou cliquez sur une face.",
+        "box": "Tracez un cadre pour épingler les faces qu’il contient.",
+        "click": "Cliquez sur une face pour l’épingler ou la désépingler.",
         "description": "Maintient des faces en place pendant que le reste du papier se plie.",
         "label": "Épingler",
         "orbitApple": "Faire glisser avec Cmd fait tourner le modèle.",
         "orbitMiddle": "Faites glisser avec le bouton du milieu pour faire tourner le modèle.",
-        "shift": "Faire glisser avec Maj ajoute aux épingles. Maj-clic épingle ou désépingle une face.",
         "throughLayers": "Sélectionner à travers toutes les couches",
-        "touchBox": "Tracez un cadre pour épingler les faces qu’il contient.",
         "touchOrbit": "Passez à Orbite pour faire tourner le modèle.",
         "touchTap": "Touchez une face pour l’épingler ou la désépingler."
       },
@@ -4015,7 +4014,10 @@
         "count_one": "1 face épinglée",
         "count_many": "{{count}} faces épinglées",
         "count_other": "{{count}} faces épinglées",
-        "title": "Épingles"
+        "face": "Face {{number}}",
+        "list": "Faces épinglées",
+        "title": "Épingles",
+        "unpin": "Désépingler la face {{number}}"
       },
       "pose": {
         "meta": "Maintenue",

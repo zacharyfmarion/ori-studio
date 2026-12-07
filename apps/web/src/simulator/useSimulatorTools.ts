@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import {
   trackSimulatorPinnedFoldMoved,
+  trackSimulatorPinRemoved,
   trackSimulatorPinsCleared,
   trackSimulatorPinsEdited,
   trackSimulatorSolverRecovered,
@@ -48,7 +49,7 @@ import type {
   SimulatorToolState,
   SimulatorToolSurface,
 } from './tools/toolState';
-import { pinnedHighlights, type SimulatorHighlights } from './canvas2dFrame';
+import { EMPTY_HIGHLIGHTS, faceTriangles, type SimulatorHighlights } from './canvas2dFrame';
 import { classifySimulatorCallFailure, simulatorBackendTag } from './simulatorCallFailure';
 import type { SimulatorPickQuery } from './pickQuery';
 import type { SimulatorViewportHandle, SimulatorViewportToolInput } from './SimulatorViewport';
@@ -66,6 +67,7 @@ export interface SimulatorToolsRuntime {
   gpuActive: boolean;
   pickFaces: SimulatorRuntime['pickFaces'];
   setPinnedFaces: SimulatorRuntime['setPinnedFaces'];
+  setEmphasizedFaces: SimulatorRuntime['setEmphasizedFaces'];
   beginPull: SimulatorRuntime['beginPull'];
   movePull: SimulatorRuntime['movePull'];
   endPull: SimulatorRuntime['endPull'];
@@ -124,7 +126,10 @@ export interface SimulatorTools {
   enabled: boolean;
   /** What the viewport needs to run the tool in hand. */
   toolInput: SimulatorViewportToolInput;
-  /** The pinned faces' tint, for the canvas-2D path; the worker tints its own. */
+  /**
+   * The pinned faces' tint and the pin a row of the window points at, for the
+   * canvas-2D path; the worker draws its own.
+   */
   highlights: SimulatorHighlights;
   verbs: SimulatorToolVerbs;
   shortcuts: SimulatorToolShortcutHandlers;
@@ -200,6 +205,7 @@ export function simulatorToolsRuntime(runtime: SimulatorRuntime): SimulatorTools
     gpuActive: runtime.gpuActive,
     pickFaces: runtime.pickFaces,
     setPinnedFaces: runtime.setPinnedFaces,
+    setEmphasizedFaces: runtime.setEmphasizedFaces,
     beginPull: runtime.beginPull,
     movePull: runtime.movePull,
     endPull: runtime.endPull,
@@ -304,6 +310,12 @@ export function useSimulatorToolBinding<Scope>(
     if (notices.length > 0) setNotices([]);
   }
 
+  // The pin a row of the window points at, drawn over every layer so a face
+  // pinned under others can be found. Dropped the moment it is no longer
+  // pinned: a row removed under the pointer never says the pointer left it.
+  const [emphasized, setEmphasized] = useState<number | null>(null);
+  if (emphasized !== null && !pinned.includes(emphasized)) setEmphasized(null);
+
   // What the callbacks below read. Assigned in an effect rather than during
   // render, which React may discard.
   const live = useRef({ options, bound, activeToolId, toolOptions, pinned, notices, t });
@@ -315,7 +327,7 @@ export function useSimulatorToolBinding<Scope>(
   const heldRef = useRef<{ model: SimulatorModelView; faces: PinSet } | null>(null);
   // The model the worker last dropped unknown ids for, so it is reported once.
   const droppedForRef = useRef<SimulatorModelView | null>(null);
-  const { setPinnedFaces, gpuActive } = runtime;
+  const { setPinnedFaces, setEmphasizedFaces, gpuActive } = runtime;
 
   useEffect(() => {
     if (!bound) return;
@@ -368,6 +380,25 @@ export function useSimulatorToolBinding<Scope>(
       }
     );
   }, [bound, pinned, setPinnedFaces, gpuActive, state]);
+
+  // The worker's emphasis, for the GPU path; the canvas-2D path reads
+  // `highlights`. A new model's renderer starts with none.
+  const emphasisSentRef = useRef<{ model: SimulatorModelView; face: number | null } | null>(null);
+  useEffect(() => {
+    if (!bound || !gpuActive) return;
+    const { model } = bound;
+    const sent = emphasisSentRef.current;
+    if ((sent?.model === model ? sent.face : null) === emphasized) return;
+    emphasisSentRef.current = { model, face: emphasized };
+    setEmphasizedFaces(emphasized === null ? [] : [emphasized], model).catch((error: unknown) => {
+      // Nothing for the user to act on: the pin is still listed, and still pinned.
+      if (classifySimulatorCallFailure(error) !== 'unexpected') return;
+      reportError(error, {
+        surface: 'simulator:pins',
+        tags: { backend: simulatorBackendTag(true), reason: 'emphasis' },
+      });
+    });
+  }, [bound, gpuActive, emphasized, setEmphasizedFaces]);
 
   // Picks run one at a time, so they apply in the order they were made even
   // when an earlier one is slower to answer.
@@ -471,6 +502,22 @@ export function useSimulatorToolBinding<Scope>(
     trackSimulatorPinsCleared({ surface: current.surface, source, pinnedCount: before.length });
   }, []);
 
+  const removePin = useCallback((face: number) => {
+    const { bound: binding, options: current } = live.current;
+    if (!binding) return;
+    const before = current.state.getPins(binding.scope);
+    if (!before.includes(face)) return;
+    const after = before.filter((pinnedFace) => pinnedFace !== face);
+    current.state.setPins(binding.scope, after);
+    trackSimulatorPinRemoved({ surface: current.surface, pinnedCount: after.length });
+  }, []);
+
+  // Each row says only for itself, so leaving one row never takes the emphasis
+  // from another the pointer or the focus has already moved to.
+  const emphasizePin = useCallback((face: number, on: boolean) => {
+    setEmphasized((current) => (on ? face : current === face ? null : current));
+  }, []);
+
   const setOption = useCallback(
     (id: SimulatorToolOptionId, value: boolean, source: SimulatorToolOptionSource) => {
       const { state: tools, surface } = live.current.options;
@@ -562,8 +609,8 @@ export function useSimulatorToolBinding<Scope>(
   );
 
   const verbs = useMemo<SimulatorToolVerbs>(
-    () => ({ selectTool, clearPins, setOption, springBack }),
-    [selectTool, clearPins, setOption, springBack]
+    () => ({ selectTool, clearPins, removePin, emphasizePin, setOption, springBack }),
+    [selectTool, clearPins, removePin, emphasizePin, setOption, springBack]
   );
 
   const shortcuts = useMemo<SimulatorToolShortcutHandlers>(
@@ -579,8 +626,8 @@ export function useSimulatorToolBinding<Scope>(
   );
 
   const view = useMemo<SimulatorToolsView>(
-    () => ({ activeToolId, pinnedCount: pinned.length, options: toolOptions, notices, posed }),
-    [activeToolId, pinned.length, toolOptions, notices, posed]
+    () => ({ activeToolId, pinned, options: toolOptions, notices, posed }),
+    [activeToolId, pinned, toolOptions, notices, posed]
   );
 
   const tool = simulatorTool(activeToolId);
@@ -592,7 +639,21 @@ export function useSimulatorToolBinding<Scope>(
     [tool, enabled, refused, runGesture]
   );
   const boundModel = bound?.model ?? null;
-  const highlights = useMemo(() => pinnedHighlights(boundModel, pinned), [boundModel, pinned]);
+  // Apart, so pointing at a row keeps the pinned set's identity: the canvas-2D
+  // framing takes its anchor again whenever that changes.
+  const pinnedTriangles = useMemo(() => faceTriangles(boundModel, pinned), [boundModel, pinned]);
+  const emphasizedTriangles = useMemo(
+    () => faceTriangles(boundModel, emphasized === null ? [] : [emphasized]),
+    [boundModel, emphasized]
+  );
+  const highlights = useMemo<SimulatorHighlights>(
+    () => ({
+      ...EMPTY_HIGHLIGHTS,
+      pinned: pinnedTriangles,
+      emphasized: emphasizedTriangles,
+    }),
+    [pinnedTriangles, emphasizedTriangles]
+  );
 
   return {
     view,
