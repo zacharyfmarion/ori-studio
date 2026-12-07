@@ -93,8 +93,9 @@ where it differs from the proposal, it says so.
   `swivelValleyPicks`, then `withValleyPicks` on the first ask only. An other
   end that shares the mountain asks with its own clicks.
 - Window: "Valley on" (Front layer / Layer behind) beside Kind, only where
-  the valley reads two ways; a reading that does not land is offered
-  disabled, with its reason. Read behind, the note under the lines says the
+  the valley reads two ways and both land, or where the picks name one that
+  does not: that one is shown disabled, with its reason. Like Kind, the row
+  appears once the swivel is previewed. Read behind, the note under the lines says the
   dotted crease is the valley and the crease on the layer you see follows.
 - Step inspector: "Valley on: Layer behind", only for a step read behind.
 - Other end: `FoldSwivelOtherEndTaken.valleyOn` comes from the first
@@ -156,11 +157,13 @@ once per swivel asked whose valley lands read on both layers.
 - [x] Bridge: `valleyOn` on the op and the other end; `valleyPicks`;
       `valleys`, `valley_on` and `valley_picked`; tests.
 - [x] Every saved Fold sequence on this machine replays unchanged, this
-      branch against main: 0 of 16,417 steps differ, over 703 files (the
-      external corpus, the diagram corpus, the owner's test files, worktree
-      artifacts and fixtures, Downloads), 710 sequences, 225 swivels of which
-      183 by their valley and mountain (21 made with their other end), in 87
-      files.
+      branch merged with main against main (`b4e6cbd`): 0 of 16,417 steps
+      differ, over 703 files (the external corpus, the diagram corpus, the
+      owner's test files, worktree artifacts and fixtures, Downloads) and 710
+      sequences; the same outcomes on both sides (14,872 ok, 193 changed, 634
+      broken, 8 locked), 193 swivel steps among them. The files hold 184
+      swivels by their valley and mountain (21 made with their other end), in
+      87 files. Against the branch's first base (`c60ce1c`) as well.
 - [x] File: the key, round trip, a lock on other values; test.
 - [x] Tool: state, requests, commit, the Valley on control, the note;
       window, step and builder tests; a wasm tool-flow test where the
