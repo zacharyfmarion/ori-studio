@@ -7081,7 +7081,12 @@
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
     "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
     "dialogs:export.resolution": "d4055fafa379",
-    "dialogs:export.resolutionSize": "6cdff81fc148"
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14165,7 +14170,12 @@
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
     "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
     "dialogs:export.resolution": "d4055fafa379",
-    "dialogs:export.resolutionSize": "6cdff81fc148"
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21251,7 +21261,12 @@
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
     "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
     "dialogs:export.resolution": "d4055fafa379",
-    "dialogs:export.resolutionSize": "6cdff81fc148"
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27902,7 +27917,12 @@
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
     "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
     "dialogs:export.resolution": "d4055fafa379",
-    "dialogs:export.resolutionSize": "6cdff81fc148"
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -34553,7 +34573,12 @@
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
     "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
     "dialogs:export.resolution": "d4055fafa379",
-    "dialogs:export.resolutionSize": "6cdff81fc148"
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -41637,7 +41662,12 @@
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
     "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
     "dialogs:export.resolution": "d4055fafa379",
-    "dialogs:export.resolutionSize": "6cdff81fc148"
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -48721,7 +48751,12 @@
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
     "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
     "dialogs:export.resolution": "d4055fafa379",
-    "dialogs:export.resolutionSize": "6cdff81fc148"
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -55372,6 +55407,11 @@
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
     "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
     "dialogs:export.resolution": "d4055fafa379",
-    "dialogs:export.resolutionSize": "6cdff81fc148"
+    "dialogs:export.resolutionSize": "6cdff81fc148",
+    "tools:fold.fix.foldThroughPoint": "8bfe6656eed2",
+    "tools:fold.refusal.nearMiss.notInLine.text": "9417ce914a4e",
+    "tools:fold.refusal.nearMiss.notInLine.title": "90fff626e2cb",
+    "tools:fold.refusal.nearMiss.tooClose.text": "fee7d7f960f2",
+    "tools:fold.refusal.nearMiss.tooClose.title": "513f3ca863af"
   }
 }

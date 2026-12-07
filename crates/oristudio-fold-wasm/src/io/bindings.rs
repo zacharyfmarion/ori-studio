@@ -30,18 +30,23 @@
 //!       look: { side: 'front' | 'back'; turn_deg: number };
 //!       held?: { spot: [number, number] | null; rest_turn_deg: number;
 //!         rest_side: 'front' | 'back' } }>;
-//!   /** Turn an import opened onto the dialog so Fold shows it turned
-//!    *  `turn_deg` clockwise from its side's picture (the dialog's Rotate):
-//!    *  every step it lands after stores the turn (`turnDeg` on its op). */
-//!   import_turn(import: number, turn_deg: number):
+//!   /** Show an import opened onto the dialog as the dialog's folded pane
+//!    *  showed it at Apply: turned `turn_deg` clockwise from the picture of
+//!    *  the side its opening's look gave (the dialog's Rotate), then turned
+//!    *  over when `side` (may be undefined or null: that side) is the other
+//!    *  (the dialog's Side). Every step it lands after stores both
+//!    *  (`turnedOver`, `turnDeg` on its op). */
+//!   import_turn(import: number, turn_deg: number, side?: 'front' | 'back'):
 //!     { side: 'front' | 'back'; turn_deg: number };
 //!   /** Land the order the dialog's Apply chose: [upper, lower, …] over the
 //!    *  faces of the opening whose source digest is `digest`. With `held`
 //!    *  (may be undefined or null), the pin moved: the import lands holding
 //!    *  the face under `spot` (the face `startingFaceId` names), turned
-//!    *  `turnDeg` in that face's terms, in this one call. */
+//!    *  `turnDeg` from its rest side and shown from `side` (left out: the
+//!    *  rest side), in that face's terms, in this one call. */
 //!   import_pick_layer_order(import: number, digest: string, relations: Uint32Array,
-//!     held?: { spot: [number, number]; turnDeg: number; startingFaceId: number }):
+//!     held?: { spot: [number, number]; turnDeg: number; startingFaceId: number;
+//!       side?: 'front' | 'back' }):
 //!     Outcome<ImportLanded>;
 //!   /** Open a checking session on an import (the Layer order dialog; no
 //!    *  caller in apps/web yet): what its letters force, a first order. */
@@ -104,7 +109,7 @@ use super::wire::{
     CarriedOrders, CheckWireLimits, CollapseStep, CpFile, HeldMove, IoCallError, JumpOp, Limits,
     Target,
 };
-use crate::wire::Outcome;
+use crate::wire::{Outcome, PaperSide};
 use crate::{FoldEngine, js_error, parse, to_js_value};
 
 #[wasm_bindgen]
@@ -167,18 +172,32 @@ impl FoldEngine {
         )
     }
 
-    /// Turn a held import opened onto the Layer order dialog so Fold shows
-    /// it turned `turn_deg`, clockwise on screen, from the side's picture
-    /// (the dialog's Rotate); every step it lands after stores the turn.
-    /// Answers its look now.
-    pub fn import_turn(&mut self, import: u32, turn_deg: f64) -> Result<JsValue, JsValue> {
-        to_js_value(&self.imports.turn(import, turn_deg).map_err(thrown)?)
+    /// Show a held import opened onto the Layer order dialog as its folded
+    /// pane showed it at Apply: turned `turn_deg`, clockwise on screen, from
+    /// the picture of its opening's side (the dialog's Rotate), and from
+    /// `side`, `'front'` or `'back'` (the dialog's Side; `undefined` or
+    /// `null` for the opening's). Every step it lands after stores the turn
+    /// and the turn-over. Answers its look now.
+    pub fn import_turn(
+        &mut self,
+        import: u32,
+        turn_deg: f64,
+        side: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let side: Option<PaperSide> = optional("side", side)?;
+        to_js_value(
+            &self
+                .imports
+                .turn(import, turn_deg, side.map(Into::into))
+                .map_err(thrown)?,
+        )
     }
 
     /// Land the order the Layer order dialog's Apply chose: `relations`,
     /// `[upper, lower, …]` over the faces of the opening whose source digest
     /// is `digest`. `held` is the Hold still pin, when it moved
-    /// (`{ spot, turnDeg, startingFaceId }`); `undefined` or `null` for none.
+    /// (`{ spot, turnDeg, startingFaceId, side? }`); `undefined` or `null`
+    /// for none.
     pub fn import_pick_layer_order(
         &mut self,
         import: u32,

@@ -20,10 +20,14 @@
  *   `changed`, build decision 8): its `applied` answer carries `held`, the new
  *   face from 1 and the order on screen the save read, for the host to fold
  *   again from that face.
+ * - **The side** the folded pane shows, when it is not the host's, rides on
+ *   `applied` and `unchanged` alike, as the turn does
+ *   (`implementation-plans/fold-import-dialog-side.md`).
  */
 import { useCallback, useState } from 'react';
 import type { LayerOrderHeldAnswer } from '../../lib/layerOrder/layerOrderRequest';
 import type { LayerRefusal } from '../engine/layerOrderEngine';
+import type { LayerSide } from '../engine/layerOrderWire';
 import type { LayerHeldMove, LayerOrderApplyResult } from '../model/layerOrderState';
 import { settleLayerOrderDialog, type LayerOrderDialogOpening } from './layerOrderDialogStore';
 import type { LayerOrderSession } from './useLayerOrderSession';
@@ -54,10 +58,11 @@ export type LayerOrderApplyOutcome = 'applied' | 'unchanged' | 'refused' | 'skip
 
 export interface LayerOrderSettle {
   readonly cancel: () => void;
-  /** Apply what the model decided Apply writes, and the turn it hands back, if any. Resolves how it went. */
+  /** Apply what the model decided Apply writes, and the turn and side it hands back, if any. Resolves how it went. */
   readonly apply: (
     result: LayerOrderApplyResult,
-    turnDeg?: number | null
+    turnDeg?: number | null,
+    side?: LayerSide | null
   ) => Promise<LayerOrderApplyOutcome>;
   /** An Apply is saving: Apply waits, Cancel still closes. */
   readonly applying: boolean;
@@ -81,12 +86,14 @@ export function useLayerOrderSettle(
   const apply = useCallback(
     async (
       result: LayerOrderApplyResult,
-      turnDeg: number | null = null
+      turnDeg: number | null = null,
+      side: LayerSide | null = null
     ): Promise<LayerOrderApplyOutcome> => {
       if (applying || status.kind !== 'ready') return 'skipped';
       const turn = turnDeg === null ? {} : { turnDeg };
+      const seen = side === null ? {} : { side };
       if (result.kind === 'no_change') {
-        settleLayerOrderDialog(id, { kind: 'unchanged', ...turn });
+        settleLayerOrderDialog(id, { kind: 'unchanged', ...turn, ...seen });
         return 'unchanged';
       }
       setApplying(true);
@@ -107,9 +114,10 @@ export function useLayerOrderSettle(
               kind: 'applied',
               applied: answer.applied,
               turnDeg: held.turnDeg,
+              ...seen,
               held: layerOrderHeldAnswer(held, answer.applied.relations),
             }
-          : { kind: 'applied', applied: answer.applied, ...turn }
+          : { kind: 'applied', applied: answer.applied, ...turn, ...seen }
       );
       return 'applied';
     },

@@ -53,7 +53,7 @@ use oristudio_cp::geometry::Point;
 use oristudio_cp::session::{CpSession, EngineError, FoldSource};
 use oristudio_fold::complete::{Completions, Deadline};
 use oristudio_fold::reversal::StateRef;
-use oristudio_fold::steer::{ImportedFaces, ImportedLook, LayerSource};
+use oristudio_fold::steer::{ImportedFaces, ImportedLook, LayerSource, ViewSide};
 use oristudio_fold::{
     Check, ChoiceCount, CollapseCrease, Collapsing, CompletionRefusal, CompletionSession,
     CreasePatternInput, FaceId, FixedKind, FixedPair, HeldPoint, ImportKind, ImportRefusal,
@@ -124,10 +124,93 @@ struct Held {
     session: Option<Checking>,
     /// Opened by [`Imports::layer_opening`].
     layer: Option<LayerLink>,
-    /// How far [`Imports::turn`] has turned the import's view, degrees
-    /// clockwise on screen from the target's, in (−180, 180]: what every
-    /// step it lands stores (`CpJump::turn_deg`).
+    /// How [`Imports::turn`] has turned the import's view from the target's:
+    /// what every step it lands stores.
+    view: Viewed,
+}
+
+/// How an import's view is turned from the view of the step it lands after
+/// (which an import keeps, plan D16), as its step stores it: turned over side
+/// to side first, as a Turn over step turns it (`CpJump::turned_over`), then
+/// turned clockwise on screen as the step is then seen (`CpJump::turn_deg`).
+/// The Layer order dialog's Side and Rotate on the import
+/// ([`Imports::turn`]); the default, no turn, for every other import.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Viewed {
+    /// Degrees clockwise on screen, in (−180, 180].
     turn_deg: f64,
+    turned_over: bool,
+}
+
+impl Viewed {
+    /// This view turned over side to side as well, or back: seen from the
+    /// other side the same turn of the paper reads the other way round.
+    fn turned_over(self) -> Viewed {
+        Viewed {
+            turn_deg: stored_turn(-self.turn_deg),
+            turned_over: !self.turned_over,
+        }
+    }
+
+    /// This view turned `by` degrees more, clockwise on screen as it is seen.
+    fn turned(self, by: f64) -> Viewed {
+        Viewed {
+            turn_deg: stored_turn(self.turn_deg + by),
+            ..self
+        }
+    }
+
+    /// `look`, an import's look in this view, as it would be in the
+    /// target's: with neither the turn nor the turn-over.
+    fn undone(self, look: ImportedLook) -> ImportedLook {
+        if self.turned_over {
+            ImportedLook {
+                side: other_side(look.side),
+                turn_deg: wrap_turn(self.turn_deg - look.turn_deg),
+            }
+        } else {
+            ImportedLook {
+                side: look.side,
+                turn_deg: wrap_turn(look.turn_deg - self.turn_deg),
+            }
+        }
+    }
+}
+
+/// Show `pattern`, whose view is `view` from the target's, as the Layer
+/// order dialog's folded pane showed it at Apply (`faces` read its look):
+/// from the side the dialog opened on — turned over as it was then
+/// (`opened_over`), which the dialog's turns are read from — turned to
+/// `turn_deg` clockwise from that side's picture, as the dialog's Rotate
+/// turns it ([`ImportedFaces::turn_to`]); then, when `side` is the other
+/// side, turned over side to side, since the dialog draws the other side's
+/// picture as this one turned and then mirrored. Answers the view the step
+/// stores. `turn_deg` must be a number.
+fn shown_as(
+    faces: &ImportedFaces,
+    pattern: &mut ImportedPattern,
+    mut view: Viewed,
+    opened_over: bool,
+    turn_deg: f64,
+    side: Option<ViewSide>,
+) -> Viewed {
+    if view.turned_over != opened_over {
+        pattern.turn_over_view();
+        view = view.turned_over();
+    }
+    view = view.turned(faces.turn_to(pattern, turn_deg));
+    if side.is_some_and(|side| side != faces.look(pattern).side) {
+        pattern.turn_over_view();
+        view = view.turned_over();
+    }
+    view
+}
+
+fn other_side(side: ViewSide) -> ViewSide {
+    match side {
+        ViewSide::Front => ViewSide::Back,
+        ViewSide::Back => ViewSide::Front,
+    }
 }
 
 /// Where a held pattern came from, which is what its step stores: a crease
@@ -142,13 +225,14 @@ enum Source {
 impl Source {
     /// The op that lands `pattern` with `order_json`, as the step stores it,
     /// and as `Bridge::apply` takes it: a file's holds the point the pattern
-    /// held (`ImportedPattern::held`), so its replays hold the same face, and
-    /// after a 3D state the `up` its root lands by (plan D5).
+    /// held (`ImportedPattern::held`), so its replays hold the same face,
+    /// how its view is turned over and turned from the target's, and after a
+    /// 3D state the `up` its root lands by (plan D5).
     fn op(
         &self,
         pattern: &ImportedPattern,
         order_json: String,
-        turn_deg: f64,
+        view: Viewed,
         up: Option<PaperSide>,
     ) -> (Op, JumpOp) {
         match self {
@@ -157,7 +241,8 @@ impl Source {
                     cp_json: cp_json.clone(),
                     order_json,
                     origin: *origin,
-                    turn_deg,
+                    turn_deg: view.turn_deg,
+                    turned_over: view.turned_over,
                     held_at: pattern.held(),
                     up,
                     spatial: false,
@@ -182,6 +267,9 @@ impl Source {
 struct LayerLink {
     digest: String,
     faces: ImportedFaces,
+    /// Whether the import's view was turned over when the dialog opened on
+    /// it: the side its look gave, which the dialog's turn is read from.
+    opened_over: bool,
 }
 
 /// A held import's checking session and the order it shows.
@@ -406,7 +494,11 @@ impl Imports {
             .map_err(IoRefusal::from)
             .and_then(|state| jump::order_json(&state));
         Ok(match stored {
-            Ok(order_json) => match held.source.op(&held.pattern, order_json, 0.0, None).1 {
+            Ok(order_json) => match held
+                .source
+                .op(&held.pattern, order_json, Viewed::default(), None)
+                .1
+            {
                 JumpOp::Collapse(collapse) => Outcome::Ok(collapse),
                 JumpOp::CpJump(_) => {
                     return Err(IoCallError::invalid(format!(
@@ -449,7 +541,7 @@ impl Imports {
             limits: *limits,
             session: None,
             layer: None,
-            turn_deg: 0.0,
+            view: Viewed::default(),
         });
         Opened {
             import,
@@ -525,6 +617,7 @@ impl Imports {
                 order_json: held.order_json.clone(),
                 origin: held.origin,
                 turn_deg: 0.0,
+                turned_over: false,
                 held_at: held.held_at,
                 up: held.placed.up(),
                 spatial: true,
@@ -552,22 +645,32 @@ impl Imports {
             Ok(order_json) => {
                 let (op, stored) =
                     held.source
-                        .op(&held.pattern, order_json, held.turn_deg, held.placed.up());
+                        .op(&held.pattern, order_json, held.view, held.placed.up());
                 land_held_op(bridge, held.placed.clone(), op, stored)
             }
             Err(refusal) => Ok(Outcome::Refused(refusal.into())),
         }
     }
 
-    /// Turn a held import opened onto the Layer order dialog
-    /// ([`Imports::layer_opening`]) so that Fold shows it turned `turn_deg`,
-    /// clockwise on screen, from Oriedita's picture of the side it shows: the
-    /// dialog's Rotate, in its opening's `look` terms, which the import's
-    /// look reads back. Every step it lands after this stores the turn
-    /// (`CpJump::turn_deg`), so the imported step is drawn turned, with no
-    /// rotate step after it. Answers the look it has now. Not opened onto
-    /// the dialog, or a turn that is not a number, is the caller's mistake.
-    pub fn turn(&mut self, import: u32, turn_deg: f64) -> Result<ImportedLook, IoCallError> {
+    /// Show a held import opened onto the Layer order dialog
+    /// ([`Imports::layer_opening`]) as the dialog's folded pane showed it at
+    /// Apply: turned `turn_deg`, clockwise on screen, from Oriedita's picture
+    /// of the side it opened on (the dialog's Rotate, in its opening's `look`
+    /// terms); then, when `side` is the other side of the dialog's fold,
+    /// turned over side to side (the dialog's Side, whose other side the
+    /// dialog draws as that picture mirrored). `None` is the side it opened
+    /// on. The import's look reads it back. Every step it lands after this
+    /// stores the turn and the turn-over (`CpJump::turn_deg`,
+    /// `CpJump::turned_over`), so the imported step is drawn so, with no
+    /// rotate or Turn over step after it. The same call again changes
+    /// nothing. Answers the look it has now. Not opened onto the dialog, or a
+    /// turn that is not a number, is the caller's mistake.
+    pub fn turn(
+        &mut self,
+        import: u32,
+        turn_deg: f64,
+        side: Option<ViewSide>,
+    ) -> Result<ImportedLook, IoCallError> {
         let held = self.flat_mut(import)?;
         if !turn_deg.is_finite() {
             return Err(IoCallError::invalid("the turn must be a number of degrees"));
@@ -577,8 +680,14 @@ impl Imports {
                 "import {import} is not open in the Layer order dialog: open it first"
             ))
         })?;
-        let by = link.faces.turn_to(&mut held.pattern, turn_deg);
-        held.turn_deg = stored_turn(held.turn_deg + by);
+        held.view = shown_as(
+            &link.faces,
+            &mut held.pattern,
+            held.view,
+            link.opened_over,
+            turn_deg,
+            side,
+        );
         Ok(link.faces.look(&held.pattern))
     }
 
@@ -646,11 +755,13 @@ impl Imports {
             .ok_or("no_subfaces")?;
             let look = faces.look(&held.pattern);
             // Every face of the flat sheet lands where the sheet has it, so a
-            // face held anew is seen as this one is, but for the dialog's Rotate.
+            // face held anew is seen as this one is, but for the dialog's Side
+            // and Rotate.
+            let rest = held.view.undone(look);
             let hold = holds.then(|| LayerHold {
                 spot: held.pattern.held().map(|at| held.pattern.to_input(at)),
-                rest_turn_deg: wrap_turn(look.turn_deg - held.turn_deg),
-                rest_side: look.side,
+                rest_turn_deg: rest.turn_deg,
+                rest_side: rest.side,
             });
             Ok((source, faces, shown, look, hold))
         })();
@@ -659,6 +770,7 @@ impl Imports {
                 held.layer = Some(LayerLink {
                     digest: source.digest.clone(),
                     faces,
+                    opened_over: held.view.turned_over,
                 });
                 Outcome::Ok(LayerOpening {
                     source,
@@ -683,12 +795,13 @@ impl Imports {
     /// With `moved`, the dialog's Hold still pin moved the face held
     /// (`implementation-plans/hold-still-face.md`, P10): the import is made
     /// again after the flat sheet holding the face under the pin's spot,
-    /// which must be the face the dialog held, and turned to the dialog's
-    /// turn in that face's terms (`rehold`); the relations seed it as they
-    /// came, read from the opening's starting face, and the step keeps the
-    /// spot (`CpJump::held_at`) and the turn. Only an import whose opening
-    /// could offer the pin takes it. A refusal, or a mistake, leaves the
-    /// import as it was: its turn, its match and its chooser.
+    /// which must be the face the dialog held, and shown from the dialog's
+    /// side and turn in that face's terms (`rehold`); the relations seed it
+    /// as they came, read from the opening's starting face, and the step
+    /// keeps the spot (`CpJump::held_at`), the turn-over and the turn. Only
+    /// an import whose opening could offer the pin takes it. A refusal, or a
+    /// mistake, leaves the import as it was: its view, its match and its
+    /// chooser.
     pub fn pick_layer_order(
         &self,
         bridge: &mut Bridge,
@@ -721,10 +834,10 @@ impl Imports {
         let mapped = link.faces.to_imported(&pairs).ok_or_else(|| {
             IoCallError::invalid("a relation names a face the dialog's fold does not have")
         })?;
-        let (pattern, turn_deg) = match moved {
-            None => (Cow::Borrowed(&held.pattern), held.turn_deg),
+        let (pattern, view) = match moved {
+            None => (Cow::Borrowed(&held.pattern), held.view),
             Some(moved) => match rehold(held, link, moved)? {
-                Ok(Reheld { pattern, turn_deg }) => (Cow::Owned(pattern), turn_deg),
+                Ok(Reheld { pattern, view }) => (Cow::Owned(pattern), view),
                 Err(refusal) => return Ok(Outcome::Refused(refusal.into())),
             },
         };
@@ -738,9 +851,7 @@ impl Imports {
             .and_then(|state| jump::order_json(&state));
         match jump {
             Ok(order_json) => {
-                let (op, stored) = held
-                    .source
-                    .op(&pattern, order_json, turn_deg, held.placed.up());
+                let (op, stored) = held.source.op(&pattern, order_json, view, held.placed.up());
                 land_held_op(bridge, held.placed.clone(), op, stored)
             }
             Err(refusal) => Ok(Outcome::Refused(refusal.into())),
@@ -1098,19 +1209,20 @@ fn opened_on_root(
 }
 
 /// An import made again for a held pick ([`rehold`]): the pattern its order
-/// is seeded on and its step lands, and the turn the step stores.
+/// is seeded on and its step lands, and how the step's view is turned.
 struct Reheld {
     pattern: ImportedPattern,
-    /// From the target's view, as `CpJump::turn_deg` stores it.
-    turn_deg: f64,
+    /// From the target's view, as the step stores it.
+    view: Viewed,
 }
 
 /// `held` imported again after the flat sheet, holding the face under the
 /// spot the Layer order dialog's pin moved to
-/// (`implementation-plans/hold-still-face.md`, P10), and turned to the
-/// dialog's turn in that face's terms ([`ImportedFaces::held_by`]): the
-/// pattern is the import's own, face for face (its faces are numbered by the
-/// same arrangement), with another root. Nothing of `held` changes.
+/// (`implementation-plans/hold-still-face.md`, P10), and shown as the dialog
+/// showed it, its turn and side in that face's terms
+/// ([`ImportedFaces::held_by`]): the pattern is the import's own, face for
+/// face (its faces are numbered by the same arrangement), with another root.
+/// Nothing of `held` changes.
 ///
 /// Thrown, as the caller's mistake: an import whose opening offers no pin (a
 /// Collapse, or one after a step), a spot or a turn that is no number, a
@@ -1146,8 +1258,8 @@ fn rehold(
             IoCallError::invalid("the face held must be a face of the dialog's fold, from 1")
         })?;
     // The view an import keeps from the sheet: turned over for a sequence
-    // started from the back. A turn never turns it over.
-    let start = if held.pattern.unordered().parts().view.flipped {
+    // started from the back, before the dialog's Side turned it over.
+    let start = if held.pattern.unordered().parts().view.flipped != held.view.turned_over {
         StartSide::Back
     } else {
         StartSide::Front
@@ -1178,11 +1290,16 @@ fn rehold(
             reason: "faces_differ",
         }));
     };
-    let by = faces.turn_to(&mut pattern, moved.turn_deg);
-    Ok(Ok(Reheld {
-        pattern,
-        turn_deg: stored_turn(by),
-    }))
+    // Made from the target's view, which shows the rest side the turn is read from.
+    let view = shown_as(
+        &faces,
+        &mut pattern,
+        Viewed::default(),
+        false,
+        moved.turn_deg,
+        moved.side.map(ViewSide::from),
+    );
+    Ok(Ok(Reheld { pattern, view }))
 }
 
 /// A turn as a step stores it (`CpJump::turn_deg`): the shorter way round,

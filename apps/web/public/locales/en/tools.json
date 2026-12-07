@@ -392,6 +392,7 @@
       "crimpFlap": "Crimp flap {{number}} only",
       "crimpThisFlap": "Crimp this flap only",
       "foldOntoLine": "Fold the edge onto the line instead",
+      "foldThroughPoint": "Fold through the point",
       "foldTo": "Fold to {{angle}}, where it touches",
       "includeFlap": "Include flap {{number}}",
       "includeFlaps_one": "Include the {{count}} flap",
@@ -702,8 +703,16 @@
         "title": "Too close to flat"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "The line runs through points of the paper that are not quite in a straight line, so it cannot go through all of them exactly.",
+          "title": "Points not quite in line"
+        },
         "text": "The line passes just beside a point of the paper: too close to fold cleanly, too far to go through it.",
-        "title": "Too close to a point"
+        "title": "Too close to a point",
+        "tooClose": {
+          "text": "The points this line runs through are too close together to set its direction: lined up with them exactly, it would swing past another point of the paper.",
+          "title": "Points too close together"
+        }
       },
       "needsUp": {
         "text": "This fold lays the paper flat somewhere new, and nothing says which side of it should face up.",
