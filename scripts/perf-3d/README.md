@@ -155,6 +155,17 @@ cube's Front, as the Steps view paints it. Diff two runs of one engine:
 $NODE scripts/perf-3d/pixels.mjs artifacts/perf/<base>/chromium/<model>/run-1 artifacts/perf/<after>/chromium/<model>/run-1 --expect same --out artifacts/perf/<after>/diff-chromium
 ```
 
+Across the two orbit conventions (Cameras below) only the 12
+`fold-camera-*.png` compare: run both sides with `--only pixels`, since
+`pixels.mjs` diffs every capture the two runs share. The Pose picture
+(`diagram-pose-picture.png`) differs between a table build and a facing build
+by design. The view cube works in the stored camera's orient, which Facing you
+changed, so its Front is edge-on to the held face in a table build and straight
+at it in a facing one; and the step it poses was imported at the state's
+default view, which Facing you changed too. It compares only between two builds
+of one convention, as a 3D step's stored scenes from `diagram/captures.mjs` and
+`client.mjs`'s Diagram capture do.
+
 Exact by default (any channel). The control shows the diff can see a change:
 a run with `--control 400` skips the blocker mask of one group in every 3D
 frame (the group after the 400th stencil-1 clear) and ends the Pose drag a
@@ -203,7 +214,8 @@ turns from the front view, the held face upright (`FACING`, "facing"). The
 same angles are another camera in each, so every script gives a checkout the
 angles that draw the 12 rotations in its own convention, read from whether its
 `foldPlacedCamera.ts` has `FACING` (`lib.mjs`, `orbitConvention`). Two
-checkouts' pixels then compare at the same cameras.
+checkouts' 3D-layer pictures, and `client.mjs`'s frames, then compare at the
+same cameras.
 
 - `client.mjs` and `engine.mjs` read the convention from `build.json`; run
   `setup.mjs` again for a build that has none.
@@ -218,6 +230,21 @@ checkouts' pixels then compare at the same cameras.
 - A build kept outside `<checkout>/apps/web/dist` takes `--repo <checkout>`,
   the checkout it was built from. A build whose route does not match its
   checkout's convention is refused.
+
+In `browser.mjs` only the `pixels` phase is set by rotation. Every other phase
+starts from the default view of the build's own convention, which Facing you
+changed, or from where a drag from it left the eye. The pane turns to it as it
+first enters 3D. The timing phases (`orbit`, `zoom`, `pan`, `gl`, `trace`,
+`settle`, `pick`, `hover`) go back to it through Fit and then Shift+Home. The
+`diagram` phase poses a step imported at it, and `client.mjs`'s Diagram
+capture draws one there too. A drag is the same pointer move on both sides,
+but it turns the eye about the paper's normal in a table build and about the
+paper's up in a facing one. So between a table build and a facing build these
+phases time different camera paths over different pictures. Measure a change
+against a base in its own convention: for Hold still on 3D models, the feature
+branch with Facing you merged, not main
+(`implementation-plans/fold-3d-hold-still.md`, Lane 7). Main's figures are a
+reference only.
 
 ## Campaign records: the face-cap states
 

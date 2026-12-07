@@ -111,6 +111,7 @@ Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747
 - **L15 — Front view.**
   - "Top view" (Home) is renamed "Front view". Its shortcut id and action id are unchanged.
   - Reset view goes to the new default view.
+  - Front view wears one icon wherever it is offered: Fold's 3D view menu and a Fold step's Pose (`FrontViewIcon`, lucide's `RectangleVertical`, the held face standing upright). The arrows they wore looked down on a table, and Fold's sink tools draw the same arrows. The icon is provisional: the owner picks at QA.
 - **L16 — Analytics.**
   - A new event, `fold model turned`, with the enum properties `input` and `axes`.
   - `fold step added` gains `rotate_3d`.
@@ -477,7 +478,7 @@ His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press res
 
 ### 9. What stays identical, and how each is proven
 
-All proof is before/after, run locally on demand against a main checkout. There are no goldens and nothing runs in CI. No lane runs while another measured bench is running on the machine.
+All proof is before/after, run locally on demand against a main checkout; Lane 7's base is the stage-1 feature tree instead. There are no goldens and nothing runs in CI. No lane runs while another measured bench is running on the machine.
 
 | Stays identical | Why | Proof |
 | --- | --- | --- |
@@ -486,7 +487,7 @@ All proof is before/after, run locally on demand against a main checkout. There 
 | Every flat Repeat row | Repeat's flat path is unchanged | Lane 3: the harness exits 0. |
 | Every old file's replay | A tilt of None prints nothing in Debug and adds nothing to fs1 or to the export | Lane 3: replay and sequence rows identical. Lane 5: FOLD export text byte-identical. |
 | 3D pictures at the same absolute camera | Straight on is today's top camera, and a tilt of None leaves H | Lane 6: identical. |
-| Performance with no tool in hand | The rings exist only while Rotate is in hand on a 3D state | Lane 7: within noise, in Chrome and WebKit. |
+| Performance with no tool in hand | The rings exist only while Rotate is in hand on a 3D state | Lane 7: within noise against the stage-1 feature tree, in Chrome and WebKit. |
 
 **What changes on purpose.** These are listed in the PR, not failed:
 
@@ -494,7 +495,12 @@ All proof is before/after, run locally on demand against a main checkout. There 
 - Reset view;
 - the 3D Rotate window;
 - the flat Rotate window's degrees step (L18);
-- the Front view label.
+- the Front view label and icon (L15);
+- the Pose of a Fold-linked 3D Diagram card captured before Facing you. Its stored camera is kept, so its picture does not move, but that camera's orient is the table convention's (`FACE_ONᵀ·toDisplay`):
+  - In Pose, its view cube's Top is straight at the held face and its Front is edge-on. A drag spins it about the paper's normal, and the readout and View row (`cameraDegrees`) read its straight-on picture as pitch 0°.
+  - A card captured since (`FACINGᵀ·toDisplay`) reads straight on as the cube's Front at −90°, and a drag spins it about the paper's up.
+  - One document can hold both until Reset Pose or Front View captures the old card again; an orbit, or the other side, keeps its orient.
+  - Old cameras are not expressed again in the new orient unless the owner asks: that generally needs a roll, which a stored camera can hold only in its orient.
 
 **Lanes.**
 
@@ -512,16 +518,19 @@ All proof is before/after, run locally on demand against a main checkout. There 
 5. **FOLD export.** Export every sequence's full path in both checkouts. The text must be byte-identical.
 6. **Pixels.**
    - The bench's pixels phase at the 12 fixed cameras, converted to the same absolute rotations, must match exactly.
+   - Run it with `--only pixels` on both sides. Across the two conventions only the 12 `fold-camera-*.png` compare. The Diagram's Pose picture is taken from the view cube's Front in each build's own orient, after an import at the default view, so it differs from main's by design (`scripts/perf-3d/README.md`, Pixels).
    - Also capture the folded pane at every step of three sequences: flat-only, mixed, and the penguin (in place). Flat steps, and 3D steps at the front view, must be identical.
 7. **Performance.** Use the 956-face model, read in place, in Chrome and WebKit, base against branch.
+   - The base is the stage-1 feature tree (the feature branch with A and B merged), not main. The bench's timing phases start from each build's own default view, and a drag turns the eye about the paper's normal in main's table convention but about the paper's up under Facing you. So main against the branch would time different camera paths over different pictures (`scripts/perf-3d/README.md`, Cameras).
+   - What stage 1 itself costs against main is read from the Node bench, which compares across conventions: `engine.mjs`, and `client.mjs` at its 12 converted cameras.
    - The bench's phases with no tool in hand: open, orbit, zoom, pan, pick, hover and switch.
    - A new `rings` phase:
-     - orbit frames per second with Rotate in hand: the rings on the branch, the 2D window on main;
+     - orbit frames per second with Rotate in hand: the rings on the branch, the 2D window on the base;
      - 3D frames per second while hovering the rings, which must stay 0;
      - ring-drag frame time against an orbit drag of the same length;
      - the far-half test's cost per pointer move.
    - One manual pass in the desktop app (`npm run dev:desktop`).
-   - Today's figures for reference: orbit at 48.6 fps in Chrome and 28.6 fps in WebKit; first pick after an orbit at 215 ms and 209 ms. The goal is not met today, and the rings must not move these numbers beyond noise.
+   - Today's figures for reference, main's in the table convention: orbit at 48.6 fps in Chrome and 28.6 fps in WebKit; first pick after an orbit at 215 ms and 209 ms. The goal is not met today, and the rings must not move the base's numbers beyond noise.
 8. **QA.**
    - Test in Chrome, Safari and a phone (touch grab, far halves), after `npm --workspace @treemaker/web run build:wasm`.
    - Take before/after screenshots of the changed items only, with a confidence level for each:
@@ -980,7 +989,7 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 - [ ] Lane 4: changed 3D letters listed.
 - [ ] Lane 5: FOLD export text byte-identical.
 - [ ] Lane 6: pixels identical at the converted cameras and at the front view; flat steps identical.
-- [ ] Lane 7: performance table, Chrome and WebKit, with the `rings` phase; the desktop pass is done.
+- [ ] Lane 7: performance table against the stage-1 feature tree, Chrome and WebKit, with the `rings` phase; the desktop pass is done.
 - [ ] Lane 8: QA in Chrome, Safari and a phone; before/after screenshots with a confidence level for each item.
 - [ ] Final draft PR from `claude/fold-3d-hold-still` into main, with:
   - [ ] the corpus line;
