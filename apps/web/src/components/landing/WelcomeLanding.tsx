@@ -141,7 +141,10 @@ export function WelcomeLanding() {
                 'landing:edit.share.body',
                 'Send someone a crease pattern as a URL. They open it in their browser with nothing to install.'
               ),
-              figureAlt: t('landing:edit.share.figureAlt', 'The share-link dialog with a copyable URL.'),
+              figureAlt: t(
+                'landing:edit.share.figureAlt',
+                'The share-link dialog with a copyable URL.'
+              ),
             },
           ]}
         />
@@ -397,4 +400,3 @@ function EditFeatures({ label, items }: { label: string; items: readonly Landing
 export function trackCta(cta: LandingCta): void {
   track('landing cta clicked', { cta });
 }
-

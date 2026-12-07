@@ -91,9 +91,13 @@ export function useDiagramFoldScrubber(initial = 14) {
       <div className={styles.stage}>
         <img
           src={ART}
-          alt={t('site:diagrams.simulate.alt', 'Kawasaki Rose, step 16, simulated at {{amount}}% folded.', {
-            amount,
-          })}
+          alt={t(
+            'site:diagrams.simulate.alt',
+            'Kawasaki Rose, step 16, simulated at {{amount}}% folded.',
+            {
+              amount,
+            }
+          )}
           width="2664"
           height="3360"
           loading="lazy"
@@ -109,7 +113,11 @@ export function useDiagramFoldScrubber(initial = 14) {
       <figcaption>
         {captions.map((caption, index) => (
           // The ones not showing still take their room, and are read by nobody.
-          <span key={index} data-current={index === current || undefined} aria-hidden={index !== current || undefined}>
+          <span
+            key={index}
+            data-current={index === current || undefined}
+            aria-hidden={index !== current || undefined}
+          >
             {caption}
           </span>
         ))}

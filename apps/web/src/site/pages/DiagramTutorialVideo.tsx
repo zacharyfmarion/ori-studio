@@ -19,7 +19,9 @@ const TITLE = 'Create Origami Diagrams with Ori Studio';
  * is a `credentialless` frame, which Chromium has and Safari and Firefox do not.
  */
 function canEmbed(): boolean {
-  return typeof HTMLIFrameElement !== 'undefined' && 'credentialless' in HTMLIFrameElement.prototype;
+  return (
+    typeof HTMLIFrameElement !== 'undefined' && 'credentialless' in HTMLIFrameElement.prototype
+  );
 }
 
 /**
@@ -38,7 +40,8 @@ export function DiagramTutorialVideo() {
   function play(event: MouseEvent<HTMLAnchorElement>) {
     trackDiagramTutorialOpened();
     // A modified click is a reader asking for a tab of their own.
-    if (!canEmbed() || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    if (!canEmbed() || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
+      return;
     event.preventDefault();
     setPlaying(true);
   }
@@ -57,7 +60,14 @@ export function DiagramTutorialVideo() {
         />
       ) : (
         <a href={DIAGRAM_TUTORIAL_URL} target="_blank" rel="noopener noreferrer" onClick={play}>
-          <img src="/diagram-samples/tutorial-poster.webp" alt="" width="1280" height="720" loading="lazy" decoding="async" />
+          <img
+            src="/diagram-samples/tutorial-poster.webp"
+            alt=""
+            width="1280"
+            height="720"
+            loading="lazy"
+            decoding="async"
+          />
           <span className={styles.play}>
             <Play size={26} aria-hidden="true" />
           </span>

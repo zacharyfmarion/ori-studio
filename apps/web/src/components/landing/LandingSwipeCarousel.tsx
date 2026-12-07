@@ -1,5 +1,13 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { track, type LandingFeatureId } from '../../analytics';
 import { carouselKeyTarget } from './carouselKeys';
@@ -90,11 +98,7 @@ function prefersReducedMotion(): boolean {
  * list; these three are short and benefit from being swiped. The two share the
  * parts worth sharing — `LandingFigure` — and nothing else.
  */
-export function LandingSwipeCarousel({
-  label,
-  items,
-  showTabs = true,
-}: LandingSwipeCarouselProps) {
+export function LandingSwipeCarousel({ label, items, showTabs = true }: LandingSwipeCarouselProps) {
   const { t } = useTranslation();
   const baseId = useId();
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -246,11 +250,13 @@ export function LandingSwipeCarousel({
               {'media' in item ? (
                 <figure className="landing-figure">{item.media}</figure>
               ) : (
-                <LandingFigure name={item.figure} alt={item.figureAlt} sizes={LANDING_FIGURE_SIZES.wide} />
+                <LandingFigure
+                  name={item.figure}
+                  alt={item.figureAlt}
+                  sizes={LANDING_FIGURE_SIZES.wide}
+                />
               )}
-              {showTabs ? null : (
-                <h3 className="landing-swipe__slide-title">{item.title}</h3>
-              )}
+              {showTabs ? null : <h3 className="landing-swipe__slide-title">{item.title}</h3>}
               <p className="landing-swipe__body">{item.body}</p>
             </div>
           ))}

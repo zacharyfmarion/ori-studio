@@ -67,7 +67,17 @@ async function settle(page, ms = 1200) {
 async function save(page, name, theme) {
   const png = path.join(work, `${name}-${theme}.png`);
   await page.screenshot({ path: png });
-  execFileSync('cwebp', ['-quiet', '-q', '92', '-m', '6', '-sharp_yuv', png, '-o', path.join(outDir, `${name}-${theme}.webp`)]);
+  execFileSync('cwebp', [
+    '-quiet',
+    '-q',
+    '92',
+    '-m',
+    '6',
+    '-sharp_yuv',
+    png,
+    '-o',
+    path.join(outDir, `${name}-${theme}.webp`),
+  ]);
   console.log(`  ${name}-${theme}`);
 }
 
@@ -87,7 +97,9 @@ async function captureFold(browser, theme) {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('banner').getByRole('button', { name: 'File' }).click();
   await page.getByRole('menuitem', { name: /^Open/ }).first().click();
-  await (await chooser).setFiles(path.join(repoRoot, 'tests/fixtures/fold-examples/petal-fold.osf'));
+  await (
+    await chooser
+  ).setFiles(path.join(repoRoot, 'tests/fixtures/fold-examples/petal-fold.osf'));
   await page.locator('button', { hasText: /^10Petal$/ }).waitFor();
   await page.waitForTimeout(2500);
 

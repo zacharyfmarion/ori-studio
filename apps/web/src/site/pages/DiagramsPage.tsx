@@ -30,19 +30,31 @@ function DiagramSamples() {
   const { t } = useTranslation();
   const samples = [
     {
-      id: 'boat', steps: 12, pages: 2,
+      id: 'boat',
+      steps: 12,
+      pages: 2,
       title: t('site:diagrams.boat', 'Paper boat'),
       detail: t('site:diagrams.boatDetail', 'A rectangle opens into a boat with one last pull.'),
     },
     {
-      id: 'box', steps: 10, pages: 2,
+      id: 'box',
+      steps: 10,
+      pages: 2,
       title: t('site:diagrams.box', 'Origami box'),
-      detail: t('site:diagrams.boxDetail', 'Flat folds establish the base. Angled views show how the walls stand up.'),
+      detail: t(
+        'site:diagrams.boxDetail',
+        'Flat folds establish the base. Angled views show how the walls stand up.'
+      ),
     },
     {
-      id: 'crane', steps: 28, pages: 4,
+      id: 'crane',
+      steps: 28,
+      pages: 4,
       title: t('site:diagrams.crane', 'Traditional crane'),
-      detail: t('site:diagrams.craneDetail', 'Follow the reverse folds that shape the neck, tail and beak.'),
+      detail: t(
+        'site:diagrams.craneDetail',
+        'Follow the reverse folds that shape the neck, tail and beak.'
+      ),
     },
   ] as const;
 
@@ -68,14 +80,23 @@ function DiagramSamples() {
               onClick={() => track(ANALYTICS_EVENTS.diagramSampleOpened, { sample: id })}
             >
               <div className={styles.preview} data-model={id}>
-                <img src={SAMPLE_DIR + id + '-preview.webp'} alt="" width="640" height="906" loading="lazy" />
+                <img
+                  src={SAMPLE_DIR + id + '-preview.webp'}
+                  alt=""
+                  width="640"
+                  height="906"
+                  loading="lazy"
+                />
               </div>
               <div className={styles.sampleHeading}>
                 <h3>{title}</h3>
                 <ArrowUpRight size={19} aria-hidden="true" />
               </div>
               <span className={styles.metadata}>
-                {t('site:diagrams.fileDetails', '{{steps}} steps · {{pages}} pages · PDF', { steps, pages })}
+                {t('site:diagrams.fileDetails', '{{steps}} steps · {{pages}} pages · PDF', {
+                  steps,
+                  pages,
+                })}
               </span>
               <p>{detail}</p>
             </a>
@@ -122,7 +143,10 @@ function DiagramDetails() {
       id: 'turns',
       icon: <FlipHorizontal2 {...MARK} />,
       term: t('site:diagrams.details.turns.title', 'Turn over and rotate'),
-      detail: t('site:diagrams.details.turns.body', 'Turns sit between steps, and their symbol prints in the gap.'),
+      detail: t(
+        'site:diagrams.details.turns.body',
+        'Turns sit between steps, and their symbol prints in the gap.'
+      ),
     },
     {
       id: 'script',
@@ -157,14 +181,19 @@ function DiagramDetails() {
     {
       icon: <Printer {...MARK} />,
       name: t('site:diagrams.details.print.title', 'Print'),
-      detail: t('site:diagrams.details.print.body', 'Straight from the editor, on the same pages as the PDF.'),
+      detail: t(
+        'site:diagrams.details.print.body',
+        'Straight from the editor, on the same pages as the PDF.'
+      ),
     },
   ];
 
   return (
     <section id="details" aria-labelledby="details-title" className={styles.section}>
       <div className={styles.sectionHead}>
-        <h2 id="details-title">{t('site:diagrams.details.title', 'From the first arrow to the print file')}</h2>
+        <h2 id="details-title">
+          {t('site:diagrams.details.title', 'From the first arrow to the print file')}
+        </h2>
         <p>
           {t(
             'site:diagrams.details.lead',
@@ -192,7 +221,10 @@ function DiagramDetails() {
           ))}
         </ul>
       </div>
-      <ul className={styles.formats} aria-label={t('site:diagrams.details.formatsLabel', 'Export formats')}>
+      <ul
+        className={styles.formats}
+        aria-label={t('site:diagrams.details.formatsLabel', 'Export formats')}
+      >
         {formats.map(({ icon, name, detail }) => (
           <li key={name}>
             <span className={styles.mark}>{icon}</span>
@@ -216,7 +248,10 @@ function WaysIn({ locale }: { locale: string }) {
       <Link className={buttonClassName({ variant: 'primary', size: 'lg' })} to={DIAGRAM_PATH}>
         {t('site:diagrams.openWeb', 'Open on web')} <ArrowRight size={16} aria-hidden="true" />
       </Link>
-      <Link className={buttonClassName({ variant: 'secondary', size: 'lg' })} to={pagePath(DOWNLOAD_PAGE, locale)}>
+      <Link
+        className={buttonClassName({ variant: 'secondary', size: 'lg' })}
+        to={pagePath(DOWNLOAD_PAGE, locale)}
+      >
         <Download size={16} aria-hidden="true" /> {t('site:nav.download', 'Download')}
       </Link>
     </div>
@@ -232,7 +267,9 @@ export function DiagramsPage() {
         <header className={styles.hero}>
           <div className={styles.intro}>
             {/* The words of the page's `<title>`, so the reader a search sent here sees them first. */}
-            <p className={styles.eyebrow}>{t('site:diagrams.eyebrow', 'Free origami diagram software')}</p>
+            <p className={styles.eyebrow}>
+              {t('site:diagrams.eyebrow', 'Free origami diagram software')}
+            </p>
             <h1>{t('site:diagrams.title', 'Create origami diagrams')}</h1>
             <p className={styles.lead}>
               {t(
@@ -248,7 +285,10 @@ export function DiagramsPage() {
                 src={SAMPLE_DIR + 'folded-crane.webp'}
                 width="920"
                 height="848"
-                alt={t('site:diagrams.craneAlt', 'The final diagram step shows a pink paper crane with its wings open.')}
+                alt={t(
+                  'site:diagrams.craneAlt',
+                  'The final diagram step shows a pink paper crane with its wings open.'
+                )}
               />
             </div>
             <figcaption>
@@ -262,7 +302,9 @@ export function DiagramsPage() {
 
         <section id="tutorial" aria-labelledby="tutorial-title" className={styles.section}>
           <div className={styles.sectionHead}>
-            <h2 id="tutorial-title">{t('site:diagrams.tutorial.title', 'Watch a diagram come together')}</h2>
+            <h2 id="tutorial-title">
+              {t('site:diagrams.tutorial.title', 'Watch a diagram come together')}
+            </h2>
             <p>
               {t(
                 'site:diagrams.tutorial.lead',
@@ -276,7 +318,9 @@ export function DiagramsPage() {
         <section id="features" aria-labelledby="features-title" className={styles.section}>
           <div className={styles.sectionHead}>
             <h2 id="features-title">{t('site:diagrams.features', 'Diagram editor features')}</h2>
-            <p>{t('site:diagrams.featuresLead', 'Every picture below is a capture from the editor.')}</p>
+            <p>
+              {t('site:diagrams.featuresLead', 'Every picture below is a capture from the editor.')}
+            </p>
           </div>
           <DiagramFeatures />
         </section>

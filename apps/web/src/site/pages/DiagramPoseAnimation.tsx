@@ -16,7 +16,15 @@ function watchMotionPreference(update: () => void) {
  * frame, with its own play and pause and, where the model is somebody's design, the
  * credit, on the paper it was recorded against.
  */
-export function DiagramPoseAnimation({ src, alt, credit }: { src: string; alt: string; credit?: ReactNode }) {
+export function DiagramPoseAnimation({
+  src,
+  alt,
+  credit,
+}: {
+  src: string;
+  alt: string;
+  credit?: ReactNode;
+}) {
   const { t } = useTranslation();
   const prefersStill = useSyncExternalStore(
     watchMotionPreference,
@@ -32,10 +40,21 @@ export function DiagramPoseAnimation({ src, alt, credit }: { src: string; alt: s
     <div className={styles.frame}>
       <picture>
         {playback === undefined && <source media={reducedMotion} srcSet={src + '.webp'} />}
-        <img src={src + (playback === false ? '.webp' : '.gif')} alt={alt} width="740" height="400" loading="lazy" />
+        <img
+          src={src + (playback === false ? '.webp' : '.gif')}
+          alt={alt}
+          width="740"
+          height="400"
+          loading="lazy"
+        />
       </picture>
       {credit && <span className={styles.credit}>{credit}</span>}
-      <button type="button" onClick={() => setPlayback(!playing)} aria-label={action} title={action}>
+      <button
+        type="button"
+        onClick={() => setPlayback(!playing)}
+        aria-label={action}
+        title={action}
+      >
         {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
       </button>
     </div>
