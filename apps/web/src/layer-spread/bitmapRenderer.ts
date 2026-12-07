@@ -1,17 +1,31 @@
 import createREGL from 'regl';
-import { createSpreadProgram, type SpreadGeometry } from '../cp-workspace/renderer/programs/spreadProgram';
+import {
+  createSpreadProgram,
+  type SpreadGeometry,
+} from '../cp-workspace/renderer/programs/spreadProgram';
 import type { ViewTransform } from '../cp-workspace/renderer/types';
 
 /** Shared live paper renderer. Host adapters own placement and pen units;
  * this owns the identical global ordering, buffers and graphics lifecycle. */
 export function createSpreadBitmapRenderer(onLost?: () => void) {
   const canvas = new OffscreenCanvas(1, 1);
-  const gl = canvas.getContext('webgl', { alpha: true, stencil: true, antialias: true, premultipliedAlpha: true });
+  const gl = canvas.getContext('webgl', {
+    alpha: true,
+    stencil: true,
+    antialias: true,
+    premultipliedAlpha: true,
+  });
   if (!gl) throw new Error('Spread preview graphics unavailable');
-  const regl = createREGL({ gl: gl as WebGLRenderingContext, extensions: ['ANGLE_instanced_arrays'] });
+  const regl = createREGL({
+    gl: gl as WebGLRenderingContext,
+    extensions: ['ANGLE_instanced_arrays'],
+  });
   const program = createSpreadProgram(regl);
   let lost = false;
-  canvas.addEventListener('webglcontextlost', () => { lost = true; onLost?.(); });
+  canvas.addEventListener('webglcontextlost', () => {
+    lost = true;
+    onLost?.();
+  });
   return {
     setData: (geometry: SpreadGeometry) => program.setData(geometry),
     dispose: () => regl.destroy(),

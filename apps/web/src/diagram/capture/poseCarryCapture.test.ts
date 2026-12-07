@@ -6,7 +6,12 @@ import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import { DEFAULT_DIAGRAM_STYLE, type DiagramCpRender } from '../document/diagramDocument';
 import { readPaperFaces } from '../document/paperFacesFile';
-import { cpDocument, fakeCaptureRuntime, halfFoldOnSheetKernelScene, twoSquaresIndex } from './capture.fixtures';
+import {
+  cpDocument,
+  fakeCaptureRuntime,
+  halfFoldOnSheetKernelScene,
+  twoSquaresIndex,
+} from './capture.fixtures';
 import { chooseStepCreases } from './captureCreases';
 import { captureStep, type CaptureStepResult, type CpCaptureRuntime } from './captureFolded';
 import { createCaptureSession, type CaptureSessionDeps } from './captureSession';
@@ -42,7 +47,11 @@ function rearPass(scene: OristudioCpFoldedPaperScene): OristudioCpFoldedPaperSce
 function kernel(): CpCaptureRuntime & { sides: Map<number, 'front' | 'back'> } {
   const sides = new Map<number, 'front' | 'back'>();
   let next = 100;
-  const solved = { discoveredCases: 1, displayStyle: 'Paper5' as const, outcome: 'Solved' as const };
+  const solved = {
+    discoveredCases: 1,
+    displayStyle: 'Paper5' as const,
+    outcome: 'Solved' as const,
+  };
   const runtime = fakeCaptureRuntime({
     fold: vi.fn(async (_face, _order, model) => {
       const handle = (next += 1);
@@ -54,15 +63,26 @@ function kernel(): CpCaptureRuntime & { sides: Map<number, 'front' | 'back'> } {
       return solved;
     }),
     paperScene: vi.fn(async (handle: number) =>
-      sides.get(handle) === 'back' ? rearPass(halfFoldOnSheetKernelScene()) : halfFoldOnSheetKernelScene()
+      sides.get(handle) === 'back'
+        ? rearPass(halfFoldOnSheetKernelScene())
+        : halfFoldOnSheetKernelScene()
     ),
   });
   return Object.assign(runtime, { sides });
 }
 
-const FLAT = (side: 'front' | 'back', rotationDeg: number): DiagramCpRender => ({ mode: 'folded-flat', side, rotationDeg, foldCase: 1 });
+const FLAT = (side: 'front' | 'back', rotationDeg: number): DiagramCpRender => ({
+  mode: 'folded-flat',
+  side,
+  rotationDeg,
+  foldCase: 1,
+});
 
-async function capture(runtime: CpCaptureRuntime, render: DiagramCpRender, carry?: PoseCarrySource) {
+async function capture(
+  runtime: CpCaptureRuntime,
+  render: DiagramCpRender,
+  carry?: PoseCarrySource
+) {
   const result = await captureStep(runtime, {
     document: cpDocument(),
     sheets,
@@ -80,7 +100,8 @@ async function capture(runtime: CpCaptureRuntime, render: DiagramCpRender, carry
 
 /** A captured step as the page the step after it is carried from. */
 function pageOf(result: Extract<CaptureStepResult, { status: 'captured' }>): PoseCarrySource {
-  if (result.captured.kind !== 'picture' || result.captured.picture.kind !== 'scene') throw new Error('no scene');
+  if (result.captured.kind !== 'picture' || result.captured.picture.kind !== 'scene')
+    throw new Error('no scene');
   const read = readPaperFaces(result.captured.picture.paperFaces);
   if (!read || typeof read === 'symbol') throw new Error('no faces on the paper');
   return { page: pageOfPaperFaces(read.faces)!, turns: [] };
@@ -90,7 +111,11 @@ describe('captureStep with a carry', () => {
   it('starts a fresh flat pose in the step before’s turn', async () => {
     const before = await capture(kernel(), FLAT('front', 30));
     const after = await capture(kernel(), FLAT('front', 0), pageOf(before));
-    expect(after.source.render).toMatchObject({ mode: 'folded-flat', side: 'front', rotationDeg: 30 });
+    expect(after.source.render).toMatchObject({
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 30,
+    });
     expect(after.carried).toEqual({ status: 'carried', side: 'front', rotationDeg: 30, kept: 1 });
   });
 
@@ -100,12 +125,18 @@ describe('captureStep with a carry', () => {
     const after = await capture(runtime, FLAT('front', 0), pageOf(before));
     expect(after.source.render).toMatchObject({ side: 'back', rotationDeg: 0 });
     // Folded on the front, as asked, then on the back: both figures freed.
-    expect(vi.mocked(runtime.fold).mock.calls.map(([, , model]) => model?.state)).toEqual(['Front0', 'Back1']);
+    expect(vi.mocked(runtime.fold).mock.calls.map(([, , model]) => model?.state)).toEqual([
+      'Front0',
+      'Back1',
+    ]);
     expect(vi.mocked(runtime.free).mock.calls.map(([handle]) => handle)).toEqual([101, 102]);
   });
 
   it('keeps the pose asked for when nothing is carried, or the papers differ', async () => {
-    expect((await capture(kernel(), FLAT('front', 15))).source.render).toMatchObject({ side: 'front', rotationDeg: 15 });
+    expect((await capture(kernel(), FLAT('front', 15))).source.render).toMatchObject({
+      side: 'front',
+      rotationDeg: 15,
+    });
     const before = pageOf(await capture(kernel(), FLAT('front', 30)));
     const stretched = { ...before, page: { ...before.page, width: before.page.width * 2 } };
     const after = await capture(kernel(), FLAT('front', 15), stretched);
@@ -136,7 +167,14 @@ describe('Pose’s Show as Folded with a carry', () => {
     const carry = vi.fn(() => ({ status: 'source' as const, source: before }));
     const result = await poseLinkedStep(
       sessionOver(kernel()),
-      { document: cpDocument(), creases: creases(), startingFace: 1, render: { mode: 'crease-pattern', rotationDeg: 0 }, style: DEFAULT_DIAGRAM_STYLE, carry },
+      {
+        document: cpDocument(),
+        creases: creases(),
+        startingFace: 1,
+        render: { mode: 'crease-pattern', rotationDeg: 0 },
+        style: DEFAULT_DIAGRAM_STYLE,
+        carry,
+      },
       { verb: 'show-folded' }
     );
     expect(result.status).toBe('posed');
@@ -161,7 +199,10 @@ describe('Pose’s Show as Folded with a carry', () => {
       },
       { verb: 'show-folded' }
     );
-    expect(result.status === 'posed' && result.render).toMatchObject({ side: 'front', rotationDeg: 45 });
+    expect(result.status === 'posed' && result.render).toMatchObject({
+      side: 'front',
+      rotationDeg: 45,
+    });
     expect(result.status === 'posed' && result.carry).toBeUndefined();
     expect(carry).not.toHaveBeenCalled();
   });

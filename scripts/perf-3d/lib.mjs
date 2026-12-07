@@ -96,11 +96,20 @@ export const load = () => loadavg().map((x) => Math.round(x * 100) / 100);
 
 /** Milliseconds for a table: two decimals under 10, one under 100, none above. */
 export const fmt = (ms) =>
-  ms === undefined || ms === null ? '-' : ms < 10 ? ms.toFixed(2) : ms < 100 ? ms.toFixed(1) : ms.toFixed(0);
+  ms === undefined || ms === null
+    ? '-'
+    : ms < 10
+      ? ms.toFixed(2)
+      : ms < 100
+        ? ms.toFixed(1)
+        : ms.toFixed(0);
 
 function git(repo, ...args) {
   try {
-    return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync('git', ['-C', repo, ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
   } catch {
     return null;
   }
@@ -125,7 +134,12 @@ export function checkoutInfo(repo) {
       for (const name of readdirSync(dir)) {
         if (!name.endsWith('.wasm')) continue;
         const file = join(dir, name);
-        wasm[bridge] = { file: name, bytes: statSync(file).size, mtime: statSync(file).mtime.toISOString(), sha256: sha256(file) };
+        wasm[bridge] = {
+          file: name,
+          bytes: statSync(file).size,
+          mtime: statSync(file).mtime.toISOString(),
+          sha256: sha256(file),
+        };
       }
     }
   }
@@ -154,7 +168,11 @@ export function checkoutInfo(repo) {
  * a drag of -yaw/0.01 by pitch/0.01 CSS px: `SIMULATOR_ORBIT_SENSITIVITY`).
  */
 export const CAMERA_ORBITS = [
-  ...Array.from({ length: 8 }, (_, i) => ({ yaw: (i * Math.PI) / 4, pitch: i % 2 === 0 ? -0.65 : -1.1, roll: 0 })),
+  ...Array.from({ length: 8 }, (_, i) => ({
+    yaw: (i * Math.PI) / 4,
+    pitch: i % 2 === 0 ? -0.65 : -1.1,
+    roll: 0,
+  })),
   ...Array.from({ length: 4 }, (_, i) => ({ yaw: (i * Math.PI) / 2, pitch: -2.4, roll: 0 })),
 ];
 
@@ -173,7 +191,10 @@ export async function launchBrowser(engine, { headed = false } = {}) {
   return chromium.launch({
     headless: !headed,
     ignoreDefaultArgs: ['--hide-scrollbars'],
-    args: process.platform === 'darwin' ? ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] : ['--enable-gpu', '--ignore-gpu-blocklist'],
+    args:
+      process.platform === 'darwin'
+        ? ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal']
+        : ['--enable-gpu', '--ignore-gpu-blocklist'],
   });
 }
 

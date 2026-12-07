@@ -28,15 +28,11 @@ describe('foldedFigureCycling', () => {
   // both snapshots, which is the whole reason one solution verb can bind to
   // either. These factories are deliberately minimal: the accessor must not
   // reach past those four fields.
-  function flat(
-    snapshot: Partial<OristudioCpFoldedFigureSnapshot>
-  ): OristudioCpFoldedFigureEntry {
+  function flat(snapshot: Partial<OristudioCpFoldedFigureSnapshot>): OristudioCpFoldedFigureEntry {
     return { snapshot, folded3d: null } as unknown as OristudioCpFoldedFigureEntry;
   }
 
-  function spatial(
-    snapshot: Partial<OristudioCpFolded3dSnapshot>
-  ): OristudioCpFoldedFigureEntry {
+  function spatial(snapshot: Partial<OristudioCpFolded3dSnapshot>): OristudioCpFoldedFigureEntry {
     return { snapshot: null, folded3d: snapshot } as unknown as OristudioCpFoldedFigureEntry;
   }
 
@@ -74,9 +70,8 @@ describe('foldedFigureCycling', () => {
 
   it('falls back to the discovered count for a figure saved before the two split', () => {
     expect(
-      foldedFigureCycling(
-        flat({ find_another_overlap_valid: false, discovered_fold_cases: 5 })
-      ).current
+      foldedFigureCycling(flat({ find_another_overlap_valid: false, discovered_fold_cases: 5 }))
+        .current
     ).toBe(5);
   });
 

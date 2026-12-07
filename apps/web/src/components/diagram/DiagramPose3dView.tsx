@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OrbitView } from '@treemaker/origami-simulator';
 import { folded3dFrameRadius, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
@@ -25,7 +33,6 @@ import { sameCamera } from '../../diagram/capture/poseController';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
 import { usePreparedSpatialMesh } from '../../cp-workspace/folded/useSpatialFoldedMesh';
 import { DiagramPoseStage, type DiagramPoseAnnotations } from './DiagramPoseStage';
-
 
 /**
  * A step folded in 3D, live, to be turned in Pose (D5): the mesh Edit's 3D
@@ -83,17 +90,25 @@ export function DiagramPose3dView({
   const { mesh: spatialMesh } = usePreparedSpatialMesh(view.model, view.aux, !!spread);
   const mesh = spreadDrawn ? spatialMesh : legacyMesh;
   const amount = spread?.amount ?? 0;
-  const present = useCallback((bitmap: ImageBitmap) => viewportRef.current?.presentBitmap(bitmap), []);
-  const { status, setCamera, setRenderSettings } = useFolded3dMeshRuntime({ mesh, onFrame: present });
+  const present = useCallback(
+    (bitmap: ImageBitmap) => viewportRef.current?.presentBitmap(bitmap),
+    []
+  );
+  const { status, setCamera, setRenderSettings } = useFolded3dMeshRuntime({
+    mesh,
+    onFrame: present,
+  });
 
   const paperStyle = useMemo(() => diagramPaperStyle(style), [style]);
   const renderSettings = useMemo(
-    () =>
-      ({ ...folded3dWindowRenderSettings({
+    () => ({
+      ...folded3dWindowRenderSettings({
         style: paperStyle,
         displayStyle: 'Paper5',
         devicePixelRatio: typeof window === 'undefined' ? 1 : (window.devicePixelRatio ?? 1),
-      }), displacementScale: amount }),
+      }),
+      displacementScale: amount,
+    }),
     [paperStyle, amount]
   );
 
@@ -125,7 +140,11 @@ export function DiagramPose3dView({
     (orbit: OrbitView, width: number, height: number) => {
       // The frame is the model's bounding sphere, as in Edit's window and in
       // the captured scene (`folded3dSceneCamera`), so the two agree.
-      setCamera({ ...orbit, zoom: orbit.zoom * folded3dFrameFillZoom(width, height) }, width, height);
+      setCamera(
+        { ...orbit, zoom: orbit.zoom * folded3dFrameFillZoom(width, height) },
+        width,
+        height
+      );
       // A step's camera has no roll of its own: a Shift-drag or the cube's
       // ring is kept in its orientation, so what is captured is what is shown.
       const kept = withRollAbsorbed(orbit);
@@ -152,7 +171,10 @@ export function DiagramPose3dView({
 
   const live = mesh !== null && status !== 'error';
   useEffect(
-    () => (live && registerLiveView ? registerLiveView({ setUpright: () => viewportRef.current?.setUpright() }) : undefined),
+    () =>
+      live && registerLiveView
+        ? registerLiveView({ setUpright: () => viewportRef.current?.setUpright() })
+        : undefined,
     [live, registerLiveView]
   );
 

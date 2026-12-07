@@ -9,7 +9,11 @@ import type { SpatialMeshOrder } from './folded3dMaterial';
 import type { SpatialDrawPlane } from './spatialDrawPlan';
 import type { SpatialInkField, SpatialInkGroup } from './spatialInkPlan';
 import { RANK_BITS, RANK_SHIFT } from './spatialInkRank';
-import { sameSpatialFaceClip, type SpatialFaceClipTint, type SpatialFaceTint } from './spatialFaceFills';
+import {
+  sameSpatialFaceClip,
+  type SpatialFaceClipTint,
+  type SpatialFaceTint,
+} from './spatialFaceFills';
 import type { SpatialMaskCopy } from './spatialMaskCopy';
 
 type Range = { start: number; count: number };
@@ -47,14 +51,8 @@ export function renderSpatialMesh(
   faceClips: readonly (SpatialFaceClipTint | undefined)[] | null = null,
   maskRuns: SpatialMaskCopy['runs'] | null = null
 ): void {
-  const eye = camera.center.map(
-    (v, i) => v + camera.camDist * camera.rotation[6 + i]!
-  ) as Point3;
-  mesh.render(
-    camera,
-    { ...settings, showFaces: false, showEdges: false },
-    target
-  );
+  const eye = camera.center.map((v, i) => v + camera.camDist * camera.rotation[6 + i]!) as Point3;
+  mesh.render(camera, { ...settings, showFaces: false, showEdges: false }, target);
   /** Clear `bits` of the stencil within the frame, through the batch's copy `g`. */
   const clear = (g: DrawStateGl, bits: number) => {
     g.bindFramebuffer(g.FRAMEBUFFER, target);
@@ -104,7 +102,12 @@ export function renderSpatialMesh(
       const range = order.ranges[face]!;
       const own = paints ? faceTints?.[face] : undefined;
       const ownClip = paints ? faceClips?.[face] : undefined;
-      if (count && start + count === range.faceIndexStart && sameTint(tint, own) && sameSpatialFaceClip(clip, ownClip)) {
+      if (
+        count &&
+        start + count === range.faceIndexStart &&
+        sameTint(tint, own) &&
+        sameSpatialFaceClip(clip, ownClip)
+      ) {
         count += range.faceIndexCount;
         continue;
       }
@@ -122,10 +125,7 @@ export function renderSpatialMesh(
    * mask is written under replaces with a constant and tests no bit it
    * writes, with colour, depth writes and the depth test off, so which call
    * carries a triangle changes no sample. */
-  const stamp = (
-    ranges: readonly Range[],
-    state: (g: DrawStateGl) => void
-  ) => {
+  const stamp = (ranges: readonly Range[], state: (g: DrawStateGl) => void) => {
     const copied = maskRuns?.get(ranges);
     if (copied)
       mesh.render(camera, fillSettings, target, {
@@ -250,14 +250,11 @@ export function renderSpatialMesh(
           clear(g, RANK_BITS);
           // Values bottom first, each over the last: only one value's own
           // runs may share a call.
-          for (const { ranges, value } of rank.field.draws)
-            stamp(ranges, rankValue(value));
+          for (const { ranges, value } of rank.field.draws) stamp(ranges, rankValue(value));
           resident = rank.field;
         }
         // Shown where no layer at the run's rank or over covers the pixel.
-        stroke(group.edges, (s) =>
-          s.stencilFunc(s.GEQUAL, rank.ref << RANK_SHIFT, RANK_BITS)
-        );
+        stroke(group.edges, (s) => s.stencilFunc(s.GEQUAL, rank.ref << RANK_SHIFT, RANK_BITS));
         continue;
       }
       clear(g, 4);
@@ -273,9 +270,6 @@ export function renderSpatialMesh(
 }
 
 /** Whether two faces' tints set the same uniforms: none, or equal values. */
-function sameTint(
-  a: SpatialFaceTint | undefined,
-  b: SpatialFaceTint | undefined
-): boolean {
+function sameTint(a: SpatialFaceTint | undefined, b: SpatialFaceTint | undefined): boolean {
   return a === b || (!!a && !!b && a.every((v, i) => v === b[i]));
 }

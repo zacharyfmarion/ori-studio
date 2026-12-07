@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_STORED_STROKES } from '../../cp-workspace/sheets/sheetThumbnail';
 import { diagonalHalfScene, squareScene } from './foldScene.fixtures';
-import { applyIsometry, foldStateFrame, invertIsometry, sceneToModel, sheetToScene } from './foldStateFrame';
+import {
+  applyIsometry,
+  foldStateFrame,
+  invertIsometry,
+  sceneToModel,
+  sheetToScene,
+} from './foldStateFrame';
 
-const roles = (strokes: readonly { role: string }[] | undefined) => (strokes ?? []).map((each) => each.role).sort();
+const roles = (strokes: readonly { role: string }[] | undefined) =>
+  (strokes ?? []).map((each) => each.role).sort();
 
 describe('foldStateFrame', () => {
   it('reads the flat square: its box, its area, and that it is a rectangle a reader names by compass', () => {
@@ -51,13 +58,31 @@ describe('foldStateFrame', () => {
 
   it('draws a precrease and a crease mark in the crease pattern as aux lines, as the crease-pattern pane does', () => {
     const scene = diagonalHalfScene();
-    const flat = { ...scene.creases.find((crease) => crease.kind !== 'border')!, kind: 'flat' as const };
+    const flat = {
+      ...scene.creases.find((crease) => crease.kind !== 'border')!,
+      kind: 'flat' as const,
+    };
     const marked = {
       ...scene,
       creases: scene.creases.map((crease) => (crease.kind === 'border' ? crease : flat)),
-      crease_marks: [{ from: { x: 0.2, y: 0.5 }, to: { x: 0.3, y: 0.5 }, letter: 'mountain' as const, made_at: 1, pieces: [] }],
+      crease_marks: [
+        {
+          from: { x: 0.2, y: 0.5 },
+          to: { x: 0.3, y: 0.5 },
+          letter: 'mountain' as const,
+          made_at: 1,
+          pieces: [],
+        },
+      ],
     };
-    expect(roles(foldStateFrame(marked).pattern?.strokes)).toEqual(['aux', 'aux', 'edge', 'edge', 'edge', 'edge']);
+    expect(roles(foldStateFrame(marked).pattern?.strokes)).toEqual([
+      'aux',
+      'aux',
+      'edge',
+      'edge',
+      'edge',
+      'edge',
+    ]);
   });
 
   it('inverts an isometry', () => {

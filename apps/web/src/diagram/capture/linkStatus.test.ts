@@ -11,7 +11,13 @@ import {
 } from '../document/diagramDocument';
 import { cpStep } from '../document/diagramSteps.fixtures';
 import { referencesStep } from '../document/diagramSteps.fixtures';
-import { cpDocument, movedLines, TWO_SQUARES, twoSquaresIndex, type FixtureLine } from './capture.fixtures';
+import {
+  cpDocument,
+  movedLines,
+  TWO_SQUARES,
+  twoSquaresIndex,
+  type FixtureLine,
+} from './capture.fixtures';
 import { chooseStepCreases, creasesFingerprint, drawnLinesFingerprint } from './captureCreases';
 import { drawnLinesUntracked, linkStatus, refreshKind } from './linkStatus';
 import { heldSpotFor, NO_HELD_SPOTS, type HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
@@ -32,7 +38,12 @@ const FOLDED_RENDERS: DiagramCpRender[] = [
 ];
 
 /** The source a capture of `scope` from `document` would record. */
-function linked(scope: DiagramCpScope, document = cpDocument(), render: DiagramCpRender = FOLDED, index = sheets) {
+function linked(
+  scope: DiagramCpScope,
+  document = cpDocument(),
+  render: DiagramCpRender = FOLDED,
+  index = sheets
+) {
   const choice = chooseStepCreases(document, scope, index);
   if (choice.status !== 'found') throw new Error('the scope should be found');
   const drawnFingerprint = drawnLinesFingerprint(choice.creases, render);
@@ -45,14 +56,23 @@ function linked(scope: DiagramCpScope, document = cpDocument(), render: DiagramC
 }
 
 /** The same link as a build before folded pictures kept their drawn lines saved it. */
-function savedBefore(scope: DiagramCpScope, document = cpDocument(), render: DiagramCpRender = FOLDED, index = sheets) {
+function savedBefore(
+  scope: DiagramCpScope,
+  document = cpDocument(),
+  render: DiagramCpRender = FOLDED,
+  index = sheets
+) {
   const { drawnFingerprint: _drawn, ...source } = linked(scope, document, render, index);
   return source;
 }
 
 /** The left diagonal turned valley. */
 const edited = () =>
-  cpDocument(TWO_SQUARES.map((line, i): FixtureLine => (i === 7 ? [...line.slice(0, 4), 'Blue2'] as FixtureLine : line)));
+  cpDocument(
+    TWO_SQUARES.map((line, i): FixtureLine =>
+      i === 7 ? ([...line.slice(0, 4), 'Blue2'] as FixtureLine) : line
+    )
+  );
 
 describe('linkStatus', () => {
   it('reads a region current against the pattern it was captured from, and stale once its creases change', () => {
@@ -70,10 +90,16 @@ describe('linkStatus', () => {
     const movedAux = cpDocument(
       TWO_SQUARES.map((line, i): FixtureLine => (i === 9 ? [0, 60, 50, 60, 'Cyan3'] : line))
     );
-    expect(linkStatus(linked(scope, cpDocument(), CREASE_PATTERN), movedAux, sheets, NO_HELD_SPOTS)).toBe('stale');
+    expect(
+      linkStatus(linked(scope, cpDocument(), CREASE_PATTERN), movedAux, sheets, NO_HELD_SPOTS)
+    ).toBe('stale');
     for (const render of FOLDED_RENDERS) {
-      expect(linkStatus(linked(scope, cpDocument(), render), cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
-      expect(linkStatus(linked(scope, cpDocument(), render), movedAux, sheets, NO_HELD_SPOTS)).toBe('stale');
+      expect(
+        linkStatus(linked(scope, cpDocument(), render), cpDocument(), sheets, NO_HELD_SPOTS)
+      ).toBe('current');
+      expect(linkStatus(linked(scope, cpDocument(), render), movedAux, sheets, NO_HELD_SPOTS)).toBe(
+        'stale'
+      );
     }
   });
 
@@ -88,8 +114,17 @@ describe('linkStatus', () => {
     for (const render of FOLDED_RENDERS) {
       const source = linked(regionScope, cpDocument(bare), render, bareSheets);
       expect(linkStatus(source, cpDocument(bare), bareSheets, NO_HELD_SPOTS)).toBe('current');
-      expect(linkStatus(source, cpDocument(ownAux), twoSquaresIndex({ lines: ownAux }), NO_HELD_SPOTS)).toBe('stale');
-      expect(linkStatus(source, cpDocument(otherAux), twoSquaresIndex({ lines: otherAux }), NO_HELD_SPOTS)).toBe('current');
+      expect(
+        linkStatus(source, cpDocument(ownAux), twoSquaresIndex({ lines: ownAux }), NO_HELD_SPOTS)
+      ).toBe('stale');
+      expect(
+        linkStatus(
+          source,
+          cpDocument(otherAux),
+          twoSquaresIndex({ lines: otherAux }),
+          NO_HELD_SPOTS
+        )
+      ).toBe('current');
     }
   });
 
@@ -116,14 +151,20 @@ describe('linkStatus', () => {
       TWO_SQUARES.map((line, i): FixtureLine => (i === 9 ? [0, 60, 50, 60, 'Cyan3'] : line))
     );
     const defox: DiagramCpRender = { mode: 'defox', snapshot: '{}' };
-    expect(linked(regionScope, cpDocument(), CREASE_PATTERN)).not.toHaveProperty('drawnFingerprint');
+    expect(linked(regionScope, cpDocument(), CREASE_PATTERN)).not.toHaveProperty(
+      'drawnFingerprint'
+    );
     expect(linked(regionScope, cpDocument(), defox)).not.toHaveProperty('drawnFingerprint');
-    expect(linkStatus(linked(regionScope, cpDocument(), defox), movedAux, sheets, NO_HELD_SPOTS)).toBe('current');
+    expect(
+      linkStatus(linked(regionScope, cpDocument(), defox), movedAux, sheets, NO_HELD_SPOTS)
+    ).toBe('current');
   });
 
   it('reads a sheet whose border is gone missing, before it reads it stale', () => {
     const source = linked(regionScope);
-    expect(linkStatus(source, edited(), twoSquaresIndex({ left: false }), NO_HELD_SPOTS)).toBe('missing');
+    expect(linkStatus(source, edited(), twoSquaresIndex({ left: false }), NO_HELD_SPOTS)).toBe(
+      'missing'
+    );
   });
 
   it('cannot say with no pattern open, or a sheet before the index is ready', () => {
@@ -141,14 +182,31 @@ describe('linkStatus after the pattern moved', () => {
   const movedSheets = twoSquaresIndex({ dx, dy });
 
   it('reads a linked step current, shown as its crease pattern or folded', () => {
-    expect(linkStatus(linked(regionScope, cpDocument(), FOLDED), movedDocument(), movedSheets, NO_HELD_SPOTS)).toBe('current');
-    expect(linkStatus(linked(regionScope, cpDocument(), CREASE_PATTERN), movedDocument(), movedSheets, NO_HELD_SPOTS)).toBe('current');
+    expect(
+      linkStatus(
+        linked(regionScope, cpDocument(), FOLDED),
+        movedDocument(),
+        movedSheets,
+        NO_HELD_SPOTS
+      )
+    ).toBe('current');
+    expect(
+      linkStatus(
+        linked(regionScope, cpDocument(), CREASE_PATTERN),
+        movedDocument(),
+        movedSheets,
+        NO_HELD_SPOTS
+      )
+    ).toBe('current');
   });
 
   it('reads a References step current: its sheet moved, and no crease of it changed', () => {
     const choice = chooseStepCreases(cpDocument(), regionScope, sheets);
     if (choice.status !== 'found') throw new Error('found');
-    const step = referencesStep('step-r', { region: regionScope.region, fingerprint: choice.creases.drawnFingerprint });
+    const step = referencesStep('step-r', {
+      region: regionScope.region,
+      fingerprint: choice.creases.drawnFingerprint,
+    });
     if (step.source?.kind !== 'references-step') throw new Error('a References step');
     expect(linkStatus(step.source, movedDocument(), movedSheets, NO_HELD_SPOTS)).toBe('current');
   });
@@ -156,13 +214,31 @@ describe('linkStatus after the pattern moved', () => {
   // A folded step is found by its folds, so an aux edit to a moved sheet is
   // an edit, not a lost sheet: Refresh rather than Relink.
   it('reads a fold stale, not missing, when its sheet moved and an aux line on it moved too', () => {
-    const movedAux = movedDocument(TWO_SQUARES.map((line, i): FixtureLine => (i === 9 ? [0, 60, 50, 60, 'Cyan3'] : line)));
+    const movedAux = movedDocument(
+      TWO_SQUARES.map((line, i): FixtureLine => (i === 9 ? [0, 60, 50, 60, 'Cyan3'] : line))
+    );
     for (const render of FOLDED_RENDERS) {
-      expect(linkStatus(linked(regionScope, cpDocument(), render), movedDocument(), movedSheets, NO_HELD_SPOTS)).toBe('current');
-      expect(linkStatus(linked(regionScope, cpDocument(), render), movedAux, movedSheets, NO_HELD_SPOTS)).toBe('stale');
+      expect(
+        linkStatus(
+          linked(regionScope, cpDocument(), render),
+          movedDocument(),
+          movedSheets,
+          NO_HELD_SPOTS
+        )
+      ).toBe('current');
+      expect(
+        linkStatus(linked(regionScope, cpDocument(), render), movedAux, movedSheets, NO_HELD_SPOTS)
+      ).toBe('stale');
     }
     // A crease pattern is found by every line it draws: moved and changed, it cannot be told which.
-    expect(linkStatus(linked(regionScope, cpDocument(), CREASE_PATTERN), movedAux, movedSheets, NO_HELD_SPOTS)).toBe('missing');
+    expect(
+      linkStatus(
+        linked(regionScope, cpDocument(), CREASE_PATTERN),
+        movedAux,
+        movedSheets,
+        NO_HELD_SPOTS
+      )
+    ).toBe('missing');
   });
 
   // D6: a card is fingerprinted on every line of its sheet when sent, and
@@ -170,20 +246,32 @@ describe('linkStatus after the pattern moved', () => {
   it('reads a References step as before: stale for an aux edit in place, missing for one to a moved sheet', () => {
     const choice = chooseStepCreases(cpDocument(), regionScope, sheets);
     if (choice.status !== 'found') throw new Error('found');
-    const step = referencesStep('step-r', { region: regionScope.region, fingerprint: choice.creases.drawnFingerprint });
+    const step = referencesStep('step-r', {
+      region: regionScope.region,
+      fingerprint: choice.creases.drawnFingerprint,
+    });
     if (step.source?.kind !== 'references-step') throw new Error('a References step');
-    const auxLine = (lines: FixtureLine[]) => lines.map((line, i): FixtureLine => (i === 9 ? [0, 60, 50, 60, 'Cyan3'] : line));
+    const auxLine = (lines: FixtureLine[]) =>
+      lines.map((line, i): FixtureLine => (i === 9 ? [0, 60, 50, 60, 'Cyan3'] : line));
     expect(linkStatus(step.source, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
-    expect(linkStatus(step.source, cpDocument(auxLine(TWO_SQUARES)), sheets, NO_HELD_SPOTS)).toBe('stale');
-    expect(linkStatus(step.source, movedDocument(auxLine(TWO_SQUARES)), movedSheets, NO_HELD_SPOTS)).toBe('missing');
+    expect(linkStatus(step.source, cpDocument(auxLine(TWO_SQUARES)), sheets, NO_HELD_SPOTS)).toBe(
+      'stale'
+    );
+    expect(
+      linkStatus(step.source, movedDocument(auxLine(TWO_SQUARES)), movedSheets, NO_HELD_SPOTS)
+    ).toBe('missing');
   });
 
   it('reads it missing when it moved and changed beside a sheet of its shape, and stale when it changed in place', () => {
     // Moved, and its diagonal recoloured: two squares of the one shape, so it cannot be told which.
     const editedMoved = movedDocument(
-      TWO_SQUARES.map((line, i): FixtureLine => (i === 7 ? ([...line.slice(0, 4), 'Blue2'] as FixtureLine) : line))
+      TWO_SQUARES.map((line, i): FixtureLine =>
+        i === 7 ? ([...line.slice(0, 4), 'Blue2'] as FixtureLine) : line
+      )
     );
-    expect(linkStatus(linked(regionScope), editedMoved, movedSheets, NO_HELD_SPOTS)).toBe('missing');
+    expect(linkStatus(linked(regionScope), editedMoved, movedSheets, NO_HELD_SPOTS)).toBe(
+      'missing'
+    );
     // Edited where it is: out of date, as before.
     expect(linkStatus(linked(regionScope), edited(), sheets, NO_HELD_SPOTS)).toBe('stale');
   });
@@ -191,7 +279,11 @@ describe('linkStatus after the pattern moved', () => {
   it('compares a step that keeps a fingerprint from before the change the old way', () => {
     const choice = chooseStepCreases(cpDocument(), regionScope, sheets);
     if (choice.status !== 'found') throw new Error('found');
-    const old = { scope: regionScope, render: FOLDED, fingerprint: choice.creases.absolute.fingerprint };
+    const old = {
+      scope: regionScope,
+      render: FOLDED,
+      fingerprint: choice.creases.absolute.fingerprint,
+    };
     expect(linkStatus(old, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
     expect(linkStatus(old, edited(), sheets, NO_HELD_SPOTS)).toBe('stale');
   });
@@ -203,19 +295,32 @@ describe('linkStatus and the face a fold holds still', () => {
   const choice = chooseStepCreases(cpDocument(), regionScope, sheets);
   if (choice.status !== 'found') throw new Error('found');
   const [, right] = sheetRegions(sheets);
-  const rightChoice = chooseStepCreases(cpDocument(), { kind: 'segment', region: regionReferenceFor(right!) }, sheets);
+  const rightChoice = chooseStepCreases(
+    cpDocument(),
+    { kind: 'segment', region: regionReferenceFor(right!) },
+    sheets
+  );
   if (rightChoice.status !== 'found') throw new Error('found');
   /** A spot picked on the left square, at (25, 75): kept as (25, 75) from its corner. */
-  const picked: HeldSpotEntry[] = [{ kind: 'spot', spot: heldSpotFor(choice.creases, { x: 25, y: 75 }) }];
-  const pickedElsewhere: HeldSpotEntry[] = [{ kind: 'spot', spot: heldSpotFor(choice.creases, { x: 80, y: 20 }) }];
-  const pickedOnTheRight: HeldSpotEntry[] = [{ kind: 'spot', spot: heldSpotFor(rightChoice.creases, { x: 175, y: 75 }) }];
+  const picked: HeldSpotEntry[] = [
+    { kind: 'spot', spot: heldSpotFor(choice.creases, { x: 25, y: 75 }) },
+  ];
+  const pickedElsewhere: HeldSpotEntry[] = [
+    { kind: 'spot', spot: heldSpotFor(choice.creases, { x: 80, y: 20 }) },
+  ];
+  const pickedOnTheRight: HeldSpotEntry[] = [
+    { kind: 'spot', spot: heldSpotFor(rightChoice.creases, { x: 175, y: 75 }) },
+  ];
   const held = (render: DiagramCpRender, face?: DiagramHeldFace) => ({
     ...linked(regionScope, cpDocument(), render),
     ...(face ? { held: face } : {}),
   });
 
   it('reads a fold captured before held faces current until its sheet’s spot is picked', () => {
-    for (const render of [FOLDED, { mode: 'folded-3d', side: 'front', camera: DEFAULT_FOLDED_3D_CAMERA } as const]) {
+    for (const render of [
+      FOLDED,
+      { mode: 'folded-3d', side: 'front', camera: DEFAULT_FOLDED_3D_CAMERA } as const,
+    ]) {
       expect(linkStatus(held(render), cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
       expect(linkStatus(held(render), cpDocument(), sheets, picked)).toBe('stale');
       // Another sheet's spot is nothing to it.
@@ -226,10 +331,16 @@ describe('linkStatus and the face a fold holds still', () => {
   it('reads a fold holding the middle stale once a spot is picked, and one holding the spot until it moves or goes', () => {
     expect(linkStatus(held(FOLDED, 'middle'), cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
     expect(linkStatus(held(FOLDED, 'middle'), cpDocument(), sheets, picked)).toBe('stale');
-    expect(linkStatus(held(FOLDED, { at: [25, 75] }), cpDocument(), sheets, picked)).toBe('current');
-    expect(linkStatus(held(FOLDED, { at: [25, 75] }), cpDocument(), sheets, pickedElsewhere)).toBe('stale');
+    expect(linkStatus(held(FOLDED, { at: [25, 75] }), cpDocument(), sheets, picked)).toBe(
+      'current'
+    );
+    expect(linkStatus(held(FOLDED, { at: [25, 75] }), cpDocument(), sheets, pickedElsewhere)).toBe(
+      'stale'
+    );
     // Reset to the middle.
-    expect(linkStatus(held(FOLDED, { at: [25, 75] }), cpDocument(), sheets, NO_HELD_SPOTS)).toBe('stale');
+    expect(linkStatus(held(FOLDED, { at: [25, 75] }), cpDocument(), sheets, NO_HELD_SPOTS)).toBe(
+      'stale'
+    );
   });
 
   it('keeps a fold holding a face of its own current whatever its sheet picks, and stale only for its lines', () => {
@@ -254,16 +365,25 @@ describe('linkStatus and the face a fold holds still', () => {
   });
 
   it('never reads a picture that folds nothing in the kernel out of date for a hold, nor a References card', () => {
-    for (const render of [CREASE_PATTERN, { mode: 'simulated', foldPercent: 0, view: VIEW } as const]) {
+    for (const render of [
+      CREASE_PATTERN,
+      { mode: 'simulated', foldPercent: 0, view: VIEW } as const,
+    ]) {
       expect(linkStatus(held(render), cpDocument(), sheets, picked)).toBe('current');
     }
-    const step = referencesStep('step-r', { region: regionScope.region, fingerprint: choice.creases.drawnFingerprint });
+    const step = referencesStep('step-r', {
+      region: regionScope.region,
+      fingerprint: choice.creases.drawnFingerprint,
+    });
     if (step.source?.kind !== 'references-step') throw new Error('a References step');
     expect(linkStatus(step.source, cpDocument(), sheets, picked)).toBe('current');
   });
 
   it('puts the step under Refresh all with every other out-of-date step', () => {
-    const step = { ...cpStep('step-held', FOLDED), source: { kind: 'cp' as const, ...held(FOLDED, 'middle') } } as DiagramStep;
+    const step = {
+      ...cpStep('step-held', FOLDED),
+      source: { kind: 'cp' as const, ...held(FOLDED, 'middle') },
+    } as DiagramStep;
     const status = linkStatus(held(FOLDED, 'middle'), cpDocument(), sheets, picked);
     expect(refreshKind(step, status, DEFAULT_DIAGRAM_STYLE)).toBe('refresh');
   });
@@ -297,12 +417,16 @@ describe('drawnLinesUntracked', () => {
   // Such a link reads by its folds alone, so an aux edit since it was saved
   // cannot be told: Refresh is offered on it all the same.
   it('marks a folded step linked before its link kept its drawn lines, on a pattern with aux lines', () => {
-    for (const render of FOLDED_RENDERS) expect(drawnLinesUntracked(cpStep('step', render), cpDocument())).toBe(true);
+    for (const render of FOLDED_RENDERS)
+      expect(drawnLinesUntracked(cpStep('step', render), cpDocument())).toBe(true);
   });
 
   it('leaves a link that keeps them, a crease pattern, a pattern without aux lines, a locked step and no pattern', () => {
     const step = cpStep('step', FOLDED);
-    const tracked = { ...step, source: { ...step.source!, drawnFingerprint: 'rc1:drawn' } } as DiagramStep;
+    const tracked = {
+      ...step,
+      source: { ...step.source!, drawnFingerprint: 'rc1:drawn' },
+    } as DiagramStep;
     expect(drawnLinesUntracked(tracked, cpDocument())).toBe(false);
     expect(drawnLinesUntracked(cpStep('step', CREASE_PATTERN), cpDocument())).toBe(false);
     expect(drawnLinesUntracked(step, withoutAux())).toBe(false);

@@ -13,32 +13,32 @@ import {
   shadeFor,
   viewRotationFor,
   withVirtualVertices,
-} from "@treemaker/origami-simulator";
+} from '@treemaker/origami-simulator';
 import type {
   CameraUniforms,
   CreaseDash,
   FoldDocument as SimulatorFoldDocument,
   Vec3Like,
-} from "@treemaker/origami-simulator";
-import { erodeSegment } from "../lib/paper/paperSvg";
+} from '@treemaker/origami-simulator';
+import { erodeSegment } from '../lib/paper/paperSvg';
 import {
   createFramingFollow,
   anchorFraming,
   followFraming,
   framingOf,
   type FramingFollow,
-} from "./framingFollow";
-import type { SimulatorFrameView } from "./useSimulatorRuntime";
-import { pickFacesInFrame, type SimulatorPickQuery } from "./pickQuery";
-import type { SimulatorRenderModel } from "./renderModel";
-import type { SimulatorOrbitView as SimulatorView } from "../paper3d/orbit/simulatorOrbit";
+} from './framingFollow';
+import type { SimulatorFrameView } from './useSimulatorRuntime';
+import { pickFacesInFrame, type SimulatorPickQuery } from './pickQuery';
+import type { SimulatorRenderModel } from './renderModel';
+import type { SimulatorOrbitView as SimulatorView } from '../paper3d/orbit/simulatorOrbit';
 import {
   renderColorToRgb,
   renderColorToCss,
   type Rgb,
   type SimulatorPaint,
   type SimulatorSurfaceOptions,
-} from "./simulatorPalette";
+} from './simulatorPalette';
 
 export { type SimulatorSurfaceOptions };
 
@@ -81,7 +81,7 @@ export const EMPTY_HIGHLIGHTS: SimulatorHighlights = {
  */
 export function pinnedHighlights(
   model: SimulatorRenderModel | null,
-  faces: readonly number[],
+  faces: readonly number[]
 ): SimulatorHighlights {
   if (!model || faces.length === 0) return EMPTY_HIGHLIGHTS;
   const wanted = new Set(faces);
@@ -146,9 +146,7 @@ interface SimulatorSurface {
 
 const surfaceCache = new WeakMap<HTMLCanvasElement, SimulatorSurface>();
 
-export function invalidateSimulatorSurface(
-  canvas: HTMLCanvasElement | null,
-): void {
+export function invalidateSimulatorSurface(canvas: HTMLCanvasElement | null): void {
   if (canvas) surfaceCache.delete(canvas);
 }
 
@@ -180,7 +178,7 @@ export function drawFrame(
   frame: SimulatorFrameView,
   view: SimulatorView,
   paint: SimulatorPaint,
-  highlights: SimulatorHighlights,
+  highlights: SimulatorHighlights
 ): boolean {
   // Canvas size is cached rather than read per frame: getBoundingClientRect
   // forces layout, and a 60fps loop was paying for a full flush per frame purely
@@ -194,7 +192,7 @@ export function drawFrame(
     canvas.height = height;
   }
 
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext('2d');
   if (!ctx) return true;
   const render = paint.render;
   const palette = paletteFrom(paint, width, height);
@@ -225,7 +223,7 @@ export function drawFrame(
     surface.framing,
     performance.now(),
     () => framingOf(positions, surface.framing.anchor),
-    frame.converged,
+    frame.converged
   );
   surface.drawn = {
     positions: positions.slice(),
@@ -235,7 +233,11 @@ export function drawFrame(
   };
   // The drawn-on aux lines' ends ride their triangles, so they are placed from
   // this frame's nodes before anything is projected.
-  const projected = projectPositions(withVirtualVertices(positions, model.virtual), view, framing.center);
+  const projected = projectPositions(
+    withVirtualVertices(positions, model.virtual),
+    view,
+    framing.center
+  );
   // Shared with the GPU renderer so the two frame a model identically.
   const availableSize = fitExtent(width, height);
   const scale = (availableSize / (2 * framing.radius)) * view.zoom;
@@ -264,21 +266,11 @@ export function drawFrame(
       height,
       palette,
       highlights,
-      render.lighting,
+      render.lighting
     );
     if (depthSurface) {
       if (render.showEdges) {
-        drawVisibleEdges(
-          ctx,
-          model,
-          projected,
-          map,
-          dpr,
-          0.94,
-          palette,
-          highlights,
-          depthSurface,
-        );
+        drawVisibleEdges(ctx, model, projected, map, dpr, 0.94, palette, highlights, depthSurface);
       }
       return arrived;
     }
@@ -287,15 +279,9 @@ export function drawFrame(
   for (const triangle of triangles) {
     if (render.showFaces) {
       const highlighted = highlights.faces.has(triangle.faceIndex);
-      const a = map(
-        projected[triangle.vertices[0]] ?? { x: 0, y: 0, depth: 0 },
-      );
-      const b = map(
-        projected[triangle.vertices[1]] ?? { x: 0, y: 0, depth: 0 },
-      );
-      const c = map(
-        projected[triangle.vertices[2]] ?? { x: 0, y: 0, depth: 0 },
-      );
+      const a = map(projected[triangle.vertices[0]] ?? { x: 0, y: 0, depth: 0 });
+      const b = map(projected[triangle.vertices[1]] ?? { x: 0, y: 0, depth: 0 });
+      const c = map(projected[triangle.vertices[2]] ?? { x: 0, y: 0, depth: 0 });
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
@@ -306,7 +292,7 @@ export function drawFrame(
         palette,
         faceAlpha,
         projected,
-        render.lighting,
+        render.lighting
       );
       ctx.fill();
       if (highlights.pinned.has(triangle.faceIndex)) {
@@ -334,7 +320,7 @@ export function drawFrame(
         dpr,
         surfaceEdgeAlpha,
         palette,
-        highlights,
+        highlights
       );
     }
   }
@@ -362,7 +348,7 @@ export function drawnCameraOf(canvas: HTMLCanvasElement): CameraUniforms | null 
 export function pickDrawnFrame(
   canvas: HTMLCanvasElement,
   model: SimulatorRenderModel,
-  query: SimulatorPickQuery,
+  query: SimulatorPickQuery
 ): number[] | null {
   const drawn = surfaceCache.get(canvas)?.drawn;
   if (!drawn) return null;
@@ -371,15 +357,12 @@ export function pickDrawnFrame(
     { indices: model.indices, faceGroups: model.faceGroups },
     drawn.camera,
     false,
-    query,
+    query
   );
 }
 
 /** Every node of the pinned triangles, or null when nothing is pinned. */
-function pinnedNodes(
-  model: SimulatorRenderModel,
-  pinned: ReadonlySet<number>,
-): Uint32Array | null {
+function pinnedNodes(model: SimulatorRenderModel, pinned: ReadonlySet<number>): Uint32Array | null {
   if (pinned.size === 0) return null;
   const nodes = new Set<number>();
   for (const triangle of pinned) {
@@ -408,7 +391,7 @@ export function normalizeVector(vector: { x: number; y: number; z: number }): {
 function projectPositions(
   positions: Float32Array,
   view: SimulatorView,
-  center: readonly [number, number, number],
+  center: readonly [number, number, number]
 ): ProjectedPoint[] {
   const points: ProjectedPoint[] = [];
   // The same matrix the GPU path is handed, rather than a sixth transcription of
@@ -476,11 +459,7 @@ interface SimulatorPalette {
  * forces this path even on a machine with WebGL2, so that was what every segment
  * and sequence-step simulation actually drew.
  */
-function paletteFrom(
-  paint: SimulatorPaint,
-  width: number,
-  height: number,
-): SimulatorPalette {
+function paletteFrom(paint: SimulatorPaint, width: number, height: number): SimulatorPalette {
   const { render, chrome } = paint;
   // An inline window's frame shrink, as the GPU pass applies it: every kind
   // of line thinner alike below the window's reference edge.
@@ -493,7 +472,7 @@ function paletteFrom(
     border: renderColorToCss(render.borderColor),
     flat: chrome.flat,
     highlight: chrome.highlight,
-    highlightFace: "rgb(240 198 116 / 0.3)",
+    highlightFace: 'rgb(240 198 116 / 0.3)',
     highlightFaceRgb: chrome.highlightFaceRgb,
     pinnedRgb: renderColorToRgb(render.highlightColor ?? DEFAULT_HIGHLIGHT_COLOR),
     pinnedMix: render.highlightMix ?? DEFAULT_HIGHLIGHT_MIX,
@@ -518,7 +497,7 @@ function edgeInk(
   code: number,
   assignment: string | undefined,
   palette: SimulatorPalette,
-  widthScale: number,
+  widthScale: number
 ): { color: string; width: number; dash: readonly number[] | null } | null {
   if (code === EDGE_CODE.facet) return null;
   if (code === EDGE_CODE.aux) {
@@ -549,13 +528,13 @@ function erodeEdge(
   a: { x: number; y: number },
   b: { x: number; y: number },
   flags: number,
-  distance: number,
+  distance: number
 ): [{ x: number; y: number }, { x: number; y: number }] | null {
   const eroded = erodeSegment(
     [a.x, a.y],
     [b.x, b.y],
     [(flags & EDGE_BOUNDARY_A) !== 0, (flags & EDGE_BOUNDARY_B) !== 0],
-    distance,
+    distance
   );
   if (!eroded) return null;
   return [
@@ -564,35 +543,20 @@ function erodeEdge(
   ];
 }
 
-function triangleOrder(
-  indices: Uint32Array,
-  projected: ProjectedPoint[],
-): OrderedTriangle[] {
+function triangleOrder(indices: Uint32Array, projected: ProjectedPoint[]): OrderedTriangle[] {
   const triangles: OrderedTriangle[] = [];
   for (let index = 0; index < indices.length; index += 3) {
     triangles.push({
       faceIndex: Math.floor(index / 3),
-      vertices: [
-        indices[index] ?? 0,
-        indices[index + 1] ?? 0,
-        indices[index + 2] ?? 0,
-      ],
+      vertices: [indices[index] ?? 0, indices[index + 1] ?? 0, indices[index + 2] ?? 0],
     });
   }
-  return triangles.sort(
-    (a, b) => averageDepth(a, projected) - averageDepth(b, projected),
-  );
+  return triangles.sort((a, b) => averageDepth(a, projected) - averageDepth(b, projected));
 }
 
-function averageDepth(
-  triangle: OrderedTriangle,
-  projected: ProjectedPoint[],
-): number {
+function averageDepth(triangle: OrderedTriangle, projected: ProjectedPoint[]): number {
   return (
-    triangle.vertices.reduce(
-      (total, vertex) => total + (projected[vertex]?.depth ?? 0),
-      0,
-    ) / 3
+    triangle.vertices.reduce((total, vertex) => total + (projected[vertex]?.depth ?? 0), 0) / 3
   );
 }
 
@@ -607,7 +571,7 @@ function drawPaperFacesWithDepth(
   height: number,
   palette: SimulatorPalette,
   highlights: SimulatorHighlights,
-  lighting: boolean,
+  lighting: boolean
 ): DepthSurface | null {
   let imageData: ImageData;
   try {
@@ -635,7 +599,7 @@ function drawPaperFacesWithDepth(
       highlights.pinned.has(triangle.faceIndex),
       palette,
       projected,
-      lighting,
+      lighting
     );
     rasterizeDepthTriangle(imageData, depths, width, height, points, color);
   }
@@ -650,7 +614,7 @@ function rasterizeDepthTriangle(
   width: number,
   height: number,
   points: [ScreenPoint, ScreenPoint, ScreenPoint],
-  color: [number, number, number, number],
+  color: [number, number, number, number]
 ): void {
   const [a, b, c] = points;
   const area = edgeFunction(a, b, c);
@@ -692,9 +656,9 @@ function rasterizeDepthTriangle(
 }
 
 function edgeFunction(
-  a: Pick<ScreenPoint, "sx" | "sy">,
-  b: Pick<ScreenPoint, "sx" | "sy">,
-  point: Pick<ScreenPoint, "sx" | "sy">,
+  a: Pick<ScreenPoint, 'sx' | 'sy'>,
+  b: Pick<ScreenPoint, 'sx' | 'sy'>,
+  point: Pick<ScreenPoint, 'sx' | 'sy'>
 ): number {
   return (point.sx - a.sx) * (b.sy - a.sy) - (point.sy - a.sy) * (b.sx - a.sx);
 }
@@ -707,16 +671,14 @@ const PAPER_FRONT_WINDING: 1 | -1 = 1;
 function triangleFaceColor(
   triangle: number[],
   projected: ProjectedPoint[],
-  palette: SimulatorPalette,
+  palette: SimulatorPalette
 ): Vec3Like {
   const a = projected[triangle[0]];
   const b = projected[triangle[1]];
   const c = projected[triangle[2]];
   if (!a || !b || !c) return palette.paperFront;
   const winding = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-  return winding * PAPER_FRONT_WINDING >= 0
-    ? palette.paperFront
-    : palette.paperBack;
+  return winding * PAPER_FRONT_WINDING >= 0 ? palette.paperFront : palette.paperBack;
 }
 
 /**
@@ -729,12 +691,10 @@ function triangleShadedRgb(
   triangle: number[],
   projected: ProjectedPoint[],
   palette: SimulatorPalette,
-  lighting: boolean,
+  lighting: boolean
 ): Rgb {
   const base = triangleFaceColor(triangle, projected, palette);
-  const shade = lighting
-    ? shadeFor(triangleNormal(triangle, projected), palette.lightDir)
-    : 1;
+  const shade = lighting ? shadeFor(triangleNormal(triangle, projected), palette.lightDir) : 1;
   return renderColorToRgb(shadeColor(base, shade));
 }
 
@@ -743,7 +703,7 @@ function triangleColor(
   palette: SimulatorPalette,
   alpha = 1,
   projected?: ProjectedPoint[],
-  lighting = false,
+  lighting = false
 ): string {
   const [r, g, b] = projected
     ? triangleShadedRgb(triangle, projected, palette, lighting)
@@ -757,13 +717,11 @@ function triangleRasterColor(
   pinned: boolean,
   palette: SimulatorPalette,
   projected: ProjectedPoint[],
-  lighting: boolean,
+  lighting: boolean
 ): [number, number, number, number] {
   const shaded = triangleShadedRgb(triangle, projected, palette, lighting);
   const tinted = pinned ? blendRgb(shaded, palette.pinnedRgb, palette.pinnedMix) : shaded;
-  const rgb = highlighted
-    ? blendRgb(tinted, palette.highlightFaceRgb, 0.3)
-    : tinted;
+  const rgb = highlighted ? blendRgb(tinted, palette.highlightFaceRgb, 0.3) : tinted;
   return [rgb[0], rgb[1], rgb[2], 255];
 }
 
@@ -771,10 +729,7 @@ function triangleRasterColor(
  * The view-space normal of a projected triangle, unnormalised — `shadeFor`
  * normalises, and treats a sliver's near-zero cross product as unlit.
  */
-function triangleNormal(
-  triangle: number[],
-  projected: ProjectedPoint[],
-): Vec3Like {
+function triangleNormal(triangle: number[], projected: ProjectedPoint[]): Vec3Like {
   const a = projected[triangle[0]];
   const b = projected[triangle[1]];
   const c = projected[triangle[2]];
@@ -791,7 +746,7 @@ function triangleNormal(
 function blendRgb(
   base: [number, number, number],
   overlay: [number, number, number],
-  alpha: number,
+  alpha: number
 ): [number, number, number] {
   return [
     Math.round(base[0] * (1 - alpha) + overlay[0] * alpha),
@@ -809,7 +764,7 @@ function drawTriangleEdges(
   dpr: number,
   alpha: number,
   palette: SimulatorPalette,
-  highlights: SimulatorHighlights,
+  highlights: SimulatorHighlights
 ): void {
   const faceEdges = model.facesEdges[triangle.faceIndex] ?? [];
   const pairs: Array<[number, number]> = [
@@ -831,14 +786,27 @@ function drawTriangleEdges(
       palette,
       highlights,
       dpr,
-      0.85,
+      0.85
     );
   });
   // Aux lines drawn on this triangle go down with it, in its place in the
   // painter's order, so the paper in front still covers them.
   for (const edge of model.trianglePieces?.get(triangle.faceIndex) ?? []) {
     const [from, to] = model.edgesVertices[edge]!;
-    drawEdgeSegment(ctx, model, projected, map, from, to, edge, alpha, palette, highlights, dpr, 0.85);
+    drawEdgeSegment(
+      ctx,
+      model,
+      projected,
+      map,
+      from,
+      to,
+      edge,
+      alpha,
+      palette,
+      highlights,
+      dpr,
+      0.85
+    );
   }
 }
 
@@ -851,7 +819,7 @@ function drawAllEdges(
   dpr: number,
   alpha: number,
   palette: SimulatorPalette,
-  highlights: SimulatorHighlights,
+  highlights: SimulatorHighlights
 ): void {
   ctx.setLineDash([]);
   // Thinner than the visible-edge pass over faces, which keeps a wireframe of
@@ -870,7 +838,7 @@ function drawAllEdges(
       palette,
       highlights,
       dpr,
-      0.7,
+      0.7
     );
   });
   ctx.setLineDash([]);
@@ -885,7 +853,7 @@ function drawVisibleEdges(
   alpha: number,
   palette: SimulatorPalette,
   highlights: SimulatorHighlights,
-  depthSurface: DepthSurface,
+  depthSurface: DepthSurface
 ): void {
   ctx.setLineDash([]);
   model.edgesVertices.forEach((edge, index) => {
@@ -901,7 +869,7 @@ function drawVisibleEdges(
       palette,
       highlights,
       dpr,
-      depthSurface,
+      depthSurface
     );
   });
 }
@@ -918,16 +886,21 @@ function drawEdgeSegment(
   palette: SimulatorPalette,
   highlights: SimulatorHighlights,
   dpr: number,
-  widthScale: number,
+  widthScale: number
 ): void {
   const assignment = model.edgesAssignment[edgeIndex];
-  const ink = edgeInk(model.edgeCodes[edgeIndex] ?? EDGE_CODE.border, assignment, palette, widthScale);
+  const ink = edgeInk(
+    model.edgeCodes[edgeIndex] ?? EDGE_CODE.border,
+    assignment,
+    palette,
+    widthScale
+  );
   if (!ink) return;
   const ends = erodeEdge(
     map(projected[from] ?? { x: 0, y: 0, depth: 0 }),
     map(projected[to] ?? { x: 0, y: 0, depth: 0 }),
     model.edgeBoundary[edgeIndex] ?? 0,
-    palette.erodePx,
+    palette.erodePx
   );
   if (!ends) return;
   const [a, b] = ends;
@@ -958,7 +931,7 @@ function drawVisibleEdgeSegment(
   palette: SimulatorPalette,
   highlights: SimulatorHighlights,
   dpr: number,
-  depthSurface: DepthSurface,
+  depthSurface: DepthSurface
 ): void {
   const assignment = model.edgesAssignment[edgeIndex];
   const ink = edgeInk(model.edgeCodes[edgeIndex] ?? EDGE_CODE.border, assignment, palette, 1);
@@ -971,7 +944,7 @@ function drawVisibleEdgeSegment(
     map(fromProjected),
     map(toProjected),
     model.edgeBoundary[edgeIndex] ?? 0,
-    palette.erodePx,
+    palette.erodePx
   );
   if (!ends) return;
   const [a, b] = ends;
@@ -1027,12 +1000,11 @@ function drawVisibleEdgeSegment(
 
 function edgePointIsVisible(
   point: { x: number; y: number; depth: number },
-  depthSurface: DepthSurface,
+  depthSurface: DepthSurface
 ): boolean {
   const x = Math.round(point.x);
   const y = Math.round(point.y);
-  if (x < 0 || y < 0 || x >= depthSurface.width || y >= depthSurface.height)
-    return false;
+  if (x < 0 || y < 0 || x >= depthSurface.width || y >= depthSurface.height) return false;
   const surfaceDepth = depthSurface.depths[y * depthSurface.width + x];
   if (surfaceDepth === undefined || !Number.isFinite(surfaceDepth)) return true;
   return point.depth >= surfaceDepth - PAPER_EDGE_DEPTH_EPSILON;
@@ -1040,20 +1012,18 @@ function edgePointIsVisible(
 
 function findEdge(edges: [number, number][], from: number, to: number): number {
   return edges.findIndex(
-    (edge) =>
-      (edge[0] === from && edge[1] === to) ||
-      (edge[0] === to && edge[1] === from),
+    (edge) => (edge[0] === from && edge[1] === to) || (edge[0] === to && edge[1] === from)
   );
 }
 
 /** The crease kind's dash pattern, or null for solid. */
 function edgeDash(
   assignment: string | undefined,
-  palette: SimulatorPalette,
+  palette: SimulatorPalette
 ): readonly number[] | null {
   const dash = palette.dash;
   if (!dash) return null;
-  return assignment === "M" ? dash.mountain : assignment === "V" ? dash.valley : dash.border;
+  return assignment === 'M' ? dash.mountain : assignment === 'V' ? dash.valley : dash.border;
 }
 
 /**
@@ -1062,20 +1032,14 @@ function edgeDash(
  * A highlighted crease stays solid: the sequence highlight is a different
  * signal, and dashing it would make it read as a hidden line instead.
  */
-function applyEdgeDash(
-  ctx: CanvasRenderingContext2D,
-  pattern: readonly number[] | null,
-): void {
+function applyEdgeDash(ctx: CanvasRenderingContext2D, pattern: readonly number[] | null): void {
   ctx.setLineDash(pattern ? [...pattern] : []);
 }
 
-function edgeColor(
-  assignment: string | undefined,
-  palette: SimulatorPalette,
-): string {
-  if (assignment === "M") return palette.mountain;
-  if (assignment === "V") return palette.valley;
-  if (assignment === "B") return palette.border;
+function edgeColor(assignment: string | undefined, palette: SimulatorPalette): string {
+  if (assignment === 'M') return palette.mountain;
+  if (assignment === 'V') return palette.valley;
+  if (assignment === 'B') return palette.border;
   return palette.flat;
 }
 

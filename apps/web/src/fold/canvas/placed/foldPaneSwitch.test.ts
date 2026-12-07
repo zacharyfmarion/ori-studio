@@ -10,7 +10,12 @@ import {
   type FoldOrbitAngles,
   type Vec3,
 } from './foldPlacedCamera';
-import { foldPaneSwitch, type FoldPaneLast, type FoldSwitchInput, type FoldSwitchPivot } from './foldPaneSwitch';
+import {
+  foldPaneSwitch,
+  type FoldPaneLast,
+  type FoldSwitchInput,
+  type FoldSwitchPivot,
+} from './foldPaneSwitch';
 import {
   FOLD_NO_MOTION,
   foldEyeDirection,
@@ -31,7 +36,12 @@ import type { FoldShownAt } from './foldShownFrames';
 const home = foldHomeRotation({ flipped: false, rotation: 0 });
 const turnedOver = foldHomeRotation({ flipped: true, rotation: 0 });
 const DEFAULT: FoldOrbitAngles = { yaw: 0.3, pitch: -0.6, roll: -0.1 };
-const pivotOf = (model: Vec3): FoldSwitchPivot => ({ model, display: applyMat3(home, model), kernelPerUnit: 400, radius: 250 });
+const pivotOf = (model: Vec3): FoldSwitchPivot => ({
+  model,
+  display: applyMat3(home, model),
+  kernelPerUnit: 400,
+  radius: 250,
+});
 const RAISED = pivotOf([0.5, 0.5, 0.15]);
 const at = (cursor: string | null): FoldShownAt => ({ cursor, preview: null });
 
@@ -66,37 +76,76 @@ const flatAt = (cursor: string | null): FoldPaneLast => ({
   home,
   pivot: null,
 });
-const placedAt = (cursor: string, pivot = RAISED): FoldPaneLast => ({ ...flatAt(cursor), placed: true, pivot });
+const placedAt = (cursor: string, pivot = RAISED): FoldPaneLast => ({
+  ...flatAt(cursor),
+  placed: true,
+  pivot,
+});
 
 /** The book's right half laid on the table: a re-base about x = 0.5. */
 const REBASE: FoldRigidMotion = (() => {
   const r = rotationAbout([0, 1, 0], -Math.PI / 2);
   const moved = applyMat3(r, [0.5, 0, 0]);
-  return { r: [[r[0], r[1], r[2]], [r[3], r[4], r[5]], [r[6], r[7], r[8]]], t: [0.5 - moved[0], -moved[1], -moved[2]] };
+  return {
+    r: [
+      [r[0], r[1], r[2]],
+      [r[3], r[4], r[5]],
+      [r[6], r[7], r[8]],
+    ],
+    t: [0.5 - moved[0], -moved[1], -moved[2]],
+  };
 })();
 const rebased: FoldFrameMotion = foldFrameMotionOf(REBASE);
 
 describe('into 3D', () => {
   it('waits for the state’s own 3D scene, then tweens from the top view to the default view the first time', () => {
-    const waiting = foldPaneSwitch(flatAt(null), input({ cursor: 's1', on: true, flatShown: false }));
+    const waiting = foldPaneSwitch(
+      flatAt(null),
+      input({ cursor: 's1', on: true, flatShown: false })
+    );
     expect(waiting).toEqual({ next: null, change: { kind: 'none' } });
-    const entered = foldPaneSwitch(flatAt(null), input({ cursor: 's1', on: true, flatShown: false, placedShown: true, pivot: RAISED }));
-    expect(entered.change).toEqual({ kind: 'enter', from: FOLD_TOP_VIEW, to: DEFAULT, crossfade: true, pivotFrom: null });
+    const entered = foldPaneSwitch(
+      flatAt(null),
+      input({ cursor: 's1', on: true, flatShown: false, placedShown: true, pivot: RAISED })
+    );
+    expect(entered.change).toEqual({
+      kind: 'enter',
+      from: FOLD_TOP_VIEW,
+      to: DEFAULT,
+      crossfade: true,
+      pivotFrom: null,
+    });
     expect(entered.next).toMatchObject({ placed: true, shownKey: 's1|', pivot: RAISED });
   });
 
   it('tweens to the kept orbit after the first time, and crossfades only from a flat picture shown before', () => {
     const kept = { yaw: -1, pitch: -0.4, roll: 0 };
-    const back = foldPaneSwitch(flatAt('s4'), input({ cursor: 's1', on: true, flatShown: false, placedShown: true, pivot: RAISED, stored: kept }));
+    const back = foldPaneSwitch(
+      flatAt('s4'),
+      input({
+        cursor: 's1',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        stored: kept,
+      })
+    );
     expect(back.change).toMatchObject({ kind: 'enter', to: kept, crossfade: true });
     // A file opened on a 3D step: nothing flat was shown, nothing fades.
-    const opened = foldPaneSwitch(null, input({ cursor: 's1', on: true, flatShown: false, placedShown: true, pivot: RAISED }));
+    const opened = foldPaneSwitch(
+      null,
+      input({ cursor: 's1', on: true, flatShown: false, placedShown: true, pivot: RAISED })
+    );
     expect(opened.change).toMatchObject({ kind: 'enter', from: FOLD_TOP_VIEW, crossfade: false });
   });
 
   it('starts from the top view the flat step before showed, re-based, when a re-base lies between (Unfold to step across one)', () => {
     const motion = () => rebased;
-    const entered = foldPaneSwitch(flatAt('s3'), input({ cursor: 's1', on: true, flatShown: false, placedShown: true, pivot: RAISED, motion }));
+    const entered = foldPaneSwitch(
+      flatAt('s3'),
+      input({ cursor: 's1', on: true, flatShown: false, placedShown: true, pivot: RAISED, motion })
+    );
     expect(entered.change.kind).toBe('enter');
     if (entered.change.kind !== 'enter') return;
     expect(entered.change.from).toEqual(foldFollowingOrbit(FOLD_TOP_VIEW, home, home, rebased));
@@ -104,7 +153,9 @@ describe('into 3D', () => {
     // The pivot starts where the flat step before drew the same paper: the re-base undone.
     const inv = invertFrameMotion(rebased);
     const before = applyMat3(inv.r, RAISED.model).map((v, i) => v + inv.t[i]!);
-    entered.change.pivotFrom!.forEach((v, i) => expect(v).toBeCloseTo(applyMat3(home, before as unknown as Vec3)[i]!, 12));
+    entered.change.pivotFrom!.forEach((v, i) =>
+      expect(v).toBeCloseTo(applyMat3(home, before as unknown as Vec3)[i]!, 12)
+    );
   });
 });
 
@@ -114,7 +165,16 @@ describe('across 3D states', () => {
   it('keeps the orbit relative to the home camera: Turn over turns the model, the orbit kept, from the picture on screen', () => {
     const turned = foldPaneSwitch(
       placedAt('s1'),
-      input({ cursor: 's5', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit, home: turnedOver, homeKey: 'true|0' })
+      input({
+        cursor: 's5',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        orbit,
+        home: turnedOver,
+        homeKey: 'true|0',
+      })
     );
     expect(turned.change).toMatchObject({ kind: 'stay', orbit, rebased: false, warp: null });
     if (turned.change.kind !== 'stay') return;
@@ -132,13 +192,30 @@ describe('across 3D states', () => {
     const rotated = foldHomeRotation({ flipped: false, rotation: Math.PI / 2 });
     const turned = foldPaneSwitch(
       { ...placedAt('s5'), home: turnedOver, homeKey: 'true|0' },
-      input({ cursor: 's6', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit, shownOrbit, home: rotated, homeKey: 'false|1.57' })
+      input({
+        cursor: 's6',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        orbit,
+        shownOrbit,
+        home: rotated,
+        homeKey: 'false|1.57',
+      })
     );
-    expect(turned.change).toMatchObject({ kind: 'stay', orbit, turnFrom: foldPictureKeptOrbit(shownOrbit, turnedOver, rotated) });
+    expect(turned.change).toMatchObject({
+      kind: 'stay',
+      orbit,
+      turnFrom: foldPictureKeptOrbit(shownOrbit, turnedOver, rotated),
+    });
   });
 
   it('turns nothing on its own where the home camera stayed', () => {
-    const same = foldPaneSwitch(placedAt('s1'), input({ cursor: 's2', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit }));
+    const same = foldPaneSwitch(
+      placedAt('s1'),
+      input({ cursor: 's2', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit })
+    );
     expect(same.change).toMatchObject({ kind: 'stay', orbit, turnFrom: null });
   });
 
@@ -146,7 +223,17 @@ describe('across 3D states', () => {
     const kept = { yaw: 0.8, pitch: -0.7, roll: 0 };
     const followed = foldPaneSwitch(
       placedAt('s1'),
-      input({ cursor: 's2', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit: kept, home: turnedOver, homeKey: 'true|0', motion: () => rebased })
+      input({
+        cursor: 's2',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        orbit: kept,
+        home: turnedOver,
+        homeKey: 'true|0',
+        motion: () => rebased,
+      })
     );
     expect(followed.change).toMatchObject({ kind: 'stay', rebased: true });
     if (followed.change.kind !== 'stay') return;
@@ -156,44 +243,88 @@ describe('across 3D states', () => {
     expect(followed.change.turnFrom).toEqual(picture);
     // It turns on to the same eye, rolled back upright.
     expect(followed.change.orbit).toEqual({ yaw: picture.yaw, pitch: picture.pitch, roll: 0 });
-    foldEyeDirection(followed.change.orbit).forEach((v, i) => expect(v).toBeCloseTo(foldEyeDirection(picture)[i]!, 12));
+    foldEyeDirection(followed.change.orbit).forEach((v, i) =>
+      expect(v).toBeCloseTo(foldEyeDirection(picture)[i]!, 12)
+    );
     // A flat state a preview keeps 3D across the same re-base: its turned picture is kept at the switch
     // and turns on upright the same way, never upright in one frame.
-    const flat = foldPaneSwitch(placedAt('s1'), input({ cursor: 's2', on: true, flatShown: true, orbit: kept, home: turnedOver, homeKey: 'true|0', motion: () => rebased }));
-    expect(flat.change).toMatchObject({ kind: 'stay', rebased: true, turnFrom: picture, orbit: { yaw: picture.yaw, pitch: picture.pitch, roll: 0 } });
+    const flat = foldPaneSwitch(
+      placedAt('s1'),
+      input({
+        cursor: 's2',
+        on: true,
+        flatShown: true,
+        orbit: kept,
+        home: turnedOver,
+        homeKey: 'true|0',
+        motion: () => rebased,
+      })
+    );
+    expect(flat.change).toMatchObject({
+      kind: 'stay',
+      rebased: true,
+      turnFrom: picture,
+      orbit: { yaw: picture.yaw, pitch: picture.pitch, roll: 0 },
+    });
     if (flat.change.kind === 'stay') expect(flat.change.warp).not.toBeNull();
   });
 
   it('turns nothing across a re-base whose picture kept is the turntable’s but for rounding', () => {
     // A roll a few 1e-16 rad off none, as a product of rotations can read one: no 250 ms turn that changes nothing.
-    const motion = foldFrameMotionOf({ r: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], t: [0.25, 0, 0] });
+    const motion = foldFrameMotionOf({
+      r: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      t: [0.25, 0, 0],
+    });
     const orbit = { yaw: 0.8, pitch: -0.7, roll: 3e-16 };
     expect(foldFollowingOrbit(orbit, home, home, motion).roll).not.toBe(0);
     const shifted = foldPaneSwitch(
       placedAt('s1'),
-      input({ cursor: 's2', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit, motion: () => motion })
+      input({
+        cursor: 's2',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        orbit,
+        motion: () => motion,
+      })
     );
     expect(shifted.change).toMatchObject({ kind: 'stay', rebased: true, turnFrom: null });
     if (shifted.change.kind === 'stay') expect(shifted.change.orbit.roll).toBe(0);
   });
 
   it('waits for the next state’s own scene before it turns anything', () => {
-    expect(foldPaneSwitch(placedAt('s1'), input({ cursor: 's2', on: true, flatShown: false, orbit }))).toEqual({
+    expect(
+      foldPaneSwitch(placedAt('s1'), input({ cursor: 's2', on: true, flatShown: false, orbit }))
+    ).toEqual({
       next: null,
       change: { kind: 'none' },
     });
   });
 
   it('turns a flat state a preview keeps 3D about the last 3D pivot, carried into its frame', () => {
-    const kept = foldPaneSwitch(placedAt('s1'), input({ cursor: 's1', on: true, flatShown: true, orbit, shownKey: 's1|preview' }));
-    expect(kept.change).toMatchObject({ kind: 'stay', orbit, warp: { display: RAISED.display, kernelPerUnit: 400, radius: 250 } });
+    const kept = foldPaneSwitch(
+      placedAt('s1'),
+      input({ cursor: 's1', on: true, flatShown: true, orbit, shownKey: 's1|preview' })
+    );
+    expect(kept.change).toMatchObject({
+      kind: 'stay',
+      orbit,
+      warp: { display: RAISED.display, kernelPerUnit: 400, radius: 250 },
+    });
   });
 });
 
 describe('back to 2D', () => {
   it('waits for the flat state’s own scene, then eases from the orbit to the top view about the last pivot', () => {
     const orbit = { yaw: 0.5, pitch: -0.8, roll: 0 };
-    expect(foldPaneSwitch(placedAt('s1'), input({ cursor: 's4', flatShown: false, orbit }))).toEqual({ next: null, change: { kind: 'none' } });
+    expect(
+      foldPaneSwitch(placedAt('s1'), input({ cursor: 's4', flatShown: false, orbit }))
+    ).toEqual({ next: null, change: { kind: 'none' } });
     const left = foldPaneSwitch(placedAt('s1'), input({ cursor: 's4', orbit }));
     expect(left.change).toEqual({
       kind: 'leave',
@@ -205,7 +336,10 @@ describe('back to 2D', () => {
 
   it('follows a re-base: the paper that stayed is shown as it was, then eased to the top view', () => {
     const orbit = { yaw: 0.2, pitch: -0.5, roll: 0 };
-    const left = foldPaneSwitch(placedAt('s1'), input({ cursor: 's2', orbit, motion: () => rebased }));
+    const left = foldPaneSwitch(
+      placedAt('s1'),
+      input({ cursor: 's2', orbit, motion: () => rebased })
+    );
     expect(left.change.kind).toBe('leave');
     if (left.change.kind !== 'leave') return;
     expect(left.change.from).toEqual(foldFollowingOrbit(orbit, home, home, rebased));
@@ -217,15 +351,23 @@ describe('back to 2D', () => {
   });
 
   it('hands over at once from the top view when no frame moved', () => {
-    expect(foldPaneSwitch(placedAt('s1'), input({ cursor: 's4' })).change).toEqual({ kind: 'flat' });
+    expect(foldPaneSwitch(placedAt('s1'), input({ cursor: 's4' })).change).toEqual({
+      kind: 'flat',
+    });
   });
 
   it('goes flat at once to a step with no picture (broken, locked), waiting for no scene, and crossfades from nothing after it', () => {
     const orbit = { yaw: 0.5, pitch: -0.8, roll: 0 };
-    const broken = foldPaneSwitch(placedAt('s1'), input({ cursor: 's6', flatShown: false, pictureless: true, orbit }));
+    const broken = foldPaneSwitch(
+      placedAt('s1'),
+      input({ cursor: 's6', flatShown: false, pictureless: true, orbit })
+    );
     expect(broken.change).toEqual({ kind: 'flat' });
     expect(broken.next).toMatchObject({ placed: false, blank: true, shownKey: 's6|' });
-    const after = foldPaneSwitch(broken.next, input({ cursor: 's7', on: true, flatShown: false, placedShown: true, pivot: RAISED }));
+    const after = foldPaneSwitch(
+      broken.next,
+      input({ cursor: 's7', on: true, flatShown: false, placedShown: true, pivot: RAISED })
+    );
     expect(after.change).toMatchObject({ kind: 'enter', crossfade: false });
   });
 });
@@ -236,24 +378,61 @@ describe('another sequence', () => {
   it('enters its first 3D state from the top view to its default view, though the last sequence was 3D at its own orbit', () => {
     const opened = foldPaneSwitch(
       placedAt('s1'),
-      input({ sequence: 'seq-b', cursor: 's1', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit: orbitA, motion: () => rebased })
+      input({
+        sequence: 'seq-b',
+        cursor: 's1',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        orbit: orbitA,
+        motion: () => rebased,
+      })
     );
-    expect(opened.change).toEqual({ kind: 'enter', from: FOLD_TOP_VIEW, to: DEFAULT, crossfade: false, pivotFrom: null });
+    expect(opened.change).toEqual({
+      kind: 'enter',
+      from: FOLD_TOP_VIEW,
+      to: DEFAULT,
+      crossfade: false,
+      pivotFrom: null,
+    });
     expect(opened.next).toMatchObject({ sequence: 'seq-b', placed: true });
   });
 
   it('waits for its 3D scene, enters to its own kept orbit, and goes flat at once to a flat state', () => {
-    expect(foldPaneSwitch(placedAt('s1'), input({ sequence: 'seq-b', cursor: 's1', on: true, flatShown: false }))).toEqual({
+    expect(
+      foldPaneSwitch(
+        placedAt('s1'),
+        input({ sequence: 'seq-b', cursor: 's1', on: true, flatShown: false })
+      )
+    ).toEqual({
       next: null,
       change: { kind: 'none' },
     });
     const kept = { yaw: -0.3, pitch: -0.9, roll: 0 };
     const back = foldPaneSwitch(
       flatAt('s4'),
-      input({ sequence: 'seq-b', cursor: 's1', on: true, flatShown: false, placedShown: true, pivot: RAISED, stored: kept })
+      input({
+        sequence: 'seq-b',
+        cursor: 's1',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        stored: kept,
+      })
     );
-    expect(back.change).toEqual({ kind: 'enter', from: FOLD_TOP_VIEW, to: kept, crossfade: true, pivotFrom: null });
-    const flat = foldPaneSwitch(placedAt('s1'), input({ sequence: 'seq-b', cursor: 's1', orbit: orbitA }));
+    expect(back.change).toEqual({
+      kind: 'enter',
+      from: FOLD_TOP_VIEW,
+      to: kept,
+      crossfade: true,
+      pivotFrom: null,
+    });
+    const flat = foldPaneSwitch(
+      placedAt('s1'),
+      input({ sequence: 'seq-b', cursor: 's1', orbit: orbitA })
+    );
     expect(flat.change).toEqual({ kind: 'flat' });
     expect(flat.next).toMatchObject({ sequence: 'seq-b', placed: false });
   });

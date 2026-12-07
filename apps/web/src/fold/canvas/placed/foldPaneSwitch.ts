@@ -108,7 +108,13 @@ export type FoldSwitch =
    * the flat state before drew the paper the camera turns about (display
    * frame of that state), eased to the pivot's own place.
    */
-  | { kind: 'enter'; from: FoldOrbitAngles; to: FoldOrbitAngles; crossfade: boolean; pivotFrom: Vec3 | null }
+  | {
+      kind: 'enter';
+      from: FoldOrbitAngles;
+      to: FoldOrbitAngles;
+      crossfade: boolean;
+      pivotFrom: Vec3 | null;
+    }
   /**
    * Still 3D: show `orbit` from now on; `warp`, a flat state shown while 3D,
    * turned about it. `turnFrom`, when the home camera turned (Turn over,
@@ -116,7 +122,13 @@ export type FoldSwitch =
    * state's turned picture included): the orbit under the new home camera
    * that shows the picture on screen, which the camera turns from to `orbit`.
    */
-  | { kind: 'stay'; orbit: FoldOrbitAngles; rebased: boolean; warp: FoldPlacedPivot | null; turnFrom: FoldOrbitAngles | null }
+  | {
+      kind: 'stay';
+      orbit: FoldOrbitAngles;
+      rebased: boolean;
+      warp: FoldPlacedPivot | null;
+      turnFrom: FoldOrbitAngles | null;
+    }
   /** Back to 2D: ease from `from` to the top view, the flat picture turned about `warp`. */
   | { kind: 'leave'; from: FoldOrbitAngles; warp: FoldPlacedPivot; pivotFrom: Vec3 | null }
   /** Back to 2D with nothing to ease: the top view at once. */
@@ -139,13 +151,17 @@ const asWarp = (pivot: FoldSwitchPivot): FoldPlacedPivot => ({
   radius: pivot.radius,
 });
 
-const isTop = (angles: FoldOrbitAngles) => Math.abs(angles.yaw) + Math.abs(angles.pitch) + Math.abs(angles.roll) < 1e-9;
+const isTop = (angles: FoldOrbitAngles) =>
+  Math.abs(angles.yaw) + Math.abs(angles.pitch) + Math.abs(angles.roll) < 1e-9;
 
 /**
  * What the camera does now, and what to remember: `next` null keeps what is
  * remembered (the switch is waiting for a scene).
  */
-export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput): { next: FoldPaneLast | null; change: FoldSwitch } {
+export function foldPaneSwitch(
+  last: FoldPaneLast | null,
+  input: FoldSwitchInput
+): { next: FoldPaneLast | null; change: FoldSwitch } {
   const record = (pivot: FoldSwitchPivot | null): FoldPaneLast => ({
     placed: input.on,
     sequence: input.sequence,
@@ -164,19 +180,32 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
       if (!input.placedShown || !input.pivot) return { next: null, change: { kind: 'none' } };
       return {
         next: record(input.pivot),
-        change: { kind: 'enter', from: FOLD_TOP_VIEW, to: input.stored ?? input.defaultView, crossfade: !last.placed && !last.blank, pivotFrom: null },
+        change: {
+          kind: 'enter',
+          from: FOLD_TOP_VIEW,
+          to: input.stored ?? input.defaultView,
+          crossfade: !last.placed && !last.blank,
+          pivotFrom: null,
+        },
       };
     }
     return { next: record(null), change: last.placed ? { kind: 'flat' } : { kind: 'none' } };
   }
 
-  const same = last !== null && last.shownKey === input.shownKey && last.placed === input.on && last.homeKey === input.homeKey;
+  const same =
+    last !== null &&
+    last.shownKey === input.shownKey &&
+    last.placed === input.on &&
+    last.homeKey === input.homeKey;
 
   if (input.on && (!last || !last.placed)) {
     // Into 3D once the state's own mesh is in.
     if (!input.placedShown || !input.pivot) return { next: null, change: { kind: 'none' } };
     const motion = last ? input.motion(last.shown) : null;
-    const start = last && motion ? foldFollowingOrbit(FOLD_TOP_VIEW, last.home, input.home, motion) : FOLD_TOP_VIEW;
+    const start =
+      last && motion
+        ? foldFollowingOrbit(FOLD_TOP_VIEW, last.home, input.home, motion)
+        : FOLD_TOP_VIEW;
     // Across a re-base, the pivot starts where the flat step before showed that paper.
     const pivotFrom =
       last && motion && !isFrameMotionIdentity(motion)
@@ -184,7 +213,13 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
         : null;
     return {
       next: record(input.pivot),
-      change: { kind: 'enter', from: start, to: input.stored ?? input.defaultView, crossfade: last !== null && !last.blank, pivotFrom },
+      change: {
+        kind: 'enter',
+        from: start,
+        to: input.stored ?? input.defaultView,
+        crossfade: last !== null && !last.blank,
+        pivotFrom,
+      },
     };
   }
   if (!last) return { next: record(null), change: { kind: 'none' } };
@@ -211,12 +246,18 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
     if (!pivot || (isTop(from) && !moved)) return { next: record(pivot), change: { kind: 'flat' } };
     return {
       next: record(pivot),
-      change: { kind: 'leave', from, warp: asWarp(pivot), pivotFrom: moved ? last.pivot!.display : null },
+      change: {
+        kind: 'leave',
+        from,
+        warp: asWarp(pivot),
+        pivotFrom: moved ? last.pivot!.display : null,
+      },
     };
   }
 
   // Still 3D, once the shown state's own scene is in.
-  if (!input.flatShown && !(input.placedShown && input.pivot)) return { next: null, change: { kind: 'none' } };
+  if (!input.flatShown && !(input.placedShown && input.pivot))
+    return { next: null, change: { kind: 'none' } };
   const motion = input.motion(last.shown);
   const rebased = !isFrameMotionIdentity(motion);
   // Across a re-base the orbit that keeps the picture can tilt the new table under the eye; the camera
@@ -230,11 +271,22 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
     const pivot = last.pivot ? carried(last.pivot, motion, input.home) : null;
     return {
       next: record(pivot),
-      change: { kind: 'stay', orbit, rebased, warp: pivot ? asWarp(pivot) : null, turnFrom: pivot ? kept : null },
+      change: {
+        kind: 'stay',
+        orbit,
+        rebased,
+        warp: pivot ? asWarp(pivot) : null,
+        turnFrom: pivot ? kept : null,
+      },
     };
   }
   // The home camera turned with nothing re-based (Turn over, Rotate): turn from the picture on screen.
   const turnFrom =
-    !rebased && last.homeKey !== input.homeKey ? foldPictureKeptOrbit(input.shownOrbit ?? input.orbit, last.home, input.home) : kept;
-  return { next: record(input.pivot), change: { kind: 'stay', orbit, rebased, warp: null, turnFrom } };
+    !rebased && last.homeKey !== input.homeKey
+      ? foldPictureKeptOrbit(input.shownOrbit ?? input.orbit, last.home, input.home)
+      : kept;
+  return {
+    next: record(input.pivot),
+    change: { kind: 'stay', orbit, rebased, warp: null, turnFrom },
+  };
 }

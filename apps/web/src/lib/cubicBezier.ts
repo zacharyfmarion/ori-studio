@@ -15,7 +15,10 @@ export type Vec2 = readonly [number, number];
 /** A cubic's four control points: its start, its two handles, its end. */
 export type Cubic = readonly [Vec2, Vec2, Vec2, Vec2];
 
-const lerp = (a: Vec2, b: Vec2, t: number): Vec2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const lerp = (a: Vec2, b: Vec2, t: number): Vec2 => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+];
 const minus = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]];
 const norm = (v: Vec2) => Math.hypot(v[0], v[1]);
 
@@ -26,14 +29,22 @@ export function cubicPoint([p0, p1, p2, p3]: Cubic, t: number): Vec2 {
   const b = 3 * s * s * t;
   const c = 3 * s * t * t;
   const d = t * t * t;
-  return [a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]];
+  return [
+    a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0],
+    a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1],
+  ];
 }
 
 /**
  * The box the curve itself lies in — its ends, and where it turns back along
  * either axis — not its handles', which may stand well off it.
  */
-export function cubicBounds(cubic: Cubic): { minX: number; minY: number; maxX: number; maxY: number } {
+export function cubicBounds(cubic: Cubic): {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+} {
   const ts = [0, 1];
   for (const axis of [0, 1] as const) {
     // Where the velocity along the axis is nothing: a quadratic in t.
@@ -84,12 +95,16 @@ export function cubicTangent(cubic: Cubic, t: number): Vec2 | null {
   const scale = Math.max(norm(minus(p3, p0)), norm(minus(p1, p0)), norm(minus(p2, p3)));
   const unit = (v: Vec2) => {
     const length = norm(v);
-    return length > 1e-12 * Math.max(scale, 1e-300) ? ([v[0] / length, v[1] / length] as Vec2) : null;
+    return length > 1e-12 * Math.max(scale, 1e-300)
+      ? ([v[0] / length, v[1] / length] as Vec2)
+      : null;
   };
   const direct = unit(velocity);
   if (direct) return direct;
   const fallbacks: Vec2[] =
-    t < 0.5 ? [minus(p2, p0), minus(p3, p0), minus(p3, p1)] : [minus(p3, p1), minus(p3, p0), minus(p2, p0)];
+    t < 0.5
+      ? [minus(p2, p0), minus(p3, p0), minus(p3, p1)]
+      : [minus(p3, p1), minus(p3, p0), minus(p2, p0)];
   for (const v of fallbacks) {
     const direction = unit(v);
     if (direction) return direction;
@@ -159,7 +174,10 @@ export function measurePath(path: readonly Cubic[]): PathMeasure {
 }
 
 /** Which segment, and where on it, lies `distance` along the path: clamped to its ends. */
-export function pathLocationAt(measure: PathMeasure, distance: number): { segment: number; t: number } {
+export function pathLocationAt(
+  measure: PathMeasure,
+  distance: number
+): { segment: number; t: number } {
   const { path, starts, table } = measure;
   if (path.length === 0) return { segment: 0, t: 0 };
   const s = Math.min(measure.length, Math.max(0, distance));
@@ -229,7 +247,9 @@ function flatEnough([p0, p1, p2, p3]: Cubic, tolerance: number): boolean {
   const chord = minus(p3, p0);
   const length = norm(chord);
   const off = (p: Vec2) =>
-    length > 1e-12 ? Math.abs((p[0] - p0[0]) * chord[1] - (p[1] - p0[1]) * chord[0]) / length : norm(minus(p, p0));
+    length > 1e-12
+      ? Math.abs((p[0] - p0[0]) * chord[1] - (p[1] - p0[1]) * chord[0]) / length
+      : norm(minus(p, p0));
   return off(p1) <= tolerance && off(p2) <= tolerance;
 }
 
@@ -241,7 +261,10 @@ function flatEnough([p0, p1, p2, p3]: Cubic, tolerance: number): boolean {
 export function flattenCubic(cubic: Cubic, tolerance: number, longest = Infinity): Vec2[] {
   const points: Vec2[] = [cubic[0]];
   const visit = (piece: Cubic, depth: number) => {
-    if (depth >= 18 || (flatEnough(piece, tolerance) && norm(minus(piece[3], piece[0])) <= longest)) {
+    if (
+      depth >= 18 ||
+      (flatEnough(piece, tolerance) && norm(minus(piece[3], piece[0])) <= longest)
+    ) {
       points.push(piece[3]);
       return;
     }
@@ -354,14 +377,15 @@ export function fitCubic(points: readonly Vec2[], startTangent: Vec2, endTangent
   const chord = norm(minus(last, first));
   const fallback = (): Cubic => [
     first,
-    [first[0] + startTangent[0] * chord / 3, first[1] + startTangent[1] * chord / 3],
-    [last[0] + endTangent[0] * chord / 3, last[1] + endTangent[1] * chord / 3],
+    [first[0] + (startTangent[0] * chord) / 3, first[1] + (startTangent[1] * chord) / 3],
+    [last[0] + (endTangent[0] * chord) / 3, last[1] + (endTangent[1] * chord) / 3],
     last,
   ];
   if (points.length < 3 || !(chord > 0)) return fallback();
   // Chord-length parameters.
   const lengths = [0];
-  for (let i = 1; i < points.length; i += 1) lengths.push(lengths[i - 1]! + norm(minus(points[i]!, points[i - 1]!)));
+  for (let i = 1; i < points.length; i += 1)
+    lengths.push(lengths[i - 1]! + norm(minus(points[i]!, points[i - 1]!)));
   const total = lengths[lengths.length - 1]!;
   if (!(total > 0)) return fallback();
   let u = lengths.map((length) => length / total);

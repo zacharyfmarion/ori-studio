@@ -22,14 +22,23 @@ self.onmessage = async ({ data }: MessageEvent<SpreadRasterRequest>) => {
     const width = Math.ceil((b.maxX - b.minX) * scale + 2 * pad),
       height = Math.ceil((b.maxY - b.minY) * scale + 2 * pad);
     const canvas = new OffscreenCanvas(width, height);
-    const gl = canvas.getContext('webgl', { alpha: true, stencil: true, antialias: true, premultipliedAlpha: true });
+    const gl = canvas.getContext('webgl', {
+      alpha: true,
+      stencil: true,
+      antialias: true,
+      premultipliedAlpha: true,
+    });
     if (!gl) throw new Error('Spread capture graphics unavailable');
     regl = createREGL({ gl: gl as WebGLRenderingContext, extensions: ['ANGLE_instanced_arrays'] });
     const renderer = createSpreadProgram(regl);
     renderer.setData(spreadGeometry(scene, style, { policy }));
     regl.clear({ color: [0, 0, 0, 0], depth: 1, stencil: 0 });
     renderer.draw({
-      view: { origin: [pad - b.minX * scale, pad - b.minY * scale], ex: [scale, 0], ey: [0, scale] },
+      view: {
+        origin: [pad - b.minX * scale, pad - b.minY * scale],
+        ex: [scale, 0],
+        ey: [0, scale],
+      },
       viewport: { width, height, dpr: 1 },
       widthPx: 300 / 72,
     });
@@ -37,7 +46,10 @@ self.onmessage = async ({ data }: MessageEvent<SpreadRasterRequest>) => {
     const sceneFrame = [b.minX - pad / scale, b.minY - pad / scale, width / scale, height / scale];
     self.postMessage({ kind: 'png', png, width, height, scale, sceneFrame }, [png]);
   } catch (error) {
-    self.postMessage({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+    self.postMessage({
+      kind: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    });
   } finally {
     regl?.destroy();
   }

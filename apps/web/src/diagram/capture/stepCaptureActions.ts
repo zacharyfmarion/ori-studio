@@ -12,9 +12,16 @@ import {
 } from '../../analytics';
 import { fold3dRefusalMessage } from '../../cp-workspace/folded/foldedFigureNotice';
 import { requestCpRegionFocus } from '../../cp-workspace/regions/regionFocusRequest';
-import { boundariesMatch, regionReferenceFor, type RegionLike } from '../../cp-workspace/regions/regionReference';
+import {
+  boundariesMatch,
+  regionReferenceFor,
+  type RegionLike,
+} from '../../cp-workspace/regions/regionReference';
 import i18n from '../../i18n';
-import { layerOrderOffline, layerOrderReloadAction } from '../../layer-order/engine/layerOrderLoadFailure';
+import {
+  layerOrderOffline,
+  layerOrderReloadAction,
+} from '../../layer-order/engine/layerOrderLoadFailure';
 import { needsAttentionFact } from '../../layer-order/model/layerOrderAnalytics';
 import type { LayerOrderSolutionPress } from '../../layer-order/host/solutionCursorTable';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
@@ -40,7 +47,13 @@ import {
 import { firstLinkPose, type FirstLinkPose } from '../zoom/zoomCapture';
 import { knownCreasesOf } from './captureCreases';
 import { layerOrderSummaryOf } from './captureLayerOrder';
-import { followSheetHold, isOwnHeld, keepStepHold, NEW_LINK_HOLD, type StepHoldRequest } from './stepHold';
+import {
+  followSheetHold,
+  isOwnHeld,
+  keepStepHold,
+  NEW_LINK_HOLD,
+  type StepHoldRequest,
+} from './stepHold';
 import { stepSheetNow } from './stepSheetNow';
 import { openLinkedPoseOf } from './openLinkedPose';
 import { poseCarryFor, startsFoldedAfresh } from './poseCarry';
@@ -74,7 +87,10 @@ let lastLinkedAs: DiagramShowAs = 'folded';
  * after a folded run links folded and stays in the run; with none before it,
  * the way the picker last linked.
  */
-export function pickerShowAs(document: DiagramDocument | null, step: DiagramStep | null): DiagramShowAs {
+export function pickerShowAs(
+  document: DiagramDocument | null,
+  step: DiagramStep | null
+): DiagramShowAs {
   if (step?.source?.kind === 'cp') return showAsOf(step.source.render);
   return (document && step && nearestEarlierShowAs(document, step.id)) ?? lastLinkedAs;
 }
@@ -91,7 +107,11 @@ export function pickerShowAs(document: DiagramDocument | null, step: DiagramStep
  * order and restores it; to another, leaves it behind and says so, Undo
  * bringing it back. Whether it was linked.
  */
-export async function linkDiagramStep(stepId: string, sheet: RegionLike, way?: DiagramShowAs): Promise<boolean> {
+export async function linkDiagramStep(
+  stepId: string,
+  sheet: RegionLike,
+  way?: DiagramShowAs
+): Promise<boolean> {
   const store = useWorkspaceStore.getState();
   const step = store.diagram ? stepById(store.diagram, stepId) : null;
   if (!step || !store.diagram) return false;
@@ -99,9 +119,14 @@ export async function linkDiagramStep(stepId: string, sheet: RegionLike, way?: D
   const showAs = way ?? (linked ? showAsOf(linked.render) : 'crease-pattern');
   const spread = startingSpread(stepId);
   const first = linked ? null : firstLinkPose(store.diagram, stepId, showAs, spread);
-  const asked = renderToShowAs(linked ?? { render: first?.render ?? { mode: 'crease-pattern', rotationDeg: 0 } }, showAs, spread);
+  const asked = renderToShowAs(
+    linked ?? { render: first?.render ?? { mode: 'crease-pattern', rotationDeg: 0 } },
+    showAs,
+    spread
+  );
   // A first link shown folded starts where the step before left the paper; an enlarged step's keeps its run's pose.
-  const carry = !linked && first === null && showAs === 'folded' ? poseCarryFor(store.diagram, stepId) : null;
+  const carry =
+    !linked && first === null && showAs === 'folded' ? poseCarryFor(store.diagram, stepId) : null;
   // A link chooses a region, and a fold % above 0 is only Pose's live solver's
   // to settle (D19): shown Simulated, it links at 0%, from the camera it had.
   const render: DiagramCpRender =
@@ -118,14 +143,19 @@ export async function linkDiagramStep(stepId: string, sheet: RegionLike, way?: D
     label: linked ? 'Relink pattern' : 'Link pattern',
     // Its own sheet's face as a Refresh holds it; another sheet's, as a link made now; a first link's,
     // with the turn it copies (`firstLinkHold`).
-    hold: linked ? (ownSheet ? followSheetHold(linked) : NEW_LINK_HOLD) : firstLinkHold(first, sheet),
+    hold: linked
+      ? ownSheet
+        ? followSheetHold(linked)
+        : NEW_LINK_HOLD
+      : firstLinkHold(first, sheet),
     ...(sameSheet ? layerOrderOf(linked) : {}),
     ...(carry?.status === 'source' ? { carry: carry.source } : {}),
   });
   report(outcome, render, linked ? 'relink' : 'link');
   if (outcome.status !== 'captured') return false;
   if (carry) trackPoseCarry('link', carry, outcome.carried);
-  if (linked && record !== undefined && !sameSheet && outcome.changed) sayLayerOrderLeftBehind(linked);
+  if (linked && record !== undefined && !sameSheet && outcome.changed)
+    sayLayerOrderLeftBehind(linked);
   lastLinkedAs = showAs;
   if (way !== undefined && (!linked || showAsOf(linked.render) !== showAs)) {
     trackDiagramStepShownAs(trackedShowAs(showAs), 'picker');
@@ -150,7 +180,8 @@ function sameSheetAs(linked: DiagramCpSource, sheet: RegionLike): boolean {
  */
 function firstLinkHold(first: FirstLinkPose | null, sheet: RegionLike): StepHoldRequest {
   const from = first?.from;
-  if (from?.kind !== 'cp' || !isOwnHeld(from.held) || !sameSheetAs(from, sheet)) return NEW_LINK_HOLD;
+  if (from?.kind !== 'cp' || !isOwnHeld(from.held) || !sameSheetAs(from, sheet))
+    return NEW_LINK_HOLD;
   return keepStepHold({ held: from.held });
 }
 
@@ -182,7 +213,8 @@ function sayLayerOrderLeftBehind(was: DiagramCpSource): void {
         )
       : t('toasts:diagram.layerOrder.removed', {
           count: constraints,
-          defaultValue_one: 'The step’s layer constraint was for its old pattern, so it was removed. Undo brings it back.',
+          defaultValue_one:
+            'The step’s layer constraint was for its old pattern, so it was removed. Undo brings it back.',
           defaultValue_other:
             'The step’s {{count}} layer constraints were for its old pattern, so they were removed. Undo brings them back.',
         })
@@ -204,7 +236,12 @@ export async function showLinkedStepAs(
   const step = store.diagram ? stepById(store.diagram, stepId) : null;
   if (step?.source?.kind !== 'cp' || isLockedStep(step) || store.diagramReadOnly) return false;
   // A saved Defox view is none of the ways: choosing one replaces it, as Pose does.
-  if (step.source.render.mode !== 'defox' && showAsOf(step.source.render) === way && step.picture !== null) return true;
+  if (
+    step.source.render.mode !== 'defox' &&
+    showAsOf(step.source.render) === way &&
+    step.picture !== null
+  )
+    return true;
   const open = openLinkedPoseOf(stepId);
   if (open) {
     // The open step's controller says why, if it could not; only a way shown is counted.
@@ -214,7 +251,10 @@ export async function showLinkedStepAs(
   }
   const render = renderToShowAs(step.source, way, startingSpread(stepId));
   // A step with no folded pose of its own starts it where the step before left the paper.
-  const carry = store.diagram && startsFoldedAfresh(step.source, way) ? poseCarryFor(store.diagram, stepId) : null;
+  const carry =
+    store.diagram && startsFoldedAfresh(step.source, way)
+      ? poseCarryFor(store.diagram, stepId)
+      : null;
   const outcome = await store.captureDiagramStep(stepId, {
     scope: step.source.scope,
     known: knownCreasesOf(step.source),
@@ -239,7 +279,10 @@ export async function showLinkedStepAs(
  * land takes the copy with it — a copy shown the old way is not what was
  * asked for. The copy's id, or null.
  */
-export async function duplicateLinkedStepAs(stepId: string, way: DiagramShowAs): Promise<string | null> {
+export async function duplicateLinkedStepAs(
+  stepId: string,
+  way: DiagramShowAs
+): Promise<string | null> {
   const store = useWorkspaceStore.getState();
   const step = store.diagram ? stepById(store.diagram, stepId) : null;
   if (step?.source?.kind !== 'cp' || isLockedStep(step) || store.diagramReadOnly) return null;
@@ -267,7 +310,8 @@ export async function duplicateLinkedStepAs(stepId: string, way: DiagramShowAs):
   else report(outcome, render, 'duplicate_as');
   if (outcome.status !== 'captured') {
     const now = useWorkspaceStore.getState();
-    if (duplicated !== undefined && now.diagramHistory.past.at(-1) === duplicated) now.undoDiagram();
+    if (duplicated !== undefined && now.diagramHistory.past.at(-1) === duplicated)
+      now.undoDiagram();
     return null;
   }
   trackDiagramStepShownAs(trackedShowAs(way), 'duplicate');
@@ -347,7 +391,8 @@ export function openDiagramStepInEdit(stepId: string): void {
 /** How a captured picture shows its pattern, for analytics. */
 export function captureKind(render: DiagramCpRender): DiagramCaptureKind {
   switch (render.mode) {
-    case 'defox': return 'defox';
+    case 'defox':
+      return 'defox';
     case 'crease-pattern':
       return 'crease_pattern';
     case 'folded-flat':
@@ -360,7 +405,11 @@ export function captureKind(render: DiagramCpRender): DiagramCaptureKind {
 }
 
 /** Count what a capture came to, and say what the user needs told. */
-function report(outcome: DiagramCaptureOutcome, asked: DiagramCpRender, via: DiagramCaptureVia): void {
+function report(
+  outcome: DiagramCaptureOutcome,
+  asked: DiagramCpRender,
+  via: DiagramCaptureVia
+): void {
   trackCapture(outcome, asked, via);
   sayCaptureOutcome(outcome);
 }
@@ -400,7 +449,9 @@ function newAttentionOf(outcome: DiagramCaptureOutcome): LayerOrderAttention | n
  */
 export function trackStepLayerOrderAttention(attention: LayerOrderAttention): void {
   if (attention.count === 0) return;
-  trackLayerConstraintsNeedAttention(needsAttentionFact('diagram_step', attention.count).properties);
+  trackLayerConstraintsNeedAttention(
+    needsAttentionFact('diagram_step', attention.count).properties
+  );
 }
 
 /**
@@ -421,15 +472,24 @@ export function sayCaptureOutcome(outcome: DiagramCaptureOutcome): void {
               'toasts:diagram.capture.chosenOrderKept',
               'This step’s chosen layer order needs attention, so it keeps its picture.'
             )
-          : t('toasts:diagram.capture.layerOrderKept', 'This step’s layer constraints need attention, so it keeps its picture.')
+          : t(
+              'toasts:diagram.capture.layerOrderKept',
+              'This step’s layer constraints need attention, so it keeps its picture.'
+            )
       );
       return;
     case 'order-refused':
       // D3: the dialog's order is drawn as it was chosen, or not at all; so is the face its pin picked (P5).
       toast.error(
         outcome.unheld
-          ? t('toasts:diagram.layerOrder.holdRefused', 'The step couldn’t be folded holding that face still, so nothing changed.')
-          : t('toasts:diagram.layerOrder.refused', 'This layer order couldn’t be drawn, so nothing was changed.')
+          ? t(
+              'toasts:diagram.layerOrder.holdRefused',
+              'The step couldn’t be folded holding that face still, so nothing changed.'
+            )
+          : t(
+              'toasts:diagram.layerOrder.refused',
+              'This layer order couldn’t be drawn, so nothing was changed.'
+            )
       );
       return;
     case 'order-not-kept':
@@ -493,7 +553,10 @@ export function sayCaptureOutcome(outcome: DiagramCaptureOutcome): void {
       return;
     case 'unknown':
       toast.error(
-        t('toasts:diagram.capture.unknown', 'The crease pattern isn’t ready yet. Try again in a moment.')
+        t(
+          'toasts:diagram.capture.unknown',
+          'The crease pattern isn’t ready yet. Try again in a moment.'
+        )
       );
       return;
     case 'no-pattern':
@@ -545,7 +608,10 @@ export function sayLayerOrderLost(loadFailed: boolean, id?: string): void {
   // A step's ‹ › share a toast a try (`sayStepSolutionPress`); a capture's stands alone.
   const shared = id === undefined ? {} : { id };
   if (!loadFailed) {
-    const said = t('toasts:diagram.layerOrder.lost', 'Layer order stopped unexpectedly, so this step wasn’t changed.');
+    const said = t(
+      'toasts:diagram.layerOrder.lost',
+      'Layer order stopped unexpectedly, so this step wasn’t changed.'
+    );
     if (id === undefined) toast.error(said);
     else toast.error(said, shared);
     return;
@@ -602,10 +668,17 @@ function stepSolutionToastIds(tries: number): { readonly error: string; readonly
  * An order that can't be drawn said so through the capture. `tries` is how
  * many times the user has kept trying, for the toast's id.
  */
-export function sayStepSolutionPress(press: LayerOrderSolutionPress, keepTrying: () => void, tries = 0): void {
+export function sayStepSolutionPress(
+  press: LayerOrderSolutionPress,
+  keepTrying: () => void,
+  tries = 0
+): void {
   const t = i18n.t;
   const ids = stepSolutionToastIds(tries);
-  const keepTryingAction = { label: t('dialogs:layerOrder.keepTrying', 'Keep trying'), onClick: keepTrying };
+  const keepTryingAction = {
+    label: t('dialogs:layerOrder.keepTrying', 'Keep trying'),
+    onClick: keepTrying,
+  };
   // An error shows under the error id, and replaces a calm message of the same try.
   const id = ids.error;
   switch (press.status) {

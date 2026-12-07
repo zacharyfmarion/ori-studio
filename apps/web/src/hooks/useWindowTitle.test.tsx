@@ -178,7 +178,10 @@ describe('useWindowTitle', () => {
     // The deploy 308s `/welcome` to `/welcome/`, because the prerender writes a
     // real `dist/welcome/index.html`. So the trailing form is the one a crawler
     // fetching that URL directly ends up on.
-    mountWith({ workspaceTitle: 'Crane', dirty: false, ...singleTreemakerDesignTab() }, '/welcome/');
+    mountWith(
+      { workspaceTitle: 'Crane', dirty: false, ...singleTreemakerDesignTab() },
+      '/welcome/'
+    );
     expect(window.document.title).toBe(SITE_TITLE);
   });
 
@@ -195,12 +198,21 @@ describe('useWindowTitle', () => {
     // and switches language the way `useRouteLocale` does on `/zh-CN/…`.
     const page = CONTENT_PAGES.find((candidate) => candidate.id === 'download')!;
     preloadLocale('zh-CN');
-    i18n.addResourceBundle('zh-CN', 'site', { download: { pageTitle: '下载 Ori Studio' } }, true, true);
+    i18n.addResourceBundle(
+      'zh-CN',
+      'site',
+      { download: { pageTitle: '下载 Ori Studio' } },
+      true,
+      true
+    );
     await act(async () => {
       await i18n.changeLanguage('zh-CN');
     });
     try {
-      mountWith({ workspaceTitle: 'Crane', dirty: false, ...singleTreemakerDesignTab() }, pagePath(page, 'zh-CN'));
+      mountWith(
+        { workspaceTitle: 'Crane', dirty: false, ...singleTreemakerDesignTab() },
+        pagePath(page, 'zh-CN')
+      );
       expect(window.document.title).toBe('下载 Ori Studio');
     } finally {
       await act(async () => {
@@ -256,7 +268,10 @@ describe('useWindowTitle', () => {
       return null;
     }
     act(() => {
-      useWorkspaceStore.setState({ workspaceTitle: 'Crane', ...singleTreemakerDesignTab() } as never);
+      useWorkspaceStore.setState({
+        workspaceTitle: 'Crane',
+        ...singleTreemakerDesignTab(),
+      } as never);
     });
     act(() =>
       root?.render(

@@ -98,7 +98,11 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
   const pendingFocus = useRef<string | null>(null);
   const selectedIndex = entries.findIndex((entry) => entry.id === selectedId);
   // The tab stop's card stays mounted wherever the grid is scrolled.
-  const { columns, margin, measured, virtualizer } = useVirtualStepRows(listRef, rowIds, Math.max(0, selectedIndex));
+  const { columns, margin, measured, virtualizer } = useVirtualStepRows(
+    listRef,
+    rowIds,
+    Math.max(0, selectedIndex)
+  );
   /** The selection last brought into view: only a new one is revealed. */
   const revealed = useRef<string | null>(null);
 
@@ -121,7 +125,8 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
     }
     virtualizer.scrollToIndex(Math.floor(selectedIndex / columns), { align: 'auto' });
     // The grid places each card in a slot of its own; the card is the slot's option.
-    const card = slotElements.current.get(selectedId)?.querySelector<HTMLElement>('[role="option"]') ?? null;
+    const card =
+      slotElements.current.get(selectedId)?.querySelector<HTMLElement>('[role="option"]') ?? null;
     const active = document.activeElement;
     const nowhere = active === null || active === document.body;
     if (!(nowhere || listRef.current?.contains(active))) return;
@@ -157,13 +162,19 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
       role="listbox"
       aria-label={label}
       // The listbox is the tab stop while the selected card's row is not mounted.
-      tabIndex={rows.some((row) => row.index === Math.floor(Math.max(0, selectedIndex) / columns)) ? -1 : 0}
+      tabIndex={
+        rows.some((row) => row.index === Math.floor(Math.max(0, selectedIndex) / columns)) ? -1 : 0
+      }
       className={styles.grid}
       {...attributes}
       data-drop-target={dropTarget?.kind === 'grid' || undefined}
       onClick={deselect}
     >
-      <div className={styles.canvas} style={{ height: virtualizer.getTotalSize() }} onClick={deselect}>
+      <div
+        className={styles.canvas}
+        style={{ height: virtualizer.getTotalSize() }}
+        onClick={deselect}
+      >
         {rows.map((row) => (
           <div
             key={row.key}
@@ -178,7 +189,11 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
           >
             {slots.slice(row.index * columns, (row.index + 1) * columns).map((slot, column) => (
               // A slot, so the gap before the card is placed against it.
-              <div key={slot.entry.id} ref={(element) => keep(slot.entry.id, element)} className={styles.slot}>
+              <div
+                key={slot.entry.id}
+                ref={(element) => keep(slot.entry.id, element)}
+                className={styles.slot}
+              >
                 {insert && (
                   <div
                     aria-hidden

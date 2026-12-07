@@ -111,7 +111,12 @@ export type StepDiagramPrimitive =
    * fold-and-unfold arrow's filled head, a mountain fold's one-sided and
    * hollow. Its size is the drawing's, as the fold arrow's is.
    */
-  | { kind: 'one-way-arrow'; out: DiagramArc; fold: 'valley' | 'mountain'; hidden?: HiddenStretches }
+  | {
+      kind: 'one-way-arrow';
+      out: DiagramArc;
+      fold: 'valley' | 'mountain';
+      hidden?: HiddenStretches;
+    }
   /**
    * A fold arrow shaped by hand rather than an arc: its path, tail first, and
    * which fold it says — a valley's or a mountain's head, as a one-way arrow
@@ -261,7 +266,13 @@ export type StepDiagramPrimitive =
    * sights them from. A convex polygon, in sheet units.
    */
   | { kind: 'region'; corners: readonly (readonly [number, number])[] }
-  | { kind: 'point'; at: readonly [number, number]; style: DiagramPointStyleName; hidden?: HiddenStretches; radius?: number }
+  | {
+      kind: 'point';
+      at: readonly [number, number];
+      style: DiagramPointStyleName;
+      hidden?: HiddenStretches;
+      radius?: number;
+    }
   | { kind: 'label'; at: readonly [number, number]; text: string; style: DiagramPointStyleName };
 
 export interface StepDiagramModel {

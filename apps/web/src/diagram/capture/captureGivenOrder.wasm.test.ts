@@ -44,7 +44,13 @@ const available = existsSync(FOLD_WASM) && existsSync(CP_WASM);
 const SQUARE: FoldPaper = { shape: { kind: 'square' }, startSide: 'front' };
 const BOOK: FoldPlainOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
@@ -52,7 +58,13 @@ const BOOK: FoldPlainOp = {
 /** The book raised to 90° about y = ½: two stacks of two, so an order to send. */
 const BOOK_RAISED: FoldPlainOp = {
   ...BOOK,
-  line: { via: 'free', through: [[0, 0.5], [0.5, 0.5]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.5],
+      [0.5, 0.5],
+    ],
+  },
   moving: [0.25, 0.75],
   angle: 90,
   on: [0.25, 0.75],
@@ -66,7 +78,12 @@ function landed<T>(outcome: FoldEngineOutcome<T>): T {
 function box(segments: readonly OristudioCpLineSegment[]) {
   const xs = segments.flatMap((s) => [s.a.x, s.b.x]);
   const ys = segments.flatMap((s) => [s.a.y, s.b.y]);
-  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+  return {
+    minX: Math.min(...xs),
+    minY: Math.min(...ys),
+    maxX: Math.max(...xs),
+    maxY: Math.max(...ys),
+  };
 }
 
 /** The capture's 3D calls on the real kernel, counted: which of them a capture made, from the face it held. */
@@ -75,7 +92,13 @@ function countingRuntime(document: number) {
   const runtime = {
     fold3d: async (lineIds: number[], _model: unknown, startingFace: number) => {
       calls.searched += 1;
-      return folded_figure_fold_3d(document, lineIds, startingFace, null, 0) as OristudioCpFold3dFoldResult;
+      return folded_figure_fold_3d(
+        document,
+        lineIds,
+        startingFace,
+        null,
+        0
+      ) as OristudioCpFold3dFoldResult;
     },
     fold3dWithOrder: async (
       lineIds: number[],
@@ -84,7 +107,14 @@ function countingRuntime(document: number) {
       startingFace: number
     ) => {
       calls.given += 1;
-      return folded_figure_fold_3d_with_order(document, lineIds, startingFace, order, null, 0) as OristudioCpFold3dFoldResult;
+      return folded_figure_fold_3d_with_order(
+        document,
+        lineIds,
+        startingFace,
+        order,
+        null,
+        0
+      ) as OristudioCpFold3dFoldResult;
     },
   } as unknown as CpCaptureRuntime;
   return { runtime, calls };
@@ -109,15 +139,24 @@ describe.skipIf(!available)('the Diagram’s capture of creases a 3D Send to Edi
     if (!sent.folded) throw new Error('a 3D state sends an order');
     expect(sent.folded.order.orders.length).toBeGreaterThan(0);
 
-    const handle = load_fold(foldSendToEditPayload(sent.text, { label: 'Send to Edit', filename: 'Book.fold' }).text, 'Book');
+    const handle = load_fold(
+      foldSendToEditPayload(sent.text, { label: 'Send to Edit', filename: 'Book.fold' }).text,
+      'Book'
+    );
     try {
       const document = document_snapshot(handle) as OristudioCpDocumentSnapshot;
       const segments = document.crease_pattern.line_segments;
       const bounds = box(segments);
       const order = placedSentOrder(sent.folded.order, sent.folded.bounds, bounds);
       // Edit's figure of the send: folded over every crease the send brought, its order kept.
-      const figure = { sourceBounds: bounds, folded3d: { given_order: JSON.stringify(order) } } as never;
-      const route = resolveFoldRoute(document, segments.map((_, index) => index + 1));
+      const figure = {
+        sourceBounds: bounds,
+        folded3d: { given_order: JSON.stringify(order) },
+      } as never;
+      const route = resolveFoldRoute(
+        document,
+        segments.map((_, index) => index + 1)
+      );
       if (route.kind !== 'spatial') throw new Error('the send folds in 3D');
 
       // Its creases, exactly: the figure's order.
@@ -125,11 +164,21 @@ describe.skipIf(!available)('the Diagram’s capture of creases a 3D Send to Edi
       expect(lookup(route.lineIds)).toEqual(order);
       // Fewer creases, or a figure with no order given (searched in Edit): none.
       expect(lookup(route.lineIds.slice(1))).toBeNull();
-      expect(figuresGivenOrder(document, [{ sourceBounds: bounds, folded3d: {} } as never])(route.lineIds)).toBeNull();
+      expect(
+        figuresGivenOrder(document, [{ sourceBounds: bounds, folded3d: {} } as never])(
+          route.lineIds
+        )
+      ).toBeNull();
 
       const model = captureModel(document, 'front');
       const drawn = countingRuntime(handle);
-      const given = await capture3dFold(drawn.runtime, route.lineIds, model, HELD_FACE, lookup(route.lineIds));
+      const given = await capture3dFold(
+        drawn.runtime,
+        route.lineIds,
+        model,
+        HELD_FACE,
+        lookup(route.lineIds)
+      );
       expect(drawn.calls).toEqual({ searched: 0, given: 1 });
       expect(given.status).toBe('placed');
       if (given.status === 'placed') {
@@ -149,7 +198,10 @@ describe.skipIf(!available)('the Diagram’s capture of creases a 3D Send to Edi
       // An order that no longer fits the creases — a face's witness moved off the paper — is searched too.
       const moved: OristudioCpFold3dGivenOrder = JSON.parse(JSON.stringify(order));
       expect(moved.faces.length).toBeGreaterThan(0);
-      moved.faces[0] = [bounds.maxX + 10 * (bounds.maxX - bounds.minX), bounds.maxY + 10 * (bounds.maxY - bounds.minY)];
+      moved.faces[0] = [
+        bounds.maxX + 10 * (bounds.maxX - bounds.minX),
+        bounds.maxY + 10 * (bounds.maxY - bounds.minY),
+      ];
       const stale = countingRuntime(handle);
       const fallback = await capture3dFold(stale.runtime, route.lineIds, model, HELD_FACE, moved);
       expect(stale.calls).toEqual({ searched: 1, given: 1 });

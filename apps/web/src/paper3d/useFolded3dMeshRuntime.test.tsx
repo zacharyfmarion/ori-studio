@@ -23,21 +23,17 @@ const mock = vi.hoisted(() => ({
     releaseFolded3dMesh: vi.fn(async () => {}),
     setFolded3dMeshRenderSettings: vi.fn(
       () =>
-        new Promise<{ bitmap: ImageBitmap | null } | null>(
-          (resolve, reject) => {
-            mock.frames.push(resolve);
-            mock.failures.push(reject);
-          }
-        )
+        new Promise<{ bitmap: ImageBitmap | null } | null>((resolve, reject) => {
+          mock.frames.push(resolve);
+          mock.failures.push(reject);
+        })
     ),
     setFolded3dMeshCamera: vi.fn(
       () =>
-        new Promise<{ bitmap: ImageBitmap | null } | null>(
-          (resolve, reject) => {
-            mock.frames.push(resolve);
-            mock.failures.push(reject);
-          }
-        )
+        new Promise<{ bitmap: ImageBitmap | null } | null>((resolve, reject) => {
+          mock.frames.push(resolve);
+          mock.failures.push(reject);
+        })
     ),
   },
 }));
@@ -62,7 +58,8 @@ beforeEach(() => {
 });
 
 const camera = (yaw: number) => ({ yaw, pitch: 0, zoom: 1 });
-const bitmap = (width = 0, height = 0) => ({ width, height, close: vi.fn() }) as unknown as ImageBitmap;
+const bitmap = (width = 0, height = 0) =>
+  ({ width, height, close: vi.fn() }) as unknown as ImageBitmap;
 async function mount() {
   const present = vi.fn();
   let current: Folded3dMeshRuntime;
@@ -87,8 +84,7 @@ async function mount() {
 it('presents slow completed frames during input and sends only the newest waiting camera', async () => {
   const h = await mount();
   act(() => {
-    for (let yaw = 0; yaw < 100; yaw++)
-      h.runtime.setCamera(camera(yaw), 100 + yaw, 100);
+    for (let yaw = 0; yaw < 100; yaw++) h.runtime.setCamera(camera(yaw), 100 + yaw, 100);
   });
   expect(mock.client.setFolded3dMeshCamera).toHaveBeenCalledTimes(1);
   const first = bitmap();
@@ -101,8 +97,7 @@ it('presents slow completed frames during input and sends only the newest waitin
     undefined
   );
   act(() => {
-    for (let yaw = 100; yaw < 200; yaw++)
-      h.runtime.setCamera(camera(yaw), 300, 200);
+    for (let yaw = 100; yaw < 200; yaw++) h.runtime.setCamera(camera(yaw), 300, 200);
   });
   expect(mock.client.setFolded3dMeshCamera).toHaveBeenCalledTimes(2);
   await act(async () => mock.frames[1]!({ bitmap: bitmap() }));
@@ -126,9 +121,7 @@ it.each(['bitmap', 'eviction'] as const)(
     await h.render({} as Folded3dMesh);
     act(() => h.runtime.setCamera(camera(1), 100, 100));
     const late = bitmap();
-    await act(async () =>
-      mock.frames[0]!(reply === 'bitmap' ? { bitmap: late } : null)
-    );
+    await act(async () => mock.frames[0]!(reply === 'bitmap' ? { bitmap: late } : null));
     expect(late.close).toHaveBeenCalledTimes(reply === 'bitmap' ? 1 : 0);
     expect(h.present).not.toHaveBeenCalled();
     expect(mock.client.loadFolded3dMesh).toHaveBeenCalledTimes(2);
@@ -155,9 +148,7 @@ it('coalesces settings and camera together, including settings-only initializati
     h.runtime.setCamera(camera(1), 200, 300);
     h.runtime.setRenderSettings(latest);
   });
-  expect(
-    mock.client.setFolded3dMeshRenderSettings
-  ).toHaveBeenCalledExactlyOnceWith(1, initial);
+  expect(mock.client.setFolded3dMeshRenderSettings).toHaveBeenCalledExactlyOnceWith(1, initial);
   expect(mock.client.setFolded3dMeshCamera).not.toHaveBeenCalled();
   await act(async () => mock.frames[0]!({ bitmap: null }));
   expect(mock.client.setFolded3dMeshCamera).toHaveBeenCalledExactlyOnceWith(
@@ -208,11 +199,8 @@ it('releases the queue on failure and still sends the trailing view', async () =
 });
 
 describe('options for a pane that pans, tints and picks', () => {
-  const drawn = (width: number) =>
-    ({ width, height: 100, scale: 1 }) as unknown as CameraUniforms;
-  const fills: SpatialFaceFills = [
-    { faces: [0, 2], color: [0.3, 0.7, 0.6], mix: 0.3 },
-  ];
+  const drawn = (width: number) => ({ width, height: 100, scale: 1 }) as unknown as CameraUniforms;
+  const fills: SpatialFaceFills = [{ faces: [0, 2], color: [0.3, 0.7, 0.6], mix: 0.3 }];
 
   it('sends the principal point with the camera, and none when absent', async () => {
     const h = await mount();
@@ -295,9 +283,11 @@ describe('options for a pane that pans, tints and picks', () => {
     expect(mock.client.setFolded3dMeshRenderSettings).not.toHaveBeenCalled();
     const settings = { displacementScale: 0 } as RenderSettings;
     act(() => h.runtime.setRenderSettings(settings));
-    expect(
-      mock.client.setFolded3dMeshRenderSettings
-    ).toHaveBeenCalledExactlyOnceWith(1, settings, fills);
+    expect(mock.client.setFolded3dMeshRenderSettings).toHaveBeenCalledExactlyOnceWith(
+      1,
+      settings,
+      fills
+    );
     await h.unmount();
   });
 
@@ -328,7 +318,10 @@ describe('options for a pane that pans, tints and picks', () => {
 
 describe('a camera asked again with nothing changed', () => {
   /** A frame drawn at a size, as the worker answers: a bitmap that size, and its camera in the same pixels. */
-  const drawnAt = (width: number, height: number): Frame => ({ bitmap: bitmap(width, height), camera: { width, height } as CameraUniforms });
+  const drawnAt = (width: number, height: number): Frame => ({
+    bitmap: bitmap(width, height),
+    camera: { width, height } as CameraUniforms,
+  });
   /** The reply to the message in flight. */
   const land = (frame: Frame) => act(async () => mock.frames.at(-1)!(frame));
   const fail = () => act(async () => mock.failures.at(-1)!(new Error('transient')));
@@ -390,9 +383,18 @@ describe('a camera asked again with nothing changed', () => {
       expect(sent()).toBe(2);
       // That frame does not reach the screen whole: camera 0's picture would stay up. Camera 1 goes again.
       if (how === 'fails') await fail();
-      else await land(how === 'comes back with no picture' ? { bitmap: null, camera: { width: 100, height: 100 } as CameraUniforms } : drawnAt(50, 50));
+      else
+        await land(
+          how === 'comes back with no picture'
+            ? { bitmap: null, camera: { width: 100, height: 100 } as CameraUniforms }
+            : drawnAt(50, 50)
+        );
       expect(sent()).toBe(3);
-      expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(1, { view: camera(1), width: 100, height: 100 }, undefined);
+      expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(
+        1,
+        { view: camera(1), width: 100, height: 100 },
+        undefined
+      );
       // Once: if that fails too, nothing more is sent until a camera is asked.
       await fail();
       expect(sent()).toBe(3);
@@ -454,19 +456,33 @@ describe('a camera asked again with nothing changed', () => {
       h.runtime.setCamera(camera(0), 100, 100);
     });
     await land(drawnAt(100, 100));
-    expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(1, { view: camera(0), width: 100, height: 100 }, settings);
+    expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(
+      1,
+      { view: camera(0), width: 100, height: 100 },
+      settings
+    );
     await land(drawnAt(100, 100));
     act(() => h.runtime.setCamera(camera(0), 100, 100));
     expect(sent()).toBe(2);
     const fills: SpatialFaceFills = [{ faces: [1], color: [1, 0, 0], mix: 0.5 }];
     act(() => h.runtime.setFaceFills(fills));
-    expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(1, { view: camera(0), width: 100, height: 100 }, settings, fills);
+    expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(
+      1,
+      { view: camera(0), width: 100, height: 100 },
+      settings,
+      fills
+    );
     await land(drawnAt(100, 100));
     act(() => h.runtime.setCamera(camera(0), 100, 100));
     expect(sent()).toBe(3);
     // A new mesh draws at once at the camera it has, and then holds it.
     await h.render({} as Folded3dMesh);
-    expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(2, { view: camera(0), width: 100, height: 100 }, settings, fills);
+    expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(
+      2,
+      { view: camera(0), width: 100, height: 100 },
+      settings,
+      fills
+    );
     await land(drawnAt(100, 100));
     act(() => h.runtime.setCamera(camera(0), 100, 100));
     expect(sent()).toBe(4);
@@ -474,7 +490,12 @@ describe('a camera asked again with nothing changed', () => {
     act(() => h.runtime.setRenderSettings(settings));
     await land(null);
     expect(mock.client.loadFolded3dMesh).toHaveBeenCalledTimes(3);
-    expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(3, { view: camera(0), width: 100, height: 100 }, settings, fills);
+    expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(
+      3,
+      { view: camera(0), width: 100, height: 100 },
+      settings,
+      fills
+    );
     await h.unmount();
   });
 
@@ -525,8 +546,11 @@ describe('mesh loads', () => {
   function heldLoads(count: number) {
     const landings: ((info: Loaded) => void)[] = [];
     for (let k = 0; k < count; k += 1)
-      mock.client.loadFolded3dMesh.mockImplementationOnce(() => new Promise<Loaded>((resolve) => landings.push(resolve)));
-    return (k: number, token: number) => act(async () => landings[k]!({ token, shallowDepthBuffer: false }));
+      mock.client.loadFolded3dMesh.mockImplementationOnce(
+        () => new Promise<Loaded>((resolve) => landings.push(resolve))
+      );
+    return (k: number, token: number) =>
+      act(async () => landings[k]!({ token, shallowDepthBuffer: false }));
   }
 
   it('keeps one load in flight and only the newest mesh waiting: one passed over while it waits is never loaded', async () => {
@@ -550,7 +574,11 @@ describe('mesh loads', () => {
     expect(mock.client.setFolded3dMeshCamera).not.toHaveBeenCalled();
     await landLoad(1, 12);
     expect(h.runtime.status).toBe('ready');
-    expect(mock.client.setFolded3dMeshCamera).toHaveBeenCalledExactlyOnceWith(12, { view: camera(3), width: 100, height: 100 }, undefined);
+    expect(mock.client.setFolded3dMeshCamera).toHaveBeenCalledExactlyOnceWith(
+      12,
+      { view: camera(3), width: 100, height: 100 },
+      undefined
+    );
     expect(mock.client.loadFolded3dMesh).toHaveBeenCalledTimes(2);
     await h.unmount();
   });
@@ -581,16 +609,29 @@ describe('under StrictMode, which runs a new view’s effects twice and keeps it
     const made: {
       alive: boolean;
       loads: ((info: Loaded) => void)[];
-      client: Record<'attachBitmapOutput' | 'loadFolded3dMesh' | 'releaseFolded3dMesh' | 'setFolded3dMeshCamera' | 'setFolded3dMeshRenderSettings', ReturnType<typeof vi.fn>>;
+      client: Record<
+        | 'attachBitmapOutput'
+        | 'loadFolded3dMesh'
+        | 'releaseFolded3dMesh'
+        | 'setFolded3dMeshCamera'
+        | 'setFolded3dMeshRenderSettings',
+        ReturnType<typeof vi.fn>
+      >;
     }[] = [];
     const start = () => {
-      const answer = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => worker.alive && resolve(value), 0));
+      const answer = <T,>(value: T) =>
+        new Promise<T>((resolve) => setTimeout(() => worker.alive && resolve(value), 0));
       const worker: (typeof made)[number] = {
         alive: true,
         loads: [],
         client: {
           attachBitmapOutput: vi.fn(() => answer(undefined)),
-          loadFolded3dMesh: vi.fn(() => new Promise<Loaded>((resolve) => worker.loads.push((info) => worker.alive && resolve(info)))),
+          loadFolded3dMesh: vi.fn(
+            () =>
+              new Promise<Loaded>((resolve) =>
+                worker.loads.push((info) => worker.alive && resolve(info))
+              )
+          ),
           releaseFolded3dMesh: vi.fn(() => answer(undefined)),
           setFolded3dMeshCamera: vi.fn(() => answer({ bitmap: null })),
           setFolded3dMeshRenderSettings: vi.fn(() => answer({ bitmap: null })),
@@ -617,9 +658,11 @@ describe('under StrictMode, which runs a new view’s effects twice and keeps it
   }
   /** Turns for the workers' answers to arrive. */
   const turns = async (count = 10) => {
-    for (let k = 0; k < count; k += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 1)));
+    for (let k = 0; k < count; k += 1)
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 1)));
   };
-  const land = (worker: SimWorker, k: number, token: number) => act(async () => worker.loads[k]!({ token, shallowDepthBuffer: false }));
+  const land = (worker: SimWorker, k: number, token: number) =>
+    act(async () => worker.loads[k]!({ token, shallowDepthBuffer: false }));
   async function mountStrict(mesh: Folded3dMesh) {
     let current: Folded3dMeshRuntime;
     const root = createRoot(document.createElement('div'));
@@ -658,7 +701,11 @@ describe('under StrictMode, which runs a new view’s effects twice and keeps it
     await turns();
     expect(h.runtime.status).toBe('ready');
     act(() => h.runtime.setCamera(camera(0), 100, 100));
-    expect(live.client.setFolded3dMeshCamera).toHaveBeenCalledExactlyOnceWith(7, { view: camera(0), width: 100, height: 100 }, undefined);
+    expect(live.client.setFolded3dMeshCamera).toHaveBeenCalledExactlyOnceWith(
+      7,
+      { view: camera(0), width: 100, height: 100 },
+      undefined
+    );
     await h.unmount();
   });
 

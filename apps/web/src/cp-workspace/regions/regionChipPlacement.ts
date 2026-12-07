@@ -102,9 +102,7 @@ export function regionChipPlacement(
   const maxTop = Math.max(minTop, boundary.bottom - REGION_CHIP_BOUNDARY_PADDING - barHeight);
   const above = anchor.top - REGION_CHIP_GAP - barHeight;
   const top =
-    above >= minTop
-      ? above
-      : Math.min(Math.max(anchor.top + REGION_CHIP_GAP, minTop), maxTop);
+    above >= minTop ? above : Math.min(Math.max(anchor.top + REGION_CHIP_GAP, minTop), maxTop);
 
   return { left, top, width };
 }

@@ -30,7 +30,12 @@ export type FoldHistory = SnapshotHistory<FoldSequences>;
  * A tuple rather than only a type so a test can prove each project-replacing
  * entry point resets every key without keeping its own copy of the list.
  */
-export const FOLD_SCOPED_KEYS = ['foldSequences', 'foldHistory', 'foldLoadId', 'foldReader'] as const;
+export const FOLD_SCOPED_KEYS = [
+  'foldSequences',
+  'foldHistory',
+  'foldLoadId',
+  'foldReader',
+] as const;
 
 /**
  * Everything scoped to the fold sequences. Not `Partial`: adding a key to
@@ -69,7 +74,9 @@ export function pickFoldState(state: WorkspaceState): FoldScopedState {
  * D7), so showing another is a change to this and the UI only. Null for none:
  * the first edit creates one.
  */
-export function shownFoldSequence(state: Pick<WorkspaceState, 'foldSequences'>): HeldFoldSequence | null {
+export function shownFoldSequence(
+  state: Pick<WorkspaceState, 'foldSequences'>
+): HeldFoldSequence | null {
   return state.foldSequences[0] ?? null;
 }
 
@@ -83,7 +90,10 @@ export function isShownFoldSequenceReadOnly(state: Pick<WorkspaceState, 'foldSeq
  * (`settleFoldReaderState`): a state naming another, or none, starts at its
  * sheet. Null with no sequence.
  */
-export function settledFoldReader(reader: FoldReaderState | null, sequences: FoldSequences): FoldReaderState | null {
+export function settledFoldReader(
+  reader: FoldReaderState | null,
+  sequences: FoldSequences
+): FoldReaderState | null {
   const shown = sequences[0];
   if (!shown) return null;
   return settleFoldReaderState(reader ?? initialFoldReaderState(shown.document.id), shown.document);
@@ -109,7 +119,10 @@ export function foldReaderAfter(
   const document = shown.document;
   const state = reader?.sequenceId === document.id ? reader : initialFoldReaderState(document.id);
   // A sequence the change brought into being held no steps before it.
-  const was = before.find((held) => held.document.id === document.id)?.document ?? { ...document, steps: [] };
+  const was = before.find((held) => held.document.id === document.id)?.document ?? {
+    ...document,
+    steps: [],
+  };
   return reconcileFoldReaderState(state, { before: was, after: document, cause });
 }
 
@@ -135,7 +148,8 @@ export function foldSequenceDataBytes(sequences: FoldSequences): number {
   for (const { document } of sequences) {
     for (const node of document.steps) {
       if (isLockedStep(node)) total += carriedBytes(node.unknown);
-      else if (node.op.kind === 'cp-jump') total += node.op.cpJson.length + node.op.orderJson.length;
+      else if (node.op.kind === 'cp-jump')
+        total += node.op.cpJson.length + node.op.orderJson.length;
     }
   }
   return total;

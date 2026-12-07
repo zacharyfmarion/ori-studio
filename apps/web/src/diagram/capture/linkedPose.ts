@@ -1,4 +1,4 @@
-import {withSpreadCamera} from '../../layer-spread/presentation';
+import { withSpreadCamera } from '../../layer-spread/presentation';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
 import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
@@ -14,10 +14,7 @@ import type {
   OristudioCpDocumentSnapshot,
   OristudioCpFold3dRefusal,
 } from '../../engine/oristudioCpTypes';
-import {
-  antipodalCamera,
-  type FoldedFigureCamera,
-} from '../../paper3d/folded3dCamera';
+import { antipodalCamera, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type { SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import {
   LAYER_SPREAD_EDIT_VERBS,
@@ -107,7 +104,10 @@ export type LinkedPoseRequest =
     }
   | { verb: 'paper-side'; side: 'front' | 'back' }
   | { verb: 'flip-creases'; on: boolean }
-  | ({ verb: 'layer-order'; render: Extract<DiagramCpRender, { mode: 'folded-flat' }> } & AppliedLayerOrder);
+  | ({
+      verb: 'layer-order';
+      render: Extract<DiagramCpRender, { mode: 'folded-flat' }>;
+    } & AppliedLayerOrder);
 
 /** The verbs that set one field of a spread: each a no-op on a fold with none, or of the other kind. */
 function isSpreadFieldRequest(request: LinkedPoseRequest): request is LayerSpreadEdit {
@@ -249,12 +249,24 @@ export async function poseLinkedStep(
     { side, rotationDeg, foldCase, spread, presentation }: FlatPose,
     move?: 'turn-over' | 'next-solution',
     knownCases?: number,
-    { upright = false, applied, carry: offered }: { upright?: boolean; applied?: AppliedLayerOrder; carry?: PoseCarryLookup } = {}
+    {
+      upright = false,
+      applied,
+      carry: offered,
+    }: { upright?: boolean; applied?: AppliedLayerOrder; carry?: PoseCarryLookup } = {}
   ): Promise<LinkedPoseResult> => {
     // Another layer order is a search of the held fold; one already found, a jump to it.
     const posed = applied
       ? await session.flatWithOrder(document, creases.foldLineIds, side, applied)
-      : await session.flat(document, creases.foldLineIds, startingFace, side, foldCase, knownCases, layerOrder);
+      : await session.flat(
+          document,
+          creases.foldLineIds,
+          startingFace,
+          side,
+          foldCase,
+          knownCases,
+          layerOrder
+        );
     // The dialog's order, which the kernel cannot draw: nothing changes (D3).
     if (!posed) return { status: 'order-refused' };
     let state = posed;
@@ -268,7 +280,15 @@ export async function poseLinkedStep(
         const other =
           carried.side === state.side
             ? state
-            : await session.flat(document, creases.foldLineIds, startingFace, carried.side, foldCase, knownCases, layerOrder);
+            : await session.flat(
+                document,
+                creases.foldLineIds,
+                startingFace,
+                carried.side,
+                foldCase,
+                knownCases,
+                layerOrder
+              );
         if (other) {
           state = other;
           turnDeg = carried.rotationDeg;
@@ -303,7 +323,13 @@ export async function poseLinkedStep(
     };
   };
 
-  const spatial = async (camera: FoldedFigureCamera, side: 'front' | 'back', spread: SpatialSpread | null | undefined = render.mode === 'folded-3d' ? render.spread : undefined): Promise<LinkedPoseResult> => {
+  const spatial = async (
+    camera: FoldedFigureCamera,
+    side: 'front' | 'back',
+    spread: SpatialSpread | null | undefined = render.mode === 'folded-3d'
+      ? render.spread
+      : undefined
+  ): Promise<LinkedPoseResult> => {
     const held = await session.spatial(document, creases.foldLineIds, startingFace);
     if (held.kind === 'refused') return { status: 'refused', refusal: held.refusal };
     if (spread && held.fold.snapshot.verdict.verdict !== 'folded') return { status: 'unavailable' };
@@ -335,7 +361,8 @@ export async function poseLinkedStep(
     const target = renderToShowAs({ render, remembered }, 'folded', spreadStart.any);
     if (target.mode === 'folded-flat' && !spatialRoute) {
       // With no folded pose of its own, it starts where the step before left the paper.
-      const offered = carry && startsFoldedAfresh({ render, remembered }, 'folded') ? carry() : undefined;
+      const offered =
+        carry && startsFoldedAfresh({ render, remembered }, 'folded') ? carry() : undefined;
       return flat(target, undefined, undefined, offered ? { carry: offered } : {});
     }
     if (target.mode === 'folded-3d' && spatialRoute) return spatial(target.camera, target.side);
@@ -355,7 +382,12 @@ export async function poseLinkedStep(
   ): Promise<LinkedPoseResult> => {
     const picture = await captureSimulated(still, view, style);
     if (!picture) return { status: 'unavailable' };
-    const render: DiagramCpRender = { mode: 'simulated', foldPercent, view, ...(shape ? { shape } : {}) };
+    const render: DiagramCpRender = {
+      mode: 'simulated',
+      foldPercent,
+      view,
+      ...(shape ? { shape } : {}),
+    };
     return { status: 'posed', render, picture, noLayerOrder: false };
   };
 
@@ -368,9 +400,14 @@ export async function poseLinkedStep(
     // A flat fold's, in the pose it was opened on: creases that fold in 3D now cannot take it.
     if (spatialRoute) return { status: 'order-refused' };
     const { side, rotationDeg, foldCase, spread } = request.render;
-    return flat({ side, rotationDeg, foldCase, ...(spread ? { spread } : {}) }, undefined, undefined, {
-      applied: { applied: request.applied, frame: request.frame },
-    });
+    return flat(
+      { side, rotationDeg, foldCase, ...(spread ? { spread } : {}) },
+      undefined,
+      undefined,
+      {
+        applied: { applied: request.applied, frame: request.frame },
+      }
+    );
   }
   const { verb } = request;
   if (verb === 'show-simulated') {
@@ -383,9 +420,12 @@ export async function poseLinkedStep(
     // Nothing folded to keep: let the kernel have its memory back.
     session.dispose();
     const target = renderToShowAs({ render, remembered }, 'crease-pattern');
-    return creasePattern(target.mode === 'crease-pattern' ? target : { mode: 'crease-pattern', rotationDeg: 0 });
+    return creasePattern(
+      target.mode === 'crease-pattern' ? target : { mode: 'crease-pattern', rotationDeg: 0 }
+    );
   }
-  if (render.mode === 'defox') return verb === 'show-folded' ? foldedAsRemembered() : { status: 'unavailable' };
+  if (render.mode === 'defox')
+    return verb === 'show-folded' ? foldedAsRemembered() : { status: 'unavailable' };
   if (render.mode === 'simulated') {
     switch (verb) {
       case 'show-folded':
@@ -439,16 +479,34 @@ export async function poseLinkedStep(
     const { rotationDeg, foldCase, spread } = render;
     const pose: FlatPose = { ...render };
     if (request.verb === 'spread-presentation' && spread?.kind === 'connected') {
-      return flat({...pose, presentation: {...render.presentation, kind: request.kind,
-        camera: render.presentation?.camera ?? DEFAULT_FOLDED_3D_CAMERA, orderSide: render.presentation?.orderSide ?? 'front'}});
+      return flat({
+        ...pose,
+        presentation: {
+          ...render.presentation,
+          kind: request.kind,
+          camera: render.presentation?.camera ?? DEFAULT_FOLDED_3D_CAMERA,
+          orderSide: render.presentation?.orderSide ?? 'front',
+        },
+      });
     }
-    if (request.verb === 'orbit' && spread?.kind === 'connected' && render.presentation?.kind === 'perspective') {
-      return flat({...pose, presentation: withSpreadCamera(render.presentation,request.camera)});
+    if (
+      request.verb === 'orbit' &&
+      spread?.kind === 'connected' &&
+      render.presentation?.kind === 'perspective'
+    ) {
+      return flat({ ...pose, presentation: withSpreadCamera(render.presentation, request.camera) });
     }
-    if(spread?.kind==='connected' && render.presentation?.kind==='perspective') {
-      const camera = verb==='turn-over' ? antipodalCamera(render.presentation.camera)
-        : verb==='view-top' ? VIEW_TOP : verb==='reset' ? DEFAULT_FOLDED_3D_CAMERA : null;
-      if(camera)return flat({...pose,presentation:withSpreadCamera(render.presentation,camera)});
+    if (spread?.kind === 'connected' && render.presentation?.kind === 'perspective') {
+      const camera =
+        verb === 'turn-over'
+          ? antipodalCamera(render.presentation.camera)
+          : verb === 'view-top'
+            ? VIEW_TOP
+            : verb === 'reset'
+              ? DEFAULT_FOLDED_3D_CAMERA
+              : null;
+      if (camera)
+        return flat({ ...pose, presentation: withSpreadCamera(render.presentation, camera) });
     }
     switch (verb) {
       case 'show-folded':
@@ -458,7 +516,10 @@ export async function poseLinkedStep(
       case 'rotate-right':
         return flat({ ...pose, rotationDeg: turned(rotationDeg, POSE_ROTATION_STEP_DEG) });
       case 'rotate-to':
-        return flat({ ...pose, rotationDeg: turned(request.verb === 'rotate-to' ? request.degrees : rotationDeg, 0) });
+        return flat({
+          ...pose,
+          rotationDeg: turned(request.verb === 'rotate-to' ? request.degrees : rotationDeg, 0),
+        });
       case 'upright':
         // A mirror axis vertical (Zach, 2026-10-05): the nearer way, or from upright the other way up.
         return flat(pose, undefined, undefined, { upright: true });
@@ -481,7 +542,8 @@ export async function poseLinkedStep(
       }
       case 'spread-kind':
         // The other kind, from where the steps before left it: each kind keeps its own settings.
-        if (!spread || request.verb !== 'spread-kind' || spread.kind === request.kind) return flat(pose);
+        if (!spread || request.verb !== 'spread-kind' || spread.kind === request.kind)
+          return flat(pose);
         return flat({ ...pose, spread: spreadStart[request.kind] });
       case 'spread-amount':
       case 'spread-direction':
@@ -501,9 +563,19 @@ export async function poseLinkedStep(
   const fromSide = (view: FoldedFigureCamera) => (side === 'back' ? antipodalCamera(view) : view);
   switch (verb) {
     case 'spread-layers':
-      return spatial(camera, side, render.spread ? null : { kind: 'spatial', version: 1, amount: 1 });
+      return spatial(
+        camera,
+        side,
+        render.spread ? null : { kind: 'spatial', version: 1, amount: 1 }
+      );
     case 'spread-amount':
-      return spatial(camera, side, render.spread && request.verb === 'spread-amount' ? { ...render.spread, amount: clampSpatialSpreadAmount(request.amount) } : undefined);
+      return spatial(
+        camera,
+        side,
+        render.spread && request.verb === 'spread-amount'
+          ? { ...render.spread, amount: clampSpatialSpreadAmount(request.amount) }
+          : undefined
+      );
     case 'orbit':
       return spatial(request.verb === 'orbit' ? request.camera : camera, side);
     case 'turn-over':
@@ -525,7 +597,10 @@ export async function poseLinkedStep(
  * still turn it the way they look. Turned back, the turn it had. A Fold
  * step's crease pattern turns over by the same rule (`foldStepActions`).
  */
-export function turnedOverFrom(render: DiagramCreasePatternRender, posed: DiagramCreasePatternRender): DiagramCreasePatternRender {
+export function turnedOverFrom(
+  render: DiagramCreasePatternRender,
+  posed: DiagramCreasePatternRender
+): DiagramCreasePatternRender {
   if (creasesFlipped(render) === creasesFlipped(posed)) return posed;
   return { ...posed, rotationDeg: turned(-posed.rotationDeg, 0) };
 }

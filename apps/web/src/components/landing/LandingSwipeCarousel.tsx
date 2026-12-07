@@ -72,11 +72,7 @@ function prefersReducedMotion(): boolean {
  * list; these three are short and benefit from being swiped. The two share the
  * parts worth sharing — `LandingFigure` — and nothing else.
  */
-export function LandingSwipeCarousel({
-  label,
-  items,
-  showTabs = true,
-}: LandingSwipeCarouselProps) {
+export function LandingSwipeCarousel({ label, items, showTabs = true }: LandingSwipeCarouselProps) {
   const { t } = useTranslation();
   const baseId = useId();
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -225,10 +221,12 @@ export function LandingSwipeCarousel({
               // track scrollable — but they are not content anyone is shown.
               aria-hidden={index === active ? undefined : true}
             >
-              <LandingFigure name={item.figure} alt={item.figureAlt} sizes={LANDING_FIGURE_SIZES.wide} />
-              {showTabs ? null : (
-                <h3 className="landing-swipe__slide-title">{item.title}</h3>
-              )}
+              <LandingFigure
+                name={item.figure}
+                alt={item.figureAlt}
+                sizes={LANDING_FIGURE_SIZES.wide}
+              />
+              {showTabs ? null : <h3 className="landing-swipe__slide-title">{item.title}</h3>}
               <p className="landing-swipe__body">{item.body}</p>
             </div>
           ))}

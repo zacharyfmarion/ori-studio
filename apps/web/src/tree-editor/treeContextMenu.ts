@@ -78,8 +78,8 @@ export function treeVertexMenuItems(deps: TreeContextMenuDeps): ContextMenuItem[
           }
         : null,
     { kind: 'separator' },
-    ...contextMenuActionItems(['edit.delete'], action, labels).map(
-      (item): ContextMenuItem => (item.kind === 'action' ? { ...item, danger: true } : item)
+    ...contextMenuActionItems(['edit.delete'], action, labels).map((item): ContextMenuItem =>
+      item.kind === 'action' ? { ...item, danger: true } : item
     ),
   ]);
 }
@@ -94,8 +94,8 @@ export function treeVertexMenuItems(deps: TreeContextMenuDeps): ContextMenuItem[
 export function treeEdgeMenuItems(deps: TreeContextMenuDeps): ContextMenuItem[] {
   const labels = menuActionLabelIndex(deps.action.t);
   return pruneContextMenuItems(
-    contextMenuActionItems(['edit.delete'], deps.action, labels).map(
-      (item): ContextMenuItem => (item.kind === 'action' ? { ...item, danger: true } : item)
+    contextMenuActionItems(['edit.delete'], deps.action, labels).map((item): ContextMenuItem =>
+      item.kind === 'action' ? { ...item, danger: true } : item
     )
   );
 }

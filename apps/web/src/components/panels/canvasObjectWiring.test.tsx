@@ -124,7 +124,9 @@ describe('canvas objects in the crease-pattern panel', () => {
     // The toolbar keeps the verbs and lost the adjective: opacity is the pane's.
     const toolbar = document.querySelector('.cp-image-inspector');
     expect(toolbar?.querySelector('input[type="range"]')).toBeNull();
-    expect(document.querySelector('.cp-properties-panel input[aria-label="Opacity"]')).not.toBeNull();
+    expect(
+      document.querySelector('.cp-properties-panel input[aria-label="Opacity"]')
+    ).not.toBeNull();
   });
 
   it('gives a selected text box no floating toolbar until it is edited, and its sheet', () => {
@@ -145,7 +147,9 @@ describe('canvas objects in the crease-pattern panel', () => {
     expect(floating()).toEqual(['.cp-inline-simulation-inspector']);
     expect(sheetTitle()).toBe('Simulation window');
     // The colour-mode menu left the bar for the pane.
-    expect(document.querySelector('.cp-inline-simulation-inspector [aria-label="Color"]')).toBeNull();
+    expect(
+      document.querySelector('.cp-inline-simulation-inspector [aria-label="Color"]')
+    ).toBeNull();
   });
 
   it('stands the selection toolbar down for any selected object', () => {

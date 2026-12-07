@@ -4,7 +4,11 @@ import { turnLabels } from '../../diagram/actions/diagramTurnActions';
 import { turnName, turnPlace } from '../../lib/steps/turnWords';
 import type { DiagramStepAction } from '../../diagram/actions/diagramActions';
 import { DEFAULT_ROTATION } from '../../diagram/annotate/annotationModel';
-import { isLockedTurn, type DiagramTurn, type DiagramTurnKind } from '../../diagram/document/diagramDocument';
+import {
+  isLockedTurn,
+  type DiagramTurn,
+  type DiagramTurnKind,
+} from '../../diagram/document/diagramDocument';
 import { ActionList, type ActionListItem } from '../ui/ActionList';
 import { SegmentedRow } from '../ui/fieldRows';
 import { DiagramRotationControls } from './DiagramRotationControls';
@@ -12,7 +16,8 @@ import styles from './DiagramTurnPane.module.css';
 
 /** The turn's verbs this pane lists, drawn as the step's same verbs are. */
 const VERBS = ['move-earlier', 'move-later', 'delete'] as const;
-const isListedVerb = (id: string): id is (typeof VERBS)[number] => (VERBS as readonly string[]).includes(id);
+const isListedVerb = (id: string): id is (typeof VERBS)[number] =>
+  (VERBS as readonly string[]).includes(id);
 
 /**
  * The Step pane for a turn between steps (D22): what it is and between which
@@ -63,12 +68,18 @@ export function DiagramTurnPane({
                 'panels:diagram.turns.lockedNote',
                 'Made with a newer Ori Studio: it can be moved or deleted here, is saved exactly as it came, and isn’t printed.'
               )
-            : t('panels:diagram.turns.note', 'Printed between the steps, with no number of its own.')}
+            : t(
+                'panels:diagram.turns.note',
+                'Printed between the steps, with no number of its own.'
+              )}
         </p>
       </div>
       {!isLockedTurn(turn) && <TurnControls turn={turn} readOnly={readOnly} onSet={onSet} />}
       <div className={styles.verbs}>
-        <ActionList groups={[verbs]} aria-label={t('panels:diagram.turns.actions', 'Turn actions')} />
+        <ActionList
+          groups={[verbs]}
+          aria-label={t('panels:diagram.turns.actions', 'Turn actions')}
+        />
       </div>
     </div>
   );
@@ -104,7 +115,11 @@ function TurnControls({
           { id: 'rotate', label: labels.kind.rotate },
         ]}
         onChange={(kind) =>
-          onSet(kind === 'turn-over' ? { kind: 'turn-over', axis } : { kind: 'rotate', rotate: rotation })
+          onSet(
+            kind === 'turn-over'
+              ? { kind: 'turn-over', axis }
+              : { kind: 'rotate', rotate: rotation }
+          )
         }
       />
       {turn.kind === 'turn-over' ? (
@@ -116,7 +131,9 @@ function TurnControls({
             { id: 'vertical', label: labels.axis.vertical },
             { id: 'horizontal', label: labels.axis.horizontal },
           ]}
-          onChange={(value) => onSet({ kind: 'turn-over', axis: value as 'vertical' | 'horizontal' })}
+          onChange={(value) =>
+            onSet({ kind: 'turn-over', axis: value as 'vertical' | 'horizontal' })
+          }
         />
       ) : (
         <DiagramRotationControls

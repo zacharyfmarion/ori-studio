@@ -46,7 +46,8 @@ const posix = (path: string) => path.split(sep).join('/');
 function sourcesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = resolve(dir, name);
-    if (statSync(path).isDirectory()) return name === 'generated' || name === 'test' ? [] : sourcesUnder(path);
+    if (statSync(path).isDirectory())
+      return name === 'generated' || name === 'test' ? [] : sourcesUnder(path);
     return /\.tsx?$/.test(name) && !/\.(test|fixtures)\.tsx?$/.test(name) ? [path] : [];
   });
 }
@@ -58,7 +59,9 @@ function sourcesUnder(dir: string): string[] {
  */
 function targetsIn(text: string, file: string): string[] {
   const specifiers = [
-    ...text.matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|\bnew\s+URL\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g),
+    ...text.matchAll(
+      /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|\bnew\s+URL\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g
+    ),
   ].map((match) => match[1]!);
   return specifiers.map((specifier) => posix(relative(SRC, resolve(dirname(file), specifier))));
 }
@@ -75,7 +78,9 @@ function importsOf(file: string): string[] {
  */
 function staticValueTargetsIn(text: string, file: string): string[] {
   const specifiers = [
-    ...text.matchAll(/(?:^|[;\n])\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]/g),
+    ...text.matchAll(
+      /(?:^|[;\n])\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]/g
+    ),
   ].map((match) => match[1]!);
   return specifiers.map((specifier) => posix(relative(SRC, resolve(dirname(file), specifier))));
 }
@@ -85,7 +90,12 @@ const moduleOf = (file: string) => posix(relative(SRC, file)).replace(/\.tsx?$/,
 
 /** The file a module path under `src/` names, or null for one that is not a source (a JSON, a package). */
 function fileOf(module: string): string | null {
-  for (const candidate of [`${module}.ts`, `${module}.tsx`, `${module}/index.ts`, `${module}/index.tsx`]) {
+  for (const candidate of [
+    `${module}.ts`,
+    `${module}.tsx`,
+    `${module}/index.ts`,
+    `${module}/index.tsx`,
+  ]) {
     const file = resolve(SRC, candidate);
     if (existsSync(file)) return file;
   }
@@ -142,9 +152,11 @@ const BEHIND_THE_DOORS: readonly RegExp[] = [
 
 /** Every module `text` names, relative or a package: what the model's purity is checked on. */
 function specifiersIn(text: string): string[] {
-  return [...text.matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|\bnew\s+URL\s*\(\s*)['"]([^'"]+)['"]/g)].map(
-    (match) => match[1]!
-  );
+  return [
+    ...text.matchAll(
+      /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|\bnew\s+URL\s*\(\s*)['"]([^'"]+)['"]/g
+    ),
+  ].map((match) => match[1]!);
 }
 
 /**
@@ -171,10 +183,11 @@ describe('the Layer order dialog’s boundaries', () => {
   it('nothing under layer-order/ or the dialog’s components imports a host', () => {
     const dialogComponents = sourcesUnder(resolve(SRC, 'components/layer-order'));
     expect(dialogComponents.length).toBeGreaterThan(2);
-    const reaches = [...sourcesUnder(resolve(SRC, 'layer-order')), ...dialogComponents].flatMap((file) =>
-      importsOf(file)
-        .filter((target) => HOSTS.some((host) => host.test(target)))
-        .map((target) => `${posix(relative(SRC, file))} → ${target}`)
+    const reaches = [...sourcesUnder(resolve(SRC, 'layer-order')), ...dialogComponents].flatMap(
+      (file) =>
+        importsOf(file)
+          .filter((target) => HOSTS.some((host) => host.test(target)))
+          .map((target) => `${posix(relative(SRC, file))} → ${target}`)
     );
     expect(reaches).toEqual([]);
   });
@@ -185,7 +198,10 @@ describe('the Layer order dialog’s boundaries', () => {
       // The chunk's own modules import one another; the mount is outside it.
       if (from !== DIALOG_MOUNT && from.startsWith('components/layer-order/')) return [];
       return importsOf(file)
-        .filter((target) => DIALOG_CHUNK.test(target) && !(from === DIALOG_GATEWAY && target === DIALOG_COMPONENT))
+        .filter(
+          (target) =>
+            DIALOG_CHUNK.test(target) && !(from === DIALOG_GATEWAY && target === DIALOG_COMPONENT)
+        )
         .map((target) => `${from} → ${target}`);
     });
     expect(reaches).toEqual([]);
@@ -195,7 +211,9 @@ describe('the Layer order dialog’s boundaries', () => {
 
   it('the gateway reaches the dialog’s component only through import() or import type, so it loads with no page', () => {
     const gateway = resolve(SRC, `${DIALOG_GATEWAY}.ts`);
-    expect(staticValueTargetsIn(readFileSync(gateway, 'utf8'), gateway)).not.toContain(DIALOG_COMPONENT);
+    expect(staticValueTargetsIn(readFileSync(gateway, 'utf8'), gateway)).not.toContain(
+      DIALOG_COMPONENT
+    );
   });
 
   it('what the gateway loads with the page holds nothing of the dialog or the engine but its leaves', () => {
@@ -259,7 +277,8 @@ describe('the Layer order dialog’s boundaries', () => {
   it('a host, the app root’s mount among them, reaches the dialog and the host engine only through their gateways', () => {
     /** Inside the doors: the dialog's own modules, its chunk and the workers; the mount stands outside, as a host does. */
     const inside = (module: string) =>
-      /^(layer-order|workers)\//.test(module) || (DIALOG_CHUNK.test(module) && module !== DIALOG_MOUNT);
+      /^(layer-order|workers)\//.test(module) ||
+      (DIALOG_CHUNK.test(module) && module !== DIALOG_MOUNT);
     const hosts = sourcesUnder(SRC).filter((file) => !inside(moduleOf(file)));
     expect(hosts.map(moduleOf)).toContain(DIALOG_MOUNT);
     const reaches = hosts.flatMap((file) =>
@@ -288,7 +307,9 @@ describe('the Layer order dialog’s boundaries', () => {
     const reaches = files.flatMap((file) =>
       specifiersIn(readFileSync(file, 'utf8'))
         .map((specifier) =>
-          specifier.startsWith('.') ? posix(relative(SRC, resolve(dirname(file), specifier))) : `package:${specifier}`
+          specifier.startsWith('.')
+            ? posix(relative(SRC, resolve(dirname(file), specifier)))
+            : `package:${specifier}`
         )
         .filter((target) => !MODEL_MAY_IMPORT.some((allowed) => allowed.test(target)))
         .map((target) => `${posix(relative(SRC, file))} → ${target}`)
@@ -304,16 +325,20 @@ describe('the Layer order dialog’s boundaries', () => {
       import type { X } from '../engine/layerOrderRuntime';
       import { y } from './layerOrderSentence';
     `);
-    expect(named).toEqual(['react', 'zustand', '../engine/layerOrderRuntime', './layerOrderSentence']);
-    const resolved = named.map((specifier) =>
-      specifier.startsWith('.') ? posix(relative(SRC, resolve(dirname(file), specifier))) : `package:${specifier}`
-    );
-    expect(resolved.map((target) => MODEL_MAY_IMPORT.some((allowed) => allowed.test(target)))).toEqual([
-      false,
-      false,
-      false,
-      true,
+    expect(named).toEqual([
+      'react',
+      'zustand',
+      '../engine/layerOrderRuntime',
+      './layerOrderSentence',
     ]);
+    const resolved = named.map((specifier) =>
+      specifier.startsWith('.')
+        ? posix(relative(SRC, resolve(dirname(file), specifier)))
+        : `package:${specifier}`
+    );
+    expect(
+      resolved.map((target) => MODEL_MAY_IMPORT.some((allowed) => allowed.test(target)))
+    ).toEqual([false, false, false, true]);
   });
 
   it('sees every shape of import it must catch', () => {

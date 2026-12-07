@@ -30,7 +30,12 @@ import type { TextSetter } from './diagramPageLayout';
 import type { PageBox } from './pagePlacement';
 import { blockRows, hasTitleBlock } from './pagePlan';
 import { printPaper } from './printPaper';
-import { HEADER_GAP_MM, titleBlockLookOf, titleBlockTextMm, type DiagramTitles } from './titleBlockColumn';
+import {
+  HEADER_GAP_MM,
+  titleBlockLookOf,
+  titleBlockTextMm,
+  type DiagramTitles,
+} from './titleBlockColumn';
 
 /** Neither the crease pattern's square nor the model's box is wider than this share of the band: a grid of two rows gives the band half the page. */
 const ART_WIDTH_SHARE = 0.45;
@@ -92,7 +97,11 @@ export interface TitleBlockGeometry extends TitleBlockBand {
  * footer the layout keeps on every page (`headMm`, `footMm`), which a grid's
  * rows are cut under; null where the page has none ({@link hasTitleBlock}).
  */
-export function titleBlockBand(setup: DiagramPageSetup, headMm: number, footMm: number): TitleBlockBand | null {
+export function titleBlockBand(
+  setup: DiagramPageSetup,
+  headMm: number,
+  footMm: number
+): TitleBlockBand | null {
   if (!hasTitleBlock(setup)) return null;
   const { widthMm: W, heightMm: H, marginMm: m } = printPaper(setup);
   const rows = setup.layout === 'flow' ? 0 : blockRows(setup);
@@ -151,9 +160,16 @@ export const TITLE_BLOCK_ROOM_STEP_MM = 0.5;
  * past its share (`grownTitleBlockMm`). Read across the column the band's share leaves, which its growing never
  * changes: the art keeps its size.
  */
-export function titleBlockRoom(band: TitleBlockBand, titles: DiagramTitles, setter: TextSetter): number {
+export function titleBlockRoom(
+  band: TitleBlockBand,
+  titles: DiagramTitles,
+  setter: TextSetter
+): number {
   const { column } = titleBlockParts(band, titleBlockLookOf(titles).sizes);
-  return Math.ceil(titleBlockTextMm(column, titles, setter) / TITLE_BLOCK_ROOM_STEP_MM - 1e-9) * TITLE_BLOCK_ROOM_STEP_MM;
+  return (
+    Math.ceil(titleBlockTextMm(column, titles, setter) / TITLE_BLOCK_ROOM_STEP_MM - 1e-9) *
+    TITLE_BLOCK_ROOM_STEP_MM
+  );
 }
 
 /**
@@ -163,7 +179,10 @@ export function titleBlockRoom(band: TitleBlockBand, titles: DiagramTitles, sett
  * is drawn as tall as leaves it that ({@link artSizeLimits}).
  */
 export function fittedArtSizes(sizes: TitleBlockSizes): TitleBlockSizes {
-  return { modelSize: sizes.modelSize, patternSize: Math.min(sizes.patternSize, artSizeLimits(sizes).patternSize) };
+  return {
+    modelSize: sizes.modelSize,
+    patternSize: Math.min(sizes.patternSize, artSizeLimits(sizes).patternSize),
+  };
 }
 
 /**

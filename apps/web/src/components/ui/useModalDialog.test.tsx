@@ -10,7 +10,10 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, attributes: Record<string, string> = {}): HTMLElementTagNameMap[K] {
+function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attributes: Record<string, string> = {}
+): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
   document.body.append(node);
@@ -88,7 +91,12 @@ describe('a modal dialog’s focus and Escape', () => {
       )!;
     const surface = host.querySelector<HTMLElement>('[role="document"]')!;
     const press = (key: string, shiftKey = false) => {
-      const event = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true });
+      const event = new KeyboardEvent('keydown', {
+        key,
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      });
       act(() => void document.activeElement!.dispatchEvent(event));
       return event;
     };
@@ -121,7 +129,12 @@ describe('a modal dialog’s focus and Escape', () => {
   it('keeps Alt+← and Alt+→ from going Back or Forward, but leaves them to a field', () => {
     const { named, press, close } = open();
     const alt = (key: string) => {
-      const event = new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true });
+      const event = new KeyboardEvent('keydown', {
+        key,
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
       act(() => void document.activeElement!.dispatchEvent(event));
       return event.defaultPrevented;
     };

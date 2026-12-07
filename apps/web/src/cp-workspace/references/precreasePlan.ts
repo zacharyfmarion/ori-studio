@@ -154,12 +154,7 @@ export interface PrecreasePlanReferenceFinder {
   approximate?: ReferenceFinderClient;
 }
 
-export type PrecreasePlanPhase =
-  | 'closing'
-  | 'searching'
-  | 'querying'
-  | 'approximating'
-  | 'done';
+export type PrecreasePlanPhase = 'closing' | 'searching' | 'querying' | 'approximating' | 'done';
 
 export interface PrecreasePlanProgress {
   phase: PrecreasePlanPhase;
@@ -326,7 +321,11 @@ export async function runPrecreasePlan(
   // search unlocked, or one folded by its closest construction, leaves
   // `remaining` and never passes through `close()`'s own count. Counting only
   // the latter read "Folded 0 of 332" through a minute of real progress.
-  const report = (phase: PrecreasePlanPhase, remaining: number, extra?: { queried: number; queryTotal: number }) => {
+  const report = (
+    phase: PrecreasePlanPhase,
+    remaining: number,
+    extra?: { queried: number; queryTotal: number }
+  ) => {
     onProgress?.({
       phase,
       folded: Math.max(0, targets - remaining),
@@ -434,8 +433,7 @@ export async function runPrecreasePlan(
       sequence.findings,
       await planner.lineKeys(),
       signal,
-      (queried, queryTotal) =>
-        report('approximating', remaining, { queried, queryTotal })
+      (queried, queryTotal) => report('approximating', remaining, { queried, queryTotal })
     );
   }
 
@@ -680,11 +678,8 @@ export function approximationCandidates(
       // The rank-1 diagonals a construction relies on are never among its
       // steps; the core treats them as free. They are folds all the same,
       // and a step sighted from one certifies only once they are there.
-      const steps: [number, number, number, number][] = solution.freeDiagonals.map(
-        (diagonal) =>
-          diagonal === 'sw_ne'
-            ? [0, 0, sheet.width, sheet.height]
-            : [0, sheet.height, sheet.width, 0]
+      const steps: [number, number, number, number][] = solution.freeDiagonals.map((diagonal) =>
+        diagonal === 'sw_ne' ? [0, 0, sheet.width, sheet.height] : [0, sheet.height, sheet.width, 0]
       );
       for (const step of solution.steps) {
         if (!step.line) continue;
@@ -694,7 +689,13 @@ export function approximationCandidates(
         if (chordKey(p, q) === chordKey(a, b)) continue;
         steps.push([p[0], p[1], q[0], q[1]]);
       }
-      out.push({ target: target.line, steps, constructed, err: solution.err, foldCount: solution.foldCount });
+      out.push({
+        target: target.line,
+        steps,
+        constructed,
+        err: solution.err,
+        foldCount: solution.foldCount,
+      });
     }
   });
   out.sort((x, y) => x.err - y.err || x.foldCount - y.foldCount);

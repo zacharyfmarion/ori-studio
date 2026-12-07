@@ -21,7 +21,11 @@ import {
   type FakeLayerOrderWorker,
 } from './layerOrderEngine.fixtures';
 import type { LayerOrderLimits, LayerSolutionCount } from './layerOrderEngine';
-import { createLayerOrderRuntime, isLayerOrderEngineLost, type LayerOrderRuntime } from './layerOrderRuntime';
+import {
+  createLayerOrderRuntime,
+  isLayerOrderEngineLost,
+  type LayerOrderRuntime,
+} from './layerOrderRuntime';
 import { registerWorkerFailureSink } from '../../lib/workerDiagnostics';
 
 const monitoring = vi.hoisted(() => ({ reportError: vi.fn() }));
@@ -56,7 +60,12 @@ describe('spawning', () => {
     const open = await runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS);
     const preview = await runtime.engine.preview([2, 3, 1], FAKE_LIMITS);
 
-    expect(open).toMatchObject({ status: 'ok', faces: 4, spots: 1, opened_on: { kind: 'first', timed_out: null } });
+    expect(open).toMatchObject({
+      status: 'ok',
+      faces: 4,
+      spots: 1,
+      opened_on: { kind: 'first', timed_out: null },
+    });
     expect(preview).toMatchObject({ verdict: 'fits', token: 1 });
     expect(fake.workers).toHaveLength(1);
     expect(runtime.running()).toBe(true);
@@ -113,7 +122,9 @@ describe('dispose', () => {
   it('disposing a runtime that never spawned spawns nothing', async () => {
     const { fake, runtime } = opened();
     runtime.dispose();
-    await expect(runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)).rejects.toMatchObject({ reason: 'closed' });
+    await expect(runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)).rejects.toMatchObject({
+      reason: 'closed',
+    });
     expect(fake.workers).toHaveLength(0);
     expect(runtime.generation()).toBe(0);
   });
@@ -124,7 +135,9 @@ describe('cancel', () => {
     const { fake, runtime, worker } = opened();
     await runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS);
     const held = worker().backend.hold('commit');
-    const pending = runtime.engine.commit([[2, 3, 1]], FAKE_LIMITS).catch((error: unknown) => error);
+    const pending = runtime.engine
+      .commit([[2, 3, 1]], FAKE_LIMITS)
+      .catch((error: unknown) => error);
     await settle();
 
     expect(runtime.cancel()).toBe(true);
@@ -139,7 +152,9 @@ describe('cancel', () => {
     await settle();
 
     // The runtime is still usable; the session went with the worker.
-    await expect(runtime.engine.openPairs()).rejects.toMatchObject({ code: 'layer_order_session_not_open' });
+    await expect(runtime.engine.openPairs()).rejects.toMatchObject({
+      code: 'layer_order_session_not_open',
+    });
     expect(fake.workers).toHaveLength(2);
     expect(worker(1).terminated).toBe(false);
     expect(worker(1).backend.calls).toEqual(['openPairs']);
@@ -165,7 +180,9 @@ describe('stale results', () => {
     held.release();
 
     await expect(asked).resolves.toEqual({ status: 'stale' });
-    await expect(runtime.askCurrent((client) => client.relations())).resolves.toMatchObject({ status: 'answered' });
+    await expect(runtime.askCurrent((client) => client.relations())).resolves.toMatchObject({
+      status: 'answered',
+    });
     // The worker never went away for it.
     expect(worker().terminated).toBe(false);
   });
@@ -176,7 +193,10 @@ describe('stale results', () => {
     worker().backend.hold('relations');
     const asked = runtime.askCurrent((client) => client.relations());
     runtime.cancel();
-    await expect(asked).rejects.toMatchObject({ code: 'layer_order_engine_lost', reason: 'cancelled' });
+    await expect(asked).rejects.toMatchObject({
+      code: 'layer_order_engine_lost',
+      reason: 'cancelled',
+    });
   });
 });
 
@@ -203,12 +223,17 @@ describe('previews: latest wins', () => {
     await runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS);
     const channel = runtime.channel();
     worker().backend.hold('preview');
-    const pending = channel.request((client) => client.preview([2, 3, 1], FAKE_LIMITS)).catch((e: unknown) => e);
+    const pending = channel
+      .request((client) => client.preview([2, 3, 1], FAKE_LIMITS))
+      .catch((e: unknown) => e);
     await settle();
 
     runtime.cancel();
 
-    await expect(pending).resolves.toMatchObject({ code: 'layer_order_engine_lost', reason: 'cancelled' });
+    await expect(pending).resolves.toMatchObject({
+      code: 'layer_order_engine_lost',
+      reason: 'cancelled',
+    });
   });
 });
 
@@ -272,7 +297,9 @@ describe('the count, between calls', () => {
     const opening = runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS);
     const slice = worker().backend.hold('countSlice');
     await opening;
-    await vi.waitFor(() => expect(worker().backend.calls).toEqual(['open', 'countSlice']), { interval: 2 });
+    await vi.waitFor(() => expect(worker().backend.calls).toEqual(['open', 'countSlice']), {
+      interval: 2,
+    });
 
     // The first slice is running: the preview is behind it.
     const preview = runtime.engine.preview([2, 3, 1], FAKE_LIMITS);
@@ -299,14 +326,18 @@ describe('the count, between calls', () => {
       [0, 3, -1],
     ] as const;
     for (const candidate of candidates) {
-      await expect(runtime.engine.preview(candidate, FAKE_LIMITS)).resolves.toMatchObject({ verdict: 'fits' });
+      await expect(runtime.engine.preview(candidate, FAKE_LIMITS)).resolves.toMatchObject({
+        verdict: 'fits',
+      });
     }
 
     const gaps = slicesBefore(worker().backend.calls, 'preview');
     expect(gaps).toHaveLength(candidates.length);
     expect(Math.max(...gaps)).toBeLessThanOrEqual(1);
     // Every answer earns a slice: the count went on between the previews, not after them.
-    expect(gaps.slice(1).reduce((sum, gap) => sum + gap, 0)).toBeGreaterThanOrEqual(candidates.length - 2);
+    expect(gaps.slice(1).reduce((sum, gap) => sum + gap, 0)).toBeGreaterThanOrEqual(
+      candidates.length - 2
+    );
     expect(runtime.count()?.done).toBe(false);
     await counted(runtime);
   });
@@ -318,7 +349,9 @@ describe('the count, between calls', () => {
     expect(runtime.count()).toEqual(FULL_COUNT);
 
     // 3 above 2: the cursor counted other constraints, so the count starts again.
-    await expect(runtime.engine.commit([[2, 3, 1]], FAKE_LIMITS)).resolves.toMatchObject({ verdict: 'committed' });
+    await expect(runtime.engine.commit([[2, 3, 1]], FAKE_LIMITS)).resolves.toMatchObject({
+      verdict: 'committed',
+    });
     expect(runtime.count()).toBeNull();
     await counted(runtime);
     // 0 above 1 (the creases) and 3 above 2: 6 of the 24 orders.
@@ -327,12 +360,22 @@ describe('the count, between calls', () => {
     await expect(runtime.engine.countSlice(FAKE_LIMITS)).resolves.toMatchObject({ epoch: 2 });
 
     // A step moves the order on screen and keeps the cursor and its count.
-    await expect(runtime.engine.step({ picture: 'front' }, 'next', FAKE_LIMITS)).resolves.toMatchObject({
+    await expect(
+      runtime.engine.step({ picture: 'front' }, 'next', FAKE_LIMITS)
+    ).resolves.toMatchObject({
       verdict: 'moved',
       position: { index: 2, total: { n: 2, exact: true } },
     });
     // 1 in front of 0, against the creases: nothing committed, nothing restarted.
-    await expect(runtime.engine.commit([[2, 3, 1], [1, 0, 1]], FAKE_LIMITS)).resolves.toMatchObject({
+    await expect(
+      runtime.engine.commit(
+        [
+          [2, 3, 1],
+          [1, 0, 1],
+        ],
+        FAKE_LIMITS
+      )
+    ).resolves.toMatchObject({
       verdict: 'cant_fit',
     });
     await settle();
@@ -392,10 +435,16 @@ describe('the count, between calls', () => {
         throw { code: 'session_internal', message: 'a count that broke' };
       },
     }));
-    const runtime = createLayerOrderRuntime({ role: 'dialog', spawn: fake.spawn, count: FAKE_LIMITS });
+    const runtime = createLayerOrderRuntime({
+      role: 'dialog',
+      spawn: fake.spawn,
+      count: FAKE_LIMITS,
+    });
     runtime.setCounting(true);
     await runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS);
-    await vi.waitFor(() => expect(monitoring.reportError).toHaveBeenCalledTimes(1), { interval: 2 });
+    await vi.waitFor(() => expect(monitoring.reportError).toHaveBeenCalledTimes(1), {
+      interval: 2,
+    });
     await settle();
     expect(slices).toBe(1);
     expect(runtime.count()).toBeNull();
@@ -409,7 +458,9 @@ describe('the count, between calls', () => {
     expect(slices).toBe(1);
     expect(fake.workers[0]!.terminated).toBe(false);
     await runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS);
-    await vi.waitFor(() => expect(monitoring.reportError).toHaveBeenCalledTimes(2), { interval: 2 });
+    await vi.waitFor(() => expect(monitoring.reportError).toHaveBeenCalledTimes(2), {
+      interval: 2,
+    });
     expect(slices).toBe(2);
   });
 
@@ -431,7 +482,11 @@ describe('turning the count on and off', () => {
   it('never counts until its owner turns it on, slice limits given or not', async () => {
     for (const count of [undefined, FAKE_ONE_ORDER_SLICE]) {
       const fake = fakeLayerOrderWorkers();
-      const runtime = createLayerOrderRuntime({ role: 'dialog', spawn: fake.spawn, ...(count ? { count } : {}) });
+      const runtime = createLayerOrderRuntime({
+        role: 'dialog',
+        spawn: fake.spawn,
+        ...(count ? { count } : {}),
+      });
       await runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS);
       await runtime.engine.stacks('front');
       await settle();
@@ -444,7 +499,11 @@ describe('turning the count on and off', () => {
 
   it('counts between calls once on, stops and reads null when off, and goes on from the cursor when on again', async () => {
     const fake = fakeLayerOrderWorkers();
-    const runtime = createLayerOrderRuntime({ role: 'dialog', spawn: fake.spawn, count: FAKE_ONE_ORDER_SLICE });
+    const runtime = createLayerOrderRuntime({
+      role: 'dialog',
+      spawn: fake.spawn,
+      count: FAKE_ONE_ORDER_SLICE,
+    });
     const heard: (LayerSolutionCount | null)[] = [];
     runtime.onCount((count) => heard.push(count));
     await runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS);
@@ -454,7 +513,9 @@ describe('turning the count on and off', () => {
     // On after the open, with nothing else asked: the count starts by itself.
     runtime.setCounting(true);
     expect(runtime.counting()).toBe(true);
-    await vi.waitFor(() => expect(slicesOf(fake.workers[0]!)).toBeGreaterThanOrEqual(3), { interval: 2 });
+    await vi.waitFor(() => expect(slicesOf(fake.workers[0]!)).toBeGreaterThanOrEqual(3), {
+      interval: 2,
+    });
 
     runtime.setCounting(false);
     expect(runtime.count()).toBeNull();
@@ -469,7 +530,10 @@ describe('turning the count on and off', () => {
 
     // On again: the same cursor goes on to the end, from where it was, not from the start.
     runtime.setCounting(true);
-    await vi.waitFor(() => expect(runtime.count()?.done).toBe(true), { timeout: 2_000, interval: 2 });
+    await vi.waitFor(() => expect(runtime.count()?.done).toBe(true), {
+      timeout: 2_000,
+      interval: 2,
+    });
     // The toy figure has 24 orders, read one a slice: one cursor for the whole count.
     expect(slicesOf(fake.workers[0]!)).toBeLessThanOrEqual(25);
     expect(runtime.count()?.orders.n).toBe(12);
@@ -478,7 +542,11 @@ describe('turning the count on and off', () => {
 
   it('stays as it was across an open and a loss', async () => {
     const fake = fakeLayerOrderWorkers();
-    const runtime = createLayerOrderRuntime({ role: 'dialog', spawn: fake.spawn, count: FAKE_LIMITS });
+    const runtime = createLayerOrderRuntime({
+      role: 'dialog',
+      spawn: fake.spawn,
+      count: FAKE_LIMITS,
+    });
     runtime.setCounting(true);
     await runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS);
     await vi.waitFor(() => expect(runtime.count()?.done).toBe(true), { interval: 2 });
@@ -497,7 +565,9 @@ describe('engine loss', () => {
     const { fake, runtime, worker } = opened();
     const heard: unknown[][] = [];
     runtime.onLost((...args) => heard.push(args));
-    const opening = runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS).catch((e: unknown) => e);
+    const opening = runtime.engine
+      .open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)
+      .catch((e: unknown) => e);
     worker().backend.hold('open');
     worker().failToLoad();
 
@@ -511,7 +581,9 @@ describe('engine loss', () => {
     expect(heard).toEqual([['unloaded', undefined]]);
     expect(monitoring.reportError).not.toHaveBeenCalled();
     // Try again: a fresh worker.
-    await expect(runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)).resolves.toMatchObject({ status: 'ok' });
+    await expect(runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)).resolves.toMatchObject({
+      status: 'ok',
+    });
     expect(fake.workers).toHaveLength(2);
   });
 
@@ -523,13 +595,17 @@ describe('engine loss', () => {
       try {
         const fake = fakeLayerOrderWorkers();
         const runtime = createLayerOrderRuntime({ role, spawn: fake.spawn });
-        const opening = runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS).catch((e: unknown) => e);
+        const opening = runtime.engine
+          .open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)
+          .catch((e: unknown) => e);
         fake.workers[0]!.backend.hold('open');
         fake.workers[0]!.failToLoad();
         await expect(opening).resolves.toMatchObject({ reason: 'unloaded', loadFailed: true });
         expect(sink).not.toHaveBeenCalled();
 
-        const again = runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS).catch((e: unknown) => e);
+        const again = runtime.engine
+          .open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)
+          .catch((e: unknown) => e);
         fake.workers[1]!.backend.hold('open');
         fake.workers[1]!.crash();
         await expect(again).resolves.toMatchObject({ reason: 'crashed' });
@@ -570,10 +646,15 @@ describe('engine loss', () => {
       reason: 'worker_error',
       message: 'worker_error: The worker stopped unexpectedly.',
     });
-    expect(context).toEqual({ surface: 'layer-order:engine', tags: { reason: 'worker_error', role: 'dialog' } });
+    expect(context).toEqual({
+      surface: 'layer-order:engine',
+      tags: { reason: 'worker_error', role: 'dialog' },
+    });
 
     // The next call spawns a fresh worker; the dead one's late events change nothing.
-    await expect(runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)).resolves.toMatchObject({ status: 'ok' });
+    await expect(runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)).resolves.toMatchObject({
+      status: 'ok',
+    });
     worker(0).crash();
     expect(fake.workers).toHaveLength(2);
     expect(worker(1).terminated).toBe(false);
@@ -595,15 +676,25 @@ describe('engine loss', () => {
     expect(monitoring.reportError).toHaveBeenCalledTimes(1);
     const [error, context] = monitoring.reportError.mock.calls[0]!;
     expect(error).toBeInstanceOf(Error);
-    expect(error).toMatchObject({ name: 'LayerOrderEngineCrash', message: 'wasm_trap: unreachable' });
+    expect(error).toMatchObject({
+      name: 'LayerOrderEngineCrash',
+      message: 'wasm_trap: unreachable',
+    });
     expect((error as Error).stack).toMatch(/RuntimeError/);
-    expect(context).toEqual({ surface: 'layer-order:engine', tags: { reason: 'wasm_trap', role: 'dialog' } });
+    expect(context).toEqual({
+      surface: 'layer-order:engine',
+      tags: { reason: 'wasm_trap', role: 'dialog' },
+    });
     expect(fake.workers).toHaveLength(1);
   });
 
   it('a slice that traps drops the worker as any call does, and the count with it', async () => {
     const fake = fakeLayerOrderWorkers();
-    const runtime = createLayerOrderRuntime({ role: 'dialog', spawn: fake.spawn, count: FAKE_LIMITS });
+    const runtime = createLayerOrderRuntime({
+      role: 'dialog',
+      spawn: fake.spawn,
+      count: FAKE_LIMITS,
+    });
     runtime.setCounting(true);
     const opening = runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS);
     fake.workers[0]!.backend.trapNext('countSlice');
@@ -619,8 +710,12 @@ describe('engine loss', () => {
 
   it('a refusal is an answer, and an engine’s own envelope a rejection; neither is a loss', async () => {
     const { runtime, worker } = opened();
-    await expect(runtime.engine.openPairs()).rejects.toMatchObject({ code: 'layer_order_session_not_open' });
-    await expect(runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, { ...FAKE_LIMITS, maxNodes: 0 })).resolves.toEqual({
+    await expect(runtime.engine.openPairs()).rejects.toMatchObject({
+      code: 'layer_order_session_not_open',
+    });
+    await expect(
+      runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, { ...FAKE_LIMITS, maxNodes: 0 })
+    ).resolves.toEqual({
       status: 'refused',
       refusal: { code: 'session_timed_out', limit: 'nodes', nodes: 0 },
     });
@@ -636,7 +731,9 @@ describe('engine loss', () => {
   it('tags a crash with the role of the worker that crashed', async () => {
     const fake = fakeLayerOrderWorkers(() => createFakeLayerOrderBackend());
     const runtime = createLayerOrderRuntime({ role: 'host', spawn: fake.spawn });
-    const pending = runtime.engine.open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS).catch((e: unknown) => e);
+    const pending = runtime.engine
+      .open(FAKE_LAYER_ORDER_SOURCE, FAKE_LIMITS)
+      .catch((e: unknown) => e);
     fake.workers[0]!.crash('out of memory');
     await pending;
     expect(monitoring.reportError.mock.calls[0]![1]).toEqual({

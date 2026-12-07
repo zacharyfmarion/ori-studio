@@ -93,7 +93,13 @@ export function ringInterior(ring: readonly Point[]): Point | null {
   const ys = ring.map(({ y }) => y);
   const top = Math.min(...ys);
   const bottom = Math.max(...ys);
-  const rows = [centroid.y, ...Array.from({ length: INTERIOR_ROWS }, (_, k) => top + ((k + 1) / (INTERIOR_ROWS + 1)) * (bottom - top))];
+  const rows = [
+    centroid.y,
+    ...Array.from(
+      { length: INTERIOR_ROWS },
+      (_, k) => top + ((k + 1) / (INTERIOR_ROWS + 1)) * (bottom - top)
+    ),
+  ];
   let best: { width: number; at: Point } | null = null;
   for (const y of rows) {
     const crossings: number[] = [];
@@ -105,7 +111,8 @@ export function ringInterior(ring: readonly Point[]): Point | null {
     crossings.sort((l, r) => l - r);
     for (let k = 0; k + 1 < crossings.length; k += 2) {
       const width = crossings[k + 1]! - crossings[k]!;
-      if (!best || width > best.width) best = { width, at: { x: (crossings[k]! + crossings[k + 1]!) / 2, y } };
+      if (!best || width > best.width)
+        best = { width, at: { x: (crossings[k]! + crossings[k + 1]!) / 2, y } };
     }
     // The centroid's row, when it crosses the ring at all, is the one a reader expects.
     if (best && y === centroid.y) break;
@@ -114,7 +121,10 @@ export function ringInterior(ring: readonly Point[]): Point | null {
 }
 
 /** The box of every point of `rings` through `map`; null for none. */
-export function ringsBounds(rings: Iterable<readonly Point[]>, map: (point: Point) => Point = (p) => p): UserBounds | null {
+export function ringsBounds(
+  rings: Iterable<readonly Point[]>,
+  map: (point: Point) => Point = (p) => p
+): UserBounds | null {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -160,7 +170,9 @@ export function paneFacesOf(scene: OristudioCpFoldedPaperScene): LayerPaneFaces 
 }
 
 /** Each face's folded outline, in the scene's coordinates, for the side it was drawn from. */
-export function foldedOutlinesOf(scene: OristudioCpFoldedPaperScene): readonly (readonly Point[])[] {
+export function foldedOutlinesOf(
+  scene: OristudioCpFoldedPaperScene
+): readonly (readonly Point[])[] {
   return scene.faces.map((face) => face.outline);
 }
 
@@ -186,7 +198,9 @@ export function creaseSegments(
   if (!first || !second || first.points.length < 2 || second.points.length < 2) return [];
   const sideKey = (p: number, q: number) => (p < q ? `${p},${q}` : `${q},${p}`);
   const theirs = new Set<string>();
-  second.points.forEach((p, i) => theirs.add(sideKey(p, second.points[(i + 1) % second.points.length]!)));
+  second.points.forEach((p, i) =>
+    theirs.add(sideKey(p, second.points[(i + 1) % second.points.length]!))
+  );
   const segments: LayerPaneSegment[] = [];
   first.points.forEach((p, i) => {
     const j = (i + 1) % first.points.length;
@@ -194,7 +208,11 @@ export function creaseSegments(
     if (p === q || !theirs.has(sideKey(p, q))) return;
     const from = frame === 'pattern' ? scene.sheet_points[p] : first.outline[i];
     const to = frame === 'pattern' ? scene.sheet_points[q] : first.outline[j];
-    if (from && to) segments.push([{ x: from.x, y: from.y }, { x: to.x, y: to.y }]);
+    if (from && to)
+      segments.push([
+        { x: from.x, y: from.y },
+        { x: to.x, y: to.y },
+      ]);
   });
   return segments;
 }
@@ -207,7 +225,10 @@ export function stackOf(stacks: LayerStacks, spot: number): number[] {
   return Array.from(stacks.faces.subarray(stacks.offsets[spot], stacks.offsets[spot + 1]));
 }
 
-const restackCache = new WeakMap<OristudioCpFoldedPaperScene, WeakMap<LayerStacks, OristudioCpFoldedPaperScene>>();
+const restackCache = new WeakMap<
+  OristudioCpFoldedPaperScene,
+  WeakMap<LayerStacks, OristudioCpFoldedPaperScene>
+>();
 
 /**
  * `scene` with each spot's stack replaced by `stacks`' for it: the order on
@@ -228,7 +249,10 @@ export function restackedScene(
   if (cached) return cached;
   const restacked = {
     ...scene,
-    subfaces: scene.subfaces.map((subface, spot) => ({ ...subface, faces_top_to_bottom: stackOf(stacks, spot) })),
+    subfaces: scene.subfaces.map((subface, spot) => ({
+      ...subface,
+      faces_top_to_bottom: stackOf(stacks, spot),
+    })),
   };
   byStacks.set(stacks, restacked);
   return restacked;
@@ -236,7 +260,10 @@ export function restackedScene(
 
 /** The most faces any spot holds: what X-ray's alpha is shared out over. 0 for none. */
 export function stackDepth(scene: OristudioCpFoldedPaperScene): number {
-  return scene.subfaces.reduce((deepest, subface) => Math.max(deepest, subface.faces_top_to_bottom.length), 0);
+  return scene.subfaces.reduce(
+    (deepest, subface) => Math.max(deepest, subface.faces_top_to_bottom.length),
+    0
+  );
 }
 
 /** How much of the ground the deepest stack covers under X-ray. */
@@ -266,7 +293,11 @@ export function topFaces(scene: OristudioCpFoldedPaperScene): (LayerFace | null)
  * of an outline, in the aux pen (`foldedFlatScene`'s `roleOf`): with `aux`
  * false, the style leaves that pen out and draws neither.
  */
-export function foldedPaneLines(scene: OristudioCpFoldedPaperScene, xray: boolean, aux: boolean): LayerPaneSegment[] {
+export function foldedPaneLines(
+  scene: OristudioCpFoldedPaperScene,
+  xray: boolean,
+  aux: boolean
+): LayerPaneSegment[] {
   const drawn = xray ? null : new Set(topFaces(scene));
   const segments: LayerPaneSegment[] = [];
   scene.faces.forEach(({ outline, edges }, face) => {
@@ -277,7 +308,8 @@ export function foldedPaneLines(scene: OristudioCpFoldedPaperScene, xray: boolea
     });
   });
   if (!aux) return segments;
-  for (const { from, to, face } of scene.aux_lines) if (!drawn || drawn.has(face)) segments.push([from, to]);
+  for (const { from, to, face } of scene.aux_lines)
+    if (!drawn || drawn.has(face)) segments.push([from, to]);
   return segments;
 }
 
@@ -297,7 +329,10 @@ export const patternPaneToUser = cpModelToSvg;
  * aux lines are the region's when the host found one, its sheet's own; the
  * source's are the whole document's, every other pattern's included.
  */
-export function patternPaneLines(source: LayerOrderSource, region: LayerOrderRegion | null = null): CpLineSegmentInput[] {
+export function patternPaneLines(
+  source: LayerOrderSource,
+  region: LayerOrderRegion | null = null
+): CpLineSegmentInput[] {
   const edge = source.segments.filter((segment) => segment.color === EDGE_COLOR);
   const creases = source.segments.filter((segment) => segment.color !== EDGE_COLOR);
   return [...(region?.auxSegments ?? source.auxSegments), ...creases, ...edge];
@@ -312,9 +347,18 @@ const EDGE_COLOR = 'Black0';
  * none, the creases folded. Never the aux lines, whose document's may run
  * across every other pattern.
  */
-export function patternPaneFrame(source: LayerOrderSource, region: LayerOrderRegion | null = null): UserBounds | null {
+export function patternPaneFrame(
+  source: LayerOrderSource,
+  region: LayerOrderRegion | null = null
+): UserBounds | null {
   const paper = region ? ringsBounds(region.paper, patternPaneToUser) : null;
-  return paper ?? ringsBounds(source.segments.map(({ a, b }) => [a, b]), patternPaneToUser);
+  return (
+    paper ??
+    ringsBounds(
+      source.segments.map(({ a, b }) => [a, b]),
+      patternPaneToUser
+    )
+  );
 }
 
 /**
@@ -355,5 +399,7 @@ export function foldedPaneToUser(turnDeg: number, pivot: Point): (point: Point) 
 /** The middle of a scene's folded paper: what the folded pane turns it about. */
 export function foldedPivot(scene: OristudioCpFoldedPaperScene): Point {
   const bounds = ringsBounds(foldedOutlinesOf(scene));
-  return bounds ? { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 } : { x: 0, y: 0 };
+  return bounds
+    ? { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 }
+    : { x: 0, y: 0 };
 }

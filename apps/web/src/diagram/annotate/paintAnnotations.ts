@@ -24,7 +24,11 @@
 import { PT_TO_CSS_PX } from '../../lib/paper/paperStyle';
 import { paperSceneSvgBody } from '../../lib/paper/paperSvg';
 import { CARD_FRAME_PX } from './canvasInk';
-import { isKnownAnnotation, type DiagramAnnotation, type DiagramStyle } from '../document/diagramDocument';
+import {
+  isKnownAnnotation,
+  type DiagramAnnotation,
+  type DiagramStyle,
+} from '../document/diagramDocument';
 import { diagramSurfaceStyle } from '../pictures/diagramPaperStyle';
 import type { PaintedPicture, PictureBox } from '../pictures/paintDiagramStep';
 import { prefixIds } from '../pictures/prefixIds';
@@ -118,7 +122,10 @@ export function paintAnnotations(
   layers: PictureLayers | null = null,
   paint: AnnotationPaint = {}
 ): PaintedAnnotations | null {
-  const placed = placeAnnotations(annotations, box, framePx, style, layers, { paper: paint.paper, xRays: paint.xRays });
+  const placed = placeAnnotations(annotations, box, framePx, style, layers, {
+    paper: paint.paper,
+    xRays: paint.xRays,
+  });
   return placed && { markup: placed.markup(paint), bounds: placed.bounds };
 }
 
@@ -164,7 +171,12 @@ export function placeAnnotations(
   const k = Math.max(box.width, box.height) / framePx;
   const reach = annotationReach(drawing, { xRays: windows !== null });
   return {
-    bounds: { x: box.x + reach.x * k, y: box.y + reach.y * k, width: reach.width * k, height: reach.height * k },
+    bounds: {
+      x: box.x + reach.x * k,
+      y: box.y + reach.y * k,
+      width: reach.width * k,
+      height: reach.height * k,
+    },
     markup: (paint = {}) => {
       const setText = paint.setText ?? ((markup: string) => markup);
       const body = scene
@@ -174,9 +186,20 @@ export function placeAnnotations(
             keepHiddenFaces: true,
           })
         : '';
-      const xrays = windows ? windows(drawing, annotations, { box, framePx }, 'annotation-x-ray-') : '';
+      const xrays = windows
+        ? windows(drawing, annotations, { box, framePx }, 'annotation-x-ray-')
+        : '';
       const insides = paint.closeUpPicture
-        ? closeUpInsides(drawing, annotations, { box, framePx, k }, style, layers, paint.closeUpPicture, setText, paper)
+        ? closeUpInsides(
+            drawing,
+            annotations,
+            { box, framePx, k },
+            style,
+            layers,
+            paint.closeUpPicture,
+            setText,
+            paper
+          )
         : '';
       return `<g stroke-linejoin="round">\n${xrays}${insides}${setText(body)}\n</g>`;
     },
@@ -206,7 +229,11 @@ function closeUpInsides(
   return drawing.closeUps
     .map((closeUp, index) => {
       const id = `annotation-close-up-${index}`;
-      const [x, y, r] = [box.x + closeUp.inset.x * k, box.y + closeUp.inset.y * k, closeUp.inset.r * k];
+      const [x, y, r] = [
+        box.x + closeUp.inset.x * k,
+        box.y + closeUp.inset.y * k,
+        closeUp.inset.r * k,
+      ];
       const frame = {
         x: box.x + closeUp.frame.x * k,
         y: box.y + closeUp.frame.y * k,
@@ -214,7 +241,10 @@ function closeUpInsides(
         height: closeUp.frame.height * k,
       };
       // The marks at `scale` times the frame, in the same pens: a target unit per drawing px as here.
-      const marks = paintAnnotations(others, frame, framePx * closeUp.scale, style, layers, { setText, paper });
+      const marks = paintAnnotations(others, frame, framePx * closeUp.scale, style, layers, {
+        setText,
+        paper,
+      });
       const ring = `cx="${num(x)}" cy="${num(y)}" r="${num(r)}"`;
       return (
         `<defs><clipPath id="${id}"><circle ${ring}/></clipPath></defs>` +
@@ -260,7 +290,11 @@ export function annotatedPicture(
         `viewBox="0 0 ${num(larger.widthPx)} ${num(larger.heightPx)}" overflow="visible">${body}</svg>`
       );
     });
-  const drawn = paintAnnotations(annotations, painted.frame, CARD_FRAME_PX, style, layers, { closeUpPicture, paper, xRays });
+  const drawn = paintAnnotations(annotations, painted.frame, CARD_FRAME_PX, style, layers, {
+    closeUpPicture,
+    paper,
+    xRays,
+  });
   if (!drawn) return painted.svg;
   const { widthPx, heightPx, svg } = painted;
   const { bounds } = drawn;

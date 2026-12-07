@@ -51,7 +51,10 @@ import type { PaperSurface } from '../../lib/paper/paperStyleResolve';
 import { mmToCssPx } from '../../lib/paper/paperSvg';
 import { canvasDiagramInk, canvasDiagramPens } from '../../lib/stepDiagram/diagramInk';
 import { diagramScenePaintStyle, diagramToPaperScene } from './diagramToPaperScene';
-import type { StepDiagramModel, StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
+import type {
+  StepDiagramModel,
+  StepDiagramPrimitive,
+} from '../../lib/stepDiagram/stepDiagramModel';
 import { foldCardNumbers, type ReferencesViewStep } from './referencesSequenceView';
 import { createOverlayProjector, sheetFrame } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { referencesMarkupTokens } from './usePaperStyleTokens';
@@ -102,7 +105,10 @@ export interface StepDiagramPageSceneOptions extends ReferencesStepSceneOptions 
  * The step as a scene: the diagram through the big view's projector, the
  * `references` policy applied to its style ({@link stepDiagramPageScene}).
  */
-export function referencesStepScene(diagram: StepDiagramModel, options: ReferencesStepSceneOptions): PaperScene {
+export function referencesStepScene(
+  diagram: StepDiagramModel,
+  options: ReferencesStepSceneOptions
+): PaperScene {
   return stepDiagramPageScene(diagram, { ...options, surface: 'references' });
 }
 
@@ -124,13 +130,25 @@ export function referencesStepScene(diagram: StepDiagramModel, options: Referenc
  */
 export function stepDiagramPageScene(
   diagram: StepDiagramModel,
-  { surface, style, mirrored, sheetCssPx, lineWidth, showAux = null, background }: StepDiagramPageSceneOptions
+  {
+    surface,
+    style,
+    mirrored,
+    sheetCssPx,
+    lineWidth,
+    showAux = null,
+    background,
+  }: StepDiagramPageSceneOptions
 ): PaperScene {
   const longer = Math.max(diagram.sheet.width, diagram.sheet.height, Number.EPSILON);
   const scale = sheetCssPx / longer;
   const [middle] = sheetFrame(diagram.sheet).centre;
   const project = createOverlayProjector(
-    { origin: [mirrored ? 2 * scale * middle : 0, 0], ex: [mirrored ? -scale : scale, 0], ey: [0, scale] },
+    {
+      origin: [mirrored ? 2 * scale * middle : 0, 0],
+      ex: [mirrored ? -scale : scale, 0],
+      ey: [0, scale],
+    },
     canvasDiagramInk(lineWidth),
     canvasDiagramPens(lineWidth, style.arrows.width * PT_TO_CSS_PX)
   );
@@ -203,13 +221,18 @@ export type ReferencesStepExportSubject =
  * A turn-over has no number on the strip, so it does not borrow one: named by
  * a fold it is not, it would collide with that fold's own file.
  */
-export function referencesStepExportName(title: string, subject: ReferencesStepExportSubject): string {
+export function referencesStepExportName(
+  title: string,
+  subject: ReferencesStepExportSubject
+): string {
   const base = title.trim() || 'Untitled';
   switch (subject.kind) {
     case 'step':
       return `${base} step ${subject.step + 1}`;
     case 'turn-over':
-      return subject.after > 0 ? `${base} turn over after step ${subject.after}` : `${base} turn over`;
+      return subject.after > 0
+        ? `${base} turn over after step ${subject.after}`
+        : `${base} turn over`;
     case 'reference':
       return `${base} reference ${subject.candidate + 1} step ${subject.step + 1}`;
   }
@@ -232,7 +255,9 @@ export function referencesStepEntryName(
     case 'step':
       return `${place} step ${subject.step + 1}`;
     case 'turn-over':
-      return subject.after > 0 ? `${place} turn over after step ${subject.after}` : `${place} turn over`;
+      return subject.after > 0
+        ? `${place} turn over after step ${subject.after}`
+        : `${place} turn over`;
     case 'reference':
       return `${place} step ${subject.step + 1}`;
   }

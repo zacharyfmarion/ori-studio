@@ -1,7 +1,10 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { buildDiagramStepHeldFaceRow, type DiagramStepHeldFaceRow } from '../actions/diagramStepHeldFaceActions';
+import {
+  buildDiagramStepHeldFaceRow,
+  type DiagramStepHeldFaceRow,
+} from '../actions/diagramStepHeldFaceActions';
 import { isLockedStep, type DiagramStep } from '../document/diagramDocument';
 import { openLinkedPoseOf } from './openLinkedPose';
 import { resetStepHeldFace } from './stepHeldFaceActions';
@@ -22,7 +25,9 @@ export function useDiagramStepHeldFace(step: DiagramStep | null): DiagramStepHel
   const source = step && !isLockedStep(step) && step.source?.kind === 'cp' ? step.source : null;
   const stepId = source ? step!.id : null;
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
-  const busy = useWorkspaceStore((state) => stepId !== null && Object.hasOwn(state.diagramCaptures, stepId));
+  const busy = useWorkspaceStore(
+    (state) => stepId !== null && Object.hasOwn(state.diagramCaptures, stepId)
+  );
   const render = source?.render ?? null;
   const picked = isOwnHeld(source?.held);
   const seeThrough = render?.mode === 'folded-flat' && step?.picture?.kind === 'fixed';
@@ -36,6 +41,9 @@ export function useDiagramStepHeldFace(step: DiagramStep | null): DiagramStepHel
         : openDiagramStepLayerOrder(stepId, 'edit', { armHold: true }));
     };
     const reset = () => void resetStepHeldFace(stepId);
-    return buildDiagramStepHeldFaceRow({ render, picked, readOnly, busy, seeThrough }, { t, pick, reset });
+    return buildDiagramStepHeldFaceRow(
+      { render, picked, readOnly, busy, seeThrough },
+      { t, pick, reset }
+    );
   }, [render, picked, readOnly, busy, seeThrough, stepId, t]);
 }

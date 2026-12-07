@@ -1,14 +1,44 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Check, ChevronDown, CircleAlert, LoaderCircle, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { FaceLetters, LayerFace } from '../../layer-order/engine/faceIndex';
 import { builderLive } from '../../layer-order/model/layerOrderReducer';
-import { addState, hintLine, listControls, paneMarks } from '../../layer-order/model/layerOrderSelectors';
-import { LAYER_VERBS, facesWithChoices, openPartners, slotNow, type LayerSlot } from '../../layer-order/model/layerOrderSentence';
-import type { LayerOrderAction, LayerOrderDialogState } from '../../layer-order/model/layerOrderState';
+import {
+  addState,
+  hintLine,
+  listControls,
+  paneMarks,
+} from '../../layer-order/model/layerOrderSelectors';
+import {
+  LAYER_VERBS,
+  facesWithChoices,
+  openPartners,
+  slotNow,
+  type LayerSlot,
+} from '../../layer-order/model/layerOrderSentence';
+import type {
+  LayerOrderAction,
+  LayerOrderDialogState,
+} from '../../layer-order/model/layerOrderState';
 import { Button } from '../ui/Button';
-import { MenuCheckboxItem, MenuContent, MenuItemIcon, MenuItemLabel, MenuRadioGroup, MenuRadioItem } from '../ui/Menu';
+import {
+  MenuCheckboxItem,
+  MenuContent,
+  MenuItemIcon,
+  MenuItemLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+} from '../ui/Menu';
 import { LayerOrderFaceChip, LayerOrderFaceChipButton } from './LayerOrderFaceChip';
 import type { LayerHintContext, LayerOrderCopy } from './layerOrderInspectorCopy';
 import styles from './LayerOrderBuilder.module.css';
@@ -74,7 +104,12 @@ function pointedSlot(event: PointerEvent<HTMLElement>, slot: LayerSlot): LayerSl
  * focus to keep, and moving it would only open the neighbour's tooltip.
  */
 function handFocus(event: MouseEvent<HTMLElement>, to: Element | null | undefined) {
-  if (event.detail === 0 && to instanceof HTMLElement && event.currentTarget.contains(document.activeElement)) to.focus();
+  if (
+    event.detail === 0 &&
+    to instanceof HTMLElement &&
+    event.currentTarget.contains(document.activeElement)
+  )
+    to.focus();
 }
 
 /**
@@ -98,7 +133,13 @@ function handFocus(event: MouseEvent<HTMLElement>, to: Element | null | undefine
  *   in the same line (D8). Its text is in a polite live region, and a danger
  *   reason in an alert.
  */
-export function LayerOrderBuilder({ state, dispatch, copy, letters, hint: hintContext }: LayerOrderBuilderProps) {
+export function LayerOrderBuilder({
+  state,
+  dispatch,
+  copy,
+  letters,
+  hint: hintContext,
+}: LayerOrderBuilderProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const politeId = useId();
@@ -122,7 +163,9 @@ export function LayerOrderBuilder({ state, dispatch, copy, letters, hint: hintCo
   useEffect(() => {
     if (!verbOpen) return;
     const frame = requestAnimationFrame(() => {
-      verbMenuRef.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]')?.focus();
+      verbMenuRef.current
+        ?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]')
+        ?.focus();
       verbOpening.current = false;
     });
     return () => cancelAnimationFrame(frame);
@@ -151,19 +194,38 @@ export function LayerOrderBuilder({ state, dispatch, copy, letters, hint: hintCo
     subject === null
       ? t('dialogs:layerOrder.builder.subjectEmpty', 'Subject: pick a face')
       : active === 'subject'
-        ? t('dialogs:layerOrder.builder.subjectActive', 'Subject: face {{face}}. The next face picked replaces it', { face: subjectLetter })
-        : t('dialogs:layerOrder.builder.subjectFilled', 'Subject: face {{face}}. Press to replace it', { face: subjectLetter });
+        ? t(
+            'dialogs:layerOrder.builder.subjectActive',
+            'Subject: face {{face}}. The next face picked replaces it',
+            { face: subjectLetter }
+          )
+        : t(
+            'dialogs:layerOrder.builder.subjectFilled',
+            'Subject: face {{face}}. Press to replace it',
+            { face: subjectLetter }
+          );
   const objectsAria =
     subject === null
       ? t('dialogs:layerOrder.builder.objectsNoSubject', 'Objects: pick the subject first')
       : stuck
-        ? t('dialogs:layerOrder.builder.objectsStuck', 'Objects: nothing left to choose for {{face}}', { face: subjectLetter })
+        ? t(
+            'dialogs:layerOrder.builder.objectsStuck',
+            'Objects: nothing left to choose for {{face}}',
+            { face: subjectLetter }
+          )
         : objects.length === 0
-          ? t('dialogs:layerOrder.builder.objectsEmpty', 'Objects: pick faces {{face}} overlaps', { face: subjectLetter })
-          : t('dialogs:layerOrder.builder.objectsFilled', 'Objects: {{objects}}. Choose more from a list', {
-              objects: copy.objects(objects),
-            });
-  const facesNamed = (face: LayerFace) => t('dialogs:layerOrder.builder.menuFace', 'Face {{face}}', { face: copy.letter(face) });
+          ? t('dialogs:layerOrder.builder.objectsEmpty', 'Objects: pick faces {{face}} overlaps', {
+              face: subjectLetter,
+            })
+          : t(
+              'dialogs:layerOrder.builder.objectsFilled',
+              'Objects: {{objects}}. Choose more from a list',
+              {
+                objects: copy.objects(objects),
+              }
+            );
+  const facesNamed = (face: LayerFace) =>
+    t('dialogs:layerOrder.builder.menuFace', 'Face {{face}}', { face: copy.letter(face) });
 
   const subjectSlot = (
     <div
@@ -171,7 +233,9 @@ export function LayerOrderBuilder({ state, dispatch, copy, letters, hint: hintCo
       className={styles.slot}
       data-slot="subject"
       data-active={live && active === 'subject' ? '' : undefined}
-      onPointerOver={(event) => dispatch({ type: 'slot_hovered', slot: pointedSlot(event, 'subject') })}
+      onPointerOver={(event) =>
+        dispatch({ type: 'slot_hovered', slot: pointedSlot(event, 'subject') })
+      }
       onPointerLeave={() => dispatch({ type: 'slot_hovered', slot: null })}
     >
       <DropdownMenu.Root modal={false} open={subjectsOpen} onOpenChange={setSubjectsOpen}>
@@ -189,11 +253,16 @@ export function LayerOrderBuilder({ state, dispatch, copy, letters, hint: hintCo
             {subject !== null ? (
               <LayerOrderFaceChip letter={subjectLetter} tone="pick" />
             ) : (
-              <span className={styles.placeholder}>{t('dialogs:layerOrder.builder.pickFace', 'Pick a face')}</span>
+              <span className={styles.placeholder}>
+                {t('dialogs:layerOrder.builder.pickFace', 'Pick a face')}
+              </span>
             )}
           </button>
         </DropdownMenu.Trigger>
-        <MenuContent align="start" {...namedMenu(t('dialogs:layerOrder.builder.subjectsMenu', 'Subjects'))}>
+        <MenuContent
+          align="start"
+          {...namedMenu(t('dialogs:layerOrder.builder.subjectsMenu', 'Subjects'))}
+        >
           <MenuRadioGroup
             value={subject === null ? '' : String(subject)}
             onValueChange={(value) => {
@@ -214,8 +283,14 @@ export function LayerOrderBuilder({ state, dispatch, copy, letters, hint: hintCo
         <button
           type="button"
           className={styles.slotClear}
-          aria-label={t('dialogs:layerOrder.builder.clearSubject', 'Clear {{face}} from the subject', { face: subjectLetter })}
-          title={t('dialogs:layerOrder.builder.clearSubject', 'Clear {{face}} from the subject', { face: subjectLetter })}
+          aria-label={t(
+            'dialogs:layerOrder.builder.clearSubject',
+            'Clear {{face}} from the subject',
+            { face: subjectLetter }
+          )}
+          title={t('dialogs:layerOrder.builder.clearSubject', 'Clear {{face}} from the subject', {
+            face: subjectLetter,
+          })}
           aria-disabled={!live || undefined}
           onClick={(event) => {
             if (!live) return;
@@ -259,7 +334,10 @@ export function LayerOrderBuilder({ state, dispatch, copy, letters, hint: hintCo
         // Leaving the menu lets go of the verb it previewed (Round3 `verbRowLeave`).
         onPointerLeave={() => dispatch({ type: 'verb_pointed', verb: null })}
       >
-        <MenuRadioGroup value={verb} onValueChange={(value) => dispatch({ type: 'verb_set', verb: value as typeof verb })}>
+        <MenuRadioGroup
+          value={verb}
+          onValueChange={(value) => dispatch({ type: 'verb_set', verb: value as typeof verb })}
+        >
           {LAYER_VERBS.map((option) => (
             <MenuRadioItem
               key={option}
@@ -280,14 +358,18 @@ export function LayerOrderBuilder({ state, dispatch, copy, letters, hint: hintCo
   );
 
   const clearObjectsLabel =
-    objects.length > 1 ? t('dialogs:layerOrder.builder.clearObjects', 'Clear the objects') : t('dialogs:layerOrder.builder.clearObject', 'Clear the object');
+    objects.length > 1
+      ? t('dialogs:layerOrder.builder.clearObjects', 'Clear the objects')
+      : t('dialogs:layerOrder.builder.clearObject', 'Clear the object');
   const objectsField = (
     <div
       key="objects"
       className={styles.slot}
       data-slot="objects"
       data-active={live && active === 'object' ? '' : undefined}
-      onPointerOver={(event) => dispatch({ type: 'slot_hovered', slot: pointedSlot(event, 'object') })}
+      onPointerOver={(event) =>
+        dispatch({ type: 'slot_hovered', slot: pointedSlot(event, 'object') })
+      }
       onPointerLeave={() => dispatch({ type: 'slot_hovered', slot: null })}
     >
       <DropdownMenu.Root modal={false} open={objectsOpen} onOpenChange={setObjectsOpen}>
@@ -304,13 +386,19 @@ export function LayerOrderBuilder({ state, dispatch, copy, letters, hint: hintCo
             onClick={() => dispatch({ type: 'slot_activated', slot: 'object' })}
           >
             {objects.length === 0 && (
-              <span className={styles.placeholder}>{t('dialogs:layerOrder.builder.pickObject', 'pick a face')}</span>
+              <span className={styles.placeholder}>
+                {t('dialogs:layerOrder.builder.pickObject', 'pick a face')}
+              </span>
             )}
           </button>
         </DropdownMenu.Trigger>
         <MenuContent
           align="end"
-          {...namedMenu(t('dialogs:layerOrder.builder.objectsMenu', 'Objects for {{face}}', { face: subjectLetter }))}
+          {...namedMenu(
+            t('dialogs:layerOrder.builder.objectsMenu', 'Objects for {{face}}', {
+              face: subjectLetter,
+            })
+          )}
         >
           {offered.map((face) => (
             <MenuCheckboxItem
@@ -333,7 +421,9 @@ export function LayerOrderBuilder({ state, dispatch, copy, letters, hint: hintCo
       {objects.length > 0 && (
         <span className={styles.chips}>
           {objects.map((face) => {
-            const remove = t('dialogs:layerOrder.builder.removeObject', 'Remove {{face}}', { face: copy.letter(face) });
+            const remove = t('dialogs:layerOrder.builder.removeObject', 'Remove {{face}}', {
+              face: copy.letter(face),
+            });
             return (
               <LayerOrderFaceChipButton
                 key={face}
@@ -381,7 +471,12 @@ export function LayerOrderBuilder({ state, dispatch, copy, letters, hint: hintCo
           {t('dialogs:layerOrder.builder.title', 'Add a constraint')}
         </h3>
       </div>
-      <div className={styles.sentence} role="group" aria-labelledby={titleId} aria-describedby={`${politeId} ${alertId}`}>
+      <div
+        className={styles.sentence}
+        role="group"
+        aria-labelledby={titleId}
+        aria-describedby={`${politeId} ${alertId}`}
+      >
         {copy.sentenceParts().map((part, index) => {
           if (part.kind === 'subject') return subjectSlot;
           if (part.kind === 'verb') return verbMenu;
@@ -412,9 +507,16 @@ export function LayerOrderBuilder({ state, dispatch, copy, letters, hint: hintCo
             {danger ? hintText : ''}
           </span>
         </span>
-        {tone === 'busy_danger' && <LoaderCircle size={12} className={styles.spin} aria-hidden="true" />}
+        {tone === 'busy_danger' && (
+          <LoaderCircle size={12} className={styles.spin} aria-hidden="true" />
+        )}
         {hint?.action === 'keep_trying' && (
-          <Button size="sm" variant="secondary" className={styles.hintAction} onClick={() => dispatch({ type: 'keep_trying' })}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className={styles.hintAction}
+            onClick={() => dispatch({ type: 'keep_trying' })}
+          >
             {t('dialogs:layerOrder.keepTrying', 'Keep trying')}
           </Button>
         )}

@@ -4,7 +4,13 @@ import { createStore } from 'zustand/vanilla';
 import { reportError } from '../../monitoring';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
-import { flatSceneOf, isPlacedFoldScene, type FoldPlacedScene, type FoldScene, type FoldStateScene } from '../engine/foldEngineWire';
+import {
+  flatSceneOf,
+  isPlacedFoldScene,
+  type FoldPlacedScene,
+  type FoldScene,
+  type FoldStateScene,
+} from '../engine/foldEngineWire';
 import type { FoldSession } from '../session/foldSession';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { foldPlacedSides, type FoldPlacedSides } from './foldSeenSides';
@@ -29,7 +35,10 @@ const MAX_FRAMES = 192;
  * default views (`foldPlacedSides`), which a 3D step's words read its letter
  * by (`foldSentenceStep`).
  */
-const frames = createStore<{ byHandle: ReadonlyMap<string, FoldStateFrame>; placed: ReadonlyMap<string, FoldPlacedSides> }>(() => ({
+const frames = createStore<{
+  byHandle: ReadonlyMap<string, FoldStateFrame>;
+  placed: ReadonlyMap<string, FoldPlacedSides>;
+}>(() => ({
   byHandle: new Map(),
   placed: new Map(),
 }));
@@ -73,7 +82,11 @@ function frameOf(scene: FoldStateScene): FoldStateFrame | null {
 }
 
 /** `held` with `value` kept for `state`, newest last: older engines' handles let go, and the oldest past the cap. */
-function kept<T>(held: ReadonlyMap<string, T>, state: FoldEngineStateHandle, value: T): Map<string, T> {
+function kept<T>(
+  held: ReadonlyMap<string, T>,
+  state: FoldEngineStateHandle,
+  value: T
+): Map<string, T> {
   const next = new Map<string, T>();
   for (const [key, each] of held) {
     if (Number(key.split(':')[0]) >= state.generation) next.set(key, each);
@@ -132,7 +145,9 @@ export function clearFoldStateFrames(): void {
  * The frames of these states, in order: null for a state not held yet — it is
  * asked for — and for no state. Re-renders when one of them lands.
  */
-export function useFoldStateFrames(states: readonly (FoldEngineStateHandle | null)[]): (FoldStateFrame | null)[] {
+export function useFoldStateFrames(
+  states: readonly (FoldEngineStateHandle | null)[]
+): (FoldStateFrame | null)[] {
   const session = foldSession();
   const byHandle = useStore(frames, (snapshot) => snapshot.byHandle);
   useEffect(() => {
@@ -157,7 +172,9 @@ export function useFoldStateFrames(states: readonly (FoldEngineStateHandle | nul
  * (`foldPlacedSides`), null for a flat state, one not held yet — it is asked
  * for, as its frame would be — and for no state.
  */
-export function useFoldPlacedSides(states: readonly (FoldEngineStateHandle | null)[]): (FoldPlacedSides | null)[] {
+export function useFoldPlacedSides(
+  states: readonly (FoldEngineStateHandle | null)[]
+): (FoldPlacedSides | null)[] {
   const session = foldSession();
   const placed = useStore(frames, (snapshot) => snapshot.placed);
   useEffect(() => {

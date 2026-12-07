@@ -78,7 +78,8 @@ function inside(child: string, parent: string): boolean {
  */
 export function assertOutsideCheckout(path: string, what: string, root = checkoutRoot()): string {
   if (!isAbsolute(path)) throw new Error(`${what} must be an absolute path, not ${path}`);
-  if (inside(path, root)) throw new Error(`${what} (${path}) is inside the checkout (${root}); it must live outside it`);
+  if (inside(path, root))
+    throw new Error(`${what} (${path}) is inside the checkout (${root}); it must live outside it`);
   return path;
 }
 
@@ -91,8 +92,14 @@ export function outputDir(env: Env = process.env, root = checkoutRoot()): string
 
 function asCase(value: unknown): CorpusCase {
   const raw = value as Partial<CorpusCase> & Record<string, unknown>;
-  if (typeof raw.slug !== 'string' || typeof raw.file !== 'string' || typeof raw.sha256 !== 'string') {
-    throw new Error(`a manifest case is missing its slug, file or sha256: ${JSON.stringify(value).slice(0, 120)}`);
+  if (
+    typeof raw.slug !== 'string' ||
+    typeof raw.file !== 'string' ||
+    typeof raw.sha256 !== 'string'
+  ) {
+    throw new Error(
+      `a manifest case is missing its slug, file or sha256: ${JSON.stringify(value).slice(0, 120)}`
+    );
   }
   return {
     slug: raw.slug,
@@ -100,9 +107,15 @@ function asCase(value: unknown): CorpusCase {
     sha256: raw.sha256,
     bytes: typeof raw.bytes === 'number' ? raw.bytes : 0,
     run: raw.run === 'on-request' ? 'on-request' : 'default',
-    tags: Array.isArray(raw.tags) ? raw.tags.filter((tag): tag is string => typeof tag === 'string') : [],
-    expectedLocked: Array.isArray(raw.expectedLocked) ? raw.expectedLocked.filter((id): id is string => typeof id === 'string') : [],
-    knownStatuses: Array.isArray(raw.knownStatuses) ? (raw.knownStatuses as CorpusCase['knownStatuses']) : [],
+    tags: Array.isArray(raw.tags)
+      ? raw.tags.filter((tag): tag is string => typeof tag === 'string')
+      : [],
+    expectedLocked: Array.isArray(raw.expectedLocked)
+      ? raw.expectedLocked.filter((id): id is string => typeof id === 'string')
+      : [],
+    knownStatuses: Array.isArray(raw.knownStatuses)
+      ? (raw.knownStatuses as CorpusCase['knownStatuses'])
+      : [],
   };
 }
 
@@ -142,7 +155,9 @@ export function caseText(dir: string, kase: CorpusCase): string {
   const bytes = readFileSync(join(dir, kase.file));
   const actual = sha256(bytes);
   if (actual !== kase.sha256) {
-    throw new Error(`${kase.file} does not match its manifest sha256 (${actual.slice(0, 12)} vs ${kase.sha256.slice(0, 12)})`);
+    throw new Error(
+      `${kase.file} does not match its manifest sha256 (${actual.slice(0, 12)} vs ${kase.sha256.slice(0, 12)})`
+    );
   }
   return bytes.toString('utf8');
 }

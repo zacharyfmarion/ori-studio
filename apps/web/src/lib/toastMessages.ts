@@ -230,7 +230,7 @@ export function humanizeError(error: unknown, t: TFunction): string {
     case 'fold_needs_3d':
       return t(
         'errors:fold.needs3d',
-        "Some of these creases fold to an angle other than a full mountain or valley, so they have no flat folded form. Try folding again — if it keeps happening, the app and the crease pattern have got out of step."
+        'Some of these creases fold to an angle other than a full mountain or valley, so they have no flat folded form. Try folding again — if it keeps happening, the app and the crease pattern have got out of step.'
       );
     case 'fold_is_flat':
       return t(

@@ -17,9 +17,13 @@ describe('hasNewerKey', () => {
   });
 
   it('asks only of the keys a file can hold: its own', () => {
-    expect(hasNewerKey(Object.create({ inherited: true }) as Record<string, unknown>, KNOWN)).toBe(false);
+    expect(hasNewerKey(Object.create({ inherited: true }) as Record<string, unknown>, KNOWN)).toBe(
+      false
+    );
     // JSON.parse makes `__proto__` an own key, as any other.
-    expect(hasNewerKey(JSON.parse('{"id":"t-1","__proto__":{}}') as Record<string, unknown>, KNOWN)).toBe(true);
+    expect(
+      hasNewerKey(JSON.parse('{"id":"t-1","__proto__":{}}') as Record<string, unknown>, KNOWN)
+    ).toBe(true);
   });
 });
 

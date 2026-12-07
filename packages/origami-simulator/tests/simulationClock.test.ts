@@ -191,7 +191,11 @@ describe('SimulationClock blow-up guard', () => {
   });
 
   it('leaves a healthy solve alone', () => {
-    const { backend, now } = fakeBackend({ msPerStep: 0.01, strain: () => 0.2, velocity: () => 0.1 });
+    const { backend, now } = fakeBackend({
+      msPerStep: 0.01,
+      strain: () => 0.2,
+      velocity: () => 0.1,
+    });
     const clock = new SimulationClock({ budgetMs: 1, chunkSteps: 5, blowupStrain: 3, now });
     clock.runFrame(backend);
     expect((backend as unknown as { arrests(): number }).arrests()).toBe(0);
@@ -238,7 +242,13 @@ describe('SimulationClock stagnation', () => {
       msPerStep: 0.01,
       velocity: (step) => (step < 50 ? 1 / (step + 1) : 1.26e-5),
     });
-    const clock = new SimulationClock({ budgetMs: 1, chunkSteps: 10, convergenceEpsilon: 1e-5, convergenceTicks: 3, now });
+    const clock = new SimulationClock({
+      budgetMs: 1,
+      chunkSteps: 10,
+      convergenceEpsilon: 1e-5,
+      convergenceTicks: 3,
+      now,
+    });
     runTicks(clock, backend, 100);
     expect(clock.converged).toBe(true);
   });
@@ -248,7 +258,12 @@ describe('SimulationClock stagnation', () => {
       msPerStep: 0.01,
       velocity: (step) => 1e-3 * Math.exp(-step / 1e6),
     });
-    const clock = new SimulationClock({ budgetMs: 1, chunkSteps: 10, convergenceEpsilon: 1e-5, now });
+    const clock = new SimulationClock({
+      budgetMs: 1,
+      chunkSteps: 10,
+      convergenceEpsilon: 1e-5,
+      now,
+    });
     runTicks(clock, backend, 50);
     expect(clock.converged).toBe(false);
   });
@@ -293,7 +308,11 @@ describe('SimulationClock recovery report', () => {
   });
 
   it('says nothing about a healthy tick', () => {
-    const { backend, now } = fakeBackend({ msPerStep: 0.01, strain: () => 0.2, velocity: () => 0.1 });
+    const { backend, now } = fakeBackend({
+      msPerStep: 0.01,
+      strain: () => 0.2,
+      velocity: () => 0.1,
+    });
     const clock = new SimulationClock({ budgetMs: 1, chunkSteps: 5, now });
     expect(clock.runFrame(backend).recovered).toBeNull();
   });

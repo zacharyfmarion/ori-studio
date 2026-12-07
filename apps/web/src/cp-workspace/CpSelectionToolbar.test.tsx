@@ -143,7 +143,9 @@ describe('CpSelectionToolbar', () => {
     >);
     await act(async () => renderToolbar(root, container));
 
-    const share = document.querySelector<HTMLButtonElement>('button[aria-label="Create shareable link"]');
+    const share = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Create shareable link"]'
+    );
     expect(share).not.toBeNull();
     await act(async () => share!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 
@@ -261,9 +263,7 @@ describe('CpSelectionToolbar', () => {
         })
       ).toBe('added');
       expect(useWorkspaceStore.getState().oristudioCpSelection.lines).toEqual([]);
-      expect(
-        useWorkspaceStore.getState().oristudioCpFocusedInlineSimulationId
-      ).not.toBeNull();
+      expect(useWorkspaceStore.getState().oristudioCpFocusedInlineSimulationId).not.toBeNull();
     });
 
     it('leaves nothing selected when the shortcut runs it', async () => {
@@ -363,12 +363,15 @@ describe('CpSelectionToolbar', () => {
       useWorkspaceStore.setState({ prepareOristudioCpLayerOrderFold: realPrepare });
     });
 
-    const button = () => document.querySelector<HTMLButtonElement>('button[aria-label="Fold with layer order…"]');
+    const button = () =>
+      document.querySelector<HTMLButtonElement>('button[aria-label="Fold with layer order…"]');
 
     it('sits right after Fold, named by its tooltip', async () => {
       seedStore(LEFT_SHEET);
       await act(async () => renderToolbar(root, container));
-      const labels = [...document.querySelectorAll('[role="toolbar"] button')].map((b) => b.getAttribute('aria-label'));
+      const labels = [...document.querySelectorAll('[role="toolbar"] button')].map((b) =>
+        b.getAttribute('aria-label')
+      );
       expect(labels.slice(0, 2)).toEqual(['Fold', 'Fold with layer order…']);
       expect(button()?.disabled).toBe(false);
       // Fold's glyph, cut for the layers badge by a mask of its own.
@@ -416,7 +419,9 @@ describe('CpSelectionToolbar', () => {
       expect(button()?.disabled).toBe(true);
       expect(button()?.closest('[data-disabled="true"]')).not.toBeNull();
       // Fold itself folds in 3D, as ever.
-      expect(document.querySelector<HTMLButtonElement>('button[aria-label="Fold"]')?.disabled).toBe(false);
+      expect(document.querySelector<HTMLButtonElement>('button[aria-label="Fold"]')?.disabled).toBe(
+        false
+      );
       expect(prepare).not.toHaveBeenCalled();
     });
   });

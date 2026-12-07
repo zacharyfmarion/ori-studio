@@ -17,6 +17,9 @@ export function prefixIds(markup: string, prefix: string): string {
     tag
       .replace(/(\sid=")([^"]*)"/g, (_, head: string, id: string) => `${head}${prefix}${id}"`)
       .replace(/(href=")#([^"]*)"/g, (_, head: string, id: string) => `${head}#${prefix}${id}"`)
-      .replace(/url\(\s*(['"]?)#([^)'"]*)\1\s*\)/g, (_, quote: string, id: string) => `url(${quote}#${prefix}${id}${quote})`)
+      .replace(
+        /url\(\s*(['"]?)#([^)'"]*)\1\s*\)/g,
+        (_, quote: string, id: string) => `url(${quote}#${prefix}${id}${quote})`
+      )
   );
 }

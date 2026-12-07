@@ -17,7 +17,9 @@ import type { FoldLiveRenderer } from '../../../fold/canvas/foldRenderProtocol';
 
 const pane = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
 vi.mock('../../../cp-workspace/surface/PaperPane', () => ({
-  PaperPane: (props: Record<string, unknown> & { externalPaper?: { layer: unknown }; status?: unknown }) => {
+  PaperPane: (
+    props: Record<string, unknown> & { externalPaper?: { layer: unknown }; status?: unknown }
+  ) => {
     pane.props = props;
     return (
       <div data-testid="paper-pane">
@@ -61,9 +63,17 @@ afterEach(() => {
 
 const NO_HIT = () => null;
 const FLAT = { faces: ['flat'] } as unknown as PaperScene;
-const CPU_SCENE = { items: [], bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 }, sheet: 1 } as unknown as PaperScene;
+const CPU_SCENE = {
+  items: [],
+  bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 },
+  sheet: 1,
+} as unknown as PaperScene;
 
-function mount(props: { scene: PaperScene | null; spreadRenderer?: FoldLiveRenderer | null; layer?: FoldPlacedLayer | null }) {
+function mount(props: {
+  scene: PaperScene | null;
+  spreadRenderer?: FoldLiveRenderer | null;
+  layer?: FoldPlacedLayer | null;
+}) {
   act(() =>
     root?.render(
       <FoldPane
@@ -80,14 +90,22 @@ function mount(props: { scene: PaperScene | null; spreadRenderer?: FoldLiveRende
         inkKey="light"
         ariaLabel="The folded form"
         spreadRenderer={props.spreadRenderer ?? null}
-        placed={{ layer: props.layer ?? null, orbit: () => null, onCanvas: () => undefined, picture: { onFrame: () => undefined, bind: () => undefined } }}
+        placed={{
+          layer: props.layer ?? null,
+          orbit: () => null,
+          onCanvas: () => undefined,
+          picture: { onFrame: () => undefined, bind: () => undefined },
+        }}
       />
     )
   );
   return pane.props!;
 }
 
-function cpuLayer(shown: { scene: PaperScene | null } | null, drawer: FoldPlacedLayer['drawer'] = 'cpu'): FoldPlacedLayer {
+function cpuLayer(
+  shown: { scene: PaperScene | null } | null,
+  drawer: FoldPlacedLayer['drawer'] = 'cpu'
+): FoldPlacedLayer {
   return {
     canvasRef: { current: null },
     onFrame: () => undefined,
@@ -134,8 +152,12 @@ describe('FoldPane', () => {
   it('lays the layer’s face fills over the main-thread picture, as the GPU lays them over its own', () => {
     const fills = [{ faces: [0, 2], color: [0.2, 0.4, 0.6] as const, mix: 0.5 }];
     const material = { spatial: { ranges: [{}, {}, {}] } } as unknown as FoldPlacedLayer['mesh'];
-    const props = mount({ scene: null, layer: { ...cpuLayer({ scene: CPU_SCENE }), mesh: material, fills } });
-    const faces = (props.look as { faces?: ReadonlyMap<number, { tint?: readonly number[] }> }).faces!;
+    const props = mount({
+      scene: null,
+      layer: { ...cpuLayer({ scene: CPU_SCENE }), mesh: material, fills },
+    });
+    const faces = (props.look as { faces?: ReadonlyMap<number, { tint?: readonly number[] }> })
+      .faces!;
     expect([...faces.keys()]).toEqual([0, 2]);
     expect(faces.get(2)!.tint).toEqual([0.2, 0.4, 0.6, 0.5]);
     // On the GPU drawer the fills are the runtime's: the pane's own look lays none.

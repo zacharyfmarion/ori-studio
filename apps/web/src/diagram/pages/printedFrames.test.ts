@@ -1,15 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { face, SQUARE } from '../../lib/paper/paperScene.fixtures';
-import { createDiagram, insertSteps, type DiagramAsset, type DiagramStep } from '../document/diagramDocument';
+import {
+  createDiagram,
+  insertSteps,
+  type DiagramAsset,
+  type DiagramStep,
+} from '../document/diagramDocument';
 import { sceneStep, uploadStep } from '../annotate/pictureSnap.fixtures';
 import type { LayoutCell } from './diagramPageLayout';
 import type { PreparedDiagramPages } from './diagramPages';
 import { printedFrames, printedZooms } from './printedFrames';
 
-type Cell = Pick<LayoutCell, 'stepId' | 'mmPerUnit' | 'frameMm'> & Partial<Pick<LayoutCell, 'pictureMm' | 'drawMm' | 'zoom'>>;
+type Cell = Pick<LayoutCell, 'stepId' | 'mmPerUnit' | 'frameMm'> &
+  Partial<Pick<LayoutCell, 'pictureMm' | 'drawMm' | 'zoom'>>;
 
 /** Pages laid out with these cells, as far as the printed frames read them. */
-const laidOut = (cells: Cell[]) => ({ layout: { pages: [{ cells }] } }) as unknown as PreparedDiagramPages;
+const laidOut = (cells: Cell[]) =>
+  ({ layout: { pages: [{ cells }] } }) as unknown as PreparedDiagramPages;
 
 /** A cell's square box, `size` mm, and the room drawn for its picture, `w` × `h` mm. */
 const room = (size: number, w: number, h: number) => ({
@@ -65,7 +72,10 @@ describe('printedFrames (Revision 2)', () => {
       document
     );
     expect(Object.fromEntries(frames)).toEqual({ upload: 40, wide: 45, pattern: 30 });
-    const scaledWithout = printedFrames(laidOut([{ stepId: 'upload', mmPerUnit: 0.4, frameMm: null, ...room(40, 45, 40) }]), document);
+    const scaledWithout = printedFrames(
+      laidOut([{ stepId: 'upload', mmPerUnit: 0.4, frameMm: null, ...room(40, 45, 40) }]),
+      document
+    );
     expect(scaledWithout.get('upload')).toBe(40);
   });
 
@@ -87,7 +97,10 @@ describe('printedFrames (Revision 2)', () => {
     );
     expect(Object.fromEntries(frames)).toEqual({ wide: 45, enlarged: 40 });
     // Given its frame by its run: that.
-    const run = printedFrames(laidOut([{ stepId: 'enlarged', mmPerUnit: null, frameMm: 32, ...room(40, 45, 40) }]), withEnlarged);
+    const run = printedFrames(
+      laidOut([{ stepId: 'enlarged', mmPerUnit: null, frameMm: 32, ...room(40, 45, 40) }]),
+      withEnlarged
+    );
     expect(run.get('enlarged')).toBe(32);
   });
 
@@ -95,15 +108,24 @@ describe('printedFrames (Revision 2)', () => {
     const zooms = printedZooms(
       laidOut([
         { stepId: 'pattern', mmPerUnit: 0.4, frameMm: null },
-        { stepId: 'enlarged', mmPerUnit: null, frameMm: 64, zoom: { asked: null, printed: 4.4, reduced: false } },
+        {
+          stepId: 'enlarged',
+          mmPerUnit: null,
+          frameMm: 64,
+          zoom: { asked: null, printed: 4.4, reduced: false },
+        },
       ])
     );
-    expect(Object.fromEntries(zooms)).toEqual({ enlarged: { asked: null, printed: 4.4, reduced: false } });
+    expect(Object.fromEntries(zooms)).toEqual({
+      enlarged: { asked: null, printed: 4.4, reduced: false },
+    });
     expect(printedZooms(null).size).toBe(0);
   });
 
   it('knows none before the pages are laid out, nor for a step that is gone', () => {
     expect(printedFrames(null, document).size).toBe(0);
-    expect(printedFrames(laidOut([{ stepId: 'gone', mmPerUnit: null, frameMm: 30 }]), document).size).toBe(0);
+    expect(
+      printedFrames(laidOut([{ stepId: 'gone', mmPerUnit: null, frameMm: 30 }]), document).size
+    ).toBe(0);
   });
 });

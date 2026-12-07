@@ -483,7 +483,8 @@ export function paperStyleValueEquals(
   return keys.every((key) => {
     const x = left[key];
     const y = right[key];
-    if (Array.isArray(x) || Array.isArray(y)) return dashEquals(x as number[] | null, y as number[] | null);
+    if (Array.isArray(x) || Array.isArray(y))
+      return dashEquals(x as number[] | null, y as number[] | null);
     return x === y;
   });
 }

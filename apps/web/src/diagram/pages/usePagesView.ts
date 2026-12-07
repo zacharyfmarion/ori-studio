@@ -52,13 +52,23 @@ export function usePagesView({
   const pageH = (paper?.heightMm ?? 297) * PAGES_PX_PER_MM;
   const pitch = pageH + PAGES_CAPTION + PAGES_GAP;
   const worldRect = useMemo<PlotRect>(
-    () => ({ x: 0, y: 0, width: pageW + 2 * PAGES_PAD, height: PAGES_PAD * 2 + Math.max(1, count) * pitch - PAGES_GAP }),
+    () => ({
+      x: 0,
+      y: 0,
+      width: pageW + 2 * PAGES_PAD,
+      height: PAGES_PAD * 2 + Math.max(1, count) * pitch - PAGES_GAP,
+    }),
     [pageW, count, pitch]
   );
   // Framed on the first page, as a reader opens a book — and framed again
   // once the pages are first laid out, which is when their size is known.
   const fitRect = useMemo<PlotRect>(
-    () => ({ x: 0, y: 0, width: pageW + 2 * PAGES_PAD, height: pageH + PAGES_CAPTION + 2 * PAGES_PAD }),
+    () => ({
+      x: 0,
+      y: 0,
+      width: pageW + 2 * PAGES_PAD,
+      height: pageH + PAGES_CAPTION + 2 * PAGES_PAD,
+    }),
     [pageW, pageH]
   );
   // Where the reader left the pages — a step opened in Pose or Annotate, or the
@@ -71,7 +81,10 @@ export function usePagesView({
   const restoring = kept?.key === viewKey ? kept : null;
   const restoredShows = useRef(restoring?.shownStepId ?? null);
   // The selected step once brought into view: what a frame shows, and the view hands back as it leaves.
-  const shown = useRef<{ stepId: string | null; laidOut: boolean }>({ stepId: null, laidOut: false });
+  const shown = useRef<{ stepId: string | null; laidOut: boolean }>({
+    stepId: null,
+    laidOut: false,
+  });
   const onScreenRef = useRef<OnScreen>(restoring?.onScreen ?? NONE_ON_SCREEN);
   const onLeave = useCallback(
     (camera: KeptCamera) =>
@@ -110,7 +123,10 @@ export function usePagesView({
   const lastShown = Math.min(onScreen.last, lastPage);
   // A press stands while its page is on screen and the selection is what the press left.
   const pressedPage =
-    pressed && pressed.selection === selectedStepId && pressed.page >= first && pressed.page <= lastShown
+    pressed &&
+    pressed.selection === selectedStepId &&
+    pressed.page >= first &&
+    pressed.page <= lastShown
       ? pressed.page
       : null;
   const view = useMemo(
@@ -133,13 +149,20 @@ export function usePagesView({
       };
       onScreenRef.current = next;
       setOnScreen((previous) =>
-        previous.middle === next.middle && previous.first === next.first && previous.last === next.last ? previous : next
+        previous.middle === next.middle &&
+        previous.first === next.first &&
+        previous.last === next.last
+          ? previous
+          : next
       );
     },
     [cameraTransformed, containerRef, pitch, pageH, count]
   );
   /** A press on page `index` — its paper, or a step or turn on it — leaving `selection` selected: "this page" for the panes. */
-  const pressPage = useCallback((index: number, selection: string | null) => setPressed({ page: index, selection }), []);
+  const pressPage = useCallback(
+    (index: number, selection: string | null) => setPressed({ page: index, selection }),
+    []
+  );
 
   /**
    * Turn to a page: frame it whole, its caption and the column's margin
@@ -199,7 +222,9 @@ export function usePagesView({
   const [near, setNear] = useState<ReadonlySet<number>>(() => {
     if (!restoring) return new Set([0]);
     const { first: from, last: to } = restoring.onScreen;
-    return new Set(Array.from({ length: to - from + 3 }, (_, k) => from - 1 + k).filter((index) => index >= 0));
+    return new Set(
+      Array.from({ length: to - from + 3 }, (_, k) => from - 1 + k).filter((index) => index >= 0)
+    );
   });
   const pageElements = useRef(new Map<number, HTMLElement>());
   const pageRef = useCallback(
@@ -268,14 +293,27 @@ export function usePagesView({
       const api = transformRef.current;
       if (!cell || !container) return;
       const active = document.activeElement;
-      if ((active === null || active === document.body || container.contains(active)) && active !== cell) {
+      if (
+        (active === null || active === document.body || container.contains(active)) &&
+        active !== cell
+      ) {
         cell.focus({ preventScroll: true });
       }
       if (!api || restored) return;
       const view = container.getBoundingClientRect();
       const box = cell.getBoundingClientRect();
-      const dx = box.left < view.left ? view.left - box.left : box.right > view.right ? view.right - box.right : 0;
-      const dy = box.top < view.top ? view.top - box.top : box.bottom > view.bottom ? view.bottom - box.bottom : 0;
+      const dx =
+        box.left < view.left
+          ? view.left - box.left
+          : box.right > view.right
+            ? view.right - box.right
+            : 0;
+      const dy =
+        box.top < view.top
+          ? view.top - box.top
+          : box.bottom > view.bottom
+            ? view.bottom - box.bottom
+            : 0;
       if (dx === 0 && dy === 0) return;
       const { positionX, positionY, scale } = api.instance.transformState;
       // A view just put on screen jumps there, as its fit does: the library's
@@ -296,7 +334,10 @@ export function usePagesView({
   const onPanningStop = useCallback((ref: ReactZoomPanPinchRef) => {
     const start = panStart.current;
     panStart.current = null;
-    if (start && Math.hypot(ref.state.positionX - start.x, ref.state.positionY - start.y) > PAN_SLOP) {
+    if (
+      start &&
+      Math.hypot(ref.state.positionX - start.x, ref.state.positionY - start.y) > PAN_SLOP
+    ) {
       panned.current = true;
     }
   }, []);

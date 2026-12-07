@@ -10,8 +10,12 @@ export function useXRayStanding(step: DiagramStep): XRayStanding {
   const statuses = useDiagramLinkStatuses(useMemo(() => [step], [step]));
   const link = statuses.get(step.id) ?? null;
   const patternOpen = useWorkspaceStore((state) => state.oristudioCpDocument !== null);
-  const number = useWorkspaceStore((state) => (state.diagram ? stepNumber(state.diagram, step.id) : null)) ?? 0;
-  return useMemo(() => xrayStanding(step, { link, patternOpen, number }), [step, link, patternOpen, number]);
+  const number =
+    useWorkspaceStore((state) => (state.diagram ? stepNumber(state.diagram, step.id) : null)) ?? 0;
+  return useMemo(
+    () => xrayStanding(step, { link, patternOpen, number }),
+    [step, link, patternOpen, number]
+  );
 }
 
 /** {@link xrayStanding} as it can be told right now, for a surface that asks at the moment it acts (a key press). */

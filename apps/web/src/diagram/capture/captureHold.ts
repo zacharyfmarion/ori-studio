@@ -25,8 +25,16 @@
  *
  * Store-free and React-free: the kernel and the host engine are injected.
  */
-import type { OristudioCpFoldedFigureModel, OristudioCpFoldedPaperScene, OristudioCpFoldSource } from '../../engine/oristudioCpTypes';
-import { relationsHeldBy, sameRelations, shownOrderRecord } from '../../cp-workspace/held/heldOrder';
+import type {
+  OristudioCpFoldedFigureModel,
+  OristudioCpFoldedPaperScene,
+  OristudioCpFoldSource,
+} from '../../engine/oristudioCpTypes';
+import {
+  relationsHeldBy,
+  sameRelations,
+  shownOrderRecord,
+} from '../../cp-workspace/held/heldOrder';
 import { layerOrderSceneRelations } from '../../layer-order/engine/layerOrderSceneRelations';
 import type { LayerOrderLossCause } from '../../layer-order/host/layerOrderResolution';
 import {
@@ -41,7 +49,11 @@ import { keptLayerOrder } from '../../lib/layerOrder/layerOrderFold';
 import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import { layerOrderRecordFromSource } from '../../lib/layerOrder/paperFrame';
 import { layerOrderSourceOf } from '../../lib/layerOrder/layerOrderSource';
-import { diagramLayerOrderFrame, type CaptureLayerOrderResolve, type StepLayerOrder } from './captureLayerOrder';
+import {
+  diagramLayerOrderFrame,
+  type CaptureLayerOrderResolve,
+  type StepLayerOrder,
+} from './captureLayerOrder';
 import type { StepFoldPlan } from './stepHold';
 
 /** A step's flat fold, held: the figure the caller reads and frees, where it stands, and a record a re-hold made. */
@@ -134,7 +146,14 @@ async function foldAtCase(
 ): Promise<HeldFlatFold> {
   const folded = await openFold(runtime, [...lineIds], model, face);
   try {
-    if (foldCase <= 1) return { kind: 'folded', handle: folded.handle, state: folded, foldCase: 1, layerOrder: null };
+    if (foldCase <= 1)
+      return {
+        kind: 'folded',
+        handle: folded.handle,
+        state: folded,
+        foldCase: 1,
+        layerOrder: null,
+      };
     const state = await runtime.foldToCase(folded.handle, foldCase);
     return {
       kind: 'folded',
@@ -178,7 +197,13 @@ async function keptOrder(
   now: FoldHold,
   engine: ReheldOrderEngine | undefined
 ): Promise<KeptOrder | null> {
-  if (now.kind !== 'spot' || !runtime.source || !runtime.holdSourceAt || !hasFoldedLayerOrder(before.state)) return null;
+  if (
+    now.kind !== 'spot' ||
+    !runtime.source ||
+    !runtime.holdSourceAt ||
+    !hasFoldedLayerOrder(before.state)
+  )
+    return null;
   const scene = await runtime.paperScene(before.handle);
   if (!scene || scene.faces.length === 0) return null;
   const held = await runtime.holdSourceAt(await runtime.source(before.handle), now.spot);
@@ -187,12 +212,18 @@ async function keptOrder(
   const relations = relationsHeldBy(layerOrderSceneRelations(scene), held.other_side);
   // Nothing stacked, or the only order there is: any fold of these creases shows it.
   const needsRecord = relations.length > 0 && mayHaveOtherOrders(before.state);
-  const record = !needsRecord ? null : engine ? await shownOrderOn(held.source, model, scene, relations, engine) : UNRECORDED;
+  const record = !needsRecord
+    ? null
+    : engine
+      ? await shownOrderOn(held.source, model, scene, relations, engine)
+      : UNRECORDED;
   return { source: held.source, relations, record };
 }
 
 /** Whether a fold's search may find another order than the one shown: not when it proved that one the only one. */
-function mayHaveOtherOrders(state: Pick<FoldedFigureState, 'discoveredCases' | 'hasNext'>): boolean {
+function mayHaveOtherOrders(
+  state: Pick<FoldedFigureState, 'discoveredCases' | 'hasNext'>
+): boolean {
   return !(state.discoveredCases <= 1 && state.hasNext === false);
 }
 
@@ -217,8 +248,11 @@ async function shownOrderOn(
   const resolution = await resolve(layerOrderSourceOf(source, model), seed, stop);
   if (resolution.outcome === 'cancelled') return { kind: 'stopped' };
   if (resolution.outcome === 'lost') return { kind: 'lost', cause: resolution.cause };
-  if (resolution.outcome !== 'applied' || !sameRelations(resolution.applied.relations, relations)) return UNRECORDED;
-  const layerOrder = encodedOrNull(layerOrderRecordFromSource(resolution.record, diagramLayerOrderFrame(scene)));
+  if (resolution.outcome !== 'applied' || !sameRelations(resolution.applied.relations, relations))
+    return UNRECORDED;
+  const layerOrder = encodedOrNull(
+    layerOrderRecordFromSource(resolution.record, diagramLayerOrderFrame(scene))
+  );
   return layerOrder ? { kind: 'kept', layerOrder } : UNRECORDED;
 }
 

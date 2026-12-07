@@ -73,12 +73,24 @@ const round = (value: number) => Math.round(value * 1e6) / 1e6 + 0;
 
 describe('cutAuxLines', () => {
   it('cuts a line at the fold it crosses, the two cuts sharing their joint', () => {
-    const overlay = overlayOf([[[0, 0.25], [1, 0.25]]]);
+    const overlay = overlayOf([
+      [
+        [0, 0.25],
+        [1, 0.25],
+      ],
+    ]);
 
     expect(overlay.triangles).toHaveLength(2);
     // One chain: the first cut's end is the second's start.
     expect(overlay.pieces[1]).toBe(overlay.pieces[2]);
-    expect(cutsInSheet([[[0, 0.25], [1, 0.25]]])).toEqual([
+    expect(
+      cutsInSheet([
+        [
+          [0, 0.25],
+          [1, 0.25],
+        ],
+      ])
+    ).toEqual([
       [
         [0, 0.25],
         [0.25, 0.25],
@@ -96,14 +108,26 @@ describe('cutAuxLines', () => {
   });
 
   it('gives a line lying along a crease to one triangle', () => {
-    const overlay = overlayOf([[[0, 0], [1, 1]]]);
+    const overlay = overlayOf([
+      [
+        [0, 0],
+        [1, 1],
+      ],
+    ]);
 
     expect(overlay.triangles).toHaveLength(1);
     expect(overlay.ends[0]).toBe(EDGE_BOUNDARY_A | EDGE_BOUNDARY_B);
   });
 
   it('keeps a line along the border', () => {
-    expect(cutsInSheet([[[0.2, 0], [0.8, 0]]])).toEqual([
+    expect(
+      cutsInSheet([
+        [
+          [0.2, 0],
+          [0.8, 0],
+        ],
+      ])
+    ).toEqual([
       [
         [0.2, 0],
         [0.8, 0],
@@ -112,7 +136,14 @@ describe('cutAuxLines', () => {
   });
 
   it('drops what lies off the paper', () => {
-    expect(cutsInSheet([[[-1, 0.1], [0.5, 0.1]]])).toEqual([
+    expect(
+      cutsInSheet([
+        [
+          [-1, 0.1],
+          [0.5, 0.1],
+        ],
+      ])
+    ).toEqual([
       [
         [0, 0.1],
         [0.1, 0.1],
@@ -122,11 +153,26 @@ describe('cutAuxLines', () => {
         [0.5, 0.1],
       ],
     ]);
-    expect(prepareFoldModel(square([[[2, 2], [3, 3]]]), { auxLines: true }).auxOverlay).toBeUndefined();
+    expect(
+      prepareFoldModel(
+        square([
+          [
+            [2, 2],
+            [3, 3],
+          ],
+        ]),
+        { auxLines: true }
+      ).auxOverlay
+    ).toBeUndefined();
   });
 
   it('retreats a tick only at the end on the paper edge', () => {
-    const overlay = overlayOf([[[0.5, 0], [0.5, 0.2]]]);
+    const overlay = overlayOf([
+      [
+        [0.5, 0],
+        [0.5, 0.2],
+      ],
+    ]);
 
     expect(overlay.triangles).toHaveLength(1);
     expect(overlay.ends[0]).toBe(EDGE_BOUNDARY_A);
@@ -134,8 +180,14 @@ describe('cutAuxLines', () => {
 
   it('joins two lines that meet at a point', () => {
     const overlay = overlayOf([
-      [[0.6, 0.1], [0.8, 0.2]],
-      [[0.8, 0.2], [0.9, 0.1]],
+      [
+        [0.6, 0.1],
+        [0.8, 0.2],
+      ],
+      [
+        [0.8, 0.2],
+        [0.9, 0.1],
+      ],
     ]);
 
     expect(overlay.pieces[1]).toBe(overlay.pieces[2]);
@@ -167,7 +219,12 @@ describe('cutAuxLines', () => {
         [0, 1, 2],
         [3, 4, 5],
       ],
-      [AUX_LINES_KEY]: [[[0.1, 0.1], [0.9, 0.1]]],
+      [AUX_LINES_KEY]: [
+        [
+          [0.1, 0.1],
+          [0.9, 0.1],
+        ],
+      ],
     };
     const overlay = prepareFoldModel(slit, { auxLines: true }).auxOverlay!;
 
@@ -180,7 +237,12 @@ describe('cutAuxLines', () => {
     const lifted: FoldDocument = {
       ...flat,
       vertices_coords: flat.vertices_coords.map(([x, y]) => [x!, y!, 0]),
-      [AUX_LINES_KEY]: [[[0, 0.25, 0], [1, 0.25, 0]]],
+      [AUX_LINES_KEY]: [
+        [
+          [0, 0.25, 0],
+          [1, 0.25, 0],
+        ],
+      ],
     };
 
     expect(prepareFoldModel(lifted, { auxLines: true }).auxOverlay?.triangles).toHaveLength(2);
@@ -188,7 +250,15 @@ describe('cutAuxLines', () => {
 
   it('leaves the mesh exactly as it is without the lines', () => {
     const without = prepareFoldModel(square());
-    const withLines = prepareFoldModel(square([[[0, 0.25], [1, 0.25]]]), { auxLines: true });
+    const withLines = prepareFoldModel(
+      square([
+        [
+          [0, 0.25],
+          [1, 0.25],
+        ],
+      ]),
+      { auxLines: true }
+    );
 
     expect(withLines.vertexCount).toBe(without.vertexCount);
     expect(Array.from(withLines.indices)).toEqual(Array.from(without.indices));
@@ -197,19 +267,48 @@ describe('cutAuxLines', () => {
   });
 
   it('cuts nothing unless asked', () => {
-    expect(prepareFoldModel(square([[[0, 0.25], [1, 0.25]]])).auxOverlay).toBeUndefined();
+    expect(
+      prepareFoldModel(
+        square([
+          [
+            [0, 0.25],
+            [1, 0.25],
+          ],
+        ])
+      ).auxOverlay
+    ).toBeUndefined();
   });
 
   it('is empty for a fold with no lines or a malformed key', () => {
     expect(auxLinesOf(square())).toEqual([]);
-    expect(auxLinesOf({ ...square(), [AUX_LINES_KEY]: [[[0, 0]], 'x', [[0, 0], [1, Number.NaN]]] })).toEqual([]);
+    expect(
+      auxLinesOf({
+        ...square(),
+        [AUX_LINES_KEY]: [
+          [[0, 0]],
+          'x',
+          [
+            [0, 0],
+            [1, Number.NaN],
+          ],
+        ],
+      })
+    ).toEqual([]);
     expect(cutAuxLines(square(), [])).toBeNull();
   });
 });
 
 describe('withAuxLinesMapped', () => {
   it('moves the lines as the vertices are moved', () => {
-    const moved = withAuxLinesMapped(square([[[0, 0.25], [1, 0.25]]]), ([x, y]) => [x! * 2, y! * 2]);
+    const moved = withAuxLinesMapped(
+      square([
+        [
+          [0, 0.25],
+          [1, 0.25],
+        ],
+      ]),
+      ([x, y]) => [x! * 2, y! * 2]
+    );
 
     expect(auxLinesOf(moved)).toEqual([
       [
@@ -227,7 +326,15 @@ describe('withAuxLinesMapped', () => {
 
 describe('withVirtualVertices', () => {
   it('carries an end with its triangle when the paper folds', () => {
-    const prepared = prepareFoldModel(square([[[0.5, 0.9], [0.5, 0.6]]]), { auxLines: true });
+    const prepared = prepareFoldModel(
+      square([
+        [
+          [0.5, 0.9],
+          [0.5, 0.6],
+        ],
+      ]),
+      { auxLines: true }
+    );
     const overlay = prepared.auxOverlay!;
     // Fold the triangle (0,2,3) over the diagonal: corner 3 at (0,1) lands on
     // (1,0), so a point (x, y) of that triangle lands on (y, x).
@@ -252,20 +359,43 @@ describe('withVirtualVertices', () => {
 
 describe('meshTopologyFor with drawn-on aux lines', () => {
   it('appends each cut as an aux crease on its own ends', () => {
-    const prepared = prepareFoldModel(square([[[0, 0.25], [1, 0.25]]]), { auxLines: true });
+    const prepared = prepareFoldModel(
+      square([
+        [
+          [0, 0.25],
+          [1, 0.25],
+        ],
+      ]),
+      { auxLines: true }
+    );
     const topology = meshTopologyFor(prepared);
     const meshEdges = prepared.edgesVertices.length;
 
     expect(topology.edgeAssignments).toHaveLength(meshEdges + 2);
-    expect(Array.from(topology.edgeAssignments.slice(meshEdges))).toEqual([EDGE_CODE.aux, EDGE_CODE.aux]);
+    expect(Array.from(topology.edgeAssignments.slice(meshEdges))).toEqual([
+      EDGE_CODE.aux,
+      EDGE_CODE.aux,
+    ]);
     expect(topology.virtual?.start).toBe(prepared.vertexCount);
     expect(topology.edgeIndices[meshEdges * 2]).toBeGreaterThanOrEqual(prepared.vertexCount);
-    expect(Array.from(topology.edgeTriangles!.slice(0, meshEdges)).every((t) => t === -1)).toBe(true);
-    expect(Array.from(topology.auxEnds!.slice(meshEdges))).toEqual(Array.from(prepared.auxOverlay!.ends));
+    expect(Array.from(topology.edgeTriangles!.slice(0, meshEdges)).every((t) => t === -1)).toBe(
+      true
+    );
+    expect(Array.from(topology.auxEnds!.slice(meshEdges))).toEqual(
+      Array.from(prepared.auxOverlay!.ends)
+    );
   });
 
   it('packs the ends two texels each for the edge shader', () => {
-    const prepared = prepareFoldModel(square([[[0, 0.25], [1, 0.25]]]), { auxLines: true });
+    const prepared = prepareFoldModel(
+      square([
+        [
+          [0, 0.25],
+          [1, 0.25],
+        ],
+      ]),
+      { auxLines: true }
+    );
     const table = virtualVertexTexels(meshTopologyFor(prepared).virtual!, 4)!;
     const overlay = prepared.auxOverlay!;
 
@@ -278,7 +408,15 @@ describe('meshTopologyFor with drawn-on aux lines', () => {
 
 describe('meshToPaperScene with drawn-on aux lines', () => {
   it('draws each cut as an aux line on its face, joined where cuts meet', () => {
-    const prepared = prepareFoldModel(square([[[0, 0.25], [1, 0.25]]]), { auxLines: true });
+    const prepared = prepareFoldModel(
+      square([
+        [
+          [0, 0.25],
+          [1, 0.25],
+        ],
+      ]),
+      { auxLines: true }
+    );
     const camera = cameraUniforms({ yaw: 0, pitch: 0, zoom: 1 }, [0.5, 0, -0.5], 1, 400, 400);
     const scene = meshToPaperScene(prepared.originalPositions, meshTopologyFor(prepared), camera, {
       sheet: 1,
@@ -291,7 +429,10 @@ describe('meshToPaperScene with drawn-on aux lines', () => {
     expect(aux).toHaveLength(2);
     expect(aux.every((line) => line.face !== undefined)).toBe(true);
     expect(aux.map((line) => line.joined)).toEqual(
-      expect.arrayContaining([[false, true], [true, false]])
+      expect.arrayContaining([
+        [false, true],
+        [true, false],
+      ])
     );
   });
 });

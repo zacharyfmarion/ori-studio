@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DOUBLE_TAP_MS, DOUBLE_TAP_SLOP_PX, isDoubleTap, paneInputOf, sameLayerPaneHit } from './layerPaneInput';
+import {
+  DOUBLE_TAP_MS,
+  DOUBLE_TAP_SLOP_PX,
+  isDoubleTap,
+  paneInputOf,
+  sameLayerPaneHit,
+} from './layerPaneInput';
 
 describe('a pane’s input', () => {
   it('names a finger’s press a tap, and anything else a pointer', () => {

@@ -44,7 +44,11 @@ export interface SpreadLayout {
   readonly xray: { readonly faceAlpha: number } | null;
 }
 
-export const WHOLE_CHANNEL_SPREAD: SpreadLayout = { band: { base: 0, span: 1 }, opacity: 1, xray: null };
+export const WHOLE_CHANNEL_SPREAD: SpreadLayout = {
+  band: { base: 0, span: 1 },
+  opacity: 1,
+  xray: null,
+};
 
 const sameLayout = (a: SpreadLayout, b: SpreadLayout): boolean =>
   a.band.base === b.band.base &&
@@ -107,7 +111,11 @@ export function spreadDrawPlan(
     ];
   }
   if (visibility.ranks) {
-    if (layout.opacity >= 1) return [{ kind: 'fills', faces, depth: 'write' }, { kind: 'ink', faces }];
+    if (layout.opacity >= 1)
+      return [
+        { kind: 'fills', faces, depth: 'write' },
+        { kind: 'ink', faces },
+      ];
     return [
       { kind: 'fills', faces, depth: 'only' },
       { kind: 'fills', faces, depth: 'equal' },
@@ -203,7 +211,12 @@ function boxOf(xy: ArrayLike<number>, count = xy.length / 2): PictureBox {
  * `pad` device px wider all round, as a scissor rectangle; null when none of
  * it is on the buffer.
  */
-export function scissorOnBuffer(box: PictureBox, view: ViewTransform, viewport: Viewport, pad: number): ScissorBox | null {
+export function scissorOnBuffer(
+  box: PictureBox,
+  view: ViewTransform,
+  viewport: Viewport,
+  pad: number
+): ScissorBox | null {
   const [x0, y0, x1, y1] = box;
   let minX = Infinity,
     minY = Infinity,
@@ -482,7 +495,10 @@ export function createSpreadProgram(regl: Regl) {
   let footprintCount = 0;
   const depthBits = Number(regl._gl.getParameter(regl._gl.DEPTH_BITS)) || 16;
   // A corrected chunk's faces, one stencil bit each.
-  const lanes = Math.max(1, Math.min(SPREAD_LANES, Number(regl._gl.getParameter(regl._gl.STENCIL_BITS)) || 8));
+  const lanes = Math.max(
+    1,
+    Math.min(SPREAD_LANES, Number(regl._gl.getParameter(regl._gl.STENCIL_BITS)) || 8)
+  );
   // One command per depth mode, and one for a corrected face's fill, tested
   // against its stencil bit; they share the compiled program.
   const fillCommand = (mask: boolean, func: DepthFunc, laneTested = false) =>
@@ -524,7 +540,12 @@ export function createSpreadProgram(regl: Regl) {
       depth: { enable: true, mask, func },
       blend: {
         enable: true,
-        func: { srcRGB: 1, srcAlpha: 1, dstRGB: 'one minus src alpha', dstAlpha: 'one minus src alpha' },
+        func: {
+          srcRGB: 1,
+          srcAlpha: 1,
+          dstRGB: 'one minus src alpha',
+          dstAlpha: 'one minus src alpha',
+        },
       },
       ...(laneTested ? { stencil: laneTest(), scissor: scissorToBox() } : {}),
     });
@@ -641,7 +662,9 @@ export function createSpreadProgram(regl: Regl) {
         a?.map((v) => base + span * ((rank + 0.1 + 0.8 * v) / bands) + inkBias);
       return {
         ...strokes,
-        ...(opacity < 1 ? { color: strokes.color.map((v, k) => (k % 4 === 3 ? v * opacity : v)) } : {}),
+        ...(opacity < 1
+          ? { color: strokes.color.map((v, k) => (k % 4 === 3 ? v * opacity : v)) }
+          : {}),
         depth: depth(strokes.depth),
         depthEnd: depth(strokes.depthEnd),
       };
@@ -650,7 +673,12 @@ export function createSpreadProgram(regl: Regl) {
       inkBoxes = lines.map(({ a, b, count }) => {
         const [ax0, ay0, ax1, ay1] = boxOf(a, count);
         const [bx0, by0, bx1, by1] = boxOf(b, count);
-        return [Math.min(ax0, bx0), Math.min(ay0, by0), Math.max(ax1, bx1), Math.max(ay1, by1)] as const;
+        return [
+          Math.min(ax0, bx0),
+          Math.min(ay0, by0),
+          Math.max(ax1, bx1),
+          Math.max(ay1, by1),
+        ] as const;
       });
       inkWidths = lines.map(({ widthMul, count }) => {
         let widest = 0;
@@ -817,8 +845,12 @@ export function createSpreadProgram(regl: Regl) {
       depthWrite: depth === 'write' || depth === 'only',
       depthFunc: depth === 'equal' ? 'equal' : 'lequal',
     });
-    const paint = (run: FillRun, first: number, count: number, depth: 'write' | 'equal' | 'test' | 'only') =>
-      drawFill(fillProps(run, first, count, depth));
+    const paint = (
+      run: FillRun,
+      first: number,
+      count: number,
+      depth: 'write' | 'equal' | 'test' | 'only'
+    ) => drawFill(fillProps(run, first, count, depth));
     const paintFaces = (faces: readonly number[], depth: 'write' | 'equal' | 'test' | 'only') => {
       if (faces === all) paint(faceRun, 0, faceRun.count, depth);
       else if (faces === xrayOrder) {
@@ -862,14 +894,27 @@ export function createSpreadProgram(regl: Regl) {
       const marks: MaskProps[] = [];
       if (footprintCount > 0) {
         const box = scissorUnion(chunk.map(({ box }) => box));
-        marks.push({ ...props, position: maskRun!, first: 0, count: footprintCount, ref: 0, writeMask: 255, box });
+        marks.push({
+          ...props,
+          position: maskRun!,
+          first: 0,
+          count: footprintCount,
+          ref: 0,
+          writeMask: 255,
+          box,
+        });
       }
       chunk.forEach(({ face: f, box }, lane) => {
         const face = masks[f]!;
         const mark = { ...props, ref: 255, writeMask: 1 << lane, box };
         if (face.blockers.length)
           for (const b of face.blockers)
-            marks.push({ ...mark, position: faceRun.position, first: ranges[b]!.first, count: ranges[b]!.count });
+            marks.push({
+              ...mark,
+              position: faceRun.position,
+              first: ranges[b]!.first,
+              count: ranges[b]!.count,
+            });
         else marks.push({ ...mark, position: maskRun!, first: face.first, count: face.count });
       });
       maskCommand(marks.filter(({ count }) => count > 0));
@@ -877,7 +922,12 @@ export function createSpreadProgram(regl: Regl) {
     // A face's fill is inside its box; its lines reach half their pen past theirs.
     const fillBox = (f: number) => scissorOnBuffer(fillBoxes[f]!, props.view, props.viewport, 1);
     const inkBox = (f: number) =>
-      scissorOnBuffer(inkBoxes[f]!, props.view, props.viewport, Math.max(1, Math.max(1, props.widthPx) * inkWidths[f]!) / 2 + 1);
+      scissorOnBuffer(
+        inkBoxes[f]!,
+        props.view,
+        props.viewport,
+        Math.max(1, Math.max(1, props.widthPx) * inkWidths[f]!) / 2 + 1
+      );
     plain(() => {
       for (const pass of plan) {
         switch (pass.kind) {
@@ -914,7 +964,9 @@ export function createSpreadProgram(regl: Regl) {
               fills.corrected(
                 chunk.flatMap(({ face, box }, lane) => {
                   const { first, count } = ranges[face]!;
-                  return count > 0 ? [{ ...fillProps(faceRun, first, count, 'write'), stencilBit: 1 << lane, box }] : [];
+                  return count > 0
+                    ? [{ ...fillProps(faceRun, first, count, 'write'), stencilBit: 1 << lane, box }]
+                    : [];
                 })
               );
             }
@@ -925,7 +977,11 @@ export function createSpreadProgram(regl: Regl) {
               if (ink)
                 ink.drawMasked(
                   props,
-                  chunk.map(({ face, box }, lane) => ({ ...inkRanges[face]!, stencilBit: 1 << lane, box }))
+                  chunk.map(({ face, box }, lane) => ({
+                    ...inkRanges[face]!,
+                    stencilBit: 1 << lane,
+                    box,
+                  }))
                 );
               else
                 chunk.forEach(({ face, box }, lane) =>

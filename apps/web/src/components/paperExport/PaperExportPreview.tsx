@@ -29,7 +29,9 @@ export function formatPageMm(pt: number): string {
 /** An SVG's weight: KB below a megabyte, MB with one decimal above. */
 export function formatFileSize(t: TFunction, bytes: number): string {
   if (bytes < 1024 * 1024) {
-    return t('dialogs:paperExport.sizeKb', '{{size}} KB', { size: Math.max(1, Math.round(bytes / 1024)) });
+    return t('dialogs:paperExport.sizeKb', '{{size}} KB', {
+      size: Math.max(1, Math.round(bytes / 1024)),
+    });
   }
   return t('dialogs:paperExport.sizeMb', '{{size}} MB', {
     size: Math.round((bytes / (1024 * 1024)) * 10) / 10,
@@ -72,8 +74,14 @@ export function PaperExportPreview({
   if (format === 'obj') {
     parts.push(
       stage
-        ? t('dialogs:paperExport.objSpreadPreview', 'Drag to turn it · OBJ includes the complete mesh and UVs')
-        : t('dialogs:paperExport.objPreview', 'Captured pose · OBJ includes the complete mesh and UVs')
+        ? t(
+            'dialogs:paperExport.objSpreadPreview',
+            'Drag to turn it · OBJ includes the complete mesh and UVs'
+          )
+        : t(
+            'dialogs:paperExport.objPreview',
+            'Captured pose · OBJ includes the complete mesh and UVs'
+          )
     );
   } else if (page) {
     parts.push(
@@ -135,7 +143,10 @@ export function PaperExportPreview({
         {!stage && status === 'empty' && (
           <span className="paper-export__state">
             {format === 'obj'
-              ? t('dialogs:paperExport.objPreviewEmpty', 'No image preview. The captured 3D mesh can still be exported.')
+              ? t(
+                  'dialogs:paperExport.objPreviewEmpty',
+                  'No image preview. The captured 3D mesh can still be exported.'
+                )
               : t('dialogs:paperExport.empty', 'Nothing to export: the view shows no paper.')}
           </span>
         )}

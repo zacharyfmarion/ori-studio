@@ -38,10 +38,16 @@ const ON_PORTION = 5e-4;
 /** CSS px: the meeting's dot, as a vertex fold's vertex is drawn (`vertexOverlay`). */
 const MEETING_RADIUS = 4;
 
-const cache = new WeakMap<FoldPickIndex, { valley: FoldModelLine; meetings: readonly FoldSwivelMeeting[] }>();
+const cache = new WeakMap<
+  FoldPickIndex,
+  { valley: FoldModelLine; meetings: readonly FoldSwivelMeeting[] }
+>();
 
 /** Where `valley` (in the scene frame) crosses each folded edge the folded pane shows, strictly inside its ends. */
-export function swivelMeetings(index: FoldPickIndex, valley: FoldModelLine): readonly FoldSwivelMeeting[] {
+export function swivelMeetings(
+  index: FoldPickIndex,
+  valley: FoldModelLine
+): readonly FoldSwivelMeeting[] {
   const held = cache.get(index);
   if (held?.valley === valley) return held.meetings;
   const { segments, portions } = index.folded;
@@ -64,7 +70,10 @@ export function swivelMeetings(index: FoldPickIndex, valley: FoldModelLine): rea
       return Math.hypot(near.x - drawn.x, near.y - drawn.y) <= ON_PORTION;
     });
     if (!shown) return;
-    meetings.push({ pick: { kind: 'point', pane: 'folded', provenance: 'fold', sheet, mark: null, scene }, drawn });
+    meetings.push({
+      pick: { kind: 'point', pane: 'folded', provenance: 'fold', sheet, mark: null, scene },
+      drawn,
+    });
   });
   cache.set(index, { valley, meetings });
   return meetings;
@@ -95,7 +104,9 @@ export function swivelMeetingPick(
   }
   if (!best) return null;
   const { pick } = best;
-  return snap === 'free' && pick.scene ? { kind: 'free', pane, scene: pick.scene, sheet: pick.sheet } : pick;
+  return snap === 'free' && pick.scene
+    ? { kind: 'free', pane, scene: pick.scene, sheet: pick.sheet }
+    : pick;
 }
 
 /**
@@ -113,7 +124,12 @@ export function swivelMeetingMarks(
   const meetings = index && line && inks ? swivelMeetings(index, line) : [];
   if (!inks || meetings.length === 0) return null;
   return {
-    dots: meetings.map(({ drawn }) => ({ at: drawn, radius: MEETING_RADIUS, fill: inks.accent, stroke: inks.outline })),
+    dots: meetings.map(({ drawn }) => ({
+      at: drawn,
+      radius: MEETING_RADIUS,
+      fill: inks.accent,
+      stroke: inks.outline,
+    })),
     strokes: [],
   };
 }

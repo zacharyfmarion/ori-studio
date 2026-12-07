@@ -1,7 +1,10 @@
 import { singleBoxPleatDesignTab } from '../designTabs';
 import { selectOristudioBpHistoryPast } from '../designTabs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OristudioBpDocumentState, OristudioBpTreeView } from '../../../engine/oristudioBpTypes';
+import type {
+  OristudioBpDocumentState,
+  OristudioBpTreeView,
+} from '../../../engine/oristudioBpTypes';
 
 /**
  * Deleting under symmetry removes the mirror partner too, in one engine call and
@@ -80,18 +83,19 @@ function setUp(symmetry: { enabled: boolean; pairs?: { v1: number; v2: number }[
     {
       ...useWorkspaceStore.getInitialState(),
       ...singleBoxPleatDesignTab({
-      document: bpDocument(),
-      symmetry: {
-        ...AXIS,
-        enabled: symmetry.enabled,
-        fold: 'book',
-        quarterTurn: false,
-        sidesSwapped: false,
-        // The fixture's mirrored pair, declared: a pair exists because the user made
-        // one, and nothing pairs vertices by where they sit.
-        pairs: symmetry.pairs ?? [{ v1: 1, v2: 2 }],
-      }
-      })},
+        document: bpDocument(),
+        symmetry: {
+          ...AXIS,
+          enabled: symmetry.enabled,
+          fold: 'book',
+          quarterTurn: false,
+          sidesSwapped: false,
+          // The fixture's mirrored pair, declared: a pair exists because the user made
+          // one, and nothing pairs vertices by where they sit.
+          pairs: symmetry.pairs ?? [{ v1: 1, v2: 2 }],
+        },
+      }),
+    },
     true
   );
 }

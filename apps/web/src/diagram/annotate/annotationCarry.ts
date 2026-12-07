@@ -21,10 +21,18 @@ import { barycentric } from '@oristudio/layer-spread';
 import { readPaperFaces, NEWER_PAPER_FACES } from '../document/paperFacesFile';
 import type { DiagramPaperFaces } from '../document/diagramDocument';
 import { storedSceneStep } from '../capture/captureGeometry';
-import { boundariesMatchMoved, isRelativeFingerprint } from '../../cp-workspace/regions/regionIdentity';
+import {
+  boundariesMatchMoved,
+  isRelativeFingerprint,
+} from '../../cp-workspace/regions/regionIdentity';
 import { turnClockwise } from '../../lib/geometry';
 import { layerOrderKeyOf } from '../capture/captureLayerOrder';
-import type { PaperFaceItem, PaperScene, SceneBounds, ScenePoint } from '../../lib/paper/paperScene';
+import type {
+  PaperFaceItem,
+  PaperScene,
+  SceneBounds,
+  ScenePoint,
+} from '../../lib/paper/paperScene';
 import { isCardMark } from '../document/cardMarks';
 import {
   creasePatternSide,
@@ -46,7 +54,12 @@ import {
 import { stepPictureFrame } from '../pictures/pictureFrame';
 import { storedScene } from '../pictures/storedScene';
 import { followOwnPicture, type OwnPictureChange } from '../zoom/zoomFrames';
-import { carryAnnotation, mirrorMove, type PictureMove, type PicturePoint } from './annotationModel';
+import {
+  carryAnnotation,
+  mirrorMove,
+  type PictureMove,
+  type PicturePoint,
+} from './annotationModel';
 
 interface Pose {
   rotationQuarterTurns: QuarterTurns;
@@ -87,7 +100,12 @@ export function poseMove(width: number, height: number, before: Pose, after: Pos
     : after.rotationQuarterTurns - before.rotationQuarterTurns;
   return {
     point: ([u, v]) => {
-      const [x, y] = posed(after, width, height, unposed(before, width, height, [u * longer, v * longer]));
+      const [x, y] = posed(
+        after,
+        width,
+        height,
+        unposed(before, width, height, [u * longer, v * longer])
+      );
       return [x / longer, y / longer];
     },
     mirrors,
@@ -140,7 +158,10 @@ function sceneMove(
   const across = mirrors ? -1 : 1;
   return {
     point: ([u, v]) => {
-      const { x, y } = turn({ x: across * (before.minX + u * longerBefore), y: before.minY + v * longerBefore });
+      const { x, y } = turn({
+        x: across * (before.minX + u * longerBefore),
+        y: before.minY + v * longerBefore,
+      });
       return [(x - after.minX) / longerAfter, (y - after.minY) / longerAfter];
     },
     mirrors,
@@ -222,7 +243,8 @@ function recordedOrderOf(source: DiagramPosedSource): string | null {
 function recolouredOnly(before: DiagramStep, after: DiagramStep): boolean {
   const [from, to] = [before.source, after.source];
   const [was, is] = [before.picture, after.picture];
-  if (!isPosedSource(from) || !isPosedSource(to) || !was || !is || was.kind !== is.kind) return false;
+  if (!isPosedSource(from) || !isPosedSource(to) || !was || !is || was.kind !== is.kind)
+    return false;
   if (was.kind === 'scene' && is.kind === 'scene' && was.paperScale !== is.paperScale) return false;
   const [wasRender, isRender] = [from.render, to.render];
   return (
@@ -242,9 +264,13 @@ function recolouredOnly(before: DiagramStep, after: DiagramStep): boolean {
  * as its turn runs the other way: so turning it over, a mirror side to side,
  * turns no axis even at an eighth — the crane's 315°, which is 45° over.
  */
-function quarterTurnsOf(render: Extract<DiagramCpRender, { mode: 'crease-pattern' | 'folded-flat' }>): number {
+function quarterTurnsOf(
+  render: Extract<DiagramCpRender, { mode: 'crease-pattern' | 'folded-flat' }>
+): number {
   const turns = render.rotationDeg / 90;
-  return render.mode === 'crease-pattern' && creasesFlipped(render) ? -Math.round(-turns) : Math.round(turns);
+  return render.mode === 'crease-pattern' && creasesFlipped(render)
+    ? -Math.round(-turns)
+    : Math.round(turns);
 }
 
 /** How the step's picture moved between `before` and `after`, when the app moved it; else null. */
@@ -293,12 +319,20 @@ function pictureMove(
     ) {
       return null;
     }
-    if (was.mode === 'folded-flat' && is.mode === 'folded-flat' &&
-      (was.presentation?.kind === 'perspective' || is.presentation?.kind === 'perspective')) return null;
+    if (
+      was.mode === 'folded-flat' &&
+      is.mode === 'folded-flat' &&
+      (was.presentation?.kind === 'perspective' || is.presentation?.kind === 'perspective')
+    )
+      return null;
     // The axis a turn-over turns about follows the poses' own quarter turns, so
     // six 15° presses and a reset bring it back as they bring the picture back.
     const quarters = quarterTurnsOf(is) - quarterTurnsOf(was);
-    if (was.mode === 'crease-pattern' && is.mode === 'crease-pattern' && creasesFlipped(was) !== creasesFlipped(is)) {
+    if (
+      was.mode === 'crease-pattern' &&
+      is.mode === 'crease-pattern' &&
+      creasesFlipped(was) !== creasesFlipped(is)
+    ) {
       // Turned over side to side (Flip creases): each picture is its paper,
       // turned over or not, then turned; so from one to the other is a mirror
       // and the two turns — none at all as the switch leaves it, which runs
@@ -314,7 +348,8 @@ function pictureMove(
     const spread =
       was.mode === 'folded-flat' &&
       is.mode === 'folded-flat' &&
-      (!sameSpread(was.spread, is.spread) || ((was.spread?.kind === 'depth' || was.spread?.kind === 'connected') && delta !== 0));
+      (!sameSpread(was.spread, is.spread) ||
+        ((was.spread?.kind === 'depth' || was.spread?.kind === 'connected') && delta !== 0));
     if (delta === 0 && !spread) return null;
     const [sceneBefore, sceneAfter] = [storedScene(before.picture), storedScene(after.picture)];
     if (!sceneBefore || !sceneAfter) return null;
@@ -325,8 +360,11 @@ function pictureMove(
       const read = readPaperFaces(picture.paperFaces);
       return read && read !== NEWER_PAPER_FACES ? read.faces : undefined;
     };
-    const beforeFaces = meshOf(before.picture), afterFaces = meshOf(after.picture);
-    return spread ? spreadMove(sceneBefore, sceneAfter, turn, places, beforeFaces, afterFaces) : turnRemembering(turn, places);
+    const beforeFaces = meshOf(before.picture),
+      afterFaces = meshOf(after.picture);
+    return spread
+      ? spreadMove(sceneBefore, sceneAfter, turn, places, beforeFaces, afterFaces)
+      : turnRemembering(turn, places);
   }
   return null;
 }
@@ -401,8 +439,14 @@ function turnRemembering(turn: PictureMove, { from, to }: CarriedPlaces): Pictur
  * by `turn`. A point a carry took to `before` keeps its place on the face it
  * took it with ({@link placesOnFaces}), wherever it lies now.
  */
-function spreadMove(before: PaperScene, after: PaperScene, turn: PictureMove, places: CarriedPlaces,
-  beforeFaces?: DiagramPaperFaces, afterFaces?: DiagramPaperFaces): PictureMove {
+function spreadMove(
+  before: PaperScene,
+  after: PaperScene,
+  turn: PictureMove,
+  places: CarriedPlaces,
+  beforeFaces?: DiagramPaperFaces,
+  afterFaces?: DiagramPaperFaces
+): PictureMove {
   const [source, target] = [wholeFaces(before), wholeFaces(after)];
   beforeFaces?.drawn?.forEach((ring, face) => source.set(face, ring));
   afterFaces?.drawn?.forEach((ring, face) => target.set(face, ring));
@@ -410,7 +454,8 @@ function spreadMove(before: PaperScene, after: PaperScene, turn: PictureMove, pl
   // Whole faces and woven patches, each as it is drawn: a patch is pressed on
   // its own piece, and moves with its face.
   const drawn = before.items.filter(
-    (item): item is PaperFaceItem => item.kind === 'face' && item.rings.length === 1 && !item.hidden && source.has(item.face)
+    (item): item is PaperFaceItem =>
+      item.kind === 'face' && item.rings.length === 1 && !item.hidden && source.has(item.face)
   );
   const [from, to] = [before.bounds, after.bounds];
   const longerFrom = Math.max(from.maxX - from.minX, from.maxY - from.minY);
@@ -419,10 +464,14 @@ function spreadMove(before: PaperScene, after: PaperScene, turn: PictureMove, pl
   // mark exactly, but the turned picture's corners are rounded to the grid,
   // so a mark snapped to one lies that far off it.
   const epsilon = Math.max(1e-9 * longerFrom, 2 * storedSceneStep(before.sheet));
-  const scenePoint = ([u, v]: PicturePoint) => ({ x: from.minX + u * longerFrom, y: from.minY + v * longerFrom });
+  const scenePoint = ([u, v]: PicturePoint) => ({
+    x: from.minX + u * longerFrom,
+    y: from.minY + v * longerFrom,
+  });
   // Front to back, the first drawn piece that holds.
   const topmost = (holds: (piece: readonly ScenePoint[]) => boolean) => {
-    for (let i = drawn.length - 1; i >= 0; i -= 1) if (holds(drawn[i]!.rings[0]!)) return drawn[i]!.face;
+    for (let i = drawn.length - 1; i >= 0; i -= 1)
+      if (holds(drawn[i]!.rings[0]!)) return drawn[i]!.face;
     return null;
   };
   const cornerAt = (at: { x: number; y: number }) => (piece: readonly ScenePoint[]) =>
@@ -434,17 +483,27 @@ function spreadMove(before: PaperScene, after: PaperScene, turn: PictureMove, pl
       const sample = barycentric(ring[ids[0]]!, ring[ids[1]]!, ring[ids[2]]!, [at.x, at.y]);
       if (!sample || Math.min(...sample) < -1e-7) continue;
       const weights = ring.map(() => 0);
-      ids.forEach((corner, k) => { weights[corner] = sample[k]!; });
+      ids.forEach((corner, k) => {
+        weights[corner] = sample[k]!;
+      });
       return { face, weights };
     }
-    const weights = meanValueWeights(source.get(face)!.map(([x, y]) => ({ x, y })), at, epsilon);
+    const weights = meanValueWeights(
+      source.get(face)!.map(([x, y]) => ({ x, y })),
+      at,
+      epsilon
+    );
     return weights ? { face, weights } : null;
   };
   /**
    * `point` carried to where its place on its face went, or by the turn where
    * the other picture does not draw that face; remembered either way.
    */
-  const carry = (kind: keyof PlacesOnFaces, point: PicturePoint, place: PlaceOnFace | null): PicturePoint => {
+  const carry = (
+    kind: keyof PlacesOnFaces,
+    point: PicturePoint,
+    place: PlaceOnFace | null
+  ): PicturePoint => {
     const goal = place && target.get(place.face);
     let carried = turn.point(point);
     if (place && goal?.length === place.weights.length) {
@@ -479,7 +538,8 @@ function spreadMove(before: PaperScene, after: PaperScene, turn: PictureMove, pl
       // outside it): never a deeper face's, whose edge runs under the face it
       // shows on.
       const under =
-        topmost(cornerAt(at)) ?? topmost((piece) => insideRing(piece, at) || onRing(piece, at, epsilon));
+        topmost(cornerAt(at)) ??
+        topmost((piece) => insideRing(piece, at) || onRing(piece, at, epsilon));
       return carry('points', point, under === null ? null : placeOn(under, at));
     },
     // The face it is a corner of and opens into, though one without a corner
@@ -517,13 +577,20 @@ function wholeFaces(scene: PaperScene): Map<number, ScenePoint[]> {
  * Whether `point` lies on the closed `ring`'s outline, within `epsilon`: the
  * even-odd test counts a point on a face's far edges as outside it.
  */
-function onRing(ring: readonly ScenePoint[], point: { x: number; y: number }, epsilon: number): boolean {
+function onRing(
+  ring: readonly ScenePoint[],
+  point: { x: number; y: number },
+  epsilon: number
+): boolean {
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const [ax, ay] = ring[j]!;
     const [bx, by] = ring[i]!;
     const [dx, dy] = [bx - ax, by - ay];
     const length = dx * dx + dy * dy;
-    const t = length > 0 ? Math.max(0, Math.min(1, ((point.x - ax) * dx + (point.y - ay) * dy) / length)) : 0;
+    const t =
+      length > 0
+        ? Math.max(0, Math.min(1, ((point.x - ax) * dx + (point.y - ay) * dy) / length))
+        : 0;
     if (Math.hypot(point.x - (ax + t * dx), point.y - (ay + t * dy)) <= epsilon) return true;
   }
   return false;
@@ -535,7 +602,8 @@ function insideRing(ring: readonly ScenePoint[], point: { x: number; y: number }
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const [xi, yi] = ring[i]!;
     const [xj, yj] = ring[j]!;
-    if (yi > point.y !== yj > point.y && point.x < ((xj - xi) * (point.y - yi)) / (yj - yi) + xi) inside = !inside;
+    if (yi > point.y !== yj > point.y && point.x < ((xj - xi) * (point.y - yi)) / (yj - yi) + xi)
+      inside = !inside;
   }
   return inside;
 }
@@ -563,11 +631,15 @@ export function withCarriedAnnotations(
   after: DiagramStep,
   assets: Readonly<Record<string, DiagramAsset>>
 ): DiagramStep {
-  if (after.zoom) return followOwnPicture(before, after, ownPictureChange(before, after, assets), assets);
+  if (after.zoom)
+    return followOwnPicture(before, after, ownPictureChange(before, after, assets), assets);
   if (after.annotations.length === 0 || after.annotations !== before.annotations) return after;
-  const inStep = before.annotatedPictureKey !== null && before.annotatedPictureKey === (before.picture?.key ?? null);
+  const inStep =
+    before.annotatedPictureKey !== null &&
+    before.annotatedPictureKey === (before.picture?.key ?? null);
   // Nothing moved, so nothing is carried — not even an annotation this build cannot read.
-  if (inStep && recolouredOnly(before, after)) return { ...after, annotatedPictureKey: after.picture?.key ?? null };
+  if (inStep && recolouredOnly(before, after))
+    return { ...after, annotatedPictureKey: after.picture?.key ?? null };
   const authorsGo = inStep && before.annotations.every(isKnownAnnotation);
   const goes = (annotation: DiagramAnnotation): annotation is KnownDiagramAnnotation =>
     isKnownAnnotation(annotation) && (authorsGo || isCardMark(before, annotation));
@@ -576,7 +648,9 @@ export function withCarriedAnnotations(
   if (!move) return after;
   return {
     ...after,
-    annotations: before.annotations.map((annotation) => (goes(annotation) ? carryAnnotation(annotation, move) : annotation)),
+    annotations: before.annotations.map((annotation) =>
+      goes(annotation) ? carryAnnotation(annotation, move) : annotation
+    ),
     // The author's in step with it now, when they went; else as they were.
     ...(authorsGo ? { annotatedPictureKey: after.picture?.key ?? null } : {}),
   };

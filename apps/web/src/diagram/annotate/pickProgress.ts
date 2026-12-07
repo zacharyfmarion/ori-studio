@@ -23,7 +23,8 @@ export interface PickProgress {
  * about: equal divisions clicked on no line; an x-ray laid off the paper,
  * where it would take nothing away (Revision 3, review of 18e).
  */
-export type ToolNotice = { tool: 'divisions'; notice: 'no-line' } | { tool: 'x-ray'; notice: 'no-paper' };
+export type ToolNotice =
+  { tool: 'divisions'; notice: 'no-line' } | { tool: 'x-ray'; notice: 'no-paper' };
 
 let current: PickProgress | null = null;
 let notice: ToolNotice | null = null;
@@ -34,7 +35,11 @@ function tell(): void {
 }
 
 export function setPickProgress(next: PickProgress | null): void {
-  if (current === next || (current && next && current.step === next.step && current.refusal === next.refusal)) return;
+  if (
+    current === next ||
+    (current && next && current.step === next.step && current.refusal === next.refusal)
+  )
+    return;
   current = next;
   tell();
 }
@@ -45,7 +50,11 @@ export function pickProgress(): PickProgress | null {
 
 /** Say `next` in the tool window, or nothing: none on the next press or another tool. */
 export function setToolNotice(next: ToolNotice | null): void {
-  if (notice === next || (notice && next && notice.tool === next.tool && notice.notice === next.notice)) return;
+  if (
+    notice === next ||
+    (notice && next && notice.tool === next.tool && notice.notice === next.notice)
+  )
+    return;
   notice = next;
   tell();
 }

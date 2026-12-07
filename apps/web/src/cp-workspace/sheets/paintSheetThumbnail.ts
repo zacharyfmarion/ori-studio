@@ -18,13 +18,20 @@ export function paintSheetThumbnail(
   if (box.length !== 4 || !box.every(Number.isFinite) || box[2]! <= 0 || box[3]! <= 0) return;
   const scale = Math.min(width / box[2]!, height / box[3]!);
   context.save();
-  context.translate((width - box[2]! * scale) / 2 - box[0]! * scale, (height - box[3]! * scale) / 2 - box[1]! * scale);
+  context.translate(
+    (width - box[2]! * scale) / 2 - box[0]! * scale,
+    (height - box[3]! * scale) / 2 - box[1]! * scale
+  );
   context.scale(scale, scale);
   let role: SheetStrokeRole | null = null;
   let stroke = '';
   let opacity = 1;
   for (const line of thumbnail.strokes) {
-    if (![line.x1, line.y1, line.x2, line.y2].every(Number.isFinite) || !Object.hasOwn(inks.colors, line.role)) continue;
+    if (
+      ![line.x1, line.y1, line.x2, line.y2].every(Number.isFinite) ||
+      !Object.hasOwn(inks.colors, line.role)
+    )
+      continue;
     const ink = sheetStrokeInk(line, inks);
     if (role !== line.role || stroke !== ink.stroke || opacity !== ink.opacity) {
       if (role !== null) context.stroke();

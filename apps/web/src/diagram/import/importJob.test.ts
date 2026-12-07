@@ -47,7 +47,7 @@ beforeEach(() => {
     notices: [],
   }));
   mocks.commit.mockImplementation(async (groups) =>
-    groups.reduce((count: number, g: { steps: unknown[] }) => count + g.steps.length, 0),
+    groups.reduce((count: number, g: { steps: unknown[] }) => count + g.steps.length, 0)
   );
 });
 it('prepares duplicate CP contents once but publishes distinct ordered steps in one batch', async () => {
@@ -57,7 +57,7 @@ it('prepares duplicate CP contents once but publishes distinct ordered steps in 
     options,
     new AbortController().signal,
     new AbortController().signal,
-    () => {},
+    () => {}
   );
   expect(result.added).toBe(2);
   expect(mocks.prepare).toHaveBeenCalledTimes(1);
@@ -74,7 +74,7 @@ it('reports malformed files and imports the remaining files', async () => {
     options,
     new AbortController().signal,
     new AbortController().signal,
-    () => {},
+    () => {}
   );
   expect(result.added).toBe(1);
   expect(result.failures).toEqual([{ name: 'bad.cp', message: 'Malformed CP' }]);
@@ -83,10 +83,22 @@ it('cancelling after preparation publishes neither workspace', async () => {
   const controller = new AbortController();
   mocks.prepare.mockImplementation(async () => {
     controller.abort();
-    return { geometry: { segEndpoints: new Float64Array() }, steps: [createStep()], assets: [], notices: [] };
+    return {
+      geometry: { segEndpoints: new Float64Array() },
+      steps: [createStep()],
+      assets: [],
+      notices: [],
+    };
   });
   await expect(
-    runImportJob([file('2.cp')], target, options, controller.signal, new AbortController().signal, () => {}),
+    runImportJob(
+      [file('2.cp')],
+      target,
+      options,
+      controller.signal,
+      new AbortController().signal,
+      () => {}
+    )
   ).rejects.toMatchObject({ name: 'AbortError' });
   expect(mocks.commit).not.toHaveBeenCalled();
   expect(mocks.close).toHaveBeenCalledOnce();
@@ -110,7 +122,7 @@ it('Finish now leaves folding cancelled while continuing to stage every CP', asy
     options,
     new AbortController().signal,
     folds.signal,
-    () => {},
+    () => {}
   );
   expect(result.added).toBe(2);
   expect(mocks.prepare).toHaveBeenCalledTimes(2);
@@ -144,7 +156,7 @@ it('imports any picture the uploader takes, as an upload, and records what sanit
     options,
     new AbortController().signal,
     new AbortController().signal,
-    () => {},
+    () => {}
   );
   const groups = mocks.commit.mock.calls[0]![0];
   expect(groups[0].assets[0]).toMatchObject({ kind: 'raster', widthPx: 4 });

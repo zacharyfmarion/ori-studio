@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest';
 import { DEFAULT_FOLDED_3D_CAMERA } from '../paper3d/folded3dCamera';
 import { NEWER } from '../lib/documentFile';
-import { readPaperFaces, storedPaperFaces, NEWER_PAPER_FACES } from '../diagram/document/paperFacesFile';
+import {
+  readPaperFaces,
+  storedPaperFaces,
+  NEWER_PAPER_FACES,
+} from '../diagram/document/paperFacesFile';
 import { readSpreadPresentation } from './presentation';
 it('keeps the remembered camera and edge-on side even in diagram presentation', () => {
   const value = {

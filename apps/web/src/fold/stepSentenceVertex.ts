@@ -26,19 +26,39 @@ import type { FoldDirection, FoldVertexOpKind } from './document/foldSequenceDoc
 import type { FoldVertexSentenceForm } from './stepSentence';
 
 /** A swivel by its edge's sentence: the edge onto the crease or the line clicked, about its pivot. */
-function swivelEdgeSentence(t: TFunction, direction: FoldDirection, target: 'crease' | 'free'): string {
+function swivelEdgeSentence(
+  t: TFunction,
+  direction: FoldDirection,
+  target: 'crease' | 'free'
+): string {
   if (direction === 'mountain') {
     return target === 'crease'
-      ? t('panels:fold.sentence.behind.swivelEdgeCrease', 'Swivel the edge behind onto the crease, pivoting at the point.')
-      : t('panels:fold.sentence.behind.swivelEdgeLine', 'Swivel the edge behind onto the line, pivoting at the point.');
+      ? t(
+          'panels:fold.sentence.behind.swivelEdgeCrease',
+          'Swivel the edge behind onto the crease, pivoting at the point.'
+        )
+      : t(
+          'panels:fold.sentence.behind.swivelEdgeLine',
+          'Swivel the edge behind onto the line, pivoting at the point.'
+        );
   }
   return target === 'crease'
-    ? t('panels:fold.sentence.swivelEdgeCrease', 'Swivel the edge onto the crease, pivoting at the point.')
-    : t('panels:fold.sentence.swivelEdgeLine', 'Swivel the edge onto the line, pivoting at the point.');
+    ? t(
+        'panels:fold.sentence.swivelEdgeCrease',
+        'Swivel the edge onto the crease, pivoting at the point.'
+      )
+    : t(
+        'panels:fold.sentence.swivelEdgeLine',
+        'Swivel the edge onto the line, pivoting at the point.'
+      );
 }
 
 /** An inside swivel's sentence: the open one's, the verb saying the strip goes inside. */
-function swivelInsideSentence(t: TFunction, direction: FoldDirection, target: 'crease' | 'free'): string {
+function swivelInsideSentence(
+  t: TFunction,
+  direction: FoldDirection,
+  target: 'crease' | 'free'
+): string {
   if (direction === 'mountain') {
     return target === 'crease'
       ? t(
@@ -51,12 +71,23 @@ function swivelInsideSentence(t: TFunction, direction: FoldDirection, target: 'c
         );
   }
   return target === 'crease'
-    ? t('panels:fold.sentence.swivelInsideCrease', 'Inside-swivel the edge onto the crease, the creases meeting on the folded edge.')
-    : t('panels:fold.sentence.swivelInsideLine', 'Inside-swivel the edge onto the line, the creases meeting on the folded edge.');
+    ? t(
+        'panels:fold.sentence.swivelInsideCrease',
+        'Inside-swivel the edge onto the crease, the creases meeting on the folded edge.'
+      )
+    : t(
+        'panels:fold.sentence.swivelInsideLine',
+        'Inside-swivel the edge onto the line, the creases meeting on the folded edge.'
+      );
 }
 
 /** A swivel on a folded edge's sentence: the edge onto the crease or the line clicked, its creases meeting on the folded edge. */
-function swivelFoldSentence(t: TFunction, direction: FoldDirection, target: 'crease' | 'free', inside: boolean): string {
+function swivelFoldSentence(
+  t: TFunction,
+  direction: FoldDirection,
+  target: 'crease' | 'free',
+  inside: boolean
+): string {
   if (inside) return swivelInsideSentence(t, direction, target);
   if (direction === 'mountain') {
     return target === 'crease'
@@ -64,11 +95,20 @@ function swivelFoldSentence(t: TFunction, direction: FoldDirection, target: 'cre
           'panels:fold.sentence.behind.swivelFoldCrease',
           'Swivel the edge behind onto the crease, the creases meeting on the folded edge.'
         )
-      : t('panels:fold.sentence.behind.swivelFoldLine', 'Swivel the edge behind onto the line, the creases meeting on the folded edge.');
+      : t(
+          'panels:fold.sentence.behind.swivelFoldLine',
+          'Swivel the edge behind onto the line, the creases meeting on the folded edge.'
+        );
   }
   return target === 'crease'
-    ? t('panels:fold.sentence.swivelFoldCrease', 'Swivel the edge onto the crease, the creases meeting on the folded edge.')
-    : t('panels:fold.sentence.swivelFoldLine', 'Swivel the edge onto the line, the creases meeting on the folded edge.');
+    ? t(
+        'panels:fold.sentence.swivelFoldCrease',
+        'Swivel the edge onto the crease, the creases meeting on the folded edge.'
+      )
+    : t(
+        'panels:fold.sentence.swivelFoldLine',
+        'Swivel the edge onto the line, the creases meeting on the folded edge.'
+      );
 }
 
 /**
@@ -89,14 +129,27 @@ export function vertexSentence(
     // Two made together: a flap at each end of the crease they share.
     if (form.pair) {
       return form.inside
-        ? t('panels:fold.sentence.swivelInsidePair', 'Inside-swivel both flaps along their valleys and mountains, together.')
-        : t('panels:fold.sentence.swivelPair', 'Swivel-fold both flaps along their valleys and mountains, together.');
+        ? t(
+            'panels:fold.sentence.swivelInsidePair',
+            'Inside-swivel both flaps along their valleys and mountains, together.'
+          )
+        : t(
+            'panels:fold.sentence.swivelPair',
+            'Swivel-fold both flaps along their valleys and mountains, together.'
+          );
     }
     return form.inside
-      ? t('panels:fold.sentence.swivelInsideValleyMountain', 'Inside-swivel the flap along the valley and the mountain.')
-      : t('panels:fold.sentence.swivelValleyMountain', 'Swivel-fold the flap along the valley and the mountain.');
+      ? t(
+          'panels:fold.sentence.swivelInsideValleyMountain',
+          'Inside-swivel the flap along the valley and the mountain.'
+        )
+      : t(
+          'panels:fold.sentence.swivelValleyMountain',
+          'Swivel-fold the flap along the valley and the mountain.'
+        );
   }
-  if (form && 'swivel' in form && form.swivel === 'edge') return swivelEdgeSentence(t, direction, form.target);
+  if (form && 'swivel' in form && form.swivel === 'edge')
+    return swivelEdgeSentence(t, direction, form.target);
   if (form && 'swivel' in form && form.swivel === 'fold') {
     return swivelFoldSentence(t, direction, form.target, form.inside === true);
   }
@@ -108,29 +161,49 @@ export function vertexSentence(
   if (direction === 'mountain') {
     switch (fold) {
       case 'squash':
-        if (pockets) return t('panels:fold.sentence.behind.squashPockets', 'Squash-fold the pockets behind, together.');
+        if (pockets)
+          return t(
+            'panels:fold.sentence.behind.squashPockets',
+            'Squash-fold the pockets behind, together.'
+          );
         return end
-          ? t('panels:fold.sentence.behind.squashEnd', 'Squash-fold the end of the flap behind, lifting it along the line.')
+          ? t(
+              'panels:fold.sentence.behind.squashEnd',
+              'Squash-fold the end of the flap behind, lifting it along the line.'
+            )
           : t('panels:fold.sentence.behind.squash', 'Squash-fold the flap behind.');
       case 'petal':
         return scores
-          ? t('panels:fold.sentence.behind.petalScores', 'Petal-fold the flap behind, creasing its hinge as it lifts.')
+          ? t(
+              'panels:fold.sentence.behind.petalScores',
+              'Petal-fold the flap behind, creasing its hinge as it lifts.'
+            )
           : t('panels:fold.sentence.behind.petal', 'Petal-fold the flap behind.');
       case 'rabbit-ear':
         return t('panels:fold.sentence.behind.rabbitEar', 'Rabbit-ear the triangle behind.');
       case 'swivel':
-        return t('panels:fold.sentence.behind.swivel', 'Swivel-fold the paper behind, about the point.');
+        return t(
+          'panels:fold.sentence.behind.swivel',
+          'Swivel-fold the paper behind, about the point.'
+        );
     }
   }
   switch (fold) {
     case 'squash':
-      if (pockets) return t('panels:fold.sentence.squashPockets', 'Squash-fold the pockets together.');
+      if (pockets)
+        return t('panels:fold.sentence.squashPockets', 'Squash-fold the pockets together.');
       return end
-        ? t('panels:fold.sentence.squashEnd', 'Squash-fold the end of the flap, lifting it along the line.')
+        ? t(
+            'panels:fold.sentence.squashEnd',
+            'Squash-fold the end of the flap, lifting it along the line.'
+          )
         : t('panels:fold.sentence.squash', 'Squash-fold the flap.');
     case 'petal':
       return scores
-        ? t('panels:fold.sentence.petalScores', 'Petal-fold the flap, creasing its hinge as it lifts.')
+        ? t(
+            'panels:fold.sentence.petalScores',
+            'Petal-fold the flap, creasing its hinge as it lifts.'
+          )
         : t('panels:fold.sentence.petal', 'Petal-fold the flap.');
     case 'rabbit-ear':
       return t('panels:fold.sentence.rabbitEar', 'Rabbit-ear the triangle.');
@@ -141,7 +214,12 @@ export function vertexSentence(
 
 /** Whether a vertex fold's form is the inside swivel. */
 function isInsideSwivel(form: FoldVertexSentenceForm | undefined): boolean {
-  return form !== undefined && 'swivel' in form && (form.swivel === 'fold' || form.swivel === 'valley-mountain') && form.inside === true;
+  return (
+    form !== undefined &&
+    'swivel' in form &&
+    (form.swivel === 'fold' || form.swivel === 'valley-mountain') &&
+    form.inside === true
+  );
 }
 
 /** What the operation is called: "Squash fold", "Squash fold behind", "Inside swivel". */
@@ -181,7 +259,11 @@ export function vertexLabel(
 }
 
 /** The operation in a word, for a badge beside a step's number: "Squash", "Inside swivel". */
-export function vertexBadge(t: TFunction, fold: FoldVertexOpKind, form?: FoldVertexSentenceForm): string {
+export function vertexBadge(
+  t: TFunction,
+  fold: FoldVertexOpKind,
+  form?: FoldVertexSentenceForm
+): string {
   if (isInsideSwivel(form)) return t('panels:fold.words.badgeSwivelInside', 'Inside swivel');
   switch (fold) {
     case 'squash':
@@ -213,13 +295,18 @@ export interface FoldVertexRow {
 function swivelKindRow(t: TFunction, inside: boolean): FoldVertexRow {
   return {
     label: t('panels:fold.step.swivelKind', 'Kind'),
-    value: inside ? t('panels:fold.words.swivelKindInside', 'Inside') : t('panels:fold.words.swivelKindOpen', 'Open'),
+    value: inside
+      ? t('panels:fold.words.swivelKindInside', 'Inside')
+      : t('panels:fold.words.swivelKindOpen', 'Open'),
     help: inside
       ? t(
           'panels:fold.step.swivelKindInsideHelp',
           'The other layer’s strip folds under the rest of its layer, tucked between the two layers.'
         )
-      : t('panels:fold.step.swivelKindOpenHelp', 'The other layer’s strip folds up over the rest of its layer, its back on show.'),
+      : t(
+          'panels:fold.step.swivelKindOpenHelp',
+          'The other layer’s strip folds up over the rest of its layer, its back on show.'
+        ),
   };
 }
 
@@ -228,7 +315,10 @@ function swivelKindRow(t: TFunction, inside: boolean): FoldVertexRow {
  * named; a swivel by its edge's target and ridge. None for the other folds,
  * and for a swivel by its rays, whose creases its sentence covers.
  */
-export function vertexRows(t: TFunction, form: FoldVertexSentenceForm | undefined): FoldVertexRow[] {
+export function vertexRows(
+  t: TFunction,
+  form: FoldVertexSentenceForm | undefined
+): FoldVertexRow[] {
   if (!form || 'squashPockets' in form) return [];
   if ('squashHinge' in form) {
     return [
@@ -304,7 +394,10 @@ export function vertexRows(t: TFunction, form: FoldVertexSentenceForm | undefine
     {
       label: t('panels:fold.step.ridge', 'Ridge'),
       value: swivelRidgeName(t, form.ridge),
-      help: t('panels:fold.step.ridgeHelp', 'The crease the swivel rises along, folded the other way from the other three.'),
+      help: t(
+        'panels:fold.step.ridgeHelp',
+        'The crease the swivel rises along, folded the other way from the other three.'
+      ),
     },
   ];
 }

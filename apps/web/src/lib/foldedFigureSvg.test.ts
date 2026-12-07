@@ -50,9 +50,12 @@ describe('folded figure SVG', () => {
   });
 
   /** A filled polygon in `color`, so the seam rule can be read off one fill. */
-  function filledPolygon(
-    color: { red: number; green: number; blue: number; alpha: number }
-  ): OristudioCpFoldedRenderPrimitive {
+  function filledPolygon(color: {
+    red: number;
+    green: number;
+    blue: number;
+    alpha: number;
+  }): OristudioCpFoldedRenderPrimitive {
     return {
       sequence: 0,
       kind: 'fill_polygon',
@@ -177,7 +180,9 @@ describe('folded figure SVG', () => {
       const svg = foldedFigureSvgBody(snapshot([shadow()]), { project, scale: 2, idPrefix: 'fig' });
       const { strokeWidth, stdDeviation, opacity } = shadowSvgStroke(20, 0.2);
 
-      expect(svg).toContain('<clipPath id="fig-0-paper"><path d="M 0.00 0.00 L 80.00 0.00 L 80.00 16.00 L 0.00 16.00 Z"/></clipPath>');
+      expect(svg).toContain(
+        '<clipPath id="fig-0-paper"><path d="M 0.00 0.00 L 80.00 0.00 L 80.00 16.00 L 0.00 16.00 Z"/></clipPath>'
+      );
       expect(svg).toContain(`<feGaussianBlur stdDeviation="${stdDeviation.toFixed(2)}"/>`);
       expect(svg).toContain('<g clip-path="url(#fig-0-paper)"><path d="M 0.00 0.00 L 80.00 0.00"');
       expect(svg).toContain(`stroke-width="${strokeWidth.toFixed(2)}"`);
@@ -204,14 +209,22 @@ describe('folded figure SVG', () => {
           { from: { x: 20, y: 0 }, to: { x: 40, y: 0 }, step: 4 },
         ];
       }
-      const svg = foldedFigureSvgBody(snapshot([primitive]), { project, scale: 2, idPrefix: 'fig' });
+      const svg = foldedFigureSvgBody(snapshot([primitive]), {
+        project,
+        scale: 2,
+        idPrefix: 'fig',
+      });
       const low = shadowSvgStroke(20, 0.2);
       const tall = shadowSvgStroke(20 * shadowStepReach(4), 0.2 * shadowStepStrength(4));
 
       expect(tall.strokeWidth).toBeGreaterThan(low.strokeWidth);
       expect(tall.opacity).toBeGreaterThan(low.opacity);
-      expect(svg).toContain(`<path d="M 0.00 0.00 L 40.00 0.00" fill="none" stroke="#000000" stroke-opacity="${low.opacity.toFixed(2)}" stroke-width="${low.strokeWidth.toFixed(2)}"`);
-      expect(svg).toContain(`<path d="M 40.00 0.00 L 80.00 0.00" fill="none" stroke="#000000" stroke-opacity="${tall.opacity.toFixed(2)}" stroke-width="${tall.strokeWidth.toFixed(2)}"`);
+      expect(svg).toContain(
+        `<path d="M 0.00 0.00 L 40.00 0.00" fill="none" stroke="#000000" stroke-opacity="${low.opacity.toFixed(2)}" stroke-width="${low.strokeWidth.toFixed(2)}"`
+      );
+      expect(svg).toContain(
+        `<path d="M 40.00 0.00 L 80.00 0.00" fill="none" stroke="#000000" stroke-opacity="${tall.opacity.toFixed(2)}" stroke-width="${tall.strokeWidth.toFixed(2)}"`
+      );
       expect(svg).toContain('filter="url(#fig-0-blur-4)"');
       expect(svg).toContain(`<filter id="fig-0-blur-4"`);
       expect(svg).toContain(`<feGaussianBlur stdDeviation="${tall.stdDeviation.toFixed(2)}"/>`);

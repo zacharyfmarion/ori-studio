@@ -144,7 +144,8 @@ export default function App() {
         },
         // A Layer order dialog the Export dialog opened (it steps aside, still pending) owns
         // the keys: its Undo and Redo reach its history through the barrier route.
-        isCommandDialogOpen: () => useCommandDialogStore.getState().dialog !== null && !isLayerOrderDialogOpen(),
+        isCommandDialogOpen: () =>
+          useCommandDialogStore.getState().dialog !== null && !isLayerOrderDialogOpen(),
         getActiveEditingContext: () => useWorkspaceStore.getState().activeEditingContext,
         getSelection: () => selectSelection(useWorkspaceStore.getState()),
         handleMenuAction,

@@ -109,7 +109,9 @@ export function useFoldSessionState<T>(selector: (snapshot: FoldSessionSnapshot)
 
 /** A step of the shown sequence — the sheet for null — or null for none. */
 export function useFoldNode(id: string | null): FoldSessionNode | null {
-  return useFoldSessionState(useCallback((snapshot: FoldSessionSnapshot) => selectFoldNode(snapshot, id), [id]));
+  return useFoldSessionState(
+    useCallback((snapshot: FoldSessionSnapshot) => selectFoldNode(snapshot, id), [id])
+  );
 }
 
 /** The step on screen. */
@@ -149,18 +151,24 @@ export function useFoldNodeQuery<T>(id: string | null, call: FoldStateCall<T>): 
  * state for every surface (`FoldSession.query`), so an answer another
  * surface already has is there on the first render.
  */
-export function useFoldStateQuery<T>(state: FoldEngineStateHandle | null, call: FoldStateCall<T>): T | null {
+export function useFoldStateQuery<T>(
+  state: FoldEngineStateHandle | null,
+  call: FoldStateCall<T>
+): T | null {
   const session = foldSession();
-  const [answer, setAnswer] = useState<{ state: FoldEngineStateHandle; call: FoldStateCall<T>; value: T } | null>(
-    null
-  );
+  const [answer, setAnswer] = useState<{
+    state: FoldEngineStateHandle;
+    call: FoldStateCall<T>;
+    value: T;
+  } | null>(null);
   const held = state ? session.peek(state, call) : null;
   useEffect(() => {
     if (!state || session.peek(state, call)) return undefined;
     let current = true;
     void session.query(state, call).then(
       (result) => {
-        if (current && result.status === 'answered') setAnswer({ state, call, value: result.value });
+        if (current && result.status === 'answered')
+          setAnswer({ state, call, value: result.value });
       },
       // Not the user's to act on: the surface shows nothing for it, and the
       // next state asks again. A loss never gets here (it is unavailable).

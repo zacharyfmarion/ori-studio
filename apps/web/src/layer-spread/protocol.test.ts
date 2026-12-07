@@ -29,7 +29,15 @@ const withShifts = (shifts: unknown) => ({ ...solution, shifts }) as SpreadSolut
 
 it('accepts a solution with no shift, a whole one, or a side the solver left empty', () => {
   expect(validSolution(solution, input)).toBe(true);
-  expect(validSolution(withShifts([[0, 0, -0.01, 0, 0, 0], [0, 0, 0.01, 0, 0, 0]]), input)).toBe(true);
+  expect(
+    validSolution(
+      withShifts([
+        [0, 0, -0.01, 0, 0, 0],
+        [0, 0, 0.01, 0, 0, 0],
+      ]),
+      input
+    )
+  ).toBe(true);
   expect(validSolution(withShifts([[0, 0, -0.01, 0, 0, 0], []]), input)).toBe(true);
 });
 
@@ -41,7 +49,9 @@ it('refuses a shift that does not fit the model or is not a credible number', ()
 });
 
 describe('a worker’s answer: kept only when every try answers the same', () => {
-  const solver = (over: Partial<SpreadSolver<SpreadInput, SpreadSolution>> = {}): SpreadSolver<SpreadInput, SpreadSolution> => ({
+  const solver = (
+    over: Partial<SpreadSolver<SpreadInput, SpreadSolution>> = {}
+  ): SpreadSolver<SpreadInput, SpreadSolution> => ({
     ready: Promise.resolve(),
     solve: () => solution,
     valid: validSolution,
@@ -55,7 +65,8 @@ describe('a worker’s answer: kept only when every try answers the same', () =>
         throw error;
       },
     });
-  const ask = (of: SpreadSolver<SpreadInput, SpreadSolution>) => answerSolve({ generation: 7, input }, of);
+  const ask = (of: SpreadSolver<SpreadInput, SpreadSolution>) =>
+    answerSolve({ generation: 7, input }, of);
 
   it('answers the solution, under the generation it was asked in', async () => {
     expect(await ask(solver())).toEqual({ generation: 7, kind: 'ready', solution });
@@ -106,7 +117,15 @@ describe('a worker’s answer: kept only when every try answers the same', () =>
       kind: 'unavailable',
       message: 'Invalid layer spread result',
     });
-    expect(await ask(solver({ solve: () => bad, failedCheck: 'refused', failedCheckMessage: 'Invalid spatial spread result' }))).toEqual({
+    expect(
+      await ask(
+        solver({
+          solve: () => bad,
+          failedCheck: 'refused',
+          failedCheckMessage: 'Invalid spatial spread result',
+        })
+      )
+    ).toEqual({
       generation: 7,
       kind: 'refused',
       message: 'Invalid spatial spread result',
@@ -116,10 +135,13 @@ describe('a worker’s answer: kept only when every try answers the same', () =>
 
 describe('the bridge’s own refusals', () => {
   it('throws each refusal of an input as a string the protocol keeps, from both solves', async () => {
-    const { initSync, solve_layer_spread, solve_spatial_spread } = await import(
-      '../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm'
-    );
-    initSync({ module: readFileSync(resolve('src/generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm_bg.wasm')) });
+    const { initSync, solve_layer_spread, solve_spatial_spread } =
+      await import('../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm');
+    initSync({
+      module: readFileSync(
+        resolve('src/generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm_bg.wasm')
+      ),
+    });
     const thrown = (solve: () => unknown) => {
       try {
         solve();
@@ -131,8 +153,21 @@ describe('the bridge’s own refusals', () => {
     const spatial = { faces: [], triangles: [], triangle_faces: [], groups: [], cells: [] };
     const refusals = [
       thrown(() => solve_layer_spread({})),
-      thrown(() => solve_spatial_spread({ ...spatial, positions: [[0, 0, 0], [1, 0, 0]] })),
-      thrown(() => solve_spatial_spread({ ...spatial, positions: Array.from({ length: 10_001 }, () => [0, 0, 0]) })),
+      thrown(() =>
+        solve_spatial_spread({
+          ...spatial,
+          positions: [
+            [0, 0, 0],
+            [1, 0, 0],
+          ],
+        })
+      ),
+      thrown(() =>
+        solve_spatial_spread({
+          ...spatial,
+          positions: Array.from({ length: 10_001 }, () => [0, 0, 0]),
+        })
+      ),
     ];
     expect(refusals.map((error) => String(error).split(':')[0])).toEqual([
       'Invalid spread input',

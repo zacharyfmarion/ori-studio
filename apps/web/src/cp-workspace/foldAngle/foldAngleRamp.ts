@@ -218,7 +218,11 @@ export function foldAngleCssInks(options: {
     if (base === null) return { stroke: ink, opacity: opacityAt(fraction) };
     const encoded = foldAngleInk(base, magnitudeUnits, options);
     return {
-      stroke: rgbColorToHex({ red: encoded[0] * 255, green: encoded[1] * 255, blue: encoded[2] * 255 }),
+      stroke: rgbColorToHex({
+        red: encoded[0] * 255,
+        green: encoded[1] * 255,
+        blue: encoded[2] * 255,
+      }),
       opacity: encoded[3],
     };
   };

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DASH_KINDS, MAX_DASH_RUNS, dashPhasePx, packCreaseDash } from '../src/webgl/meshRenderer.js';
+import {
+  DASH_KINDS,
+  MAX_DASH_RUNS,
+  dashPhasePx,
+  packCreaseDash,
+} from '../src/webgl/meshRenderer.js';
 
 /**
  * The edge shader's dash logic, as far as it can be checked without WebGL2. What

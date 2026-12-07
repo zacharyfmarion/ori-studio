@@ -30,7 +30,10 @@ export interface LatestWinsChannel<C> {
    * An answer that arrives superseded is handed to `discard`, so a landed
    * preview's handle can be released. Rejects only while still the newest.
    */
-  request<T>(ask: (client: C) => Promise<T>, discard?: (value: T) => void): Promise<LatestWinsResult<T>>;
+  request<T>(
+    ask: (client: C) => Promise<T>,
+    discard?: (value: T) => void
+  ): Promise<LatestWinsResult<T>>;
   /** Supersede whatever is in flight or waiting, asking nothing new. */
   cancel(): void;
 }
@@ -69,7 +72,10 @@ export function createLatestWinsChannel<C>(send: LatestWinsSend<C>): LatestWinsC
   };
 
   return {
-    request<T>(ask: (client: C) => Promise<T>, discard?: (value: T) => void): Promise<LatestWinsResult<T>> {
+    request<T>(
+      ask: (client: C) => Promise<T>,
+      discard?: (value: T) => void
+    ): Promise<LatestWinsResult<T>> {
       const ticket = ++latest;
       return new Promise<LatestWinsResult<T>>((resolve, reject) => {
         const run = () => {

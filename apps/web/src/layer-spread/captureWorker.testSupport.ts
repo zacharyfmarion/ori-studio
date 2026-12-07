@@ -8,13 +8,14 @@ import { vi } from 'vitest';
 vi.mock('./prepareConnected', async () => {
   const { readFileSync } = await import('node:fs');
   const { resolve } = await import('node:path');
-  const { initSync, solve_layer_spread } = await import(
-    '../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm'
-  );
+  const { initSync, solve_layer_spread } =
+    await import('../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm');
   const { connectedSpreadSource } = await import('../cp-workspace/folded/connectedSpreadSource');
   const { validSolution } = await import('./protocol');
   initSync({
-    module: readFileSync(resolve('src/generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm_bg.wasm')),
+    module: readFileSync(
+      resolve('src/generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm_bg.wasm')
+    ),
   });
   return {
     prepareConnected: (scene: Parameters<typeof connectedSpreadSource>[0], yUp = false) => {

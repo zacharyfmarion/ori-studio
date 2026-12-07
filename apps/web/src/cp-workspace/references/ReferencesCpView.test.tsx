@@ -310,7 +310,12 @@ describe('ReferencesCpView picking', () => {
     const onPick = vi.fn<(hit: ReferencesPick | null) => void>();
     const canvas = mount({
       onPick,
-      creaseVisibility: { visible: new Set([1]), pickable: new Set([1]), dimmed: null, dimAlpha: 1 },
+      creaseVisibility: {
+        visible: new Set([1]),
+        pickable: new Set([1]),
+        dimmed: null,
+        dimAlpha: 1,
+      },
     });
     uploads.setPreview.mockClear();
     hover(canvas, clientOf(100, 20));
@@ -435,7 +440,13 @@ describe('ReferencesCpView vertices', () => {
     container?.style.setProperty('--references-ground-ink', '#e0e0e0');
     const vertices = vertexPointsFromTransport(square);
     const hex = (rgba: Float32Array) =>
-      `#${[...rgba.slice(0, 3)].map((c) => Math.round(c * 255).toString(16).padStart(2, '0')).join('')}`;
+      `#${[...rgba.slice(0, 3)]
+        .map((c) =>
+          Math.round(c * 255)
+            .toString(16)
+            .padStart(2, '0')
+        )
+        .join('')}`;
     const dot = (x: number, y: number) => {
       const idx = vertices.findIndex((p) => p.x === x && p.y === y);
       mount({ geometry: square, creaseVisibility, selected: { kind: 'vertex', idx } });
@@ -569,7 +580,9 @@ describe('ReferencesCpView overlays', () => {
     const hinge = cpModelToSvg({ x: 100, y: 50 }).x;
     const edge = cpModelToSvg({ x: 0, y: 50 }).x;
     const scale = Math.abs(cpModelToSvg({ x: 1, y: 0 }).x - cpModelToSvg({ x: 0, y: 0 }).x);
-    const xs = [...folded.strokes.a, ...folded.strokes.b].filter((_: number, i: number) => i % 2 === 0);
+    const xs = [...folded.strokes.a, ...folded.strokes.b].filter(
+      (_: number, i: number) => i % 2 === 0
+    );
     const [lo, hi] = [Math.min(hinge, edge), Math.max(hinge, edge)];
     expect(Math.min(...xs)).toBeGreaterThanOrEqual(lo - 1e-3);
     expect(Math.max(...xs)).toBeLessThanOrEqual(hi + 2 * scale + 1e-3);

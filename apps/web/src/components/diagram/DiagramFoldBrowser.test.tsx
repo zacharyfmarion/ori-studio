@@ -3,16 +3,32 @@ import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createStep, DEFAULT_DIAGRAM_STYLE, type DiagramPullAnchor, type DiagramStep } from '../../diagram/document/diagramDocument';
-import { FOLD_PULL_RENDER, type FoldBrowserCard, type FoldBrowserPicture } from '../../diagram/fold/foldPull';
-import type { FoldBrowserCardsState, FoldBrowserProvider, FoldMergeChoice } from '../../diagram/fold/useFoldBrowser';
+import {
+  createStep,
+  DEFAULT_DIAGRAM_STYLE,
+  type DiagramPullAnchor,
+  type DiagramStep,
+} from '../../diagram/document/diagramDocument';
+import {
+  FOLD_PULL_RENDER,
+  type FoldBrowserCard,
+  type FoldBrowserPicture,
+} from '../../diagram/fold/foldPull';
+import type {
+  FoldBrowserCardsState,
+  FoldBrowserProvider,
+  FoldMergeChoice,
+} from '../../diagram/fold/useFoldBrowser';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramFoldBrowser } from './DiagramFoldBrowser';
 
 /** What a landed card's capture has come to: the step it adds, still capturing (undefined), or nothing to draw (null). */
-const preview = vi.hoisted(() => ({ result: undefined as DiagramStep | null | undefined, asked: [] as unknown[] }));
+const preview = vi.hoisted(() => ({
+  result: undefined as DiagramStep | null | undefined,
+  asked: [] as unknown[],
+}));
 
 vi.mock('../../diagram/fold/useFoldPullPreview', () => ({
   useFoldPullPreview: (request: unknown) => {
@@ -55,16 +71,58 @@ const THUMBNAIL: FoldBrowserPicture = { status: 'landed', preview: REQUEST };
 /** A sequence's path as the browser lists it: two folds with a turn between them, and Finished; step 3 still folding. */
 function cards(third: FoldBrowserPicture = { status: 'pending' }): FoldBrowserCard[] {
   return [
-    { index: 0, kind: 'fold', number: 1, ids: ['fstep-1'], sentence: 'Valley fold in half.', picture: THUMBNAIL, step: { kind: 'step', step: 'fstep-1', moment: 'before' } },
-    { index: 1, kind: 'turn-over', number: null, ids: ['fstep-2'], sentence: 'Turn over', picture: THUMBNAIL, step: { kind: 'turn', turn: { kind: 'turn-over', axis: 'vertical' } } },
-    { index: 2, kind: 'fold', number: 2, ids: ['fstep-3'], sentence: 'Valley fold the corner.', picture: THUMBNAIL, step: { kind: 'step', step: 'fstep-3', moment: 'before' } },
-    { index: 3, kind: 'fold', number: 3, ids: ['fstep-4'], sentence: 'Fold the flap up.', picture: third, step: null },
-    { index: 4, kind: 'done', number: null, ids: ['fstep-4:finished'], sentence: 'The model as the steps leave it.', picture: THUMBNAIL, step: { kind: 'step', step: 'fstep-4', moment: 'after' } },
+    {
+      index: 0,
+      kind: 'fold',
+      number: 1,
+      ids: ['fstep-1'],
+      sentence: 'Valley fold in half.',
+      picture: THUMBNAIL,
+      step: { kind: 'step', step: 'fstep-1', moment: 'before' },
+    },
+    {
+      index: 1,
+      kind: 'turn-over',
+      number: null,
+      ids: ['fstep-2'],
+      sentence: 'Turn over',
+      picture: THUMBNAIL,
+      step: { kind: 'turn', turn: { kind: 'turn-over', axis: 'vertical' } },
+    },
+    {
+      index: 2,
+      kind: 'fold',
+      number: 2,
+      ids: ['fstep-3'],
+      sentence: 'Valley fold the corner.',
+      picture: THUMBNAIL,
+      step: { kind: 'step', step: 'fstep-3', moment: 'before' },
+    },
+    {
+      index: 3,
+      kind: 'fold',
+      number: 3,
+      ids: ['fstep-4'],
+      sentence: 'Fold the flap up.',
+      picture: third,
+      step: null,
+    },
+    {
+      index: 4,
+      kind: 'done',
+      number: null,
+      ids: ['fstep-4:finished'],
+      sentence: 'The model as the steps leave it.',
+      picture: THUMBNAIL,
+      step: { kind: 'step', step: 'fstep-4', moment: 'after' },
+    },
   ];
 }
 
 /** A Fold provider with no Fold behind it: these cards, and a pull that records what it was asked for. */
-function fakeProvider(listed: FoldBrowserCardsState = { status: 'ready', sequence: 'fold-1', cards: cards() }) {
+function fakeProvider(
+  listed: FoldBrowserCardsState = { status: 'ready', sequence: 'fold-1', cards: cards() }
+) {
   return {
     useCards: () => listed,
     pull: vi.fn<FoldBrowserProvider['pull']>(async () => 1),
@@ -80,7 +138,11 @@ function render(provider: FoldBrowserProvider, anchor: DiagramPullAnchor = { kin
     root?.render(
       // As the app wraps it: the Join button's tooltip needs a provider.
       <TooltipProvider>
-        <DiagramFoldBrowser state={{ anchor, opening: 7 }} style={DEFAULT_DIAGRAM_STYLE} provider={provider} />
+        <DiagramFoldBrowser
+          state={{ anchor, opening: 7 }}
+          style={DEFAULT_DIAGRAM_STYLE}
+          provider={provider}
+        />
       </TooltipProvider>
     )
   );
@@ -88,22 +150,22 @@ function render(provider: FoldBrowserProvider, anchor: DiagramPullAnchor = { kin
 
 const text = () => host?.textContent ?? '';
 const button = (label: string) =>
-  [...(host?.querySelectorAll('button') ?? [])].find((candidate) => candidate.textContent === label);
+  [...(host?.querySelectorAll('button') ?? [])].find(
+    (candidate) => candidate.textContent === label
+  );
 const options = () => [...(host?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
 const press = (index: number, shiftKey = false) =>
-  act(() => void options()[index]!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey })));
+  act(
+    () => void options()[index]!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey }))
+  );
 
 describe('the Fold browser (D17)', () => {
   it('lists the sequence’s steps, the turns between them and Finished, in Fold’s words', () => {
     render(fakeProvider());
     expect(text()).toContain('Add from Fold');
-    expect(options().map((option) => option.querySelector('span:nth-child(2)')?.textContent)).toEqual([
-      'Step 1',
-      'Turn',
-      'Step 2',
-      'Step 3',
-      'Finished',
-    ]);
+    expect(
+      options().map((option) => option.querySelector('span:nth-child(2)')?.textContent)
+    ).toEqual(['Step 1', 'Turn', 'Step 2', 'Step 3', 'Finished']);
     expect(text()).toContain('Valley fold in half.');
     // Each landed card is the step it adds, drawn as a Diagram card draws it, on its paper.
     expect(host?.querySelectorAll('img[data-pull-picture]')).toHaveLength(4);
@@ -174,8 +236,10 @@ describe('the Fold browser (D17)', () => {
   });
 
   it('marks the turn it offers in a solid line: on paper a dash is a valley fold', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/components/diagram/DiagramReferencesCard.module.css'), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/components/diagram/DiagramReferencesCard.module.css'),
+      'utf8'
+    ).replace(/\/\*[\s\S]*?\*\//g, '');
     const rules = [...css.matchAll(/([^{}]*\[data-offered\][^{}]*)\{([^}]*)\}/g)];
     expect(rules.length).toBeGreaterThan(0);
     for (const [, selector, body] of rules) expect(body, selector.trim()).not.toMatch(/dash|dott/);
@@ -196,7 +260,9 @@ describe('the Fold browser (D17)', () => {
     const provider = fakeProvider({ status: 'empty' });
     render(provider);
     expect(text()).toContain('Fold a step in Fold');
-    const open = [...(host?.querySelectorAll('button') ?? [])].filter((candidate) => candidate.textContent === 'Open Fold');
+    const open = [...(host?.querySelectorAll('button') ?? [])].filter(
+      (candidate) => candidate.textContent === 'Open Fold'
+    );
     act(() => open.at(-1)!.click());
     expect(provider.openFold).toHaveBeenCalledOnce();
   });
@@ -248,9 +314,12 @@ describe('the Fold browser (D17)', () => {
         openFold: vi.fn(),
       } satisfies FoldBrowserProvider;
     }
-    const toggle = () => host?.querySelector<HTMLInputElement>('label input[type="checkbox"]') ?? null;
-    const titles = () => options().map((option) => option.querySelector('span:nth-child(2)')?.textContent);
-    const labelled = (label: string) => host?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
+    const toggle = () =>
+      host?.querySelector<HTMLInputElement>('label input[type="checkbox"]') ?? null;
+    const titles = () =>
+      options().map((option) => option.querySelector('span:nth-child(2)')?.textContent);
+    const labelled = (label: string) =>
+      host?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
 
     beforeEach(() => useSettingsStore.getState().setDiagramFoldMergePrecreases(true));
 
@@ -285,7 +354,9 @@ describe('the Fold browser (D17)', () => {
       // Split presses nothing else: the card is not chosen.
       act(() => labelled('Split into 2 steps')!.click());
       expect(titles()).toEqual(['Step 1', 'Turn', 'Step 2', 'Step 3', 'Finished']);
-      expect(options().some((option) => option.getAttribute('aria-selected') === 'true')).toBe(false);
+      expect(options().some((option) => option.getAttribute('aria-selected') === 'true')).toBe(
+        false
+      );
       const join = labelled('Join step 2 and step 3')!;
       expect(join.getAttribute('aria-label')).toBe('Join step 2 and step 3');
       act(() => join.click());

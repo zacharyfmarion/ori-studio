@@ -31,7 +31,6 @@ export interface FontTextSetter extends TextSetter {
   readonly missing: ReadonlySet<string>;
 }
 
-
 export function fontTextSetter(fonts: FontLookup, hanStyle: DiagramHanStyle): FontTextSetter {
   const missing = new Set<string>();
   // A layout treats its loaded font set as immutable: each face is resolved
@@ -53,7 +52,12 @@ export function fontTextSetter(fonts: FontLookup, hanStyle: DiagramHanStyle): Fo
   };
 
   /** A grapheme's advance in mm, in its font at `sizeMm`. */
-  const advanceOf = (grapheme: string, key: DiagramFontKey, weight: DiagramFontWeight, sizeMm: number) => {
+  const advanceOf = (
+    grapheme: string,
+    key: DiagramFontKey,
+    weight: DiagramFontWeight,
+    sizeMm: number
+  ) => {
     const metrics = lookup(key, weight) ?? lookup('latin', weight);
     if (!metrics) return 0;
     let units = 0;
@@ -74,13 +78,18 @@ export function fontTextSetter(fonts: FontLookup, hanStyle: DiagramHanStyle): Fo
         for (const grapheme of assigned.missing) missing.add(grapheme);
         return {
           fonts: assigned.fonts.map((key) => fontFaceId({ key, weight })),
-          advances: graphemes.map((grapheme, index) => advanceOf(grapheme, assigned.fonts[index]!, weight, sizeMm)),
+          advances: graphemes.map((grapheme, index) =>
+            advanceOf(grapheme, assigned.fonts[index]!, weight, sizeMm)
+          ),
         };
       },
       ellipsis(font) {
         const before = parseFontFaceId(font)?.key ?? 'latin';
         const key = coverage(before, ELLIPSIS) ? before : 'latin';
-        return { font: fontFaceId({ key, weight }), advance: advanceOf(ELLIPSIS, key, weight, sizeMm) };
+        return {
+          font: fontFaceId({ key, weight }),
+          advance: advanceOf(ELLIPSIS, key, weight, sizeMm),
+        };
       },
     };
   };
@@ -106,11 +115,18 @@ export function fontTextSetter(fonts: FontLookup, hanStyle: DiagramHanStyle): Fo
       });
       // A face whose outlines do not read, or no face loaded: as the estimate has it.
       if (glyphs.length === 0) return estimatedInk(line.text, sizeMm);
-      return { above: Math.max(0, ...glyphs.map((glyph) => glyph.above)), below: Math.max(0, ...glyphs.map((glyph) => glyph.below)) };
+      return {
+        above: Math.max(0, ...glyphs.map((glyph) => glyph.above)),
+        below: Math.max(0, ...glyphs.map((glyph) => glyph.below)),
+      };
     },
     runs(text, { key, weight }) {
       const graphemes = graphemesOf(text);
-      const assigned = coverFonts(graphemes, graphemes.map(() => key), covers(weight));
+      const assigned = coverFonts(
+        graphemes,
+        graphemes.map(() => key),
+        covers(weight)
+      );
       for (const grapheme of assigned.missing) missing.add(grapheme);
       const runs: { face: DiagramFontFace; text: string }[] = [];
       graphemes.forEach((grapheme, index) => {

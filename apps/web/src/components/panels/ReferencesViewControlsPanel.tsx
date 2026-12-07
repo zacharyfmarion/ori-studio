@@ -84,7 +84,9 @@ export function ReferencesViewControlsPanel() {
           />
         </CollapsibleSection>
 
-        <CollapsibleSection title={t('panels:references.settings.sequence', 'Precreasing sequence')}>
+        <CollapsibleSection
+          title={t('panels:references.settings.sequence', 'Precreasing sequence')}
+        >
           <ToggleRow
             label={t('panels:references.settings.landmarksFirst', 'Landmarks first')}
             checked={landmarksFirst}

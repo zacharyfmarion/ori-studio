@@ -75,14 +75,7 @@ import {
 
 /** Where deeper layers step to, on the screen. */
 export type SpreadDirection =
-  | 'up-left'
-  | 'up'
-  | 'up-right'
-  | 'right'
-  | 'down-right'
-  | 'down'
-  | 'down-left'
-  | 'left';
+  'up-left' | 'up' | 'up-right' | 'right' | 'down-right' | 'down' | 'down-left' | 'left';
 
 export const SPREAD_DIRECTIONS: readonly SpreadDirection[] = [
   'up-left',
@@ -283,7 +276,12 @@ export function affineSpread(
   const p = amount / (1 - amount);
   const phi = (2 * axisDeg * Math.PI) / 180;
   const [r1, r2] = [p * (1 - skew), p * skew];
-  const onTheSheet: Mat2 = [r1 + r2 * Math.cos(phi), r2 * Math.sin(phi), r2 * Math.sin(phi), r1 - r2 * Math.cos(phi)];
+  const onTheSheet: Mat2 = [
+    r1 + r2 * Math.cos(phi),
+    r2 * Math.sin(phi),
+    r2 * Math.sin(phi),
+    r1 - r2 * Math.cos(phi),
+  ];
   const inTheScene = multiply(multiply(toScene.linear, onTheSheet), unmap);
   // I + A has eigenvalues 1 + p and 1 + p(1 − 2q), never 0 for τ < ½.
   const settle = invert([1 + inTheScene[0], inTheScene[1], inTheScene[2], 1 + inTheScene[3]]);
@@ -321,7 +319,9 @@ export function affineSpread(
 /** Per face, whether its outline is named point for point and every point it names has a place on the sheet. */
 function sheetNamedFaces(kernel: OristudioCpFoldedPaperScene): boolean[] {
   const sheet = kernel.sheet_points.length;
-  return namedFaces(kernel).map((named, face) => named && kernel.faces[face]!.points.every((vertex) => vertex < sheet));
+  return namedFaces(kernel).map(
+    (named, face) => named && kernel.faces[face]!.points.every((vertex) => vertex < sheet)
+  );
 }
 
 /**
@@ -353,7 +353,8 @@ function anchorFace(
   const most = (covered: ArrayLike<number>, among: Iterable<number>): number | null => {
     let best: number | null = null;
     for (const at of among) {
-      if (covered[at]! > 0 && (best === null || covered[at]! > covered[best]! * (1 + 1e-9))) best = at;
+      if (covered[at]! > 0 && (best === null || covered[at]! > covered[best]! * (1 + 1e-9)))
+        best = at;
     }
     return best;
   };
@@ -509,7 +510,9 @@ function meanVertexLevels(
     const whole = faces.every((face) => levels[face] === levels[faces[0]!]);
     for (const unit of whole ? [faces] : faces.map((face) => [face])) {
       const level = levels[unit[0]!]!;
-      const named = new Set(unit.flatMap((face) => (isNamed[face] ? kernel.faces[face]!.points : [])));
+      const named = new Set(
+        unit.flatMap((face) => (isNamed[face] ? kernel.faces[face]!.points : []))
+      );
       for (const vertex of named) {
         rawSum[vertex] += level;
         rawSeen[vertex] += 1;

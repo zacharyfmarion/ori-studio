@@ -13,7 +13,10 @@ import type {
 } from '../../engine/oristudioCpTypes';
 import type { PaperScene } from '../../lib/paper/paperScene';
 import { cpModelToSvg } from '../../lib/creasePatternViewport';
-import { resetFoldedFigureSpreadReach, setFoldedFigureSpreadReach } from '../folded/foldedFigureSpreadReach';
+import {
+  resetFoldedFigureSpreadReach,
+  setFoldedFigureSpreadReach,
+} from '../folded/foldedFigureSpreadReach';
 import type { SpreadGeometry } from '../renderer/programs/spreadProgram';
 import {
   applyFoldedPlacementToPoint,
@@ -54,13 +57,21 @@ function figure(id: string, placement: FoldedFigurePlacement): OristudioCpFolded
     displayStyle: 'Paper5',
     status: 'ready',
     snapshot: { outcome: 'Solved' } as OristudioCpFoldedFigureSnapshot,
-    renderSnapshot: { schema_version: 1, fixture: null, pass: null, primitives: [square(0, 0, 100)] },
+    renderSnapshot: {
+      schema_version: 1,
+      fixture: null,
+      pass: null,
+      primitives: [square(0, 0, 100)],
+    },
     placement,
     error: null,
   };
 }
 
-const GEOMETRY = { faces: [], visibility: { ranks: [], cyclic: false, above: [] } } as SpreadGeometry;
+const GEOMETRY = {
+  faces: [],
+  visibility: { ranks: [], cyclic: false, above: [] },
+} as SpreadGeometry;
 const AUX: FoldedFigureAuxStrokes = {
   segments: [{ a: { x: 0, y: 50 }, b: { x: 100, y: 50 } }] as FoldedFigureAuxStrokes['segments'],
   color: [0, 0, 1, 1],
@@ -73,13 +84,23 @@ describe('cpFoldedToScene with spread figures', () => {
   const plain = figure('plain', { offset: { x: 0, y: 0 }, scale: 1, rotation: 0 });
   const spread = figure('spread', { offset: { x: 30, y: -10 }, scale: 2, rotation: 0.4 });
   const pivot = foldedFigurePivot(spread);
-  const connected: FoldedFigureSpreadPicture = { kind: 'connected', geometry: GEOMETRY, xray: null, pivot };
+  const connected: FoldedFigureSpreadPicture = {
+    kind: 'connected',
+    geometry: GEOMETRY,
+    xray: null,
+    pivot,
+  };
 
   it('draws a connected picture in its band, at its opacity, in place of its snapshot and aux', () => {
     const opacity = (f: OristudioCpFoldedFigureEntry) => (f.id === 'spread' ? 0.45 : 1);
     const alone = cpFoldedToScene([plain], opacity, undefined, () => AUX);
-    const both = cpFoldedToScene([plain, spread], opacity, undefined, () => AUX, undefined, (f) =>
-      f.id === 'spread' ? connected : null
+    const both = cpFoldedToScene(
+      [plain, spread],
+      opacity,
+      undefined,
+      () => AUX,
+      undefined,
+      (f) => (f.id === 'spread' ? connected : null)
     );
     // The plain figure keeps the first of two bands; its own geometry is the same picture.
     expect(both.fills.count).toBe(alone.fills.count);
@@ -102,7 +123,14 @@ describe('cpFoldedToScene with spread figures', () => {
   });
 
   it('places a picture built turned about the pivot exactly where the snapshot lay', () => {
-    const [layer] = cpFoldedToScene([spread], undefined, undefined, undefined, undefined, () => connected).spreads!;
+    const [layer] = cpFoldedToScene(
+      [spread],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => connected
+    ).spreads!;
     const { scale, x, y } = layer!.transform!;
     // A corner of the snapshot, built into the turned frame, then placed.
     const corner = cpModelToSvg({ x: 100, y: 0 });
@@ -138,20 +166,38 @@ describe('cpFoldedToScene with spread figures', () => {
         },
       ],
     };
-    const painted = cpFoldedToScene([spread], undefined, undefined, () => AUX, undefined, () => ({
-      kind: 'scene',
-      scene,
-      faceAlpha: 1,
-      pivot,
-    }));
+    const painted = cpFoldedToScene(
+      [spread],
+      undefined,
+      undefined,
+      () => AUX,
+      undefined,
+      () => ({
+        kind: 'scene',
+        scene,
+        faceAlpha: 1,
+        pivot,
+      })
+    );
     expect(painted.spreads).toBeUndefined();
     expect(painted.fills.count).toBe(3);
     // Each corner through scale 2 about the pivot, then the offset: no turn.
-    const placedCorner = ([x, y]: [number, number]) => [pivot.x + 30 + 2 * (x - pivot.x), pivot.y - 10 + 2 * (y - pivot.y)];
-    const expected = ([[0, 0], [10, 0], [10, 10]] as Array<[number, number]>).map(placedCorner);
+    const placedCorner = ([x, y]: [number, number]) => [
+      pivot.x + 30 + 2 * (x - pivot.x),
+      pivot.y - 10 + 2 * (y - pivot.y),
+    ];
+    const expected = (
+      [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+      ] as Array<[number, number]>
+    ).map(placedCorner);
     for (let v = 0; v < 3; v++) {
       const at = [painted.fills.position[2 * v]!, painted.fills.position[2 * v + 1]!];
-      expect(expected.some(([x, y]) => Math.abs(x! - at[0]!) < 1e-3 && Math.abs(y! - at[1]!) < 1e-3)).toBe(true);
+      expect(
+        expected.some(([x, y]) => Math.abs(x! - at[0]!) < 1e-3 && Math.abs(y! - at[1]!) < 1e-3)
+      ).toBe(true);
     }
     // No aux overlay: the scene carries its own lines.
     expect(painted.strokes.count).toBe(0);
@@ -159,7 +205,14 @@ describe('cpFoldedToScene with spread figures', () => {
 
   it('leaves a channel with no spread figure exactly as it was', () => {
     const before = cpFoldedToScene([plain, spread]);
-    const after = cpFoldedToScene([plain, spread], undefined, undefined, undefined, undefined, () => null);
+    const after = cpFoldedToScene(
+      [plain, spread],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => null
+    );
     expect(after).toEqual(before);
     expect('spreads' in after).toBe(false);
   });

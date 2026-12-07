@@ -44,7 +44,9 @@ afterEach(() => {
 });
 
 function swatch(name: string): HTMLInputElement {
-  const found = container?.querySelector<HTMLInputElement>(`input[type="color"][aria-label="${name}"]`);
+  const found = container?.querySelector<HTMLInputElement>(
+    `input[type="color"][aria-label="${name}"]`
+  );
   if (!found) throw new Error(`no ${name} swatch`);
   return found;
 }
@@ -78,13 +80,19 @@ describe('PaperColorRows', () => {
     pick(swatch('Front'), '#111111');
     pick(swatch('Front'), '#222222');
     expect(display().paper).toEqual({ ...DEFAULT_PAPER_STYLE.paper, front: '#222222' });
-    expect(tracked).toEqual([{ source: 'simulator-view-controls', slot: 'display', field: 'paper.front' }]);
+    expect(tracked).toEqual([
+      { source: 'simulator-view-controls', slot: 'display', field: 'paper.front' },
+    ]);
 
     // Closing the picker blurs the swatch, which ends the run: the next pick counts again.
     act(() => swatch('Front').dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
     pick(swatch('Back'), '#333333');
     pick(swatch('Front'), '#444444');
     expect(display().paper).toEqual({ front: '#444444', back: '#333333' });
-    expect(tracked.map((entry) => entry.field)).toEqual(['paper.front', 'paper.back', 'paper.front']);
+    expect(tracked.map((entry) => entry.field)).toEqual([
+      'paper.front',
+      'paper.back',
+      'paper.front',
+    ]);
   });
 });

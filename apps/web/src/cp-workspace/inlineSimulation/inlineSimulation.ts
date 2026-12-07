@@ -164,16 +164,7 @@ export function createInlineSimulation(options: {
    */
   frameAngle?: number;
 }): InlineSimulation {
-  const {
-    id,
-    segment,
-    document,
-    cpLineIds,
-    z,
-    view,
-    blockers = [],
-    frameAngle = 0,
-  } = options;
+  const { id, segment, document, cpLineIds, z, view, blockers = [], frameAngle = 0 } = options;
   const bounds = foldedSourceBounds(cpLinesByIds(document, cpLineIds));
   // Sized and anchored from the crease bounds, which are the document's own
   // coordinates by construction, rather than from the segment's — those come
@@ -253,7 +244,6 @@ export function isInlineSimulationStale(
   const fingerprint = sourceFingerprintFor(document, simulation.sourceBounds);
   return fingerprint !== simulation.sourceFingerprint;
 }
-
 
 /**
  * Find the segment a window refers to, in a freshly computed segmentation:

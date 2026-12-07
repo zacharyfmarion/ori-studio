@@ -38,7 +38,9 @@ export function DiagramAnchorRow({
     <FieldRow label={label} kind="text" disabled={!editable}>
       <span className={styles.anchor}>
         <span className={styles.anchorRule} title={picked ? pickedHint : autoHint}>
-          {picked ? t('panels:diagram.annotations.anchorPicked', 'Picked') : t('panels:diagram.annotations.anchorAuto', 'Auto')}
+          {picked
+            ? t('panels:diagram.annotations.anchorPicked', 'Picked')
+            : t('panels:diagram.annotations.anchorAuto', 'Auto')}
         </span>
         {actions.map((action) => (
           <DiagramZoomVerb key={action.id} action={action} />

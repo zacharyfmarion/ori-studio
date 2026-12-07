@@ -20,9 +20,13 @@ describe('foldHandOffDeps', () => {
   it('says every block as an error', () => {
     const deps = foldHandOffDeps();
     deps.blocked('unavailable');
-    expect(toasts.error).toHaveBeenCalledExactlyOnceWith('The fold engine stopped before it finished. Try again.');
+    expect(toasts.error).toHaveBeenCalledExactlyOnceWith(
+      'The fold engine stopped before it finished. Try again.'
+    );
     deps.blocked('too-large');
-    expect(toasts.error).toHaveBeenLastCalledWith('This sequence is too large to export as one FOLD file.');
+    expect(toasts.error).toHaveBeenLastCalledWith(
+      'This sequence is too large to export as one FOLD file.'
+    );
     expect(toasts.info).not.toHaveBeenCalled();
   });
 });

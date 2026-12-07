@@ -67,8 +67,12 @@ export function buildDiagramPoseActions(
   });
   const upright = pose !== null && pose.rotationQuarterTurns === 0 && !pose.mirrored;
   return [
-    action('rotate-left', t('panels:diagram.pose.rotateLeft', 'Rotate Left'), (p) => rotatePose(p, -1)),
-    action('rotate-right', t('panels:diagram.pose.rotateRight', 'Rotate Right'), (p) => rotatePose(p, 1)),
+    action('rotate-left', t('panels:diagram.pose.rotateLeft', 'Rotate Left'), (p) =>
+      rotatePose(p, -1)
+    ),
+    action('rotate-right', t('panels:diagram.pose.rotateRight', 'Rotate Right'), (p) =>
+      rotatePose(p, 1)
+    ),
     action('flip', t('panels:diagram.pose.flip', 'Flip Horizontally'), mirrorPose),
     action('reset', t('panels:diagram.pose.reset', 'Reset Pose'), () => UPRIGHT, upright),
   ];
@@ -112,9 +116,15 @@ export function buildDiagramFoldStepPoseActions(
         ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured')
         : undefined;
   const blocked = hint !== undefined;
-  const turn = render.mode === 'crease-pattern' || render.mode === 'folded-flat' ? render.rotationDeg : 0;
+  const turn =
+    render.mode === 'crease-pattern' || render.mode === 'folded-flat' ? render.rotationDeg : 0;
   const upright = turn === 0 && (render.mode !== 'folded-flat' || render.side === 'front');
-  const action = (id: Exclude<DiagramPoseActionId, 'flip'>, label: string, alsoDisabled = false, alsoHint?: string): DiagramPoseAction => ({
+  const action = (
+    id: Exclude<DiagramPoseActionId, 'flip'>,
+    label: string,
+    alsoDisabled = false,
+    alsoHint?: string
+  ): DiagramPoseAction => ({
     id,
     label,
     disabled: blocked || alsoDisabled,
@@ -131,7 +141,9 @@ export function buildDiagramFoldStepPoseActions(
   return [
     action('rotate-left', t('panels:diagram.pose.rotateLeft', 'Rotate Left')),
     action('rotate-right', t('panels:diagram.pose.rotateRight', 'Rotate Right')),
-    ...(render.mode === 'folded-flat' ? [action('turn-over', t('panels:diagram.pose.turnOver', 'Turn Over'))] : []),
+    ...(render.mode === 'folded-flat'
+      ? [action('turn-over', t('panels:diagram.pose.turnOver', 'Turn Over'))]
+      : []),
     action(
       'reset',
       t('panels:diagram.pose.reset', 'Reset Pose'),
@@ -186,7 +198,9 @@ export function buildDiagramReferencesPoseActions(
       id: 'reset',
       label: t('panels:diagram.pose.reset', 'Reset Pose'),
       disabled: blocked || asSent,
-      hint: hint ?? (asSent ? t('panels:diagram.pose.resetHint', 'Already in its starting pose') : undefined),
+      hint:
+        hint ??
+        (asSent ? t('panels:diagram.pose.resetHint', 'Already in its starting pose') : undefined),
       run: () => deps.setSide(state.sentMirrored, 'reset'),
     },
   ];

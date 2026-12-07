@@ -22,11 +22,25 @@
  *
  * Pure: no React, no store; the engine is asked through what the caller hands in.
  */
-import type { FoldChoices, FoldModelLine, FoldPaperSide, SheetPoint } from '../../document/foldSequenceDocument';
-import type { FoldCrossSection, FoldEngineOp, FoldEngineOutcome, FoldSide } from '../../engine/foldEngineWire';
+import type {
+  FoldChoices,
+  FoldModelLine,
+  FoldPaperSide,
+  SheetPoint,
+} from '../../document/foldSequenceDocument';
+import type {
+  FoldCrossSection,
+  FoldEngineOp,
+  FoldEngineOutcome,
+  FoldSide,
+} from '../../engine/foldEngineWire';
 import { buildFoldStep } from '../../tools/foldStepBuilder';
 import type { FoldKind } from '../../tools/foldToolCatalog';
-import { FOLD_EVERY_LAYER, type FoldResolvedSeed, type FoldToolSeed } from '../../tools/foldToolState';
+import {
+  FOLD_EVERY_LAYER,
+  type FoldResolvedSeed,
+  type FoldToolSeed,
+} from '../../tools/foldToolState';
 import { lineSectionProbe, seedForTool, topFlapSeed } from '../../tools/topFlapSeed';
 import { toPoint } from '../foldCanvasGeometry';
 import type { FoldPickIndex, FoldSegmentPick } from '../foldPicking';
@@ -43,7 +57,12 @@ export const FOLD_JUDGED_LINES = 24;
 /** What a judge asks the engine, as the tool's preview asks it; null where no answer came (the state left, an error). */
 export interface FoldLineJudgeAsks {
   /** The plane's section along `line` on `side`: `section` null where the engine refuses it (every layer then moves). */
-  section(on: SheetPoint, line: FoldModelLine, side: FoldSide, seen: FoldPaperSide): Promise<{ section: FoldCrossSection | null } | null>;
+  section(
+    on: SheetPoint,
+    line: FoldModelLine,
+    side: FoldSide,
+    seen: FoldPaperSide
+  ): Promise<{ section: FoldCrossSection | null } | null>;
   analyse(op: FoldEngineOp, choices?: FoldChoices): Promise<FoldEngineOutcome<unknown> | null>;
 }
 
@@ -85,7 +104,10 @@ export async function foldJudgeLine(input: {
   asks: FoldLineJudgeAsks;
 }): Promise<boolean | null> {
   const { line, index, map, plane, tool, asks } = input;
-  const middle: SheetPoint = [(line.sheet[0][0] + line.sheet[1][0]) / 2, (line.sheet[0][1] + line.sheet[1][1]) / 2];
+  const middle: SheetPoint = [
+    (line.sheet[0][0] + line.sheet[1][0]) / 2,
+    (line.sheet[0][1] + line.sheet[1][1]) / 2,
+  ];
   const placed = foldPlacedPickStamp(map, 'crease-pattern', toPoint(middle), line, plane);
   if (!placed) return null;
   const picks = [{ ...line, placed }];
@@ -95,14 +117,29 @@ export async function foldJudgeLine(input: {
     if (chosen.scope !== 'top') seed = chosen;
     else {
       // The top flap at the line, as the tools read it (`useFoldLineSection`); none to read, every layer.
-      const probe = lineSectionProbe({ tool, lineMode: 'crease', picks, swapped, override: null }, index, null);
+      const probe = lineSectionProbe(
+        { tool, lineMode: 'crease', picks, swapped, override: null },
+        index,
+        null
+      );
       if (probe) {
         const answer = await asks.section(placed.on, probe.line, probe.side, placed.seen);
         if (!answer) return null;
         seed = answer.section ? topFlapSeed(answer.section) : FOLD_EVERY_LAYER;
       }
     }
-    const built = buildFoldStep({ kind: tool, precreaseDirection: 'valley', lineMode: 'crease', picks, candidate: null, swapped, seed }, index);
+    const built = buildFoldStep(
+      {
+        kind: tool,
+        precreaseDirection: 'valley',
+        lineMode: 'crease',
+        picks,
+        candidate: null,
+        swapped,
+        seed,
+      },
+      index
+    );
     if (built.status === 'unlocated') return null;
     if (built.status === 'refused') continue;
     const outcome = await asks.analyse(built.op, built.choices);

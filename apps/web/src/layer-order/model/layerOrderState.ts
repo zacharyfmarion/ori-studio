@@ -40,7 +40,13 @@ import type {
 } from './layerOrderEngineFacts';
 import type { LayerHistory, LayerHistoryMove } from './layerOrderHistory';
 import type { LayerRowKey } from './layerOrderRowGroups';
-import type { LayerLetterRanks, LayerOpenIndex, LayerPickOrigin, LayerSentence, LayerSlot } from './layerOrderSentence';
+import type {
+  LayerLetterRanks,
+  LayerOpenIndex,
+  LayerPickOrigin,
+  LayerSentence,
+  LayerSlot,
+} from './layerOrderSentence';
 
 // ---------------------------------------------------------------------------
 // Rows
@@ -162,7 +168,11 @@ export type LayerPreviewEntry =
       readonly explain: LayerExplainState;
     }
   /** "Couldn't check in time" (D8): Keep trying runs it again, later. */
-  | { readonly kind: 'timed_out'; readonly candidates: readonly LayerConstraint[]; readonly limits: LayerOrderLimits };
+  | {
+      readonly kind: 'timed_out';
+      readonly candidates: readonly LayerConstraint[];
+      readonly limits: LayerOrderLimits;
+    };
 
 // ---------------------------------------------------------------------------
 // Commits
@@ -243,7 +253,12 @@ export type LayerUndoEntry =
    * starts over (D5), on the other side of it. No engine call: holding
    * another face changes no order inside the dialog (D6).
    */
-  | { readonly kind: 'held'; readonly held: LayerHeld; readonly side: LayerSide; readonly turnDeg: number };
+  | {
+      readonly kind: 'held';
+      readonly held: LayerHeld;
+      readonly side: LayerSide;
+      readonly turnDeg: number;
+    };
 
 export type LayerCommitState =
   | { readonly kind: 'idle' }
@@ -294,7 +309,11 @@ export type LayerStepState =
    * The search for the next solution that way ran out (E9): nothing moved.
    * Keep trying steps that way again, with later limits than `limits`.
    */
-  | { readonly kind: 'timed_out'; readonly direction: LayerStepDirection; readonly limits: LayerOrderLimits };
+  | {
+      readonly kind: 'timed_out';
+      readonly direction: LayerStepDirection;
+      readonly limits: LayerOrderLimits;
+    };
 
 export interface LayerSolutionsState {
   /** Whether the background count runs (D7), by the open pairs at the open and after each commit; the stepper steps either way. */
@@ -555,7 +574,12 @@ export type LayerOrderEffect =
    * letters (`faceLettersOf(scene).inLetterOrder`, `engine/faceIndex.ts`), and
    * answer `opened` (`openFacts(…, letterOrder)`) or `open_refused`.
    */
-  | { readonly type: 'open'; readonly request: number; readonly how: LayerOpenHow; readonly limits: LayerOrderLimits }
+  | {
+      readonly type: 'open';
+      readonly request: number;
+      readonly how: LayerOpenHow;
+      readonly limits: LayerOrderLimits;
+    }
   /**
    * Check `constraints` (`layer_preview_list`): the committed list, then the
    * sentence's candidates, one per object (D21). Answer `previewed`; a fit's
@@ -597,9 +621,19 @@ export type LayerOrderEffect =
    * position by `by`, and with `count`, one slice of the count first. Answer
    * `solutions_counted`.
    */
-  | { readonly type: 'solutions_restart'; readonly generation: number; readonly by: LayerStepBy; readonly count: boolean }
+  | {
+      readonly type: 'solutions_restart';
+      readonly generation: number;
+      readonly by: LayerStepBy;
+      readonly count: boolean;
+    }
   /** One more slice of the count, then the position by `by`: answer `solutions_counted`. */
-  | { readonly type: 'solutions_slice'; readonly generation: number; readonly by: LayerStepBy; readonly limits: LayerOrderLimits }
+  | {
+      readonly type: 'solutions_slice';
+      readonly generation: number;
+      readonly by: LayerStepBy;
+      readonly limits: LayerOrderLimits;
+    }
   /** The position by `by` (the side or X-ray changed): answer `solutions_positioned`. */
   | { readonly type: 'solutions_position'; readonly generation: number; readonly by: LayerStepBy }
   /** Show the next or previous solution (`layer_step`): answer `stepped`. */
@@ -621,7 +655,11 @@ export type LayerOrderEffect =
    * clockwise on screen from the side the host shows it from (its rest side),
    * and never null.
    */
-  | { readonly type: 'apply'; readonly result: LayerOrderApplyResult; readonly turnDeg: number | null }
+  | {
+      readonly type: 'apply';
+      readonly result: LayerOrderApplyResult;
+      readonly turnDeg: number | null;
+    }
   /** Cancel: close and leave the host untouched. */
   | { readonly type: 'close' }
   | { readonly type: 'track'; readonly fact: LayerOrderFact };
@@ -649,7 +687,12 @@ export type LayerOrderAction =
       readonly count: LayerSolutionCount | null;
       readonly position: LayerPosition;
     }
-  | { readonly type: 'solutions_positioned'; readonly generation: number; readonly by: LayerStepBy; readonly position: LayerPosition }
+  | {
+      readonly type: 'solutions_positioned';
+      readonly generation: number;
+      readonly by: LayerStepBy;
+      readonly position: LayerPosition;
+    }
   | { readonly type: 'stepped'; readonly request: number; readonly facts: LayerStepFacts }
   /**
    * A call rejected: the engine is gone, and so is its session; `unavailable`
@@ -662,7 +705,11 @@ export type LayerOrderAction =
    * while the pin is armed, only the crease pattern's previews a hold (the
    * folded pane's would move the face under the pointer as it showed it).
    */
-  | { readonly type: 'face_hovered'; readonly face: LayerFace | null; readonly origin?: LayerPickOrigin }
+  | {
+      readonly type: 'face_hovered';
+      readonly face: LayerFace | null;
+      readonly origin?: LayerPickOrigin;
+    }
   /**
    * A face picked: into the sentence, or, while the pin is armed, a pick on a
    * pane holds it still and leaves the sentence alone.

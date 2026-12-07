@@ -48,14 +48,17 @@ export class SpreadService<I = SpreadInput, S = SpreadSolution> {
     private factory: () => SpreadWorker<I, S>,
     private budget = 32 * 1024 * 1024,
     private timeoutMs = 15_000,
-    private validate: (solution: S, input: I) => boolean = validSolution as unknown as (solution: S, input: I) => boolean,
+    private validate: (solution: S, input: I) => boolean = validSolution as unknown as (
+      solution: S,
+      input: I
+    ) => boolean,
     // Preserve the flat solver's O(1) accounting and cache capacity without
     // serializing its results. Other result shapes provide their own estimator.
-    private solutionBytes: (solution: S) => number = solution => {
+    private solutionBytes: (solution: S) => number = (solution) => {
       const { heights, shifts } = solution as SpreadSolution;
       return 8 * (heights.length + (shifts?.[0].length ?? 0) + (shifts?.[1].length ?? 0));
     },
-    private workerLifetime: 'reuse' | 'recycle' = 'reuse',
+    private workerLifetime: 'reuse' | 'recycle' = 'reuse'
   ) {}
 
   acquire(input: I, priority = 1): SpreadLease<S> {
@@ -146,15 +149,18 @@ export class SpreadService<I = SpreadInput, S = SpreadSolution> {
       this.worker ??= this.factory();
       this.worker.onmessage = ({ data }) => {
         if (data.generation !== generation || this.active !== next) return;
-        if (data.kind !== 'ready') this.finish(next, new Error(data.message), undefined, data.kind === 'refused');
-        else if (!this.validate(data.solution, next.input)) this.finish(next, new Error('Invalid layer spread result'));
+        if (data.kind !== 'ready')
+          this.finish(next, new Error(data.message), undefined, data.kind === 'refused');
+        else if (!this.validate(data.solution, next.input))
+          this.finish(next, new Error('Invalid layer spread result'));
         else this.finish(next, null, data.solution);
       };
       this.worker.onerror = () => {
         if (this.active === next) this.finish(next, new Error('Layer spread worker failed'));
       };
       this.timer = setTimeout(() => {
-        if (this.active === next) this.finish(next, new Error('Layer spread exceeded its time budget'));
+        if (this.active === next)
+          this.finish(next, new Error('Layer spread exceeded its time budget'));
       }, this.timeoutMs);
       this.worker.postMessage({ generation, input: next.input });
     } catch (error) {
@@ -169,10 +175,17 @@ export class SpreadService<I = SpreadInput, S = SpreadSolution> {
     if (error || !solution) {
       this.stopWorker();
       const failure = error ?? new Error('Missing layer spread result');
-      if (refused) this.keep(request.key, { refusal: failure, bytes: 2 * (request.key.length + failure.message.length) + 2048 });
+      if (refused)
+        this.keep(request.key, {
+          refusal: failure,
+          bytes: 2 * (request.key.length + failure.message.length) + 2048,
+        });
       request.reject(failure);
     } else {
-      this.keep(request.key, { solution, bytes: 2 * request.key.length + this.solutionBytes(solution) + 2048 });
+      this.keep(request.key, {
+        solution,
+        bytes: 2 * request.key.length + this.solutionBytes(solution) + 2048,
+      });
       // Free the worker's WASM high-water memory, retaining only the small
       // solution cache. Pump starts a fresh worker if another lease is queued.
       if (this.workerLifetime === 'recycle') this.stopWorker();
@@ -197,6 +210,6 @@ export class SpreadService<I = SpreadInput, S = SpreadSolution> {
 let shared: SpreadService | undefined;
 export function layerSpreadService(): SpreadService {
   return (shared ??= new SpreadService(
-    () => new Worker(new URL('./spread.worker.ts', import.meta.url), { type: 'module' }),
+    () => new Worker(new URL('./spread.worker.ts', import.meta.url), { type: 'module' })
   ));
 }

@@ -93,7 +93,8 @@ describe('useLayerOrderDialog', () => {
       return {
         ...base,
         // The dialog's first restore runs out (no nodes); Keep trying's, on the open session, does not.
-        restore: (source, record, limits) => base.restore(source, record, { ...limits, maxNodes: 0 }),
+        restore: (source, record, limits) =>
+          base.restore(source, record, { ...limits, maxNodes: 0 }),
         // As the real engine says of a restore that applied every row on the order it saved: held.
         restoreRecord: async (record, limits) => {
           const out = await base.restoreRecord(record, limits);
@@ -106,14 +107,19 @@ describe('useLayerOrderDialog', () => {
     expect(h.out.current!.state.settle.kind).toBe('timed_out');
     await act(async () => h.out.current!.dispatch({ type: 'keep_trying' }));
     await vi.waitFor(() => expect(h.out.current?.state.settle.kind).toBe('settled'));
-    const asked = layerOrderReducer(h.out.current!.state, { type: 'apply', at: 0 }).effects.find((e) => e.type === 'apply');
+    const asked = layerOrderReducer(h.out.current!.state, { type: 'apply', at: 0 }).effects.find(
+      (e) => e.type === 'apply'
+    );
     expect(asked).toMatchObject({ result: { kind: 'no_change' } });
     analytics.track.mockClear();
     await act(async () => h.out.current!.apply());
     const outcome = await h.outcome;
     await h.done();
     expect(outcome.kind).toBe('unchanged');
-    expect(analytics.track).toHaveBeenCalledWith('layer order dialog closed', expect.objectContaining({ outcome: 'unchanged' }));
+    expect(analytics.track).toHaveBeenCalledWith(
+      'layer order dialog closed',
+      expect.objectContaining({ outcome: 'unchanged' })
+    );
   });
 
   it('Rotate alone: Apply answers unchanged with the host’s new turn, and says it was rotated', async () => {
@@ -137,7 +143,12 @@ describe('useLayerOrderDialog', () => {
   });
 
   it('a host that never stores a turn asks for no Rotate: the panes get no listener, and no answer carries a turn', async () => {
-    const still = { ...REQUEST, record: null, rotate: false, look: { ...REQUEST.look, turnDeg: 90 } };
+    const still = {
+      ...REQUEST,
+      record: null,
+      rotate: false,
+      look: { ...REQUEST.look, turnDeg: 90 },
+    };
     const h = await mount(still, () => createFakeLayerOrderBackend());
     await vi.waitFor(() => expect(h.out.current?.state.phase.kind).toBe('open'));
     expect(h.out.current!.events.onTurn).toBeUndefined();
@@ -158,12 +169,21 @@ describe('useLayerOrderDialog', () => {
         ...base,
         save: async (keep?: readonly number[]) => {
           saves.push(keep);
-          return refuse ? { status: 'refused', refusal: { code: 'record_over_budget', bytes: 2, budget: 1 } } : base.save(keep);
+          return refuse
+            ? { status: 'refused', refusal: { code: 'record_over_budget', bytes: 2, budget: 1 } }
+            : base.save(keep);
         },
       } as FakeLayerOrderBackend;
     };
     const off = { at: [9_999, 9_999] as [number, number], area: 1 };
-    const gone: LayerOrderRecord = { faces: [off, pt(0), pt(1)], constraints: [[0, 1, 1], [0, 2, 1]], order: [] };
+    const gone: LayerOrderRecord = {
+      faces: [off, pt(0), pt(1)],
+      constraints: [
+        [0, 1, 1],
+        [0, 2, 1],
+      ],
+      order: [],
+    };
     const h = await mount({ ...REQUEST, record: gone }, backend);
     await vi.waitFor(() => expect(h.out.current?.state.phase.kind).toBe('open'));
     const carried = h.out.current!.state.rows.carried;
@@ -203,10 +223,23 @@ describe('useLayerOrderDialog', () => {
       await act(async () => h.out.current!.events.onHoldToggle?.());
       expect(h.out.current!.hold?.armed).toBe(true);
       // While pressed, the panes show the pick alone: every face on offer.
-      expect(h.out.current!.marks).toMatchObject({ picking: 'hold', pickable: [0, 1, 2, 3], subject: null });
-      await act(async () => h.out.current!.events.onFaceHovered?.({ face: 2, origin: 'pattern', input: 'pointer' }));
+      expect(h.out.current!.marks).toMatchObject({
+        picking: 'hold',
+        pickable: [0, 1, 2, 3],
+        subject: null,
+      });
+      await act(async () =>
+        h.out.current!.events.onFaceHovered?.({ face: 2, origin: 'pattern', input: 'pointer' })
+      );
       expect(h.out.current!.state.hold?.preview).toBe(2);
-      await act(async () => h.out.current!.events.onFacePicked?.({ face: 2, origin: 'pattern', input: 'pointer', shift: false }));
+      await act(async () =>
+        h.out.current!.events.onFacePicked?.({
+          face: 2,
+          origin: 'pattern',
+          input: 'pointer',
+          shift: false,
+        })
+      );
       expect(h.out.current!.hold?.armed).toBe(false);
       // The face's middle on the crease pattern holds it, and the pane dots that face.
       expect(h.out.current!.state.hold?.held.spot).toEqual({ x: 10, y: 30 });
@@ -224,7 +257,10 @@ describe('useLayerOrderDialog', () => {
         relations: outcome.applied.relations,
       });
       expect(outcome.turnDeg).toBe(0);
-      expect(analytics.track).toHaveBeenCalledWith('layer order dialog closed', expect.objectContaining({ outcome: 'applied' }));
+      expect(analytics.track).toHaveBeenCalledWith(
+        'layer order dialog closed',
+        expect.objectContaining({ outcome: 'applied' })
+      );
     });
 
     it('pressed again, it lets go; an Apply with the hold where it was answers as without a pin', async () => {
@@ -249,7 +285,14 @@ describe('useLayerOrderDialog', () => {
       const h = await mount(fromBack, () => createFakeLayerOrderBackend());
       await vi.waitFor(() => expect(h.out.current?.hold?.enabled).toBe(true));
       await act(async () => h.out.current!.events.onHoldToggle?.());
-      await act(async () => h.out.current!.events.onFacePicked?.({ face: 2, origin: 'pattern', input: 'pointer', shift: false }));
+      await act(async () =>
+        h.out.current!.events.onFacePicked?.({
+          face: 2,
+          origin: 'pattern',
+          input: 'pointer',
+          shift: false,
+        })
+      );
       expect(h.out.current!.held).toEqual({ face: 2 });
       // The held face's back toward you, at the rest turn: Side reads Back.
       expect(sideSeen(h.out.current!.view)).toBe('back');
@@ -265,12 +308,21 @@ describe('useLayerOrderDialog', () => {
     });
 
     it('opens pressed for a host that asks, once the session can offer it, with nothing to undo (P2)', async () => {
-      const h = await mount({ ...pinned, held: { spot: null, restTurnDeg: 0, armed: true } }, () => createFakeLayerOrderBackend());
+      const h = await mount({ ...pinned, held: { spot: null, restTurnDeg: 0, armed: true } }, () =>
+        createFakeLayerOrderBackend()
+      );
       await vi.waitFor(() => expect(h.out.current?.hold).toEqual({ armed: true, enabled: true }));
       expect(h.out.current!.history.canUndo()).toBe(false);
       expect(h.out.current!.marks).toMatchObject({ picking: 'hold', pickable: [0, 1, 2, 3] });
       // A pick holds the face, as after a press of the pin.
-      await act(async () => h.out.current!.events.onFacePicked?.({ face: 2, origin: 'pattern', input: 'pointer', shift: false }));
+      await act(async () =>
+        h.out.current!.events.onFacePicked?.({
+          face: 2,
+          origin: 'pattern',
+          input: 'pointer',
+          shift: false,
+        })
+      );
       expect(h.out.current!.hold?.armed).toBe(false);
       expect(h.out.current!.held).toEqual({ face: 2 });
       expect(h.out.current!.history.canUndo()).toBe(true);
@@ -307,7 +359,9 @@ describe('useLayerOrderDialog', () => {
     async function untouchedApply(request: LayerOrderRequest) {
       const h = await mount(request, restoredWhole);
       // Settled, and the solutions' count quiet: Apply can go.
-      await vi.waitFor(() => expect(h.out.current && applyState(h.out.current.state).enabled).toBe(true));
+      await vi.waitFor(() =>
+        expect(h.out.current && applyState(h.out.current.state).enabled).toBe(true)
+      );
       const review = h.out.current!.state.review;
       await act(async () => h.out.current!.apply());
       const outcome = await h.outcome;

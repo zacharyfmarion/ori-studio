@@ -72,7 +72,11 @@ export type LayerHistoryMove<T> =
  * or a step is in flight, or while a commit that ran out waits on Keep trying
  * (any other edit lets it go), so the past has only grown since `at`.
  */
-export function landed<T>(history: LayerHistory<T>, at: number, move: LayerHistoryMove<T>): LayerHistory<T> {
+export function landed<T>(
+  history: LayerHistory<T>,
+  at: number,
+  move: LayerHistoryMove<T>
+): LayerHistory<T> {
   if (move.kind === 'none') return history;
   const before = history.past.slice(0, at);
   const since = history.past.slice(at);
@@ -81,8 +85,14 @@ export function landed<T>(history: LayerHistory<T>, at: number, move: LayerHisto
     case 'record':
       return { past: [...before, move.entry, ...since], future: [] };
     case 'undo':
-      return { past: [...before.slice(0, -1), ...since], future: edited ? [] : [move.present, ...history.future] };
+      return {
+        past: [...before.slice(0, -1), ...since],
+        future: edited ? [] : [move.present, ...history.future],
+      };
     case 'redo':
-      return { past: [...before, move.present, ...since], future: edited ? [] : history.future.slice(1) };
+      return {
+        past: [...before, move.present, ...since],
+        future: edited ? [] : history.future.slice(1),
+      };
   }
 }

@@ -58,7 +58,18 @@ describe('the rail', () => {
       // after Enlarge in Frame (Revision 3, R3-25 A).
       {
         id: 'marks',
-        tools: ['circle', 'star', 'right-angle', 'angle-mark', 'divisions', 'eye', 'close-up', 'enlarge', 'enlarge-frame', 'x-ray'],
+        tools: [
+          'circle',
+          'star',
+          'right-angle',
+          'angle-mark',
+          'divisions',
+          'eye',
+          'close-up',
+          'enlarge',
+          'enlarge-frame',
+          'x-ray',
+        ],
       },
       // The two drawing tools in a group of their own after Marks, as Affinity's rail has them (Revision 3, R3-25 A).
       { id: 'shapes', tools: ['oval', 'rectangle'] },
@@ -71,10 +82,14 @@ describe('the rail', () => {
     // rest, a Fold step's mark. The enlarge area is laid by two tools of its
     // own, one for each shape (Revision 2).
     const drawn = ANNOTATE_TOOL_GROUPS.flatMap((group) => group.tools).flatMap((tool) =>
-      isPickTool(tool) ? ['angle-mark' as const] : DIAGRAM_LINE_TYPES.map((type) => drawingKind(tool, type))
+      isPickTool(tool)
+        ? ['angle-mark' as const]
+        : DIAGRAM_LINE_TYPES.map((type) => drawingKind(tool, type))
     );
     expect([...new Set(drawn.filter((kind) => kind !== null))].sort()).toEqual(
-      ANNOTATION_KINDS.filter((kind) => kind !== 'turn-over' && kind !== 'rotate' && kind !== 'uncreased-line').sort()
+      ANNOTATION_KINDS.filter(
+        (kind) => kind !== 'turn-over' && kind !== 'rotate' && kind !== 'uncreased-line'
+      ).sort()
     );
     // Nor has either a key: plain T, Turn Over's, picks nothing in the Diagram; R, Rotate's, picks the Rectangle
     // now, and Shift+O the Oval, the Circle's O paired (Revision 3, R3-25 A).
@@ -108,8 +123,15 @@ describe('the rail', () => {
       hidden: 'diagram.toolHiddenLine',
       solid: 'diagram.toolSolidLine',
     });
-    expect(DIAGRAM_LINE_TYPES.map((type) => lineTypeForShortcut(LINE_TYPE_SHORTCUTS[type]))).toEqual(DIAGRAM_LINE_TYPES);
-    expect(DIAGRAM_LINE_TYPES.map((type) => toolForShortcut(LINE_TYPE_SHORTCUTS[type]))).toEqual([undefined, undefined, undefined, undefined]);
+    expect(
+      DIAGRAM_LINE_TYPES.map((type) => lineTypeForShortcut(LINE_TYPE_SHORTCUTS[type]))
+    ).toEqual(DIAGRAM_LINE_TYPES);
+    expect(DIAGRAM_LINE_TYPES.map((type) => toolForShortcut(LINE_TYPE_SHORTCUTS[type]))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
     expect(lineTypeForShortcut('diagram.toolValleyArrow')).toBeUndefined();
   });
 });
@@ -152,12 +174,21 @@ describe('the tool window', () => {
       },
       'fold-unfold-arrow': {
         title: 'Fold and Unfold Arrow',
-        instructions: 'Drag from where the paper starts to where it lands: it folds over, then back.',
+        instructions:
+          'Drag from where the paper starts to where it lands: it folds over, then back.',
         modifiers: [],
       },
       // Never snapped, as every arrow (15c).
-      'pleat-arrow': { title: 'Pleat Arrow', instructions: 'Drag the way the paper is pleated or crimped.', modifiers: [] },
-      'push-arrow': { title: 'Push Arrow', instructions: 'Drag toward the place to push.', modifiers: [] },
+      'pleat-arrow': {
+        title: 'Pleat Arrow',
+        instructions: 'Drag the way the paper is pleated or crimped.',
+        modifiers: [],
+      },
+      'push-arrow': {
+        title: 'Push Arrow',
+        instructions: 'Drag toward the place to push.',
+        modifiers: [],
+      },
       'white-arrow': {
         title: 'White Arrow',
         instructions: 'Drag from where the paper starts to where it goes. Shape it with Edit Path.',
@@ -172,7 +203,8 @@ describe('the tool window', () => {
       line: { title: 'Line', instructions: 'Drag along the crease.', modifiers: [ends] },
       circle: {
         title: 'Circle',
-        instructions: 'Drag between opposite corners to bound the circle. Click for a small circle.',
+        instructions:
+          'Drag between opposite corners to bound the circle. Click for a small circle.',
         modifiers: ['Hold Cmd to put it down anywhere, without snapping.'],
       },
       // Put down as a circle is; turned in 15° steps with Select, or with the Star still in hand (Revision 3, R3-24 A,
@@ -189,7 +221,8 @@ describe('the tool window', () => {
       // R3-8 A, R3-28 A): laying it turns nothing (18c review).
       eye: {
         title: 'Eye',
-        instructions: 'Drag from where the viewer stands toward what they look at, or click to look at the middle.',
+        instructions:
+          'Drag from where the viewer stands toward what they look at, or click to look at the middle.',
         modifiers: [
           'Shift-drag to set the way it looks in 15° steps.',
           'Shift-drag a round handle at a corner to turn it in 15° steps.',
@@ -197,7 +230,8 @@ describe('the tool window', () => {
       },
       'right-angle': {
         title: 'Right Angle',
-        instructions: 'Click inside a right angle to mark it, or drag from a corner into the angle.',
+        instructions:
+          'Click inside a right angle to mark it, or drag from a corner into the angle.',
         modifiers: [
           'Shift-drag to open it in 45° steps where it finds no right angle.',
           'Hold Cmd to put the corner it marks down anywhere, without snapping.',
@@ -211,12 +245,14 @@ describe('the tool window', () => {
       },
       callout: {
         title: 'Callout',
-        instructions: 'Drag from a point to where the box goes, or click the point, then type its words in the Layers pane.',
+        instructions:
+          'Drag from a point to where the box goes, or click the point, then type its words in the Layers pane.',
         modifiers: ['Hold Cmd to put its point down anywhere, without snapping.'],
       },
       'angle-bisector': {
         title: 'Angle Bisector',
-        instructions: 'Click three points, the vertex second, or two lines; then the line it runs to.',
+        instructions:
+          'Click three points, the vertex second, or two lines; then the line it runs to.',
         modifiers: [picks],
       },
       'angle-mark': {
@@ -242,7 +278,8 @@ describe('the tool window', () => {
       // A circle from its middle, never snapped, as a close-up's area (Revision 2, S1).
       enlarge: {
         title: 'Enlarge',
-        instructions: 'Drag between opposite corners of an area to mark it for an enlarged step. Click for a standard size.',
+        instructions:
+          'Drag between opposite corners of an area to mark it for an enlarged step. Click for a standard size.',
         modifiers: [],
       },
       // Corner to corner: Shift makes it square, Alt draws it from its middle (S2).
@@ -263,7 +300,8 @@ describe('the tool window', () => {
       // R3-29c A's keys, with Select or with its tool still in hand (Revision 3; 18d review).
       oval: {
         title: 'Oval',
-        instructions: 'Drag from corner to corner round an area to ring it. Click for a standard size.',
+        instructions:
+          'Drag from corner to corner round an area to ring it. Click for a standard size.',
         modifiers: [
           'Shift-drag to make it a circle.',
           'Option-drag to draw it out from its middle.',
@@ -273,7 +311,8 @@ describe('the tool window', () => {
       },
       rectangle: {
         title: 'Rectangle',
-        instructions: 'Drag from corner to corner round an area to ring it. Click for a standard size.',
+        instructions:
+          'Drag from corner to corner round an area to ring it. Click for a standard size.',
         modifiers: [
           'Shift-drag to make it square.',
           'Option-drag to draw it out from its middle.',
@@ -288,23 +327,35 @@ describe('the tool window', () => {
     for (const tool of ANNOTATE_TOOL_GROUPS.flatMap((group) => group.tools)) {
       const enlargeTool = tool === 'enlarge' || tool === 'enlarge-frame';
       expect(annotateToolBlocker(t, tool, { enlarged: true })).toBe(
-        enlargeTool ? 'This step is already enlarged — draw the area on a step that shows the whole model' : null
+        enlargeTool
+          ? 'This step is already enlarged — draw the area on a step that shows the whole model'
+          : null
       );
       expect(annotateToolBlocker(t, tool, { enlarged: false })).toBeNull();
     }
   });
 
   it('says what a pick tool’s next press is for, and why its last drew nothing (15b)', () => {
-    const hint = (tool: 'angle-bisector' | 'angle-mark', progress: Parameters<typeof annotateToolHint>[4]) =>
-      annotateToolHint(t, tool, null, mac, progress)!.instructions;
-    expect(hint('angle-bisector', { step: 'vertex', refusal: null })).toBe('Click the angle’s vertex.');
-    expect(hint('angle-bisector', { step: 'line-end', refusal: null })).toBe('Click the line it runs to, or where it ends.');
+    const hint = (
+      tool: 'angle-bisector' | 'angle-mark',
+      progress: Parameters<typeof annotateToolHint>[4]
+    ) => annotateToolHint(t, tool, null, mac, progress)!.instructions;
+    expect(hint('angle-bisector', { step: 'vertex', refusal: null })).toBe(
+      'Click the angle’s vertex.'
+    );
+    expect(hint('angle-bisector', { step: 'line-end', refusal: null })).toBe(
+      'Click the line it runs to, or where it ends.'
+    );
     expect(hint('angle-bisector', { step: 'first', refusal: 'no-angle' })).toBe(
       'Those make no angle. Click a point on one arm of the angle, or a line.'
     );
-    expect(hint('angle-mark', { step: 'other-arm', refusal: null })).toBe('Click a point on the other arm.');
+    expect(hint('angle-mark', { step: 'other-arm', refusal: null })).toBe(
+      'Click a point on the other arm.'
+    );
     // With no sequence under way, its help.
-    expect(hint('angle-mark', null)).toBe('Click a point on one arm, the vertex, then a point on the other arm.');
+    expect(hint('angle-mark', null)).toBe(
+      'Click a point on one arm, the vertex, then a point on the other arm.'
+    );
   });
 
   it('says what equal divisions clicked on no line could not do, until the next press (Revision 2)', () => {
@@ -313,10 +364,12 @@ describe('the tool window', () => {
       'Click on a line to divide it whole, or drag from one end to the other.'
     );
     // Said only for the tool it is about, and on a touch screen too.
-    expect(annotateToolHint(t, 'circle', null, mac, null, notice)!.instructions).toBe('Drag between opposite corners to bound the circle. Click for a small circle.');
-    expect(annotateToolHint(t, 'divisions', null, { ...mac, coarse: true }, null, notice)!.instructions).toBe(
-      'Click on a line to divide it whole, or drag from one end to the other.'
+    expect(annotateToolHint(t, 'circle', null, mac, null, notice)!.instructions).toBe(
+      'Drag between opposite corners to bound the circle. Click for a small circle.'
     );
+    expect(
+      annotateToolHint(t, 'divisions', null, { ...mac, coarse: true }, null, notice)!.instructions
+    ).toBe('Click on a line to divide it whole, or drag from one end to the other.');
   });
 
   it('says what an x-ray laid off the paper could not do, until the next press (review of 18e)', () => {
@@ -324,7 +377,9 @@ describe('the tool window', () => {
     expect(annotateToolHint(t, 'x-ray', null, mac, null, notice)!.instructions).toBe(
       'Start on the paper: a window peels away the layers inside it.'
     );
-    expect(annotateToolHint(t, 'divisions', null, mac, null, notice)!.instructions).toBe(annotateToolHint(t, 'divisions', null, mac)!.instructions);
+    expect(annotateToolHint(t, 'divisions', null, mac, null, notice)!.instructions).toBe(
+      annotateToolHint(t, 'divisions', null, mac)!.instructions
+    );
   });
 
   it('names the keys as this platform does', () => {
@@ -339,7 +394,9 @@ describe('the tool window', () => {
 
   it('offers a finger no keys to hold', () => {
     const finger: AnnotateToolHost = { ...mac, coarse: true };
-    for (const tool of ANNOTATE_TOOL_GROUPS.flatMap((group) => group.tools).filter((each) => each !== null)) {
+    for (const tool of ANNOTATE_TOOL_GROUPS.flatMap((group) => group.tools).filter(
+      (each) => each !== null
+    )) {
       const hint = annotateToolHint(t, tool, null, finger)!;
       expect(hint.modifiers).toEqual([]);
       // A label's and a callout's words, equal divisions' count and an x-ray's depth (review of 18e) are typed in the
@@ -360,11 +417,17 @@ describe('the tool window', () => {
   });
 
   it('says what Edit Path can do to what is selected', () => {
-    const say = (kind: Parameters<typeof annotateToolHint>[2]) => annotateToolHint(t, EDIT_PATH, kind, mac)!.instructions;
+    const say = (kind: Parameters<typeof annotateToolHint>[2]) =>
+      annotateToolHint(t, EDIT_PATH, kind, mac)!.instructions;
     expect(say(null)).toBe('Select a fold arrow or a white arrow to shape it.');
     expect(say('label')).toBe('Only fold arrows and white arrows can be shaped.');
     expect(say('push-arrow')).toBe('Only fold arrows and white arrows can be shaped.');
-    for (const kind of ['valley-arrow', 'mountain-arrow', 'fold-unfold-arrow', 'white-arrow'] as const) {
+    for (const kind of [
+      'valley-arrow',
+      'mountain-arrow',
+      'fold-unfold-arrow',
+      'white-arrow',
+    ] as const) {
       expect(say(kind)).toMatch(/^Drag an arrow’s nodes/);
     }
   });

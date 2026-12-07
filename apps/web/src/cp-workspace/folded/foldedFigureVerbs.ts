@@ -6,11 +6,23 @@ import type {
   OristudioCpFoldedFigureModel,
 } from '../../engine/oristudioCpTypes';
 import { toast } from 'sonner';
-import { ANALYTICS_EVENTS, bucketCount, COUNT_BUCKETS, track, trackSpatialSpreadChanged } from '../../analytics';
-import { layerOrderOffline, layerOrderReloadAction } from '../../layer-order/engine/layerOrderLoadFailure';
+import {
+  ANALYTICS_EVENTS,
+  bucketCount,
+  COUNT_BUCKETS,
+  track,
+  trackSpatialSpreadChanged,
+} from '../../analytics';
+import {
+  layerOrderOffline,
+  layerOrderReloadAction,
+} from '../../layer-order/engine/layerOrderLoadFailure';
 import type { Point } from '../../lib/geometry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import type { OristudioCpFigureSolutionStep, OristudioCpHoldOutcome } from '../../store/workspaceStore/types';
+import type {
+  OristudioCpFigureSolutionStep,
+  OristudioCpHoldOutcome,
+} from '../../store/workspaceStore/types';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { foldedFigureCapabilities } from './foldedFigureCapabilities';
 import { foldedFigureGesture } from './foldedFigureGesture';
@@ -70,8 +82,10 @@ export function holdFoldedFigureFaceAsEntry(
   spot: Point,
   t: TFunction
 ): Promise<OristudioCpHoldOutcome | undefined> {
-  return foldedFigureGesture.run('verb', t('panels:creasePattern.holdFaceAction', 'Hold face still'), () =>
-    useWorkspaceStore.getState().holdOristudioCpSheetFace(id, spot, { via: 'edit_pick' })
+  return foldedFigureGesture.run(
+    'verb',
+    t('panels:creasePattern.holdFaceAction', 'Hold face still'),
+    () => useWorkspaceStore.getState().holdOristudioCpSheetFace(id, spot, { via: 'edit_pick' })
   );
 }
 
@@ -80,7 +94,10 @@ export function holdFoldedFigureFaceAsEntry(
  * Held face row's reset), as one entry, "Hold the middle of the paper"
  * (`releaseOristudioCpSheetFace`).
  */
-export function releaseFoldedFigureFaceAsEntry(id: string, t: TFunction): Promise<OristudioCpHoldOutcome | undefined> {
+export function releaseFoldedFigureFaceAsEntry(
+  id: string,
+  t: TFunction
+): Promise<OristudioCpHoldOutcome | undefined> {
   return foldedFigureGesture.run(
     'verb',
     t('panels:creasePattern.holdMiddleAction', 'Hold the middle of the paper'),
@@ -103,7 +120,8 @@ export function foldCreasesWithGivenOrder(
   return foldedFigureGesture.run(
     'verb',
     t('panels:creasePattern.foldModelAction', 'Fold model'),
-    () => useWorkspaceStore.getState().foldOristudioCpDocument({ lineIds: [...lineIds], givenOrder })
+    () =>
+      useWorkspaceStore.getState().foldOristudioCpDocument({ lineIds: [...lineIds], givenOrder })
   );
 }
 
@@ -166,10 +184,18 @@ export function setFoldedFigureSpreadAsEntry(
   t: TFunction
 ): Promise<boolean | undefined> {
   return foldedFigureGesture.run('verb', changeLayerSpreadLabel(t), () => {
-    const previous = useWorkspaceStore.getState().oristudioCpFoldedFigures.find(figure => figure.id === id)?.spread;
+    const previous = useWorkspaceStore
+      .getState()
+      .oristudioCpFoldedFigures.find((figure) => figure.id === id)?.spread;
     const set = useWorkspaceStore.getState().setOristudioCpFoldedFigureSpread(id, spread);
-    if (set && (previous?.kind === 'spatial' || spread?.kind === 'spatial') && (previous?.kind === 'spatial') !== (spread?.kind === 'spatial')) trackSpatialSpreadChanged(spread?.kind === 'spatial');
-    if (set && (spread?.kind === 'record' || spread?.kind === 'spatial')) noteFoldedFigureSpreadSet(id);
+    if (
+      set &&
+      (previous?.kind === 'spatial' || spread?.kind === 'spatial') &&
+      (previous?.kind === 'spatial') !== (spread?.kind === 'spatial')
+    )
+      trackSpatialSpreadChanged(spread?.kind === 'spatial');
+    if (set && (spread?.kind === 'record' || spread?.kind === 'spatial'))
+      noteFoldedFigureSpreadSet(id);
     return set;
   });
 }
@@ -186,14 +212,22 @@ export function writeFoldedFigureSpreadEdit(id: string, edit: LayerSpreadEdit): 
   const figure = store.oristudioCpFoldedFigures.find((entry) => entry.id === id);
   if (figure?.spread?.kind === 'spatial') {
     if (edit.verb === 'spread-amount' && Number.isFinite(edit.amount)) {
-      store.setOristudioCpFoldedFigureSpread(id, { ...figure.spread, amount: clampSpatialSpreadAmount(edit.amount) });
+      store.setOristudioCpFoldedFigureSpread(id, {
+        ...figure.spread,
+        amount: clampSpatialSpreadAmount(edit.amount),
+      });
       noteFoldedFigureSpreadSet(id);
     }
     return;
   }
   const current = figure ? foldedFigureSpreadOptions(figure) : null;
   if (!current) return;
-  if (store.setOristudioCpFoldedFigureSpread(id, { kind: 'record', spread: withSpreadField(current, edit) })) {
+  if (
+    store.setOristudioCpFoldedFigureSpread(id, {
+      kind: 'record',
+      spread: withSpreadField(current, edit),
+    })
+  ) {
     noteFoldedFigureSpreadSet(id);
   }
 }
@@ -226,7 +260,10 @@ export function duplicateFoldedFigure(id: string, t: TFunction): Promise<boolean
 }
 
 /** Let go of the layer constraints a reload found detached (Dismiss, beside Review…), as one entry. */
-export function dismissFoldedFigureDetachedLayerOrder(id: string, t: TFunction): Promise<boolean | undefined> {
+export function dismissFoldedFigureDetachedLayerOrder(
+  id: string,
+  t: TFunction
+): Promise<boolean | undefined> {
   return foldedFigureGesture.run(
     'verb',
     t('panels:foldedFigureActions.dismissDetachedLayerOrderAction', 'Dismiss layer constraints'),
@@ -246,7 +283,9 @@ export function refoldFoldedFigure(id: string, t: TFunction): Promise<boolean | 
     () =>
       useWorkspaceStore.getState().refoldOristudioCpFoldedFigure(id, {
         onLayerOrder: (outcome) => {
-          const figure = useWorkspaceStore.getState().oristudioCpFoldedFigures.find((entry) => entry.id === id);
+          const figure = useWorkspaceStore
+            .getState()
+            .oristudioCpFoldedFigures.find((entry) => entry.id === id);
           sayFoldedFigureLayerOrderRefold(outcome, figure?.title ?? '', t);
         },
       })
@@ -269,7 +308,9 @@ export function showAnotherFoldedSolution(id: string, t: TFunction): Promise<boo
 
 /** Whether figure `id` shows a chosen layer order this build reads: it steps within its constraints (H6). */
 function isConstrainedFigure(id: string): boolean {
-  const figure = useWorkspaceStore.getState().oristudioCpFoldedFigures.find((entry) => entry.id === id);
+  const figure = useWorkspaceStore
+    .getState()
+    .oristudioCpFoldedFigures.find((entry) => entry.id === id);
   return figure !== undefined && foldedFigureLayerOrderHold(figure) === 'record';
 }
 
@@ -292,8 +333,15 @@ export function stepConstrainedFoldedSolution(
       ? t('panels:creasePattern.anotherSolutionAction', 'Show another solution')
       : t('panels:creasePattern.previousSolutionAction', 'Show previous solution');
   return foldedFigureGesture.run('verb', label, async () => {
-    const step = await useWorkspaceStore.getState().stepOristudioCpFigureLayerOrder(id, direction, { tries });
-    sayFoldedSolutionStep(step, t, () => void stepConstrainedFoldedSolution(id, direction, t, { tries: tries + 1 }), tries);
+    const step = await useWorkspaceStore
+      .getState()
+      .stepOristudioCpFigureLayerOrder(id, direction, { tries });
+    sayFoldedSolutionStep(
+      step,
+      t,
+      () => void stepConstrainedFoldedSolution(id, direction, t, { tries: tries + 1 }),
+      tries
+    );
     return step.status === 'moved';
   });
 }
@@ -363,7 +411,12 @@ export function sayFoldedSolutionStep(
         );
         return;
       }
-      sayError(t('toasts:layerOrder.stepLost', 'Layer order stopped unexpectedly, so the figure wasn’t changed.'));
+      sayError(
+        t(
+          'toasts:layerOrder.stepLost',
+          'Layer order stopped unexpectedly, so the figure wasn’t changed.'
+        )
+      );
       return;
     case 'timed_out':
       // Running out of time is an answer, not a fault: said calmly, as the press's other expected
@@ -375,7 +428,10 @@ export function sayFoldedSolutionStep(
               'toasts:layerOrder.stepCheckTimedOut',
               'Couldn’t check this figure’s layer constraints in time, so it wasn’t changed.'
             )
-          : t('toasts:layerOrder.stepNotFoundInTime', 'Couldn’t find another solution in time, so the figure wasn’t changed.'),
+          : t(
+              'toasts:layerOrder.stepNotFoundInTime',
+              'Couldn’t find another solution in time, so the figure wasn’t changed.'
+            ),
         { id: ids.calm, action: keepTryingAction }
       );
       return;
@@ -389,7 +445,10 @@ export function sayFoldedSolutionStep(
       return;
     case 'too-large':
       sayError(
-        t('errors:cp.layerOrderTooLarge', 'This layer order is too large to save with the figure, so it is unchanged.')
+        t(
+          'errors:cp.layerOrderTooLarge',
+          'This layer order is too large to save with the figure, so it is unchanged.'
+        )
       );
       return;
     case 'moved':

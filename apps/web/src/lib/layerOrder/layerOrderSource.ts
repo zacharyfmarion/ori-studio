@@ -16,7 +16,10 @@ import type {
 import type { LayerOrderSource } from './layerOrderRequest';
 
 /** What the kernel folded, with the model the host folds it with. */
-export function layerOrderSourceOf(source: OristudioCpFoldSource, model: OristudioCpFoldedFigureModel): LayerOrderSource {
+export function layerOrderSourceOf(
+  source: OristudioCpFoldSource,
+  model: OristudioCpFoldedFigureModel
+): LayerOrderSource {
   return {
     segments: source.segments,
     startingFaceId: source.starting_face_id,

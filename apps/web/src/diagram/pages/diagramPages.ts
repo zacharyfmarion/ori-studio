@@ -19,10 +19,19 @@ import {
   type DiagramZoomOutline,
 } from '../document/diagramDocument';
 import type { DiagramFontFace } from '../fonts/diagramFontFaces';
-import { loadDiagramFonts, type DiagramFontSource, type DiagramFontText, type DiagramFonts } from '../fonts/diagramFonts';
+import {
+  loadDiagramFonts,
+  type DiagramFontSource,
+  type DiagramFontText,
+  type DiagramFonts,
+} from '../fonts/diagramFonts';
 import { embeddedFontFaces } from '../fonts/fontEmbedding';
 import type { FontSubsetter } from '../fonts/fontSubset';
-import { composeDiagramPage, type ComposedPage, type PageComposeOptions } from './composeDiagramPage';
+import {
+  composeDiagramPage,
+  type ComposedPage,
+  type PageComposeOptions,
+} from './composeDiagramPage';
 import {
   layoutDiagramPages,
   pictureFit,
@@ -36,7 +45,13 @@ import {
 } from './diagramPageLayout';
 import { fontTextSetter } from './fontTextSetter';
 import { uploadTextRuns, type UploadTextRun } from '../upload/uploadText';
-import { layoutPicture, measureKey, wholePictureRoom, wholeUnitsAcross, type PictureMeasure } from './pagePictures';
+import {
+  layoutPicture,
+  measureKey,
+  wholePictureRoom,
+  wholeUnitsAcross,
+  type PictureMeasure,
+} from './pagePictures';
 import { annotationTextRuns } from '../annotate/annotationPrimitives';
 import { hasDrawnAnnotations } from '../annotate/paintAnnotations';
 import { viewOfStep } from '../zoom/stepView';
@@ -46,7 +61,12 @@ import { zoomIndex, type ZoomIndex } from '../zoom/zoomIndex';
 import { zoomOutlineOf, zoomShapeOf } from '../zoom/zoomModel';
 import { liftedZoomArrows, type PlacedZoomArrow } from './zoomArrows';
 import type { TitleBlockLook } from './titleBlockColumn';
-import { modelRoom, resolveTitleBlock, titleBlockLook, type ResolvedTitleBlock } from './titleBlockContent';
+import {
+  modelRoom,
+  resolveTitleBlock,
+  titleBlockLook,
+  type ResolvedTitleBlock,
+} from './titleBlockContent';
 import { measuresTitleBlock } from './titleBlockEdits';
 import type { PageBox } from './pagePlacement';
 import { hasTitleBlock } from './pagePlan';
@@ -108,7 +128,8 @@ export type PictureOf = (step: DiagramStep, measure: PictureMeasure) => LayoutSt
 export function diagramLayoutSteps(
   document: DiagramDocument,
   measureOf: (stepId: string) => PictureMeasure = () => null,
-  pictureOf: PictureOf = (step, measure) => layoutPicture(step, document.assets, document.style, measure)
+  pictureOf: PictureOf = (step, measure) =>
+    layoutPicture(step, document.assets, document.style, measure)
 ): LayoutStep[] {
   const steps: LayoutStep[] = [];
   const index = zoomIndex(document);
@@ -144,7 +165,9 @@ export function diagramLayoutSteps(
 
 /** An outline's longer side: a circle's diameter, a rounded rectangle's longer side. */
 function outlineLonger(outline: DiagramZoomOutline): number {
-  return zoomShapeOf(outline) === 'circle' ? 2 * outline.radius! : Math.max(outline.size![0], outline.size![1]);
+  return zoomShapeOf(outline) === 'circle'
+    ? 2 * outline.radius!
+    : Math.max(outline.size![0], outline.size![1]);
 }
 
 /**
@@ -154,7 +177,8 @@ function outlineLonger(outline: DiagramZoomOutline): number {
  */
 export function enlargeArrowCount(document: DiagramDocument): number {
   const index = zoomIndex(document);
-  return stepsOf(document).filter((step) => enlargeArrowArea(step, document, index) !== null).length;
+  return stepsOf(document).filter((step) => enlargeArrowArea(step, document, index) !== null)
+    .length;
 }
 
 /**
@@ -164,14 +188,22 @@ export function enlargeArrowCount(document: DiagramDocument): number {
  * against its whole picture; and its Size. Undefined for a step that shows
  * its whole picture, or none yet.
  */
-function layoutZoom(step: DiagramStep, document: DiagramDocument, index: ZoomIndex): LayoutZoom | undefined {
+function layoutZoom(
+  step: DiagramStep,
+  document: DiagramDocument,
+  index: ZoomIndex
+): LayoutZoom | undefined {
   const view = viewOfStep(step).zoom;
   if (!view) return undefined;
   const arrow = enlargeArrowArea(step, document, index);
   const units = wholeUnitsAcross(step, document.assets);
   return {
     arrowFrom: arrow
-      ? { ...arrow.from, share: outlineLonger(zoomOutlineOf(arrow.area)), ...enlargeArrowSizes(document.style) }
+      ? {
+          ...arrow.from,
+          share: outlineLonger(zoomOutlineOf(arrow.area)),
+          ...enlargeArrowSizes(document.style),
+        }
       : null,
     frameShare: outlineLonger(view.frame),
     windowShare: Math.max(view.window.width, view.window.height),
@@ -198,7 +230,10 @@ const MEASURE_STEPS = 32;
  * scale found to hold is returned: the fit measured at the smallest scale
  * tried when none did.
  */
-export function largestHeld(fitAt: (scale: number | null) => number | null, below = Infinity): number | null {
+export function largestHeld(
+  fitAt: (scale: number | null) => number | null,
+  below = Infinity
+): number | null {
   let fit = fitAt(null);
   if (fit === null) return null;
   let held = 0;
@@ -216,7 +251,12 @@ export function largestHeld(fitAt: (scale: number | null) => number | null, belo
       fails = Math.min(fails, scale);
     }
     if (fails <= held * (1 + MEASURE_SETTLED)) return held;
-    scale = next > held && next < fails ? next : held > 0 ? Math.sqrt(held * fails) : Math.min(next, fails / 2);
+    scale =
+      next > held && next < fails
+        ? next
+        : held > 0
+          ? Math.sqrt(held * fails)
+          : Math.min(next, fails / 2);
   }
   return held > 0 ? held : Math.max(0, Math.min(fit, scale));
 }
@@ -246,7 +286,10 @@ const OVERRUN_HALVINGS = 12;
  * taken (the largest of those as little), and refined by halving toward the
  * next one up. Only a scale found to hold is returned.
  */
-export function leastOverrunHeld(measureAt: (scale: number | null) => RoomMeasure | null, below = Infinity): number | null {
+export function leastOverrunHeld(
+  measureAt: (scale: number | null) => RoomMeasure | null,
+  below = Infinity
+): number | null {
   const upper = largestHeld((scale) => measureAt(scale)?.fit ?? null, below);
   if (upper === null || !(upper > 0)) return upper;
   const there = measureAt(upper);
@@ -255,11 +298,16 @@ export function leastOverrunHeld(measureAt: (scale: number | null) => RoomMeasur
   const overrunAt = (scale: number) => {
     const measure = measureAt(scale);
     if (!measure || measure.fit === null) return null;
-    const holds = measure.fit >= scale * (1 - MEASURE_SETTLED) && scale >= measure.floor * (1 - MEASURE_SETTLED);
+    const holds =
+      measure.fit >= scale * (1 - MEASURE_SETTLED) &&
+      scale >= measure.floor * (1 - MEASURE_SETTLED);
     return holds ? measure.overrun : null;
   };
   // Its floor up to the scale found, evenly in the log, that one last.
-  const scales = Array.from({ length: OVERRUN_SAMPLES }, (_, k) => there.floor * (upper / there.floor) ** (k / OVERRUN_SAMPLES));
+  const scales = Array.from(
+    { length: OVERRUN_SAMPLES },
+    (_, k) => there.floor * (upper / there.floor) ** (k / OVERRUN_SAMPLES)
+  );
   const overruns = scales.map(overrunAt);
   const least = Math.min(...overruns.map((overrun) => overrun ?? Infinity));
   if (!(least < there.overrun - OVERRUN_SAME_MM)) return upper;
@@ -268,7 +316,11 @@ export function leastOverrunHeld(measureAt: (scale: number | null) => RoomMeasur
   while (!(overruns[found] !== null && overruns[found]! <= least + OVERRUN_SAME_MM)) found -= 1;
   let held = scales[found]!;
   let fails = scales[found + 1] ?? upper;
-  for (let halving = 0; halving < OVERRUN_HALVINGS && fails > held * (1 + MEASURE_SETTLED); halving += 1) {
+  for (
+    let halving = 0;
+    halving < OVERRUN_HALVINGS && fails > held * (1 + MEASURE_SETTLED);
+    halving += 1
+  ) {
     const middle = Math.sqrt(held * fails);
     const overrun = overrunAt(middle);
     if (overrun !== null && overrun <= least + OVERRUN_SAME_MM) held = middle;
@@ -307,24 +359,45 @@ export function layoutDiagram(document: DiagramDocument, setter: TextSetter): Di
   let packed: Record<string, DiagramPageArrangement> = {};
   const stored = document.pageArrangements ?? {};
   // The block's words in the room the diagram says they stand in, or measured now after an edit of them.
-  const room = measuresTitleBlock(document) ? ('measure' as const) : document.titleBlockContent?.room;
-  const titles = { title: document.title, block: titleBlockLook(document), ...(room !== undefined ? { room } : {}) };
+  const room = measuresTitleBlock(document)
+    ? ('measure' as const)
+    : document.titleBlockContent?.room;
+  const titles = {
+    title: document.title,
+    block: titleBlockLook(document),
+    ...(room !== undefined ? { room } : {}),
+  };
   const layout = (steps: LayoutStep[]): DiagramPagesLayout => {
-    const pages = layoutDiagramPages(steps, document.page, titles, setter, { ...stored, ...packed }, stored);
+    const pages = layoutDiagramPages(
+      steps,
+      document.page,
+      titles,
+      setter,
+      { ...stored, ...packed },
+      stored
+    );
     if (pages.packed) packed = { ...packed, ...pages.packed };
     if (Object.keys(packed).length === 0) return pages;
     // A page the first layout packed is held by the rest, and packed all the same.
     const packedHere = (page: DiagramPagesLayout['pages'][number]) =>
-      page.packing && !page.packing.packed && page.cells[0] !== undefined && Object.hasOwn(packed, page.cells[0].stepId);
+      page.packing &&
+      !page.packing.packed &&
+      page.cells[0] !== undefined &&
+      Object.hasOwn(packed, page.cells[0].stepId);
     return {
       ...pages,
-      pages: pages.pages.map((page) => (packedHere(page) ? { ...page, packing: { ...page.packing!, packed: true } } : page)),
+      pages: pages.pages.map((page) =>
+        packedHere(page) ? { ...page, packing: { ...page.packing!, packed: true } } : page
+      ),
       packed,
     };
   };
   // An enlarged step's cut frame runs on past the paper by a length set in mm, as a mark's head is.
   const reaching = stepsOf(document).some(
-    (step) => step.picture?.kind === 'step-diagram' || hasDrawnAnnotations(step.annotations) || viewOfStep(step).zoom !== null
+    (step) =>
+      step.picture?.kind === 'step-diagram' ||
+      hasDrawnAnnotations(step.annotations) ||
+      viewOfStep(step).zoom !== null
   );
   if (!reaching) return layout(diagramLayoutSteps(document));
   // Each picture measured once at each scale, however often the search, the
@@ -332,10 +405,12 @@ export function layoutDiagram(document: DiagramDocument, setter: TextSetter): Di
   const measured = new Map<string, LayoutStep['picture']>();
   const pictureOf: PictureOf = (step, measure) => {
     const key = `${step.id} ${measureKey(measure)}`;
-    if (!measured.has(key)) measured.set(key, layoutPicture(step, document.assets, document.style, measure));
+    if (!measured.has(key))
+      measured.set(key, layoutPicture(step, document.assets, document.style, measure));
     return measured.get(key)!;
   };
-  const stepsAt = (measureOf?: (stepId: string) => PictureMeasure) => diagramLayoutSteps(document, measureOf, pictureOf);
+  const stepsAt = (measureOf?: (stepId: string) => PictureMeasure) =>
+    diagramLayoutSteps(document, measureOf, pictureOf);
   const entries = new Map(stepsOf(document).map((step) => [step.id, step]));
   const kinds = new Map(stepsAt().map((step) => [step.id, step.picture?.kind]));
   /** A step's picture in a room `across` × `down`, measured at `scale` (a card's at null). */
@@ -344,7 +419,12 @@ export function layoutDiagram(document: DiagramDocument, setter: TextSetter): Di
     (scale: number | null): RoomMeasure | null => {
       const entry = entries.get(stepId);
       if (!entry) return null;
-      const measure = scale === null ? null : kinds.get(stepId) === 'paper' ? { mmPerUnit: scale } : { frameMm: scale };
+      const measure =
+        scale === null
+          ? null
+          : kinds.get(stepId) === 'paper'
+            ? { mmPerUnit: scale }
+            : { frameMm: scale };
       const picture = pictureOf(entry, measure);
       if (!picture) return null;
       return {
@@ -359,7 +439,11 @@ export function layoutDiagram(document: DiagramDocument, setter: TextSetter): Di
     const found = new Map<string, number | null>();
     fitIn.set(stepId, (across, down) => {
       const key = `${across}|${down}`;
-      if (!found.has(key)) found.set(key, largestHeld((scale) => measureAt(stepId, across, down)(scale)?.fit ?? null));
+      if (!found.has(key))
+        found.set(
+          key,
+          largestHeld((scale) => measureAt(stepId, across, down)(scale)?.fit ?? null)
+        );
       return found.get(key)!;
     });
   }
@@ -367,7 +451,9 @@ export function layoutDiagram(document: DiagramDocument, setter: TextSetter): Di
   /** A step's picture measured at `scale`, as a flow page is packed by it. */
   const pictureAt = (stepId: string) => (scale: number) => {
     const entry = entries.get(stepId);
-    return entry ? pictureOf(entry, kinds.get(stepId) === 'paper' ? { mmPerUnit: scale } : { frameMm: scale }) : null;
+    return entry
+      ? pictureOf(entry, kinds.get(stepId) === 'paper' ? { mmPerUnit: scale } : { frameMm: scale })
+      : null;
   };
   const fitted = (steps: LayoutStep[]) =>
     steps.map((step) => {
@@ -389,30 +475,36 @@ export function layoutDiagram(document: DiagramDocument, setter: TextSetter): Di
     // A flow step keeps the scale its page's arrangement gives it: one that no longer fits prints past its box instead.
     if (cell.band !== undefined) continue;
     const auto = cell.placed?.auto;
-    const scale = auto ? auto.mmPerUnit ?? auto.frameMm : cell.mmPerUnit ?? cell.frameMm;
+    const scale = auto ? (auto.mmPerUnit ?? auto.frameMm) : (cell.mmPerUnit ?? cell.frameMm);
     if (scale === null || !(scale > 0)) continue;
     const room = auto?.drawMm ?? cell.drawMm;
     const measure = measureAt(cell.stepId, room.w, room.h);
     const there = measure(scale);
-    const holds = there?.fit !== null && there?.fit !== undefined && there.fit >= scale * (1 - MEASURE_SETTLED);
+    const holds =
+      there?.fit !== null && there?.fit !== undefined && there.fit >= scale * (1 - MEASURE_SETTLED);
     if (holds && there!.overrun <= OVERRUN_SAME_MM) continue;
     // At or under the scale it is drawn at, where it holds and hangs out least.
     const held = leastOverrunHeld(measure, holds ? scale * (1 + MEASURE_SETTLED) : scale);
     if (held === null) continue;
     // Held where it is drawn, it is drawn smaller only where it hangs out less.
-    if (holds && !((measure(held)?.overrun ?? Infinity) < there!.overrun - OVERRUN_SAME_MM)) continue;
+    if (holds && !((measure(held)?.overrun ?? Infinity) < there!.overrun - OVERRUN_SAME_MM))
+      continue;
     atMost.set(cell.stepId, held);
   }
   return atMost.size > 0 ? measuredAt(layout(fitted(stepsAt()))) : pages;
 }
 
 /** The scale each step's picture is drawn at, by its step, and the measure that is. */
-function scalesOf(pages: DiagramPagesLayout): Map<string, { scale: number; measure: PictureMeasure }> {
+function scalesOf(
+  pages: DiagramPagesLayout
+): Map<string, { scale: number; measure: PictureMeasure }> {
   const scales = new Map<string, { scale: number; measure: PictureMeasure }>();
   for (const cell of pages.pages.flatMap((page) => page.cells)) {
     const scale = cell.placed?.auto ?? cell;
-    if (scale.mmPerUnit !== null) scales.set(cell.stepId, { scale: scale.mmPerUnit, measure: { mmPerUnit: scale.mmPerUnit } });
-    else if (scale.frameMm !== null) scales.set(cell.stepId, { scale: scale.frameMm, measure: { frameMm: scale.frameMm } });
+    if (scale.mmPerUnit !== null)
+      scales.set(cell.stepId, { scale: scale.mmPerUnit, measure: { mmPerUnit: scale.mmPerUnit } });
+    else if (scale.frameMm !== null)
+      scales.set(cell.stepId, { scale: scale.frameMm, measure: { frameMm: scale.frameMm } });
   }
   return scales;
 }
@@ -429,7 +521,9 @@ export function diagramFontTexts(document: DiagramDocument): DiagramFontText[] {
     ...(hasTitleBlock(document.page) ? titleBlockFontTexts(titleBlockLook(document)) : []),
     ...stepsOf(document).map((step) => ({ text: step.text, weight: 400 as const })),
     ...[...diagramUploadTexts(document), ...diagramLabelTexts(document)].map(({ face, text }) =>
-      face.key === 'latin' ? { text, weight: face.weight } : { text, weight: face.weight, cjk: face.key }
+      face.key === 'latin'
+        ? { text, weight: face.weight }
+        : { text, weight: face.weight, cjk: face.key }
     ),
   ];
 }
@@ -448,7 +542,9 @@ function titleBlockFontTexts({ subtitle, credits, note }: TitleBlockLook): Diagr
 
 /** The runs of text the diagram's steps' labels set. */
 export function diagramLabelTexts(document: DiagramDocument): UploadTextRun[] {
-  return stepsOf(document).flatMap((step) => annotationTextRuns(step.annotations, document.hanStyle));
+  return stepsOf(document).flatMap((step) =>
+    annotationTextRuns(step.annotations, document.hanStyle)
+  );
 }
 
 /** The runs of text in the uploads the diagram's steps show, each upload once. */
@@ -481,7 +577,10 @@ export function preparedPages(
   fonts: DiagramFonts,
   subsetter: FontSubsetter
 ): PreparedDiagramPages {
-  const setter = fontTextSetter((key, weight) => fonts.font(key, weight)?.metrics ?? null, document.hanStyle);
+  const setter = fontTextSetter(
+    (key, weight) => fonts.font(key, weight)?.metrics ?? null,
+    document.hanStyle
+  );
   const layout = layoutDiagram(document, setter);
   // An upload's text is set as its page is composed; what no font has is known now.
   for (const { face, text } of [...diagramUploadTexts(document), ...diagramLabelTexts(document)]) {
@@ -508,7 +607,10 @@ export function preparedPages(
         const block = layout.pages[0]?.titleBlock;
         const step = titleBlock?.model.step;
         const room = block && titleBlock ? modelRoom(block.geometry, titleBlock) : null;
-        model.box = room && step ? wholePictureRoom(step, document.assets, document.style, room.box, room.align) : null;
+        model.box =
+          room && step
+            ? wholePictureRoom(step, document.assets, document.style, room.box, room.align)
+            : null;
       }
       return model.box;
     },
@@ -517,7 +619,10 @@ export function preparedPages(
       if (!page) return [];
       let placed = arrows.get(index);
       if (!placed) {
-        placed = liftedZoomArrows(page, steps, document.assets, document.style, { hanStyle: document.hanStyle, runs: setter.runs });
+        placed = liftedZoomArrows(page, steps, document.assets, document.style, {
+          hanStyle: document.hanStyle,
+          runs: setter.runs,
+        });
         arrows.set(index, placed);
       }
       return placed;

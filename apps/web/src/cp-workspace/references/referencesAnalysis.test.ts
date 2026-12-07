@@ -218,8 +218,16 @@ describe('analyzeReferences', () => {
 describe('summarize', () => {
   it('counts each verdict once and carries the free lines through', () => {
     const lines: ReferencesAnalysisLine[] = [
-      { cpLineIds: [], line: { n: [0, 1], d: 0 }, verdict: { kind: 'closure', stepId: 1, axiom: 2 } },
-      { cpLineIds: [], line: { n: [0, 1], d: 1 }, verdict: { kind: 'exact', rank: 2, foldCount: 3 } },
+      {
+        cpLineIds: [],
+        line: { n: [0, 1], d: 0 },
+        verdict: { kind: 'closure', stepId: 1, axiom: 2 },
+      },
+      {
+        cpLineIds: [],
+        line: { n: [0, 1], d: 1 },
+        verdict: { kind: 'exact', rank: 2, foldCount: 3 },
+      },
       {
         cpLineIds: [],
         line: { n: [1, 0], d: 1 },

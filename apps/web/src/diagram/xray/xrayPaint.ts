@@ -36,7 +36,13 @@ import { zoomEdgePen } from '../zoom/paintZoomed';
 import { viewOfStep, type StepZoomView } from '../zoom/stepView';
 import { fromBox, intoBox, outlineIntoBox } from '../zoom/zoomFrames';
 import { zoomOutlineInset, zoomOutlinePoints } from '../zoom/zoomModel';
-import { xrayFacesOf, xrayInside, xrayRimMarkup, xrayWindowMarkup, type XRayFaces } from './xrayScene';
+import {
+  xrayFacesOf,
+  xrayInside,
+  xrayRimMarkup,
+  xrayWindowMarkup,
+  type XRayFaces,
+} from './xrayScene';
 
 /** How a surface draws a window: its inside and rim, or its rim alone (Pose, R3-19 A). */
 export type XRayLook = 'window' | 'rim';
@@ -155,10 +161,13 @@ function sceneOnSurface(
 }
 
 /** The x-rays among `annotations`, by id: each window's depth and anchor. */
-export function xrayMarks(annotations: readonly DiagramAnnotation[]): Map<string, KnownDiagramAnnotation> {
+export function xrayMarks(
+  annotations: readonly DiagramAnnotation[]
+): Map<string, KnownDiagramAnnotation> {
   const marks = new Map<string, KnownDiagramAnnotation>();
   for (const annotation of annotations) {
-    if (isKnownAnnotation(annotation) && annotation.kind === 'x-ray') marks.set(annotation.id, annotation);
+    if (isKnownAnnotation(annotation) && annotation.kind === 'x-ray')
+      marks.set(annotation.id, annotation);
   }
   return marks;
 }
@@ -175,7 +184,8 @@ export function xrayPainter(surface: XRaySurface, style: DiagramStyle): XRayPain
     const marks = surface.look === 'window' ? xrayMarks(annotations) : null;
     return drawing.xRays
       .map((drawn, index) => {
-        if (!marks) return `<g data-x-ray-window="">${xrayRimMarkup(placedWindow(drawn, place.box, k), placedRim(drawn, k))}</g>`;
+        if (!marks)
+          return `<g data-x-ray-window="">${xrayRimMarkup(placedWindow(drawn, place.box, k), placedRim(drawn, k))}</g>`;
         const mark = marks.get(drawn.id);
         if (!mark) return '';
         return `<g data-x-ray-window="">${xrayWindowOn(surface, drawn, mark, place, style, `${idPrefix}${index}-`).markup}</g>`;

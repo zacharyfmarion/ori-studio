@@ -3,7 +3,13 @@ import { exploriCpVertices } from './foldExport';
 import type { ExploriDocument } from './document';
 import { drawExploriTree } from './drawTree';
 import { exploriPaperFrame } from './paperTree';
-import type { ExploriCp, ExploriFold, ExploriGraph, ExploriLineType, ExploriSymmetry } from './types';
+import type {
+  ExploriCp,
+  ExploriFold,
+  ExploriGraph,
+  ExploriLineType,
+  ExploriSymmetry,
+} from './types';
 
 /**
  * Small SVG views of a search result: crease pattern, flap packing, folded form,
@@ -74,7 +80,15 @@ function cpSegments(cp: ExploriCp): Segment[] {
     const a = vertices[from];
     const b = vertices[to];
     if (!a || !b) continue;
-    segments.push({ type: String(lineType ?? '').trim().toLowerCase(), x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+    segments.push({
+      type: String(lineType ?? '')
+        .trim()
+        .toLowerCase(),
+      x1: a[0],
+      y1: a[1],
+      x2: b[0],
+      y2: b[1],
+    });
   }
   return segments;
 }
@@ -99,7 +113,12 @@ export function ExploriCpFigure({
   const project = useMemo(
     () =>
       projector(
-        boundsOf(segments.flatMap((s) => [[s.x1, s.y1] as [number, number], [s.x2, s.y2] as [number, number]])),
+        boundsOf(
+          segments.flatMap((s) => [
+            [s.x1, s.y1] as [number, number],
+            [s.x2, s.y2] as [number, number],
+          ])
+        ),
         size
       ),
     [segments, size]
@@ -109,7 +128,8 @@ export function ExploriCpFigure({
       {segments.map((segment, index) => {
         const [x1, y1] = project(segment.x1, segment.y1);
         const [x2, y2] = project(segment.x2, segment.y2);
-        const width = variant === 'packing' ? packingStrokeWidth(segment.type) : segment.type === 'h' ? 1 : 2;
+        const width =
+          variant === 'packing' ? packingStrokeWidth(segment.type) : segment.type === 'h' ? 1 : 2;
         return (
           <line
             key={index}
@@ -133,10 +153,7 @@ export function ExploriCpFigure({
 const LAYER_ALPHA = 0.1;
 
 export function ExploriFoldFigure({ fold, size }: { fold: ExploriFold; size: number }) {
-  const project = useMemo(
-    () => projector(boundsOf(fold.faces.flat()), size),
-    [fold, size]
-  );
+  const project = useMemo(() => projector(boundsOf(fold.faces.flat()), size), [fold, size]);
   return (
     <svg viewBox={`0 0 ${size} ${size}`} className="explori-figure" role="presentation">
       {fold.faces.map((face, index) => {
@@ -256,8 +273,7 @@ export function ExploriGraphFigure({
   }, [drawn, size, pad]);
   if (drawn.positions.size === 0) return null;
   const axisLine =
-    drawn.axis &&
-    axisEndpoints(project(0, 0), [drawn.axis[0], -drawn.axis[1]], size, pad / 2);
+    drawn.axis && axisEndpoints(project(0, 0), [drawn.axis[0], -drawn.axis[1]], size, pad / 2);
   // Marks are sized in screen pixels, as ExplOri's are: `non-scaling-stroke`
   // keeps a 3px edge a 3px edge whatever the card's width, and a node is a
   // zero-length line with round caps, which is the one SVG mark whose radius
@@ -304,8 +320,22 @@ export function ExploriGraphFigure({
             key={id}
             className={`explori-graph-node ${leaf ? 'explori-graph-node--leaf' : 'explori-graph-node--branch'}`}
           >
-            <line className="explori-graph-node__rim" x1={cx} y1={cy} x2={cx} y2={cy} vectorEffect="non-scaling-stroke" />
-            <line className="explori-graph-node__dot" x1={cx} y1={cy} x2={cx} y2={cy} vectorEffect="non-scaling-stroke" />
+            <line
+              className="explori-graph-node__rim"
+              x1={cx}
+              y1={cy}
+              x2={cx}
+              y2={cy}
+              vectorEffect="non-scaling-stroke"
+            />
+            <line
+              className="explori-graph-node__dot"
+              x1={cx}
+              y1={cy}
+              x2={cx}
+              y2={cy}
+              vectorEffect="non-scaling-stroke"
+            />
           </g>
         );
       })}

@@ -35,11 +35,7 @@ interface ShortcutState {
   overrides: ShortcutOverrides;
   defaultsSource: ShortcutDefaultsSource;
   setShortcut: (id: ShortcutActionId, chord: KeyChord) => void;
-  assignShortcut: (
-    id: ShortcutActionId,
-    chord: KeyChord,
-    options?: AssignShortcutOptions
-  ) => void;
+  assignShortcut: (id: ShortcutActionId, chord: KeyChord, options?: AssignShortcutOptions) => void;
   clearShortcut: (id: ShortcutActionId) => void;
   resetShortcut: (id: ShortcutActionId) => void;
   resetAllShortcuts: () => void;

@@ -71,15 +71,26 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
     },
     foldOristudioCpFigureToCase: async () => {
       await gate.pending;
-      return { snapshot: { ...snapshot(false), discovered_fold_cases: 2, current_fold_case: 1 }, discovered_case_numbers: [1, 2] };
+      return {
+        snapshot: { ...snapshot(false), discovered_fold_cases: 2, current_fold_case: 1 },
+        discovered_case_numbers: [1, 2],
+      };
     },
     getOristudioCpFoldedFigureDigest: async () => DIGEST,
-    getOristudioCpFoldedFigureSource: async () => ({ segments: LINES, starting_face_id: 1, aux_segments: [], digest: DIGEST }),
+    getOristudioCpFoldedFigureSource: async () => ({
+      segments: LINES,
+      starting_face_id: 1,
+      aux_segments: [],
+      digest: DIGEST,
+    }),
     getOristudioCpFoldedFigureRenderSnapshot: async (handle: number) => {
       if (!arena.live.has(handle)) throw new Error(`no folded figure in slot ${handle}`);
       return renderSnapshot();
     },
-    setOristudioCpFoldedFigureModel: async (handle: number, model: OristudioCpFoldedFigureSnapshot['model']) => {
+    setOristudioCpFoldedFigureModel: async (
+      handle: number,
+      model: OristudioCpFoldedFigureSnapshot['model']
+    ) => {
       if (!arena.live.has(handle)) throw new Error(`no folded figure in slot ${handle}`);
       return { ...snapshot(false), model };
     },
@@ -115,7 +126,10 @@ import {
   resetFoldedFiguresAtRestForTests,
 } from '../../cp-workspace/folded/foldedFiguresAtRest';
 import { dropFoldedSolutionCursor } from '../../cp-workspace/folded/foldedSolutionCursor';
-import { scriptedSolutionCursor, solutionPosition } from '../../cp-workspace/folded/foldedSolutionCursor.fixtures';
+import {
+  scriptedSolutionCursor,
+  solutionPosition,
+} from '../../cp-workspace/folded/foldedSolutionCursor.fixtures';
 import {
   showAnotherFoldedSolution,
   showPreviousFoldedSolution,
@@ -169,11 +183,26 @@ function snapshot(given: boolean): OristudioCpFoldedFigureSnapshot {
   } as OristudioCpFoldedFigureSnapshot;
 }
 
-function line(a: { x: number; y: number }, b: { x: number; y: number }, color: 'Red1' | 'Blue2'): OristudioCpLineSegment {
-  return { a, b, color, active: 'Inactive0', selected: 0, customized: 0, customized_color: { red: 0, green: 0, blue: 0 } };
+function line(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  color: 'Red1' | 'Blue2'
+): OristudioCpLineSegment {
+  return {
+    a,
+    b,
+    color,
+    active: 'Inactive0',
+    selected: 0,
+    customized: 0,
+    customized_color: { red: 0, green: 0, blue: 0 },
+  };
 }
 
-const LINES = [line({ x: 0, y: 0 }, { x: 1, y: 1 }, 'Red1'), line({ x: 1, y: 0 }, { x: 0, y: 1 }, 'Blue2')];
+const LINES = [
+  line({ x: 0, y: 0 }, { x: 1, y: 1 }, 'Red1'),
+  line({ x: 1, y: 0 }, { x: 0, y: 1 }, 'Blue2'),
+];
 
 function cpState(): OristudioCpDocumentState {
   const document = createStarterOristudioCpDocument();
@@ -206,7 +235,9 @@ function held() {
 }
 
 /** A flat figure folded from the two creases, on a slot the arena gives it, with one entry for it. */
-async function foldedAsEntry(overrides: Partial<OristudioCpFoldedFigureEntry> = {}): Promise<OristudioCpFoldedFigureEntry> {
+async function foldedAsEntry(
+  overrides: Partial<OristudioCpFoldedFigureEntry> = {}
+): Promise<OristudioCpFoldedFigureEntry> {
   const handle = arena.take();
   retainFoldedFigureHandle(handle);
   const figure: OristudioCpFoldedFigureEntry = {
@@ -249,7 +280,8 @@ function everyFigure(): OristudioCpFoldedFigureEntry[] {
 function expectEachFoldHeldOnce() {
   const references = new Map<number, number>();
   for (const figure of everyFigure()) {
-    if (figure.handle != null) references.set(figure.handle, (references.get(figure.handle) ?? 0) + 1);
+    if (figure.handle != null)
+      references.set(figure.handle, (references.get(figure.handle) ?? 0) + 1);
   }
   for (const [handle, count] of references) {
     expect(arena.live.has(handle), `slot ${handle} is referred to but free`).toBe(true);
@@ -264,7 +296,9 @@ function expectEachFoldHeldOnce() {
 async function undoWhile(press: () => Promise<unknown>) {
   gate.close();
   const running = press();
-  await vi.waitFor(() => expect(figures().some((figure) => figure.status === 'loading')).toBe(true));
+  await vi.waitFor(() =>
+    expect(figures().some((figure) => figure.status === 'loading')).toBe(true)
+  );
   endOpenCanvasSessions('history');
   await state().undo();
   gate.open();
@@ -340,25 +374,51 @@ describe('an undo while a press folds, then a redo', () => {
     ['a Refold', 'Refold folded model', (id: string) => state().refoldOristudioCpFoldedFigure(id)],
     ['Another solution', 'Show another solution', (id: string) => showAnotherFoldedSolution(id, t)],
     ['a step back', 'Show previous solution', (id: string) => showPreviousFoldedSolution(id, t)],
-  ] as const)('brings back the figure as it was before %s, never waiting', async (_what, label, press) => {
-    const figure = await foldedAsEntry({ snapshot: { ...snapshot(false), discovered_fold_cases: 2, current_fold_case: 2 } });
-    await foldedFigureGesture.run('verb', 'Rotate folded form', () =>
-      state().setOristudioCpFoldedFigurePlacement(figure.id, { rotation: 1 })
-    );
-    const turned = figures()[0]!;
+  ] as const)(
+    'brings back the figure as it was before %s, never waiting',
+    async (_what, label, press) => {
+      const figure = await foldedAsEntry({
+        snapshot: { ...snapshot(false), discovered_fold_cases: 2, current_fold_case: 2 },
+      });
+      await foldedFigureGesture.run('verb', 'Rotate folded form', () =>
+        state().setOristudioCpFoldedFigurePlacement(figure.id, { rotation: 1 })
+      );
+      const turned = figures()[0]!;
 
-    await undoWhile(() => (label === 'Refold folded model' ? foldedFigureGesture.run('verb', label, () => press(figure.id)) : press(figure.id)));
-    await state().redo();
+      await undoWhile(() =>
+        label === 'Refold folded model'
+          ? foldedFigureGesture.run('verb', label, () => press(figure.id))
+          : press(figure.id)
+      );
+      await state().redo();
 
-    expect(figures()).toHaveLength(1);
-    expect(figures()[0]).toMatchObject({ id: figure.id, handle: turned.handle, status: 'ready', placement: turned.placement });
-    expect(everyFigure().some((entry) => entry.status === 'loading')).toBe(false);
-    expectEachFoldHeldOnce();
-  });
+      expect(figures()).toHaveLength(1);
+      expect(figures()[0]).toMatchObject({
+        id: figure.id,
+        handle: turned.handle,
+        status: 'ready',
+        placement: turned.placement,
+      });
+      expect(everyFigure().some((entry) => entry.status === 'loading')).toBe(false);
+      expectEachFoldHeldOnce();
+    }
+  );
 
   it.each([
-    ['a fold', () => foldedFigureGesture.run('verb', 'Fold model', () => state().foldOristudioCpDocument({ startingFaceId: 1, lineIds: [1, 2] }))],
-    ['a Duplicate', () => foldedFigureGesture.run('verb', 'Duplicate folded model', () => state().duplicateOristudioCpFoldedFigure('generated-1'))],
+    [
+      'a fold',
+      () =>
+        foldedFigureGesture.run('verb', 'Fold model', () =>
+          state().foldOristudioCpDocument({ startingFaceId: 1, lineIds: [1, 2] })
+        ),
+    ],
+    [
+      'a Duplicate',
+      () =>
+        foldedFigureGesture.run('verb', 'Duplicate folded model', () =>
+          state().duplicateOristudioCpFoldedFigure('generated-1')
+        ),
+    ],
   ] as const)('never brings back the placeholder of %s', async (_what, press) => {
     const figure = await foldedAsEntry();
     await foldedFigureGesture.run('verb', 'Rotate folded form', () =>
@@ -382,7 +442,9 @@ describe('an undo while a press folds, then a redo', () => {
 
     // The copy's placeholder takes the selection while it folds; the undo's entry is taken meanwhile.
     await undoWhile(() =>
-      foldedFigureGesture.run('verb', 'Duplicate folded model', () => state().duplicateOristudioCpFoldedFigure(figure.id))
+      foldedFigureGesture.run('verb', 'Duplicate folded model', () =>
+        state().duplicateOristudioCpFoldedFigure(figure.id)
+      )
     );
     const pushed = state().oristudioCpHistoryFuture[0]!;
     expect(pushed.foldedFigures?.map((entry) => entry.id)).toEqual([figure.id]);
@@ -394,7 +456,10 @@ describe('an undo while a press folds, then a redo', () => {
     for (const entry of [...state().oristudioCpHistoryPast, ...state().oristudioCpHistoryFuture]) {
       const selected = entry.activeFoldedFigureId ?? null;
       if (selected === null) continue;
-      expect(entry.foldedFigures?.some((each) => each.id === selected), entry.label).toBe(true);
+      expect(
+        entry.foldedFigures?.some((each) => each.id === selected),
+        entry.label
+      ).toBe(true);
     }
   });
 
@@ -419,7 +484,11 @@ describe('an undo while a press folds, then a redo', () => {
       )
     );
     await state().redo();
-    expect(figures()[0]).toMatchObject({ handle: turned.handle, status: 'ready', layerOrder: held() });
+    expect(figures()[0]).toMatchObject({
+      handle: turned.handle,
+      status: 'ready',
+      layerOrder: held(),
+    });
     expect(everyFigure().some((entry) => entry.status === 'loading')).toBe(false);
     expectEachFoldHeldOnce();
 
@@ -427,7 +496,11 @@ describe('an undo while a press folds, then a redo', () => {
       scriptedSolutionCursor([
         {
           outcome: 'moved',
-          applied: { record: twoConstraintRecord({ order: [[0, 2, -1]] }), relations: Uint32Array.of(0, 1), source },
+          applied: {
+            record: twoConstraintRecord({ order: [[0, 2, -1]] }),
+            relations: Uint32Array.of(0, 1),
+            source,
+          },
           position: solutionPosition(2, 3),
           counted: true,
         },
@@ -435,7 +508,11 @@ describe('an undo while a press folds, then a redo', () => {
     );
     await undoWhile(() => showAnotherFoldedSolution(figure.id, t));
     await state().redo();
-    expect(figures()[0]).toMatchObject({ handle: turned.handle, status: 'ready', layerOrder: held() });
+    expect(figures()[0]).toMatchObject({
+      handle: turned.handle,
+      status: 'ready',
+      layerOrder: held(),
+    });
     expect(everyFigure().some((entry) => entry.status === 'loading')).toBe(false);
     expectEachFoldHeldOnce();
   });

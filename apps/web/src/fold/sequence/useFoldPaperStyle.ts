@@ -1,12 +1,20 @@
 import { useMemo } from 'react';
-import { documentPaperStyleOf, type ResolvedDocumentPaperStyle } from '../../lib/paper/documentPaperStyle';
+import {
+  documentPaperStyleOf,
+  type ResolvedDocumentPaperStyle,
+} from '../../lib/paper/documentPaperStyle';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
-import { FOLD_DEFAULT_PAPER_STYLE, type FoldSequenceDocument } from '../document/foldSequenceDocument';
+import {
+  FOLD_DEFAULT_PAPER_STYLE,
+  type FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
 
 /** The style a sequence keeps, or the default for one that has none yet (or for no sequence). */
-export function foldStoredPaperStyle(document: FoldSequenceDocument | null | undefined): ResolvedDocumentPaperStyle {
+export function foldStoredPaperStyle(
+  document: FoldSequenceDocument | null | undefined
+): ResolvedDocumentPaperStyle {
   return document?.style ?? FOLD_DEFAULT_PAPER_STYLE;
 }
 

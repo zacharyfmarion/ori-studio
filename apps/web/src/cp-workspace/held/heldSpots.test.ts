@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { foldedSheetCreases } from '../regions/layerOrderRegion';
-import { heldCanvas as canvas, keyedHeldSpot as keyed, LEFT, RIGHT, type Line } from './heldSpots.fixtures';
+import {
+  heldCanvas as canvas,
+  keyedHeldSpot as keyed,
+  LEFT,
+  RIGHT,
+  type Line,
+} from './heldSpots.fixtures';
 import {
   heldPointOfSheet,
   heldSpotFor,
@@ -58,7 +64,13 @@ describe('a sheet’s held spot', () => {
     const left = keyed(at, at.left, { x: 1, y: 2 });
     const right = keyed(at, at.right, { x: 11, y: 1 });
     const creases = foldedSheetCreases(at.document, at.index, at.left)!;
-    const entries = withHeldSpot(at.document, at.index, [left, right], 0, heldSpotFor(creases, { x: 3, y: 1 }));
+    const entries = withHeldSpot(
+      at.document,
+      at.index,
+      [left, right],
+      0,
+      heldSpotFor(creases, { x: 3, y: 1 })
+    );
     expect(entries).toHaveLength(2);
     expect(heldPointOfSheet(at.document, at.index, 0, entries)).toEqual({ x: 3, y: 1 });
     expect(heldPointOfSheet(at.document, at.index, 1, entries)).toEqual({ x: 11, y: 1 });
@@ -68,12 +80,17 @@ describe('a sheet’s held spot', () => {
     // A sheet with none: the very list.
     expect(withoutHeldSpot(at.document, at.index, released, 0)).toBe(released);
     // A sheet holding that spot already: the very list too, so a pick that moves nothing records nothing.
-    expect(withHeldSpot(at.document, at.index, entries, 0, heldSpotFor(creases, { x: 3, y: 1 }))).toBe(entries);
+    expect(
+      withHeldSpot(at.document, at.index, entries, 0, heldSpotFor(creases, { x: 3, y: 1 }))
+    ).toBe(entries);
   });
 
   it('carries a newer build’s entry, never resolving or dropping it', () => {
     const at = canvas(LEFT, RIGHT);
-    const newer: HeldSpotEntry = { kind: 'newer', saved: { region: {}, fingerprint: 'rc9:x', at: { x: 1, y: 1 } } };
+    const newer: HeldSpotEntry = {
+      kind: 'newer',
+      saved: { region: {}, fingerprint: 'rc9:x', at: { x: 1, y: 1 } },
+    };
     const entries = [newer, keyed(at, at.left, { x: 1, y: 2 })];
     expect(heldSpotOfSheet(at.document, at.index, 0, entries)?.index).toBe(1);
     expect(withoutHeldSpot(at.document, at.index, entries, 0)).toEqual([newer]);
@@ -86,7 +103,10 @@ describe('a sheet’s held spot', () => {
     // A spot on a copy of it that was elsewhere, deleted since: it finds this one, as moved.
     const elsewhere = canvas(LEFT, { x: 60, y: 60 });
     const stray = keyed(elsewhere, elsewhere.right, { x: 61, y: 61 });
-    expect(heldSpotOfSheet(before.document, before.index, 1, [stray])?.point).toEqual({ x: 21, y: 1 });
+    expect(heldSpotOfSheet(before.document, before.index, 1, [stray])?.point).toEqual({
+      x: 21,
+      y: 1,
+    });
     const found = heldSpotOfSheet(before.document, before.index, 1, [stray, own]);
     expect(found?.point).toEqual({ x: 21, y: 3 });
     expect(found?.index).toBe(1);
@@ -108,7 +128,10 @@ describe('a sheet’s held spot', () => {
     expect(anchored.spot.fingerprint).not.toBe(entries[0]!.spot.fingerprint);
     expect(reanchoredHeldSpot(edited.document, edited.index, entries, 0)).toEqual(again);
     const movedAfter = canvas({ x: 40, y: 0 }, RIGHT, [[0, 2, 4, 2, 'Blue2']]);
-    expect(heldSpotOfSheet(movedAfter.document, movedAfter.index, 0, again)?.point).toEqual({ x: 41, y: 2 });
+    expect(heldSpotOfSheet(movedAfter.document, movedAfter.index, 0, again)?.point).toEqual({
+      x: 41,
+      y: 2,
+    });
     expect(heldSpotOfSheet(movedAfter.document, movedAfter.index, 0, entries)).toBeNull();
   });
 });

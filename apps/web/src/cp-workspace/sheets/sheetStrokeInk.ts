@@ -52,7 +52,8 @@ export function readSheetThumbnailInks(
     },
     partialFold: foldAngleCssInks({
       display,
-      anchor: parseCssColor(css.getPropertyValue(FOLD_ANGLE_ANCHOR_VAR)) ?? FOLD_ANGLE_ANCHOR_FALLBACK,
+      anchor:
+        parseCssColor(css.getPropertyValue(FOLD_ANGLE_ANCHOR_VAR)) ?? FOLD_ANGLE_ANCHOR_FALLBACK,
     }),
   };
 }

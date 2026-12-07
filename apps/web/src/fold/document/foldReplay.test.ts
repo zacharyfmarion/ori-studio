@@ -7,7 +7,13 @@ import {
   type FoldEnginePort,
   type FoldReplayProgress,
 } from './foldReplay';
-import type { FoldChoices, FoldLockedStep, FoldOp, FoldPaper, FoldSequenceDocument } from './foldSequenceDocument';
+import type {
+  FoldChoices,
+  FoldLockedStep,
+  FoldOp,
+  FoldPaper,
+  FoldSequenceDocument,
+} from './foldSequenceDocument';
 import { appendFoldStep } from './foldSequenceEdits';
 import { sequenceOf, sequentialIds, step, valleyAt } from './foldSequence.fixtures';
 
@@ -23,7 +29,8 @@ function labelOf(op: FoldOp): string {
     : op.kind;
 }
 
-const fingerprintOf = (trail: string[]) => foldStateFingerprint({ keys: trail.map((label, k) => `${k}:${label}`) });
+const fingerprintOf = (trail: string[]) =>
+  foldStateFingerprint({ keys: trail.map((label, k) => `${k}:${label}`) });
 
 interface MockPortOptions {
   /** A refusal code for a step, or null to land it. */
@@ -47,7 +54,10 @@ function mockPort({ refuse, refuseSheet, gated = false }: MockPortOptions = {}) 
       const trail = [`sheet:${paper.shape.kind}:${paper.startSide}`];
       return { landed: true, state: { trail }, fingerprint: fingerprintOf(trail) };
     },
-    async step(parent: Trail, { op, choices }: { op: FoldOp; choices?: FoldChoices }): Promise<FoldEngineOutcome<Trail>> {
+    async step(
+      parent: Trail,
+      { op, choices }: { op: FoldOp; choices?: FoldChoices }
+    ): Promise<FoldEngineOutcome<Trail>> {
       const label = labelOf(op);
       calls.push(label);
       if (gated) await new Promise<void>((open) => gates.push(open));
@@ -104,7 +114,14 @@ describe('createFoldReplayer', () => {
       (progress) => reports.push(progress)
     );
     expect(calls).toEqual(['sheet', 'valley@0.5', 'valley@0.25', 'valley@0.1', 'valley@0.75']);
-    expect(reports.map((progress) => progress.done)).toEqual([false, false, false, false, false, true]);
+    expect(reports.map((progress) => progress.done)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
     expect(statuses(reports[1])).toEqual({ a: 'ok', b: 'pending', c: 'pending', d: 'pending' });
     expect(statuses(done)).toEqual({ a: 'ok', b: 'ok', c: 'ok', d: 'ok' });
     expect(done?.steps.get('d')?.state?.trail).toEqual([
@@ -113,7 +130,12 @@ describe('createFoldReplayer', () => {
       'valley@0.25',
       'valley@0.1',
     ]);
-    expect(done).toMatchObject({ loadId: 1, sequenceId: 'fold-a', done: true, sheet: { status: 'ok' } });
+    expect(done).toMatchObject({
+      loadId: 1,
+      sequenceId: 'fold-a',
+      done: true,
+      sheet: { status: 'ok' },
+    });
   });
 
   it('takes the newest child where the reader chose none', async () => {
@@ -128,7 +150,9 @@ describe('createFoldReplayer', () => {
     const first = await replayer.run({ loadId: 1, sequence: branching() });
     calls.length = 0;
     const reports: FoldReplayProgress<Trail>[] = [];
-    const again = await replayer.run({ loadId: 1, sequence: branching() }, (progress) => reports.push(progress));
+    const again = await replayer.run({ loadId: 1, sequence: branching() }, (progress) =>
+      reports.push(progress)
+    );
     expect(calls).toEqual([]);
     expect(reports).toHaveLength(1);
     expect(again?.steps.get('d')?.state).toBe(first?.steps.get('d')?.state);
@@ -147,8 +171,14 @@ describe('createFoldReplayer', () => {
   });
 
   it('breaks a step whose inputs no longer resolve, and its subtree, and leaves its siblings alone', async () => {
-    const { port, calls } = mockPort({ refuse: (op) => (labelOf(op) === 'valley@0.25' ? 'witness_not_in_face' : null) });
-    const done = await createFoldReplayer(port).run({ loadId: 1, sequence: branching(), activeChild: { a: 'b' } });
+    const { port, calls } = mockPort({
+      refuse: (op) => (labelOf(op) === 'valley@0.25' ? 'witness_not_in_face' : null),
+    });
+    const done = await createFoldReplayer(port).run({
+      loadId: 1,
+      sequence: branching(),
+      activeChild: { a: 'b' },
+    });
     expect(statuses(done)).toEqual({ a: 'ok', b: 'broken', c: 'ok', d: 'broken' });
     expect(done?.steps.get('b')?.refusal).toEqual({ at: 'b', code: 'witness_not_in_face' });
     expect(done?.steps.get('d')?.refusal).toEqual({ at: 'b', code: 'witness_not_in_face' });
@@ -166,13 +196,17 @@ describe('createFoldReplayer', () => {
         orders: [[0, 1, 1]],
       },
     };
-    const { port } = mockPort({ refuse: (_op, choices) => (choices?.completion ? 'choice_conflict' : null) });
+    const { port } = mockPort({
+      refuse: (_op, choices) => (choices?.completion ? 'choice_conflict' : null),
+    });
     const landedA = ['sheet:square:front', 'valley@0.5'];
     const sequence = sequenceOf([
       step('a', null, valleyAt(0.5), { expect: fingerprintOf(landedA) }),
       step('x', 'a', valleyAt(0.25), { choices: conflicting }),
       step('y', 'a', valleyAt(0.75), { expect: fingerprintOf(['something', 'else']) }),
-      step('z', 'y', valleyAt(0.9), { expect: fingerprintOf([...landedA, 'valley@0.75', 'valley@0.9']) }),
+      step('z', 'y', valleyAt(0.9), {
+        expect: fingerprintOf([...landedA, 'valley@0.75', 'valley@0.9']),
+      }),
       step('w', 'y', valleyAt(0.95), { expect: 'fs2:0123456789abcdef' }),
     ]);
     const done = await createFoldReplayer(port).run({ loadId: 1, sequence });
@@ -183,7 +217,9 @@ describe('createFoldReplayer', () => {
   });
 
   it('locks a step this build cannot read, and its subtree, and never asks the engine for either', async () => {
-    const { port, calls } = mockPort({ refuse: (op) => (labelOf(op) === 'valley@0.25' ? 'near_miss' : null) });
+    const { port, calls } = mockPort({
+      refuse: (op) => (labelOf(op) === 'valley@0.25' ? 'near_miss' : null),
+    });
     const locked = (id: string, parent: string): FoldLockedStep => ({
       id,
       parent,
@@ -197,17 +233,28 @@ describe('createFoldReplayer', () => {
       locked('n', 'b'),
     ]);
     const reports: FoldReplayProgress<Trail>[] = [];
-    const done = await createFoldReplayer(port).run({ loadId: 1, sequence }, (progress) => reports.push(progress));
+    const done = await createFoldReplayer(port).run({ loadId: 1, sequence }, (progress) =>
+      reports.push(progress)
+    );
     expect(statuses(done)).toEqual({ a: 'ok', l: 'locked', m: 'locked', b: 'broken', n: 'broken' });
     expect(calls).toEqual(['sheet', 'valley@0.5', 'valley@0.25']);
     // Locked is known before anything is replayed.
-    expect(statuses(reports[0])).toEqual({ a: 'pending', l: 'locked', m: 'locked', b: 'pending', n: 'locked' });
+    expect(statuses(reports[0])).toEqual({
+      a: 'pending',
+      l: 'locked',
+      m: 'locked',
+      b: 'pending',
+      n: 'locked',
+    });
   });
 
   it('breaks every step when the sheet does not land', async () => {
     const { port, calls } = mockPort({ refuseSheet: 'sheet_not_convex' });
     const done = await createFoldReplayer(port).run({ loadId: 1, sequence: branching() });
-    expect(done?.sheet).toMatchObject({ status: 'broken', refusal: { at: null, code: 'sheet_not_convex' } });
+    expect(done?.sheet).toMatchObject({
+      status: 'broken',
+      refusal: { at: null, code: 'sheet_not_convex' },
+    });
     expect(statuses(done)).toEqual({ a: 'broken', b: 'broken', c: 'broken', d: 'broken' });
     expect(done?.steps.get('d')?.refusal).toEqual({ at: null, code: 'sheet_not_convex' });
     expect(calls).toEqual(['sheet']);
@@ -229,7 +276,9 @@ describe('superseded runs', () => {
     const mock = mockPort({ gated: true });
     const replayer = createFoldReplayer(mock.port);
     const earlier: FoldReplayProgress<Trail>[] = [];
-    const first = replayer.run({ loadId: 1, sequence: branching() }, (progress) => earlier.push(progress));
+    const first = replayer.run({ loadId: 1, sequence: branching() }, (progress) =>
+      earlier.push(progress)
+    );
     const second = replayer.run({ loadId: 1, sequence: branching() });
     await mock.open();
     expect(await first).toBeNull();
@@ -244,7 +293,10 @@ describe('superseded runs', () => {
     const replayer = createFoldReplayer(port);
     await replayer.run({ loadId: 2, sequence: branching() });
     calls.length = 0;
-    const done = await replayer.run({ loadId: 1, sequence: sequenceOf([step('z', null, valleyAt(0.3))]) });
+    const done = await replayer.run({
+      loadId: 1,
+      sequence: sequenceOf([step('z', null, valleyAt(0.3))]),
+    });
     expect(done).toMatchObject({ loadId: 1, done: true });
     expect(done?.steps.get('z')?.status).toBe('ok');
     // The sheet came from the cache; only the new step was folded.
@@ -255,7 +307,9 @@ describe('superseded runs', () => {
     const mock = mockPort({ gated: true });
     const replayer = createFoldReplayer(mock.port);
     const reports: FoldReplayProgress<Trail>[] = [];
-    const run = replayer.run({ loadId: 1, sequence: branching() }, (progress) => reports.push(progress));
+    const run = replayer.run({ loadId: 1, sequence: branching() }, (progress) =>
+      reports.push(progress)
+    );
     replayer.cancel();
     await mock.open();
     expect(await run).toBeNull();
@@ -274,7 +328,8 @@ describe('superseded runs', () => {
 
 describe('the cache', () => {
   const squareOnly = () => sequenceOf([step('a', null, valleyAt(0.5))]);
-  const backUp = () => sequenceOf([step('a', null, valleyAt(0.5))], { shape: { kind: 'square' }, startSide: 'back' });
+  const backUp = () =>
+    sequenceOf([step('a', null, valleyAt(0.5))], { shape: { kind: 'square' }, startSide: 'back' });
 
   it('releases every state on clear, and asks again afterwards', async () => {
     const mock = mockPort();

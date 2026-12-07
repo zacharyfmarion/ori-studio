@@ -81,7 +81,16 @@ import {
   type ZoomCaptured,
   type ZoomImprint,
 } from './zoomCapture';
-import { faceAt, imprintFrame, offSpread, ontoSpread, paperFacesOf, toPicture, toScene, topUnspread } from './zoomImprint';
+import {
+  faceAt,
+  imprintFrame,
+  offSpread,
+  ontoSpread,
+  paperFacesOf,
+  toPicture,
+  toScene,
+  topUnspread,
+} from './zoomImprint';
 import {
   ZOOM_LINE_OVERSHOOT,
   ZOOM_SCALE,
@@ -134,11 +143,17 @@ export function outlineFromBox(box: PictureBox, outline: DiagramZoomOutline): Di
   return outlineBetween(outline, fromBox(box, outline.centre), unitOf(box));
 }
 
-function outlineBetween(outline: DiagramZoomOutline, centre: PicturePoint, by: number): DiagramZoomOutline {
+function outlineBetween(
+  outline: DiagramZoomOutline,
+  centre: PicturePoint,
+  by: number
+): DiagramZoomOutline {
   return {
     centre,
     ...(outline.radius !== undefined ? { radius: outline.radius * by } : {}),
-    ...(outline.size !== undefined ? { size: [outline.size[0] * by, outline.size[1] * by] as [number, number] } : {}),
+    ...(outline.size !== undefined
+      ? { size: [outline.size[0] * by, outline.size[1] * by] as [number, number] }
+      : {}),
     ...(outline.angle ? { angle: outline.angle } : {}),
   };
 }
@@ -228,13 +243,22 @@ function carryMarks(
     isKnownAnnotation(mark) && (authorsGo || isCardMark(was, mark));
   const marks = step.annotations.filter(goes);
   if (marks.length === 0) return readable ? step : { ...step, annotatedPictureKey: null };
-  const carried = withAnnotationReach(reach, () => marks.map((mark) => carryAnnotation(mark, move)));
-  const went = new Map(carried.map((mark, index) => [marks[index]!.id, finish ? finish(mark) : mark]));
+  const carried = withAnnotationReach(reach, () =>
+    marks.map((mark) => carryAnnotation(mark, move))
+  );
+  const went = new Map(
+    carried.map((mark, index) => [marks[index]!.id, finish ? finish(mark) : mark])
+  );
   return {
     ...step,
     annotations: step.annotations.map((mark) => went.get(mark.id) ?? mark),
     // In step now if the author's went with the picture; else as they were — or, beside a mark this build cannot read, out of step whatever.
-    annotatedPictureKey: authorsGo && !unitsOnly ? (step.picture?.key ?? null) : readable ? step.annotatedPictureKey : null,
+    annotatedPictureKey:
+      authorsGo && !unitsOnly
+        ? (step.picture?.key ?? null)
+        : readable
+          ? step.annotatedPictureKey
+          : null,
   };
 }
 
@@ -249,7 +273,10 @@ function carryMarks(
  * badge. Stored, so every surface draws the trimmed line, and dragged longer
  * by hand as any line is.
  */
-export function trimmedAtFrame(mark: KnownDiagramAnnotation, frame: DiagramZoomOutline): KnownDiagramAnnotation {
+export function trimmedAtFrame(
+  mark: KnownDiagramAnnotation,
+  frame: DiagramZoomOutline
+): KnownDiagramAnnotation {
   if (!LINE_KINDS.has(mark.kind)) return mark;
   const { from, to } = mark;
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -258,7 +285,10 @@ export function trimmedAtFrame(mark: KnownDiagramAnnotation, frame: DiagramZoomO
   const run = ZOOM_LINE_OVERSHOOT / length;
   const [start, end] = [Math.max(0, inside[0] - run), Math.min(1, inside[1] + run)];
   if (start === 0 && end === 1) return mark;
-  const at = (t: number): PicturePoint => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
+  const at = (t: number): PicturePoint => [
+    from[0] + (to[0] - from[0]) * t,
+    from[1] + (to[1] - from[1]) * t,
+  ];
   return { ...mark, from: start === 0 ? from : at(start), to: end === 1 ? to : at(end) };
 }
 
@@ -281,7 +311,9 @@ export function marksIntoUnits(
   const move = unitsMove(whole, window);
   const frame = outlineIntoBox(window, step.zoom.frame);
   return withAnnotationReach(stepReach(step), () =>
-    marks.map((mark) => trimmedAtFrame(carryAnnotation(mark, move), frame)).filter((mark) => liesInFrame(mark, frame))
+    marks
+      .map((mark) => trimmedAtFrame(carryAnnotation(mark, move), frame))
+      .filter((mark) => liesInFrame(mark, frame))
   );
 }
 
@@ -306,7 +338,8 @@ function liesInFrame(mark: KnownDiagramAnnotation, frame: DiagramZoomOutline): b
   const points: PicturePoint[] = [mark.from, mark.to];
   if (mark.other) points.push(mark.other);
   for (const node of [...(mark.path ?? []), ...(mark.back ?? [])]) points.push(node.at);
-  if (isArrowKind(mark.kind) && !mark.path) points.push(arrowApex(mark.from, mark.to, mark.bend ?? ARROW_BEND));
+  if (isArrowKind(mark.kind) && !mark.path)
+    points.push(arrowApex(mark.from, mark.to, mark.bend ?? ARROW_BEND));
   return points.every(near);
 }
 
@@ -367,13 +400,25 @@ function withStep(
  * units they were in to the new ones: from its whole picture into a window,
  * its lines trimmed at the frame ({@link trimmedAtFrame}).
  */
-function withZoom(step: DiagramStep, zoom: DiagramStepZoom | undefined, assets: Assets): DiagramStep {
+function withZoom(
+  step: DiagramStep,
+  zoom: DiagramStepZoom | undefined,
+  assets: Assets
+): DiagramStep {
   const before = marksUnits(step, assets);
   const { zoom: _was, ...rest } = step;
   const next: DiagramStep = zoom ? { ...rest, zoom } : rest;
   const window = stepWindow(next);
-  const frame = !stepWindow(step) && window && next.zoom?.frame ? outlineIntoBox(window, next.zoom.frame) : null;
-  return carryBetween(next, before, marksUnits(next, assets), frame ? (mark) => trimmedAtFrame(mark, frame) : undefined);
+  const frame =
+    !stepWindow(step) && window && next.zoom?.frame
+      ? outlineIntoBox(window, next.zoom.frame)
+      : null;
+  return carryBetween(
+    next,
+    before,
+    marksUnits(next, assets),
+    frame ? (mark) => trimmedAtFrame(mark, frame) : undefined
+  );
 }
 
 /**
@@ -400,16 +445,27 @@ function enlargeWith(
 ): { document: DiagramDocument; captured: ZoomCaptured | null } {
   if (!captured) return { document, captured: null };
   const next = withStep(document, stepId, (step) => {
-    const withoutAreas = step.annotations.filter((mark) => !isKnownAnnotation(mark) || mark.kind !== 'zoom');
-    const kept = withoutAreas.length === step.annotations.length ? step : { ...step, annotations: withoutAreas };
+    const withoutAreas = step.annotations.filter(
+      (mark) => !isKnownAnnotation(mark) || mark.kind !== 'zoom'
+    );
+    const kept =
+      withoutAreas.length === step.annotations.length
+        ? step
+        : { ...step, annotations: withoutAreas };
     return withZoom(kept, captured.zoom, assets);
   });
   return { document: next, captured };
 }
 
 /** Enlarged turned off: the frame dropped, the marks carried from the window to the whole picture. */
-export function unenlargeStep(document: DiagramDocument, stepId: string, assets: Assets): DiagramDocument {
-  return withStep(document, stepId, (step) => (step.zoom ? withZoom(step, undefined, assets) : step));
+export function unenlargeStep(
+  document: DiagramDocument,
+  stepId: string,
+  assets: Assets
+): DiagramDocument {
+  return withStep(document, stepId, (step) =>
+    step.zoom ? withZoom(step, undefined, assets) : step
+  );
 }
 
 /**
@@ -440,7 +496,12 @@ export function updateEnlargedSteps(
     // Edge set on the step is its own, kept (review of review fix 4).
     const taken = capture(next, stepId, source);
     const was = stepById(next, stepId)?.zoom;
-    const step = enlargeWith(next, stepId, taken && { ...taken, zoom: withOwnPrint(was, taken.zoom) }, assets);
+    const step = enlargeWith(
+      next,
+      stepId,
+      taken && { ...taken, zoom: withOwnPrint(was, taken.zoom) },
+      assets
+    );
     next = step.document;
     if (step.captured) {
       captured.push(step.captured);
@@ -527,7 +588,9 @@ export function setFrameOutline(
       // On the same face; a frame that was copied in picture units is anchored by the default rule.
       const face = imprint ? faceAt(faces, imprint.on) : null;
       const anchor =
-        face !== null && imprint ? { face, on: imprint.on, picked: imprint.picked === true } : anchorOf(faces, settled);
+        face !== null && imprint
+          ? { face, on: imprint.on, picked: imprint.picked === true }
+          : anchorOf(faces, settled);
       const made = anchor && imprintFrame(faces, anchor.face, settled);
       if (anchor && made)
         imprint = {
@@ -657,7 +720,10 @@ export function followOwnPicture(
   if (!after.zoom || !after.picture) return after;
   if (!before.zoom || !before.picture || change === null) {
     const landed = landedOnSheet(before, after) ?? anchoredOffSheet(before, relandFrame(after));
-    const stillInStep = landed !== after && landed.annotations.length > 0 && landed.annotatedPictureKey === after.picture.key;
+    const stillInStep =
+      landed !== after &&
+      landed.annotations.length > 0 &&
+      landed.annotatedPictureKey === after.picture.key;
     return stillInStep ? { ...landed, annotatedPictureKey: null } : landed;
   }
   if (change !== 'recoloured') return reposeFrame(before, after, change, assets);
@@ -687,7 +753,14 @@ export function followOwnPicture(
 function landedOnSheet(before: DiagramStep, after: DiagramStep): DiagramStep | null {
   const { zoom } = after;
   const [was, now] = [paperFacesOf(before), paperFacesOf(after)];
-  if (!zoom || !before.zoom?.frame || zoom.imprint?.picked || was?.kind !== 'flat' || now?.kind !== 'crease-pattern') return null;
+  if (
+    !zoom ||
+    !before.zoom?.frame ||
+    zoom.imprint?.picked ||
+    was?.kind !== 'flat' ||
+    now?.kind !== 'crease-pattern'
+  )
+    return null;
   const drawn = toScene(was, before.zoom.frame);
   const face = topUnspread(was, offSpread(was, drawn.centre));
   const outline = face === null ? null : imprintFrame(was, face, drawn);
@@ -708,7 +781,14 @@ function landedOnSheet(before: DiagramStep, after: DiagramStep): DiagramStep | n
 function anchoredOffSheet(before: DiagramStep, landed: DiagramStep): DiagramStep {
   const { zoom } = landed;
   const [was, now] = [paperFacesOf(before), paperFacesOf(landed)];
-  if (!zoom?.frame || !zoom.imprint || zoom.imprint.picked || was?.kind !== 'crease-pattern' || now?.kind !== 'flat') return landed;
+  if (
+    !zoom?.frame ||
+    !zoom.imprint ||
+    zoom.imprint.picked ||
+    was?.kind !== 'crease-pattern' ||
+    now?.kind !== 'flat'
+  )
+    return landed;
   if (faceAt(now, zoom.imprint.on) === null) return landed;
   const imprint = imprintOn(landed, zoom.frame);
   return imprint ? { ...landed, zoom: { ...zoom, imprint } } : landed;
@@ -732,18 +812,27 @@ export function setFrameShape(
 }
 
 /** The frame's Size (Z4): that many times its area as it prints, held to its range; Fill for null. */
-export function setFrameScale(document: DiagramDocument, stepId: string, scale: number | null): DiagramDocument {
+export function setFrameScale(
+  document: DiagramDocument,
+  stepId: string,
+  scale: number | null
+): DiagramDocument {
   return withStep(document, stepId, (step) => {
     if (!step.zoom) return step;
     const { scale: was, ...rest } = step.zoom;
-    if (scale === null || !Number.isFinite(scale)) return was === undefined ? step : { ...step, zoom: rest };
+    if (scale === null || !Number.isFinite(scale))
+      return was === undefined ? step : { ...step, zoom: rest };
     const held = Math.min(ZOOM_SCALE.max, Math.max(ZOOM_SCALE.min, scale));
     return held === was ? step : { ...step, zoom: { ...rest, scale: held } };
   });
 }
 
 /** How the frame draws its edge: Cut or Whole; its shape's own for null. */
-export function setFrameEdge(document: DiagramDocument, stepId: string, edge: DiagramZoomEdge | null): DiagramDocument {
+export function setFrameEdge(
+  document: DiagramDocument,
+  stepId: string,
+  edge: DiagramZoomEdge | null
+): DiagramDocument {
   return withStep(document, stepId, (step) => {
     if (!step.zoom || (step.zoom.edge ?? null) === edge) return step;
     const { edge: _was, ...rest } = step.zoom;
@@ -830,14 +919,23 @@ export interface LandedFirstFrame {
  * step that had a picture already — Show as keeps a step enlarged — or is not
  * enlarged.
  */
-export function landSeededFrame(before: DiagramDocument, after: DiagramDocument, stepId: string): LandedFirstFrame {
+export function landSeededFrame(
+  before: DiagramDocument,
+  after: DiagramDocument,
+  stepId: string
+): LandedFirstFrame {
   const was = before.steps[stepIndex(before, stepId)];
   if (!was || isTurn(was) || was.picture) return { document: after, placed: null };
   if (was.zoom && !keepsRunFrame(before, after, was)) {
-    return { document: withStep(after, stepId, (step) => startsWhole(was, step, after.assets)), placed: null };
+    return {
+      document: withStep(after, stepId, (step) => startsWhole(was, step, after.assets)),
+      placed: null,
+    };
   }
   const landed = landFirstFrame(after, stepId);
-  return landed ? { ...landed, ...(was.zoom ? { enlargedWith: was.zoom } : {}) } : { document: after, placed: null };
+  return landed
+    ? { ...landed, ...(was.zoom ? { enlargedWith: was.zoom } : {}) }
+    : { document: after, placed: null };
 }
 
 /**

@@ -34,7 +34,11 @@ import { FoldCreaseCollapseControls } from './creaseCollapse/FoldCreaseCollapseC
 import { FoldFlapChips } from './FoldFlapChips';
 import { FoldKindMark } from './FoldKindMark';
 import { FoldRefusalNotice } from './FoldRefusalNotice';
-import { FoldChoiceStepperRow, FoldReverseChoices, FoldReverseKindControl } from './reverse/FoldReverseControls';
+import {
+  FoldChoiceStepperRow,
+  FoldReverseChoices,
+  FoldReverseKindControl,
+} from './reverse/FoldReverseControls';
 import { FoldSinkChoices, FoldSinkLine } from './sink/FoldSinkControls';
 import { hasVertexChoices } from '../../fold/tools/vertex/vertexToolWindow';
 import { FoldVertexChoices, FoldVertexDirection } from './vertex/FoldVertexControls';
@@ -132,27 +136,47 @@ export function FoldToolWindow({
   const { t } = useTranslation();
   const phone = useIsPhoneLayout();
   if (!model) return null;
-  if (resolution?.active) return (
-    <ToolHintWindow container={container} collapseKey={STORAGE_KEYS.foldToolHintCollapsed}
-      title={t('tools:fold.order.choose', 'Choose layer order')} meta=""
-      ariaLabel={t('tools:fold.order.choose', 'Choose layer order')} collapsible={false} height={phone ? 'capped' : 'default'} onFrame={onFrame}
-      {...(tool !== undefined ? { startKey: `${tool}:order` } : {})}>
-      <FoldOrderChooser index={resolution.index} count={resolution.count} exact={resolution.exact}
-        error={resolution.failed} movingVaries={resolution.movingVaries}
-        ready={orderReady && !resolution.waiting && !resolution.failed} waiting={resolution.waiting}
-        searching={resolution.searching} searched={resolution.searched}
-        onStep={resolution.step} onBack={resolution.back} onAccept={acceptOrder ?? (() => {})}
-        onSearch={!resolution.exact && resolution.canSearch ? resolution.search : undefined}
-        onStop={resolution.searching ? resolution.stop : undefined} />
-      {inspection && <FoldOrderStacks inspection={inspection} />}
-    </ToolHintWindow>
-  );
+  if (resolution?.active)
+    return (
+      <ToolHintWindow
+        container={container}
+        collapseKey={STORAGE_KEYS.foldToolHintCollapsed}
+        title={t('tools:fold.order.choose', 'Choose layer order')}
+        meta=""
+        ariaLabel={t('tools:fold.order.choose', 'Choose layer order')}
+        collapsible={false}
+        height={phone ? 'capped' : 'default'}
+        onFrame={onFrame}
+        {...(tool !== undefined ? { startKey: `${tool}:order` } : {})}
+      >
+        <FoldOrderChooser
+          index={resolution.index}
+          count={resolution.count}
+          exact={resolution.exact}
+          error={resolution.failed}
+          movingVaries={resolution.movingVaries}
+          ready={orderReady && !resolution.waiting && !resolution.failed}
+          waiting={resolution.waiting}
+          searching={resolution.searching}
+          searched={resolution.searched}
+          onStep={resolution.step}
+          onBack={resolution.back}
+          onAccept={acceptOrder ?? (() => {})}
+          onSearch={!resolution.exact && resolution.canSearch ? resolution.search : undefined}
+          onStop={resolution.searching ? resolution.stop : undefined}
+        />
+        {inspection && <FoldOrderStacks inspection={inspection} />}
+      </ToolHintWindow>
+    );
   const titled = (label: string, shortcut: FoldShortcutId) => {
     const key = keyLabel?.(shortcut);
     return key ? `${label} (${key})` : label;
   };
   // The tool's own key beside its name, so a key that took another tool is seen at once. Not on a phone: no keys.
-  const toolShortcut = tool !== undefined && tool in FOLD_TOOL_SHORTCUTS ? FOLD_TOOL_SHORTCUTS[tool as FoldToolId] : undefined;
+  const toolShortcut =
+    tool !== undefined && tool in FOLD_TOOL_SHORTCUTS
+      ? FOLD_TOOL_SHORTCUTS[tool as FoldToolId]
+      : undefined;
   const toolKey = !phone && toolShortcut ? keyLabel?.(toolShortcut) : undefined;
   const windowTitle = toolKey ? `${model.title} · ${toolKey}` : model.title;
   const {
@@ -288,7 +312,12 @@ export function FoldToolWindow({
               <p className={styles.note}>{divide.ratio.readout}</p>
             </>
           )}
-          <Button size="sm" variant="secondary" disabled={divide.clear.disabled} onClick={divide.clear.run}>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={divide.clear.disabled}
+            onClick={divide.clear.run}
+          >
             {divide.clear.label}
           </Button>
         </div>
@@ -320,8 +349,14 @@ export function FoldToolWindow({
       )}
       {freeLineSnap && (
         <div className={styles.section}>
-          <ToggleRow label={freeLineSnap.label} help={freeLineSnap.help} checked={freeLineSnap.checked}
-            disabled={freeLineSnap.disabled} divider={false} onChange={freeLineSnap.set} />
+          <ToggleRow
+            label={freeLineSnap.label}
+            help={freeLineSnap.help}
+            checked={freeLineSnap.checked}
+            disabled={freeLineSnap.disabled}
+            divider={false}
+            onChange={freeLineSnap.set}
+          />
         </div>
       )}
       {/* How Repeat is saved, and how many operations it repeats. */}
@@ -466,14 +501,20 @@ export function FoldToolWindow({
           <SelectRow
             label={model.reversePreference.label}
             value={model.reversePreference.value}
-            options={model.reversePreference.options.map((option) => ({ id: option.value, label: option.short }))}
+            options={model.reversePreference.options.map((option) => ({
+              id: option.value,
+              label: option.short,
+            }))}
             disabled={model.reversePreference.disabled}
             divider={false}
             onChange={(value) => {
-              if (value === 'auto' || value === 'inside' || value === 'outside') model.reversePreference?.set(value);
+              if (value === 'auto' || value === 'inside' || value === 'outside')
+                model.reversePreference?.set(value);
             }}
           />
-          {model.reversePreference.note && <p className={styles.note}>{model.reversePreference.note}</p>}
+          {model.reversePreference.note && (
+            <p className={styles.note}>{model.reversePreference.note}</p>
+          )}
         </div>
       )}
       {compound?.kind && (
@@ -498,7 +539,12 @@ export function FoldToolWindow({
       )}
       {movingSide && (
         <div className={styles.section}>
-          <FieldRow label={movingSide.label} kind="static" divider={false} disabled={movingSide.disabled}>
+          <FieldRow
+            label={movingSide.label}
+            kind="static"
+            divider={false}
+            disabled={movingSide.disabled}
+          >
             <Button
               size="sm"
               variant="secondary"
@@ -564,7 +610,13 @@ export function FoldToolWindow({
           {tuck.note && <p className={styles.note}>{tuck.note}</p>}
           {tuck.target && <FoldChoiceStepperRow stepper={tuck.target} />}
           {tuck.additional?.map((item) => (
-            <ToggleRow key={item.label} label={item.label} checked={item.checked} disabled={item.disabled} onChange={item.toggle} />
+            <ToggleRow
+              key={item.label}
+              label={item.label}
+              checked={item.checked}
+              disabled={item.disabled}
+              onChange={item.toggle}
+            />
           ))}
           {!resolution && tuck.order && <FoldChoiceStepperRow stepper={tuck.order} />}
         </div>

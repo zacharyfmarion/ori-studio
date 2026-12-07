@@ -64,13 +64,7 @@ function ExportMenu({
   return (
     <DropdownMenu.Root>
       <MenuIconButton label={label} icon={<FileDown size={14} />} />
-      <MenuContent
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        collisionPadding={8}
-        loop
-      >
+      <MenuContent side="bottom" align="start" sideOffset={6} collisionPadding={8} loop>
         {SEGMENT_EXPORT_FORMATS.map((meta) => (
           <MenuItem key={meta.format} onSelect={() => onExport(meta.format)}>
             <MenuItemLabel>{exportFormatLabel(meta.format, t)}</MenuItemLabel>
@@ -101,7 +95,11 @@ export interface CpSelectionToolbarProps {
   foldWithLayerOrder: (lineIds: readonly number[]) => void;
 }
 
-export function CpSelectionToolbar({ container, fold, foldWithLayerOrder }: CpSelectionToolbarProps) {
+export function CpSelectionToolbar({
+  container,
+  fold,
+  foldWithLayerOrder,
+}: CpSelectionToolbarProps) {
   const { t } = useTranslation();
   const selection = useWorkspaceStore((s) => s.oristudioCpSelection);
   const cpDocument = useWorkspaceStore((s) => s.oristudioCpDocument?.document ?? null);
@@ -212,7 +210,10 @@ export function CpSelectionToolbar({ container, fold, foldWithLayerOrder }: CpSe
             aria-label={action.label}
             // While it cannot act, its tooltip says why; otherwise it names
             // the key, as the viewport bar's Fold does.
-            title={(action.disabled ? action.hint : undefined) ?? (key ? `${action.label} (${key})` : action.label)}
+            title={
+              (action.disabled ? action.hint : undefined) ??
+              (key ? `${action.label} (${key})` : action.label)
+            }
             disabled={action.disabled}
             onClick={action.run}
           >
@@ -235,10 +236,7 @@ export function CpSelectionToolbar({ container, fold, foldWithLayerOrder }: CpSe
       <IconButton
         size="sm"
         variant="toolbar"
-        title={t(
-          'panels:creasePattern.selectionToolbar.simulateInline',
-          'Simulate inline'
-        )}
+        title={t('panels:creasePattern.selectionToolbar.simulateInline', 'Simulate inline')}
         onClick={() => runAndDismiss(() => void simulateSelectionInline())}
       >
         <PictureInPicture2 size={14} />

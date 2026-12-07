@@ -232,7 +232,9 @@ describe('CpFoldedFigureToolbar', () => {
     const exportFigure = vi.fn();
     const figure = makeFigure();
     render(figure, makeDeps({ exportFigure }));
-    const exportButton = buttons().find((button) => button.getAttribute('aria-label') === 'Export…');
+    const exportButton = buttons().find(
+      (button) => button.getAttribute('aria-label') === 'Export…'
+    );
     expect(exportButton?.getAttribute('aria-haspopup')).toBeNull();
     act(() => {
       exportButton?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -258,9 +260,7 @@ describe('CpFoldedFigureToolbar', () => {
 
     /** Menu content portals to `body`, so read the rows from there. */
     function rows(): HTMLElement[] {
-      return Array.from(
-        document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')
-      );
+      return Array.from(document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]'));
     }
 
     it('holds the render style, side, colours, shadow and auxiliary creases as rows of one menu', () => {
@@ -282,7 +282,10 @@ describe('CpFoldedFigureToolbar', () => {
       // check — so the labels line up without any row reserving an empty one.
       for (const row of rows()) {
         if (row.getAttribute('role') === 'menuitemcheckbox') continue;
-        expect(row.querySelector('[data-menu-icon]')?.childElementCount, row.textContent ?? '').toBe(1);
+        expect(
+          row.querySelector('[data-menu-icon]')?.childElementCount,
+          row.textContent ?? ''
+        ).toBe(1);
       }
       expect(document.querySelectorAll('[role="menu"] input[type="color"]')).toHaveLength(3);
       expect(document.querySelector('[role="menuitemcheckbox"]')?.textContent).toBe('Shadow');
@@ -340,7 +343,9 @@ describe('CpFoldedFigureToolbar', () => {
       const side = rows().find((row) => row.textContent === 'Side');
       expect(side?.getAttribute('data-disabled')).not.toBeNull();
       expect(side?.getAttribute('title')).toBe('Turn a 3D model with Other side');
-      const checks = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]'));
+      const checks = Array.from(
+        document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')
+      );
       // Re-pinned for Phase 5: the existing-crease switch follows the light.
       expect(checks.map((row) => row.textContent)).toEqual(['Lighting', 'Auxiliary creases']);
       expect(checks[0]?.getAttribute('data-disabled')).toBeNull();
@@ -389,8 +394,17 @@ describe('CpFoldedFigureToolbar', () => {
       const openLayerOrder = vi.fn();
       const figure = solved();
       render(figure, makeDeps({ openLayerOrder }));
-      const words = buttons().map((button) => button.getAttribute('aria-label') ?? button.textContent);
-      expect(words).toEqual(['Flip', 'Style', 'Another solution', 'Layer order…', 'Duplicate', 'Delete']);
+      const words = buttons().map(
+        (button) => button.getAttribute('aria-label') ?? button.textContent
+      );
+      expect(words).toEqual([
+        'Flip',
+        'Style',
+        'Another solution',
+        'Layer order…',
+        'Duplicate',
+        'Delete',
+      ]);
       // A word needs no icon's tooltip to be named, and it has no icon.
       expect(entry()?.querySelector('svg')).toBeNull();
       act(() => {
@@ -402,7 +416,9 @@ describe('CpFoldedFigureToolbar', () => {
     it('is refused, not removed, where it cannot open, so its reason stays reachable', () => {
       const openLayerOrder = vi.fn();
       render(
-        solved({ folded3d: { model: { state: 'Front0' }, verdict: { verdict: 'folded' } } } as Partial<OristudioCpFoldedFigureEntry>),
+        solved({
+          folded3d: { model: { state: 'Front0' }, verdict: { verdict: 'folded' } },
+        } as Partial<OristudioCpFoldedFigureEntry>),
         makeDeps({ openLayerOrder })
       );
       const button = entry();
@@ -438,11 +454,15 @@ describe('CpFoldedFigureToolbar', () => {
       },
     } as unknown as Partial<OristudioCpFoldedFigureEntry>);
     const initial = useWorkspaceStore.getInitialState();
-    useWorkspaceStore.setState({ oristudioCpFoldedFigures: [figure], oristudioCpActiveFoldedFigureId: figure.id });
+    useWorkspaceStore.setState({
+      oristudioCpFoldedFigures: [figure],
+      oristudioCpActiveFoldedFigureId: figure.id,
+    });
     try {
       render(figure, makeDeps({ holdStill: vi.fn() }));
       expect(labels().slice(0, 3)).toEqual(['Flip', 'Hold still', 'Style']);
-      const holdStill = () => buttons().find((button) => button.getAttribute('aria-label') === 'Hold still');
+      const holdStill = () =>
+        buttons().find((button) => button.getAttribute('aria-label') === 'Hold still');
       expect(holdStill()?.getAttribute('aria-pressed')).toBe('false');
       act(() => useWorkspaceStore.getState().armOristudioCpHeldFacePick(figure.id));
       expect(holdStill()?.getAttribute('aria-pressed')).toBe('true');

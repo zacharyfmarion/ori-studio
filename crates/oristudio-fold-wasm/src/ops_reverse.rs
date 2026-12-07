@@ -63,6 +63,8 @@ pub const MAX_ORDERS: usize = 8;
 /// names its line, moving side and seed.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct AlongReverse {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub line: LineInput,
     /// A sheet point whose image is on the tip side, when nothing else says.
     #[serde(default)]

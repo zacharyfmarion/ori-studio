@@ -4,7 +4,10 @@ import { prepareSpatialDrawPlan } from './spatialDrawPlan';
 import { precreasedStacks } from './spatialFrameEmulator.testSupport';
 
 it('moves whole faces, keeping each one’s triangles in their order', () => {
-  const { order, mesh } = precreasedStacks(3, [{ columns: 2, layers: 3 }, { columns: 2, layers: 2 }]);
+  const { order, mesh } = precreasedStacks(3, [
+    { columns: 2, layers: 3 },
+    { columns: 2, layers: 2 },
+  ]);
   const laid = spatialDrawLayout(order, mesh.faceIndices);
   expect(laid.faceIndices).toHaveLength(mesh.faceIndices.length);
   const covered = new Set<number>();
@@ -16,9 +19,13 @@ it('moves whole faces, keeping each one’s triangles in their order', () => {
       edgeCount: range.edgeCount,
     });
     expect(
-      Array.from(laid.faceIndices.subarray(moved.faceIndexStart, moved.faceIndexStart + moved.faceIndexCount))
+      Array.from(
+        laid.faceIndices.subarray(moved.faceIndexStart, moved.faceIndexStart + moved.faceIndexCount)
+      )
     ).toEqual(
-      Array.from(mesh.faceIndices.subarray(range.faceIndexStart, range.faceIndexStart + range.faceIndexCount))
+      Array.from(
+        mesh.faceIndices.subarray(range.faceIndexStart, range.faceIndexStart + range.faceIndexCount)
+      )
     );
     for (let i = 0; i < moved.faceIndexCount; i++) covered.add(moved.faceIndexStart + i);
     for (let t = 0; t < moved.faceIndexCount / 3; t++)
@@ -53,10 +60,16 @@ it('lays each display layer out whole, bottom first, its faces in face order', (
 it('lays a plane out a stack at a time, each bottom first, whatever its layers’ numbers', () => {
   // Two stacks side by side, turned over, so each one's first layer by
   // number is its top: layers 0–2 (2 at the bottom) and 3–4 (4 at the bottom).
-  const { order, mesh } = precreasedStacks(2, [{ columns: 2, layers: 3 }, { columns: 1, layers: 2 }]);
+  const { order, mesh } = precreasedStacks(2, [
+    { columns: 2, layers: 3 },
+    { columns: 1, layers: 2 },
+  ]);
   const flipped = {
     ...order,
-    planes: order.planes.map((p) => ({ ...p, orders: p.orders.map(([lo, hi]) => [hi, lo] as [number, number]) })),
+    planes: order.planes.map((p) => ({
+      ...p,
+      orders: p.orders.map(([lo, hi]) => [hi, lo] as [number, number]),
+    })),
   };
   const laid = spatialDrawLayout(flipped, mesh.faceIndices);
   const plane = flipped.planes[0]!;
@@ -71,7 +84,9 @@ it('lays a plane out a stack at a time, each bottom first, whatever its layers�
 it('places the layers of a cycle too, after the ones it can sort', () => {
   const { order, mesh } = precreasedStacks(2, [{ columns: 2, layers: 3 }], { cycle: true });
   const laid = spatialDrawLayout(order, mesh.faceIndices);
-  const starts = order.ranges.map((_, f) => laid.order.ranges[f]!.faceIndexStart).sort((a, b) => a - b);
+  const starts = order.ranges
+    .map((_, f) => laid.order.ranges[f]!.faceIndexStart)
+    .sort((a, b) => a - b);
   expect(starts).toEqual(order.ranges.map((_, f) => 6 * f));
 });
 

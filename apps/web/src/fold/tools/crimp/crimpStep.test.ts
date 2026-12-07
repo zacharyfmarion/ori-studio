@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { bookScene, flatSquareLandmarks, flatSquareScene } from '../../canvas/foldCanvas.fixtures';
-import { foldPickIndex, resolveFoldPick, type FoldPick, type FoldPickIndex } from '../../canvas/foldPicking';
+import {
+  foldPickIndex,
+  resolveFoldPick,
+  type FoldPick,
+  type FoldPickIndex,
+} from '../../canvas/foldPicking';
 import type { FoldCompletionChoice, FoldOpeningChoice } from '../../document/foldSequenceDocument';
 import { crimpInput } from '../foldToolRegistry';
 import { buildCrimpStep, crimpLines, crimpPicks, type FoldCrimpIntent } from './crimpStep';
@@ -32,10 +37,20 @@ function intent(picks: readonly FoldPick[], extra: Partial<FoldCrimpIntent> = {}
 
 describe('the crimp’s step', () => {
   it('takes its first line’s clicks, then its second line’s', () => {
-    expect(crimpPicks({ lineMode: 'free', picks: ['a', 'b', 'c', 'd'] })).toEqual({ first: ['a', 'b'], second: ['c', 'd'] });
+    expect(crimpPicks({ lineMode: 'free', picks: ['a', 'b', 'c', 'd'] })).toEqual({
+      first: ['a', 'b'],
+      second: ['c', 'd'],
+    });
     // An axiom's clicks, then the second line's.
-    expect(crimpPicks({ lineMode: 'axiom-5', picks: ['a', 'b', 'c', 'd'] })).toEqual({ first: ['a', 'b', 'c'], second: ['d'] });
-    expect(crimpInput('axiom-2', 'crease').steps.map((step) => step.snap)).toEqual(['point', 'point', 'crease-required']);
+    expect(crimpPicks({ lineMode: 'axiom-5', picks: ['a', 'b', 'c', 'd'] })).toEqual({
+      first: ['a', 'b', 'c'],
+      second: ['d'],
+    });
+    expect(crimpInput('axiom-2', 'crease').steps.map((step) => step.snap)).toEqual([
+      'point',
+      'point',
+      'crease-required',
+    ]);
     // One model per pair: what the click counter is kept for.
     expect(crimpInput('free', 'free')).toBe(crimpInput('free', 'free'));
   });
@@ -49,7 +64,10 @@ describe('the crimp’s step', () => {
 
     const opening: FoldOpeningChoice = { upper: [[0.5, 0.9]] };
     const order: FoldCompletionChoice = { faces: [[0.1, 0.1]], orders: [] };
-    const built = buildCrimpStep(intent([...first, ...second], { kind: 'outside', openings: [opening], completion: order }), index);
+    const built = buildCrimpStep(
+      intent([...first, ...second], { kind: 'outside', openings: [opening], completion: order }),
+      index
+    );
     if (built.status !== 'built') throw new Error(built.status);
     expect(built.op).toMatchObject({
       kind: 'crimp',
@@ -93,7 +111,10 @@ describe('the crimp’s step', () => {
     const first = [free(index, 0.2, 0.6), free(index, 0.8, 0.6)];
     const off = [free(index, 1.5, 1.5), free(index, 1.6, 1.8)];
     const built = buildCrimpStep(intent([...first, ...off]), index);
-    expect(built).toMatchObject({ status: 'refused', refused: { refusal: { code: 'crimp_misses_tip' } } });
+    expect(built).toMatchObject({
+      status: 'refused',
+      refused: { refusal: { code: 'crimp_misses_tip' } },
+    });
   });
 
   it('draws each line across the paper once it is located', () => {
@@ -104,7 +125,10 @@ describe('the crimp’s step', () => {
     // From edge to edge of the sheet, along y = 0.6.
     expect(located.first?.map((point) => Math.round(point.y * 1e6) / 1e6)).toEqual([0.6, 0.6]);
     expect(Math.abs((located.first?.[0]?.x ?? 0) - (located.first?.[1]?.x ?? 0))).toBeCloseTo(1, 6);
-    const both = crimpLines(intent([...first, free(index, 0.2, 0.8), free(index, 0.8, 0.8)]), index);
+    const both = crimpLines(
+      intent([...first, free(index, 0.2, 0.8), free(index, 0.8, 0.8)]),
+      index
+    );
     expect(both.second?.map((point) => Math.round(point.y * 1e6) / 1e6)).toEqual([0.8, 0.8]);
   });
 });

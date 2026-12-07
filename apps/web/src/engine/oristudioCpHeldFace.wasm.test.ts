@@ -55,8 +55,18 @@ function everyLine(wasm: CpWasm, document: number): number[] {
 
 /** Each face's ring on the sheet, in kernel face order, from a fold's paper scene. */
 function sheetRings(wasm: CpWasm, document: number, lines: number[]): Point[][] {
-  const figure = wasm.folded_figure_fold_selected(document, lines, 1, 'Order5', null, 0) as OristudioCpFoldedFigureResult;
-  const scene = wasm.folded_figure_paper_scene(figure.handle, document) as OristudioCpFoldedPaperScene;
+  const figure = wasm.folded_figure_fold_selected(
+    document,
+    lines,
+    1,
+    'Order5',
+    null,
+    0
+  ) as OristudioCpFoldedFigureResult;
+  const scene = wasm.folded_figure_paper_scene(
+    figure.handle,
+    document
+  ) as OristudioCpFoldedPaperScene;
   wasm.free_folded_figure(figure.handle);
   return scene.faces.map((face) => face.points.map((point) => scene.sheet_points[point]!));
 }
@@ -89,7 +99,11 @@ describe.skipIf(!wasmAvailable)('the CP bridge, holding a face still', () => {
   });
 
   function heldAt(document: number, spot: Point | null | undefined): OristudioCpHeldFace {
-    const held = wasm.starting_face_at(document, everyLine(wasm, document), spot) as OristudioCpHeldFace | null;
+    const held = wasm.starting_face_at(
+      document,
+      everyLine(wasm, document),
+      spot
+    ) as OristudioCpHeldFace | null;
     if (!held) throw new Error('the lines trace no faces');
     return held;
   }
@@ -127,7 +141,9 @@ describe.skipIf(!wasmAvailable)('the CP bridge, holding a face still', () => {
     const held = heldAt(document, null);
     expect(held.starting_face_id).toBe(1);
     expect(held.found).toBe('middle');
-    expect(held.ring.some((corner) => Math.abs(corner.x) < 1e-9 && Math.abs(corner.y) < 1e-9)).toBe(true);
+    expect(held.ring.some((corner) => Math.abs(corner.x) < 1e-9 && Math.abs(corner.y) < 1e-9)).toBe(
+      true
+    );
     wasm.free_document(document);
   });
 
@@ -145,7 +161,10 @@ describe.skipIf(!wasmAvailable)('the CP bridge, holding a face still', () => {
       [13, false],
       [1, false],
     ] as const) {
-      const held = wasm.fold_source_held_at(source, centroid(rings[face - 1]!)) as OristudioCpHeldSource | null;
+      const held = wasm.fold_source_held_at(
+        source,
+        centroid(rings[face - 1]!)
+      ) as OristudioCpHeldSource | null;
       if (!held) throw new Error('the source traces no faces');
       expect(Object.keys(held).sort()).toEqual(['held', 'other_side', 'source']);
       expect(held.held.starting_face_id).toBe(face);
@@ -163,7 +182,8 @@ describe.skipIf(!wasmAvailable)('the CP bridge, holding a face still', () => {
         null,
         0
       ) as OristudioCpFoldWithOrderResult;
-      if (folded.status !== 'folded') throw new Error(`face ${face} refused: ${JSON.stringify(folded.refusal)}`);
+      if (folded.status !== 'folded')
+        throw new Error(`face ${face} refused: ${JSON.stringify(folded.refusal)}`);
       wasm.free_folded_figure(folded.handle);
     }
     wasm.free_document(document);
@@ -171,7 +191,11 @@ describe.skipIf(!wasmAvailable)('the CP bridge, holding a face still', () => {
 
   it('refuses a source whose digest is not its creases’', () => {
     const document = open(wasm, KABUTO);
-    const source = wasm.fold_source_of_selection(document, everyLine(wasm, document), 1) as OristudioCpFoldSource;
+    const source = wasm.fold_source_of_selection(
+      document,
+      everyLine(wasm, document),
+      1
+    ) as OristudioCpFoldSource;
     for (const drifted of [
       { ...source, digest: '0000000000000000' },
       { ...source, starting_face_id: 2 },

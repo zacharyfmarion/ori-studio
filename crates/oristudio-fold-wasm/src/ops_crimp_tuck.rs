@@ -55,7 +55,7 @@ use crate::compound::{
 };
 use crate::resolve::{self, Rejection, check_choices, finite_point, model_line};
 use crate::wire::{
-    AlongLine, Applied, BridgeError, Choices, LineInput, Motion, Outcome, Point, Refusal,
+    AlongLine, Applied, BridgeError, Choices, LineInput, Motion, Op, Outcome, Point, Refusal,
     SeedInput, Takes,
 };
 use crate::{FoldEngine, bridge_error, parse_choices, parse_op_as, to_js_value};
@@ -121,6 +121,8 @@ pub(crate) fn within_ms(budget_ms: f64) -> CompletionLimits {
 /// A crimp (`FoldCrimpOp`).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct CrimpOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     /// ℓ1, the line nearer the body.
     pub line: LineInput,
     /// ℓ2, the line nearer the tip.
@@ -153,6 +155,8 @@ impl CrimpOp {
 /// A tuck (`FoldTuckOp`): valley under its target, mountain over it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct TuckOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub line: LineInput,
     pub direction: Direction,
     #[serde(default)]
@@ -648,16 +652,63 @@ impl CompoundLanded for Kept {
 
 /// A crimp or tuck its own call landed, not held yet, with what its step
 /// stores.
-type Landing = (Box<Kept>, StoredChoices);
+type Landing = (crate::bridge::Held, StoredChoices);
 
 /// What a crimp's or tuck's own call came to, before its states are held.
 enum Tried {
-    Landed(Landing),
+    Landed(Box<Landing>),
     ChooseOpening(Box<CrimpAnalysis>),
     ChooseOrder {
         count: ChoiceCount,
         candidates: Vec<Landing>,
     },
+}
+
+fn candidate_orders(
+    parent: &crate::spatial::compound::CompoundParent<'_>,
+    count: ChoiceCount,
+    candidates: impl Iterator<Item = Result<Landing, Rejection>>,
+) -> Result<Tried, Rejection> {
+    if matches!(parent, crate::spatial::compound::CompoundParent::Flat(_)) {
+        return Ok(Tried::ChooseOrder {
+            count,
+            candidates: candidates.collect::<Result<_, _>>()?,
+        });
+    }
+    let mut valid = Vec::new();
+    let mut refusal = None;
+    let mut checked = 0;
+    for result in candidates {
+        checked += 1;
+        match result {
+            Ok(landing) => valid.push(landing),
+            Err(Rejection::Refused(r)) => {
+                refusal.get_or_insert(r);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    let exact = count.exact && count.orders == checked;
+    if valid.is_empty() {
+        let r = if exact {
+            refusal.unwrap_or_else(|| oristudio_fold::FoldRefusal::NoOrder { faces: vec![] }.into())
+        } else {
+            oristudio_fold::FoldRefusal::BudgetExceeded {
+                limit: oristudio_fold::complete::BudgetLimit::Nodes,
+                nodes: checked,
+            }
+            .into()
+        };
+        return Err(Rejection::Refused(r));
+    }
+    let count = ChoiceCount {
+        orders: valid.len() as u64,
+        exact,
+    };
+    Ok(Tried::ChooseOrder {
+        count,
+        candidates: valid,
+    })
 }
 
 impl Bridge {
@@ -668,35 +719,45 @@ impl Bridge {
         op: &CrimpOp,
         choices: &Choices,
     ) -> Result<Outcome<CompoundTried>, BridgeError> {
-        // A compound fold needs flat paper (plan D6).
-        let parent = match self.flat_parent(state, "crimp")? {
-            Ok(parent) => parent,
-            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        let wire = Op::Crimp(op.clone());
+        let working = match settle(crate::spatial::compound::CompoundParent::new(
+            self.state(state)?,
+            &wire,
+            choices,
+        ))? {
+            Ok(working) => working,
+            Err(r) => return Ok(Outcome::Refused(r)),
         };
+        let parent = working.flat();
         let resolved =
             check_choices(op.takes(), choices).and_then(|()| resolve_crimp(parent, op, choices));
         let step = match settle(resolved)? {
             Ok(step) => step,
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
         };
-        let kept = |folded: CrimpFolded| -> Landing {
+        let kept = |folded: CrimpFolded| -> Result<Landing, Rejection> {
             let stored = stored(&folded.report.stored);
-            (Box::new(Kept::crimp(parent, &step.fold, folded)), stored)
+            Ok((
+                working.prepare(state, Box::new(Kept::crimp(parent, &step.fold, folded)))?,
+                stored,
+            ))
         };
-        let tried = match parent.crimp_fold(&step.fold, &step.choices) {
-            Ok(CrimpOutcome::Landed(folded)) => Tried::Landed(kept(*folded)),
-            Ok(CrimpOutcome::ChooseOpening(analysis)) => Tried::ChooseOpening(analysis),
-            Ok(CrimpOutcome::ChooseOrder(choice)) => Tried::ChooseOrder {
-                count: choice.count(),
-                candidates: picks(&sizes(choice.completions()))
-                    .iter()
-                    .filter_map(|pick| choice.pick(pick).ok())
-                    .map(kept)
-                    .collect(),
-            },
-            Err(refused) => return Ok(Outcome::Refused(compound_refusal(refused))),
-        };
-        Ok(Outcome::Ok(self.hold_tried(state, tried)))
+        let tried = (|| {
+            Ok(match parent.crimp_fold(&step.fold, &step.choices) {
+                Ok(CrimpOutcome::Landed(folded)) => Tried::Landed(Box::new(kept(*folded)?)),
+                Ok(CrimpOutcome::ChooseOpening(analysis)) => Tried::ChooseOpening(analysis),
+                Ok(CrimpOutcome::ChooseOrder(choice)) => candidate_orders(
+                    &working,
+                    choice.count(),
+                    picks(&sizes(choice.completions()))
+                        .iter()
+                        .filter_map(|pick| choice.pick(pick).ok())
+                        .map(kept),
+                )?,
+                Err(refused) => return Err(Rejection::Refused(compound_refusal(refused))),
+            })
+        })();
+        Ok(settle(tried)?.map(|tried| self.hold_tried(tried)).into())
     }
 
     /// Fold a tuck: landed, or every order landed.
@@ -706,45 +767,55 @@ impl Bridge {
         op: &TuckOp,
         choices: &Choices,
     ) -> Result<Outcome<CompoundTried>, BridgeError> {
-        // A compound fold needs flat paper (plan D6).
-        let parent = match self.flat_parent(state, "tuck")? {
-            Ok(parent) => parent,
-            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        let wire = Op::Tuck(op.clone());
+        let working = match settle(crate::spatial::compound::CompoundParent::new(
+            self.state(state)?,
+            &wire,
+            choices,
+        ))? {
+            Ok(working) => working,
+            Err(r) => return Ok(Outcome::Refused(r)),
         };
+        let parent = working.flat();
         let resolved =
             check_choices(op.takes(), choices).and_then(|()| resolve_tuck(parent, op, choices));
         let step = match settle(resolved)? {
             Ok(step) => step,
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
         };
-        let kept = |folded: TuckFolded| -> Landing {
+        let kept = |folded: TuckFolded| -> Result<Landing, Rejection> {
             let stored = tuck_stored(&folded.report.stored);
-            (Box::new(Kept::tuck(parent, &step.fold, folded)), stored)
+            Ok((
+                working.prepare(state, Box::new(Kept::tuck(parent, &step.fold, folded)))?,
+                stored,
+            ))
         };
-        let tried = match parent.tuck_fold(&step.fold, &step.choices) {
-            Ok(TuckOutcome::Landed(folded)) => Tried::Landed(kept(*folded)),
-            Ok(TuckOutcome::ChooseOrder(choice)) => Tried::ChooseOrder {
-                count: choice.count(),
-                candidates: picks(&sizes(choice.completions()))
-                    .iter()
-                    .filter_map(|pick| choice.pick(pick).ok())
-                    .map(kept)
-                    .collect(),
-            },
-            Err(refused) => return Ok(Outcome::Refused(compound_refusal(refused))),
-        };
-        Ok(Outcome::Ok(self.hold_tried(state, tried)))
+        let tried = (|| {
+            Ok(match parent.tuck_fold(&step.fold, &step.choices) {
+                Ok(TuckOutcome::Landed(folded)) => Tried::Landed(Box::new(kept(*folded)?)),
+                Ok(TuckOutcome::ChooseOrder(choice)) => candidate_orders(
+                    &working,
+                    choice.count(),
+                    picks(&sizes(choice.completions()))
+                        .iter()
+                        .filter_map(|pick| choice.pick(pick).ok())
+                        .map(kept),
+                )?,
+                Err(refused) => return Err(Rejection::Refused(compound_refusal(refused))),
+            })
+        })();
+        Ok(settle(tried)?.map(|tried| self.hold_tried(tried)).into())
     }
 
     /// Hold every state a crimp's or tuck's call landed, in order, as `apply`
     /// holds a step of `parent`.
-    fn hold_tried(&mut self, parent: u32, tried: Tried) -> CompoundTried {
+    fn hold_tried(&mut self, tried: Tried) -> CompoundTried {
         let mut hold = |(kept, stored): Landing| Candidate {
-            step: self.hold_compound(kept, parent),
+            step: self.hold_step(kept),
             stored,
         };
         match tried {
-            Tried::Landed(landing) => CompoundTried::Landed(Box::new(hold(landing))),
+            Tried::Landed(landing) => CompoundTried::Landed(Box::new(hold(*landing))),
             Tried::ChooseOpening(analysis) => CompoundTried::ChooseOpening { analysis },
             Tried::ChooseOrder { count, candidates } => CompoundTried::ChooseOrder {
                 orders: count.orders,

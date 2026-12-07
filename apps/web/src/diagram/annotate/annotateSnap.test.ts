@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CP_MODEL_TO_CSS } from '../../cp-workspace/snapRadius';
-import { CP_COARSE_POINTER_SNAP_RADIUS, CP_DEFAULT_SNAP_RADIUS } from '../../lib/cpSnapRadiusSetting';
+import {
+  CP_COARSE_POINTER_SNAP_RADIUS,
+  CP_DEFAULT_SNAP_RADIUS,
+} from '../../lib/cpSnapRadiusSetting';
 import {
   placePoint,
   snapOutcome,
@@ -36,10 +39,28 @@ describe('what snaps (decision 9)', () => {
     const snapping = ANNOTATION_KINDS.filter(snapsWhenPlaced);
     expect([...snapping].sort()).toEqual(
       // A pinch's uncreased rest, a Fold step's mark, snaps as a line's ends do when one is dragged.
-      ['angle-mark', 'callout', 'circle', 'star', 'divisions', 'right-angle', 'hidden-line', 'uncreased-line', 'mountain-line', 'solid-line', 'valley-line'].sort()
+      [
+        'angle-mark',
+        'callout',
+        'circle',
+        'star',
+        'divisions',
+        'right-angle',
+        'hidden-line',
+        'uncreased-line',
+        'mountain-line',
+        'solid-line',
+        'valley-line',
+      ].sort()
     );
     // An arrow is drawn where it is drawn (Zach, 2026-10-05).
-    for (const arrow of ['valley-arrow', 'mountain-arrow', 'fold-unfold-arrow', 'push-arrow', 'white-arrow'] as const) {
+    for (const arrow of [
+      'valley-arrow',
+      'mountain-arrow',
+      'fold-unfold-arrow',
+      'push-arrow',
+      'white-arrow',
+    ] as const) {
       expect(snapsWhenPlaced(arrow), arrow).toBe(false);
     }
   });
@@ -72,12 +93,23 @@ describe('placePoint', () => {
       at: [0.6, 0.2],
       target: { at: [0.6, 0.2], kind: 'annotation' },
     });
-    expect(placePoint(context(), [0.63, 0.21], { free: false })).toEqual({ at: [0.63, 0.21], target: null });
+    expect(placePoint(context(), [0.63, 0.21], { free: false })).toEqual({
+      at: [0.63, 0.21],
+      target: null,
+    });
   });
 
   it('lands a line’s end on a point dividing equal divisions, as the sketch’s valley starts from the first quarter (Revision 2)', () => {
-    const divisions = annotation({ kind: 'divisions', from: [0.2, 0.5], to: [0.6, 0.5], parts: 4, offset: 2.5 });
-    expect(placePoint(context({ annotations: [divisions] }), [0.305, 0.51], { free: false })).toEqual({
+    const divisions = annotation({
+      kind: 'divisions',
+      from: [0.2, 0.5],
+      to: [0.6, 0.5],
+      parts: 4,
+      offset: 2.5,
+    });
+    expect(
+      placePoint(context({ annotations: [divisions] }), [0.305, 0.51], { free: false })
+    ).toEqual({
       at: [0.3, 0.5],
       target: { at: [0.3, 0.5], kind: 'annotation' },
     });
@@ -85,7 +117,9 @@ describe('placePoint', () => {
 
   it('lands where it was put with ⌘ held, with the switch off, or on the annotation in hand', () => {
     expect(placePoint(context(), [0.61, 0.21], { free: true }).target).toBeNull();
-    expect(placePoint(context({ enabled: false }), [0.61, 0.21], { free: false }).target).toBeNull();
+    expect(
+      placePoint(context({ enabled: false }), [0.61, 0.21], { free: false }).target
+    ).toBeNull();
     expect(placePoint(context(), [0.61, 0.21], { free: false, ignore: line.id }).target).toBeNull();
   });
 });
@@ -93,10 +127,14 @@ describe('placePoint', () => {
 describe('snapOutcome', () => {
   it('says a mark snapped before it says how it did not, and a sign never snaps', () => {
     expect(snapOutcome('circle', { enabled: true, free: false, snapped: true })).toBe('snapped');
-    expect(snapOutcome('valley-line', { enabled: true, free: true, snapped: true })).toBe('snapped');
+    expect(snapOutcome('valley-line', { enabled: true, free: true, snapped: true })).toBe(
+      'snapped'
+    );
     expect(snapOutcome('valley-line', { enabled: true, free: true, snapped: false })).toBe('free');
     expect(snapOutcome('valley-line', { enabled: false, free: true, snapped: false })).toBe('off');
-    expect(snapOutcome('hidden-line', { enabled: true, free: false, snapped: false })).toBe('nothing_near');
+    expect(snapOutcome('hidden-line', { enabled: true, free: false, snapped: false })).toBe(
+      'nothing_near'
+    );
     expect(snapOutcome('label', { enabled: true, free: false, snapped: false })).toBe('none');
     expect(snapOutcome('push-arrow', { enabled: true, free: false, snapped: false })).toBe('none');
   });

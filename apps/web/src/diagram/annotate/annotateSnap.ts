@@ -35,7 +35,9 @@ export function snapRadiusCss(setting: number): number {
  * out.
  */
 export function snapRadiusUnits(setting: number, screenPerUnit: number): number {
-  return screenPerUnit > 0 && Number.isFinite(screenPerUnit) ? snapRadiusCss(setting) / screenPerUnit : 0;
+  return screenPerUnit > 0 && Number.isFinite(screenPerUnit)
+    ? snapRadiusCss(setting) / screenPerUnit
+    : 0;
 }
 
 /**
@@ -99,7 +101,10 @@ export function snapsEnd(kind: DiagramAnnotationKind, end: 'from' | 'to'): boole
  * which is on what the text names, as a callout's point is, though its words,
  * as every label's, are put beside it and never snap.
  */
-export function snapsAnchor(annotation: Pick<KnownDiagramAnnotation, 'kind' | 'offsetPt'>, end: 'from' | 'to'): boolean {
+export function snapsAnchor(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'offsetPt'>,
+  end: 'from' | 'to'
+): boolean {
   return snapsEnd(annotation.kind, end) || (end === 'from' && isHungText(annotation));
 }
 

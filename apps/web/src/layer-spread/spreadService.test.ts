@@ -36,7 +36,9 @@ class WorkerMock implements SpreadWorker {
     this.terminated = true;
   }
   reply() {
-    this.onmessage?.({ data: { kind: 'ready', generation: this.requests[0]!.generation, solution } } as never);
+    this.onmessage?.({
+      data: { kind: 'ready', generation: this.requests[0]!.generation, solution },
+    } as never);
   }
 }
 describe('spread worker lifecycle', () => {
@@ -45,13 +47,31 @@ describe('spread worker lifecycle', () => {
     const entryBytes = 2 * JSON.stringify(input).length + 8 * solution.heights.length + 2048;
     const service = new SpreadService(() => worker, 2 * entryBytes);
     const stringify = vi.spyOn(JSON, 'stringify');
-    const second = { ...input, xy: [[0, 0], [2, 0], [0, 1]] as [number, number][] };
-    const third = { ...input, xy: [[0, 0], [3, 0], [0, 1]] as [number, number][] };
+    const second = {
+      ...input,
+      xy: [
+        [0, 0],
+        [2, 0],
+        [0, 1],
+      ] as [number, number][],
+    };
+    const third = {
+      ...input,
+      xy: [
+        [0, 0],
+        [3, 0],
+        [0, 1],
+      ] as [number, number][],
+    };
     const solve = async (value: SpreadInput) => {
       const lease = service.acquire(value);
-      worker.onmessage?.({ data: {
-        kind: 'ready', generation: worker.requests.at(-1)!.generation, solution,
-      } } as never);
+      worker.onmessage?.({
+        data: {
+          kind: 'ready',
+          generation: worker.requests.at(-1)!.generation,
+          solution,
+        },
+      } as never);
       await lease.promise;
       lease.release();
     };
@@ -120,8 +140,17 @@ describe('spread worker lifecycle', () => {
 
 describe('a solver’s refusal, kept', () => {
   const answer = (worker: WorkerMock, kind: 'refused' | 'unavailable', message: string) =>
-    worker.onmessage?.({ data: { kind, generation: worker.requests.at(-1)!.generation, message } } as never);
-  const other = { ...input, xy: [[0, 0], [2, 0], [0, 1]] as [number, number][] };
+    worker.onmessage?.({
+      data: { kind, generation: worker.requests.at(-1)!.generation, message },
+    } as never);
+  const other = {
+    ...input,
+    xy: [
+      [0, 0],
+      [2, 0],
+      [0, 1],
+    ] as [number, number][],
+  };
 
   it('answers an input its solver refused at once, with the one refusal it kept, and solves nothing again', async () => {
     const workers: WorkerMock[] = [];
@@ -135,7 +164,9 @@ describe('a solver’s refusal, kept', () => {
       answer(workers[0]!, 'refused', 'Invalid spread geometry: non-convex spatial cell piece');
       const refusal = await first.promise.catch((error: unknown) => error);
       expect(refusal).toBeInstanceOf(Error);
-      expect((refusal as Error).message).toBe('Invalid spread geometry: non-convex spatial cell piece');
+      expect((refusal as Error).message).toBe(
+        'Invalid spread geometry: non-convex spatial cell piece'
+      );
       // Asked again, of the same content: the kept refusal, the same error, and no worker asked.
       const again = service.acquire(structuredClone(input));
       await expect(again.promise).rejects.toBe(refusal);
@@ -195,7 +226,9 @@ describe('a solver’s refusal, kept', () => {
       expect(service.retainedBytes).toBe(refusalBytes);
       // A solution that needs the room: the refusal goes, and the input is asked of the solver again.
       const second = service.acquire(other);
-      worker.onmessage?.({ data: { kind: 'ready', generation: worker.requests.at(-1)!.generation, solution } } as never);
+      worker.onmessage?.({
+        data: { kind: 'ready', generation: worker.requests.at(-1)!.generation, solution },
+      } as never);
       await second.promise.catch(() => undefined);
       const third = service.acquire(input);
       expect(worker.requests).toHaveLength(3);
@@ -237,20 +270,35 @@ it('preempts a thumbnail for the active pose and resumes its still-retained leas
 });
 
 describe('recycled spread workers', () => {
-  const other = { ...input, xy: [[0, 0], [2, 0], [0, 1]] as [number, number][] };
+  const other = {
+    ...input,
+    xy: [
+      [0, 0],
+      [2, 0],
+      [0, 1],
+    ] as [number, number][],
+  };
   function setup() {
     const workers: WorkerMock[] = [];
-    const service = new SpreadService(() => {
-      const worker = new WorkerMock();
-      workers.push(worker);
-      return worker;
-    }, undefined, undefined, undefined, undefined, 'recycle');
+    const service = new SpreadService(
+      () => {
+        const worker = new WorkerMock();
+        workers.push(worker);
+        return worker;
+      },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'recycle'
+    );
     return { workers, service };
   }
 
   it('frees completed workers while preserving shared leases and cached solutions', async () => {
     const { workers, service } = setup();
-    const a = service.acquire(input), b = service.acquire(structuredClone(input));
+    const a = service.acquire(input),
+      b = service.acquire(structuredClone(input));
     a.release();
     expect(workers).toHaveLength(1);
     expect(workers[0]!.terminated).toBe(false);
@@ -266,7 +314,8 @@ describe('recycled spread workers', () => {
 
   it('starts a fresh worker for queued requests and ignores old callbacks', async () => {
     const { workers, service } = setup();
-    const a = service.acquire(input), b = service.acquire(other);
+    const a = service.acquire(input),
+      b = service.acquire(other);
     workers[0]!.reply();
     expect(await a.promise).toBe(solution);
     expect(workers[0]!.terminated).toBe(true);
@@ -283,7 +332,8 @@ describe('recycled spread workers', () => {
 
   it('preempts then resumes a thumbnail on a new worker after the active solve', async () => {
     const { workers, service } = setup();
-    const thumbnail = service.acquire(input, 0), active = service.acquire(other, 1);
+    const thumbnail = service.acquire(input, 0),
+      active = service.acquire(other, 1);
     expect(workers[0]!.terminated).toBe(true);
     workers[0]!.reply();
     expect(service.peek(input)).toBeNull();
@@ -299,7 +349,8 @@ describe('recycled spread workers', () => {
 
   it('cancels the last lease, drains the queue and rejects stale completion', async () => {
     const { workers, service } = setup();
-    const a = service.acquire(input), b = service.acquire(other);
+    const a = service.acquire(input),
+      b = service.acquire(other);
     a.release();
     await expect(a.promise).rejects.toMatchObject({ name: 'AbortError' });
     workers[0]!.reply();
@@ -315,7 +366,8 @@ describe('recycled spread workers', () => {
     vi.useFakeTimers();
     const { workers, service } = setup();
     try {
-      const a = service.acquire(input), b = service.acquire(other);
+      const a = service.acquire(input),
+        b = service.acquire(other);
       const rejected = expect(a.promise).rejects.toThrow('time budget');
       await vi.advanceTimersByTimeAsync(15_000);
       await rejected;

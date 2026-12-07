@@ -11,17 +11,31 @@ function entry(id: string | null, raised = false): FoldPathEntry {
     state: { generation: 1, id: id === null ? 0 : Number(id.slice(1)) },
     summary: raised ? { spatial: true } : {},
   } as unknown as FoldSessionNode;
-  return { id, key: id ?? 'sheet', node: null, kind: id === null ? 'sheet' : 'fold', number: null, status: 'ok', session, branches: null };
+  return {
+    id,
+    key: id ?? 'sheet',
+    node: null,
+    kind: id === null ? 'sheet' : 'fold',
+    number: null,
+    status: 'ok',
+    session,
+    branches: null,
+  };
 }
 
 /** The sheet, then `s1`… with the steps named in `raised` 3D. */
 function path(count: number, ...raised: number[]): FoldPathEntry[] {
-  return [entry(null), ...Array.from({ length: count }, (_, k) => entry(`s${k + 1}`, raised.includes(k + 1)))];
+  return [
+    entry(null),
+    ...Array.from({ length: count }, (_, k) => entry(`s${k + 1}`, raised.includes(k + 1))),
+  ];
 }
 
 /** `entries` with the step at `index` not landed yet: pending, its summary unknown. */
 function landing(entries: FoldPathEntry[], index: number): FoldPathEntry[] {
-  return entries.map((landed, k) => (k === index ? { ...landed, status: 'pending', session: FOLD_PENDING_NODE } : landed));
+  return entries.map((landed, k) =>
+    k === index ? { ...landed, status: 'pending', session: FOLD_PENDING_NODE } : landed
+  );
 }
 
 describe('repeatPaper (fold-3d-repeat R19)', () => {

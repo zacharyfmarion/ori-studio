@@ -14,8 +14,8 @@ describe('BoundsIndex', () => {
       for (let y = -1; y <= 7500; y += 131)
         expect(index.at(x, y, 1).sort((a, b) => a - b)).toEqual(
           bounds.flatMap((b, i) =>
-            x >= b.minX - 1 && x <= b.maxX + 1 && y >= b.minY - 1 && y <= b.maxY + 1 ? [i] : [],
-          ),
+            x >= b.minX - 1 && x <= b.maxX + 1 && y >= b.minY - 1 && y <= b.maxY + 1 ? [i] : []
+          )
         );
   });
   it('returns exactly the brute-force intersecting pairs for disjoint sheets and overlapping slivers', () => {
@@ -30,8 +30,8 @@ describe('BoundsIndex', () => {
     for (const a of bounds)
       expect(index.intersecting(a).sort((x, y) => x - y)).toEqual(
         bounds.flatMap((b, i) =>
-          a.maxX >= b.minX && a.minX <= b.maxX && a.maxY >= b.minY && a.minY <= b.maxY ? [i] : [],
-        ),
+          a.maxX >= b.minX && a.minX <= b.maxX && a.maxY >= b.minY && a.minY <= b.maxY ? [i] : []
+        )
       );
   });
 });

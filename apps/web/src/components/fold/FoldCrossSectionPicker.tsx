@@ -152,12 +152,17 @@ export function FoldCrossSectionPicker({
                 toggle(row);
               }}
               onKeyDown={(event) => onKeyDown(event, index)}
-              onMouseEnter={() => (picksLayers && onHoverLayer ? onHoverLayer(row.index) : onHover?.(row.flap))}
+              onMouseEnter={() =>
+                picksLayers && onHoverLayer ? onHoverLayer(row.index) : onHover?.(row.flap)
+              }
             >
               <span className={styles.track}>
                 <span
                   className={styles.bar}
-                  style={{ left: `${row.from * 100}%`, width: `${Math.max(0, row.to - row.from) * 100}%` }}
+                  style={{
+                    left: `${row.from * 100}%`,
+                    width: `${Math.max(0, row.to - row.from) * 100}%`,
+                  }}
                 />
               </span>
               <RowTag row={row} />

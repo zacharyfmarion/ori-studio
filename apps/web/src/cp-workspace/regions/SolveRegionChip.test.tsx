@@ -37,10 +37,10 @@ const RESIDUALS = {
   maxKawasakiDegreesAfter: 0.00747,
   oddDegreeVerticesBefore: 3,
   oddDegreeVerticesAfter: 0,
-      bigLittleBigViolationsBefore: 0,
-      bigLittleBigViolationsAfter: 0,
-      angleViolationsBefore: null,
-      angleViolationsAfter: null,
+  bigLittleBigViolationsBefore: 0,
+  bigLittleBigViolationsAfter: 0,
+  angleViolationsBefore: null,
+  angleViolationsAfter: null,
 };
 
 /** A solve that reached foldable precision — the one ending that says "Solved". */
@@ -244,11 +244,14 @@ describe('SolveRegionChip', () => {
         movedVertices: 45,
         maxMovementPx: 0.42,
         completion,
-        residuals: { ...RESIDUALS, oddDegreeVerticesAfter: 3,
-      bigLittleBigViolationsBefore: 0,
-      bigLittleBigViolationsAfter: 0,
-      angleViolationsBefore: null,
-      angleViolationsAfter: null, },
+        residuals: {
+          ...RESIDUALS,
+          oddDegreeVerticesAfter: 3,
+          bigLittleBigViolationsBefore: 0,
+          bigLittleBigViolationsAfter: 0,
+          angleViolationsBefore: null,
+          angleViolationsAfter: null,
+        },
       });
       expect(chip().textContent).not.toContain('Solved');
     }
@@ -300,10 +303,7 @@ describe('SolveRegionChip', () => {
   it('offers a retry rather than a revert, and leaves the reason to the toast', () => {
     const onSolve = vi.fn();
     const onTryAgain = vi.fn();
-    renderChip(
-      { status: 'failed', reason: 'movement budget exceeded' },
-      { onSolve, onTryAgain }
-    );
+    renderChip({ status: 'failed', reason: 'movement budget exceeded' }, { onSolve, onTryAgain });
 
     // The reason is the toast's — it is a sentence, and the bar is 200 px wide
     // at working zoom. `useCpRegionSolve` raises one for every ending that

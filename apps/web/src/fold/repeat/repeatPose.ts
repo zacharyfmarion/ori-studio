@@ -47,9 +47,18 @@ export const turnsOver = (m: FoldIsometry): boolean => m[0] * m[4] - m[1] * m[3]
 
 /** `x ↦ r x + t` in the model frame, row by row: `[r00, r01, r02, t0, r10, r11, r12, t1, r20, r21, r22, t2]`. */
 export type RepeatPose = readonly [
-  number, number, number, number,
-  number, number, number, number,
-  number, number, number, number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
 ];
 
 export const IDENTITY_POSE: RepeatPose = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
@@ -92,9 +101,18 @@ export function composePose(a: RepeatPose, b: RepeatPose): RepeatPose {
 /** The inverse: the linear part's transpose, the translation grouped as `invertIsometry` groups it. */
 export function invertPose(a: RepeatPose): RepeatPose {
   return [
-    a[0], a[4], a[8], -plus(a[0] * a[3] + a[4] * a[7], a[8] * a[11]),
-    a[1], a[5], a[9], -plus(a[1] * a[3] + a[5] * a[7], a[9] * a[11]),
-    a[2], a[6], a[10], -plus(a[2] * a[3] + a[6] * a[7], a[10] * a[11]),
+    a[0],
+    a[4],
+    a[8],
+    -plus(a[0] * a[3] + a[4] * a[7], a[8] * a[11]),
+    a[1],
+    a[5],
+    a[9],
+    -plus(a[1] * a[3] + a[5] * a[7], a[9] * a[11]),
+    a[2],
+    a[6],
+    a[10],
+    -plus(a[2] * a[3] + a[6] * a[7], a[10] * a[11]),
   ];
 }
 
@@ -138,7 +156,11 @@ export const dot = (a: FoldVec3, b: FoldVec3): number => a[0] * b[0] + a[1] * b[
 
 /** Where a motion's linear part takes direction `v`: a direction, such as an eye's, carried with the model frame. */
 export function turnVector(motion: RepeatPose, [x, y, z]: FoldVec3): FoldVec3 {
-  return [motion[0] * x + motion[1] * y + motion[2] * z, motion[4] * x + motion[5] * y + motion[6] * z, motion[8] * x + motion[9] * y + motion[10] * z];
+  return [
+    motion[0] * x + motion[1] * y + motion[2] * z,
+    motion[4] * x + motion[5] * y + motion[6] * z,
+    motion[8] * x + motion[9] * y + motion[10] * z,
+  ];
 }
 
 /**
@@ -154,7 +176,20 @@ export function paperTilt(motion: RepeatPose, normal: FoldVec3): number {
 
 /** A rigid motion as the engine sends one (a re-base, a face's pose), as a pose: its rows, each with its translation. */
 export function poseOfMotion({ r, t }: FoldRigidMotion): RepeatPose {
-  return [r[0][0], r[0][1], r[0][2], t[0], r[1][0], r[1][1], r[1][2], t[1], r[2][0], r[2][1], r[2][2], t[2]];
+  return [
+    r[0][0],
+    r[0][1],
+    r[0][2],
+    t[0],
+    r[1][0],
+    r[1][1],
+    r[1][2],
+    t[1],
+    r[2][0],
+    r[2][1],
+    r[2][2],
+    t[2],
+  ];
 }
 
 /**
@@ -205,6 +240,7 @@ export function poseAlongSight(p: RepeatPose, tolerance: number): FoldIsometry |
  * pose, its plane entries as they are.
  */
 export function poseOnTable(p: RepeatPose): FoldIsometry | null {
-  const keeps = p[2] === 0 && p[6] === 0 && p[8] === 0 && p[9] === 0 && p[11] === 0 && Math.abs(p[10]) === 1;
+  const keeps =
+    p[2] === 0 && p[6] === 0 && p[8] === 0 && p[9] === 0 && p[11] === 0 && Math.abs(p[10]) === 1;
   return keeps ? [p[0], p[1], p[3], p[4], p[5], p[7]] : null;
 }

@@ -30,14 +30,20 @@ function ready(current = 0) {
   const choose = vi.fn();
   const choice: ReferencesStepWayChoice = {
     status: 'ready',
-    ways: ['a', 'b', 'c'].map((name) => ({ signature: name, picture: stepDiagramPicture(), sentence: `Fold ${name}.` })),
+    ways: ['a', 'b', 'c'].map((name) => ({
+      signature: name,
+      picture: stepDiagramPicture(),
+      sentence: `Fold ${name}.`,
+    })),
     current,
     choose,
   };
   return { choice, choose };
 }
 
-const buttons = (within: HTMLElement) => [...within.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')];
+const buttons = (within: HTMLElement) => [
+  ...within.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'),
+];
 
 describe('DiagramWayChooser', () => {
   it('offers each way by its number, the one shown pressed, and folds the one pressed', () => {
@@ -45,7 +51,11 @@ describe('DiagramWayChooser', () => {
     const view = render(<DiagramWayChooser choice={choice} readOnly={false} />);
     const ways = buttons(view);
     expect(ways.map((button) => button.textContent)).toEqual(['1', '2', '3']);
-    expect(ways.map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    expect(ways.map((button) => button.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+      'false',
+    ]);
     expect(ways[0]!.title).toBe('Way 1 of 3: the planner’s pick');
     act(() => ways[2]!.click());
     expect(choose).toHaveBeenCalledExactlyOnceWith(2);
@@ -56,7 +66,13 @@ describe('DiagramWayChooser', () => {
     const view = render(<DiagramWayChooser choice={choice} readOnly />);
     act(() => buttons(view)[1]!.click());
     expect(choose).not.toHaveBeenCalled();
-    act(() => root!.render(<TooltipProvider><DiagramWayChooser choice={{ status: 'loading' }} readOnly={false} /></TooltipProvider>));
+    act(() =>
+      root!.render(
+        <TooltipProvider>
+          <DiagramWayChooser choice={{ status: 'loading' }} readOnly={false} />
+        </TooltipProvider>
+      )
+    );
     expect(buttons(view)).toHaveLength(0);
   });
 
@@ -74,7 +90,13 @@ describe('DiagramWayRow', () => {
     const view = render(<DiagramWayRow choice={choice} readOnly={false} />);
     act(() => buttons(view)[1]!.click());
     expect(choose).toHaveBeenCalledExactlyOnceWith(1);
-    act(() => root!.render(<TooltipProvider><DiagramWayRow choice={{ status: 'unavailable' }} readOnly={false} /></TooltipProvider>));
+    act(() =>
+      root!.render(
+        <TooltipProvider>
+          <DiagramWayRow choice={{ status: 'unavailable' }} readOnly={false} />
+        </TooltipProvider>
+      )
+    );
     expect(buttons(view)).toHaveLength(0);
     expect(view.textContent).toContain('Unavailable');
   });

@@ -8,7 +8,12 @@ const cancel = vi.hoisted(() => ({
 }));
 vi.mock('../../lib/foldCancellation', () => cancel);
 
-import { aimFoldStopAtOldestPending, stopFoldRun, withFoldInFlight, type FoldRunStore } from './foldRuns';
+import {
+  aimFoldStopAtOldestPending,
+  stopFoldRun,
+  withFoldInFlight,
+  type FoldRunStore,
+} from './foldRuns';
 import type { OristudioCpFoldRun } from './types';
 
 function memoryStore(): FoldRunStore & { runs: () => Record<number, OristudioCpFoldRun> } {
@@ -28,7 +33,11 @@ describe('the fold-run registry', () => {
     let seen: number | null = null;
     const result = await withFoldInFlight(store, 'fold', async (runId) => {
       seen = runId;
-      expect(store.runs()[runId]).toMatchObject({ kind: 'fold', cancellable: true, stopping: false });
+      expect(store.runs()[runId]).toMatchObject({
+        kind: 'fold',
+        cancellable: true,
+        stopping: false,
+      });
       return 'done';
     });
     expect(result).toBe('done');
@@ -92,14 +101,18 @@ describe('the fold-run registry', () => {
     const first = running('first');
     const second = running('second');
     await vi.waitFor(() => expect(Object.keys(signals)).toHaveLength(2));
-    const [firstId] = Object.keys(store.runs()).map(Number).sort((a, b) => a - b);
+    const [firstId] = Object.keys(store.runs())
+      .map(Number)
+      .sort((a, b) => a - b);
 
     expect(stopFoldRun(store, firstId!)).toBe(true);
     expect(signals.first!.aborted).toBe(true);
     expect(signals.second!.aborted).toBe(false);
 
     // A Stop of everything, as the toast's: every stoppable run marked, every signal aborted.
-    const marked = Object.fromEntries(Object.values(store.runs()).map((run) => [run.runId, { ...run, stopping: true }]));
+    const marked = Object.fromEntries(
+      Object.values(store.runs()).map((run) => [run.runId, { ...run, stopping: true }])
+    );
     store.set({ oristudioCpFoldRuns: marked });
     aimFoldStopAtOldestPending(marked);
     expect(signals.second!.aborted).toBe(true);
@@ -131,7 +144,9 @@ describe('the fold-run registry', () => {
     await run;
 
     // Ended: a late Stop naming it reaches nothing.
-    aimFoldStopAtOldestPending({ [id]: { runId: id, kind: 'fold', startedAt: 0, cancellable: true, stopping: true } });
+    aimFoldStopAtOldestPending({
+      [id]: { runId: id, kind: 'fold', startedAt: 0, cancellable: true, stopping: true },
+    });
     expect(stop!.aborted).toBe(false);
   });
 

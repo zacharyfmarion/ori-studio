@@ -25,7 +25,11 @@ import {
 } from '../../diagram/document/diagramDocument';
 import { layerOrderSummaryOf } from '../../diagram/capture/captureLayerOrder';
 import { DIAGRAM_LINKS } from '../../diagram/capture/diagramLinks';
-import { linkedSourceOf, needsPose, type DiagramLinkStatus } from '../../diagram/capture/linkStatus';
+import {
+  linkedSourceOf,
+  needsPose,
+  type DiagramLinkStatus,
+} from '../../diagram/capture/linkStatus';
 import type { StepPageFit } from '../../diagram/pages/pageOverflow';
 import { stepPictureSource, type StepPictureSource } from '../../diagram/pictures/paintDiagramStep';
 import { useStepPictureUrl } from '../../diagram/pictures/useStepPictureUrl';
@@ -163,34 +167,37 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   const restyled = capturedStyleChange(step, style);
   // Its layer order's constraints need a Review… (layer order D10, D14), which a Refresh would not
   // settle: from saved data. One waiting for its creases to fold flat (D13) has nothing to review.
-  const attention = !locked && linked?.kind === 'cp' && link !== 'missing' ? layerOrderSummaryOf(linked)?.attention : null;
+  const attention =
+    !locked && linked?.kind === 'cp' && link !== 'missing'
+      ? layerOrderSummaryOf(linked)?.attention
+      : null;
   const flagged = attention != null && attention.reason !== 'route-3d';
   const chip = capture
     ? t('panels:diagram.card.capturing', 'Capturing…')
     : flagged
       ? t('panels:diagram.card.needsAttention', 'Needs attention')
       : link === 'stale'
-      ? // A step sent from References is never refreshed: its sheet changed, that is all.
-        sent
-        ? t('panels:diagram.card.patternChanged', 'Pattern changed')
-        : needsPose(step)
-          ? // Folded part way in the simulator: only Pose captures it again (D19).
-            t('panels:diagram.card.stalePoseAgain', 'Out of date · Pose again')
-          : t('panels:diagram.card.stale', 'Out of date')
-      : link === 'missing'
-        ? linked?.kind === 'fold-step'
-          ? t('panels:diagram.fold.cardMissing', 'Step missing')
-          : t('panels:diagram.card.missing', 'Pattern missing')
-        : areaChanged && !locked
-          ? // Its area was moved, resized or re-anchored by hand: the Step pane's Update places it again (review fix 4).
-            t('panels:diagram.card.areaChanged', 'Area changed')
-          : restyled === 'light'
-            ? t('panels:diagram.card.lightingChanged', 'Lighting changed')
-            : restyled === 'style'
-              ? t('panels:diagram.card.styleChanged', 'Style changed')
-              : pageFit === 'text-cut'
-                ? t('panels:diagram.card.textCut', 'Text doesn’t fit')
-                : null;
+        ? // A step sent from References is never refreshed: its sheet changed, that is all.
+          sent
+          ? t('panels:diagram.card.patternChanged', 'Pattern changed')
+          : needsPose(step)
+            ? // Folded part way in the simulator: only Pose captures it again (D19).
+              t('panels:diagram.card.stalePoseAgain', 'Out of date · Pose again')
+            : t('panels:diagram.card.stale', 'Out of date')
+        : link === 'missing'
+          ? linked?.kind === 'fold-step'
+            ? t('panels:diagram.fold.cardMissing', 'Step missing')
+            : t('panels:diagram.card.missing', 'Pattern missing')
+          : areaChanged && !locked
+            ? // Its area was moved, resized or re-anchored by hand: the Step pane's Update places it again (review fix 4).
+              t('panels:diagram.card.areaChanged', 'Area changed')
+            : restyled === 'light'
+              ? t('panels:diagram.card.lightingChanged', 'Lighting changed')
+              : restyled === 'style'
+                ? t('panels:diagram.card.styleChanged', 'Style changed')
+                : pageFit === 'text-cut'
+                  ? t('panels:diagram.card.textCut', 'Text doesn’t fit')
+                  : null;
   // A press must not take focus from the card's keys.
   const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
 
@@ -215,7 +222,9 @@ export const DiagramStepCard = memo(function DiagramStepCard({
               <span id={`${labelId}-enlarged`}>
                 {enlargedFrom === null
                   ? t('panels:diagram.card.enlarged', 'Enlarged')
-                  : t('panels:diagram.card.enlargedFrom', 'Enlarged · {{number}}', { number: enlargedFrom })}
+                  : t('panels:diagram.card.enlargedFrom', 'Enlarged · {{number}}', {
+                      number: enlargedFrom,
+                    })}
               </span>
             </span>
           )}
@@ -225,7 +234,9 @@ export const DiagramStepCard = memo(function DiagramStepCard({
             </span>
           )}
           <StepCardBadge id={`${labelId}-kind`}>
-            {locked ? t('panels:diagram.card.badgeNewer', 'Newer') : stepKindLabel(step, picture, t)}
+            {locked
+              ? t('panels:diagram.card.badgeNewer', 'Newer')
+              : stepKindLabel(step, picture, t)}
           </StepCardBadge>
         </>
       }
@@ -304,7 +315,9 @@ export const DiagramStepCard = memo(function DiagramStepCard({
           {t('panels:diagram.card.locked', 'Made with a newer Ori Studio')}
         </StepCardPlaceholder>
       ) : linked ? (
-        <StepCardPlaceholder>{t('panels:diagram.card.notCaptured', 'Not captured yet')}</StepCardPlaceholder>
+        <StepCardPlaceholder>
+          {t('panels:diagram.card.notCaptured', 'Not captured yet')}
+        </StepCardPlaceholder>
       ) : (
         <StepCardPlaceholder>
           <ImagePlus size={18} aria-hidden="true" />
@@ -467,14 +480,18 @@ export const DiagramTurnCard = memo(function DiagramTurnCard({
  */
 function stepKindLabel(step: DiagramStep, picture: StepPictureSource | null, t: TFunction): string {
   if (step.importStatus === 'pending') return t('panels:diagram.card.badgePending', 'Fold pending');
-  if (step.importStatus === 'failed') return t('panels:diagram.card.badgeFailed', 'Fold unavailable');
-  if (step.source?.kind === 'references-step') return t('panels:diagram.card.badgeReferences', 'References');
+  if (step.importStatus === 'failed')
+    return t('panels:diagram.card.badgeFailed', 'Fold unavailable');
+  if (step.source?.kind === 'references-step')
+    return t('panels:diagram.card.badgeReferences', 'References');
   if (step.source?.kind === 'fold-step') {
     // Where it comes from, by its link's descriptor, and how it shows it.
     const origin = DIAGRAM_LINKS['fold-step'].originLabel(t);
     switch (step.source.render.mode) {
       case 'crease-pattern':
-        return t('panels:diagram.fold.badgeCreasePattern', '{{origin}} · Crease pattern', { origin });
+        return t('panels:diagram.fold.badgeCreasePattern', '{{origin}} · Crease pattern', {
+          origin,
+        });
       case 'folded-3d':
         // As a linked pattern's 3D picture is named.
         return t('panels:diagram.fold.badgeFolded3d', '{{origin}} · Folded · 3D', { origin });

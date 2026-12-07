@@ -8,10 +8,7 @@ import type { FoldDocument } from '../engine/types';
 import type { CreaseExportFoldedFigureSettings } from './creaseExport';
 import type { OristudioCpFoldAngleDisplay, OristudioCpLineStyle } from './creasePatternViewport';
 import type { Point } from './geometry';
-import {
-  isOrieditaFoldableLineColor,
-  selectedFoldableCpLineIds,
-} from './creasePatternClipboard';
+import { isOrieditaFoldableLineColor, selectedFoldableCpLineIds } from './creasePatternClipboard';
 import { emptyOristudioCpSelection } from './creasePatternViewport';
 import {
   buildSegmentFold,
@@ -31,7 +28,11 @@ import {
   type FoldedFigureState,
 } from './cpFoldRuntime';
 import { foldAppliedOrder } from './layerOrder/layerOrderFold';
-import type { LayerOrderApplied, LayerOrderRegion, LayerOrderSource } from './layerOrder/layerOrderRequest';
+import type {
+  LayerOrderApplied,
+  LayerOrderRegion,
+  LayerOrderSource,
+} from './layerOrder/layerOrderRequest';
 import { layerOrderSourceOf } from './layerOrder/layerOrderSource';
 import { EDIT_PAPER_FRAME } from './layerOrder/paperFrame';
 import { FOLD_ANGLE_EPSILON, isClassicFoldAngle } from './foldAngle';
@@ -408,7 +409,14 @@ export async function foldSegmentInOrderForExport(
     const { snapshot, scene } = await readFoldedPicture(runtime, state.handle, state.displayStyle);
     return {
       status: 'folded',
-      result: { snapshot, scene, transform, ...solutionsOf(state, 1), source: order.source, chosenOrder: true },
+      result: {
+        snapshot,
+        scene,
+        transform,
+        ...solutionsOf(state, 1),
+        source: order.source,
+        chosenOrder: true,
+      },
     };
   } finally {
     await runtime.free(state.handle);

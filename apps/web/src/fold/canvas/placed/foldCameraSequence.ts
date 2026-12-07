@@ -23,7 +23,11 @@ export interface FoldCameraSequence {
 }
 
 /** The camera's sequence for `loadId`, the sequence shown now `sequenceId` (null for a blank sheet): the last one while the load is the same. */
-export function foldCameraSequence(last: FoldCameraSequence | null, loadId: number, sequenceId: string | null): FoldCameraSequence {
+export function foldCameraSequence(
+  last: FoldCameraSequence | null,
+  loadId: number,
+  sequenceId: string | null
+): FoldCameraSequence {
   if (last && last.loadId === loadId) return last;
   return { loadId, key: sequenceId ?? `blank:${loadId}` };
 }

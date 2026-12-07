@@ -52,63 +52,90 @@ const LOOK: LayerOrderRequest['look'] = {
   foldAngleDisplay: 'opacity',
 };
 
-describe.skipIf(!available)('the Hold still pin’s poses from the dialog’s session over the Fold bridge', () => {
-  let fold: FoldWasm;
-  let cp: CpWasm;
-  let runtime: LayerOrderRuntime | null = null;
+describe.skipIf(!available)(
+  'the Hold still pin’s poses from the dialog’s session over the Fold bridge',
+  () => {
+    let fold: FoldWasm;
+    let cp: CpWasm;
+    let runtime: LayerOrderRuntime | null = null;
 
-  beforeAll(async () => {
-    fold = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
-    fold.initSync({ module: readFileSync(FOLD_WASM) });
-    cp = await import('../../generated/oristudio-cp-wasm/oristudio_cp_wasm');
-    cp.initSync({ module: readFileSync(CP_WASM) });
-  });
-
-  afterEach(() => {
-    runtime?.dispose();
-    runtime = null;
-  });
-
-  /** A pattern folded whole as Edit folds it, from face 1: its source, and Edit's scenes of it from both sides. */
-  function asEditShowsIt(document: number) {
-    const summary = cp.document_summary(document) as OristudioCpDocumentSummary;
-    const lines = Array.from({ length: summary.line_segments }, (_, index) => index + 1);
-    const figure = cp.folded_figure_fold_selected(document, lines, 1, 'Order5', null, 0) as OristudioCpFoldedFigureResult;
-    const source = cp.folded_figure_source(figure.handle, document) as OristudioCpFoldSource;
-    const front = cp.folded_figure_paper_scene(figure.handle) as OristudioCpFoldedPaperScene | null;
-    cp.folded_figure_set_model(figure.handle, { ...figure.snapshot.model, state: 'Back1' });
-    const back = cp.folded_figure_paper_scene(figure.handle) as OristudioCpFoldedPaperScene | null;
-    cp.free_folded_figure(figure.handle);
-    cp.free_document(document);
-    if (!front || !back) throw new Error('the kernel drew nothing');
-    return { source: layerOrderSourceOf(source, DEFAULT_FOLDED_MODEL), front, back };
-  }
-
-  it.each([
-    { name: 'pleated strip', load: () => cp.load_cp(PLEATED_STRIP_CP, 'pleated strip'), faces: 10 },
-    {
-      name: 'kabuto',
-      load: () => cp.load_fold(readFileSync(resolve(FIXTURES, 'flat-folder/kabuto.fold'), 'utf8'), ''),
-      faces: 18,
-    },
-  ])('$name: every face posed, as Edit’s own scenes pose it', async ({ load, faces }) => {
-    const { source, front, back } = asEditShowsIt(load());
-    expect(source.startingFaceId).toBe(1);
-    const workers = inProcessLayerOrderWorkers(() => createLayerOrderBridgeBackend(new fold.FoldEngine()));
-    runtime = createLayerOrderRuntime({ role: 'dialog', spawn: workers.spawn });
-    const request: LayerOrderRequest = { source, record: null, look: LOOK, shown: front, held: { spot: null, restTurnDeg: 0 } };
-    const answer = await openLayerOrderSession(runtime.engine, request, LAYER_ORDER_LIMITS.open);
-    if (answer.kind !== 'ready') throw new Error(`refused: ${JSON.stringify(answer.refusal)}`);
-    const { holds } = answer.open.facts;
-    const edits = layerHoldPoses({ front, back }, 0)!;
-    expect(holds).toHaveLength(faces);
-    holds!.forEach((pose, face) => {
-      const edit = edits[face]!;
-      expect(pose, `face ${face}`).not.toBeNull();
-      expect(pose!.side, `face ${face}`).toBe(edit.side);
-      expect(pose!.paneTurnDeg, `face ${face}`).toBeCloseTo(edit.paneTurnDeg, 6);
-      expect(pose!.spot.x, `face ${face}`).toBeCloseTo(edit.spot.x, 9);
-      expect(pose!.spot.y, `face ${face}`).toBeCloseTo(edit.spot.y, 9);
+    beforeAll(async () => {
+      fold = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
+      fold.initSync({ module: readFileSync(FOLD_WASM) });
+      cp = await import('../../generated/oristudio-cp-wasm/oristudio_cp_wasm');
+      cp.initSync({ module: readFileSync(CP_WASM) });
     });
-  });
-});
+
+    afterEach(() => {
+      runtime?.dispose();
+      runtime = null;
+    });
+
+    /** A pattern folded whole as Edit folds it, from face 1: its source, and Edit's scenes of it from both sides. */
+    function asEditShowsIt(document: number) {
+      const summary = cp.document_summary(document) as OristudioCpDocumentSummary;
+      const lines = Array.from({ length: summary.line_segments }, (_, index) => index + 1);
+      const figure = cp.folded_figure_fold_selected(
+        document,
+        lines,
+        1,
+        'Order5',
+        null,
+        0
+      ) as OristudioCpFoldedFigureResult;
+      const source = cp.folded_figure_source(figure.handle, document) as OristudioCpFoldSource;
+      const front = cp.folded_figure_paper_scene(
+        figure.handle
+      ) as OristudioCpFoldedPaperScene | null;
+      cp.folded_figure_set_model(figure.handle, { ...figure.snapshot.model, state: 'Back1' });
+      const back = cp.folded_figure_paper_scene(
+        figure.handle
+      ) as OristudioCpFoldedPaperScene | null;
+      cp.free_folded_figure(figure.handle);
+      cp.free_document(document);
+      if (!front || !back) throw new Error('the kernel drew nothing');
+      return { source: layerOrderSourceOf(source, DEFAULT_FOLDED_MODEL), front, back };
+    }
+
+    it.each([
+      {
+        name: 'pleated strip',
+        load: () => cp.load_cp(PLEATED_STRIP_CP, 'pleated strip'),
+        faces: 10,
+      },
+      {
+        name: 'kabuto',
+        load: () =>
+          cp.load_fold(readFileSync(resolve(FIXTURES, 'flat-folder/kabuto.fold'), 'utf8'), ''),
+        faces: 18,
+      },
+    ])('$name: every face posed, as Edit’s own scenes pose it', async ({ load, faces }) => {
+      const { source, front, back } = asEditShowsIt(load());
+      expect(source.startingFaceId).toBe(1);
+      const workers = inProcessLayerOrderWorkers(() =>
+        createLayerOrderBridgeBackend(new fold.FoldEngine())
+      );
+      runtime = createLayerOrderRuntime({ role: 'dialog', spawn: workers.spawn });
+      const request: LayerOrderRequest = {
+        source,
+        record: null,
+        look: LOOK,
+        shown: front,
+        held: { spot: null, restTurnDeg: 0 },
+      };
+      const answer = await openLayerOrderSession(runtime.engine, request, LAYER_ORDER_LIMITS.open);
+      if (answer.kind !== 'ready') throw new Error(`refused: ${JSON.stringify(answer.refusal)}`);
+      const { holds } = answer.open.facts;
+      const edits = layerHoldPoses({ front, back }, 0)!;
+      expect(holds).toHaveLength(faces);
+      holds!.forEach((pose, face) => {
+        const edit = edits[face]!;
+        expect(pose, `face ${face}`).not.toBeNull();
+        expect(pose!.side, `face ${face}`).toBe(edit.side);
+        expect(pose!.paneTurnDeg, `face ${face}`).toBeCloseTo(edit.paneTurnDeg, 6);
+        expect(pose!.spot.x, `face ${face}`).toBeCloseTo(edit.spot.x, 9);
+        expect(pose!.spot.y, `face ${face}`).toBeCloseTo(edit.spot.y, 9);
+      });
+    });
+  }
+);

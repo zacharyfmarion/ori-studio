@@ -1,6 +1,14 @@
-import { trackDiagramPlacementReset, trackDiagramStepPlaced, type DiagramPlacedPart } from '../../analytics/trackDiagram';
+import {
+  trackDiagramPlacementReset,
+  trackDiagramStepPlaced,
+  type DiagramPlacedPart,
+} from '../../analytics/trackDiagram';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { stepById, type DiagramPlaceReset, type DiagramStepPlace } from '../document/diagramDocument';
+import {
+  stepById,
+  type DiagramPlaceReset,
+  type DiagramStepPlace,
+} from '../document/diagramDocument';
 import type { DiagramStepPlacePatch } from '../document/stepPlace';
 import { setFrameScale } from '../zoom/zoomFrames';
 
@@ -30,7 +38,7 @@ export function commitPlacement(
   stepId: string,
   patch: DiagramStepPlacePatch,
   via: 'drag' | 'keys' | 'pane',
-  options?: { loadId?: number; session?: number; grip?: 'width' | 'lines' },
+  options?: { loadId?: number; session?: number; grip?: 'width' | 'lines' }
 ): boolean {
   const { grip, ...store } = options ?? {};
   if (!useWorkspaceStore.getState().setDiagramStepPlace(stepId, patch, store)) return false;
@@ -41,7 +49,9 @@ export function commitPlacement(
         : 'text_width'
       : patch.scale !== undefined
         ? 'size'
-        : ((['frame', 'number', 'picture', 'text'] as const).find((key) => patch[key] !== undefined) ?? 'frame');
+        : ((['frame', 'number', 'picture', 'text'] as const).find(
+            (key) => patch[key] !== undefined
+          ) ?? 'frame');
   const { diagram } = useWorkspaceStore.getState();
   const place = diagram ? stepById(diagram, stepId)?.place : undefined;
   if (place?.[FIELD_OF[part]] === undefined)
@@ -50,12 +60,22 @@ export function commitPlacement(
   return true;
 }
 
-export function resetPlacement(stepId: string, part: DiagramPlaceReset, via: 'pane' | 'menu' = 'pane'): void {
+export function resetPlacement(
+  stepId: string,
+  part: DiagramPlaceReset,
+  via: 'pane' | 'menu' = 'pane'
+): void {
   if (useWorkspaceStore.getState().resetDiagramStepPlace(stepId, part))
     trackDiagramPlacementReset(
-      part === 'scale' ? 'size' : part === 'textWidth' ? 'text_width' : part === 'all' || part === 'position' ? 'step' : part,
+      part === 'scale'
+        ? 'size'
+        : part === 'textWidth'
+          ? 'text_width'
+          : part === 'all' || part === 'position'
+            ? 'step'
+            : part,
       'step',
-      via,
+      via
     );
 }
 
@@ -64,14 +84,19 @@ export function resetPagePlacements(index: number | null): void {
     trackDiagramPlacementReset('step', index === null ? 'diagram' : 'page', 'pane');
 }
 
-export function commitZoomSize(stepId: string, scale: number | null, via: 'drag' | 'pane', loadId?: number): boolean {
+export function commitZoomSize(
+  stepId: string,
+  scale: number | null,
+  via: 'drag' | 'pane',
+  loadId?: number
+): boolean {
   const store = useWorkspaceStore.getState();
   if (!store.diagram || !stepById(store.diagram, stepId)?.zoom) return false;
   const changed = store.editDiagramStepZoom(
     stepId,
     'Set enlarged size',
     (document) => setFrameScale(document, stepId, scale),
-    { loadId },
+    { loadId }
   );
   if (changed) trackDiagramStepPlaced('size', via, store.diagram.page.layout);
   return changed;

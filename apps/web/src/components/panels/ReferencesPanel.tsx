@@ -85,7 +85,10 @@ import { useReferencesAutoPlan } from '../../cp-workspace/references/useReferenc
 import { useReferencesBreakdown } from '../../cp-workspace/references/useReferencesBreakdown';
 import { useReferencesPhoneFlow } from '../../cp-workspace/references/useReferencesPhoneFlow';
 import { useReferencesRestoredSheet } from '../../cp-workspace/references/useReferencesRestoredSheet';
-import { useReferencesRun, useReferencesRunToast } from '../../cp-workspace/references/useReferencesRun';
+import {
+  useReferencesRun,
+  useReferencesRunToast,
+} from '../../cp-workspace/references/useReferencesRun';
 import { useReferencesShortcuts } from '../../cp-workspace/references/useReferencesShortcuts';
 import type { ReferencesStepsSource } from '../../cp-workspace/references/referencesExportSteps';
 import { useReferencesStepExport } from '../../cp-workspace/references/useReferencesStepExport';
@@ -419,7 +422,11 @@ export function ReferencesPanel() {
     [creasesAt, breakdown, viewSteps]
   );
   const onPick =
-    surfaces.pick === 'query' ? controller.pick : surfaces.pick === 'jump' ? jumpToPick : ignorePick;
+    surfaces.pick === 'query'
+      ? controller.pick
+      : surfaces.pick === 'jump'
+        ? jumpToPick
+        : ignorePick;
 
   // The sequence is planned the moment the reader asks for it — on switching
   // to Sequence — and not before; see `useReferencesAutoPlan` for what stops
@@ -552,7 +559,8 @@ export function ReferencesPanel() {
         playing: fold.playing,
         folded: fold.folded,
         pleat:
-          readingPlan && foldCardKind(breakdown.variants, viewSteps, breakdown.activeStep) === 'pleat',
+          readingPlan &&
+          foldCardKind(breakdown.variants, viewSteps, breakdown.activeStep) === 'pleat',
       },
     },
     { t }

@@ -29,7 +29,11 @@ import type { LayerOrderLossCause } from '../../layer-order/host/hostEngineGatew
 import { withLayerOrderAttention } from '../../layer-order/host/layerOrderResolution';
 import { openFold, type CpFoldRuntime, type FoldedFigureState } from '../cpFoldRuntime';
 import type { Point } from '../geometry';
-import { encodeLayerOrderRecord, type LayerOrderAttention, type LayerOrderRecord } from './layerOrderRecord';
+import {
+  encodeLayerOrderRecord,
+  type LayerOrderAttention,
+  type LayerOrderRecord,
+} from './layerOrderRecord';
 import type { LayerOrderApplied, LayerOrderSource } from './layerOrderRequest';
 import { kernelFoldSourceOf, layerOrderSourceOf } from './layerOrderSource';
 import { layerOrderRecordFromSource, type PaperFrame } from './paperFrame';
@@ -48,7 +52,10 @@ export function keptLayerOrder(record: LayerOrderRecord): HeldLayerOrder {
 }
 
 /** `layerOrder` with its summary set (or cleared, for null), as its holder keeps it. */
-export function flaggedLayerOrder(layerOrder: HeldLayerOrder, attention: LayerOrderAttention | null): HeldLayerOrder {
+export function flaggedLayerOrder(
+  layerOrder: HeldLayerOrder,
+  attention: LayerOrderAttention | null
+): HeldLayerOrder {
   return keptLayerOrder(withLayerOrderAttention(layerOrder.record, attention));
 }
 
@@ -57,7 +64,10 @@ export function flaggedLayerOrder(layerOrder: HeldLayerOrder, attention: LayerOr
  * just read: from the fold's paper scene, or from the creases the kernel
  * folded when it drew no paper scene of it.
  */
-export type PaperFrameOf = (paper: OristudioCpFoldedPaperScene | null, kernel: OristudioCpFoldSource) => PaperFrame;
+export type PaperFrameOf = (
+  paper: OristudioCpFoldedPaperScene | null,
+  kernel: OristudioCpFoldSource
+) => PaperFrame;
 
 /** What a fold was made from, as the host engine and the dialog take it. */
 export interface FoldSource {
@@ -172,10 +182,22 @@ export async function foldAppliedOrder(
 ): Promise<AppliedOrderShown> {
   if (!runtime.foldWithOrder) throw new Error('This crease kernel cannot fold a given layer order');
   const layerOrder = keptLayerOrder(layerOrderRecordFromSource(applied.record, frame));
-  const folded = await runtime.foldWithOrder(kernelFoldSourceOf(applied.source), applied.relations, model);
+  const folded = await runtime.foldWithOrder(
+    kernelFoldSourceOf(applied.source),
+    applied.relations,
+    model
+  );
   if (folded.status === 'refused') {
-    const attention: LayerOrderAttention = { reason: 'unresolved', count: applied.record.constraints.length };
-    return { kind: 'kept', layerOrder: flaggedLayerOrder(layerOrder, attention), attention, outcome: 'refused' };
+    const attention: LayerOrderAttention = {
+      reason: 'unresolved',
+      count: applied.record.constraints.length,
+    };
+    return {
+      kind: 'kept',
+      layerOrder: flaggedLayerOrder(layerOrder, attention),
+      attention,
+      outcome: 'refused',
+    };
   }
   const { status: _folded, ...state } = folded;
   return { kind: 'shown', state, layerOrder, attention: applied.record.attention ?? null };

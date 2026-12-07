@@ -8,8 +8,15 @@
  *
  * Pure: no React, no store, no engine.
  */
-import type { FoldSwivelOtherEndAnalysis, FoldVertexAnalysed } from '../../engine/foldEngineSquashWire';
-import type { FoldSwivelOtherEndTaken, FoldTakenLine, FoldToolState } from '../../tools/foldToolState';
+import type {
+  FoldSwivelOtherEndAnalysis,
+  FoldVertexAnalysed,
+} from '../../engine/foldEngineSquashWire';
+import type {
+  FoldSwivelOtherEndTaken,
+  FoldTakenLine,
+  FoldToolState,
+} from '../../tools/foldToolState';
 import { lineThrough, toPoint } from '../foldCanvasGeometry';
 import type { FoldPickIndex } from '../foldPicking';
 
@@ -18,9 +25,10 @@ export function swivelOtherEndOffered(
   tools: Pick<FoldToolState, 'tool' | 'swivelInput' | 'otherEnd'>,
   answer: FoldVertexAnalysed | null
 ): FoldSwivelOtherEndAnalysis | null {
-  if (tools.tool !== 'swivel' || tools.swivelInput !== 'valley-mountain' || tools.otherEnd) return null;
+  if (tools.tool !== 'swivel' || tools.swivelInput !== 'valley-mountain' || tools.otherEnd)
+    return null;
   const analysis = answer?.analysis;
-  return analysis?.kind === 'swivel-valley-mountain' ? analysis.other_end ?? null : null;
+  return analysis?.kind === 'swivel-valley-mountain' ? (analysis.other_end ?? null) : null;
 }
 
 /**
@@ -37,8 +45,12 @@ export function swivelOtherEndTaken(
 ): FoldSwivelOtherEndTaken | null {
   const end = swivelOtherEndOffered(tools, answer);
   const analysis = answer?.analysis;
-  if (!index || !end || analysis?.kind !== 'swivel-valley-mountain' || !tools.takenLine || !located) return null;
-  const meetingLine = lineThrough(index.toScene(toPoint(analysis.vertex)), index.toScene(toPoint(end.vertex)));
+  if (!index || !end || analysis?.kind !== 'swivel-valley-mountain' || !tools.takenLine || !located)
+    return null;
+  const meetingLine = lineThrough(
+    index.toScene(toPoint(analysis.vertex)),
+    index.toScene(toPoint(end.vertex))
+  );
   if (!meetingLine) return null;
   return { valley: tools.takenLine, mountain: located, shared: end.shared, meetingLine };
 }

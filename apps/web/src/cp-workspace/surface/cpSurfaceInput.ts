@@ -1,4 +1,8 @@
-import { contactCentroid, pinchTransform, type GesturePoint } from '../../lib/gestures/pinchTransform';
+import {
+  contactCentroid,
+  pinchTransform,
+  type GesturePoint,
+} from '../../lib/gestures/pinchTransform';
 import { resolveWheelGesture, type WheelGesturePreference } from '../../lib/wheelGesture';
 import { cpDpr } from '../cpDpr';
 import { applyPinchToCamera } from '../gestures/pinchCamera';

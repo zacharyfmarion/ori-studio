@@ -321,8 +321,6 @@ export function exportFormatLabel(format: ExportFormat): string {
 }
 
 /** The warnings that make an export impossible rather than merely lossy. */
-export function blockingExportLoss(
-  warnings: readonly ExportLossWarning[]
-): ExportLossWarning[] {
+export function blockingExportLoss(warnings: readonly ExportLossWarning[]): ExportLossWarning[] {
   return warnings.filter((warning) => warning.blocking);
 }

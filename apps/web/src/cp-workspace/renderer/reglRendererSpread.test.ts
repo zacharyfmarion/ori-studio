@@ -9,13 +9,23 @@ import type { CpRenderFrame } from './CpRenderer';
 import type { FoldedGeometry, FoldedSpreadLayer, ViewTransform } from './types';
 
 const spread = vi.hoisted(() => ({
-  programs: [] as Array<{ id: number; uploads: unknown[]; draws: ViewTransform[]; disposed: boolean }>,
+  programs: [] as Array<{
+    id: number;
+    uploads: unknown[];
+    draws: ViewTransform[];
+    disposed: boolean;
+  }>,
   log: [] as string[],
 }));
 vi.mock('./programs/spreadProgram', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./programs/spreadProgram')>()),
   createSpreadProgram: () => {
-    const program = { id: spread.programs.length, uploads: [] as unknown[], draws: [] as ViewTransform[], disposed: false };
+    const program = {
+      id: spread.programs.length,
+      uploads: [] as unknown[],
+      draws: [] as ViewTransform[],
+      disposed: false,
+    };
     spread.programs.push(program);
     let held: unknown = null;
     let layout: unknown = null;
@@ -80,7 +90,13 @@ const FRAME: CpRenderFrame = {
 };
 const EMPTY = {
   fills: { position: new Float32Array(), color: new Float32Array(), count: 0 },
-  strokes: { a: new Float32Array(), b: new Float32Array(), color: new Float32Array(), widthMul: new Float32Array(), count: 0 },
+  strokes: {
+    a: new Float32Array(),
+    b: new Float32Array(),
+    color: new Float32Array(),
+    widthMul: new Float32Array(),
+    count: 0,
+  },
 };
 const picture = () => ({ faces: [], visibility: { ranks: [], cyclic: false, above: [] } });
 const folded = (spreads: FoldedSpreadLayer[]): FoldedGeometry => ({ ...EMPTY, spreads });
@@ -105,7 +121,12 @@ describe('the spread pass on the canvas', () => {
     const band = { band: { base: 0, span: 0.5 }, opacity: 1, xray: null };
     const layers = (bOffset: number): FoldedSpreadLayer[] => [
       { key: 'a', geometry: a, layout: band },
-      { key: 'b', geometry: b, layout: { ...band, band: { base: 0.5, span: 0.5 } }, transform: { scale: 1, x: bOffset, y: 0 } },
+      {
+        key: 'b',
+        geometry: b,
+        layout: { ...band, band: { base: 0.5, span: 0.5 } },
+        transform: { scale: 1, x: bOffset, y: 0 },
+      },
     ];
     // A drag of figure b: every frame hands both figures over again.
     for (let frame = 0; frame < 5; frame += 1) made.setFolded(folded(layers(frame)));
@@ -126,7 +147,11 @@ describe('the spread pass on the canvas', () => {
     const at = spread.log.indexOf('spread:0');
     expect(spread.log.slice(at, at + 3)).toEqual(['spread:0', 'spread:1', 'fills']);
     expect(spread.programs[0]!.draws[0]).toEqual(VIEW);
-    expect(spread.programs[1]!.draws[0]).toEqual({ origin: [100 + 10 * 2, 50 - 4 * 2], ex: [6, 0], ey: [0, 6] });
+    expect(spread.programs[1]!.draws[0]).toEqual({
+      origin: [100 + 10 * 2, 50 - 4 * 2],
+      ex: [6, 0],
+      ey: [0, 6],
+    });
   });
 
   it('draws a see-through picture after the other figures’ paper, so it blends over what it covers', () => {
@@ -140,7 +165,9 @@ describe('the spread pass on the canvas', () => {
     );
     spread.log.length = 0;
     made.render(FRAME);
-    const folds = spread.log.filter((entry) => entry.startsWith('spread') || ['fills', 'shadows', 'strokes'].includes(entry));
+    const folds = spread.log.filter(
+      (entry) => entry.startsWith('spread') || ['fills', 'shadows', 'strokes'].includes(entry)
+    );
     const paper = folds.lastIndexOf('fills');
     expect(folds.indexOf('spread:1')).toBeLessThan(paper);
     expect(folds.indexOf('spread:0')).toBeGreaterThan(folds.lastIndexOf('strokes'));
@@ -148,7 +175,12 @@ describe('the spread pass on the canvas', () => {
 
   it('lets a figure that stopped spreading go', () => {
     const made = renderer();
-    made.setFolded(folded([{ key: 'a', geometry: picture() }, { key: 'b', geometry: picture() }]));
+    made.setFolded(
+      folded([
+        { key: 'a', geometry: picture() },
+        { key: 'b', geometry: picture() },
+      ])
+    );
     made.setFolded(folded([{ key: 'b', geometry: picture() }]));
     expect(spread.programs.map((p) => p.disposed)).toEqual([true, false]);
     made.setFolded(EMPTY);

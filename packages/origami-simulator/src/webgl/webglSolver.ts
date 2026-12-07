@@ -1,5 +1,10 @@
 import type { OrigamiModel } from '../model.js';
-import type { FoldAssignment, FoldProfile, SimulatorDiagnostics, SimulatorOptions } from '../types.js';
+import type {
+  FoldAssignment,
+  FoldProfile,
+  SimulatorDiagnostics,
+  SimulatorOptions,
+} from '../types.js';
 
 // Assignment letter -> edge colour code the mesh renderer expects
 // (0=B, 1=M, 2=V, 3=F). Unassigned/other creases fall through to the border
@@ -26,7 +31,12 @@ const FORCE_SHADER_SAMPLERS = [
   'u_nominalTriangles',
 ] as const;
 
-import { assertSolverShape, copyFixedNodeMask, type SolverBackend, type SolverShape } from '../solverBackend.js';
+import {
+  assertSolverShape,
+  copyFixedNodeMask,
+  type SolverBackend,
+  type SolverShape,
+} from '../solverBackend.js';
 import {
   gripParameters,
   keptRestLength,
@@ -74,10 +84,18 @@ import {
  * The programs that run the shared force shader: each integrator's, aiming at
  * the fold target, and its twin for paper in a pose. All of them carry the grip.
  */
-const FORCE_PROGRAMS = ['velocityCalc', 'positionCalcVerlet', 'velocityCalcPosed', 'positionCalcVerletPosed'] as const;
+const FORCE_PROGRAMS = [
+  'velocityCalc',
+  'positionCalcVerlet',
+  'velocityCalcPosed',
+  'positionCalcVerletPosed',
+] as const;
 
 /** The force program an integrator runs, given whether the paper is posed. */
-function forceProgram(integration: 'euler' | 'verlet', posed: boolean): (typeof FORCE_PROGRAMS)[number] {
+function forceProgram(
+  integration: 'euler' | 'verlet',
+  posed: boolean
+): (typeof FORCE_PROGRAMS)[number] {
   if (integration === 'verlet') return posed ? 'positionCalcVerletPosed' : 'positionCalcVerlet';
   return posed ? 'velocityCalcPosed' : 'velocityCalc';
 }
@@ -172,12 +190,20 @@ export class WebglSolver implements SolverBackend {
     return this.gl.onContextLost(handler);
   }
 
-  constructor(canvas: HTMLCanvasElement | OffscreenCanvas, model: OrigamiModel, options: SimulatorOptions = {}) {
+  constructor(
+    canvas: HTMLCanvasElement | OffscreenCanvas,
+    model: OrigamiModel,
+    options: SimulatorOptions = {}
+  ) {
     const gl = GlCore.create(canvas);
     if (!gl) throw new Error('WebGL2 is not available for the GPU solver');
     this.gl = gl;
     this.nodeCount = model.prepared.vertexCount;
-    this.diagnostics = { ...model.prepared.diagnostics, webglAvailable: true, usedCpuFallback: false };
+    this.diagnostics = {
+      ...model.prepared.diagnostics,
+      webglAvailable: true,
+      usedCpuFallback: false,
+    };
     this.originalPositions = model.originalPositions;
     this.edgeRestLengths = new Float32Array(
       model.prepared.edgesVertices.map((_, index) => model.edgeRestLength(index))
@@ -198,8 +224,13 @@ export class WebglSolver implements SolverBackend {
     // quotes.
     this.topology = meshTopologyFor(model.prepared, this.packed.dims.textureDim);
     this.dt = timeStepFor(this.packed, this.material);
-    this.positionScratch = new Float32Array(this.packed.dims.textureDim * this.packed.dims.textureDim * 4);
-    this.shortestRestLength = this.packed.beamRestLength.reduce((shortest, rest) => Math.min(shortest, rest), Infinity);
+    this.positionScratch = new Float32Array(
+      this.packed.dims.textureDim * this.packed.dims.textureDim * 4
+    );
+    this.shortestRestLength = this.packed.beamRestLength.reduce(
+      (shortest, rest) => Math.min(shortest, rest),
+      Infinity
+    );
 
     this.buildTextures();
     this.buildPrograms();
@@ -271,7 +302,9 @@ export class WebglSolver implements SolverBackend {
     if (this.pull) this.endPull('cancel');
     const creases = this.packed.dims.creases;
     const thetas = this.gl.readTexture('u_lastTheta');
-    const pullData = new Float32Array(this.packed.dims.textureDimCreases * this.packed.dims.textureDimCreases * 4);
+    const pullData = new Float32Array(
+      this.packed.dims.textureDimCreases * this.packed.dims.textureDimCreases * 4
+    );
     const pressTheta = new Float32Array(creases);
     const pressRest = this.poseActive ? new Float32Array(creases) : null;
     // The fold target exactly as velocityCalc forms it, in float32, so taking a
@@ -313,7 +346,10 @@ export class WebglSolver implements SolverBackend {
     }
     let movedCreases = 0;
     this.writeRestAngles((theta, crease) => {
-      if (!this.packed.creaseIsFlat[crease] && Math.abs(theta - pull.pressTheta[crease]!) > PULL_MOVED_CREASE_RADIANS) {
+      if (
+        !this.packed.creaseIsFlat[crease] &&
+        Math.abs(theta - pull.pressTheta[crease]!) > PULL_MOVED_CREASE_RADIANS
+      ) {
         movedCreases += 1;
       }
       return theta;
@@ -467,7 +503,8 @@ export class WebglSolver implements SolverBackend {
       into.offsets[node * 3 + 2] = offsets[node * 4 + 2]!;
     }
     const thetas = this.gl.readTexture('u_lastTheta');
-    for (let crease = 0; crease < this.packed.dims.creases; crease += 1) into.theta[crease] = thetas[crease * 4]!;
+    for (let crease = 0; crease < this.packed.dims.creases; crease += 1)
+      into.theta[crease] = thetas[crease * 4]!;
   }
 
   writeShape(shape: SolverShape, keep: boolean): void {
@@ -657,20 +694,39 @@ export class WebglSolver implements SolverBackend {
     const gl = this.gl;
 
     // normalCalc over faces
-    gl.step('normalCalc', ['u_faceVertexIndices', 'u_lastPosition', 'u_originalPosition'], 'u_normals');
+    gl.step(
+      'normalCalc',
+      ['u_faceVertexIndices', 'u_lastPosition', 'u_originalPosition'],
+      'u_normals'
+    );
     // thetaCalc over creases (accumulator ping-pong)
     gl.step(
       'thetaCalc',
-      ['u_normals', 'u_lastTheta', 'u_creaseVectors', 'u_lastPosition', 'u_originalPosition', 'u_creasePull'],
+      [
+        'u_normals',
+        'u_lastTheta',
+        'u_creaseVectors',
+        'u_lastPosition',
+        'u_originalPosition',
+        'u_creasePull',
+      ],
       'u_theta'
     );
     // updateCreaseGeo over creases
-    gl.step('updateCreaseGeo', ['u_lastPosition', 'u_originalPosition', 'u_creaseMeta2'], 'u_creaseGeo');
+    gl.step(
+      'updateCreaseGeo',
+      ['u_lastPosition', 'u_originalPosition', 'u_creaseMeta2'],
+      'u_creaseGeo'
+    );
     if (this.integrationType === 'verlet') {
       // positionCalcVerlet integrates the force straight into position from two
       // steps of history; velocityCalcVerlet then derives velocity from how far it
       // moved. Same force shader as Euler, different final line.
-      gl.step(forceProgram('verlet', this.poseActive), [...FORCE_SHADER_SAMPLERS, 'u_lastLastPosition'], 'u_position');
+      gl.step(
+        forceProgram('verlet', this.poseActive),
+        [...FORCE_SHADER_SAMPLERS, 'u_lastLastPosition'],
+        'u_position'
+      );
       gl.step('velocityCalcVerlet', ['u_position', 'u_lastPosition', 'u_mass'], 'u_velocity');
       // Age the history: this step's "last" becomes "lastLast", and the swap below
       // makes the new position "last". Matches upstream's swap order.
@@ -727,7 +783,10 @@ export class WebglSolver implements SolverBackend {
       height: dims.textureDimEdges,
       data: packBeamMeta(this.packed, this.material),
     });
-    gl.createTexture('u_creaseMeta', { ...creaseSpec, data: packCreaseMeta(this.packed, this.material) });
+    gl.createTexture('u_creaseMeta', {
+      ...creaseSpec,
+      data: packCreaseMeta(this.packed, this.material),
+    });
 
     // Ping-pong state
     gl.createTexture('u_position', { ...nodeSpec, data: zeros(dims.textureDim) });
@@ -768,17 +827,44 @@ export class WebglSolver implements SolverBackend {
 
     bind('normalCalc', ['u_faceVertexIndices', 'u_lastPosition', 'u_originalPosition']);
     gl.setUniform('normalCalc', 'u_textureDim', [dims.textureDim, dims.textureDim], '2f');
-    gl.setUniform('normalCalc', 'u_textureDimFaces', [dims.textureDimFaces, dims.textureDimFaces], '2f');
+    gl.setUniform(
+      'normalCalc',
+      'u_textureDimFaces',
+      [dims.textureDimFaces, dims.textureDimFaces],
+      '2f'
+    );
 
-    bind('thetaCalc', ['u_normals', 'u_lastTheta', 'u_creaseVectors', 'u_lastPosition', 'u_originalPosition', 'u_creasePull']);
+    bind('thetaCalc', [
+      'u_normals',
+      'u_lastTheta',
+      'u_creaseVectors',
+      'u_lastPosition',
+      'u_originalPosition',
+      'u_creasePull',
+    ]);
     gl.setUniform('thetaCalc', 'u_yield', PULL_YIELD_RADIANS, '1f');
     gl.setUniform('thetaCalc', 'u_textureDim', [dims.textureDim, dims.textureDim], '2f');
-    gl.setUniform('thetaCalc', 'u_textureDimFaces', [dims.textureDimFaces, dims.textureDimFaces], '2f');
-    gl.setUniform('thetaCalc', 'u_textureDimCreases', [dims.textureDimCreases, dims.textureDimCreases], '2f');
+    gl.setUniform(
+      'thetaCalc',
+      'u_textureDimFaces',
+      [dims.textureDimFaces, dims.textureDimFaces],
+      '2f'
+    );
+    gl.setUniform(
+      'thetaCalc',
+      'u_textureDimCreases',
+      [dims.textureDimCreases, dims.textureDimCreases],
+      '2f'
+    );
 
     bind('updateCreaseGeo', ['u_lastPosition', 'u_originalPosition', 'u_creaseMeta2']);
     gl.setUniform('updateCreaseGeo', 'u_textureDim', [dims.textureDim, dims.textureDim], '2f');
-    gl.setUniform('updateCreaseGeo', 'u_textureDimCreases', [dims.textureDimCreases, dims.textureDimCreases], '2f');
+    gl.setUniform(
+      'updateCreaseGeo',
+      'u_textureDimCreases',
+      [dims.textureDimCreases, dims.textureDimCreases],
+      '2f'
+    );
 
     // Euler's velocityCalc and Verlet's positionCalcVerlet share the force shader,
     // so they take the same inputs and dimension uniforms. Configure both from one
@@ -787,12 +873,28 @@ export class WebglSolver implements SolverBackend {
       const samplers: string[] = [...FORCE_SHADER_SAMPLERS];
       // Verlet reads one extra texture; it must be the last unit so the shared
       // units line up with the step() input order below.
-      if (program === 'positionCalcVerlet' || program === 'positionCalcVerletPosed') samplers.push('u_lastLastPosition');
+      if (program === 'positionCalcVerlet' || program === 'positionCalcVerletPosed')
+        samplers.push('u_lastLastPosition');
       bind(program, samplers);
       gl.setUniform(program, 'u_textureDim', [dims.textureDim, dims.textureDim], '2f');
-      gl.setUniform(program, 'u_textureDimEdges', [dims.textureDimEdges, dims.textureDimEdges], '2f');
-      gl.setUniform(program, 'u_textureDimFaces', [dims.textureDimFaces, dims.textureDimFaces], '2f');
-      gl.setUniform(program, 'u_textureDimCreases', [dims.textureDimCreases, dims.textureDimCreases], '2f');
+      gl.setUniform(
+        program,
+        'u_textureDimEdges',
+        [dims.textureDimEdges, dims.textureDimEdges],
+        '2f'
+      );
+      gl.setUniform(
+        program,
+        'u_textureDimFaces',
+        [dims.textureDimFaces, dims.textureDimFaces],
+        '2f'
+      );
+      gl.setUniform(
+        program,
+        'u_textureDimCreases',
+        [dims.textureDimCreases, dims.textureDimCreases],
+        '2f'
+      );
       gl.setUniform(
         program,
         'u_textureDimNodeCreases',

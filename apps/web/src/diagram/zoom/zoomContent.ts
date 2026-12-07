@@ -36,7 +36,11 @@ const KEPT = 32;
  * pieces is measured at. `silhouette` is the step's paper (`paperSilhouette`),
  * null for a picture with none, which draws its frame whole.
  */
-export function zoomContentBox(view: StepZoomView, silhouette: readonly PictureCover[] | null, printedMm: number): PictureBox {
+export function zoomContentBox(
+  view: StepZoomView,
+  silhouette: readonly PictureCover[] | null,
+  printedMm: number
+): PictureBox {
   const whole = windowInUnits(view.window);
   if (!silhouette) return whole;
   let byFrame = known.get(silhouette);
@@ -44,7 +48,12 @@ export function zoomContentBox(view: StepZoomView, silhouette: readonly PictureC
     byFrame = new Map();
     known.set(silhouette, byFrame);
   }
-  const key = JSON.stringify([view.frame, view.zoom.shape, view.zoom.edge ?? null, Math.round(printedMm * 100) / 100]);
+  const key = JSON.stringify([
+    view.frame,
+    view.zoom.shape,
+    view.zoom.edge ?? null,
+    Math.round(printedMm * 100) / 100,
+  ]);
   const hit = byFrame.get(key);
   if (hit) return hit;
   const box = contentBox(view, silhouette, printedMm) ?? whole;
@@ -53,11 +62,16 @@ export function zoomContentBox(view: StepZoomView, silhouette: readonly PictureC
   return box;
 }
 
-function contentBox(view: StepZoomView, silhouette: readonly PictureCover[], printedMm: number): PictureBox | null {
+function contentBox(
+  view: StepZoomView,
+  silhouette: readonly PictureCover[],
+  printedMm: number
+): PictureBox | null {
   const drawn = zoomBoundary(view, silhouette, printedMm);
   if (drawn.kind === 'whole') return null;
   const points: PicturePoint[] = [...paperInside(view, silhouette)];
-  if (drawn.kind === 'stretches') points.push(...stretchPoints(zoomEdgeRing(view.frame), drawn.stretches));
+  if (drawn.kind === 'stretches')
+    points.push(...stretchPoints(zoomEdgeRing(view.frame), drawn.stretches));
   // A frame over no paper draws nothing: it keeps its window, as the frame it is.
   if (points.length === 0) return null;
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -79,7 +93,9 @@ function contentBox(view: StepZoomView, silhouette: readonly PictureCover[], pri
 /** The window as a box in its own units: its longer side one. */
 function windowInUnits(window: PictureBox): PictureBox {
   const longer = Math.max(window.width, window.height);
-  return longer > 0 ? { x: 0, y: 0, width: window.width / longer, height: window.height / longer } : { x: 0, y: 0, width: 1, height: 1 };
+  return longer > 0
+    ? { x: 0, y: 0, width: window.width / longer, height: window.height / longer }
+    : { x: 0, y: 0, width: 1, height: 1 };
 }
 
 /** The corners of the paper inside the frame, in picture units: each face near it clipped to the frame's outline. */
@@ -111,18 +127,23 @@ function signedArea(ring: readonly PicturePoint[]): number {
  * Only its corners are wanted, for a box, so a concave subject's seams along
  * the clip's edges do no harm.
  */
-function clipToConvex(subject: readonly PicturePoint[], clip: readonly PicturePoint[], turn: number): PicturePoint[] {
+function clipToConvex(
+  subject: readonly PicturePoint[],
+  clip: readonly PicturePoint[],
+  turn: number
+): PicturePoint[] {
   let output: PicturePoint[] = [...subject];
   for (let index = 0; index < clip.length && output.length > 0; index += 1) {
     const [a, b] = [clip[index]!, clip[(index + 1) % clip.length]!];
-    const side = (p: PicturePoint) => turn * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+    const side = (p: PicturePoint) =>
+      turn * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
     const input = output;
     output = [];
     for (let at = 0; at < input.length; at += 1) {
       const [p, q] = [input[at]!, input[(at + 1) % input.length]!];
       const [sp, sq] = [side(p), side(q)];
       if (sp >= 0) output.push(p);
-      if ((sp >= 0) !== (sq >= 0)) {
+      if (sp >= 0 !== sq >= 0) {
         const t = sp / (sp - sq);
         output.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
       }
@@ -132,7 +153,10 @@ function clipToConvex(subject: readonly PicturePoint[], clip: readonly PicturePo
 }
 
 /** The points of a closed ring along each stretch of it (shares of its length from its first point): its ends and its corners between. */
-function stretchPoints(ring: readonly PicturePoint[], stretches: readonly ZoomStretch[]): PicturePoint[] {
+function stretchPoints(
+  ring: readonly PicturePoint[],
+  stretches: readonly ZoomStretch[]
+): PicturePoint[] {
   const at: number[] = [0];
   let total = 0;
   for (let index = 0; index < ring.length; index += 1) {

@@ -7,7 +7,12 @@
  *
  * Test support: imported by tests only.
  */
-import { projectVertices, type CameraUniforms, type PaperLineRole, type PaperScene } from '@treemaker/origami-simulator';
+import {
+  projectVertices,
+  type CameraUniforms,
+  type PaperLineRole,
+  type PaperScene,
+} from '@treemaker/origami-simulator';
 import { folded3dDrawPasses } from './foldedMeshSource';
 import type { Folded3dMesh } from './folded3dMesh';
 import { FOLDED_3D_CREASE_DEPTH_BIAS } from './folded3dWindow';
@@ -38,12 +43,17 @@ export function fillRings(
 ): void {
   let minY = Infinity;
   let maxY = -Infinity;
-  for (const ring of rings) for (const [, y] of ring) {
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
-  }
+  for (const ring of rings)
+    for (const [, y] of ring) {
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
   const crossings: number[] = [];
-  for (let row = Math.max(0, Math.ceil(minY - 0.5)); row <= Math.min(BOX - 1, Math.floor(maxY - 0.5)); row += 1) {
+  for (
+    let row = Math.max(0, Math.ceil(minY - 0.5));
+    row <= Math.min(BOX - 1, Math.floor(maxY - 0.5));
+    row += 1
+  ) {
     const y = row + 0.5;
     crossings.length = 0;
     for (const ring of rings) {
@@ -203,7 +213,17 @@ export function windowPicture(mesh: Folded3dMesh, camera: CameraUniforms, half: 
       for (let e = pass.edgeRange.start; e < end; e += 1) {
         const ia = mesh.topology.edgeIndices[e * 2]!;
         const ib = mesh.topology.edgeIndices[e * 2 + 1]!;
-        stampSegment(pic, screen(ia), screen(ib), INK + e, half, depth, ndcZ(ia), ndcZ(ib), FOLDED_3D_CREASE_DEPTH_BIAS);
+        stampSegment(
+          pic,
+          screen(ia),
+          screen(ib),
+          INK + e,
+          half,
+          depth,
+          ndcZ(ia),
+          ndcZ(ib),
+          FOLDED_3D_CREASE_DEPTH_BIAS
+        );
       }
     }
   }
@@ -259,7 +279,11 @@ export interface Disagreement {
  * line's role, so an aux line drawn over the paper that covers it is told from
  * the concave creases the window itself loses.
  */
-export function compareWithWindow(mesh: Folded3dMesh, scene: PaperScene, camera: CameraUniforms): Disagreement {
+export function compareWithWindow(
+  mesh: Folded3dMesh,
+  scene: PaperScene,
+  camera: CameraUniforms
+): Disagreement {
   const half = 1.5;
   const window = windowPicture(mesh, camera, half);
   const page = scenePicture(scene, half);

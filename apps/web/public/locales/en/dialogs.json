@@ -375,6 +375,9 @@
         "text": "Fold couldn’t land this layer order. Nothing was imported.",
         "title": "Couldn’t land this layer order"
       },
+      "needsUp": {
+        "text": "This import is anchored to a raised panel. Choose which side of that panel should face up."
+      },
       "noFigure": {
         "text": "Fold the crease pattern flat in Edit first, then start from its folded figure.",
         "title": "No folded figure in Edit"

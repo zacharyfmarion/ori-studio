@@ -25,5 +25,7 @@ export function repeatPaper(
   cursor: number
 ): FoldRepeatPaper {
   const read = [entries[cursor], ...entries.slice(range.start - 1, range.end + 1)];
-  return read.some((entry) => entry?.session.summary && isPlacedFoldState(entry.session.summary)) ? '3d' : 'flat';
+  return read.some((entry) => entry?.session.summary && isPlacedFoldState(entry.session.summary))
+    ? '3d'
+    : 'flat';
 }

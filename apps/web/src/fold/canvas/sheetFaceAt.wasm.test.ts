@@ -21,7 +21,12 @@ import { createFoldEnginePlaneCalls } from '../engine/foldEnginePlaneCalls';
 import { createFoldEnginePort, type FoldEngineSource } from '../engine/foldEnginePort';
 import { isPlacedFoldScene, type FoldLandmarks, type FoldScene } from '../engine/foldEngineWire';
 import { foldPickIndex, sheetFaceAt } from './foldPicking';
-import { foldHomeOrient, foldHomeRotation, foldOrbitView, foldPlacedCamera } from './placed/foldPlacedCamera';
+import {
+  foldHomeOrient,
+  foldHomeRotation,
+  foldOrbitView,
+  foldPlacedCamera,
+} from './placed/foldPlacedCamera';
 import { foldPlacedMap } from './placed/foldPlacedMap';
 import { foldMeshPivot, foldPlacedMesh } from './placed/foldPlacedMesh';
 import { FRAME } from './placed/foldPlacedPicks.fixtures';
@@ -40,13 +45,22 @@ async function engine() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const fold = new wasm.FoldEngine();
-  return { calls: createFoldEngineCalls(fold), plane: createFoldEnginePlaneCalls(fold), version: wasm.fold_engine_version() };
+  return {
+    calls: createFoldEngineCalls(fold),
+    plane: createFoldEnginePlaneCalls(fold),
+    version: wasm.fold_engine_version(),
+  };
 }
 
 /** The crease-pattern points the pick index keeps (what a 3D plane's index filters), and the landmarks' own. */
 function creasePatternPoints(scene: FoldScene, landmarks: FoldLandmarks | null): SheetPoint[] {
-  const sources = (landmarks?.points ?? []).flatMap((point) => point.sources.map((source) => source.sheet));
-  return [...foldPickIndex(scene, landmarks, []).creasePattern.points.map((point) => point.sheet), ...sources];
+  const sources = (landmarks?.points ?? []).flatMap((point) =>
+    point.sources.map((source) => source.sheet)
+  );
+  return [
+    ...foldPickIndex(scene, landmarks, []).creasePattern.points.map((point) => point.sheet),
+    ...sources,
+  ];
 }
 
 /** Where `sheetFaceAt` and the scan part on `scene`, as `at → lookup / scan`. */
@@ -71,16 +85,26 @@ describe.skipIf(!available)('sheetFaceAt on the example projects', () => {
     };
     let flat = 0;
     let planes = 0;
-    for (const name of readdirSync(EXAMPLES).filter((file) => file.endsWith('.osf')).sort()) {
+    for (const name of readdirSync(EXAMPLES)
+      .filter((file) => file.endsWith('.osf'))
+      .sort()) {
       const project = parseNativeProjectFile(readFileSync(resolve(EXAMPLES, name), 'utf8'));
       for (const { document } of readFoldSequences(project.workspace.foldSequences)) {
-        const replayed = await createFoldReplayer(createFoldEnginePort(source, version)).run({ loadId: 1, sequence: document });
+        const replayed = await createFoldReplayer(createFoldEnginePort(source, version)).run({
+          loadId: 1,
+          sequence: document,
+        });
         if (!replayed) throw new Error(`${name}: the replay was superseded`);
-        const states = [replayed.sheet, ...replayed.steps.values()].flatMap((node) => (node.state ? [node.state.id] : []));
+        const states = [replayed.sheet, ...replayed.steps.values()].flatMap((node) =>
+          node.state ? [node.state.id] : []
+        );
         for (const state of states) {
           const scene = calls.scene(state);
           if (!isPlacedFoldScene(scene)) {
-            expect(partings(scene, creasePatternPoints(scene, calls.landmarks(state, [])), state), `${name} state ${state}`).toEqual([]);
+            expect(
+              partings(scene, creasePatternPoints(scene, calls.landmarks(state, [])), state),
+              `${name} state ${state}`
+            ).toEqual([]);
             flat += 1;
             continue;
           }
@@ -89,17 +113,46 @@ describe.skipIf(!available)('sheetFaceAt on the example projects', () => {
           if (!built) throw new Error(`${name} state ${state}: no mesh`);
           const home = foldHomeRotation(scene.view);
           const pivot = foldMeshPivot(built, home);
-          const request = foldPlacedCamera(FRAME, pivot, foldOrbitView({ yaw: 0.6, pitch: -0.7, roll: 0 }, foldHomeOrient(home, built.kernel)));
-          const camera = cameraUniforms(request.view, [0, 0, 0], built.mesh.radius, request.width, request.height, request.principal);
-          const map = foldPlacedMap(scene.spatial, built, { camera, pivot, turn: 0, mesh: built.mesh });
+          const request = foldPlacedCamera(
+            FRAME,
+            pivot,
+            foldOrbitView({ yaw: 0.6, pitch: -0.7, roll: 0 }, foldHomeOrient(home, built.kernel))
+          );
+          const camera = cameraUniforms(
+            request.view,
+            [0, 0, 0],
+            built.mesh.radius,
+            request.width,
+            request.height,
+            request.principal
+          );
+          const map = foldPlacedMap(scene.spatial, built, {
+            camera,
+            pivot,
+            turn: 0,
+            mesh: built.mesh,
+          });
           if (!map) throw new Error(`${name} state ${state}: no map`);
           for (let plane = 0; plane < map.planes; plane += 1) {
             const [face] = map.planeFaces(plane);
             if (face === undefined) continue;
             const seen = map.seen(face);
-            const landmarks = planeCalls.planeLandmarks(state, map.inside(face, map.faceRing(face)[0]!), seen, []);
-            const planeScene = foldPlaneScene(scene, map.kernel, { plane, frame: landmarks.frame, seesUp: map.seesUp(plane), seen: map.seen });
-            expect(partings(planeScene, creasePatternPoints(planeScene, landmarks), state * 31 + plane), `${name} state ${state} plane ${plane}`).toEqual([]);
+            const landmarks = planeCalls.planeLandmarks(
+              state,
+              map.inside(face, map.faceRing(face)[0]!),
+              seen,
+              []
+            );
+            const planeScene = foldPlaneScene(scene, map.kernel, {
+              plane,
+              frame: landmarks.frame,
+              seesUp: map.seesUp(plane),
+              seen: map.seen,
+            });
+            expect(
+              partings(planeScene, creasePatternPoints(planeScene, landmarks), state * 31 + plane),
+              `${name} state ${state} plane ${plane}`
+            ).toEqual([]);
             planes += 1;
           }
         }

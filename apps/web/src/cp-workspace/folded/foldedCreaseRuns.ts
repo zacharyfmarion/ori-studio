@@ -108,8 +108,10 @@ export function creaseRuns(
     listed(at, edge.u, id);
     listed(at, edge.v, id);
   });
-  const position = (id: number, vertex: number): Point => (edges[id]!.u === vertex ? edges[id]!.from : edges[id]!.to);
-  const far = (id: number, vertex: number): number => (edges[id]!.u === vertex ? edges[id]!.v : edges[id]!.u);
+  const position = (id: number, vertex: number): Point =>
+    edges[id]!.u === vertex ? edges[id]!.from : edges[id]!.to;
+  const far = (id: number, vertex: number): number =>
+    edges[id]!.u === vertex ? edges[id]!.v : edges[id]!.u;
   // The joining edge that carries `id` on straight through `vertex`, if one does.
   const onward = (id: number, vertex: number): number | undefined => {
     if (retreats(vertex)) return undefined;
@@ -224,7 +226,8 @@ export function auxLineRuns(
     const { edges } = kernel.faces[face]!;
     points.forEach((vertex, i) => {
       listed(round, vertex, face);
-      if (edges[i]!.kind === 'flat') listed(across, sheetEdge(vertex, points[(i + 1) % points.length]!), face);
+      if (edges[i]!.kind === 'flat')
+        listed(across, sheetEdge(vertex, points[(i + 1) % points.length]!), face);
     });
   });
   // The faces an aux line's end at `point` on `face` may carry on into: every
@@ -255,7 +258,9 @@ export function auxLineRuns(
       for (const face of neighbours(line.face, point)) {
         if (face === line.face) continue;
         for (const other of byFace.get(face) ?? []) {
-          const meets = [0, 1].find((side) => !flags[other]![side] && samePoint(end(other, side), point, epsilon));
+          const meets = [0, 1].find(
+            (side) => !flags[other]![side] && samePoint(end(other, side), point, epsilon)
+          );
           if (meets !== undefined) slot[root(other * 2 + meets)] = root(k * 2 + which);
         }
       }
@@ -291,7 +296,9 @@ function samePoint(a: Point, b: Point, epsilon: number): boolean {
  * Per face, the sheet vertex at each corner of its outline, when the kernel
  * named every one and gave every edge its kind; null otherwise.
  */
-function namedRings(kernel: Pick<OristudioCpFoldedPaperScene, 'faces'>): (readonly number[] | null)[] {
+function namedRings(
+  kernel: Pick<OristudioCpFoldedPaperScene, 'faces'>
+): (readonly number[] | null)[] {
   const named = namedFaces(kernel);
   return kernel.faces.map(({ points, outline, edges }, face) =>
     named[face] && edges.length === outline.length ? points : null
@@ -316,7 +323,10 @@ function listed<K, V>(map: Map<K, V[]>, key: K, value: V): void {
 }
 
 /** The shared rule's question of a vertex: does a border or fold meet it there. */
-function outlineVertex(edges: readonly RunGraphEdge[], kinds: readonly number[]): (vertex: number) => boolean {
+function outlineVertex(
+  edges: readonly RunGraphEdge[],
+  kinds: readonly number[]
+): (vertex: number) => boolean {
   const vertexCount = edges.reduce((most, { u, v }) => Math.max(most, u + 1, v + 1), 0);
   const counts = outlineVertexCounts(
     { edgeIndices: edges.flatMap(({ u, v }) => [u, v]), edgeAssignments: kinds },
@@ -354,7 +364,9 @@ export function flatEdgeRuns(
       if (u === v || ids.has(key)) return;
       ids.set(key, edges.length);
       edges.push({ u, v, from, to, joins: kind === 'flat' });
-      kinds.push(kind === 'flat' ? EDGE_CODE.aux : kind === 'fold' ? EDGE_CODE.valley : EDGE_CODE.border);
+      kinds.push(
+        kind === 'flat' ? EDGE_CODE.aux : kind === 'fold' ? EDGE_CODE.valley : EDGE_CODE.border
+      );
     });
   });
   const runs = creaseRuns(edges, outlineVertex(edges, kinds), epsilon);

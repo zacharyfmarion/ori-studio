@@ -1,9 +1,4 @@
-import {
-  forwardRef,
-  Fragment,
-  useState,
-  type HTMLAttributes,
-} from 'react';
+import { forwardRef, Fragment, useState, type HTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
@@ -92,14 +87,7 @@ function ZoomReadout({
           {zoomPercent}%
         </button>
       </DropdownMenu.Trigger>
-      <MenuContent
-        side="top"
-        align="center"
-        sideOffset={8}
-        collisionPadding={8}
-        loop
-        fitTrigger
-      >
+      <MenuContent side="top" align="center" sideOffset={8} collisionPadding={8} loop fitTrigger>
         {ZOOM_PRESETS.map((preset) => (
           <MenuItem key={preset} onSelect={() => setZoomLevel(preset / 100)}>
             <MenuItemLabel>{preset}%</MenuItemLabel>
@@ -367,10 +355,14 @@ export function ViewportToolbar({
             id: 'pan',
             label: t('tools:viewport.pan', 'Pan'),
             title: panShortcutLabel
-              ? t('tools:viewport.panWithShortcut', 'Pan ({{shortcut}}) — or hold {{modifier}} and drag', {
-                  shortcut: panShortcutLabel,
-                  modifier: primaryModifierLabel(),
-                })
+              ? t(
+                  'tools:viewport.panWithShortcut',
+                  'Pan ({{shortcut}}) — or hold {{modifier}} and drag',
+                  {
+                    shortcut: panShortcutLabel,
+                    modifier: primaryModifierLabel(),
+                  }
+                )
               : t('tools:viewport.panWithModifier', 'Pan — or hold {{modifier}} and drag', {
                   modifier: primaryModifierLabel(),
                 }),
@@ -442,7 +434,12 @@ export function ViewportToolbar({
       : plan.inline;
 
   return (
-    <Toolbar aria-label={ariaLabel} className={styles.placement} tone={tone} data-viewport-toolbar="">
+    <Toolbar
+      aria-label={ariaLabel}
+      className={styles.placement}
+      tone={tone}
+      data-viewport-toolbar=""
+    >
       {viewportToolbarSlots(inlineGroups).map((slot) =>
         slot.kind === 'separator' ? (
           <ToolbarSeparator key={slot.id} />
@@ -580,9 +577,10 @@ export function viewportLayerItems<Key extends string>({
         <ViewportLayerMenu title={title} options={options} visible={visible} onChange={onChange} />
       ),
     },
-    ...options.map(
-      (option): ViewportToolbarEntry => ({ ...layerAction(option, visible, onChange), only: 'coarse' })
-    ),
+    ...options.map((option): ViewportToolbarEntry => ({
+      ...layerAction(option, visible, onChange),
+      only: 'coarse',
+    })),
   ];
 }
 
@@ -658,18 +656,17 @@ export const ViewportToolbarButton = forwardRef<HTMLButtonElement, IconButtonPro
 );
 
 /** What a bar popover opens from: its trigger and the popover, side by side. */
-export const ViewportToolbarMenuAnchor = forwardRef<
-  HTMLDivElement,
-  HTMLAttributes<HTMLDivElement>
->(function ViewportToolbarMenuAnchor({ className, ...props }, ref) {
-  return (
-    <div
-      ref={ref}
-      className={className ? `${styles.menuAnchor} ${className}` : styles.menuAnchor}
-      {...props}
-    />
-  );
-});
+export const ViewportToolbarMenuAnchor = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
+  function ViewportToolbarMenuAnchor({ className, ...props }, ref) {
+    return (
+      <div
+        ref={ref}
+        className={className ? `${styles.menuAnchor} ${className}` : styles.menuAnchor}
+        {...props}
+      />
+    );
+  }
+);
 
 /**
  * A popover opening upward out of the bar from its anchor: the frame and the

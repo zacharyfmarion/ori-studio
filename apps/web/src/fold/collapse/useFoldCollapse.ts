@@ -20,8 +20,10 @@ export function useFoldCollapse() {
   const revision = useMemo(() => {
     if (!cp) return null;
     if (!source?.region) return projectCpRevision(cp);
-    const choice = chooseRegionCreases(cp, { kind: 'segment', region: source.region }, sheets,
-      { fingerprint: source.revision, drawn: true });
+    const choice = chooseRegionCreases(cp, { kind: 'segment', region: source.region }, sheets, {
+      fingerprint: source.revision,
+      drawn: true,
+    });
     return choice.status === 'found' ? choice.creases.drawnFingerprint : null;
   }, [cp, source, sheets]);
   if (!node || op?.kind !== 'cp-jump' || !op.source) return null;

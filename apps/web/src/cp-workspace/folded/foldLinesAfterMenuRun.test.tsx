@@ -8,7 +8,10 @@ import type {
   OristudioCpFoldedFigureModel,
 } from '../../engine/oristudioCpTypes';
 import { foldedFigureGesture } from './foldedFigureGesture';
-import { pendingFoldedModelWrites, resetFoldedModelWriteQueueForTests } from './foldedModelWriteQueue';
+import {
+  pendingFoldedModelWrites,
+  resetFoldedModelWriteQueueForTests,
+} from './foldedModelWriteQueue';
 import { useFoldedFigures } from './useFoldedFigures';
 
 /**
@@ -86,7 +89,8 @@ async function openColourRun() {
   expect(foldedFigureGesture.begin('verb')).toBeNull();
 }
 
-const labels = () => useWorkspaceStore.getState().oristudioCpHistoryPast.map((entry) => entry.label);
+const labels = () =>
+  useWorkspaceStore.getState().oristudioCpHistoryPast.map((entry) => entry.label);
 
 beforeEach(() => {
   resetFoldedModelWriteQueueForTests();
@@ -104,11 +108,16 @@ beforeEach(() => {
     // A fold that lands a figure; the real one needs the fold engine.
     foldOristudioCpDocument: vi.fn(async () => {
       useWorkspaceStore.setState({
-        oristudioCpFoldedFigures: [...useWorkspaceStore.getState().oristudioCpFoldedFigures, figure('folded-2')],
+        oristudioCpFoldedFigures: [
+          ...useWorkspaceStore.getState().oristudioCpFoldedFigures,
+          figure('folded-2'),
+        ],
       });
       return true;
     }),
-    prepareOristudioCpLayerOrderFold: vi.fn(async () => ({ status: 'unavailable', reason: 'cancelled' }) as const),
+    prepareOristudioCpLayerOrderFold: vi.fn(
+      async () => ({ status: 'unavailable', reason: 'cancelled' }) as const
+    ),
   });
   container = document.createElement('div');
   document.body.append(container);
@@ -141,7 +150,11 @@ describe('a fold after a Style-menu colour run left open', () => {
   ])('%s lands the run first, and the press goes ahead', async (_name, press) => {
     await openColourRun();
     await act(async () => press());
-    await vi.waitFor(() => expect(useWorkspaceStore.getState().prepareOristudioCpLayerOrderFold).toHaveBeenCalledWith([1, 2]));
+    await vi.waitFor(() =>
+      expect(useWorkspaceStore.getState().prepareOristudioCpLayerOrderFold).toHaveBeenCalledWith([
+        1, 2,
+      ])
+    );
     await vi.waitFor(() => expect(labels()).toEqual(['Change folded model color']));
   });
 });

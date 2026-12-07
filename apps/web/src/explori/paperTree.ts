@@ -85,7 +85,10 @@ interface Rigid {
 }
 
 function apply(map: Rigid, p: Point): Point {
-  return [map.a[0] * p[0] + map.a[1] * p[1] + map.t[0], map.a[2] * p[0] + map.a[3] * p[1] + map.t[1]];
+  return [
+    map.a[0] * p[0] + map.a[1] * p[1] + map.t[0],
+    map.a[2] * p[0] + map.a[3] * p[1] + map.t[1],
+  ];
 }
 
 /** `map` followed by the reflection across the line through `p` and `q`. */
@@ -98,7 +101,12 @@ function reflectAfter(map: Rigid, p: Point, q: Point): Rigid {
   const nx = -dy;
   const ny = dx;
   // R = I − 2nnᵀ
-  const r: [number, number, number, number] = [1 - 2 * nx * nx, -2 * nx * ny, -2 * nx * ny, 1 - 2 * ny * ny];
+  const r: [number, number, number, number] = [
+    1 - 2 * nx * nx,
+    -2 * nx * ny,
+    -2 * nx * ny,
+    1 - 2 * ny * ny,
+  ];
   const a: [number, number, number, number] = [
     r[0] * map.a[0] + r[1] * map.a[2],
     r[0] * map.a[1] + r[1] * map.a[3],
@@ -118,7 +126,8 @@ function recoverTree(cp: ExploriCp, packing: ExploriCp): Recovered | null {
   const cpPts = exploriCpVertices(cp);
   const cpHinges: [Point, Point][] = [];
   for (const [a, b, type] of cp.edges) {
-    if (String(type).toLowerCase() === 'h' && cpPts[a] && cpPts[b]) cpHinges.push([cpPts[a], cpPts[b]]);
+    if (String(type).toLowerCase() === 'h' && cpPts[a] && cpPts[b])
+      cpHinges.push([cpPts[a], cpPts[b]]);
   }
 
   // The packing as a planar graph: one undirected edge per pair, classified.
@@ -150,7 +159,9 @@ function recoverTree(cp: ExploriCp, packing: ExploriCp): Recovered | null {
   const ringIndex = new Map<string, number>();
   for (const [v, ns] of neighbours) {
     const ring = [...ns].sort(
-      (p, q) => Math.atan2(pts[p][1] - pts[v][1], pts[p][0] - pts[v][0]) - Math.atan2(pts[q][1] - pts[v][1], pts[q][0] - pts[v][0])
+      (p, q) =>
+        Math.atan2(pts[p][1] - pts[v][1], pts[p][0] - pts[v][0]) -
+        Math.atan2(pts[q][1] - pts[v][1], pts[q][0] - pts[v][0])
     );
     rings.set(v, ring);
     ring.forEach((n, i) => ringIndex.set(key(v, n), i));
@@ -194,12 +205,16 @@ function recoverTree(cp: ExploriCp, packing: ExploriCp): Recovered | null {
       if (g === undefined || maps.has(g)) continue;
       const kind = kinds.get(key(u, v));
       if (kind === 'border') continue;
-      maps.set(g, kind === 'slice' ? map : reflectAfter(map, apply(map, pts[u]), apply(map, pts[v])));
+      maps.set(
+        g,
+        kind === 'slice' ? map : reflectAfter(map, apply(map, pts[u]), apply(map, pts[v]))
+      );
       queue.push(g);
     }
   }
   if (maps.size !== faces.length) return null;
-  const folded = (face: number, vertex: number): Point => apply(maps.get(face) as Rigid, pts[vertex]);
+  const folded = (face: number, vertex: number): Point =>
+    apply(maps.get(face) as Rigid, pts[vertex]);
 
   // The axis is perpendicular to every hinge's folded image; take the longest.
   let axis: Point | null = null;
@@ -344,10 +359,10 @@ function recoverTree(cp: ExploriCp, packing: ExploriCp): Recovered | null {
   for (const [node, links] of adjacency) {
     const points = nodePoints.get(node) ?? [];
     if (points.length === 0) return null;
-    positions.set(
-      String(index.get(node)),
-      [points.reduce((s, p) => s + p[0], 0) / points.length, points.reduce((s, p) => s + p[1], 0) / points.length]
-    );
+    positions.set(String(index.get(node)), [
+      points.reduce((s, p) => s + p[0], 0) / points.length,
+      points.reduce((s, p) => s + p[1], 0) / points.length,
+    ]);
     for (const [other, length] of links) {
       if ((index.get(node) as number) < (index.get(other) as number)) {
         edges.push({ u: index.get(node) as number, v: index.get(other) as number, length });
@@ -372,7 +387,12 @@ function rotation(angle: number): Matrix {
 }
 
 function compose(m: Matrix, n: Matrix): Matrix {
-  return [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3]];
+  return [
+    m[0] * n[0] + m[1] * n[2],
+    m[0] * n[1] + m[1] * n[3],
+    m[2] * n[0] + m[3] * n[2],
+    m[2] * n[1] + m[3] * n[3],
+  ];
 }
 
 function transform(m: Matrix, p: Point): Point {
@@ -380,7 +400,10 @@ function transform(m: Matrix, p: Point): Point {
 }
 
 function centroid(points: Point[]): Point {
-  return [points.reduce((s, p) => s + p[0], 0) / points.length, points.reduce((s, p) => s + p[1], 0) / points.length];
+  return [
+    points.reduce((s, p) => s + p[0], 0) / points.length,
+    points.reduce((s, p) => s + p[1], 0) / points.length,
+  ];
 }
 
 /**
@@ -442,7 +465,8 @@ export function exploriPatternMirror(cp: ExploriCp, symmetry: ExploriSymmetry): 
           const cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
           if (Math.abs(cross) > ON_CREASE) continue;
           const dot = (p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]);
-          if (dot >= -ON_CREASE && dot <= (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + ON_CREASE) return true;
+          if (dot >= -ON_CREASE && dot <= (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + ON_CREASE)
+            return true;
         }
       }
     }
@@ -457,7 +481,8 @@ export function exploriPatternMirror(cp: ExploriCp, symmetry: ExploriSymmetry): 
         return onSomeCrease([centre[0] + 2 * along * d[0] - x, centre[1] + 2 * along * d[1] - y]);
       })
     );
-  const preferred = symmetry === 'book' ? [0, 2, 1, 3] : symmetry === 'diag' ? [1, 3, 0, 2] : [0, 1, 2, 3];
+  const preferred =
+    symmetry === 'book' ? [0, 2, 1, 3] : symmetry === 'diag' ? [1, 3, 0, 2] : [0, 1, 2, 3];
   for (const k of preferred) {
     const d: Point = [Math.cos(k * EIGHTH_TURN), Math.sin(k * EIGHTH_TURN)];
     if (mirrors(d)) return d;
@@ -502,13 +527,17 @@ export function exploriPaperFrame(
  * left-right swap, is tried; the one whose node directions agree best with
  * the paper positions wins.
  */
-export function orientExploriTree(positions: Map<string, Point>, paper: Map<string, Point>): Map<string, Point> {
+export function orientExploriTree(
+  positions: Map<string, Point>,
+  paper: Map<string, Point>
+): Map<string, Point> {
   const shared = [...positions.keys()].filter((id) => paper.has(id));
   if (shared.length < 2) return positions;
 
   const flip: Matrix = [-1, 0, 0, 1];
   const candidates: Matrix[] = [];
-  for (let k = 0; k < 8; k += 1) candidates.push(rotation(k * EIGHTH_TURN), compose(rotation(k * EIGHTH_TURN), flip));
+  for (let k = 0; k < 8; k += 1)
+    candidates.push(rotation(k * EIGHTH_TURN), compose(rotation(k * EIGHTH_TURN), flip));
 
   const drawnCentre = centroid(shared.map((id) => positions.get(id) as Point));
   const paperCentre = centroid(shared.map((id) => paper.get(id) as Point));

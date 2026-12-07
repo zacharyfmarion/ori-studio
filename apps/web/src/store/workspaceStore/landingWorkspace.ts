@@ -30,8 +30,15 @@ export function landingWorkspace(
   const hasDesign = state.designTabs.some((tab) => tab.kind !== null);
   // A linked CP is this sequence's authoring source. Reopening its native
   // project should show the sequence, with the source still available in Edit.
-  if (!hasDesign && state.diagram === null && state.foldSequences?.some(({ document }) =>
-    document.steps.some(({ op }) => op?.kind === 'cp-jump' && op.source?.documentId === CREASE_PATTERN_DOCUMENT_ID))) {
+  if (
+    !hasDesign &&
+    state.diagram === null &&
+    state.foldSequences?.some(({ document }) =>
+      document.steps.some(
+        ({ op }) => op?.kind === 'cp-jump' && op.source?.documentId === CREASE_PATTERN_DOCUMENT_ID
+      )
+    )
+  ) {
     return 'fold';
   }
   if (state.oristudioCpDocument !== null || state.importedCreasePattern !== null) return 'edit';

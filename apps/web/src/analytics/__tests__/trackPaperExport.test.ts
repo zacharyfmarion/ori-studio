@@ -41,16 +41,32 @@ describe('trackPaperExportOpened', () => {
 });
 
 describe('trackPaperExported', () => {
-  it.each(['simulator', 'inline-simulation'] as const)('reports OBJ from %s without fictitious image properties', (surface) => {
-    trackPaperExported({ surface, format: 'obj', optionsChanged: true, scope: 'this' });
-    expect(runtime.track).toHaveBeenCalledExactlyOnceWith('paper exported', {
-      surface, format: 'obj', options_changed: 'yes', scope: 'this',
-    });
-  });
+  it.each(['simulator', 'inline-simulation'] as const)(
+    'reports OBJ from %s without fictitious image properties',
+    (surface) => {
+      trackPaperExported({ surface, format: 'obj', optionsChanged: true, scope: 'this' });
+      expect(runtime.track).toHaveBeenCalledExactlyOnceWith('paper exported', {
+        surface,
+        format: 'obj',
+        options_changed: 'yes',
+        scope: 'this',
+      });
+    }
+  );
   it('says whether a folded figure’s OBJ was written spread or flat, as an enum', () => {
-    trackPaperExported({ surface: 'folded-flat', format: 'obj', optionsChanged: false, scope: 'this', objSpread: 'spread' });
+    trackPaperExported({
+      surface: 'folded-flat',
+      format: 'obj',
+      optionsChanged: false,
+      scope: 'this',
+      objSpread: 'spread',
+    });
     expect(runtime.track).toHaveBeenCalledExactlyOnceWith('paper exported', {
-      surface: 'folded-flat', format: 'obj', options_changed: 'no', scope: 'this', obj_spread: 'spread',
+      surface: 'folded-flat',
+      format: 'obj',
+      options_changed: 'no',
+      scope: 'this',
+      obj_spread: 'spread',
     });
   });
   it('reports every option as an enum, and no resolution for an SVG', () => {
@@ -76,7 +92,10 @@ describe('trackPaperExported', () => {
 
   it('reports a step’s letters and reference lines only when the event carries them', () => {
     trackPaperExported({ ...SVG, letters: 'hidden', highlights: 'shown' });
-    expect(runtime.track.mock.calls[0]?.[1]).toMatchObject({ letters: 'hidden', highlights: 'shown' });
+    expect(runtime.track.mock.calls[0]?.[1]).toMatchObject({
+      letters: 'hidden',
+      highlights: 'shown',
+    });
     trackPaperExported({ ...SVG, surface: 'folded-3d' });
     const properties = runtime.track.mock.calls[1]?.[1] as Record<string, unknown>;
     expect(properties).not.toHaveProperty('letters');
@@ -85,7 +104,10 @@ describe('trackPaperExported', () => {
 
   it('names a PNG’s density by the picker’s preset, and any other as custom', () => {
     trackPaperExported({ ...SVG, format: 'png', pngDpi: 288, optionsChanged: true });
-    expect(runtime.track.mock.calls[0]?.[1]).toMatchObject({ resolution: '3x', options_changed: 'yes' });
+    expect(runtime.track.mock.calls[0]?.[1]).toMatchObject({
+      resolution: '3x',
+      options_changed: 'yes',
+    });
     trackPaperExported({ ...SVG, format: 'png', pngDpi: 250 });
     const properties = runtime.track.mock.calls[1]?.[1] as Record<string, unknown>;
     expect(properties.resolution).toBe('custom');

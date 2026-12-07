@@ -34,6 +34,9 @@ export const DIVISIONS_CASES: readonly KnownDiagramAnnotation[] = [
   divisions('seven-numbered', [0.15, 0.6], [0.85, 0.6], 7, 2.5, { numbered: true }),
   divisions('crowded', [0.4, 0.75], [0.6, 0.75], 32, 2.5, { ticks: 3 }),
   divisions('diagonal-short', [0.1, 0.65], [0.7, 0.1], 3, 2.5, { ticks: 2, shortDividers: true }),
-  divisions('note-short', [0.05, 0.7], [0.55, 0.05], 3, 10, { numbered: true, shortDividers: true }),
+  divisions('note-short', [0.05, 0.7], [0.55, 0.05], 3, 10, {
+    numbered: true,
+    shortDividers: true,
+  }),
   divisions('offset-1-short', [0.2, 0.3], [0.8, 0.3], 4, 1, { shortDividers: true }),
 ];

@@ -56,8 +56,7 @@ export function screenGrid(
     start: new Int32Array(1),
     items: new Int32Array(),
   };
-  if (!triangles.length || !Number.isFinite(minX + minY + maxX + maxY))
-    return empty;
+  if (!triangles.length || !Number.isFinite(minX + minY + maxX + maxY)) return empty;
   const extent = Math.max(maxX - minX, maxY - minY);
   // Wider than any triangle's pad below, so a point a triangle covers is in the grid.
   const margin = 4e-8 * extent;
@@ -74,10 +73,8 @@ export function screenGrid(
       : 1;
   const columns = Math.min(GRID_SIDE_LIMIT, Math.max(1, Math.ceil(width / cell)));
   const rows = Math.min(GRID_SIDE_LIMIT, Math.max(1, Math.ceil(height / cell)));
-  const column = (x: number) =>
-    Math.min(columns - 1, Math.max(0, Math.floor((x - minX) / cell)));
-  const row = (y: number) =>
-    Math.min(rows - 1, Math.max(0, Math.floor((y - minY) / cell)));
+  const column = (x: number) => Math.min(columns - 1, Math.max(0, Math.floor((x - minX) / cell)));
+  const row = (y: number) => Math.min(rows - 1, Math.max(0, Math.floor((y - minY) / cell)));
   const pairs: number[] = [];
   const roundoff = 1e-14 * extent * extent;
   triangles.forEach((ids, t) => {
@@ -149,7 +146,6 @@ export function gridTriangles(grid: ScreenGrid, point: Point): number[] {
   const x = Math.floor((point[0] - grid.minX) / grid.cell),
     y = Math.floor((point[1] - grid.minY) / grid.cell);
   if (!(x >= 0 && x <= grid.columns && y >= 0 && y <= grid.rows)) return [];
-  const cell =
-    Math.min(y, grid.rows - 1) * grid.columns + Math.min(x, grid.columns - 1);
+  const cell = Math.min(y, grid.rows - 1) * grid.columns + Math.min(x, grid.columns - 1);
   return Array.from(grid.items.subarray(grid.start[cell]!, grid.start[cell + 1]!));
 }

@@ -28,7 +28,12 @@ function field(sheet: PropertySheet, id: string): PropertyField {
 }
 
 const target = (overrides: Partial<typeof REGION> = {}, solvable = false) =>
-  ({ kind: 'suppressionRegion', id: REGION.id, annotation: { ...REGION, ...overrides }, solvable }) as const;
+  ({
+    kind: 'suppressionRegion',
+    id: REGION.id,
+    annotation: { ...REGION, ...overrides },
+    solvable,
+  }) as const;
 
 describe('buildRegionProperties', () => {
   it('offers the region, its checks, and no image section without an owned image', () => {

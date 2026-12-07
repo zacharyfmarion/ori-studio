@@ -81,7 +81,8 @@ async function flush(turns = 20) {
 
 /** Whether the status still stands over a worker: opening or ready while none runs is a stranded session. */
 const stranded = () =>
-  (session.status.kind === 'opening' || session.status.kind === 'ready') && session.runtime?.running() === false;
+  (session.status.kind === 'opening' || session.status.kind === 'ready') &&
+  session.runtime?.running() === false;
 
 describe('the session’s worker', () => {
   it('nothing reachable from the hook’s return ends the worker under a live status', async () => {

@@ -23,7 +23,10 @@ describe('toolPreviewSegments', () => {
   });
 
   it('carries the crease for a tool whose candidates the kernel decided', () => {
-    const [only] = toolPreviewSegments([segment('Red1', 900000000)], 'VertexMakeAngularlyFlatFoldable');
+    const [only] = toolPreviewSegments(
+      [segment('Red1', 900000000)],
+      'VertexMakeAngularlyFlatFoldable'
+    );
     expect(only.crease).toEqual({ color: 'Red1', foldMagnitude: 900000000 });
   });
 

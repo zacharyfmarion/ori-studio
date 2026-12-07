@@ -8,6 +8,9 @@ self.onmessage = ({ data }: MessageEvent<FoldPickingRequest>) => {
     const bindings = prepareFoldSheetBindings(data.scene, data.landmarks);
     self.postMessage({ kind: 'ready', index, bindings });
   } catch (error) {
-    self.postMessage({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+    self.postMessage({
+      kind: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    });
   }
 };

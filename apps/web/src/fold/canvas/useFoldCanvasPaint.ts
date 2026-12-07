@@ -22,7 +22,7 @@ import {
 import type { FoldCanvasInks } from './useFoldCanvasInks';
 import type { FoldStateView } from './useFoldStateView';
 import type { FoldToolPreview } from './useFoldToolPreview';
-import { useFoldVertexCreases } from './vertex/useFoldVertexMarks';
+import { useFoldVertexCreases } from './vertex/useFoldVertexGuides';
 import { swivelRegionsTint } from './vertex/vertexOverlay';
 
 export interface FoldCanvasPaint {
@@ -75,7 +75,10 @@ export function restingSpread(
 const NO_OFFSET: Point = { x: 0, y: 0 };
 
 /** Both the live worker and the flat painter must select the same preview. */
-export function foldedPreviewScene(preview: Pick<FoldToolPreview, 'turned'>, resolved: import('../engine/foldEngineWire').FoldScene | null) {
+export function foldedPreviewScene(
+  preview: Pick<FoldToolPreview, 'turned'>,
+  resolved: import('../engine/foldEngineWire').FoldScene | null
+) {
   return resolved ?? preview.turned;
 }
 
@@ -85,9 +88,13 @@ export function foldedPreviewScene(preview: Pick<FoldToolPreview, 'turned'>, res
  * scene alone, so the scene shown is the index's. Null while the last
  * picture shown stands in for one still on its way.
  */
-export function foldedFormKey(view: Pick<FoldStateView, 'cursorId' | 'scene' | 'index'>): string | null {
+export function foldedFormKey(
+  view: Pick<FoldStateView, 'cursorId' | 'scene' | 'index'>
+): string | null {
   const { index, scene } = view;
-  return index !== null && scene !== null && index.scene === scene ? (view.cursorId ?? FOLD_SHEET_KEY) : null;
+  return index !== null && scene !== null && index.scene === scene
+    ? (view.cursorId ?? FOLD_SHEET_KEY)
+    : null;
 }
 
 function union(a: Bounds | null, b: Bounds | null): Bounds | null {
@@ -143,14 +150,22 @@ export function useFoldCanvasPaint(
   // crease pattern, front up, stays the state on screen's.
   const scene = foldedPreviewScene(preview, resolvedScene) ?? view.scene;
   const sheet = summary?.sheet;
-  const offset = useMemo(() => (scene && sheet ? foldedDisplayOffset(scene, sheet) : NO_OFFSET), [scene, sheet]);
-  const sheetBounds = useMemo(() => (sheet ? boundsOf(sheet.map(([x, y]) => ({ x, y }))) : null), [sheet]);
+  const offset = useMemo(
+    () => (scene && sheet ? foldedDisplayOffset(scene, sheet) : NO_OFFSET),
+    [scene, sheet]
+  );
+  const sheetBounds = useMemo(
+    () => (sheet ? boundsOf(sheet.map(([x, y]) => ({ x, y }))) : null),
+    [sheet]
+  );
 
   // A crimp's second line, beside its picture's first: the other letter on
   // the near layer, as a pleat's two creases are. A vertex tool's pending
   // creases, each by its letter as the viewer sees it, until the engine's
   // own take their place.
-  const secondLine = preview.action ? (preview.crimp?.lines.second ?? preview.pleatLines?.second ?? null) : null;
+  const secondLine = preview.action
+    ? (preview.crimp?.lines.second ?? preview.pleatLines?.second ?? null)
+    : null;
   const pendingFolded = pending?.folded ?? null;
   const pendingSheet = pending?.creasePattern;
   const pendingOverLanded = pending?.overLanded === true;
@@ -164,7 +179,19 @@ export function useFoldCanvasPaint(
       { action: preview.action, second: secondLine, vertex: vertexCreases, pending: pendingFolded },
       offset
     );
-  }, [workerPaper, scene, resolvedScene, display, offset, spread, connected, preview.action, secondLine, vertexCreases, pendingFolded]);
+  }, [
+    workerPaper,
+    scene,
+    resolvedScene,
+    display,
+    offset,
+    spread,
+    connected,
+    preview.action,
+    secondLine,
+    vertexCreases,
+    pendingFolded,
+  ]);
   const foldedInk = useMemo<FoldedSceneInk>(
     () => ({
       policy: PAPER_STYLE_POLICIES.fold,
@@ -185,11 +212,16 @@ export function useFoldCanvasPaint(
   const swivel = preview.vertex?.answer?.analysis ?? preview.vertex?.base?.analysis ?? null;
   const tint = useMemo(() => {
     if (!index || !inks) return null;
-    if (swivel?.kind === 'swivel-by-edge' || swivel?.kind === 'swivel-valley-mountain') return swivelRegionsTint(index, swivel, inks.accent);
+    if (swivel?.kind === 'swivel-by-edge' || swivel?.kind === 'swivel-valley-mountain')
+      return swivelRegionsTint(index, swivel, inks.accent);
     const targets = tuck
       ? foldTargetsTint(
           index,
-          { listed: tuck.targets.map((target) => target.face), taken: tuck.target?.face ?? null, additional: tuck.additional?.map((target) => target.face) },
+          {
+            listed: tuck.targets.map((target) => target.face),
+            taken: tuck.target?.face ?? null,
+            additional: tuck.additional?.map((target) => target.face),
+          },
           inks.accent
         )
       : null;
@@ -216,10 +248,17 @@ export function useFoldCanvasPaint(
   }, [index, inks, analysis, refused, hoveredFaces, opening, tuck, swivel]);
   const { foldedBounds, formBounds } = useMemo(() => {
     const form = scene
-      ? boundsOf(scene.subfaces.flatMap((cell) => cell.polygon.map((p) => ({ x: p.x + offset.x, y: p.y + offset.y }))))
+      ? boundsOf(
+          scene.subfaces.flatMap((cell) =>
+            cell.polygon.map((p) => ({ x: p.x + offset.x, y: p.y + offset.y }))
+          )
+        )
       : null;
     const framed = union(sheetBounds, form);
-    return { foldedBounds: framed ? boundsToUser(framed) : null, formBounds: form ? boundsToUser(form) : null };
+    return {
+      foldedBounds: framed ? boundsToUser(framed) : null,
+      formBounds: form ? boundsToUser(form) : null,
+    };
   }, [scene, offset, sheetBounds]);
 
   // A Repeat that lands 3D draws its crease pattern as a flat landing does, the creases it adds its instruction.
@@ -253,10 +292,19 @@ export function useFoldCanvasPaint(
   // A turned preview is another form: the pane keeps it in view as it keeps a new step's.
   const formKey = foldedFormKey(view);
   const turned = preview.turned;
-  const keepInView = formKey !== null && turned ? `${formKey}|turned:${turned.view_transform.join(',')}` : formKey;
+  const keepInView =
+    formKey !== null && turned ? `${formKey}|turned:${turned.view_transform.join(',')}` : formKey;
 
   return {
-    folded: { scene: foldedScene, ink: foldedInk, contentBounds: foldedBounds, formBounds, keepInView, offset, tint: resolvedScene ? null : tint },
+    folded: {
+      scene: foldedScene,
+      ink: foldedInk,
+      contentBounds: foldedBounds,
+      formBounds,
+      keepInView,
+      offset,
+      tint: resolvedScene ? null : tint,
+    },
     creasePattern: { lines: cpLines, contentBounds: cpBounds, keepInView: formKey },
   };
 }

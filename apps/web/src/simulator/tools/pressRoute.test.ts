@@ -16,19 +16,34 @@ describe('routeSimulatorPress', () => {
   });
 
   it('orbits on the middle button and on Meta whatever the tool, and rolls with Shift', () => {
-    expect(routeSimulatorPress(press({ button: 1 }), 'pick-faces')).toEqual({ kind: 'orbit', mode: 'orbit' });
-    expect(routeSimulatorPress(press({ meta: true }), 'pick-faces')).toEqual({ kind: 'orbit', mode: 'orbit' });
+    expect(routeSimulatorPress(press({ button: 1 }), 'pick-faces')).toEqual({
+      kind: 'orbit',
+      mode: 'orbit',
+    });
+    expect(routeSimulatorPress(press({ meta: true }), 'pick-faces')).toEqual({
+      kind: 'orbit',
+      mode: 'orbit',
+    });
     expect(routeSimulatorPress(press({ meta: true, shift: true }), 'pick-faces')).toEqual({
       kind: 'orbit',
       mode: 'roll',
     });
-    expect(routeSimulatorPress(press({ button: 1, shift: true }), 'orbit')).toEqual({ kind: 'orbit', mode: 'roll' });
+    expect(routeSimulatorPress(press({ button: 1, shift: true }), 'orbit')).toEqual({
+      kind: 'orbit',
+      mode: 'roll',
+    });
   });
 
   it('hands a plain press to the tool', () => {
     expect(routeSimulatorPress(press(), 'orbit')).toEqual({ kind: 'orbit', mode: 'orbit' });
-    expect(routeSimulatorPress(press({ shift: true }), 'orbit')).toEqual({ kind: 'orbit', mode: 'roll' });
-    expect(routeSimulatorPress(press(), 'pick-faces')).toEqual({ kind: 'gesture', engine: boxGestureEngine });
+    expect(routeSimulatorPress(press({ shift: true }), 'orbit')).toEqual({
+      kind: 'orbit',
+      mode: 'roll',
+    });
+    expect(routeSimulatorPress(press(), 'pick-faces')).toEqual({
+      kind: 'gesture',
+      engine: boxGestureEngine,
+    });
     // Shift is the Pin tool's to read, not a roll.
     expect(routeSimulatorPress(press({ shift: true }), 'pick-faces')).toEqual({
       kind: 'gesture',
@@ -43,7 +58,10 @@ describe('routeSimulatorPress', () => {
       grabsPaper: true,
     });
     // Meta still orbits under Pull, as under every tool.
-    expect(routeSimulatorPress(press({ meta: true }), 'pull')).toEqual({ kind: 'orbit', mode: 'orbit' });
+    expect(routeSimulatorPress(press({ meta: true }), 'pull')).toEqual({
+      kind: 'orbit',
+      mode: 'orbit',
+    });
   });
 
   it('ignores the buttons nothing answers', () => {

@@ -27,8 +27,13 @@ vi.mock('../canvas/foldStatePicture', async (importOriginal) => {
 const app = vi.hoisted(() => ({ session: null as FoldSession | null }));
 vi.mock('../../store/workspaceStore/foldSession', () => ({ foldSession: () => app.session }));
 
-const { SPREAD_SETTLE_MS, clearFoldCardPictures, foldCardPictureSource, heldFoldCardPicture, useFoldCardPicture } =
-  await import('./useFoldCardPictures');
+const {
+  SPREAD_SETTLE_MS,
+  clearFoldCardPictures,
+  foldCardPictureSource,
+  heldFoldCardPicture,
+  useFoldCardPicture,
+} = await import('./useFoldCardPictures');
 
 /** Every state's scene in hand, as the canvas and the frames have usually asked for it already. */
 const scene = bookScene();
@@ -46,10 +51,11 @@ const MOVES = 30;
 /** The strip's windowed cards: steps before the one dragged, and the ones that take its spread. */
 function sources(spread: LayerSpreadOptions) {
   return {
-    early: Array.from({ length: EARLY }, (_, k) => foldCardPictureSource({ generation: 1, id: 100 + k }, `fs1:early${k}`, null)!),
-    inheriting: Array.from(
-      { length: INHERITING },
-      (_, k) => foldCardPictureSource({ generation: 1, id: k }, `fs1:card${k}`, spread)!
+    early: Array.from({ length: EARLY }, (_, k) =>
+      foldCardPictureSource({ generation: 1, id: 100 + k }, `fs1:early${k}`, null)!
+    ),
+    inheriting: Array.from({ length: INHERITING }, (_, k) =>
+      foldCardPictureSource({ generation: 1, id: k }, `fs1:card${k}`, spread)!
     ),
   };
 }
@@ -71,7 +77,10 @@ function Strip({ spread }: { spread: LayerSpreadOptions }) {
 }
 
 const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
-const spreadAt = (move: number): LayerSpreadOptions => ({ ...DEFAULT_AFFINE_SPREAD, amount: Number((0.03 + move * 0.002).toFixed(4)) });
+const spreadAt = (move: number): LayerSpreadOptions => ({
+  ...DEFAULT_AFFINE_SPREAD,
+  amount: Number((0.03 + move * 0.002).toFixed(4)),
+});
 
 let root: Root | null = null;
 afterEach(() => {
@@ -88,7 +97,9 @@ describe('a spread dragged over the step strip', () => {
     await wait(SPREAD_SETTLE_MS);
     const before = sources(spreadAt(0));
     for (const source of [...before.early, ...before.inheriting]) {
-      expect(heldFoldCardPicture(source, FOLD_STYLE, FOLD_PANE_DISPLAY_DEFAULT)).toMatch(/^data:image/);
+      expect(heldFoldCardPicture(source, FOLD_STYLE, FOLD_PANE_DISPLAY_DEFAULT)).toMatch(
+        /^data:image/
+      );
     }
 
     paints.count = 0;
@@ -105,18 +116,27 @@ describe('a spread dragged over the step strip', () => {
     // One picture per inheriting card: the spread it was let go at.
     expect(paints.count).toBe(INHERITING);
     for (const source of after.inheriting) {
-      expect(heldFoldCardPicture(source, FOLD_STYLE, FOLD_PANE_DISPLAY_DEFAULT)).toMatch(/^data:image/);
+      expect(heldFoldCardPicture(source, FOLD_STYLE, FOLD_PANE_DISPLAY_DEFAULT)).toMatch(
+        /^data:image/
+      );
     }
     // No card was ever blank on the way: each showed its last picture until the new one came.
-    for (const renders of shown) expect(renders.every((picture) => typeof picture === 'string')).toBe(true);
+    for (const renders of shown)
+      expect(renders.every((picture) => typeof picture === 'string')).toBe(true);
     for (let k = 0; k < INHERITING; k += 1) {
-      expect(shown[EARLY + k]?.at(-1)).toBe(heldFoldCardPicture(after.inheriting[k]!, FOLD_STYLE, FOLD_PANE_DISPLAY_DEFAULT));
+      expect(shown[EARLY + k]?.at(-1)).toBe(
+        heldFoldCardPicture(after.inheriting[k]!, FOLD_STYLE, FOLD_PANE_DISPLAY_DEFAULT)
+      );
     }
     // The cards the drag never touched kept theirs.
     for (const source of after.early) {
-      expect(heldFoldCardPicture(source, FOLD_STYLE, FOLD_PANE_DISPLAY_DEFAULT)).toMatch(/^data:image/);
+      expect(heldFoldCardPicture(source, FOLD_STYLE, FOLD_PANE_DISPLAY_DEFAULT)).toMatch(
+        /^data:image/
+      );
     }
     // And the spreads let go of are gone with the drag: no card wants them.
-    expect(heldFoldCardPicture(before.inheriting[0]!, FOLD_STYLE, FOLD_PANE_DISPLAY_DEFAULT)).toBeUndefined();
+    expect(
+      heldFoldCardPicture(before.inheriting[0]!, FOLD_STYLE, FOLD_PANE_DISPLAY_DEFAULT)
+    ).toBeUndefined();
   });
 });

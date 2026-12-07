@@ -22,7 +22,20 @@ const SCENE: PaperScene = {
   bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 },
   sheet: 10,
   items: [
-    { kind: 'face', face: 0, side: 'front', rings: [[[0, 0], [10, 0], [10, 10]]], shade: 1, hidden: false },
+    {
+      kind: 'face',
+      face: 0,
+      side: 'front',
+      rings: [
+        [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+        ],
+      ],
+      shade: 1,
+      hidden: false,
+    },
   ],
 };
 
@@ -32,7 +45,9 @@ const EMPTY = 'This simulation has nothing to export yet';
 function frozenFrame() {
   return {
     obj: { unavailableReason: null, build: vi.fn(async () => 'o captured\n') },
-    scene: vi.fn(async (_options: SimulatorExportSceneOptions): Promise<PaperScene | null> => SCENE),
+    scene: vi.fn(
+      async (_options: SimulatorExportSceneOptions): Promise<PaperScene | null> => SCENE
+    ),
     release: vi.fn(),
   };
 }
@@ -45,7 +60,13 @@ let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 const exported: { current: (() => Promise<void>) | null } = { current: null };
 
-function Probe({ beginExport, options }: { beginExport: BeginExport; options: SimulatorExportOptions }): null {
+function Probe({
+  beginExport,
+  options,
+}: {
+  beginExport: BeginExport;
+  options: SimulatorExportOptions;
+}): null {
   const exportView = useSimulatorExport(beginExport, options);
   useEffect(() => {
     exported.current = exportView;
@@ -53,7 +74,10 @@ function Probe({ beginExport, options }: { beginExport: BeginExport; options: Si
   return null;
 }
 
-function mount(beginExport: BeginExport, options: SimulatorExportOptions = { surface: 'simulator' }) {
+function mount(
+  beginExport: BeginExport,
+  options: SimulatorExportOptions = { surface: 'simulator' }
+) {
   act(() => root?.render(<Probe beginExport={beginExport} options={options} />));
   if (!exported.current) throw new Error('hook not mounted');
   return exported.current;
@@ -101,7 +125,9 @@ describe('useSimulatorExport', () => {
       buriesFaces: true,
       pins: null,
     });
-    expect(opened?.target.exportStyle).toEqual(exportPaperStyle(useSettingsStore.getState().paperStyle));
+    expect(opened?.target.exportStyle).toEqual(
+      exportPaperStyle(useSettingsStore.getState().paperStyle)
+    );
     expect(toast.error).not.toHaveBeenCalled();
   });
 

@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
-import type { FoldOp, FoldPaperSide, FoldSequenceDocument, SheetPoint } from '../document/foldSequenceDocument';
+import type {
+  FoldOp,
+  FoldPaperSide,
+  FoldSequenceDocument,
+  SheetPoint,
+} from '../document/foldSequenceDocument';
 import { isPlacedFoldScene, type FoldPlacedScene } from '../engine/foldEngineWire';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
 import { settle, type InProcessFoldRuntime } from '../session/foldSession.fixtures';
@@ -14,8 +19,16 @@ import { foldToolWindow } from '../tools/foldToolWindow';
 import { createFoldTools, type FoldTools } from '../tools/foldToolState';
 import { foldWindowPreview } from './foldCanvasModel';
 import { sheetFaceAt } from './foldPicking';
-import { foldHomeOrient, foldHomeRotation, foldOrbitView, foldPlacedCamera, type FoldOrbitAngles, type Vec3 } from './placed/foldPlacedCamera';
+import {
+  foldHomeOrient,
+  foldHomeRotation,
+  foldOrbitView,
+  foldPlacedCamera,
+  type FoldOrbitAngles,
+  type Vec3,
+} from './placed/foldPlacedCamera';
 import { foldMeshPivot, foldPlacedMesh } from './placed/foldPlacedMesh';
+import { foldPlacedPlaneArrow } from './placed/foldPlacedArrow';
 import { FRAME, lookingFrom } from './placed/foldPlacedPicks.fixtures';
 import {
   clickPane,
@@ -24,6 +37,7 @@ import {
   FOLD_FLOW_RADII,
   foldFlowBridge,
   FoldFlowPlacedCanvas,
+  exampleStep,
   openedExample,
   untilFlow,
   type FoldFlowPlacedSeenRef,
@@ -94,18 +108,46 @@ function settledAt(scene: FoldPlacedScene, angles: FoldOrbitAngles) {
   if (!built || built.kind !== 'material') throw new Error('no material mesh');
   const home = foldHomeRotation(scene.view);
   const pivot = foldMeshPivot(built, home);
-  const request = foldPlacedCamera(FRAME, pivot, foldOrbitView(angles, foldHomeOrient(home, built.kernel)));
-  const camera = cameraUniforms(request.view, [0, 0, 0], built.mesh.radius, request.width, request.height, request.principal);
-  return { camera, pivot, turn: Math.atan2(FRAME.view.ex[1], FRAME.view.ex[0]), mesh: built.mesh, scene, built };
+  const request = foldPlacedCamera(
+    FRAME,
+    pivot,
+    foldOrbitView(angles, foldHomeOrient(home, built.kernel))
+  );
+  const camera = cameraUniforms(
+    request.view,
+    [0, 0, 0],
+    built.mesh.radius,
+    request.width,
+    request.height,
+    request.principal
+  );
+  return {
+    camera,
+    pivot,
+    turn: Math.atan2(FRAME.view.ex[1], FRAME.view.ex[0]),
+    mesh: built.mesh,
+    scene,
+    built,
+  };
 }
 
 /** The canvas over the 3D step on screen, its frame settled, and its picks' planes in. */
 async function mount(flow: Flow): Promise<FoldPlacedScene> {
   const scene = await shownScene();
   if (!isPlacedFoldScene(scene)) throw new Error('a flat state on screen');
-  const view = { cursorId: snapshot().cursor, placed: true, placedShown: true, placedScene: scene, index: null, markPoints: [], marks: [] } as unknown as FoldStateView;
+  const view = {
+    cursorId: snapshot().cursor,
+    placed: true,
+    placedShown: true,
+    placedScene: scene,
+    index: null,
+    markPoints: [],
+    marks: [],
+  } as unknown as FoldStateView;
   await act(async () => {
-    root.render(<FoldFlowPlacedCanvas session={session} tools={flow.tools} view={view} seenRef={flow.seen} />);
+    root.render(
+      <FoldFlowPlacedCanvas session={session} tools={flow.tools} view={view} seenRef={flow.seen} />
+    );
     await settle();
   });
   await act(async () => {
@@ -117,11 +159,25 @@ async function mount(flow: Flow): Promise<FoldPlacedScene> {
 }
 
 /** The fixture opened at one of its steps, the tools fresh in Existing crease mode. */
-async function openedAt(step: number, eye: Vec3 = EYE): Promise<Flow & { document: FoldSequenceDocument }> {
-  const document = openedExample('raise-flap-3d.osf');
+async function openedAt(
+  step: number,
+  eye: Vec3 = EYE,
+  example = 'raise-flap-3d.osf'
+): Promise<Flow & { document: FoldSequenceDocument }> {
+  const document = openedExample(example);
   const id = document.steps[step - 1]?.id ?? null;
-  useWorkspaceStore.getState().installFoldSequences([{ document, readOnlyRaw: null }], withFoldCursor(initialFoldReaderState(document.id), document, id));
-  await untilFlow(() => snapshot().cursor === id && cursor().status === 'ok' && cursor().summary, `step ${step}`);
+  useWorkspaceStore
+    .getState()
+    .installFoldSequences(
+      [{ document, readOnlyRaw: null }],
+      withFoldCursor(initialFoldReaderState(document.id), document, id)
+    );
+  await untilFlow(() => {
+    const node = cursor();
+    if (node.status === 'broken' || node.status === 'changed')
+      throw new Error(`step ${step} ${node.status}: ${JSON.stringify(node)}`);
+    return snapshot().cursor === id && node.status === 'ok' && node.summary;
+  }, `step ${step}`);
   const tools = createFoldTools();
   tools.selectTool('valley');
   tools.selectLineMode('crease');
@@ -133,7 +189,10 @@ async function openedAt(step: number, eye: Vec3 = EYE): Promise<Flow & { documen
 /** A click on the crease-pattern pane, once the plane under it is in: what the canvas takes there. */
 async function clickSheet(flow: Flow, at: SheetPoint) {
   const point = { x: at[0], y: at[1] };
-  await untilFlow(() => flow.seen.current?.verbs.hitTest('crease-pattern', point, FOLD_FLOW_RADII)?.pick, `a pick at ${at}`);
+  await untilFlow(
+    () => flow.seen.current?.verbs.hitTest('crease-pattern', point, FOLD_FLOW_RADII)?.pick,
+    `a pick at ${at}`
+  );
   return clickPane(flow.seen, point, 'crease-pattern');
 }
 
@@ -161,8 +220,30 @@ async function setAngle(flow: Flow, angle: number) {
 /** The tool window the canvas would show for `preview`. */
 function windowOf(flow: Flow, preview: FoldToolPreview) {
   const state = flow.tools.store.getState();
-  const verbs = { selectTool: () => {}, selectLineMode: () => {}, includeFlaps: () => {}, foldOtherWay: () => {}, pickFlap: () => {}, useLine: () => {}, swapSide: () => {}, toggleFlap: () => {}, cancel: () => {}, commit: () => {} };
-  const window = foldToolWindow(t, { tool: state.tool, lineMode: 'crease', readOnly: null, picks: state.picks.length, preview: foldWindowPreview(state, preview) }, verbs, { coarse: false, alt: 'Option' });
+  const verbs = {
+    selectTool: () => {},
+    selectLineMode: () => {},
+    includeFlaps: () => {},
+    foldOtherWay: () => {},
+    pickFlap: () => {},
+    useLine: () => {},
+    swapSide: () => {},
+    toggleFlap: () => {},
+    cancel: () => {},
+    commit: () => {},
+  };
+  const window = foldToolWindow(
+    t,
+    {
+      tool: state.tool,
+      lineMode: 'crease',
+      readOnly: null,
+      picks: state.picks.length,
+      preview: foldWindowPreview(state, preview),
+    },
+    verbs,
+    { coarse: false, alt: 'Option' }
+  );
   if (!window) throw new Error('no window');
   return window;
 }
@@ -174,6 +255,33 @@ function onFoldedPane(flow: Flow, at: SheetPoint) {
   const drawn = face === undefined ? null : map.sheetIn(map.planeOf(face), at);
   if (!drawn) throw new Error(`${at} is not drawn`);
   return drawn;
+}
+
+/** Read the crease the folded pane will draw back in the engine's working plane. */
+async function expectSquashGuides(flow: Flow) {
+  const guides = await untilFlow(() => {
+    const value = flow.seen.current?.vertexGuides;
+    return value && value.placedCreases.length > 0 && value;
+  }, 'the visible squash crease');
+  const { preview, placed } = flow.seen.current!;
+  const analysis = preview.vertex?.answer?.analysis ?? preview.vertex?.base?.analysis;
+  if (analysis?.kind !== 'squash') throw new Error('expected the squash analysis');
+  const { frame } = placed.toolView.index!.placed!;
+  const map = placed.picking!.map;
+  expect(guides.marks?.dots).toHaveLength(1);
+  expect(guides.marks?.strokes.length).toBeGreaterThan(0);
+  for (const {
+    line: [a, b],
+    letter,
+  } of guides.placedCreases) {
+    expect(letter).toBe('valley');
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1e-7);
+    for (const end of [a, b]) {
+      const point = map.toPlane(frame, end)!;
+      const { n, d } = analysis.lower_crease;
+      expect(point.x * n[0] + point.y * n[1]).toBeCloseTo(d, 5);
+    }
+  }
 }
 
 /** The step on screen's op, as the document stores it. */
@@ -188,7 +296,10 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
   beforeEach(async () => {
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
     runtime = await foldFlowBridge();
-    session = createFoldSession({ document: foldSessionDocumentSource(useWorkspaceStore), runtime });
+    session = createFoldSession({
+      document: foldSessionDocumentSource(useWorkspaceStore),
+      runtime,
+    });
     session.retain();
     await settle();
     host = document.createElement('div');
@@ -199,6 +310,200 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     act(() => root.unmount());
     host.remove();
     session.dispose();
+  });
+
+  it('authors a pleat beside a standing strip through four crease-pattern picks and one commit', async () => {
+    const flow = await openedAt(1, EYE, 'pleat-on-standing-paper.osf');
+    act(() => {
+      flow.tools.selectTool('pleat');
+      flow.tools.selectLineMode('free');
+      flow.tools.setFreeLineSnap(false);
+    });
+    for (const point of [
+      [0.2, 0.65],
+      [0.8, 0.65],
+    ] as const) {
+      expect((await clickSheet(flow, point))?.pick?.placed).toBeDefined();
+    }
+    const first = await untilFlow(
+      () => flow.seen.current?.located,
+      'the mountain line on the table'
+    );
+    for (const point of [
+      [0.2, 0.85],
+      [0.8, 0.85],
+    ] as const) {
+      expect((await clickSheet(flow, point))?.pick?.placed).toBeDefined();
+    }
+    expect(flow.seen.current?.located?.length).toBeGreaterThan(first.length);
+    await untilFlow(() => flow.seen.current?.preview.landedPlaced, 'the pleat landing');
+    const action = await untilFlow(() => flow.seen.current?.preview.action, 'the pleat arrow');
+    const index = flow.seen.current!.placed.toolView.index!;
+    expect(foldPlacedPlaneArrow(action, index, 'front')?.pleat?.kinks).toBe(1);
+    const before = snapshot().cursor;
+    const step = await commitPreviewed(session, flow.seen);
+    expect(step.op).toMatchObject({ kind: 'pleat', plane: { seen: 'front' }, resolved: [{}, {}] });
+    expect(step.fingerprint).toBe(exampleStep(flow.document, 1).expect);
+    act(() => {
+      expect(useWorkspaceStore.getState().undoFold()).toBe(true);
+    });
+    await untilFlow(
+      () => snapshot().cursor === before && cursor().status === 'ok',
+      'undo of both legs'
+    );
+    act(() => {
+      expect(useWorkspaceStore.getState().redoFold()).toBe(true);
+    });
+    await untilFlow(() => cursor().fingerprint === step.fingerprint, 'redo of both legs');
+  });
+
+  it('inside-reverses just the visible two-layer flap and lets the layer picker include either flap', async () => {
+    const flow = await openedAt(3, EYE, 'stacked-reverse-on-standing-paper.osf');
+    const { seen, tools } = flow;
+    act(() => {
+      tools.selectTool('inside-reverse');
+      tools.selectLineMode('axiom-2');
+      tools.setReverseKind('inside');
+    });
+    for (const point of [
+      [1, 0],
+      [0.5, 0.5],
+    ] as const) {
+      const drawn = onFoldedPane(flow, point);
+      await untilFlow(
+        () => seen.current?.verbs.hitTest('folded', drawn, FOLD_FLOW_RADII)?.pick,
+        'a point on the stack'
+      );
+      expect((await clickPane(seen, drawn, 'folded'))?.pick?.placed).toBeDefined();
+    }
+    const ready = () =>
+      untilFlow(() => {
+        const p = seen.current?.preview;
+        return p?.landedPlaced && !p.landing && !p.orderResolution?.waiting && p;
+      }, 'the landed reverse fold');
+    const first = await ready();
+    expect(first.section?.rows).toHaveLength(4);
+    const section = first.section!;
+    expect(section.flaps).toHaveLength(2);
+    const upper = section.rows[0]!.flap;
+    const lower = section.rows[3]!.flap;
+    expect(upper).not.toBe(lower);
+    expect(first.seed).toEqual({ scope: 'flaps', flaps: [section.flaps[upper]] });
+    expect(first.reverse?.asked?.analysis.tip).toEqual(section.flaps[upper]!.faces);
+    await act(async () => {
+      seen.current!.verbs.toggleFlap(lower);
+      await settle();
+    });
+    expect((await ready()).seed).toEqual({ scope: 'all' });
+    await act(async () => {
+      seen.current!.verbs.toggleFlap(upper);
+      await settle();
+    });
+    expect((await ready()).reverse?.asked?.analysis.tip).toEqual(section.flaps[lower]!.faces);
+    await act(async () => {
+      tools.setSeed({ scope: 'top' });
+      await settle();
+    });
+    await ready();
+    const parent = await session.withCursor((engine, at) => engine.poses(at));
+    const committed = await commitPreviewed(session, seen);
+    expect(committed.op).toMatchObject({
+      kind: 'inside-reverse',
+      seed: { scope: 'flaps', at: [section.flaps[upper]!.witness] },
+    });
+    const after = await session.withCursor((engine, at) => engine.poses(at));
+    if (parent.status !== 'answered' || after.status !== 'answered')
+      throw new Error('missing flap poses');
+    for (const id of section.flaps[lower]!.faces) {
+      const before = parent.value.faces.find((f) => f.id === id)!;
+      const still = after.value.faces.find((f) => f.id === id)!;
+      expect(still.ring).toEqual(before.ring);
+      for (const [k, row] of before.pose.r.entries()) {
+        row.forEach((value, j) => expect(still.pose.r[k]![j]).toBeCloseTo(value, 9));
+        expect(still.pose.t[k]).toBeCloseTo(before.pose.t[k]!, 9);
+      }
+    }
+    act(() => {
+      expect(useWorkspaceStore.getState().undoFold()).toBe(true);
+    });
+    await untilFlow(
+      () => snapshot().cursor === flow.document.steps[2]!.id,
+      'undo to the stacked tips'
+    );
+    act(() => {
+      expect(useWorkspaceStore.getState().redoFold()).toBe(true);
+    });
+    await untilFlow(
+      () => cursor().fingerprint === committed.fingerprint,
+      'replay of the selected flap'
+    );
+  });
+
+  it('locates both lines of a crimp beside a standing corner and commits the preview', async () => {
+    const flow = await openedAt(16, EYE, 'compound-folds-on-standing-paper.osf');
+    const expected = exampleStep(flow.document, 16);
+    const op = expected.op;
+    if (op.kind !== 'crimp' || op.line.via !== 'free' || op.second.via !== 'free')
+      throw new Error('expected two crimp lines');
+    act(() => {
+      flow.tools.selectTool('crimp');
+      flow.tools.selectLineMode('free');
+      flow.tools.setFreeLineSnap(false);
+    });
+    for (const p of [...op.line.through, ...op.second.through]) {
+      expect((await clickSheet(flow, p))?.pick?.placed).toBeDefined();
+    }
+    await untilFlow(() => flow.seen.current?.preview.landedPlaced, 'the crimp landing');
+    const step = await commitPreviewed(session, flow.seen);
+    expect(step.op).toMatchObject({
+      kind: 'crimp',
+      crimp: 'inside',
+      plane: { on: expect.any(Array) },
+    });
+    expect(step.fingerprint).toBe(expected.expect);
+  });
+
+  it('authors the squash by picking the flap on the upright panel', async () => {
+    const flow = await openedAt(7, BEHIND, 'squash-on-standing-paper.osf');
+    act(() => flow.tools.selectTool('squash'));
+    const at = onFoldedPane(flow, [0.1, 0.9]);
+    const hover = flow.seen.current!.verbs.hitTest('folded', at, FOLD_FLOW_RADII);
+    act(() => flow.seen.current!.squash.onHover(hover));
+    const walls = await untilFlow(
+      () => flow.seen.current?.squash.placedWalls,
+      'both walls under the pointer'
+    );
+    expect(walls).toHaveLength(2);
+    const hit = await clickPane(flow.seen, at);
+    expect(hit?.pick?.placed?.seen).toBe('back');
+    await untilFlow(() => flow.seen.current?.preview.landedPlaced, 'the squash landing');
+    await expectSquashGuides(flow);
+    const action = await untilFlow(() => flow.seen.current?.preview.action, 'the squash arrows');
+    const index = flow.seen.current!.placed.toolView.index!;
+    const push = action.push!;
+    const project = (p: { x: number; y: number }) =>
+      index.placed!.toPane({ x: action.spatial?.flipped ? -p.x : p.x, y: p.y });
+    expect(foldPlacedPlaneArrow(action, index, 'back')?.push).toEqual({
+      at: project(push.at),
+      toward: project(push.toward),
+    });
+    const step = await commitPreviewed(session, flow.seen);
+    expect(step.op).toMatchObject({ kind: 'squash', plane: { seen: 'back' } });
+    expect(step.fingerprint).toBe(exampleStep(flow.document, 7).expect);
+  });
+
+  it('squashes the small flat pocket from the folded pane while the opposite corner stands', async () => {
+    const flow = await openedAt(4, EYE, 'squash-beside-raised-corner.osf');
+    act(() => flow.tools.selectTool('squash'));
+    const hit = await clickPane(flow.seen, onFoldedPane(flow, [0.925, 0.833]));
+    expect(hit?.pick?.placed?.seen).toBe('back');
+    await untilFlow(
+      () => flow.seen.current?.preview.landedPlaced,
+      'the pocket beside the raised corner'
+    );
+    await expectSquashGuides(flow);
+    const step = await commitPreviewed(session, flow.seen);
+    expect(step.fingerprint).toBe(exampleStep(flow.document, 6).expect);
   });
 
   it('starts at the crease’s angle with nothing to commit, commits 45°, then 180° lays the half flat', async () => {
@@ -216,7 +521,9 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     expect(window.movingSide).not.toBeNull();
     expect(window.layers).not.toBeNull();
     expect(window.footer?.commit.disabled).toBe(true);
-    expect(window.kind?.options.find((option) => option.value === 'precrease')?.disabled).toBe(true);
+    expect(window.kind?.options.find((option) => option.value === 'precrease')?.disabled).toBe(
+      true
+    );
     // Enter there commits nothing, and P keeps the fold: its crease is made already.
     const letter = flow.tools.store.getState().tool;
     let taken = true;
@@ -238,16 +545,25 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
         await settle();
       });
       expect(swapped).toBe(true);
-      expect(firstPick()?.placed?.on?.[0] ?? NaN).toSatisfy((x: number) => (x > 0.5) === onTheRaisedHalf);
+      expect(firstPick()?.placed?.on?.[0] ?? NaN).toSatisfy(
+        (x: number) => x > 0.5 === onTheRaisedHalf
+      );
       expect(flow.tools.store.getState()).toMatchObject({ swapped: false, seed: { scope: 'top' } });
       const swappedPreview = await reachedPreview(flow);
-      expect(swappedPreview.angle).toMatchObject({ value: 90, hinge: { unchanged: true, made: true } });
+      expect(swappedPreview.angle).toMatchObject({
+        value: 90,
+        hinge: { unchanged: true, made: true },
+      });
     }
     expect(flow.tools.store.getState().tool).toBe(letter);
 
     const opened = await setAngle(flow, 45);
     expect(opened.refused).toBeNull();
-    expect(opened.step?.op).toMatchObject({ line: { via: 'crease' }, angle: 45, seed: { scope: 'flaps' } });
+    expect(opened.step?.op).toMatchObject({
+      line: { via: 'crease' },
+      angle: 45,
+      seed: { scope: 'flaps' },
+    });
     const first = await commitPreviewed(session, flow.seen);
     const stood = first.op;
     if (stood.kind !== 'valley' && stood.kind !== 'mountain') throw new Error(stood.kind);
@@ -259,7 +575,10 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     // From there, the same crease starts at 45° and folds flat at 180°.
     await mount(flow);
     await clickSheet(flow, [0.503, 0.5]);
-    expect((await reachedPreview(flow)).angle).toMatchObject({ value: 45, hinge: { unchanged: true } });
+    expect((await reachedPreview(flow)).angle).toMatchObject({
+      value: 45,
+      hinge: { unchanged: true },
+    });
     await setAngle(flow, 180);
     const flat = await commitPreviewed(session, flow.seen);
     expect(flat.op).toMatchObject({ line: { via: 'crease' }, angle: 180 });
@@ -280,7 +599,8 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     expect(preview.refused).toBeNull();
     expect(preview.step?.op).toHaveProperty('up');
     const committed = await commitPreviewed(session, flow.seen);
-    if (committed.op.kind !== 'valley' && committed.op.kind !== 'mountain') throw new Error(committed.op.kind);
+    if (committed.op.kind !== 'valley' && committed.op.kind !== 'mountain')
+      throw new Error(committed.op.kind);
     expect(committed.op.on?.[0]).toBeLessThan(0.5);
     const landed = await shownScene();
     if (isPlacedFoldScene(landed)) throw new Error('3D');
@@ -309,11 +629,21 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     expect(unfold.angle).toMatchObject({ value: 0, along: 'bend', hinge: { unchanged: false } });
     expect(unfold.refused).toBeNull();
     const unfolded = await commitPreviewed(session, flow.seen);
-    expect(unfolded.op).toMatchObject({ line: { via: 'crease' }, angle: 0, seed: { scope: 'flaps' } });
+    expect(unfolded.op).toMatchObject({
+      line: { via: 'crease' },
+      angle: 0,
+      seed: { scope: 'flaps' },
+    });
     // Its words say the one flap it turns, as today's unfold of one flap does.
-    expect(foldStepSentence(t, foldSentenceStepOf(unfolded.op, { report: null, parent: null, child: null }))).toBe('Unfold the flap shown.');
+    expect(
+      foldStepSentence(
+        t,
+        foldSentenceStepOf(unfolded.op, { report: null, parent: null, child: null })
+      )
+    ).toBe('Unfold the flap shown.');
     const unfoldedOp = committedOp();
-    if (unfoldedOp.kind !== 'valley' && unfoldedOp.kind !== 'mountain') throw new Error(unfoldedOp.kind);
+    if (unfoldedOp.kind !== 'valley' && unfoldedOp.kind !== 'mountain')
+      throw new Error(unfoldedOp.kind);
     expect(unfoldedOp.on && unfoldedOp.on[0] + unfoldedOp.on[1]).toBeLessThan(0.25);
     expect(cursor().summary?.spatial).toBe(true);
 
@@ -329,14 +659,22 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     expect(refold.angle).toMatchObject({ value: 180, along: 'crease', hinge: { made: false } });
     expect(refold.refused).toBeNull();
     const refolded = await commitPreviewed(session, flow.seen);
-    expect(refolded.op).toMatchObject({ line: { via: 'crease' }, angle: 180, seed: { scope: 'all' } });
-    if (refolded.op.kind !== 'valley' && refolded.op.kind !== 'mountain') throw new Error(refolded.op.kind);
+    expect(refolded.op).toMatchObject({
+      line: { via: 'crease' },
+      angle: 180,
+      seed: { scope: 'all' },
+    });
+    if (refolded.op.kind !== 'valley' && refolded.op.kind !== 'mountain')
+      throw new Error(refolded.op.kind);
     expect(refolded.op.moving && refolded.op.moving[0] + refolded.op.moving[1]).toBeLessThan(0.25);
     expect(cursor().summary?.spatial).toBe(true);
   });
 
   it('takes up the letter that keeps the crease where it stands, seen from either side, and swings it through flat with the other', async () => {
-    for (const [eye, letter] of [[EYE, 'valley'], [BEHIND, 'mountain']] as const) {
+    for (const [eye, letter] of [
+      [EYE, 'valley'],
+      [BEHIND, 'mountain'],
+    ] as const) {
       const flow = await openedAt(1, eye);
       const map = flow.seen.current!.placed.picking!.map;
       const [standing] = map.facesAt([0.75, 0.5]);
@@ -344,7 +682,10 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
       expect(map.seen(standing!)).toBe(letter === 'valley' ? 'front' : 'back');
       await clickSheet(flow, [0.503, 0.5]);
       expect(flow.tools.store.getState().tool).toBe(letter);
-      expect((await reachedPreview(flow)).angle).toMatchObject({ value: 90, hinge: { unchanged: true } });
+      expect((await reachedPreview(flow)).angle).toMatchObject({
+        value: 90,
+        hinge: { unchanged: true },
+      });
       // The other letter keeps the row's number: the crease swung through flat to 90° on the other side.
       await act(async () => {
         flow.seen.current!.verbs.selectTool(letter === 'valley' ? 'mountain' : 'valley');
@@ -367,7 +708,11 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     const takenUp = async () => {
       const flow = await openedAt(1, BEHIND);
       await clickSheet(flow, [0.503, 0.5]);
-      expect(flow.tools.store.getState()).toMatchObject({ tool: 'mountain', chosenLetter: 'valley', lineMode: 'crease' });
+      expect(flow.tools.store.getState()).toMatchObject({
+        tool: 'mountain',
+        chosenLetter: 'valley',
+        lineMode: 'crease',
+      });
       await reachedPreview(flow);
       return flow;
     };
@@ -381,8 +726,15 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     await setAngle(committing, 45);
     const committed = await commitPreviewed(session, committing.seen);
     expect(committed.op).toMatchObject({ line: { via: 'crease' }, angle: 45 });
-    await untilFlow(() => committing.tools.store.getState().picks.length === 0, 'the commit’s clear');
-    expect(committing.tools.store.getState()).toMatchObject({ tool: 'valley', lineMode: 'crease', picks: [] });
+    await untilFlow(
+      () => committing.tools.store.getState().picks.length === 0,
+      'the commit’s clear'
+    );
+    expect(committing.tools.store.getState()).toMatchObject({
+      tool: 'valley',
+      lineMode: 'crease',
+      picks: [],
+    });
     expect(committing.tools.store.getState().chosenLetter).toBeUndefined();
     remount();
 
@@ -394,7 +746,11 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
       await settle();
     });
     expect(cancelled).toBe(true);
-    expect(escaping.tools.store.getState()).toMatchObject({ tool: 'valley', lineMode: 'crease', picks: [] });
+    expect(escaping.tools.store.getState()).toMatchObject({
+      tool: 'valley',
+      lineMode: 'crease',
+      picks: [],
+    });
     remount();
 
     // Another line mode, through the canvas's verb (the rail and the keys call it).
@@ -403,29 +759,61 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
       leaving.seen.current!.verbs.selectLineMode('axiom-1');
       await settle();
     });
-    expect(leaving.tools.store.getState()).toMatchObject({ tool: 'valley', lineMode: 'axiom-1', picks: [] });
+    expect(leaving.tools.store.getState()).toMatchObject({
+      tool: 'valley',
+      lineMode: 'axiom-1',
+      picks: [],
+    });
     expect(leaving.tools.store.getState().chosenLetter).toBeUndefined();
   });
 
   it('takes the crease a flap stands on when the flap itself is clicked, and nothing on paper with several', async () => {
     const flow = await openedAt(4);
     const seen = flow.seen;
-    const hinge = await untilFlow(() => seen.current?.verbs.hitTest('crease-pattern', { x: 0.75, y: 0.5 }, FOLD_FLOW_RADII)?.pick, 'the standing half’s crease');
-    expect(hinge).toMatchObject({ kind: 'segment', sheet: [[0.5, expect.any(Number)], [0.5, expect.any(Number)]] });
+    const hinge = await untilFlow(
+      () =>
+        seen.current?.verbs.hitTest('crease-pattern', { x: 0.75, y: 0.5 }, FOLD_FLOW_RADII)?.pick,
+      'the standing half’s crease'
+    );
+    expect(hinge).toMatchObject({
+      kind: 'segment',
+      sheet: [
+        [0.5, expect.any(Number)],
+        [0.5, expect.any(Number)],
+      ],
+    });
     // The half on the table has the half and the corner standing on it: no one crease.
-    expect(seen.current?.verbs.hitTest('crease-pattern', { x: 0.3, y: 0.6 }, FOLD_FLOW_RADII)?.pick ?? null).toBeNull();
+    expect(
+      seen.current?.verbs.hitTest('crease-pattern', { x: 0.3, y: 0.6 }, FOLD_FLOW_RADII)?.pick ??
+        null
+    ).toBeNull();
   });
 
   it('takes a flap clicked on the 3D pane, either half, and starts at its crease’s angle', async () => {
-    for (const [sheet, raised] of [[[0.75, 0.5], true], [[0.25, 0.5], false]] as const) {
+    for (const [sheet, raised] of [
+      [[0.75, 0.5], true],
+      [[0.25, 0.5], false],
+    ] as const) {
       const flow = await openedAt(1);
       const at = onFoldedPane(flow, sheet as unknown as SheetPoint);
-      const hit = await untilFlow(() => flow.seen.current?.verbs.hitTest('folded', at, FOLD_FLOW_RADII)?.pick, `the flap at ${sheet}`);
+      const hit = await untilFlow(
+        () => flow.seen.current?.verbs.hitTest('folded', at, FOLD_FLOW_RADII)?.pick,
+        `the flap at ${sheet}`
+      );
       // The crease the half stands on, at x = ½, and the half clicked is the one that turns.
-      expect(hit).toMatchObject({ kind: 'segment', sheet: [[0.5, expect.any(Number)], [0.5, expect.any(Number)]] });
+      expect(hit).toMatchObject({
+        kind: 'segment',
+        sheet: [
+          [0.5, expect.any(Number)],
+          [0.5, expect.any(Number)],
+        ],
+      });
       expect((hit.placed?.on[0] ?? 0.5) > 0.5).toBe(raised);
       await clickPane(flow.seen, at, 'folded');
-      expect((await reachedPreview(flow)).angle).toMatchObject({ value: 90, hinge: { unchanged: true } });
+      expect((await reachedPreview(flow)).angle).toMatchObject({
+        value: 90,
+        hinge: { unchanged: true },
+      });
       act(() => root.unmount());
       root = createRoot(host);
     }
@@ -434,7 +822,10 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
   it('reads the crease’s own angle while the reach is still asked: no 0°, nothing to commit', async () => {
     const flow = await openedAt(1);
     const point = { x: 0.503, y: 0.5 };
-    await untilFlow(() => flow.seen.current?.verbs.hitTest('crease-pattern', point, FOLD_FLOW_RADII)?.pick, 'the crease');
+    await untilFlow(
+      () => flow.seen.current?.verbs.hitTest('crease-pattern', point, FOLD_FLOW_RADII)?.pick,
+      'the crease'
+    );
     // Every engine call held: the reach cannot answer.
     runtime.hold();
     await clickPane(flow.seen, point, 'crease-pattern');
@@ -451,7 +842,10 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     await act(async () => {
       await runtime.open();
     });
-    expect((await reachedPreview(flow)).angle).toMatchObject({ value: 90, hinge: { unchanged: true } });
+    expect((await reachedPreview(flow)).angle).toMatchObject({
+      value: 90,
+      hinge: { unchanged: true },
+    });
   });
 
   it('turns the corner folded flat, from whichever side of its crease it is clicked', async () => {
@@ -472,7 +866,8 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     expect(unfold.angle).toMatchObject({ value: 0, along: 'bend' });
     expect(unfold.refused).toBeNull();
     const unfolded = await commitPreviewed(session, flow.seen);
-    if (unfolded.op.kind !== 'valley' && unfolded.op.kind !== 'mountain') throw new Error(unfolded.op.kind);
+    if (unfolded.op.kind !== 'valley' && unfolded.op.kind !== 'mountain')
+      throw new Error(unfolded.op.kind);
     expect(unfolded.op).toMatchObject({ angle: 0, seed: { scope: 'flaps' } });
     expect(unfolded.op.on && unfolded.op.on[0] + unfolded.op.on[1]).toBeLessThan(0.25);
     expect(unfolded.op.moving).toEqual(unfolded.op.on);
@@ -487,7 +882,10 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     expect(hit?.pick?.placed?.plane).toBe(map.planeOf(corner!));
     const on = hit?.pick?.placed?.on;
     expect(on && on[0] + on[1]).toBeLessThan(0.25);
-    expect((await reachedPreview(flow)).angle).toMatchObject({ value: 90, hinge: { unchanged: true } });
+    expect((await reachedPreview(flow)).angle).toMatchObject({
+      value: 90,
+      hinge: { unchanged: true },
+    });
     const opened = await setAngle(flow, 45);
     expect(opened.refused).toBeNull();
     const stood = (await commitPreviewed(session, flow.seen)).op;
@@ -507,9 +905,18 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
       // the 3D pane from the eye on its side; from behind the standing half,
       // which hides it there, on the crease-pattern pane.
       const pane = eye === EYE ? 'folded' : 'crease-pattern';
-      for (const end of [[0.495, 0.01], [0.495, 0.99]] as const) {
-        const point = pane === 'folded' ? onFoldedPane(flow, end as unknown as SheetPoint) : { x: end[0], y: end[1] };
-        await untilFlow(() => flow.seen.current?.verbs.hitTest(pane, point, FOLD_FLOW_RADII)?.pick, `the end at ${end}`);
+      for (const end of [
+        [0.495, 0.01],
+        [0.495, 0.99],
+      ] as const) {
+        const point =
+          pane === 'folded'
+            ? onFoldedPane(flow, end as unknown as SheetPoint)
+            : { x: end[0], y: end[1] };
+        await untilFlow(
+          () => flow.seen.current?.verbs.hitTest(pane, point, FOLD_FLOW_RADII)?.pick,
+          `the end at ${end}`
+        );
         await clickPane(flow.seen, point, pane);
       }
       // The line is the half on the table's, which moves.
@@ -547,7 +954,10 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
       });
       await settle();
       const point = { x: 0.503, y: 0.5 };
-      const hit = await untilFlow(() => flow.seen.current?.verbs.hitTest('crease-pattern', point, FOLD_FLOW_RADII)?.pick, `the reference in ${mode}`);
+      const hit = await untilFlow(
+        () => flow.seen.current?.verbs.hitTest('crease-pattern', point, FOLD_FLOW_RADII)?.pick,
+        `the reference in ${mode}`
+      );
       expect(hit).toMatchObject({ kind: 'segment', placed: expect.anything() });
       await clickPane(flow.seen, point, 'crease-pattern');
       expect(flow.tools.store.getState()).toMatchObject({ tool: 'mountain', lineMode: mode });

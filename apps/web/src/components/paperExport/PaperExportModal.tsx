@@ -93,7 +93,10 @@ function PaperExportDialog({ request }: { request: PaperExportRequest }) {
           scopes={dialog.scopes}
           fixed={dialog.fixed}
           styleHint={
-            [paperExportPinsHint(t, i18n.language, request.target.pins), request.target.hint ?? null]
+            [
+              paperExportPinsHint(t, i18n.language, request.target.pins),
+              request.target.hint ?? null,
+            ]
               .filter(Boolean)
               .join(' ') || null
           }
@@ -135,6 +138,7 @@ function exportLabel(t: TFunction, dialog: PaperExportDialogBinding, format: str
     });
   }
   if (dialog.saving) return t('dialogs:paperExport.exporting', 'Exporting…');
-  if (dialog.pager) return t('dialogs:paperExport.confirmZip', 'Export {{format}}s as ZIP', { format });
+  if (dialog.pager)
+    return t('dialogs:paperExport.confirmZip', 'Export {{format}}s as ZIP', { format });
   return t('dialogs:export.confirm', 'Export {{format}}', { format });
 }

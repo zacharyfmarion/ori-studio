@@ -12,7 +12,11 @@
  */
 import { foldStepTree, pathTo } from '../../document/foldStepTree';
 import { isPlacedFoldState } from '../../engine/foldEngineWire';
-import { selectFoldCursorNode, type FoldSessionNode, type FoldSessionSnapshot } from '../../session/foldSessionState';
+import {
+  selectFoldCursorNode,
+  type FoldSessionNode,
+  type FoldSessionSnapshot,
+} from '../../session/foldSessionState';
 import { foldPathHoldsAngle, foldShowsPlaced } from './foldShownPlaced';
 
 /** A step's replay is under way, so its path decides until it lands. */
@@ -25,11 +29,16 @@ function landing(node: FoldSessionNode): boolean {
  * op) is asked only while it has no summary.
  */
 export function foldNodePlaced(node: FoldSessionNode, holdsAngle: () => boolean): boolean {
-  return foldShowsPlaced(node.summary, { holdsAngle: node.summary ? false : holdsAngle(), landing: landing(node) });
+  return foldShowsPlaced(node.summary, {
+    holdsAngle: node.summary ? false : holdsAngle(),
+    landing: landing(node),
+  });
 }
 
 /** Whether the step on screen is 3D. The sheet is flat. */
-export function foldCursorPlaced(snapshot: Pick<FoldSessionSnapshot, 'sequence' | 'cursor' | 'nodes' | 'sheet'>): boolean {
+export function foldCursorPlaced(
+  snapshot: Pick<FoldSessionSnapshot, 'sequence' | 'cursor' | 'nodes' | 'sheet'>
+): boolean {
   const { cursor, sequence } = snapshot;
   if (cursor === null) return false;
   return foldNodePlaced(selectFoldCursorNode(snapshot as FoldSessionSnapshot), () =>
@@ -44,7 +53,9 @@ export function foldCursorPlaced(snapshot: Pick<FoldSessionSnapshot, 'sequence' 
  * flat, as a fold back to flat from a 3D state does, so it does not count here
  * until it has landed.
  */
-export function foldCursorLandedPlaced(snapshot: Pick<FoldSessionSnapshot, 'cursor' | 'nodes' | 'sheet'>): boolean {
+export function foldCursorLandedPlaced(
+  snapshot: Pick<FoldSessionSnapshot, 'cursor' | 'nodes' | 'sheet'>
+): boolean {
   if (snapshot.cursor === null) return false;
   const { summary } = selectFoldCursorNode(snapshot as FoldSessionSnapshot);
   return summary !== null && isPlacedFoldState(summary);

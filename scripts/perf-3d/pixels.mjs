@@ -18,30 +18,50 @@ import { decodePng, diffImages, encodePng } from './png.mjs';
 
 const opt = options();
 const [a, b] = opt.rest.map((dir) => resolve(dir, 'pixels'));
-if (!a || !b) throw new Error('usage: node scripts/perf-3d/pixels.mjs <run dir A> <run dir B> [--threshold 0] [--expect same|different] [--out <dir>]');
+if (!a || !b)
+  throw new Error(
+    'usage: node scripts/perf-3d/pixels.mjs <run dir A> <run dir B> [--threshold 0] [--expect same|different] [--out <dir>]'
+  );
 const threshold = Number(opt.get('threshold', 0));
 const expect = opt.get('expect');
 const out = opt.get('out') ? resolve(opt.get('out')) : null;
 if (out) mkdirSync(out, { recursive: true });
 
-const names = readdirSync(a).filter((name) => name.endsWith('.png') && existsSync(join(b, name))).sort();
-const missing = readdirSync(a).filter((name) => name.endsWith('.png') && !existsSync(join(b, name)));
+const names = readdirSync(a)
+  .filter((name) => name.endsWith('.png') && existsSync(join(b, name)))
+  .sort();
+const missing = readdirSync(a).filter(
+  (name) => name.endsWith('.png') && !existsSync(join(b, name))
+);
 if (!names.length) throw new Error(`no capture in both ${a} and ${b}`);
 let differingCaptures = 0;
 console.log(`A ${a}\nB ${b}\nthreshold ${threshold}`);
-console.log('capture'.padEnd(28), 'size'.padEnd(11), 'differing pixels'.padStart(17), 'max channel delta'.padStart(18));
+console.log(
+  'capture'.padEnd(28),
+  'size'.padEnd(11),
+  'differing pixels'.padStart(17),
+  'max channel delta'.padStart(18)
+);
 for (const name of names) {
   const left = decodePng(readFileSync(join(a, name)));
   const right = decodePng(readFileSync(join(b, name)));
   const diff = diffImages(left, right, threshold);
   if (diff.sizeDiffers) {
     differingCaptures++;
-    console.log(name.padEnd(28), `${left.width}x${left.height} vs ${right.width}x${right.height}: sizes differ`);
+    console.log(
+      name.padEnd(28),
+      `${left.width}x${left.height} vs ${right.width}x${right.height}: sizes differ`
+    );
     continue;
   }
   if (diff.differing > 0) differingCaptures++;
   const share = ((100 * diff.differing) / (left.width * left.height)).toFixed(3);
-  console.log(name.padEnd(28), `${left.width}x${left.height}`.padEnd(11), `${diff.differing} (${share}%)`.padStart(17), String(diff.maxDelta).padStart(18));
+  console.log(
+    name.padEnd(28),
+    `${left.width}x${left.height}`.padEnd(11),
+    `${diff.differing} (${share}%)`.padStart(17),
+    String(diff.maxDelta).padStart(18)
+  );
   if (out) writeFileSync(join(out, name.replace(/\.png$/, '.diff.png')), encodePng(diff.image));
 }
 if (missing.length) console.log(`only in A: ${missing.join(', ')}`);

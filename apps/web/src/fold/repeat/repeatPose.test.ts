@@ -44,7 +44,8 @@ const QUARTER_TURNS: readonly (readonly [number, number])[] = [
  */
 function isometry(next: () => number, reflected = next() < 0.5): FoldIsometry {
   const angle = next() * 2 * Math.PI;
-  const [c, s] = next() < 0.5 ? QUARTER_TURNS[Math.floor(next() * 4)]! : [Math.cos(angle), Math.sin(angle)];
+  const [c, s] =
+    next() < 0.5 ? QUARTER_TURNS[Math.floor(next() * 4)]! : [Math.cos(angle), Math.sin(angle)];
   const flip = reflected ? -1 : 1;
   const shift = () => {
     const r = next();
@@ -72,7 +73,13 @@ function compositions(next: () => number) {
   const [a, b, c, g] = [isometry(next), isometry(next), isometry(next), isometry(next)];
   const view = isometry(next);
   const sheet = isometry(next, true);
-  const [A, B, C, G, V] = [a, b, c, g, view].map(embedPose) as [RepeatPose, RepeatPose, RepeatPose, RepeatPose, RepeatPose];
+  const [A, B, C, G, V] = [a, b, c, g, view].map(embedPose) as [
+    RepeatPose,
+    RepeatPose,
+    RepeatPose,
+    RepeatPose,
+    RepeatPose,
+  ];
   const S = liftSheetMap(sheet);
   const back = invertIsometry(sheet);
   const h = compose(a, compose(sheet, invertIsometry(b)));
@@ -86,11 +93,21 @@ function compositions(next: () => number) {
     { plane: invertIsometry(h), pose: invertPose(H), lifts: 1 },
     { plane: compose(h, h), pose: composePose(H, H), lifts: 2 },
     { plane: compose(h, compose(c, sheet)), pose: composePose(H, composePose(C, S)), lifts: 2 },
-    { plane: compose(h, compose(c, back)), pose: composePose(H, composePose(C, liftSheetMap(back))), lifts: 2 },
+    {
+      plane: compose(h, compose(c, back)),
+      pose: composePose(H, composePose(C, liftSheetMap(back))),
+      lifts: 2,
+    },
     { plane: compose(a, invertIsometry(b)), pose: composePose(A, invertPose(B)), lifts: 0 },
     {
-      plane: compose(invertIsometry(view), compose(view, compose(invertIsometry(compose(a, invertIsometry(b))), c))),
-      pose: composePose(invertPose(V), composePose(V, composePose(invertPose(composePose(A, invertPose(B))), C))),
+      plane: compose(
+        invertIsometry(view),
+        compose(view, compose(invertIsometry(compose(a, invertIsometry(b))), c))
+      ),
+      pose: composePose(
+        invertPose(V),
+        composePose(V, composePose(invertPose(composePose(A, invertPose(B))), C))
+      ),
       lifts: 0,
     },
     { plane: compose(g, c), pose: composePose(G, C), lifts: 0 },
@@ -119,7 +136,8 @@ describe('pose helpers', () => {
         flat.forEach((value, i) => same(`composition ${k} entry ${i}`, plane[i]!, value));
         // It turns the table over where its plane map turns the paper, but
         // for each sheet reflection lifted with z kept.
-        if (turnsTableOver(pose) !== (turnsOver(plane) !== (lifts % 2 === 1))) fail(`composition ${k} turns over`);
+        if (turnsTableOver(pose) !== (turnsOver(plane) !== (lifts % 2 === 1)))
+          fail(`composition ${k} turns over`);
         for (const p of points) {
           const at = applyIsometry(plane, p);
           const [x, y, z] = placePoint(pose, p);

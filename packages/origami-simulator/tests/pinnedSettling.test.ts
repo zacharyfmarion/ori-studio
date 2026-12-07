@@ -28,12 +28,32 @@ function largestFacesMask(model: OrigamiModel, count: number): Uint8Array {
   const area = new Map<number, number>();
   for (let t = 0; t < groups.length; t += 1) {
     const [a, b, c] = [indices[t * 3]!, indices[t * 3 + 1]!, indices[t * 3 + 2]!];
-    const u = [rest[b * 3]! - rest[a * 3]!, rest[b * 3 + 1]! - rest[a * 3 + 1]!, rest[b * 3 + 2]! - rest[a * 3 + 2]!];
-    const v = [rest[c * 3]! - rest[a * 3]!, rest[c * 3 + 1]! - rest[a * 3 + 1]!, rest[c * 3 + 2]! - rest[a * 3 + 2]!];
-    const cross = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
-    area.set(groups[t]!, (area.get(groups[t]!) ?? 0) + Math.hypot(cross[0]!, cross[1]!, cross[2]!) / 2);
+    const u = [
+      rest[b * 3]! - rest[a * 3]!,
+      rest[b * 3 + 1]! - rest[a * 3 + 1]!,
+      rest[b * 3 + 2]! - rest[a * 3 + 2]!,
+    ];
+    const v = [
+      rest[c * 3]! - rest[a * 3]!,
+      rest[c * 3 + 1]! - rest[a * 3 + 1]!,
+      rest[c * 3 + 2]! - rest[a * 3 + 2]!,
+    ];
+    const cross = [
+      u[1]! * v[2]! - u[2]! * v[1]!,
+      u[2]! * v[0]! - u[0]! * v[2]!,
+      u[0]! * v[1]! - u[1]! * v[0]!,
+    ];
+    area.set(
+      groups[t]!,
+      (area.get(groups[t]!) ?? 0) + Math.hypot(cross[0]!, cross[1]!, cross[2]!) / 2
+    );
   }
-  const largest = new Set([...area].sort((x, y) => y[1] - x[1]).slice(0, count).map(([group]) => group));
+  const largest = new Set(
+    [...area]
+      .sort((x, y) => y[1] - x[1])
+      .slice(0, count)
+      .map(([group]) => group)
+  );
   const mask = new Uint8Array(vertexCount);
   for (let t = 0; t < groups.length; t += 1) {
     if (!largest.has(groups[t]!)) continue;

@@ -13,11 +13,7 @@ import {
   type Point3,
 } from '../src/index.js';
 
-function plane(
-  faces: number[],
-  orders: [number, number][],
-  groups = faces
-): SpatialPlane {
+function plane(faces: number[], orders: [number, number][], groups = faces): SpatialPlane {
   return {
     faces,
     orders,
@@ -93,9 +89,7 @@ it('resolves an all-masked cycle locally even when another plane survives', () =
     ],
     [0, 0, 10]
   );
-  expect(
-    winner([candidate(0, 5), candidate(1, 1), candidate(2, 2)], order)?.face
-  ).toBe(0);
+  expect(winner([candidate(0, 5), candidate(1, 1), candidate(2, 2)], order)?.face).toBe(0);
 });
 
 it.each([
@@ -116,51 +110,44 @@ it.each([
     depths: [5, 1, 6],
     expected: 2,
   },
-])(
-  'vector, picking and ink match independent-plane masks: %j',
-  ({ orders, depths, expected }) => {
-    const positions: Point3[] = depths.flatMap(
-      (z) =>
-        [
-          [0, 0, z],
-          [2, 0, z],
-          [0, 2, z],
-        ] as Point3[]
-    );
-    const mesh: ProjectedSpread = {
-      positions,
-      triangles: [
-        [0, 1, 2],
-        [3, 4, 5],
-        [6, 7, 8],
-      ],
-      triangleFaces: [0, 1, 2],
-      visibility: spatialVisibility(
-        3,
-        [plane([0, 1], orders as [number, number][]), plane([2], [])],
-        [0, 0, 10]
-      ),
-    };
-    const point: [number, number] = [0.37, 0.42];
-    expect(pickSpread(mesh, point)?.face).toBe(expected);
-    const covering = visibleFragments(mesh).filter((f) =>
-      f.polygon.slice(2).some((p, i) => {
-        const w = barycentric(f.polygon[0], f.polygon[i + 1], p, point);
-        return w && Math.min(...w) > -1e-10;
-      })
-    );
-    expect([...new Set(covering.map((f) => f.face))]).toEqual([expected]);
-    depths.forEach((z, f) =>
-      expect(
-        visibleLine(mesh, f, [0.36, 0.42, z], [0.38, 0.42, z]).length > 0
-      ).toBe(f === expected)
-    );
-  }
-);
+])('vector, picking and ink match independent-plane masks: %j', ({ orders, depths, expected }) => {
+  const positions: Point3[] = depths.flatMap(
+    (z) =>
+      [
+        [0, 0, z],
+        [2, 0, z],
+        [0, 2, z],
+      ] as Point3[]
+  );
+  const mesh: ProjectedSpread = {
+    positions,
+    triangles: [
+      [0, 1, 2],
+      [3, 4, 5],
+      [6, 7, 8],
+    ],
+    triangleFaces: [0, 1, 2],
+    visibility: spatialVisibility(
+      3,
+      [plane([0, 1], orders as [number, number][]), plane([2], [])],
+      [0, 0, 10]
+    ),
+  };
+  const point: [number, number] = [0.37, 0.42];
+  expect(pickSpread(mesh, point)?.face).toBe(expected);
+  const covering = visibleFragments(mesh).filter((f) =>
+    f.polygon.slice(2).some((p, i) => {
+      const w = barycentric(f.polygon[0], f.polygon[i + 1], p, point);
+      return w && Math.min(...w) > -1e-10;
+    })
+  );
+  expect([...new Set(covering.map((f) => f.face))]).toEqual([expected]);
+  depths.forEach((z, f) =>
+    expect(visibleLine(mesh, f, [0.36, 0.42, z], [0.38, 0.42, z]).length > 0).toBe(f === expected)
+  );
+});
 it('refuses cross-plane and missing identities instead of guessing', () => {
-  expect(() =>
-    spatialVisibility(2, [plane([0], [[0, 1]]), plane([1], [])], [0, 0, 1])
-  ).toThrow();
+  expect(() => spatialVisibility(2, [plane([0], [[0, 1]]), plane([1], [])], [0, 0, 1])).toThrow();
   expect(() => spatialVisibility(2, [plane([0], [])], [0, 0, 1])).toThrow();
 });
 
@@ -179,8 +166,7 @@ function expandedFaces(
       const [lo, hi] = back ? [order[1], order[0]] : order;
       if (layer.get(lo) === layer.get(hi)) continue;
       for (const l of p.faces.filter((f) => layer.get(f) === layer.get(lo)))
-        for (const h of p.faces.filter((f) => layer.get(f) === layer.get(hi)))
-          above[l]!.add(h);
+        for (const h of p.faces.filter((f) => layer.get(f) === layer.get(hi))) above[l]!.add(h);
     }
   }
   return above.map((s) => [...s].sort((a, b) => a - b));
@@ -218,7 +204,11 @@ function randomPlanes(seed: number): { faceCount: number; planes: SpatialPlane[]
       groups: [],
       orders: [],
       witnesses: [],
-      normal: [[0, 0, 1], [1, 0, 0], [0, 0.6, 0.8]][p] as Point3,
+      normal: [
+        [0, 0, 1],
+        [1, 0, 0],
+        [0, 0.6, 0.8],
+      ][p] as Point3,
       origin: [p, -p, 2 * p],
     };
     planes[p]!.faces.push(face);
@@ -242,13 +232,9 @@ it('is the face-by-face expansion of its display layers, from either side of eve
       [-4, 7, -6],
     ] as Point3[]) {
       const order = spatialVisibility(faceCount, planes, eye);
-      expect(order.above, `seed ${seed}`).toEqual(
-        expandedFaces(faceCount, planes, eye)
-      );
+      expect(order.above, `seed ${seed}`).toEqual(expandedFaces(faceCount, planes, eye));
       expect(order.planeOf).toEqual(
-        Array.from({ length: faceCount }, (_, f) =>
-          planes.findIndex((p) => p.faces.includes(f))
-        )
+        Array.from({ length: faceCount }, (_, f) => planes.findIndex((p) => p.faces.includes(f)))
       );
     }
   }
@@ -274,7 +260,11 @@ function stackedLayers(layers: number, size: number, cells: number): SpatialPlan
   for (let c = 0; c < cells; c++)
     for (let l = 1; l < layers; l++)
       orders.push([(l - 1) * size + (c % size), l * size + (c % size)]);
-  return plane(faces, orders, faces.map((f) => Math.floor(f / size)));
+  return plane(
+    faces,
+    orders,
+    faces.map((f) => Math.floor(f / size))
+  );
 }
 
 it('works in display layers: a precreased stack costs its layers, not their faces’ pairs', () => {
@@ -283,9 +273,7 @@ it('works in display layers: a precreased stack costs its layers, not their face
   const layered = stackedLayers(8, 512, 512);
   const order = spatialVisibility(4096, [layered], [0, 0, 10]);
   expect(new Set(order.above).size).toBe(8);
-  expect(order.above[0]).toEqual(
-    Array.from({ length: 512 }, (_, i) => 512 + i)
-  );
+  expect(order.above[0]).toEqual(Array.from({ length: 512 }, (_, i) => 512 + i));
   expect(order.above[4095]).toEqual([]);
   expect(spatialVisibility(4096, [layered], [0, 0, -10]).above[4095]).toEqual(
     Array.from({ length: 512 }, (_, i) => 3072 + i)
@@ -323,11 +311,7 @@ it('holds its budget in entries, on each plane’s larger side, so one eye admit
       [0, 0, 10],
       [0, 0, -10],
     ] as Point3[]) {
-      const admitted = spatialVisibility(
-        250_001,
-        [faceAndLayer(0, 250_000, face)],
-        eye
-      );
+      const admitted = spatialVisibility(250_001, [faceAndLayer(0, 250_000, face)], eye);
       const front = eye[2] > 0;
       expect(entries(admitted.above), `${face} ${eye}`).toBe(
         front === (face === 'under') ? 250_000 : 1
@@ -360,10 +344,9 @@ it('adds up its planes’ larger sides, since one eye can see each plane from it
   for (const eye of eyes) {
     const admitted = spatialVisibility(250_002, planes(125_000), eye);
     if (eye[0] > 0 && eye[2] < 0) expect(entries(admitted.above)).toBe(250_000);
-    expect(
-      () => spatialVisibility(250_003, planes(125_001), eye),
-      `${eye}`
-    ).toThrow('Spatial visibility exceeds mask budget');
+    expect(() => spatialVisibility(250_003, planes(125_001), eye), `${eye}`).toThrow(
+      'Spatial visibility exceeds mask budget'
+    );
   }
 });
 
@@ -425,16 +408,22 @@ it('gives the mask’s display layers without its budget, refusing what it refus
     });
   }
   // An order at a later plane's face, and at an earlier one's, either way round.
-  expect(() => spatialLayers(2, [plane([0], [[0, 1]]), plane([1], [])])).toThrow('Order crosses source planes');
+  expect(() => spatialLayers(2, [plane([0], [[0, 1]]), plane([1], [])])).toThrow(
+    'Order crosses source planes'
+  );
   for (const orders of [[[0, 1]], [[1, 0]]] as [number, number][][]) {
-    expect(() => spatialLayers(2, [plane([0], []), plane([1], orders)])).toThrow('Order crosses source planes');
+    expect(() => spatialLayers(2, [plane([0], []), plane([1], orders)])).toThrow(
+      'Order crosses source planes'
+    );
     expect(() => spatialVisibility(2, [plane([0], []), plane([1], orders)], [0, 0, 10])).toThrow(
       'Order crosses source planes'
     );
   }
   expect(() => spatialLayers(2, [plane([0], [])])).toThrow('Missing spatial face');
   // No budget: more entries than the mask may hold.
-  expect(spatialLayers(250_002, [faceAndLayer(0, 250_001, 'under')]).planes[0]!.frontEntries).toBe(250_001);
+  expect(spatialLayers(250_002, [faceAndLayer(0, 250_001, 'under')]).planes[0]!.frontEntries).toBe(
+    250_001
+  );
 });
 
 it('skips the vector fallback on a plane whose blockers close no cycle, which has nothing for it', () => {
@@ -446,14 +435,26 @@ it('skips the vector fallback on a plane whose blockers close no cycle, which ha
     [x + 2, y + 2, z],
     [x, y + 2, z],
   ];
-  const positions = [...square(0, 0, 1), ...square(1, 0.5, 2), ...square(0.5, 1, 3), ...square(4, 0, 1)];
+  const positions = [
+    ...square(0, 0, 1),
+    ...square(1, 0.5, 2),
+    ...square(0.5, 1, 3),
+    ...square(4, 0, 1),
+  ];
   const triangles = [0, 1, 2, 3].flatMap((q) => [
     [4 * q, 4 * q + 1, 4 * q + 2],
     [4 * q, 4 * q + 2, 4 * q + 3],
   ]) as [number, number, number][];
   for (const orders of [
-    [[0, 1], [1, 2]],
-    [[0, 1], [1, 2], [2, 0]],
+    [
+      [0, 1],
+      [1, 2],
+    ],
+    [
+      [0, 1],
+      [1, 2],
+      [2, 0],
+    ],
   ] as [number, number][][]) {
     const visibility = spatialVisibility(4, [plane([0, 1, 2], orders), plane([3], [])], [0, 0, 10]);
     const mesh: ProjectedSpread = {

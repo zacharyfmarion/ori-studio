@@ -56,7 +56,13 @@ import {
   type DiagramPageStart,
   type DiagramStep,
 } from '../document/diagramDocument';
-import { defaultPageCapacity, firstPageCapacity, pageCapacity, splitPages, type PageSplit } from './pagePlan';
+import {
+  defaultPageCapacity,
+  firstPageCapacity,
+  pageCapacity,
+  splitPages,
+  type PageSplit,
+} from './pagePlan';
 
 /** The flow's pages of a document's steps, whatever its layout: the pages counts belong to. */
 function flowPages(document: DiagramDocument, steps: readonly DiagramStep[]): PageSplit[] {
@@ -86,14 +92,17 @@ export function retainPageCounts(before: DiagramDocument, after: DiagramDocument
 function retainStepCounts(before: DiagramDocument, after: DiagramDocument): DiagramDocument {
   const was = stepsOf(before);
   const now = stepsOf(after);
-  if (was.length === now.length && was.every((step, index) => step.id === now[index]!.id)) return after;
+  if (was.length === now.length && was.every((step, index) => step.id === now[index]!.id))
+    return after;
   const counted = (step: DiagramStep) => step.pageSteps !== undefined;
   if (!was.some(counted) && !now.some(counted)) return after;
 
   const pages = flowPages(before, was);
   const pageOf = new Map<string, number>();
   pages.forEach((page, index) => page.steps.forEach((at) => pageOf.set(was[at]!.id, index)));
-  const firsts = new Set(pages.flatMap((page) => (page.own !== null ? [was[page.steps[0]!]!.id] : [])));
+  const firsts = new Set(
+    pages.flatMap((page) => (page.own !== null ? [was[page.steps[0]!]!.id] : []))
+  );
   const stays = unmoved(was, now, firsts);
 
   // Each step on a page of `before`: one that stayed on its own; one added or
@@ -147,7 +156,11 @@ function retainStepCounts(before: DiagramDocument, after: DiagramDocument): Diag
  * n log n, a step's weight one more where it is favoured, never enough to
  * outweigh a step more.
  */
-function unmoved(was: readonly DiagramStep[], now: readonly DiagramStep[], favoured: ReadonlySet<string>): Set<string> {
+function unmoved(
+  was: readonly DiagramStep[],
+  now: readonly DiagramStep[],
+  favoured: ReadonlySet<string>
+): Set<string> {
   const inNow = new Set(now.map((step) => step.id));
   const inWas = new Set(was.map((step) => step.id));
   const before = was.map((step) => step.id).filter((id) => inNow.has(id));
@@ -221,7 +234,11 @@ export function countHoldsLaterPages(document: DiagramDocument, pageIndex: numbe
  * build's step starts stays without: it is never edited. Page `pageIndex`'s
  * is as it was.
  */
-function heldCounts(steps: readonly DiagramStep[], pages: readonly PageSplit[], pageIndex: number): (number | null)[] {
+function heldCounts(
+  steps: readonly DiagramStep[],
+  pages: readonly PageSplit[],
+  pageIndex: number
+): (number | null)[] {
   return pages.map((page, index) => {
     if (page.own !== null || index === pageIndex) return page.own;
     const held = index < pageIndex || laterCount(pages, index);
@@ -240,7 +257,11 @@ function startsStop(steps: readonly DiagramStep[], page: PageSplit): boolean {
 }
 
 /** The index of the first page after `pageIndex` that stops the shift ({@link startsStop}); the page count where none does. */
-function nextStop(steps: readonly DiagramStep[], pages: readonly PageSplit[], pageIndex: number): number {
+function nextStop(
+  steps: readonly DiagramStep[],
+  pages: readonly PageSplit[],
+  pageIndex: number
+): number {
   const at = pages.findIndex((page, index) => index > pageIndex && startsStop(steps, page));
   return at < 0 ? pages.length : at;
 }
@@ -252,7 +273,12 @@ function nextStop(steps: readonly DiagramStep[], pages: readonly PageSplit[], pa
  * before the shift; never under the title block's toggle, which leaves every
  * break where the author set it; and never a newer build's step.
  */
-function stopMoves(steps: readonly DiagramStep[], pages: readonly PageSplit[], stopAt: number, breaksMove: boolean): boolean {
+function stopMoves(
+  steps: readonly DiagramStep[],
+  pages: readonly PageSplit[],
+  stopAt: number,
+  breaksMove: boolean
+): boolean {
   const page = pages[stopAt];
   return page !== undefined && breaksMove && !isLockedStep(steps[page.steps[0]!]!);
 }
@@ -265,7 +291,12 @@ function stopMoves(steps: readonly DiagramStep[], pages: readonly PageSplit[], s
  * not move directly after it, where the page itself gives the steps up to an
  * automatic page in front of the stop.
  */
-function takesUp(steps: readonly DiagramStep[], pages: readonly PageSplit[], pageIndex: number, breaksMove: boolean): number | null {
+function takesUp(
+  steps: readonly DiagramStep[],
+  pages: readonly PageSplit[],
+  pageIndex: number,
+  breaksMove: boolean
+): number | null {
   const stopAt = nextStop(steps, pages, pageIndex);
   if (stopAt === pages.length) return null;
   if (stopAt > pageIndex + 1) return stopAt - 1;
@@ -299,7 +330,11 @@ function pageLimits(
   const from = page.steps[0]!;
   const stopAt = nextStop(steps, pages, pageIndex);
   const stop = pages[stopAt];
-  const end = !stop ? steps.length : stopMoves(steps, pages, stopAt, breaksMove) ? stop.steps.at(-1)! : stop.steps[0]!;
+  const end = !stop
+    ? steps.length
+    : stopMoves(steps, pages, stopAt, breaksMove)
+      ? stop.steps.at(-1)!
+      : stop.steps[0]!;
   const taker = takesUp(steps, pages, pageIndex, breaksMove);
   const following = taker === null ? null : (held[taker] ?? null);
   return {
@@ -307,7 +342,10 @@ function pageLimits(
       following !== null
         ? Math.max(PAGE_STEPS_RANGE.min, page.steps.length + following - PAGE_STEPS_RANGE.max)
         : PAGE_STEPS_RANGE.min,
-    max: pageIndex === pages.length - 1 ? PAGE_STEPS_RANGE.max : Math.min(PAGE_STEPS_RANGE.max, end - from),
+    max:
+      pageIndex === pages.length - 1
+        ? PAGE_STEPS_RANGE.max
+        : Math.min(PAGE_STEPS_RANGE.max, end - from),
     automaticLast: page.own === null && pageIndex === pages.length - 1,
   };
 }
@@ -316,12 +354,21 @@ function pageLimits(
  * The counts flow page `pageIndex` may be given, for the field that sets them:
  * {@link setPageSteps}' own limits. Null for a page that is not there.
  */
-export function pageStepsRange(document: DiagramDocument, pageIndex: number): PageStepsRange | null {
+export function pageStepsRange(
+  document: DiagramDocument,
+  pageIndex: number
+): PageStepsRange | null {
   const steps = stepsOf(document);
   const pages = flowPages(document, steps);
   const page = pages[pageIndex];
   if (!page || page.steps.length === 0) return null;
-  const { min, max } = pageLimits(steps, pages, pageIndex, heldCounts(steps, pages, pageIndex), true);
+  const { min, max } = pageLimits(
+    steps,
+    pages,
+    pageIndex,
+    heldCounts(steps, pages, pageIndex),
+    true
+  );
   return { min, max };
 }
 
@@ -342,7 +389,11 @@ export function pageStepsRange(document: DiagramDocument, pageIndex: number): Pa
  * would have to edit a newer build's step to set this page or move its
  * boundary.
  */
-export function setPageSteps(document: DiagramDocument, pageIndex: number, count: number | null): DiagramDocument {
+export function setPageSteps(
+  document: DiagramDocument,
+  pageIndex: number,
+  count: number | null
+): DiagramDocument {
   const steps = stepsOf(document);
   const pages = flowPages(document, steps);
   const page = pages[pageIndex];
@@ -359,12 +410,14 @@ export function setPageSteps(document: DiagramDocument, pageIndex: number, count
   const asked = Math.round(count);
   const limits = pageLimits(steps, pages, pageIndex, held, true);
   // An automatic last page is already laid out for its default: given it, it stays automatic.
-  if (limits.automaticLast && asked === defaultPageCapacity(flowSetup(document), pageIndex)) return document;
+  if (limits.automaticLast && asked === defaultPageCapacity(flowSetup(document), pageIndex))
+    return document;
   const target = Math.min(limits.max, Math.max(limits.min, asked));
   if (page.own === target) return document;
   pages.forEach((each, index) => {
     const own = held[index] ?? null;
-    if (each.own === null && own !== null) starts.set(steps[each.steps[0]!]!.id, { pageSteps: own });
+    if (each.own === null && own !== null)
+      starts.set(steps[each.steps[0]!]!.id, { pageSteps: own });
   });
   starts.set(head.id, { pageSteps: target });
   shiftLaterPages(steps, pages, held, pageIndex, page.steps[0]! + target, starts, true);
@@ -504,7 +557,10 @@ function breakTakesUp(
  * not change, or changed nothing a page holds; as it is where the shift would
  * have to edit a newer build's step.
  */
-export function shiftForTitleBlock(before: DiagramDocument, after: DiagramDocument): DiagramDocument {
+export function shiftForTitleBlock(
+  before: DiagramDocument,
+  after: DiagramDocument
+): DiagramDocument {
   const was = before.page.titleBlock;
   const now = after.page.titleBlock;
   if (was.enabled === now.enabled && was.heightShare === now.heightShare) return after;

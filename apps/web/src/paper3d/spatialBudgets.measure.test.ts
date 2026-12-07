@@ -104,7 +104,8 @@ function readRecords(path: string): MeasureRecord[] {
     .split('\n')
     .flatMap((line) => {
       const at = line.indexOf('MEASURE {');
-      const json = at >= 0 ? line.slice(at + 'MEASURE '.length) : line.startsWith('{') ? line : null;
+      const json =
+        at >= 0 ? line.slice(at + 'MEASURE '.length) : line.startsWith('{') ? line : null;
       return json ? [JSON.parse(json) as MeasureRecord] : [];
     });
 }
@@ -122,7 +123,10 @@ function fastest<T>(f: () => T): { ms: number; value: T } {
 }
 
 /** What `prepareSpatialMaterial` answers: the model admitted, or its error. */
-function prepared(model: OristudioCpFolded3dRenderModel): { verdict: string; material: SpatialMaterial | null } {
+function prepared(model: OristudioCpFolded3dRenderModel): {
+  verdict: string;
+  material: SpatialMaterial | null;
+} {
   try {
     return { verdict: 'admitted', material: prepareSpatialMaterial(model) };
   } catch (error) {
@@ -131,7 +135,10 @@ function prepared(model: OristudioCpFolded3dRenderModel): { verdict: string; mat
 }
 
 /** The counts the core's own code reaches on an admitted model. */
-function observed(model: OristudioCpFolded3dRenderModel, material: SpatialMaterial): Partial<Counts> {
+function observed(
+  model: OristudioCpFolded3dRenderModel,
+  material: SpatialMaterial
+): Partial<Counts> {
   const faces = material.input.faces;
   const perFace = faces.map(() => 0);
   material.input.triangle_faces.forEach((f) => perFace[f]++);
@@ -146,7 +153,11 @@ function observed(model: OristudioCpFolded3dRenderModel, material: SpatialMateri
       faceRelations++;
     })
   );
-  const work = spatialDrawWork(material.source.faces, material.planes, material.input.triangle_faces);
+  const work = spatialDrawWork(
+    material.source.faces,
+    material.planes,
+    material.input.triangle_faces
+  );
   return {
     faces: model.face_count,
     positions: material.source.positions.length,
@@ -179,7 +190,9 @@ function sideCameras(mesh: Folded3dMesh, radius: number): CameraUniforms[] {
   for (let yaw = 0; yaw < 6.3 && found.size < 2; yaw += 0.7)
     for (const pitch of [-1.2, -0.6, 0.6, 1.2]) {
       const camera = cameraUniforms({ yaw, pitch, zoom: 1 }, [0, 0, 0], radius, 800, 800);
-      const eye = camera.center.map((v, i) => v + camera.camDist * camera.rotation[6 + i]!) as Point3;
+      const eye = camera.center.map(
+        (v, i) => v + camera.camDist * camera.rotation[6 + i]!
+      ) as Point3;
       found.set(spatialPlaneSide(plane, eye), found.get(spatialPlaneSide(plane, eye)) ?? camera);
     }
   return [...found.values()];
@@ -189,9 +202,12 @@ function sideCameras(mesh: Folded3dMesh, radius: number): CameraUniforms[] {
 let solveSpread: ((input: unknown) => SpatialSpreadSolution) | null = null;
 async function spreadSolver() {
   if (!solveSpread) {
-    const wasm = await import('../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm');
+    const wasm =
+      await import('../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm');
     wasm.initSync({
-      module: readFileSync(resolve('src/generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm_bg.wasm')),
+      module: readFileSync(
+        resolve('src/generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm_bg.wasm')
+      ),
     });
     solveSpread = (input) => wasm.solve_spatial_spread(input) as SpatialSpreadSolution;
   }
@@ -217,7 +233,10 @@ function numericGap(a: unknown, b: unknown): number | null {
     if (keys.length !== Object.keys(b).length) return null;
     let gap = 0;
     for (const key of keys) {
-      const g = numericGap((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]);
+      const g = numericGap(
+        (a as Record<string, unknown>)[key],
+        (b as Record<string, unknown>)[key]
+      );
       if (g === null) return null;
       gap = Math.max(gap, g);
     }
@@ -243,10 +262,31 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
     expect(records.length).toBeGreaterThan(0);
     const rows: string[] = [
       [
-        'campaign', 'label', 'faces', 'pairs', 'pair_visits', 'mask_work', 'relations', 'draws',
-        'face_relations', 'face_draws', 'skin_vertices', 'verdict', 'material_ms', 'mask_ms', 'mesh_ms',
-        'draw_plan_ms', 'ink_plan_ms', 'mask_copy_ms', 'mask_copy (masks/indices/past cap)', 'frame_calls',
-        'scene_ms', 'spread_ms', 'spread', 'skins', 'skins_ms',
+        'campaign',
+        'label',
+        'faces',
+        'pairs',
+        'pair_visits',
+        'mask_work',
+        'relations',
+        'draws',
+        'face_relations',
+        'face_draws',
+        'skin_vertices',
+        'verdict',
+        'material_ms',
+        'mask_ms',
+        'mesh_ms',
+        'draw_plan_ms',
+        'ink_plan_ms',
+        'mask_copy_ms',
+        'mask_copy (masks/indices/past cap)',
+        'frame_calls',
+        'scene_ms',
+        'spread_ms',
+        'spread',
+        'skins',
+        'skins_ms',
       ].join('\t'),
     ];
     let checked = 0;
@@ -312,11 +352,15 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
         // masks its cap leaves to draw run by run (an uncapped copy's less its).
         const copy = fastest(() => spatialMaskCopy(laid.faceIndices, plan, ink.value));
         copyMs = copy.ms;
-        const pastCap = spatialMaskCopy(laid.faceIndices, plan, ink.value, Infinity).runs.size - copy.value.runs.size;
+        const pastCap =
+          spatialMaskCopy(laid.faceIndices, plan, ink.value, Infinity).runs.size -
+          copy.value.runs.size;
         copied = `${copy.value.runs.size}/${copy.value.indices.length}/${pastCap}`;
         const radius = modelRadius(render);
         const cameras = sideCameras(mesh, radius);
-        calls = cameras.map((camera) => frameCalls(plan, ink.value, laid.order, camera, copy.value.runs)).join('/');
+        calls = cameras
+          .map((camera) => frameCalls(plan, ink.value, laid.order, camera, copy.value.runs))
+          .join('/');
         if (TIMING) {
           sceneMs = fastest(() => spatialPaperScene(mesh, cameras[0]!, DEFAULT_PAPER_STYLE)).ms;
           const solve = await spreadSolver();
@@ -364,7 +408,9 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
         ].join('\t')
       );
     }
-    rows.push(`# ${records.length} records, ${checked} admitted and counted against the core's own code`);
+    rows.push(
+      `# ${records.length} records, ${checked} admitted and counted against the core's own code`
+    );
 
     if (NATIVE) {
       // Reported, not asserted: native and wasm differ in the last bits, so
