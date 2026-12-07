@@ -403,10 +403,11 @@ export function mirrorOperation(
           ...op,
           valley: located(op.valley),
           mountain: located(op.mountain),
-          // Its other end's two lines, carried as its own are.
+          // Its other end's two lines, carried as its own are, and its valley's layer.
           ...(op.otherEnd
             ? {
                 otherEnd: {
+                  ...op.otherEnd,
                   valley: located(op.otherEnd.valley),
                   mountain: located(op.otherEnd.mountain),
                 },

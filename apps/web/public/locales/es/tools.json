@@ -1159,6 +1159,7 @@
         "snapOrFreeTouch": "Los puntos se ajustan a esquinas, cruces, marcas y puntos medios: activa Punto libre para poner uno en cualquier sitio.",
         "squashFlap": "Una solapa se aplasta cuando sus dos capas solo están unidas por su bisagra y no tiene nada encima.",
         "swivelPicture": "Los pliegues se juntan en el punto, el borde cae sobre la línea gruesa y el papel iluminado se mueve.",
+        "swivelValleyBehindPicture": "Los pliegues se juntan en el punto. El valle es el pliegue punteado, en la capa de detrás; el pliegue de la capa que ves resulta de él y del monte, y el papel iluminado se mueve.",
         "swivelValleyMountainPicture": "Los pliegues se juntan en el punto. El pliegue punteado está en la capa de detrás y resulta del valle y el monte; el papel iluminado se mueve."
       },
       "otherEnd": {
@@ -1383,6 +1384,12 @@
       "swivelKindCannot": "Este tipo no puede quedar plano aquí.",
       "swivelOpen": "Abierto",
       "swivelOpenHelp": "Pliegue giratorio abierto: la tira se pliega por encima",
+      "swivelValley": "Valle en",
+      "swivelValleyBehind": "Capa de detrás",
+      "swivelValleyBehindHelp": "El valle es el pliegue de la capa de detrás de la solapa; el pliegue de la capa que ves resulta de él",
+      "swivelValleyCannot": "Leído en esta capa, no puede quedar plano aquí.",
+      "swivelValleyFront": "Capa delantera",
+      "swivelValleyFrontHelp": "El valle pliega la capa que ves; el pliegue de la capa de detrás resulta de él",
       "target": "El lomo cae en",
       "targetHinge": "La línea de la bisagra",
       "targetPoint": "El punto pulsado",
@@ -1391,6 +1398,7 @@
         "mountainLine": "Línea de monte",
         "mountainStep": "Línea de monte: {{instruction}}",
         "pickMountain": "Elige la línea de monte, desde el mismo punto del borde plegado. El pliegue de la capa de detrás resulta de ellas, punteado donde queda oculto.",
+        "pickMountainValleyBehind": "Elige la línea de monte, desde el mismo punto del borde plegado. El valle es el pliegue de la capa de detrás, punteado donde queda oculto; el pliegue de la capa que ves resulta de ellas.",
         "pickValley": "Elige la línea de valle: la bisagra de la solapa, en la capa que ves, desde un punto de un borde plegado hacia el papel.",
         "pickValleyInside": "Elige la línea de valle: en la capa que ves, desde un punto de un borde plegado hacia el papel.",
         "takeValley": "Pulsa Enter para tomarla como valle.",

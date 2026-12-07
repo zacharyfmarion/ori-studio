@@ -7079,7 +7079,18 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14161,7 +14172,18 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21245,7 +21267,18 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27894,7 +27927,18 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -34543,7 +34587,18 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -41625,7 +41680,18 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -48707,7 +48773,18 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -55356,6 +55433,17 @@
     "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
     "tools:fold.refusal.squashPlane.text": "771132d5c411",
     "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
-    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776",
+    "panels:fold.step.swivelValley": "4e17bf210d6b",
+    "panels:fold.step.swivelValleyBehindHelp": "a2d21d0f4a7c",
+    "panels:fold.words.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValley": "4e17bf210d6b",
+    "tools:fold.vertex.swivelValleyBehind": "a6c95c5120a2",
+    "tools:fold.vertex.swivelValleyBehindHelp": "8e387ad78779",
+    "tools:fold.vertex.swivelValleyCannot": "7191f9758d61",
+    "tools:fold.vertex.swivelValleyFront": "e0b0cb7d7463",
+    "tools:fold.vertex.swivelValleyFrontHelp": "c83cc8fc0b3d",
+    "tools:fold.vertex.valleyMountain.pickMountainValleyBehind": "987e019492e8",
+    "tools:fold.vertex.note.swivelValleyBehindPicture": "f3a62fd919c7"
   }
 }

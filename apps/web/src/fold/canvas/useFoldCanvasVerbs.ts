@@ -24,6 +24,7 @@ import {
   isVertexOp,
   randomFoldId,
   swivelKindOf,
+  swivelValleyOnOf,
   type FoldCrimpOp,
   type FoldDirection,
   type FoldMark,
@@ -35,6 +36,7 @@ import {
   type FoldSequenceDocument,
   type FoldSinkOp,
   type FoldSwivelKind,
+  type FoldSwivelValleyOn,
   type FoldTuckOp,
 } from '../document/foldSequenceDocument';
 import type { FoldReverseKind } from '../engine/foldEngineReverseWire';
@@ -99,6 +101,8 @@ import {
   squashTargetToward,
   steppedFourth,
   swivelEdgePick,
+  swivelValleyFrom,
+  type FoldSwivelValleyFrom,
 } from '../tools/vertex/vertexStep';
 import {
   SWIVEL_TARGET_FROM,
@@ -244,6 +248,8 @@ export interface FoldCanvasVerbs {
   setSquashHinge: (hinge: FoldSquashHinge) => void;
   /** A swivel on a folded edge's kind: its strip on top, or tucked between the layers. */
   setSwivelKind: (kind: FoldSwivelKind) => void;
+  /** The layer a swivel's valley is on, where it reads two ways. */
+  setSwivelValleyOn: (valleyOn: FoldSwivelValleyOn) => void;
   /** Take the swivel previewed as the first of two, and locate the swivel at the other end of the crease they share. */
   swivelOtherEnd: () => void;
   /** The same vertex fold, the other direction. */
@@ -442,22 +448,36 @@ function opKindOf(op: FoldOp): FoldStepAddedOpKind | null {
   }
 }
 
+/** What the tools knew of a swivel by its valley and mountain as it was committed. */
+interface FoldSwivelCommitted {
+  /** Made with its other end: the crease the two share, as the tools took it. */
+  shared?: FoldSwivelShared;
+  /** Where its valley read two ways: how the layer it folds on was settled. */
+  valleyFrom?: FoldSwivelValleyFrom;
+}
+
 /**
  * How a vertex fold named what it takes, as `fold step added` counts it: a
  * petal fold's hinge, a swivel's form and target, and on a folded edge its
  * kind.
  */
-function vertexFormOf(
-  op: FoldOp,
-  shared: FoldSwivelShared | undefined
-): FoldStepVertexForm | undefined {
+function vertexFormOf(op: FoldOp, swivel: FoldSwivelCommitted): FoldStepVertexForm | undefined {
   if (op.kind === 'petal') return { hinge: 'ends' in op ? 'points' : 'crease' };
   if (op.kind === 'squash') return { squashHinge: op.hinge ? 'line' : 'folded' };
   if (op.kind !== 'swivel') return undefined;
   if (isSwivelValleyMountainOp(op)) {
-    // Made with its other end: the crease the two share, as the tools took it.
-    const pair = op.otherEnd && shared ? { swivelShared: shared } : {};
-    return { swivelForm: 'valley_mountain', swivelKind: swivelKindOf(op), ...pair };
+    const pair = op.otherEnd && swivel.shared ? { swivelShared: swivel.shared } : {};
+    // Its valley's layer: behind when either swivel's valley is the crease behind.
+    const behind = [op, ...(op.otherEnd ? [op.otherEnd] : [])].some(
+      (made) => swivelValleyOnOf(made) === 'behind'
+    );
+    return {
+      swivelForm: 'valley_mountain',
+      swivelKind: swivelKindOf(op),
+      ...pair,
+      swivelValley: behind ? 'behind' : 'front',
+      ...(swivel.valleyFrom ? { swivelValleyFrom: swivel.valleyFrom } : {}),
+    };
   }
   if (!isSwivelEdgeOp(op)) return { swivelForm: 'rays' };
   if (isSwivelOnFoldOp(op))
@@ -473,7 +493,7 @@ function vertexFormOf(
 function trackCommitted(
   op: FoldOp,
   defaulted: boolean,
-  shared: FoldSwivelShared | undefined,
+  swivel: FoldSwivelCommitted,
   collapseOrders = 1,
   fold3d?: FoldStep3dDetails
 ): void {
@@ -486,7 +506,7 @@ function trackCommitted(
   }
   // A vertex fold takes no line and no layer scope of a plain fold's: how it named its own lines instead.
   if (isVertexOp(op)) {
-    const vertex = vertexFormOf(op, shared);
+    const vertex = vertexFormOf(op, swivel);
     trackFoldStepAdded(kind, vertex ? { vertex } : undefined);
     return;
   }
@@ -602,6 +622,11 @@ export function useFoldCanvasVerbs(
       committing.current = true;
       const defaulted = tools.store.getState().seed.scope === 'top';
       const shared = tools.store.getState().otherEnd?.shared;
+      const valley = live.current.preview.vertex?.valley;
+      const swivel: FoldSwivelCommitted = {
+        ...(shared ? { shared } : {}),
+        ...(valley ? { valleyFrom: swivelValleyFrom(valley) } : {}),
+      };
       const collapseOrders = live.current.preview.creaseCollapse?.orders ?? 1;
       // A 3D step's plane: the one its line was picked on, in the state it folds.
       const pickedPlane = tools.store.getState().picks[0]?.placed?.plane;
@@ -619,7 +644,7 @@ export function useFoldCanvasVerbs(
         (outcome) => {
           committing.current = false;
           if (outcome.status !== 'committed') return;
-          trackCommitted(op, defaulted, shared, collapseOrders, fold3d);
+          trackCommitted(op, defaulted, swivel, collapseOrders, fold3d);
           tools.clear();
           // A rotation applied puts Rotate down, as Turn over is done at once:
           // left in hand, it would preview another turn on the step just made.
@@ -1289,15 +1314,17 @@ export function useFoldCanvasVerbs(
       setSwivelInput: tools.setSwivelInput,
       setSquashHinge: tools.setSquashHinge,
       setSwivelKind: (kind) => tools.setSwivelKind(kind),
+      setSwivelValleyOn: (valleyOn) => tools.setSwivelValleyOn(valleyOn),
       swivelOtherEnd: () => {
         const { preview, session, view, picking } = live.current;
         if (session.readOnly) return;
         // In the frame its meeting points are found in (`hitTest`).
         const index = picking === undefined ? view.index : picking;
+        // The engine's answer for the op it folds: its valley's layer as chosen.
         const first = swivelOtherEndTaken(
           index,
           state(),
-          preview.vertex?.base ?? null,
+          preview.vertex?.answer ?? null,
           preview.locatedLine
         );
         if (!first) return;

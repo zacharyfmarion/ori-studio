@@ -25,6 +25,7 @@ fn op(v: Point, valley: Point, mountain: Point, kind: SwivelKind) -> SwivelValle
         valley: Line::from_points(v, valley).unwrap(),
         mountain: Line::from_points(v, mountain).unwrap(),
         kind,
+        valley_on: Default::default(),
     }
 }
 

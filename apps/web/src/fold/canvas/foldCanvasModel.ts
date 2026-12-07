@@ -400,8 +400,9 @@ export function foldVertexWindowView(
     !valleyMountain &&
     tools.picks.length === 1 &&
     swivelReachesNothing(vertex?.reach ?? null);
-  // A swivel's crease that runs on to another folded edge: its other end, which a second swivel can share.
-  const otherEndOffered = swivelOtherEndOffered(tools, vertex?.base ?? null);
+  // A swivel's crease that runs on to another folded edge: its other end, which a second swivel can share — the
+  // answer's for the op it folds, its valley on the layer chosen (the first's while that one is asked).
+  const otherEndOffered = swivelOtherEndOffered(tools, vertex?.answer ?? vertex?.base ?? null);
   return {
     tool,
     // The way it folds: the folder's, always.
@@ -432,6 +433,8 @@ export function foldVertexWindowView(
     // The kind asked, before the engine has answered (or when it refused it) too.
     ...(onFold ? { swivelKind: vertex?.kind ?? tools.compound.swivelKind ?? 'open' } : {}),
     ...(swivelKinds ? { swivelKinds } : {}),
+    // A swivel's valley that reads two ways: the layer it is read on, and which land.
+    ...(vertex?.valley ? { swivelValley: vertex.valley } : {}),
     ...(nothingSwings ? { nothingSwings } : {}),
     described: vertex?.base != null,
     known: preview.step !== null,

@@ -1223,6 +1223,107 @@ describe('a swivel by its valley and mountain', () => {
     expect(previewed.vertex?.lineBy).toBeNull();
   });
 
+  it('offers its valley on either layer where both readings land, from the one its picks name', () => {
+    const actions = { ...verbs(), setSwivelValleyOn: vi.fn() };
+    const taken = {
+      ...valleyStep,
+      lineTaken: true,
+      onFold: true,
+      described: true,
+      known: true,
+      swivelKind: 'open' as const,
+      directions: [true, false],
+    };
+    const both = foldToolWindow(
+      t,
+      view(
+        { ...taken, swivelValley: { on: 'behind', lands: [true, true], picked: 'behind' } },
+        { preview: preview() }
+      ),
+      actions,
+      mouse
+    )!;
+    const valley = both.vertex?.valley;
+    expect(valley?.label).toBe('Valley on');
+    expect(valley?.value).toBe('behind');
+    expect(valley?.options.map((option) => [option.value, option.short, option.disabled])).toEqual([
+      ['front', 'Front layer', false],
+      ['behind', 'Layer behind', false],
+    ]);
+    expect(valley?.options.map((option) => option.label)).toEqual([
+      'The valley creases the layer you see; the crease on the layer behind follows',
+      'The valley is the crease on the layer behind the flap; the crease on the layer you see follows',
+    ]);
+    // Its picture read behind: the crease that follows is the front layer's.
+    expect(both.instructions.intro).toBe(
+      'Pick the mountain line, from the same point on the folded edge. The valley is the crease on the layer behind, dotted where it is hidden; the crease on the layer you see follows.'
+    );
+    // A choice above the commit: the commit names its button, and the row is a setting.
+    expect(both.instructions.items.at(-1)).toBe('Press Enter, or click Swivel fold, to fold.');
+    expect(both.meta).toBe('4 settings');
+    valley?.set('front');
+    expect(actions.setSwivelValleyOn).toHaveBeenCalledWith('front');
+    // Read in front: the picture as it always read.
+    const front = foldToolWindow(
+      t,
+      view(
+        { ...taken, swivelValley: { on: 'front', lands: [true, true], picked: 'front' } },
+        { preview: preview() }
+      ),
+      actions,
+      mouse
+    )!;
+    expect(front.vertex?.valley?.value).toBe('front');
+    expect(front.instructions.intro).toBe(
+      'Pick the mountain line, from the same point on the folded edge. The crease on the layer behind follows, dotted where it is hidden.'
+    );
+    // Only the layer its picks do not name lands: offered, the picks' disabled with why.
+    const cannot = foldToolWindow(
+      t,
+      view(
+        { ...taken, swivelValley: { on: 'front', lands: [true, false], picked: 'behind' } },
+        { preview: preview() }
+      ),
+      actions,
+      mouse
+    )!;
+    expect(
+      cannot.vertex?.valley?.options.map((option) => [option.value, option.disabled, option.reason])
+    ).toEqual([
+      ['front', false, null],
+      ['behind', true, 'Read on this layer, it cannot fold flat here.'],
+    ]);
+    // Nothing to choose: the picks' layer the only one that lands, neither, or one reading.
+    for (const swivelValley of [
+      { on: 'front', lands: [true, false], picked: 'front' },
+      { on: 'front', lands: [true, false], picked: null },
+      { on: 'behind', lands: [false, true], picked: 'behind' },
+      { on: 'front', lands: [false, false], picked: 'behind' },
+    ] as const) {
+      const window = foldToolWindow(
+        t,
+        view({ ...taken, swivelValley }, { preview: preview() }),
+        actions,
+        mouse
+      )!;
+      expect(window.vertex?.valley ?? null, JSON.stringify(swivelValley)).toBeNull();
+    }
+    const oneWay = foldToolWindow(t, view(taken, { preview: preview() }), actions, mouse)!;
+    expect(oneWay.vertex?.valley ?? null).toBeNull();
+    expect(oneWay.meta).toBe('3 settings');
+    // Read only: shown, not changed.
+    const readOnly = foldToolWindow(
+      t,
+      view(
+        { ...taken, swivelValley: { on: 'behind', lands: [true, true], picked: 'behind' } },
+        { preview: preview(), readOnly: 'locked' }
+      ),
+      actions,
+      mouse
+    )!;
+    expect(readOnly.vertex?.valley?.disabled).toBe(true);
+  });
+
   describe('and its other end', () => {
     const previewed = {
       ...valleyStep,
