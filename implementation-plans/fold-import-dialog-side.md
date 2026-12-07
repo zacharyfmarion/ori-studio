@@ -94,4 +94,4 @@ is a separate question.
 - [x] Web tests (reducer, hold, dialog hook, adapter, flow, file, engine
       calls, and the flow over the built bridge: lands turned over, replays)
 - [x] Browser check, before and after, on a pattern with several orders
-- [ ] Draft PR
+- [x] Draft PR (#759)
