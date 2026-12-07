@@ -100,4 +100,4 @@ The mouse takes the rules a finger already had (decision 2 of
 - [x] Tests
 - [x] Docs: the analytics rows, the two pin plans
 - [x] Verify in the browser
-- [ ] Draft PR
+- [x] Draft PR ([#766](https://github.com/zacharyfmarion/ori-studio/pull/766))
