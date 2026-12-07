@@ -138,6 +138,48 @@ describe('NumberField', () => {
     expect(onCommit).toHaveBeenLastCalledWith(4);
   });
 
+  it('steps by its big step with Shift, from the keys and the buttons alike', () => {
+    const onCommit = vi.fn();
+    const view = render(
+      <Harness
+        initial={0}
+        step={1}
+        bigStep={15}
+        min={undefined}
+        max={undefined}
+        normalize={undefined}
+        onCommit={onCommit}
+      />
+    );
+    const { input, up, down } = field(view);
+
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true })
+      );
+    });
+    expect(onCommit).toHaveBeenLastCalledWith(15);
+    press(input, 'ArrowUp');
+    expect(onCommit).toHaveBeenLastCalledWith(16);
+    act(() => down?.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true })));
+    expect(onCommit).toHaveBeenLastCalledWith(1);
+    act(() => up?.click());
+    expect(onCommit).toHaveBeenLastCalledWith(2);
+  });
+
+  it('steps by its plain step with Shift when it has no big step', () => {
+    const onCommit = vi.fn();
+    const view = render(<Harness initial={4} onCommit={onCommit} />);
+    const { input } = field(view);
+
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true })
+      );
+    });
+    expect(onCommit).toHaveBeenLastCalledWith(5);
+  });
+
   it('keeps fractional steps free of float noise', () => {
     const view = render(
       <Harness initial={1} step={0.1} min={undefined} max={undefined} normalize={undefined} />

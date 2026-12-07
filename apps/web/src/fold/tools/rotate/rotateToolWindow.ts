@@ -39,6 +39,7 @@ import {
 } from '../foldToolWindow';
 import {
   acceptsRotationDegrees,
+  FOLD_ROTATE_DEGREES_BIG_STEP,
   FOLD_ROTATE_DEGREES_STEP,
   rotationWithDegrees,
 } from './rotateTool';
@@ -63,6 +64,8 @@ export interface FoldRotateControls {
     label: string;
     value: number;
     step: number;
+    /** What a step moves by with Shift held (`NumberField.bigStep`). */
+    bigStep: number;
     suffix: string;
     /** Whether the field takes a number: one that names a turn. Any other leaves it as it was. */
     accepts: (typed: number) => boolean;
@@ -109,6 +112,7 @@ export function rotateControls(
       label: t('tools:fold.rotate.degrees', 'Exact angle'),
       value: turnRotationDegrees(rotation),
       step: FOLD_ROTATE_DEGREES_STEP,
+      bigStep: FOLD_ROTATE_DEGREES_BIG_STEP,
       suffix: '°',
       accepts: acceptsRotationDegrees,
       set: (typed) => {

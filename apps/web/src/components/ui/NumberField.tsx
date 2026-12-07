@@ -29,6 +29,10 @@ import styles from './NumberField.module.css';
  * scale formula puts three fields and two operators on one line. Those still
  * lose the native spinners, and still commit on Arrow Up/Down.
  *
+ * A `bigStep` is what a step moves by with Shift held, from the arrow keys or
+ * the − / + buttons: an angle field stepping by degrees, and by 15° with Shift.
+ * Without one, Shift steps as a plain step does.
+ *
  * A `prefix` — an axis's letter, a size's glyph — sits inside the frame
  * before the number, and a drag across it scrubs the value, as Photoshop's
  * and Affinity's field labels do: a step per {@link SCRUB_PX} px, ten with
@@ -47,6 +51,7 @@ export function NumberField({
   min,
   max,
   step = 1,
+  bigStep,
   suffix,
   prefix,
   steppers = true,
@@ -66,6 +71,8 @@ export function NumberField({
   min?: number;
   max?: number;
   step?: number;
+  /** What a step moves by with Shift held, from the arrow keys or the − / + buttons; `step` when absent. */
+  bigStep?: number;
   /** The unit, read-only inside the field after the number, and read after the value. */
   suffix?: string;
   /** Inside the frame, before the number — an axis's letter, a glyph — and the handle a drag scrubs the value by. Decorative: the field's `label` names it. */
@@ -117,8 +124,8 @@ export function NumberField({
 
   // Fractional steps accumulate float noise (0.1 + 0.2), and a settings field is
   // not the place to show it.
-  const stepped = (from: number, direction: 1 | -1): number =>
-    clamp(Number((from + direction * step).toFixed(6)));
+  const stepped = (from: number, direction: 1 | -1, big = false): number =>
+    clamp(Number((from + direction * (big ? (bigStep ?? step) : step)).toFixed(6)));
 
   const shown = numberIn(draft);
 
@@ -129,8 +136,8 @@ export function NumberField({
     if (next !== value) onCommit(next);
   };
 
-  const stepBy = (direction: 1 | -1): void => {
-    commit(stepped(shown, direction));
+  const stepBy = (direction: 1 | -1, big: boolean): void => {
+    commit(stepped(shown, direction, big));
   };
 
   const commitDraft = (): void => {
@@ -161,7 +168,7 @@ export function NumberField({
       // Keep focus in the field so stepping does not fire a blur commit of the
       // value that is already there.
       onMouseDown={(event) => event.preventDefault()}
-      onClick={() => stepBy(direction)}
+      onClick={(event) => stepBy(direction, event.shiftKey)}
     >
       {direction === 1 ? (
         <Plus size={11} aria-hidden="true" />
@@ -228,7 +235,7 @@ export function NumberField({
           // The native step would move the draft only, which is the confusion
           // the buttons exist to fix.
           event.preventDefault();
-          stepBy(event.key === 'ArrowUp' ? 1 : -1);
+          stepBy(event.key === 'ArrowUp' ? 1 : -1, event.shiftKey);
           return;
         }
         if (event.key === 'Enter') {
