@@ -3658,7 +3658,11 @@ describe('workspace store slices', () => {
     });
     takeCpRegionFocus();
     const added = { minX: 300, minY: -200, maxX: 700, maxY: 200 };
-    oristudioCpMocks.lastOristudioCpImportAddPlacement.mockReturnValue({ bounds: added, centered: false, addedFrom: 1 });
+    oristudioCpMocks.lastOristudioCpImportAddPlacement.mockReturnValue({
+      bounds: added,
+      centered: false,
+      addedFrom: 1,
+    });
 
     await expect(
       useWorkspaceStore.getState().importAddOristudioCpText({
@@ -3681,7 +3685,9 @@ describe('workspace store slices', () => {
       path: '/tmp/base.cp',
     });
     takeCpRegionFocus();
-    oristudioCpMocks.importAddOristudioCpDocumentFromText.mockRejectedValueOnce(new Error('refused'));
+    oristudioCpMocks.importAddOristudioCpDocumentFromText.mockRejectedValueOnce(
+      new Error('refused')
+    );
     oristudioCpMocks.lastOristudioCpImportAddPlacement.mockReturnValue({
       bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 },
       centered: false,

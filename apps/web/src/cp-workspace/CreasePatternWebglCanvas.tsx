@@ -4456,5 +4456,10 @@ function modelBoundsToUserBox(
   ];
   const xs = corners.map((corner) => corner.x);
   const ys = corners.map((corner) => corner.y);
-  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+  return {
+    minX: Math.min(...xs),
+    minY: Math.min(...ys),
+    maxX: Math.max(...xs),
+    maxY: Math.max(...ys),
+  };
 }

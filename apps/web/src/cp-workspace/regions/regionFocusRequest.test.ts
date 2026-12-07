@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { requestCpRegionFocus, subscribeCpRegionFocus, takeCpRegionFocus } from './regionFocusRequest';
+import {
+  requestCpRegionFocus,
+  subscribeCpRegionFocus,
+  takeCpRegionFocus,
+} from './regionFocusRequest';
 
 const box = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
 
