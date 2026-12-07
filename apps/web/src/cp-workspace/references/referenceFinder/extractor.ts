@@ -58,8 +58,7 @@ export interface Sheet {
 export const UNIT_SHEET: Sheet = { width: 1, height: 1 };
 
 export type ReferenceFinderQuery =
-  | { kind: 'point'; point: RfPoint }
-  | { kind: 'line'; a: RfPoint; b: RfPoint };
+  { kind: 'point'; point: RfPoint } | { kind: 'line'; a: RfPoint; b: RfPoint };
 
 /** A crease as the full chord of the sheet it crosses. */
 export interface SheetSegment {
@@ -89,8 +88,7 @@ export interface ExtractedStep {
 }
 
 export type ExtractedTarget =
-  | { kind: 'line'; line: SheetSegment }
-  | { kind: 'point'; point: RfPoint };
+  { kind: 'line'; line: SheetSegment } | { kind: 'point'; point: RfPoint };
 
 export interface ExtractedSolution {
   /** `err <= 1e-9`: the construction lands on the target, not near it. */
@@ -177,7 +175,10 @@ export function extractSolution(
     );
   }
   if (!Array.isArray(solution.steps) || !Array.isArray(solution.diagrams)) {
-    throw new ReferenceFinderExtractError('malformed_solution', 'steps and diagrams must be arrays');
+    throw new ReferenceFinderExtractError(
+      'malformed_solution',
+      'steps and diagrams must be arrays'
+    );
   }
 
   const lines = originalLines(sheet);

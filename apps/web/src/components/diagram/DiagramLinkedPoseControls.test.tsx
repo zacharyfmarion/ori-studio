@@ -18,7 +18,9 @@ import { DiagramLinkedPoseControls } from './DiagramLinkedPoseControls';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const t = ((_key: string, fallback: string, options?: Record<string, unknown>) =>
-  options ? fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options[name])) : fallback) as unknown as TFunction;
+  options
+    ? fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options[name]))
+    : fallback) as unknown as TFunction;
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -84,7 +86,8 @@ describe('DiagramLinkedPoseControls', () => {
         </TooltipProvider>
       );
     act(() => show(false, 0));
-    const rotate = () => host!.querySelector<HTMLButtonElement>('button[aria-label="Rotate Right"]')!;
+    const rotate = () =>
+      host!.querySelector<HTMLButtonElement>('button[aria-label="Rotate Right"]')!;
     rotate().focus();
     act(() => rotate().click());
     expect(document.activeElement).toBe(rotate());
@@ -117,7 +120,8 @@ describe('DiagramLinkedPoseControls', () => {
         </TooltipProvider>
       );
     act(() => show(false, 2));
-    const previous = () => host!.querySelector<HTMLButtonElement>('button[aria-label="Previous Layer Order"]')!;
+    const previous = () =>
+      host!.querySelector<HTMLButtonElement>('button[aria-label="Previous Layer Order"]')!;
     previous().focus();
     act(() => previous().click());
     act(() => show(false, 1));
@@ -129,13 +133,38 @@ describe('DiagramLinkedPoseControls', () => {
   });
 
   describe('the layer orders (Round 4’s Pose toolbar, H8)', () => {
-    const FLAT: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 };
+    const FLAT: DiagramCpRender = {
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 0,
+      foldCase: 1,
+    };
     /** The bar as the step detail draws it: the toolbar's verbs, and Edit order…. */
-    function show(state: Partial<DiagramLinkedPoseState>, open = vi.fn(), record: DiagramStepLayerOrderState['record'] = null) {
-      const full: DiagramLinkedPoseState = { render: FLAT, readOnly: false, busy: false, solutions: null, ...state };
-      const actions = buildDiagramLinkedPoseActions(full, { t, pose: vi.fn() }, { stopsAtLast: true });
+    function show(
+      state: Partial<DiagramLinkedPoseState>,
+      open = vi.fn(),
+      record: DiagramStepLayerOrderState['record'] = null
+    ) {
+      const full: DiagramLinkedPoseState = {
+        render: FLAT,
+        readOnly: false,
+        busy: false,
+        solutions: null,
+        ...state,
+      };
+      const actions = buildDiagramLinkedPoseActions(
+        full,
+        { t, pose: vi.fn() },
+        { stopsAtLast: true }
+      );
       const entry = buildDiagramPoseLayerOrderEntry(
-        { render: full.render, record, readOnly: full.readOnly, busy: full.busy, seeThrough: false },
+        {
+          render: full.render,
+          record,
+          readOnly: full.readOnly,
+          busy: full.busy,
+          seeThrough: false,
+        },
         { t, open }
       );
       host ??= document.body.appendChild(document.createElement('div'));
@@ -149,9 +178,12 @@ describe('DiagramLinkedPoseControls', () => {
       );
     }
     /** A button's accessible name: its label, or else the words it shows. */
-    const nameOf = (button: HTMLButtonElement) => button.getAttribute('aria-label') ?? button.textContent;
+    const nameOf = (button: HTMLButtonElement) =>
+      button.getAttribute('aria-label') ?? button.textContent;
     const named = (name: string) =>
-      [...host!.querySelectorAll<HTMLButtonElement>('button')].find((button) => nameOf(button) === name)!;
+      [...host!.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) => nameOf(button) === name
+      )!;
     const order = () => [...host!.querySelectorAll<HTMLButtonElement>('button')].map(nameOf);
 
     it('steps with ‹ › and no readout, then Edit order…, ghost, before Spread Layers and Reset', () => {
@@ -191,17 +223,28 @@ describe('DiagramLinkedPoseControls', () => {
 
     it('offers ‹ › on a constrained step at rest, holds them at the ends a press found (H9), and Edit order… opens it', () => {
       const open = vi.fn();
-      const constrained = { render: FLAT, solutions: { discovered: 1, hasNext: false }, constrained: true } as const;
+      const constrained = {
+        render: FLAT,
+        solutions: { discovered: 1, hasNext: false },
+        constrained: true,
+      } as const;
       show({ ...constrained, place: null }, open, { constraints: 2, attention: null });
       for (const name of ['Previous Layer Order', 'Next Layer Order']) {
         expect(named(name).hasAttribute('aria-disabled')).toBe(false);
       }
       // Still no readout: the toolbar's never has one (Round 4).
       expect(host!.textContent).not.toMatch(/\d of \d|Solution \d/);
-      show({ ...constrained, place: { position: { index: 3, total: { n: 3, exact: true } }, counted: true } }, open, {
-        constraints: 2,
-        attention: null,
-      });
+      show(
+        {
+          ...constrained,
+          place: { position: { index: 3, total: { n: 3, exact: true } }, counted: true },
+        },
+        open,
+        {
+          constraints: 2,
+          attention: null,
+        }
+      );
       expect(named('Previous Layer Order').hasAttribute('aria-disabled')).toBe(false);
       expect(named('Next Layer Order').getAttribute('aria-disabled')).toBe('true');
       act(() => named('Edit order…').click());
@@ -210,7 +253,10 @@ describe('DiagramLinkedPoseControls', () => {
 
     it('holds Edit order… on a 3D step with its reason, where the pager would end', () => {
       const open = vi.fn();
-      show({ render: { mode: 'folded-3d', side: 'front', camera: { yaw: 0, pitch: 0, zoom: 1 } } }, open);
+      show(
+        { render: { mode: 'folded-3d', side: 'front', camera: { yaw: 0, pitch: 0, zoom: 1 } } },
+        open
+      );
       const edit = named('Edit order…');
       expect(edit.getAttribute('aria-disabled')).toBe('true');
       expect(edit.title).toBe('Layer order works on flat folds');
@@ -243,9 +289,14 @@ describe('DiagramLinkedPoseControls', () => {
         side: 'front',
         rotationDeg: 0,
         foldCase: 1,
-        ...(spread ? { spread: { kind: 'depth' as const, amount: 0.05, toward: 'up-left' as const } } : {}),
+        ...(spread
+          ? { spread: { kind: 'depth' as const, amount: 0.05, toward: 'up-left' as const } }
+          : {}),
       };
-      const actions = buildDiagramLinkedPoseActions({ render, readOnly: false, busy: false, solutions: null }, { t, pose });
+      const actions = buildDiagramLinkedPoseActions(
+        { render, readOnly: false, busy: false, solutions: null },
+        { t, pose }
+      );
       root!.render(
         <TooltipProvider>
           <DiagramLinkedPoseControls actions={actions} keep={(run) => run()} />
@@ -253,7 +304,8 @@ describe('DiagramLinkedPoseControls', () => {
       );
     };
     act(() => show(false));
-    const button = () => host!.querySelector<HTMLButtonElement>('button[aria-label="Spread Layers"]')!;
+    const button = () =>
+      host!.querySelector<HTMLButtonElement>('button[aria-label="Spread Layers"]')!;
     expect(button().getAttribute('aria-pressed')).toBe('false');
     act(() => button().click());
     act(() => show(true));

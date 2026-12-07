@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { areaBox, areaOutlineOf, areaOutlinePoints, areaRimDistance, insideArea, type AreaOutline } from './areaOutline';
+import {
+  areaBox,
+  areaOutlineOf,
+  areaOutlinePoints,
+  areaRimDistance,
+  insideArea,
+  type AreaOutline,
+} from './areaOutline';
 import type { PicturePoint } from './annotationModel';
 
 /** The rim densely sampled, turned: what a measured distance is checked against. */
@@ -7,7 +14,10 @@ function sampled(outline: AreaOutline, count = 40000): PicturePoint[] {
   const radians = (outline.angle * Math.PI) / 180;
   const [c, s] = [Math.cos(radians), Math.sin(radians)];
   const [a, b] = [outline.size[0] / 2, outline.size[1] / 2];
-  const at = ([x, y]: PicturePoint): PicturePoint => [outline.centre[0] + x * c - y * s, outline.centre[1] + x * s + y * c];
+  const at = ([x, y]: PicturePoint): PicturePoint => [
+    outline.centre[0] + x * c - y * s,
+    outline.centre[1] + x * s + y * c,
+  ];
   if (outline.kind === 'oval') {
     return Array.from({ length: count }, (_, index) => {
       const t = (2 * Math.PI * index) / count;
@@ -24,7 +34,10 @@ function sampled(outline: AreaOutline, count = 40000): PicturePoint[] {
   return corners.flatMap((corner, index) => {
     const next = corners[(index + 1) % 4]!;
     return Array.from({ length: per }, (_, step): PicturePoint =>
-      at([corner[0] + ((next[0] - corner[0]) * step) / per, corner[1] + ((next[1] - corner[1]) * step) / per])
+      at([
+        corner[0] + ((next[0] - corner[0]) * step) / per,
+        corner[1] + ((next[1] - corner[1]) * step) / per,
+      ])
     );
   });
 }
@@ -51,7 +64,10 @@ describe('an oval’s and a rectangle’s outline (Revision 3)', () => {
       it(`measures a ${kind}’s rim distance, turned ${angle}°, as its sampled rim does`, () => {
         const outline: AreaOutline = { kind, centre: [0.5, 0.4], size: [0.6, 0.25], angle };
         for (const press of PRESSES) {
-          expect(areaRimDistance(outline, press), `${press}`).toBeCloseTo(nearestSampled(outline, press), 4);
+          expect(areaRimDistance(outline, press), `${press}`).toBeCloseTo(
+            nearestSampled(outline, press),
+            4
+          );
         }
       });
     }
@@ -74,7 +90,12 @@ describe('an oval’s and a rectangle’s outline (Revision 3)', () => {
   });
 
   it('traces a rectangle by its four corners, and an ellipse at its points, turned', () => {
-    const rectangle: AreaOutline = { kind: 'rectangle', centre: [0.5, 0.5], size: [0.4, 0.2], angle: 90 };
+    const rectangle: AreaOutline = {
+      kind: 'rectangle',
+      centre: [0.5, 0.5],
+      size: [0.4, 0.2],
+      angle: 90,
+    };
     const corners = areaOutlinePoints(rectangle);
     expect(corners).toHaveLength(4);
     // Turned a quarter, its top left is the page's top right.
@@ -82,7 +103,8 @@ describe('an oval’s and a rectangle’s outline (Revision 3)', () => {
     expect(corners[0]![1]).toBeCloseTo(0.3, 12);
     const ring = areaOutlinePoints({ ...rectangle, kind: 'oval' }, 8);
     expect(ring).toHaveLength(8);
-    for (const point of ring) expect(areaRimDistance({ ...rectangle, kind: 'oval' }, point)).toBeCloseTo(0, 9);
+    for (const point of ring)
+      expect(areaRimDistance({ ...rectangle, kind: 'oval' }, point)).toBeCloseTo(0, 9);
   });
 
   it('boxes a turned outline exactly, and its stroke half a pen out', () => {
@@ -95,19 +117,33 @@ describe('an oval’s and a rectangle’s outline (Revision 3)', () => {
     }
     // Upright, half a pen out each way.
     const upright = areaBox({ ...oval, angle: 0 }, 0.01);
-    expect(upright).toEqual({ x: expect.closeTo(0.19, 12), y: expect.closeTo(0.265, 12), width: expect.closeTo(0.62, 12), height: expect.closeTo(0.27, 12) });
+    expect(upright).toEqual({
+      x: expect.closeTo(0.19, 12),
+      y: expect.closeTo(0.265, 12),
+      width: expect.closeTo(0.62, 12),
+      height: expect.closeTo(0.27, 12),
+    });
     // A mitred rectangle's corner, turned, reaches its pen's half further along each side.
-    const mitred = areaBox({ kind: 'rectangle', centre: [0, 0], size: [0.2, 0.2], angle: 45 }, 0.01);
+    const mitred = areaBox(
+      { kind: 'rectangle', centre: [0, 0], size: [0.2, 0.2], angle: 45 },
+      0.01
+    );
     expect(mitred.width).toBeCloseTo(Math.SQRT2 * 0.22, 12);
   });
 
   it('reads an annotation’s outline: its centre, size and turn; a click’s square with no size', () => {
-    expect(areaOutlineOf({ kind: 'rectangle', from: [0.2, 0.3], size: [0.4, 0.1], angle: 15 })).toEqual({
+    expect(
+      areaOutlineOf({ kind: 'rectangle', from: [0.2, 0.3], size: [0.4, 0.1], angle: 15 })
+    ).toEqual({
       kind: 'rectangle',
       centre: [0.2, 0.3],
       size: [0.4, 0.1],
       angle: 15,
     });
-    expect(areaOutlineOf({ kind: 'oval', from: [0.2, 0.3] })).toMatchObject({ kind: 'oval', size: [0.3, 0.3], angle: 0 });
+    expect(areaOutlineOf({ kind: 'oval', from: [0.2, 0.3] })).toMatchObject({
+      kind: 'oval',
+      size: [0.3, 0.3],
+      angle: 0,
+    });
   });
 });

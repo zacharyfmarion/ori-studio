@@ -28,16 +28,39 @@ const section: FoldCrossSection = {
     { faces: [2], witness: [0.65, 0.6] },
     { faces: [3, 4], witness: [0.25, 0.6] },
   ],
-  rows: [row([0], [[0.1, 0.3]], 0), row([1], [[0.1, 0.3]], 0), row([2], [[0.3, 0.4]], 1), row([3], [[0.6, 0.9]], 2), row([4], [[0.6, 0.9]], 2)],
+  rows: [
+    row([0], [[0.1, 0.3]], 0),
+    row([1], [[0.1, 0.3]], 0),
+    row([2], [[0.3, 0.4]], 1),
+    row([3], [[0.6, 0.9]], 2),
+    row([4], [[0.6, 0.9]], 2),
+  ],
   intervals: [],
   order: { kind: 'layered', unordered: [] },
   layers: 2,
   joins: [],
 };
 
-const free = (x: number, y: number): FoldFreePick => ({ kind: 'free', pane: 'folded', scene: { x, y }, sheet: [x, y] });
-const point = (x: number, y: number): FoldPointPick => ({ kind: 'point', pane: 'folded', provenance: 'vertex', sheet: [x, y], mark: null, scene: { x, y } });
-const tools = { ...FOLD_TOOL_INITIAL, tool: 'inside-reverse' as const, lineMode: 'free' as const, picks: [free(0.85, 0.5), free(0.75, 0.52)] };
+const free = (x: number, y: number): FoldFreePick => ({
+  kind: 'free',
+  pane: 'folded',
+  scene: { x, y },
+  sheet: [x, y],
+});
+const point = (x: number, y: number): FoldPointPick => ({
+  kind: 'point',
+  pane: 'folded',
+  provenance: 'vertex',
+  sheet: [x, y],
+  mark: null,
+  scene: { x, y },
+});
+const tools = {
+  ...FOLD_TOOL_INITIAL,
+  tool: 'inside-reverse' as const,
+  lineMode: 'free' as const,
+  picks: [free(0.85, 0.5), free(0.75, 0.52)],
+};
 
 describe('flapsAlong', () => {
   it('is every flap whose paper the stretch runs over, at any depth, in either direction', () => {
@@ -57,16 +80,40 @@ describe('flapsAlong', () => {
 
 describe('reverseSegmentSeed', () => {
   it('seeds the flaps the drawn stretch crosses; every layer when that is all of them, or none', () => {
-    expect(reverseSegmentSeed(section, [{ x: 0.85, y: 0.5 }, { x: 0.75, y: 0.5 }])).toEqual({ scope: 'flaps', flaps: [section.flaps[0]] });
-    expect(reverseSegmentSeed(section, [{ x: 1, y: 0.5 }, { x: 0, y: 0.5 }])).toEqual({ scope: 'all' });
-    expect(reverseSegmentSeed(section, [{ x: 0.5, y: 0.5 }, { x: 0.45, y: 0.5 }])).toEqual({ scope: 'all' });
+    expect(
+      reverseSegmentSeed(section, [
+        { x: 0.85, y: 0.5 },
+        { x: 0.75, y: 0.5 },
+      ])
+    ).toEqual({ scope: 'flaps', flaps: [section.flaps[0]] });
+    expect(
+      reverseSegmentSeed(section, [
+        { x: 1, y: 0.5 },
+        { x: 0, y: 0.5 },
+      ])
+    ).toEqual({ scope: 'all' });
+    expect(
+      reverseSegmentSeed(section, [
+        { x: 0.5, y: 0.5 },
+        { x: 0.45, y: 0.5 },
+      ])
+    ).toEqual({ scope: 'all' });
   });
 });
 
 describe('reverseDrawnSegment', () => {
   it('is the two picks of a reverse fold drawn as a free line or by Axiom 1, where the folded pane shows them', () => {
-    expect(reverseDrawnSegment(tools)).toEqual([{ x: 0.85, y: 0.5 }, { x: 0.75, y: 0.52 }]);
-    expect(reverseDrawnSegment({ ...tools, lineMode: 'axiom-1', picks: [point(0.85, 0.5), point(0.75, 0.5)] })).toEqual([
+    expect(reverseDrawnSegment(tools)).toEqual([
+      { x: 0.85, y: 0.5 },
+      { x: 0.75, y: 0.52 },
+    ]);
+    expect(
+      reverseDrawnSegment({
+        ...tools,
+        lineMode: 'axiom-1',
+        picks: [point(0.85, 0.5), point(0.75, 0.5)],
+      })
+    ).toEqual([
       { x: 0.85, y: 0.5 },
       { x: 0.75, y: 0.5 },
     ]);
@@ -74,13 +121,46 @@ describe('reverseDrawnSegment', () => {
 
   it('is null for a constructed line, another tool, a fix’s line, and until both ends are in', () => {
     expect(reverseDrawnSegment({ ...tools, lineMode: 'axiom-2' })).toBeNull();
-    const crease: FoldSegmentPick = { kind: 'segment', edge: 1, segment: 'bend', sheet: [[0, 0], [1, 1]], scene: [{ x: 0, y: 0 }, { x: 1, y: 1 }] };
+    const crease: FoldSegmentPick = {
+      kind: 'segment',
+      edge: 1,
+      segment: 'bend',
+      sheet: [
+        [0, 0],
+        [1, 1],
+      ],
+      scene: [
+        { x: 0, y: 0 },
+        { x: 1, y: 1 },
+      ],
+    };
     expect(reverseDrawnSegment({ ...tools, lineMode: 'crease', picks: [crease] })).toBeNull();
     expect(reverseDrawnSegment({ ...tools, tool: 'crimp' })).toBeNull();
     expect(reverseDrawnSegment({ ...tools, picks: tools.picks.slice(0, 1) })).toBeNull();
-    expect(reverseDrawnSegment({ ...tools, lineMode: 'axiom-1', picks: [point(0.85, 0.5), { ...point(0.75, 0.5), scene: null }] })).toBeNull();
     expect(
-      reverseDrawnSegment({ ...tools, override: { op: { kind: 'inside-reverse', line: { via: 'free', through: [[0, 0], [1, 0]] }, seed: { scope: 'all' } } } })
+      reverseDrawnSegment({
+        ...tools,
+        lineMode: 'axiom-1',
+        picks: [point(0.85, 0.5), { ...point(0.75, 0.5), scene: null }],
+      })
+    ).toBeNull();
+    expect(
+      reverseDrawnSegment({
+        ...tools,
+        override: {
+          op: {
+            kind: 'inside-reverse',
+            line: {
+              via: 'free',
+              through: [
+                [0, 0],
+                [1, 0],
+              ],
+            },
+            seed: { scope: 'all' },
+          },
+        },
+      })
     ).toBeNull();
   });
 });

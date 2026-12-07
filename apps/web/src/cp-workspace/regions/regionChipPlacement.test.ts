@@ -34,7 +34,11 @@ describe('regionChipPlacement', () => {
   });
 
   it('stays usable on a region too small to hold controls', () => {
-    const placement = regionChipPlacement({ left: 100, top: 300, width: 12, height: 12 }, PANE, BAR_HEIGHT);
+    const placement = regionChipPlacement(
+      { left: 100, top: 300, width: 12, height: 12 },
+      PANE,
+      BAR_HEIGHT
+    );
     // Honouring a 12 px width would make an unclickable smear of it.
     expect(placement?.width).toBe(REGION_CHIP_MIN_WIDTH);
     expect(placement?.left).toBe(100);
@@ -60,7 +64,11 @@ describe('regionChipPlacement', () => {
   });
 
   it('drops inside the top edge when there is no room above it', () => {
-    const placement = regionChipPlacement({ left: 200, top: 10, width: 300, height: 400 }, PANE, BAR_HEIGHT);
+    const placement = regionChipPlacement(
+      { left: 200, top: 10, width: 300, height: 400 },
+      PANE,
+      BAR_HEIGHT
+    );
     // Never *below* the region: below covers what is outside it, while inside
     // overlaps only the box the user is already looking at.
     expect(placement?.top).toBe(10 + REGION_CHIP_GAP);
@@ -80,13 +88,19 @@ describe('regionChipPlacement', () => {
   it('goes away with a region that has left the pane', () => {
     // `limitShift`'s lesson, kept: a bar that slid along the pane edge would be
     // attached to nothing on screen.
-    expect(regionChipPlacement({ left: 4000, top: 300, width: 200, height: 200 }, PANE, BAR_HEIGHT)).toBeNull();
+    expect(
+      regionChipPlacement({ left: 4000, top: 300, width: 200, height: 200 }, PANE, BAR_HEIGHT)
+    ).toBeNull();
   });
 
   it('places the bar before its height is known without moving it far', () => {
     // The first frame runs with a height of 0; the corrected position is one
     // bar-height up, which is why the bar is hidden until it is measured.
-    const unmeasured = regionChipPlacement({ left: 200, top: 300, width: 420, height: 150 }, PANE, 0);
+    const unmeasured = regionChipPlacement(
+      { left: 200, top: 300, width: 420, height: 150 },
+      PANE,
+      0
+    );
     expect(unmeasured?.top).toBe(300 - REGION_CHIP_GAP);
     expect(unmeasured?.width).toBe(420);
   });

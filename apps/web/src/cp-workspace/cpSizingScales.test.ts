@@ -113,8 +113,18 @@ describe('cpVertexCrowding', () => {
   });
 
   it('is a pure CSS-px ratio, so display density cannot change it', () => {
-    const at1 = cpVertexCrowding({ vertexSpacingModel: 10, pointSize: 1, modelPxPerUnit: 1, ratio: 1 });
-    const at2 = cpVertexCrowding({ vertexSpacingModel: 10, pointSize: 1, modelPxPerUnit: 2, ratio: 2 });
+    const at1 = cpVertexCrowding({
+      vertexSpacingModel: 10,
+      pointSize: 1,
+      modelPxPerUnit: 1,
+      ratio: 1,
+    });
+    const at2 = cpVertexCrowding({
+      vertexSpacingModel: 10,
+      pointSize: 1,
+      modelPxPerUnit: 2,
+      ratio: 2,
+    });
     expect(at2.crowding).toBeCloseTo(at1.crowding, 12);
   });
 

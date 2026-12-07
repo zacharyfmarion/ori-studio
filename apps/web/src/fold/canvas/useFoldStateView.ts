@@ -145,12 +145,16 @@ export function foldMarkPoints(marks: readonly FoldMark[]): FoldMarkPoint[] {
 }
 
 /** The marks visible at the step on screen; empty before the first edit, when there is no sequence. */
-export function foldMarksAt(sequence: FoldSequenceDocument | null, cursorId: string | null): readonly FoldMark[] {
+export function foldMarksAt(
+  sequence: FoldSequenceDocument | null,
+  cursorId: string | null
+): readonly FoldMark[] {
   return sequence ? visibleMarks(sequence, cursorId) : NO_MARKS;
 }
 
 /** Whether the step on screen will have a picture once it loads: it is landing, or landed. */
-const loading = (cursor: FoldSessionNode) => cursor.status !== 'broken' && cursor.status !== 'locked';
+const loading = (cursor: FoldSessionNode) =>
+  cursor.status !== 'broken' && cursor.status !== 'locked';
 
 /**
  * The picture to show: the step on screen's own once it is in; while it
@@ -180,13 +184,25 @@ export function useFoldStateView(): FoldStateView {
   const tool = useFoldTools((state) => state.tool);
   const pending = useFoldSessionState((s) => s.pending);
   const showsLanding = isSequenceTool(tool) || tool === 'collapse';
-  const landedReturn = showsLanding && pending.status === 'landed' && pending.request.op.kind === tool ? pending : null;
+  const landedReturn =
+    showsLanding && pending.status === 'landed' && pending.request.op.kind === tool
+      ? pending
+      : null;
   // While the tool's next preview is on its way from the same step, the one it last landed stays on show: the pane
   // does not turn to the step on screen and back (3D, then flat again) between two flat targets. Only from one
   // preview to the next: once the tool lets go, or a preview is refused, nothing is kept.
-  const nextReturn = showsLanding && pending.status === 'working' && pending.request.op.kind === tool ? pending : null;
-  const lastReturn = useKeptAtCommit<NonNullable<typeof landedReturn>>((last) => landedReturn ?? (nextReturn ? last : null));
-  const returned = landedReturn ?? (nextReturn && lastReturn && sameFoldState(lastReturn.parent, nextReturn.parent) ? lastReturn : null);
+  const nextReturn =
+    showsLanding && pending.status === 'working' && pending.request.op.kind === tool
+      ? pending
+      : null;
+  const lastReturn = useKeptAtCommit<NonNullable<typeof landedReturn>>(
+    (last) => landedReturn ?? (nextReturn ? last : null)
+  );
+  const returned =
+    landedReturn ??
+    (nextReturn && lastReturn && sameFoldState(lastReturn.parent, nextReturn.parent)
+      ? lastReturn
+      : null);
   const marks = useMemo(() => foldMarksAt(sequence, cursorId), [sequence, cursorId]);
   const candidatePoints = useMemo(() => foldMarkPoints(marks), [marks]);
   // View-only sequence edits recreate the marks array. Picking is keyed by
@@ -223,7 +239,12 @@ export function useFoldStateView(): FoldStateView {
   const fresh = useMemo(
     () =>
       scene && summary
-        ? { scene, summary, since: summary.step - (op ? foldOpSteps(op) : 1), imported: op?.kind === 'cp-jump' }
+        ? {
+            scene,
+            summary,
+            since: summary.step - (op ? foldOpSteps(op) : 1),
+            imported: op?.kind === 'cp-jump',
+          }
         : null,
     [scene, summary, op]
   );
@@ -233,17 +254,28 @@ export function useFoldStateView(): FoldStateView {
 
   // 3D or flat: the one predicate, asked of the state shown; while it lands, of its path.
   const pathHoldsAngle = useMemo(
-    () => (sequence && cursorId !== null ? foldPathHoldsAngle(pathTo(foldStepTree(sequence.steps), cursorId)) : false),
+    () =>
+      sequence && cursorId !== null
+        ? foldPathHoldsAngle(pathTo(foldStepTree(sequence.steps), cursorId))
+        : false,
     [sequence, cursorId]
   );
   const landing = loading(cursor);
   // Exactly while the state shown is 3D: a sequence tool's flat preview from a 3D step shows flat.
-  const placed = foldShowsPlaced(returned?.summary ?? cursor.summary, { holdsAngle: pathHoldsAngle, landing });
-  const placedScene = useKept(picture && isPlacedFoldScene(picture.scene) ? picture.scene : null, placed);
+  const placed = foldShowsPlaced(returned?.summary ?? cursor.summary, {
+    holdsAngle: pathHoldsAngle,
+    landing,
+  });
+  const placedScene = useKept(
+    picture && isPlacedFoldScene(picture.scene) ? picture.scene : null,
+    placed
+  );
   const shown = useMemo<FoldShownStep>(
     () => ({
       cursor: cursorId,
-      preview: returned ? { op: returned.request.op as FoldOp, rebase: returned.rebase ?? null } : null,
+      preview: returned
+        ? { op: returned.request.op as FoldOp, rebase: returned.rebase ?? null }
+        : null,
       report: (returned ? returned.spatial : cursor.spatial) ?? null,
     }),
     [cursorId, returned, cursor.spatial]

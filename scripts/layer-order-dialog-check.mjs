@@ -48,7 +48,10 @@ const VIEWPORT = { width: 1400, height: 900 };
 /** Two composited frames, so the canvas has certainly redrawn. */
 async function settle(page) {
   await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined))))
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))
+      )
   );
 }
 
@@ -67,8 +70,11 @@ async function settle(page) {
 async function steadyShot(page, locator, { timeoutMs = 15000, masked = true } = {}) {
   const deadline = Date.now() + timeoutMs;
   // A modal covers the workspace's floating bars, which a mask would paint over it.
-  const floating = masked ? [page.locator('section[data-pin]'), page.locator('[data-viewport-toolbar]')] : [];
-  const shoot = () => locator.screenshot({ animations: 'disabled', mask: floating, maskColor: '#ff00ff' });
+  const floating = masked
+    ? [page.locator('section[data-pin]'), page.locator('[data-viewport-toolbar]')]
+    : [];
+  const shoot = () =>
+    locator.screenshot({ animations: 'disabled', mask: floating, maskColor: '#ff00ff' });
   await settle(page);
   let last = await shoot();
   while (Date.now() < deadline) {
@@ -137,11 +143,21 @@ async function pixelDiff(page, a, b) {
         canvas.height = image.height;
         const context = canvas.getContext('2d');
         context.drawImage(image, 0, 0);
-        return { width: image.width, height: image.height, rgba: context.getImageData(0, 0, image.width, image.height).data };
+        return {
+          width: image.width,
+          height: image.height,
+          rgba: context.getImageData(0, 0, image.width, image.height).data,
+        };
       };
       const [left, right] = await Promise.all([load(a), load(b)]);
       if (left.width !== right.width || left.height !== right.height) {
-        return { sameSize: false, sizes: [[left.width, left.height], [right.width, right.height]] };
+        return {
+          sameSize: false,
+          sizes: [
+            [left.width, left.height],
+            [right.width, right.height],
+          ],
+        };
       }
       const canvas = document.createElement('canvas');
       canvas.width = left.width;
@@ -152,7 +168,8 @@ async function pixelDiff(page, a, b) {
       let maxDelta = 0;
       for (let k = 0; k < left.rgba.length; k += 4) {
         let delta = 0;
-        for (let c = 0; c < 4; c += 1) delta = Math.max(delta, Math.abs(left.rgba[k + c] - right.rgba[k + c]));
+        for (let c = 0; c < 4; c += 1)
+          delta = Math.max(delta, Math.abs(left.rgba[k + c] - right.rgba[k + c]));
         maxDelta = Math.max(maxDelta, delta);
         const grey = (left.rgba[k] + left.rgba[k + 1] + left.rgba[k + 2]) / 3;
         if (delta > 0) differing += 1;
@@ -194,7 +211,10 @@ async function foldedPaperCorners(page) {
   const canvas = page.locator(FOLDED);
   await steadyShot(page, canvas);
   const box = await canvas.boundingBox();
-  const shot = await canvas.screenshot({ mask: [page.locator('[data-viewport-toolbar]')], maskColor: '#ffffff' });
+  const shot = await canvas.screenshot({
+    mask: [page.locator('[data-viewport-toolbar]')],
+    maskColor: '#ffffff',
+  });
   const paper = await darkBox(page, shot);
   if (!box || !paper) throw new Error('No paper on the folded pane');
   // Two px in from the outline: on the paper, well inside the snap radius of the corner.
@@ -260,7 +280,10 @@ async function foldCases(page, url, record) {
  */
 async function foldStackCases(page, url, record) {
   await openFold(page, url);
-  const text = await readFile(path.join(repoRoot, 'tests/fixtures/fold-examples/petal-fold.osf'), 'utf8');
+  const text = await readFile(
+    path.join(repoRoot, 'tests/fixtures/fold-examples/petal-fold.osf'),
+    'utf8'
+  );
   // File ▸ Open, with a file service that hands over the fixture.
   const opened = await page.evaluate(async (osf) => {
     const store = window.__treemakerWorkspaceStore;
@@ -323,15 +346,23 @@ async function openKabutoInEdit(page, url, theme) {
   page.context().on('request', onRequest);
   page.on('worker', onWorker);
   await page.goto(new URL('/edit', url).href, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction(() => window.__treemakerWorkspaceStore?.getState().engineReady === true, null, {
-    timeout: 120000,
-  });
-  const text = await readFile(path.join(repoRoot, 'tests/fixtures/flat-folder/kabuto.fold'), 'utf8');
+  await page.waitForFunction(
+    () => window.__treemakerWorkspaceStore?.getState().engineReady === true,
+    null,
+    {
+      timeout: 120000,
+    }
+  );
+  const text = await readFile(
+    path.join(repoRoot, 'tests/fixtures/flat-folder/kabuto.fold'),
+    'utf8'
+  );
   await page.evaluate(
     async ({ fold, theme }) => {
       const store = window.__treemakerWorkspaceStore;
       const files = { openTextFile: async () => ({ text: fold, name: 'kabuto.fold', path: null }) };
-      if (!(await store.getState().openProject(files, { confirmDiscard: false }))) throw new Error('kabuto did not open');
+      if (!(await store.getState().openProject(files, { confirmDiscard: false })))
+        throw new Error('kabuto did not open');
       if (theme) {
         const { useThemeStore } = await import('/src/store/themeStore.ts');
         useThemeStore.getState().setThemeByName(theme);
@@ -348,10 +379,14 @@ async function openKabutoInEdit(page, url, theme) {
   page.context().off('request', onRequest);
   page.off('worker', onWorker);
   const loaded = early.filter((loadedUrl) =>
-    /components\/layer-order\/LayerOrderDialog\.tsx|layerOrderWorker|oristudio_fold_wasm/.test(loadedUrl)
+    /components\/layer-order\/LayerOrderDialog\.tsx|layerOrderWorker|oristudio_fold_wasm/.test(
+      loadedUrl
+    )
   );
   if (loaded.length > 0) throw new Error(`loaded before any open: ${loaded.join(', ')}`);
-  console.log(`[${theme ?? 'default'}] before the open: ${early.length} requests, none of the dialog, its worker or the Fold wasm`);
+  console.log(
+    `[${theme ?? 'default'}] before the open: ${early.length} requests, none of the dialog, its worker or the Fold wasm`
+  );
 }
 
 /**
@@ -359,30 +394,42 @@ async function openKabutoInEdit(page, url, theme) {
  * digest forged when `forge`); the answer lands on `window.__layerOrderOutcome`.
  */
 async function openDialogOnKabuto(page, { forge = false } = {}) {
-  await page.evaluate(async ({ forge }) => {
-    const { layerOrderSourceOf } = await import('/src/lib/layerOrder/layerOrderSource.ts');
-    const { DEFAULT_FOLDED_MODEL } = await import('/src/lib/orieditaNativeMetadata.ts');
-    const { DEFAULT_PAPER_STYLE } = await import('/src/lib/paper/paperStyle.ts');
-    const { PAPER_STYLE_POLICIES } = await import('/src/lib/paper/paperStyleResolve.ts');
-    const { openLayerOrderDialog } = await import('/src/layer-order/dialog/layerOrderDialogGateway.ts');
-    const { source, scene } = window.__layerOrderCheck;
-    const editLines = () => {
-      const { lineStyle, lineWidth } = window.__treemakerWorkspaceStore.getState().oristudioCpViewport;
-      return { lineStyle, lineWidth };
-    };
-    const kernel = forge ? { ...source, digest: `${source.digest}-forged` } : source;
-    window.__layerOrderOutcome = null;
-    openLayerOrderDialog({
-      source: layerOrderSourceOf(kernel, DEFAULT_FOLDED_MODEL),
-      record: null,
-      look: { style: DEFAULT_PAPER_STYLE, policy: PAPER_STYLE_POLICIES['folded-flat'], turnDeg: 0, side: 'front', xray: false, ...editLines() },
-      shown: scene,
-      name: 'Kabuto',
-      byline: 'Traditional',
-    }).then((outcome) => {
-      window.__layerOrderOutcome = outcome;
-    });
-  }, { forge });
+  await page.evaluate(
+    async ({ forge }) => {
+      const { layerOrderSourceOf } = await import('/src/lib/layerOrder/layerOrderSource.ts');
+      const { DEFAULT_FOLDED_MODEL } = await import('/src/lib/orieditaNativeMetadata.ts');
+      const { DEFAULT_PAPER_STYLE } = await import('/src/lib/paper/paperStyle.ts');
+      const { PAPER_STYLE_POLICIES } = await import('/src/lib/paper/paperStyleResolve.ts');
+      const { openLayerOrderDialog } =
+        await import('/src/layer-order/dialog/layerOrderDialogGateway.ts');
+      const { source, scene } = window.__layerOrderCheck;
+      const editLines = () => {
+        const { lineStyle, lineWidth } =
+          window.__treemakerWorkspaceStore.getState().oristudioCpViewport;
+        return { lineStyle, lineWidth };
+      };
+      const kernel = forge ? { ...source, digest: `${source.digest}-forged` } : source;
+      window.__layerOrderOutcome = null;
+      openLayerOrderDialog({
+        source: layerOrderSourceOf(kernel, DEFAULT_FOLDED_MODEL),
+        record: null,
+        look: {
+          style: DEFAULT_PAPER_STYLE,
+          policy: PAPER_STYLE_POLICIES['folded-flat'],
+          turnDeg: 0,
+          side: 'front',
+          xray: false,
+          ...editLines(),
+        },
+        shown: scene,
+        name: 'Kabuto',
+        byline: 'Traditional',
+      }).then((outcome) => {
+        window.__layerOrderOutcome = outcome;
+      });
+    },
+    { forge }
+  );
   // By its frame, not its name, which a locale translates.
   await anyDialog(page).waitFor({ state: 'visible', timeout: 30000 });
 }
@@ -399,7 +446,11 @@ async function dialogOutcome(page) {
     const outcome = window.__layerOrderOutcome;
     if (outcome.kind !== 'applied') return { kind: outcome.kind };
     const { applied } = outcome;
-    return { kind: 'applied', relations: applied.relations.length, constraints: applied.record.constraints.length };
+    return {
+      kind: 'applied',
+      relations: applied.relations.length,
+      constraints: applied.record.constraints.length,
+    };
   });
 }
 
@@ -445,12 +496,16 @@ function dialogShellCases(theme) {
     page.context().off('request', onRequest);
     page.off('worker', onWorker);
     for (const expected of [/components\/layer-order\/LayerOrderDialog\.tsx/, /layerOrderWorker/]) {
-      if (!opening.some((loadedUrl) => expected.test(loadedUrl))) throw new Error(`the open never loaded ${expected}`);
+      if (!opening.some((loadedUrl) => expected.test(loadedUrl)))
+        throw new Error(`the open never loaded ${expected}`);
     }
     // The worker loads its own code first, then asks for the wasm, which the route holds.
-    for (let waited = 0; wasmAsked.length === 0 && waited < 60000; waited += 100) await page.waitForTimeout(100);
+    for (let waited = 0; wasmAsked.length === 0 && waited < 60000; waited += 100)
+      await page.waitForTimeout(100);
     if (wasmAsked.length === 0) throw new Error('the open never fetched the Fold wasm');
-    console.log(`[${tag}] the open loaded the dialog's code, spawned its worker and fetched the Fold wasm`);
+    console.log(
+      `[${tag}] the open loaded the dialog's code, spawned its worker and fetched the Fold wasm`
+    );
     await record(`dialog-${tag}-opening`, await dialogShot(page));
     release();
     await working.waitFor({ state: 'detached', timeout: 60000 });
@@ -467,26 +522,34 @@ function dialogShellCases(theme) {
     await dialog.getByRole('alert').waitFor({ state: 'visible', timeout: 60000 });
     await record(`dialog-${tag}-refused`, await dialogShot(page));
     await dialog.getByRole('button', { name: 'Cancel' }).click();
-    if ((await dialogOutcome(page)).kind !== 'cancelled') throw new Error('Cancel did not answer cancelled');
+    if ((await dialogOutcome(page)).kind !== 'cancelled')
+      throw new Error('Cancel did not answer cancelled');
 
     // Lost: a fresh worker whose wasm never arrives.
     await page.context().route(FOLD_WASM_ROUTE, (route) => route.abort());
     await openDialogOnKabuto(page);
-    await dialog.getByRole('button', { name: 'Try again' }).waitFor({ state: 'visible', timeout: 60000 });
+    await dialog
+      .getByRole('button', { name: 'Try again' })
+      .waitFor({ state: 'visible', timeout: 60000 });
     await record(`dialog-${tag}-lost`, await dialogShot(page));
     await page.context().unroute(FOLD_WASM_ROUTE);
     await page.keyboard.press('Escape');
-    if ((await dialogOutcome(page)).kind !== 'cancelled') throw new Error('Escape did not answer cancelled');
+    if ((await dialogOutcome(page)).kind !== 'cancelled')
+      throw new Error('Escape did not answer cancelled');
 
     // The phone: the whole screen, one pane at a time.
     await page.setViewportSize(PHONE);
     await openDialogOnKabuto(page);
     await ready.waitFor({ state: 'visible', timeout: 60000 });
     await record(`dialog-${tag}-phone-folded`, await dialogShot(page));
-    await dialog.getByRole('group', { name: 'Pane' }).getByRole('button', { name: 'Crease pattern' }).click();
+    await dialog
+      .getByRole('group', { name: 'Pane' })
+      .getByRole('button', { name: 'Crease pattern' })
+      .click();
     await record(`dialog-${tag}-phone-crease-pattern`, await dialogShot(page));
     await dialog.getByRole('button', { name: 'Close Layer order' }).click();
-    if ((await dialogOutcome(page)).kind !== 'cancelled') throw new Error('Close did not answer cancelled');
+    if ((await dialogOutcome(page)).kind !== 'cancelled')
+      throw new Error('Close did not answer cancelled');
     await page.setViewportSize(VIEWPORT);
   };
 }
@@ -524,20 +587,29 @@ async function dialogPhoneLocales(page, url, record) {
           title: title.textContent,
           clipped: title.scrollWidth > title.clientWidth,
           oneLine: middle(title) === middle(close) && middle(lead) === middle(close),
-          inside: Math.round(box(close).right) <= window.innerWidth && Math.round(box(lead).right) <= Math.round(box(close).left),
+          inside:
+            Math.round(box(close).right) <= window.innerWidth &&
+            Math.round(box(lead).right) <= Math.round(box(close).left),
           scrolls: document.documentElement.scrollWidth > window.innerWidth,
         };
       });
       const ok = line.oneLine && line.inside && !line.scrolls;
-      console.log(`[phone ${width} ${lng}] ${ok ? 'one line' : 'BROKEN'}: "${line.title}"${line.clipped ? ' (truncated)' : ''}`);
-      if (!ok) throw new Error(`the title line broke at ${width}px in ${lng}: ${JSON.stringify(line)}`);
+      console.log(
+        `[phone ${width} ${lng}] ${ok ? 'one line' : 'BROKEN'}: "${line.title}"${line.clipped ? ' (truncated)' : ''}`
+      );
+      if (!ok)
+        throw new Error(`the title line broke at ${width}px in ${lng}: ${JSON.stringify(line)}`);
       await page.mouse.move(1, 1);
-      await record(`dialog-phone-${width}-${lng}`, { dialog: await steadyShot(page, dialog, { masked: false }) });
+      await record(`dialog-phone-${width}-${lng}`, {
+        dialog: await steadyShot(page, dialog, { masked: false }),
+      });
       await page.keyboard.press('Escape');
       await dialogOutcome(page);
     }
   }
-  await page.evaluate(async () => (await import('/src/i18n/index.ts')).default.changeLanguage('en'));
+  await page.evaluate(async () =>
+    (await import('/src/i18n/index.ts')).default.changeLanguage('en')
+  );
   await page.setViewportSize(VIEWPORT);
 }
 
@@ -562,10 +634,34 @@ async function foldImportFrame(page, url, record, { dir }) {
     const dump = await page.evaluate(() => {
       const root = document.querySelector('[role="dialog"][aria-label="Import crease pattern"]');
       const PROPS = [
-        'display', 'position', 'box-sizing', 'width', 'height', 'min-width', 'max-width', 'margin', 'padding',
-        'border', 'border-radius', 'background-color', 'color', 'font-size', 'font-weight', 'line-height',
-        'flex', 'flex-wrap', 'order', 'align-items', 'justify-content', 'gap', 'grid-template-columns',
-        'grid-row', 'grid-column', 'overflow', 'white-space', 'text-overflow',
+        'display',
+        'position',
+        'box-sizing',
+        'width',
+        'height',
+        'min-width',
+        'max-width',
+        'margin',
+        'padding',
+        'border',
+        'border-radius',
+        'background-color',
+        'color',
+        'font-size',
+        'font-weight',
+        'line-height',
+        'flex',
+        'flex-wrap',
+        'order',
+        'align-items',
+        'justify-content',
+        'gap',
+        'grid-template-columns',
+        'grid-row',
+        'grid-column',
+        'overflow',
+        'white-space',
+        'text-overflow',
       ];
       const walk = (el, depth) => {
         const cs = getComputedStyle(el);
@@ -574,12 +670,26 @@ async function foldImportFrame(page, url, record, { dir }) {
           .map((a) => `${a.name}=${a.value}`)
           .join(' ');
         const style = Object.fromEntries(PROPS.map((p) => [p, cs.getPropertyValue(p)]));
-        return [{ depth, tag: el.tagName.toLowerCase(), attrs, text: el.children.length ? '' : (el.textContent ?? '').trim(), style }, ...[...el.children].flatMap((child) => walk(child, depth + 1))];
+        return [
+          {
+            depth,
+            tag: el.tagName.toLowerCase(),
+            attrs,
+            text: el.children.length ? '' : (el.textContent ?? '').trim(),
+            style,
+          },
+          ...[...el.children].flatMap((child) => walk(child, depth + 1)),
+        ];
       };
       return walk(root, 0);
     });
-    await writeFile(path.join(dir, `fold-import-frame-${size.width}.json`), `${JSON.stringify(dump, null, 1)}\n`);
-    await record(`fold-import-${size.width}`, { dialog: await steadyShot(page, dialog, { masked: false }) });
+    await writeFile(
+      path.join(dir, `fold-import-frame-${size.width}.json`),
+      `${JSON.stringify(dump, null, 1)}\n`
+    );
+    await record(`fold-import-${size.width}`, {
+      dialog: await steadyShot(page, dialog, { masked: false }),
+    });
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
   }
@@ -590,7 +700,8 @@ async function foldImportFrame(page, url, record, { dir }) {
 // The Diagram step (H7)
 
 /** What the Diagram's capture, the host engine and the dialog load: none of it may load at rest. */
-const LAYER_ORDER_LOADS = /components\/layer-order\/LayerOrderDialog\.tsx|layerOrderWorker|oristudio_fold_wasm/;
+const LAYER_ORDER_LOADS =
+  /components\/layer-order\/LayerOrderDialog\.tsx|layerOrderWorker|oristudio_fold_wasm/;
 
 /** Everything the page and its workers ask for from now, and the workers it starts, until `stop()`. */
 function watchLoads(page) {
@@ -641,30 +752,53 @@ async function applyConstraintToStep(page) {
     const store = window.__treemakerWorkspaceStore;
     const stepId = window.__layerOrderStep;
     const { stepById } = await import('/src/diagram/document/diagramDocument.ts');
-    const { chooseStepCreases, knownCreasesOf } = await import('/src/diagram/capture/captureCreases.ts');
+    const { chooseStepCreases, knownCreasesOf } =
+      await import('/src/diagram/capture/captureCreases.ts');
     const { resolveFoldRoute } = await import('/src/cp-workspace/folded/foldRoute.ts');
     const { peekCpSheetIndex } = await import('/src/cp-workspace/sheets/cpSheetIndex.ts');
     const { captureModel } = await import('/src/diagram/capture/captureFolded.ts');
     const { stepFoldSource } = await import('/src/diagram/capture/captureLayerOrder.ts');
-    const { keepStepHold, sheetOrigin, stepOwnHold } = await import('/src/diagram/capture/stepHold.ts');
+    const { keepStepHold, sheetOrigin, stepOwnHold } =
+      await import('/src/diagram/capture/stepHold.ts');
     const { heldStartingFace } = await import('/src/lib/cpFoldRuntime.ts');
-    const { createCpCaptureRuntime } = await import('/src/store/workspaceStore/cpFoldRuntimeBindings.ts');
-    const { createLayerOrderRuntime } = await import('/src/layer-order/engine/layerOrderRuntime.ts');
+    const { createCpCaptureRuntime } =
+      await import('/src/store/workspaceStore/cpFoldRuntimeBindings.ts');
+    const { createLayerOrderRuntime } =
+      await import('/src/layer-order/engine/layerOrderRuntime.ts');
     const { LAYER_ORDER_LIMITS } = await import('/src/layer-order/engine/layerOrderEngine.ts');
-    const { layerOrderSceneRelations } = await import('/src/layer-order/engine/layerOrderSceneRelations.ts');
+    const { layerOrderSceneRelations } =
+      await import('/src/layer-order/engine/layerOrderSceneRelations.ts');
     const state = store.getState();
     const source = stepById(state.diagram, stepId).source;
     const document = state.oristudioCpDocument.document;
-    const choice = chooseStepCreases(document, source.scope, peekCpSheetIndex(document), knownCreasesOf(source));
+    const choice = chooseStepCreases(
+      document,
+      source.scope,
+      peekCpSheetIndex(document),
+      knownCreasesOf(source)
+    );
     const route = resolveFoldRoute(document, choice.creases.foldLineIds);
     // From the face the step's picture holds, as the step's dialog folds it (`stepLayerOrderActions.ts`).
     const kernel = createCpCaptureRuntime(0, null);
-    const startingFace = await heldStartingFace(kernel, route.lineIds, stepOwnHold(source.held, { origin: sheetOrigin(choice.creases) }));
-    const folded = await stepFoldSource(kernel, route.lineIds, captureModel(document, source.render.side), { startingFace });
+    const startingFace = await heldStartingFace(
+      kernel,
+      route.lineIds,
+      stepOwnHold(source.held, { origin: sheetOrigin(choice.creases) })
+    );
+    const folded = await stepFoldSource(
+      kernel,
+      route.lineIds,
+      captureModel(document, source.render.side),
+      { startingFace }
+    );
     const runtime = createLayerOrderRuntime({ role: 'host' });
     try {
       const { engine } = runtime;
-      const opened = await engine.openShowing(folded.source, layerOrderSceneRelations(folded.scene), LAYER_ORDER_LIMITS.open);
+      const opened = await engine.openShowing(
+        folded.source,
+        layerOrderSceneRelations(folded.scene),
+        LAYER_ORDER_LIMITS.open
+      );
       if (opened.status !== 'ok') throw new Error(`open: ${JSON.stringify(opened)}`);
       const pairs = opened.open_pairs;
       let chosen = null;
@@ -672,7 +806,10 @@ async function applyConstraintToStep(page) {
         for (const sign of [1, -1]) {
           const candidate = [pairs[k], pairs[k + 1], sign];
           const previewed = await engine.preview(candidate, LAYER_ORDER_LIMITS.preview);
-          if (previewed.verdict === 'fits' && previewed.changed.front.length + previewed.changed.back.length > 0) {
+          if (
+            previewed.verdict === 'fits' &&
+            previewed.changed.front.length + previewed.changed.back.length > 0
+          ) {
             chosen = { candidate, token: previewed.token, spots: previewed.changed.front.length };
             break;
           }
@@ -712,7 +849,11 @@ async function stageShot(page) {
   const stage = page.locator('[role="region"] [data-picture]').first();
   await page.mouse.move(1, 1);
   await settle(page);
-  return stage.screenshot({ animations: 'disabled', mask: [page.getByRole('toolbar', { name: 'Pose' })], maskColor: '#ff00ff' });
+  return stage.screenshot({
+    animations: 'disabled',
+    mask: [page.getByRole('toolbar', { name: 'Pose' })],
+    maskColor: '#ff00ff',
+  });
 }
 
 async function pageShot(page) {
@@ -738,7 +879,9 @@ async function shownAs(page, mode) {
     (wanted) => {
       const state = window.__treemakerWorkspaceStore.getState();
       const step = state.diagram?.steps.find((entry) => entry.id === window.__layerOrderStep);
-      return step?.source?.render.mode === wanted && Object.keys(state.diagramCaptures).length === 0;
+      return (
+        step?.source?.render.mode === wanted && Object.keys(state.diagramCaptures).length === 0
+      );
     },
     mode,
     { timeout: 120000 }
@@ -783,7 +926,9 @@ async function pagerNow(page) {
 async function poseVerb(page, id) {
   await page.evaluate(async (verb) => {
     const { openLinkedPoseOf } = await import('/src/diagram/capture/openLinkedPose.ts');
-    openLinkedPoseOf(window.__layerOrderStep)?.actions.find((action) => action.id === verb)?.run();
+    openLinkedPoseOf(window.__layerOrderStep)
+      ?.actions.find((action) => action.id === verb)
+      ?.run();
   }, id);
   await page.waitForTimeout(200);
   await captured(page);
@@ -794,14 +939,18 @@ async function stepSource(page) {
   return page.evaluate(async () => {
     const { stepById } = await import('/src/diagram/document/diagramDocument.ts');
     const { stepLayerOrderOf } = await import('/src/diagram/capture/captureLayerOrder.ts');
-    const source = stepById(window.__treemakerWorkspaceStore.getState().diagram, window.__layerOrderStep).source;
+    const source = stepById(
+      window.__treemakerWorkspaceStore.getState().diagram,
+      window.__layerOrderStep
+    ).source;
     const read = stepLayerOrderOf(source.layerOrder);
     return {
       mode: source.render.mode,
       constraints: read ? read.record.constraints.length : null,
       attention: read?.record.attention ?? null,
-      picture: window.__treemakerWorkspaceStore.getState().diagram.steps.find((step) => step.id === window.__layerOrderStep)
-        ?.picture?.key,
+      picture: window.__treemakerWorkspaceStore
+        .getState()
+        .diagram.steps.find((step) => step.id === window.__layerOrderStep)?.picture?.key,
     };
   });
 }
@@ -843,7 +992,11 @@ function diagramStepCases(theme) {
     console.log(
       `[${tag}] pager: before ${JSON.stringify(pagerBefore)}, turned in the chosen order ${JSON.stringify(pagerHeld)}, both undone ${JSON.stringify(pagerUndone)} (record ${recordUndone})`
     );
-    if (recordUndone !== null || pagerUndone.nextHeld !== pagerBefore.nextHeld || pagerUndone.count === null) {
+    if (
+      recordUndone !== null ||
+      pagerUndone.nextHeld !== pagerBefore.nextHeld ||
+      pagerUndone.count === null
+    ) {
       throw new Error('undo left the pager on the chosen order’s facts');
     }
     await record(`diagram-${tag}-pager-undone`, { page: await pageShot(page) });
@@ -855,8 +1008,11 @@ function diagramStepCases(theme) {
     const constrained = await stageShot(page);
     await record(`diagram-${tag}-constrained`, { stage: constrained });
     const differs = await pixelDiff(page, unconstrained, constrained);
-    console.log(`[${tag}] constrained vs unconstrained: ${differs.differing} of ${differs.pixels} pixels differ`);
-    if (!differs.sameSize || differs.differing === 0) throw new Error('the constrained order drew the same picture');
+    console.log(
+      `[${tag}] constrained vs unconstrained: ${differs.differing} of ${differs.pixels} pixels differ`
+    );
+    if (!differs.sameSize || differs.differing === 0)
+      throw new Error('the constrained order drew the same picture');
 
     // Saved, and opened again in a fresh page: nothing of the engine loads with it, nor as the step is shown.
     const saved = await page.evaluate(async () => {
@@ -867,17 +1023,25 @@ function diagramStepCases(theme) {
           return { name: 'kabuto-diagram.osf', path: null };
         },
       };
-      if (!(await window.__treemakerWorkspaceStore.getState().saveProjectAs(files))) throw new Error('save failed');
+      if (!(await window.__treemakerWorkspaceStore.getState().saveProjectAs(files)))
+        throw new Error('save failed');
       return { text, stepId: window.__layerOrderStep };
     });
     await page.goto(new URL('/edit', url).href, { waitUntil: 'load', timeout: 120000 });
-    await page.waitForFunction(() => window.__treemakerWorkspaceStore?.getState().engineReady === true, null, { timeout: 120000 });
+    await page.waitForFunction(
+      () => window.__treemakerWorkspaceStore?.getState().engineReady === true,
+      null,
+      { timeout: 120000 }
+    );
     const loads = watchLoads(page);
     await page.evaluate(
       async ({ osf, stepId, theme }) => {
         const store = window.__treemakerWorkspaceStore;
-        const files = { openTextFile: async () => ({ text: osf, name: 'kabuto-diagram.osf', path: null }) };
-        if (!(await store.getState().openProject(files, { confirmDiscard: false }))) throw new Error('the diagram did not open');
+        const files = {
+          openTextFile: async () => ({ text: osf, name: 'kabuto-diagram.osf', path: null }),
+        };
+        if (!(await store.getState().openProject(files, { confirmDiscard: false })))
+          throw new Error('the diagram did not open');
         if (theme) {
           const { useThemeStore } = await import('/src/store/themeStore.ts');
           useThemeStore.getState().setThemeByName(theme);
@@ -895,12 +1059,17 @@ function diagramStepCases(theme) {
     await page.waitForTimeout(1500);
     const reopened = await pageShot(page);
     loads.stop();
-    if (loads.layerOrder().length > 0) throw new Error(`loaded at rest: ${loads.layerOrder().join(', ')}`);
-    console.log(`[${tag}] reopened and shown: ${loads.count()} requests, none of the dialog, its worker or the Fold wasm`);
+    if (loads.layerOrder().length > 0)
+      throw new Error(`loaded at rest: ${loads.layerOrder().join(', ')}`);
+    console.log(
+      `[${tag}] reopened and shown: ${loads.count()} requests, none of the dialog, its worker or the Fold wasm`
+    );
     await record(`diagram-${tag}-pane-constrained`, { page: reopened });
     const reopenedStage = await stageShot(page);
     const same = await pixelDiff(page, constrained, reopenedStage);
-    console.log(`[${tag}] reopened picture vs the constrained one: ${same.differing} pixels differ`);
+    console.log(
+      `[${tag}] reopened picture vs the constrained one: ${same.differing} pixels differ`
+    );
 
     // Show as Crease Pattern, then Folded again, from the Step pane (through the open step's Pose):
     // the record survives and is drawn again. The detail is opened again first (`reopenDetail`).
@@ -911,17 +1080,28 @@ function diagramStepCases(theme) {
     await shownAs(page, 'crease-pattern');
     const asPattern = await stepSource(page);
     await record(`diagram-${tag}-show-as-pattern`, { stage: await stageShot(page) });
-    await page.getByRole('group', { name: 'Show as' }).getByRole('button', { name: 'Folded' }).click();
+    await page
+      .getByRole('group', { name: 'Show as' })
+      .getByRole('button', { name: 'Folded' })
+      .click();
     await shownAs(page, 'folded-flat');
     const back = await stepSource(page);
-    console.log(`[${tag}] Show as: crease pattern ${JSON.stringify(asPattern)}, folded ${JSON.stringify(back)}`);
-    if (asPattern.constraints !== 1 || asPattern.mode !== 'crease-pattern' || back.constraints !== 1) {
+    console.log(
+      `[${tag}] Show as: crease pattern ${JSON.stringify(asPattern)}, folded ${JSON.stringify(back)}`
+    );
+    if (
+      asPattern.constraints !== 1 ||
+      asPattern.mode !== 'crease-pattern' ||
+      back.constraints !== 1
+    ) {
       throw new Error('Show as lost the record');
     }
     const shownBack = await stageShot(page);
     await record(`diagram-${tag}-show-as-back`, { stage: shownBack });
     const roundTrip = await pixelDiff(page, constrained, shownBack);
-    console.log(`[${tag}] Show as round trip vs the constrained picture: ${roundTrip.differing} pixels differ`);
+    console.log(
+      `[${tag}] Show as round trip vs the constrained picture: ${roundTrip.differing} pixels differ`
+    );
 
     // An edit that keeps every face: a border line split in two. The link goes out of date; Refresh restores the record.
     const edit = await page.evaluate(async () => {
@@ -930,17 +1110,30 @@ function diagramStepCases(theme) {
       const ys = lines.flatMap((line) => [line.a.y, line.b.y]);
       const minY = Math.min(...ys);
       const index = lines.findIndex(
-        (line) => line.color === 'Black0' && Math.abs(line.a.y - minY) < 1e-9 && Math.abs(line.b.y - minY) < 1e-9
+        (line) =>
+          line.color === 'Black0' &&
+          Math.abs(line.a.y - minY) < 1e-9 &&
+          Math.abs(line.b.y - minY) < 1e-9
       );
       if (index < 0) throw new Error('no border line on the bottom');
       const line = lines[index];
       const mid = { x: (line.a.x + line.b.x) / 2, y: (line.a.y + line.b.y) / 2 };
-      await store.getState().replaceOristudioCpLineSegments([index + 1], [{ ...line, b: mid }, { ...line, a: mid }], 'Split border');
+      await store.getState().replaceOristudioCpLineSegments(
+        [index + 1],
+        [
+          { ...line, b: mid },
+          { ...line, a: mid },
+        ],
+        'Split border'
+      );
       return { lineId: index + 1 };
     });
     console.log(`[${tag}] edited: split border line ${edit.lineId}`);
     const revision = await page.evaluate(
-      () => window.__treemakerWorkspaceStore.getState().diagram.steps.find((step) => step.id === window.__layerOrderStep).revision
+      () =>
+        window.__treemakerWorkspaceStore
+          .getState()
+          .diagram.steps.find((step) => step.id === window.__layerOrderStep).revision
     );
     await page.getByRole('button', { name: 'Refresh Picture' }).click();
     await page.waitForFunction(
@@ -955,24 +1148,33 @@ function diagramStepCases(theme) {
     await settle(page);
     const refreshed = await stepSource(page);
     console.log(`[${tag}] refreshed after the edit: ${JSON.stringify(refreshed)}`);
-    if (refreshed.constraints !== 1 || refreshed.attention) throw new Error('Refresh did not restore the record');
+    if (refreshed.constraints !== 1 || refreshed.attention)
+      throw new Error('Refresh did not restore the record');
     const afterEdit = await stageShot(page);
     await record(`diagram-${tag}-refreshed`, { stage: afterEdit });
     const kept = await pixelDiff(page, constrained, afterEdit);
-    console.log(`[${tag}] refreshed picture vs the constrained one: ${kept.differing} pixels differ`);
+    console.log(
+      `[${tag}] refreshed picture vs the constrained one: ${kept.differing} pixels differ`
+    );
 
     // A forced clash: the record's constraint and its opposite. Refresh keeps the picture and flags the step.
     await page.evaluate(async () => {
       const store = window.__treemakerWorkspaceStore;
-      const { stepById, setLinkedLayerOrder } = await import('/src/diagram/document/diagramDocument.ts');
+      const { stepById, setLinkedLayerOrder } =
+        await import('/src/diagram/document/diagramDocument.ts');
       const { stepLayerOrderOf } = await import('/src/diagram/capture/captureLayerOrder.ts');
       const { encodeLayerOrderRecord } = await import('/src/lib/layerOrder/layerOrderRecord.ts');
       const stepId = window.__layerOrderStep;
       const source = stepById(store.getState().diagram, stepId).source;
       const { record } = stepLayerOrderOf(source.layerOrder);
       const [f, g, sign] = record.constraints[0];
-      const clashing = encodeLayerOrderRecord({ ...record, constraints: [...record.constraints, [f, g, -sign]] });
-      store.setState({ diagram: setLinkedLayerOrder(store.getState().diagram, stepId, clashing.json) });
+      const clashing = encodeLayerOrderRecord({
+        ...record,
+        constraints: [...record.constraints, [f, g, -sign]],
+      });
+      store.setState({
+        diagram: setLinkedLayerOrder(store.getState().diagram, stepId, clashing.json),
+      });
     });
     const pictureBefore = (await stepSource(page)).picture;
     await page.evaluate(async () => {
@@ -985,20 +1187,28 @@ function diagramStepCases(theme) {
     if (clashed.attention?.reason !== 'conflict' || clashed.picture !== pictureBefore) {
       throw new Error('the clash did not keep the picture and flag the step');
     }
-    await page.getByRole('button', { name: 'Review…' }).waitFor({ state: 'visible', timeout: 10000 });
+    await page
+      .getByRole('button', { name: 'Review…' })
+      .waitFor({ state: 'visible', timeout: 10000 });
     await record(`diagram-${tag}-pane-attention`, { page: await pageShot(page) });
 
     // Edit… opens the dialog's shell on the step; Cancel writes nothing. The Step pane's, by its row:
     // the Pose toolbar's Edit order… has the same name (H8).
-    const entries = await page.evaluate(() => window.__treemakerWorkspaceStore.getState().diagramHistory.past.length);
+    const entries = await page.evaluate(
+      () => window.__treemakerWorkspaceStore.getState().diagramHistory.past.length
+    );
     await row.getByRole('button', { name: 'Edit Layer Order…' }).click();
     const dialog = page.getByRole(DIALOG.role, { name: DIALOG.name });
     await dialog.waitFor({ state: 'visible', timeout: 60000 });
     await page.waitForTimeout(3000);
-    await record(`diagram-${tag}-dialog`, { dialog: await steadyShot(page, dialog, { masked: false, timeoutMs: 60000 }) });
+    await record(`diagram-${tag}-dialog`, {
+      dialog: await steadyShot(page, dialog, { masked: false, timeoutMs: 60000 }),
+    });
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await dialog.waitFor({ state: 'detached', timeout: 10000 });
-    const after = await page.evaluate(() => window.__treemakerWorkspaceStore.getState().diagramHistory.past.length);
+    const after = await page.evaluate(
+      () => window.__treemakerWorkspaceStore.getState().diagramHistory.past.length
+    );
     if (after !== entries) throw new Error('Cancel wrote something');
     console.log(`[${tag}] Edit… opened the dialog; Cancel wrote nothing`);
 
@@ -1012,20 +1222,30 @@ function diagramStepCases(theme) {
 
     // Shown as its crease pattern, the flagged step's Review… still opens the dialog, on the flat fold
     // the step would show (#519 review, fix 2); Cancel writes nothing.
-    await page.getByRole('group', { name: 'Show as' }).getByRole('button', { name: 'Crease Pattern' }).click();
+    await page
+      .getByRole('group', { name: 'Show as' })
+      .getByRole('button', { name: 'Crease Pattern' })
+      .click();
     await shownAs(page, 'crease-pattern');
     const review = page.getByRole('button', { name: 'Review…' });
     await review.waitFor({ state: 'visible', timeout: 10000 });
-    if ((await review.getAttribute('aria-disabled')) === 'true') throw new Error('Review… is held on a crease pattern');
+    if ((await review.getAttribute('aria-disabled')) === 'true')
+      throw new Error('Review… is held on a crease pattern');
     await record(`diagram-${tag}-pane-attention-pattern`, { page: await pageShot(page) });
-    const reviewEntries = await page.evaluate(() => window.__treemakerWorkspaceStore.getState().diagramHistory.past.length);
+    const reviewEntries = await page.evaluate(
+      () => window.__treemakerWorkspaceStore.getState().diagramHistory.past.length
+    );
     await review.click();
     await dialog.waitFor({ state: 'visible', timeout: 60000 });
     await page.waitForTimeout(3000);
-    await record(`diagram-${tag}-review-from-pattern`, { dialog: await steadyShot(page, dialog, { masked: false, timeoutMs: 60000 }) });
+    await record(`diagram-${tag}-review-from-pattern`, {
+      dialog: await steadyShot(page, dialog, { masked: false, timeoutMs: 60000 }),
+    });
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await dialog.waitFor({ state: 'detached', timeout: 10000 });
-    const reviewed = await page.evaluate(() => window.__treemakerWorkspaceStore.getState().diagramHistory.past.length);
+    const reviewed = await page.evaluate(
+      () => window.__treemakerWorkspaceStore.getState().diagramHistory.past.length
+    );
     if (reviewed !== reviewEntries) throw new Error('Cancel from Review… wrote something');
     console.log(`[${tag}] Review… opened the dialog from the crease pattern; Cancel wrote nothing`);
 
@@ -1034,7 +1254,13 @@ function diagramStepCases(theme) {
       const store = window.__treemakerWorkspaceStore;
       const lines = store.getState().oristudioCpDocument.document.crease_pattern.line_segments;
       const index = lines.findIndex((line) => line.color === 'Red1' || line.color === 'Blue2');
-      await store.getState().replaceOristudioCpLineSegments([index + 1], [{ ...lines[index], fold_magnitude: 90 }], 'Partial fold');
+      await store
+        .getState()
+        .replaceOristudioCpLineSegments(
+          [index + 1],
+          [{ ...lines[index], fold_magnitude: 90 }],
+          'Partial fold'
+        );
       const { refreshDiagramStep } = await import('/src/diagram/capture/stepCaptureActions.ts');
       return refreshDiagramStep(window.__layerOrderStep);
     });
@@ -1051,13 +1277,23 @@ function diagramStepCases(theme) {
           diagram: {
             ...diagram,
             steps: diagram.steps.map((step) =>
-              step.id === window.__layerOrderStep ? { ...step, source: { ...step.source, render: { mode: 'folded-3d', side: 'front', camera } } } : step
+              step.id === window.__layerOrderStep
+                ? {
+                    ...step,
+                    source: {
+                      ...step.source,
+                      render: { mode: 'folded-3d', side: 'front', camera },
+                    },
+                  }
+                : step
             ),
           },
         });
       });
       in3d = await stepSource(page);
-      console.log(`[${tag}] 3D refused for kabuto; the 3D row shown on the render: ${JSON.stringify(in3d)}`);
+      console.log(
+        `[${tag}] 3D refused for kabuto; the 3D row shown on the render: ${JSON.stringify(in3d)}`
+      );
     }
     const paneEdit = row.getByRole('button', { name: 'Edit Layer Order…' });
     await paneEdit.waitFor({ state: 'visible' });
@@ -1092,20 +1328,35 @@ function diagramStepOfflineCases(theme) {
       store.getState().closeDiagramStep();
       // Four copies, record and all: five constrained steps.
       for (let i = 0; i < 4; i += 1) store.getState().duplicateDiagramStep(window.__layerOrderStep);
-      const [sheet] = sheetRegions(await ensureCpSheetIndex(store.getState().oristudioCpDocument.document));
+      const [sheet] = sheetRegions(
+        await ensureCpSheetIndex(store.getState().oristudioCpDocument.document)
+      );
       const plain = store.getState().addDiagramStep();
-      if (!(await linkDiagramStep(plain, sheet, 'folded'))) throw new Error('the plain step did not link');
+      if (!(await linkDiagramStep(plain, sheet, 'folded')))
+        throw new Error('the plain step did not link');
       // An edit that keeps every face: every step goes out of date.
       const lines = store.getState().oristudioCpDocument.document.crease_pattern.line_segments;
       const minY = Math.min(...lines.flatMap((line) => [line.a.y, line.b.y]));
       const index = lines.findIndex(
-        (line) => line.color === 'Black0' && Math.abs(line.a.y - minY) < 1e-9 && Math.abs(line.b.y - minY) < 1e-9
+        (line) =>
+          line.color === 'Black0' &&
+          Math.abs(line.a.y - minY) < 1e-9 &&
+          Math.abs(line.b.y - minY) < 1e-9
       );
       const line = lines[index];
       const mid = { x: (line.a.x + line.b.x) / 2, y: (line.a.y + line.b.y) / 2 };
-      await store.getState().replaceOristudioCpLineSegments([index + 1], [{ ...line, b: mid }, { ...line, a: mid }], 'Split border');
+      await store.getState().replaceOristudioCpLineSegments(
+        [index + 1],
+        [
+          { ...line, b: mid },
+          { ...line, a: mid },
+        ],
+        'Split border'
+      );
       // What the run needs, loaded while online: Refresh All, and the host engine's code (not its worker).
-      window.__refreshAll = (await import('/src/diagram/capture/captureQueue.ts')).refreshAllDiagramSteps;
+      window.__refreshAll = (
+        await import('/src/diagram/capture/captureQueue.ts')
+      ).refreshAllDiagramSteps;
       await (await import('/src/layer-order/host/hostEngineGateway.ts')).loadLayerOrderHostEngine();
       const Spawning = window.Worker;
       window.__spawned = [];
@@ -1127,10 +1378,15 @@ function diagramStepOfflineCases(theme) {
       const steps = store.getState().diagram.steps.filter((step) => step.source?.kind === 'cp');
       return {
         refreshed,
-        layerOrderWorkers: window.__spawned.filter((spawned) => spawned.includes('layerOrderWorker')).length,
-        toasts: [...document.querySelectorAll('[data-sonner-toast]')].map((toast) => toast.textContent?.trim()),
+        layerOrderWorkers: window.__spawned.filter((spawned) =>
+          spawned.includes('layerOrderWorker')
+        ).length,
+        toasts: [...document.querySelectorAll('[data-sonner-toast]')].map((toast) =>
+          toast.textContent?.trim()
+        ),
         error: store.getState().error,
-        flagged: steps.filter((step) => stepLayerOrderOf(step.source.layerOrder)?.record.attention).length,
+        flagged: steps.filter((step) => stepLayerOrderOf(step.source.layerOrder)?.record.attention)
+          .length,
         constrained: steps.filter((step) => step.source.layerOrder !== undefined).length,
       };
     });
@@ -1140,13 +1396,17 @@ function diagramStepOfflineCases(theme) {
     // Offline, with Reload: only a reload retries a load that failed.
     const said =
       'Layer order couldn’t load while offline, so 5 steps weren’t changed. Reconnect, then reload Ori Studio to try again.';
-    if (result.refreshed !== 1) throw new Error('offline Refresh All did not refresh the unconstrained step alone');
-    if (result.layerOrderWorkers > 1) throw new Error(`offline Refresh All spawned ${result.layerOrderWorkers} workers`);
-    if (!result.toasts.some((toast) => toast?.includes(said))) throw new Error('offline Refresh All did not count its steps');
+    if (result.refreshed !== 1)
+      throw new Error('offline Refresh All did not refresh the unconstrained step alone');
+    if (result.layerOrderWorkers > 1)
+      throw new Error(`offline Refresh All spawned ${result.layerOrderWorkers} workers`);
+    if (!result.toasts.some((toast) => toast?.includes(said)))
+      throw new Error('offline Refresh All did not count its steps');
     if (result.toasts.some((toast) => toast?.includes('stopped unexpectedly')) || result.error) {
       throw new Error('offline Refresh All raised the app’s error toast');
     }
-    if (result.flagged !== 0 || result.constrained !== 5) throw new Error('offline Refresh All wrote to a record');
+    if (result.flagged !== 0 || result.constrained !== 5)
+      throw new Error('offline Refresh All wrote to a record');
   };
 }
 
@@ -1161,7 +1421,8 @@ function poseToolbar(page) {
 /** The toolbar's controls by name, whether ‹, › and Edit order… are held, and what it reads. */
 async function poseToolbarState(page) {
   const bar = poseToolbar(page);
-  const held = async (name) => (await bar.getByRole('button', { name }).getAttribute('aria-disabled')) === 'true';
+  const held = async (name) =>
+    (await bar.getByRole('button', { name }).getAttribute('aria-disabled')) === 'true';
   return {
     previous: await held('Previous Layer Order'),
     next: await held('Next Layer Order'),
@@ -1169,7 +1430,9 @@ async function poseToolbarState(page) {
     // Each button's accessible name: its label, or the words it shows.
     names: await bar
       .locator('button')
-      .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent)),
+      .evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent)
+      ),
     editTitle: await bar.getByRole('button', { name: EDIT_ORDER }).getAttribute('title'),
     text: (await bar.textContent()) ?? '',
   };
@@ -1194,7 +1457,12 @@ async function toolbarShot(page, hover = null) {
   const y = Math.max(0, Math.floor(box.y - 64));
   return page.screenshot({
     animations: 'disabled',
-    clip: { x, y, width: Math.min(VIEWPORT.width - x, Math.ceil(box.width + 48)), height: Math.ceil(box.height + 88) },
+    clip: {
+      x,
+      y,
+      width: Math.min(VIEWPORT.width - x, Math.ceil(box.width + 48)),
+      height: Math.ceil(box.height + 88),
+    },
   });
 }
 
@@ -1212,36 +1480,60 @@ async function toolbarVerb(page, name) {
  */
 async function dialogRequestAgainstKernel(page) {
   return page.evaluate(async () => {
-    const { useLayerOrderDialogStore } = await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
+    const { useLayerOrderDialogStore } =
+      await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
     const { stepById } = await import('/src/diagram/document/diagramDocument.ts');
-    const { chooseStepCreases, knownCreasesOf } = await import('/src/diagram/capture/captureCreases.ts');
+    const { chooseStepCreases, knownCreasesOf } =
+      await import('/src/diagram/capture/captureCreases.ts');
     const { resolveFoldRoute } = await import('/src/cp-workspace/folded/foldRoute.ts');
     const { peekCpSheetIndex } = await import('/src/cp-workspace/sheets/cpSheetIndex.ts');
     const { captureModel } = await import('/src/diagram/capture/captureFolded.ts');
     const { stepFoldSource } = await import('/src/diagram/capture/captureLayerOrder.ts');
     const { sheetOrigin, stepOwnHold } = await import('/src/diagram/capture/stepHold.ts');
     const { heldStartingFace } = await import('/src/lib/cpFoldRuntime.ts');
-    const { createCpCaptureRuntime } = await import('/src/store/workspaceStore/cpFoldRuntimeBindings.ts');
+    const { createCpCaptureRuntime } =
+      await import('/src/store/workspaceStore/cpFoldRuntimeBindings.ts');
     const request = useLayerOrderDialogStore.getState().opening?.request;
     if (!request) throw new Error('no dialog is open');
     const state = window.__treemakerWorkspaceStore.getState();
     const source = stepById(state.diagram, window.__layerOrderStep).source;
     const document = state.oristudioCpDocument.document;
-    const choice = chooseStepCreases(document, source.scope, peekCpSheetIndex(document), knownCreasesOf(source));
+    const choice = chooseStepCreases(
+      document,
+      source.scope,
+      peekCpSheetIndex(document),
+      knownCreasesOf(source)
+    );
     const route = resolveFoldRoute(document, choice.creases.foldLineIds);
     const runtime = createCpCaptureRuntime(0, null);
     const model = captureModel(document, source.render.side);
     // From the face the step's picture holds, as the dialog's host folds it: the digest hashes it.
-    const startingFace = await heldStartingFace(runtime, route.lineIds, stepOwnHold(source.held, { origin: sheetOrigin(choice.creases) }));
-    const atCase = await stepFoldSource(runtime, route.lineIds, model, { startingFace, foldCase: source.render.foldCase });
-    const atFirst = await stepFoldSource(runtime, route.lineIds, model, { startingFace, foldCase: 1 });
+    const startingFace = await heldStartingFace(
+      runtime,
+      route.lineIds,
+      stepOwnHold(source.held, { origin: sheetOrigin(choice.creases) })
+    );
+    const atCase = await stepFoldSource(runtime, route.lineIds, model, {
+      startingFace,
+      foldCase: source.render.foldCase,
+    });
+    const atFirst = await stepFoldSource(runtime, route.lineIds, model, {
+      startingFace,
+      foldCase: 1,
+    });
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     return {
       foldCase: source.render.foldCase,
       turnDeg: request.look.turnDeg,
       rotationDeg: source.render.rotationDeg,
       record: request.record ? request.record.constraints.length : null,
-      shown: request.shown ? (same(request.shown, atCase.scene) ? 'the step’s case' : same(request.shown, atFirst.scene) ? 'the first' : 'another') : null,
+      shown: request.shown
+        ? same(request.shown, atCase.scene)
+          ? 'the step’s case'
+          : same(request.shown, atFirst.scene)
+            ? 'the first'
+            : 'another'
+        : null,
       firstDiffers: !same(atCase.scene, atFirst.scene),
       digest: request.source.digest === atCase.source.digest,
       name: request.name ?? null,
@@ -1258,17 +1550,24 @@ async function dialogRequestAgainstKernel(page) {
  */
 async function applyThroughOpenDialog(page) {
   return page.evaluate(async () => {
-    const { useLayerOrderDialogStore, settleLayerOrderDialog } = await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
-    const { createLayerOrderRuntime } = await import('/src/layer-order/engine/layerOrderRuntime.ts');
+    const { useLayerOrderDialogStore, settleLayerOrderDialog } =
+      await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
+    const { createLayerOrderRuntime } =
+      await import('/src/layer-order/engine/layerOrderRuntime.ts');
     const { LAYER_ORDER_LIMITS } = await import('/src/layer-order/engine/layerOrderEngine.ts');
-    const { layerOrderSceneRelations } = await import('/src/layer-order/engine/layerOrderSceneRelations.ts');
+    const { layerOrderSceneRelations } =
+      await import('/src/layer-order/engine/layerOrderSceneRelations.ts');
     const opening = useLayerOrderDialogStore.getState().opening;
     if (!opening) throw new Error('no dialog is open');
     const { request } = opening;
     const runtime = createLayerOrderRuntime({ role: 'host' });
     try {
       const { engine } = runtime;
-      const opened = await engine.openShowing(request.source, layerOrderSceneRelations(request.shown), LAYER_ORDER_LIMITS.open);
+      const opened = await engine.openShowing(
+        request.source,
+        layerOrderSceneRelations(request.shown),
+        LAYER_ORDER_LIMITS.open
+      );
       if (opened.status !== 'ok') throw new Error(`open: ${JSON.stringify(opened)}`);
       const pairs = opened.open_pairs;
       let chosen = null;
@@ -1276,7 +1575,10 @@ async function applyThroughOpenDialog(page) {
         for (const sign of [1, -1]) {
           const candidate = [pairs[k], pairs[k + 1], sign];
           const previewed = await engine.preview(candidate, LAYER_ORDER_LIMITS.preview);
-          if (previewed.verdict === 'fits' && previewed.changed.front.length + previewed.changed.back.length > 0) {
+          if (
+            previewed.verdict === 'fits' &&
+            previewed.changed.front.length + previewed.changed.back.length > 0
+          ) {
             chosen = { candidate, token: previewed.token };
             break;
           }
@@ -1288,7 +1590,8 @@ async function applyThroughOpenDialog(page) {
       if (saved.status !== 'ok') throw new Error(`save: ${JSON.stringify(saved)}`);
       const relations = await engine.relations();
       const applied = { record: saved.record, relations, source: request.source };
-      if (!settleLayerOrderDialog(opening.id, { kind: 'applied', applied })) throw new Error('the dialog had already answered');
+      if (!settleLayerOrderDialog(opening.id, { kind: 'applied', applied }))
+        throw new Error('the dialog had already answered');
       // Let the app answer Apply (the dialog closing, Pose capturing the order) before this returns.
       // Chromium holds an evaluate's promise weakly: a GC in those microtasks, after it settles but
       // before Playwright hears, drops the answer ("Promise was collected"), which Playwright reports
@@ -1349,8 +1652,8 @@ async function undoRaceSweep(page, delays) {
     }, delay);
     await page.waitForTimeout(300);
     await captured(page);
-    const errors = (await page.evaluate((from) => window.__toastsSeen.slice(from), seen)).filter((text) =>
-      /couldn.t be captured|invalid folded figure handle|stopped unexpectedly/i.test(text)
+    const errors = (await page.evaluate((from) => window.__toastsSeen.slice(from), seen)).filter(
+      (text) => /couldn.t be captured|invalid folded figure handle|stopped unexpectedly/i.test(text)
     );
     // The turn may have landed before the undo, which then took it back instead: undo to no record.
     for (let more = 0; more < 4 && (await poseNow(page)).layerOrder; more += 1) {
@@ -1408,24 +1711,40 @@ function poseToolbarCases(theme) {
     const at = first.names.indexOf('Previous Layer Order');
     if (
       JSON.stringify(first.names.slice(at, at + 5)) !==
-      JSON.stringify(['Previous Layer Order', 'Next Layer Order', EDIT_ORDER, 'Spread Layers', 'Reset Pose'])
+      JSON.stringify([
+        'Previous Layer Order',
+        'Next Layer Order',
+        EDIT_ORDER,
+        'Spread Layers',
+        'Reset Pose',
+      ])
     ) {
       throw new Error('the toolbar is not ‹ › Edit order… Spread Reset');
     }
     // Named by its word (label in name), titled in full.
-    if (first.editTitle !== 'Edit layer order…') throw new Error(`Edit order…'s tooltip: ${first.editTitle}`);
-    if (/\d\s*of\s*\d|Layer order \d/.test(first.text)) throw new Error(`the toolbar reads out a place: ${first.text}`);
-    if (!first.previous || first.next || first.edit) throw new Error('at the first order: ‹ held, › and Edit order… free');
-    await record(`pose-${tag}-toolbar-first`, { toolbar: await toolbarShot(page, 'Previous Layer Order') });
+    if (first.editTitle !== 'Edit layer order…')
+      throw new Error(`Edit order…'s tooltip: ${first.editTitle}`);
+    if (/\d\s*of\s*\d|Layer order \d/.test(first.text))
+      throw new Error(`the toolbar reads out a place: ${first.text}`);
+    if (!first.previous || first.next || first.edit)
+      throw new Error('at the first order: ‹ held, › and Edit order… free');
+    await record(`pose-${tag}-toolbar-first`, {
+      toolbar: await toolbarShot(page, 'Previous Layer Order'),
+    });
 
     // On to the last: › until it holds, which it does once the count is done.
     let steps = 0;
-    for (; steps < 24 && !(await poseToolbarState(page)).next; steps += 1) await toolbarVerb(page, 'Next Layer Order');
+    for (; steps < 24 && !(await poseToolbarState(page)).next; steps += 1)
+      await toolbarVerb(page, 'Next Layer Order');
     const last = await poseToolbarState(page);
     const lastCase = (await poseNow(page)).render.foldCase;
-    console.log(`[${tag}] after ${steps} presses of ›: order ${lastCase}, ${JSON.stringify({ previous: last.previous, next: last.next })}`);
+    console.log(
+      `[${tag}] after ${steps} presses of ›: order ${lastCase}, ${JSON.stringify({ previous: last.previous, next: last.next })}`
+    );
     if (!last.next || last.previous) throw new Error('at the last order: › held, ‹ free');
-    await record(`pose-${tag}-toolbar-last`, { toolbar: await toolbarShot(page, 'Next Layer Order') });
+    await record(`pose-${tag}-toolbar-last`, {
+      toolbar: await toolbarShot(page, 'Next Layer Order'),
+    });
 
     // Edit order… on the fold Pose holds, at the step's own order.
     const before = await poseNow(page);
@@ -1442,27 +1761,41 @@ function poseToolbarCases(theme) {
     ) {
       throw new Error('Edit order… did not open on the step’s held fold');
     }
-    if (asked.foldCase > 1 && !asked.firstDiffers) console.log(`[${tag}] (order ${asked.foldCase} draws as the first does)`);
+    if (asked.foldCase > 1 && !asked.firstDiffers)
+      console.log(`[${tag}] (order ${asked.foldCase} draws as the first does)`);
 
     // Pose's keys stand down while it is open: the step keys move nothing.
     for (const key of [']', '[', 'ArrowRight', 'End', 'Home']) await page.keyboard.press(key);
     const during = await poseNow(page);
-    if (during.selected !== before.selected || during.detail !== before.detail || during.render.foldCase !== before.render.foldCase) {
+    if (
+      during.selected !== before.selected ||
+      during.detail !== before.detail ||
+      during.render.foldCase !== before.render.foldCase
+    ) {
       throw new Error(`a key reached Pose behind the dialog: ${JSON.stringify(during)}`);
     }
     await page.waitForTimeout(2500);
-    await record(`pose-${tag}-dialog`, { dialog: await steadyShot(page, dialog, { masked: false, timeoutMs: 60000 }) });
+    await record(`pose-${tag}-dialog`, {
+      dialog: await steadyShot(page, dialog, { masked: false, timeoutMs: 60000 }),
+    });
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await dialog.waitFor({ state: 'detached', timeout: 10000 });
     const cancelled = await poseNow(page);
-    if (cancelled.entries !== before.entries || cancelled.layerOrder !== before.layerOrder) throw new Error('Cancel wrote something');
-    console.log(`[${tag}] keys behind the dialog moved nothing; Cancel wrote nothing (${cancelled.entries} undo steps, record ${cancelled.layerOrder})`);
+    if (cancelled.entries !== before.entries || cancelled.layerOrder !== before.layerOrder)
+      throw new Error('Cancel wrote something');
+    console.log(
+      `[${tag}] keys behind the dialog moved nothing; Cancel wrote nothing (${cancelled.entries} undo steps, record ${cancelled.layerOrder})`
+    );
     // And once it is closed they answer again.
     await page.evaluate(() => document.activeElement?.blur());
     await page.keyboard.press(']');
-    await page.waitForFunction((was) => window.__treemakerWorkspaceStore.getState().diagramSelectedStepId !== was, before.selected, {
-      timeout: 5000,
-    });
+    await page.waitForFunction(
+      (was) => window.__treemakerWorkspaceStore.getState().diagramSelectedStepId !== was,
+      before.selected,
+      {
+        timeout: 5000,
+      }
+    );
     console.log(`[${tag}] after the dialog closed, ] went on to the next step`);
     await page.evaluate(() => {
       const store = window.__treemakerWorkspaceStore;
@@ -1485,12 +1818,18 @@ function poseToolbarCases(theme) {
     await dialog.waitFor({ state: 'visible', timeout: 60000 });
     const answered = await applyThroughOpenDialog(page);
     await dialog.waitFor({ state: 'detached', timeout: 10000 });
-    await page.waitForFunction((was) => window.__treemakerWorkspaceStore.getState().diagramHistory.past.length > was, ready.entries, {
-      timeout: 120000,
-    });
+    await page.waitForFunction(
+      (was) => window.__treemakerWorkspaceStore.getState().diagramHistory.past.length > was,
+      ready.entries,
+      {
+        timeout: 120000,
+      }
+    );
     await captured(page);
     const afterApply = await poseNow(page);
-    const label = await page.evaluate(() => window.__treemakerWorkspaceStore.getState().diagramHistory.past.at(-1)?.label);
+    const label = await page.evaluate(
+      () => window.__treemakerWorkspaceStore.getState().diagramHistory.past.at(-1)?.label
+    );
     const appliedShot = await stageShot(page);
     const appliedDiffers = await pixelDiff(page, preApplyShot, appliedShot);
     console.log(
@@ -1498,7 +1837,12 @@ function poseToolbarCases(theme) {
         `record ${afterApply.layerOrder ? 'written' : 'none'}, ${appliedDiffers.differing} of ${appliedDiffers.pixels} pixels changed`
     );
     // One undo step, named as the Step pane's Apply names it.
-    if (afterApply.entries - ready.entries !== 1 || label !== 'Change layer order' || !afterApply.layerOrder || appliedDiffers.differing === 0) {
+    if (
+      afterApply.entries - ready.entries !== 1 ||
+      label !== 'Change layer order' ||
+      !afterApply.layerOrder ||
+      appliedDiffers.differing === 0
+    ) {
       throw new Error('Apply through Pose did not write its order as one undo step');
     }
     await record(`pose-${tag}-applied`, { stage: appliedShot });
@@ -1512,16 +1856,22 @@ function poseToolbarCases(theme) {
     await toolbarVerb(page, 'Turn Over');
     const undoneTurned = await stageShot(page);
     const preApply = await pixelDiff(page, beforeTurned, undoneTurned);
-    console.log(`[${tag}] Apply → undo → Turn Over vs the order before Apply turned over: ${preApply.differing} pixels differ`);
-    if (preApply.differing !== 0) throw new Error('Turn Over after the undo did not draw the order before Apply');
+    console.log(
+      `[${tag}] Apply → undo → Turn Over vs the order before Apply turned over: ${preApply.differing} pixels differ`
+    );
+    if (preApply.differing !== 0)
+      throw new Error('Turn Over after the undo did not draw the order before Apply');
     await record(`pose-${tag}-undone-turned`, { stage: undoneTurned });
     await toolbarVerb(page, 'Turn Over');
 
     // The #523 review's race: Apply, Turn Over, then ⌘Z some milliseconds later, while the turn may still
     // be reading the fold the undo takes the order of. Nothing may say the picture couldn't be captured.
     const raced = await undoRaceSweep(page, RACE_DELAYS_MS);
-    console.log(`[${tag}] Apply, Turn Over, undo after ${raced.map((round) => `${round.delay}ms`).join(', ')}: ${JSON.stringify(raced.flatMap((round) => round.errors))}`);
-    if (raced.some((round) => round.errors.length > 0 || round.record)) throw new Error('an undo under a turn failed it');
+    console.log(
+      `[${tag}] Apply, Turn Over, undo after ${raced.map((round) => `${round.delay}ms`).join(', ')}: ${JSON.stringify(raced.flatMap((round) => round.errors))}`
+    );
+    if (raced.some((round) => round.errors.length > 0 || round.record))
+      throw new Error('an undo under a turn failed it');
 
     // Constrained: ‹ › offered at rest, from saved data (H9 lifted D9's hold; `diagramSolutionCases` steps
     // them), and Edit order… opening on the record.
@@ -1529,23 +1879,40 @@ function poseToolbarCases(theme) {
     await captured(page);
     if (applied.outcome !== 'captured') throw new Error(`Apply: ${applied.outcome}`);
     const constrained = await poseToolbarState(page);
-    console.log(`[${tag}] constrained toolbar: ${JSON.stringify({ previous: constrained.previous, next: constrained.next, edit: constrained.edit })}`);
-    if (constrained.previous || constrained.next || constrained.edit) throw new Error('constrained: ‹ › offered at rest, Edit order… free');
-    await record(`pose-${tag}-toolbar-constrained`, { toolbar: await toolbarShot(page, 'Next Layer Order') });
+    console.log(
+      `[${tag}] constrained toolbar: ${JSON.stringify({ previous: constrained.previous, next: constrained.next, edit: constrained.edit })}`
+    );
+    if (constrained.previous || constrained.next || constrained.edit)
+      throw new Error('constrained: ‹ › offered at rest, Edit order… free');
+    await record(`pose-${tag}-toolbar-constrained`, {
+      toolbar: await toolbarShot(page, 'Next Layer Order'),
+    });
     const constrainedBefore = await poseNow(page);
     await poseToolbar(page).getByRole('button', { name: EDIT_ORDER }).click();
     await dialog.waitFor({ state: 'visible', timeout: 60000 });
     const askedConstrained = await dialogRequestAgainstKernel(page);
-    console.log(`[${tag}] Edit order… on the constrained step asked: ${JSON.stringify(askedConstrained)}`);
-    if (askedConstrained.record !== 1 || askedConstrained.shown !== null || !askedConstrained.digest || askedConstrained.surface !== 'pose') {
+    console.log(
+      `[${tag}] Edit order… on the constrained step asked: ${JSON.stringify(askedConstrained)}`
+    );
+    if (
+      askedConstrained.record !== 1 ||
+      askedConstrained.shown !== null ||
+      !askedConstrained.digest ||
+      askedConstrained.surface !== 'pose'
+    ) {
       throw new Error('Edit order… did not open on the step’s record');
     }
     await page.waitForTimeout(2500);
-    await record(`pose-${tag}-dialog-constrained`, { dialog: await steadyShot(page, dialog, { masked: false, timeoutMs: 60000 }) });
+    await record(`pose-${tag}-dialog-constrained`, {
+      dialog: await steadyShot(page, dialog, { masked: false, timeoutMs: 60000 }),
+    });
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await dialog.waitFor({ state: 'detached', timeout: 10000 });
     const after = await poseNow(page);
-    if (after.entries !== constrainedBefore.entries || after.layerOrder !== constrainedBefore.layerOrder) {
+    if (
+      after.entries !== constrainedBefore.entries ||
+      after.layerOrder !== constrainedBefore.layerOrder
+    ) {
       throw new Error('Cancel on the constrained step wrote something');
     }
     console.log(`[${tag}] constrained: Cancel wrote nothing`);
@@ -1568,31 +1935,52 @@ async function severalSolutionsStepOrder(page) {
     const store = window.__treemakerWorkspaceStore;
     const stepId = window.__layerOrderStep;
     const { stepById } = await import('/src/diagram/document/diagramDocument.ts');
-    const { chooseStepCreases, knownCreasesOf } = await import('/src/diagram/capture/captureCreases.ts');
+    const { chooseStepCreases, knownCreasesOf } =
+      await import('/src/diagram/capture/captureCreases.ts');
     const { resolveFoldRoute } = await import('/src/cp-workspace/folded/foldRoute.ts');
     const { peekCpSheetIndex } = await import('/src/cp-workspace/sheets/cpSheetIndex.ts');
     const { captureModel } = await import('/src/diagram/capture/captureFolded.ts');
     const { stepFoldSource } = await import('/src/diagram/capture/captureLayerOrder.ts');
-    const { keepStepHold, sheetOrigin, stepOwnHold } = await import('/src/diagram/capture/stepHold.ts');
+    const { keepStepHold, sheetOrigin, stepOwnHold } =
+      await import('/src/diagram/capture/stepHold.ts');
     const { heldStartingFace } = await import('/src/lib/cpFoldRuntime.ts');
-    const { createCpCaptureRuntime } = await import('/src/store/workspaceStore/cpFoldRuntimeBindings.ts');
-    const { createLayerOrderRuntime } = await import('/src/layer-order/engine/layerOrderRuntime.ts');
-    const { LAYER_ORDER_LIMITS, constraintSeen } = await import('/src/layer-order/engine/layerOrderEngine.ts');
-    const { layerOrderSceneRelations } = await import('/src/layer-order/engine/layerOrderSceneRelations.ts');
+    const { createCpCaptureRuntime } =
+      await import('/src/store/workspaceStore/cpFoldRuntimeBindings.ts');
+    const { createLayerOrderRuntime } =
+      await import('/src/layer-order/engine/layerOrderRuntime.ts');
+    const { LAYER_ORDER_LIMITS, constraintSeen } =
+      await import('/src/layer-order/engine/layerOrderEngine.ts');
+    const { layerOrderSceneRelations } =
+      await import('/src/layer-order/engine/layerOrderSceneRelations.ts');
     const state = store.getState();
     const source = stepById(state.diagram, stepId).source;
     const document = state.oristudioCpDocument.document;
     const side = source.render.side;
-    const choice = chooseStepCreases(document, source.scope, peekCpSheetIndex(document), knownCreasesOf(source));
+    const choice = chooseStepCreases(
+      document,
+      source.scope,
+      peekCpSheetIndex(document),
+      knownCreasesOf(source)
+    );
     const route = resolveFoldRoute(document, choice.creases.foldLineIds);
     // From the face the step's picture holds, as the step's dialog folds it (`stepLayerOrderActions.ts`).
     const kernel = createCpCaptureRuntime(0, null);
-    const startingFace = await heldStartingFace(kernel, route.lineIds, stepOwnHold(source.held, { origin: sheetOrigin(choice.creases) }));
-    const folded = await stepFoldSource(kernel, route.lineIds, captureModel(document, side), { startingFace });
+    const startingFace = await heldStartingFace(
+      kernel,
+      route.lineIds,
+      stepOwnHold(source.held, { origin: sheetOrigin(choice.creases) })
+    );
+    const folded = await stepFoldSource(kernel, route.lineIds, captureModel(document, side), {
+      startingFace,
+    });
     const runtime = createLayerOrderRuntime({ role: 'host' });
     try {
       const { engine } = runtime;
-      const opened = await engine.openShowing(folded.source, layerOrderSceneRelations(folded.scene), LAYER_ORDER_LIMITS.open);
+      const opened = await engine.openShowing(
+        folded.source,
+        layerOrderSceneRelations(folded.scene),
+        LAYER_ORDER_LIMITS.open
+      );
       if (opened.status !== 'ok') throw new Error(`open: ${JSON.stringify(opened)}`);
       let best = null;
       for (let i = 0; i < opened.open_pairs.length; i += 2) {
@@ -1604,12 +1992,15 @@ async function severalSolutionsStepOrder(page) {
           const counted = await engine.countSlice(LAYER_ORDER_LIMITS.restore);
           const n = counted.count[side].n;
           // The fewest of three or more: enough to step on and back, few enough to walk end to end.
-          if (counted.count.done && n >= 3 && n < (best?.pictures ?? Infinity)) best = { constraint, pictures: n };
+          if (counted.count.done && n >= 3 && n < (best?.pictures ?? Infinity))
+            best = { constraint, pictures: n };
         }
       }
-      if (!best) throw new Error('no one constraint on kabuto’s step leaves three pictures or more');
+      if (!best)
+        throw new Error('no one constraint on kabuto’s step leaves three pictures or more');
       const committed = await engine.commit([best.constraint], LAYER_ORDER_LIMITS.commit);
-      if (committed.verdict !== 'committed') throw new Error('the best constraint no longer commits');
+      if (committed.verdict !== 'committed')
+        throw new Error('the best constraint no longer commits');
       const saved = await engine.save();
       if (saved.status !== 'ok') throw new Error(`save: ${JSON.stringify(saved)}`);
       const relations = await engine.relations();
@@ -1656,7 +2047,10 @@ async function stepRecord(page) {
   return page.evaluate(async () => {
     const { stepById } = await import('/src/diagram/document/diagramDocument.ts');
     const { stepLayerOrderOf } = await import('/src/diagram/capture/captureLayerOrder.ts');
-    const source = stepById(window.__treemakerWorkspaceStore.getState().diagram, window.__layerOrderStep).source;
+    const source = stepById(
+      window.__treemakerWorkspaceStore.getState().diagram,
+      window.__layerOrderStep
+    ).source;
     const read = stepLayerOrderOf(source.layerOrder);
     return {
       json: source.layerOrder ?? null,
@@ -1697,7 +2091,9 @@ function diagramSolutionCases(theme) {
     await captured(page);
     if (applied.outcome !== 'captured') throw new Error(`Apply: ${applied.outcome}`);
     const { pictures } = applied;
-    console.log(`[${tag}] applied one constraint that leaves ${pictures} pictures from the step's side`);
+    console.log(
+      `[${tag}] applied one constraint that leaves ${pictures} pictures from the step's side`
+    );
 
     // The step opened again (as another step and back would) and its pane drawn, from saved data: no worker.
     const watch = watchLayerOrderLoads(page);
@@ -1707,7 +2103,8 @@ function diagramSolutionCases(theme) {
     const pane = stepPanePager(page);
     await pane.row.waitFor({ state: 'visible', timeout: 30000 });
     await page.waitForTimeout(1000);
-    if (watch.workers().length > 0) throw new Error(`opening the step spawned ${watch.workers().join(', ')}`);
+    if (watch.workers().length > 0)
+      throw new Error(`opening the step spawned ${watch.workers().join(', ')}`);
     if ((await pane.readout()) !== '' || (await waits(pane.next)) || (await waits(pane.previous))) {
       throw new Error(`at rest the pager reads "${await pane.readout()}", or a verb waits`);
     }
@@ -1721,11 +2118,18 @@ function diagramSolutionCases(theme) {
       await pressPager(page, pane.previous);
       back.push(await pane.readout());
     }
-    if (watch.workers().length !== 1) throw new Error(`the presses spawned ${watch.workers().length} workers, not one`);
-    if (!/^1 of \d+\+?$/.test(await pane.readout())) throw new Error(`at the first it reads "${await pane.readout()}"`);
-    console.log(`[${tag}] ‹ to the first: ${back.join(' → ') || '(already there)'}, on one worker; ‹ waits`);
+    if (watch.workers().length !== 1)
+      throw new Error(`the presses spawned ${watch.workers().length} workers, not one`);
+    if (!/^1 of \d+\+?$/.test(await pane.readout()))
+      throw new Error(`at the first it reads "${await pane.readout()}"`);
+    console.log(
+      `[${tag}] ‹ to the first: ${back.join(' → ') || '(already there)'}, on one worker; ‹ waits`
+    );
     const firstStage = await stageShot(page);
-    await record(`diagram-solutions-${tag}-first`, { page: await pageShot(page), stage: firstStage });
+    await record(`diagram-solutions-${tag}-first`, {
+      page: await pageShot(page),
+      stage: firstStage,
+    });
 
     // On to the last: each press a new record and an undo step; the readout counts on; › waits there.
     const onward = [];
@@ -1739,7 +2143,8 @@ function diagramSolutionCases(theme) {
       onward.push(await pane.readout());
     }
     const expected = Array.from({ length: pictures - 1 }, (_, i) => `${i + 2} of ${pictures}`);
-    if (onward.join() !== expected.join()) throw new Error(`› read ${onward.join(', ')}, not ${expected.join(', ')}`);
+    if (onward.join() !== expected.join())
+      throw new Error(`› read ${onward.join(', ')}, not ${expected.join(', ')}`);
     if (!(await waits(pane.next))) throw new Error('› never waited at the last solution');
     // Pose's toolbar's › waits there too: the stepper has ends, and neither wraps.
     if (!(await waits(poseToolbar(page).getByRole('button', { name: 'Next Layer Order' })))) {
@@ -1747,10 +2152,14 @@ function diagramSolutionCases(theme) {
     }
     const lastStage = await stageShot(page);
     const moved = await pixelDiff(page, firstStage, lastStage);
-    console.log(`[${tag}] › to the last: ${onward.join(' → ')}; both › wait; ${moved.differing} of ${moved.pixels} pixels from the first`);
+    console.log(
+      `[${tag}] › to the last: ${onward.join(' → ')}; both › wait; ${moved.differing} of ${moved.pixels} pixels from the first`
+    );
     if (moved.differing === 0) throw new Error('the first and the last solutions draw alike');
     await record(`diagram-solutions-${tag}-last`, { page: await pageShot(page), stage: lastStage });
-    await record(`diagram-solutions-${tag}-last-toolbar`, { toolbar: await toolbarShot(page, 'Next Layer Order') });
+    await record(`diagram-solutions-${tag}-last-toolbar`, {
+      toolbar: await toolbarShot(page, 'Next Layer Order'),
+    });
 
     // ‹ back one from Pose's toolbar: one session, the same worker; the pane reads where it went.
     await toolbarVerb(page, 'Previous Layer Order');
@@ -1759,10 +2168,17 @@ function diagramSolutionCases(theme) {
       throw new Error(`the toolbar's ‹ read "${backOne}" on ${watch.workers().length} workers`);
     }
     const history = await diagramHistory(page, depth);
-    const want = [...back.map(() => 'Show previous solution'), ...onward.map(() => 'Show another solution'), 'Show previous solution'];
-    if (history.labels.join() !== want.join()) throw new Error(`undo steps: ${history.labels.join(', ')}`);
+    const want = [
+      ...back.map(() => 'Show previous solution'),
+      ...onward.map(() => 'Show another solution'),
+      'Show previous solution',
+    ];
+    if (history.labels.join() !== want.join())
+      throw new Error(`undo steps: ${history.labels.join(', ')}`);
     const leftOn = await stepRecord(page);
-    console.log(`[${tag}] toolbar ‹ back one: ${backOne}; ${history.labels.length} undo steps, one a press`);
+    console.log(
+      `[${tag}] toolbar ‹ back one: ${backOne}; ${history.labels.length} undo steps, one a press`
+    );
 
     // Undo: the order before; the cursor goes with its worker; nothing reads out.
     const beforeUndo = closed.length;
@@ -1773,17 +2189,22 @@ function diagramSolutionCases(theme) {
     await captured(page);
     const undone = await stepRecord(page);
     if (undone.json === leftOn.json) throw new Error('undo did not put the order before back');
-    for (let waited = 0; closed.length === beforeUndo && waited < 5000; waited += 100) await page.waitForTimeout(100);
+    for (let waited = 0; closed.length === beforeUndo && waited < 5000; waited += 100)
+      await page.waitForTimeout(100);
     if (closed.length === beforeUndo) throw new Error('the cursor’s worker outlived the undo');
-    if ((await pane.readout()) !== '') throw new Error(`after undo it reads "${await pane.readout()}"`);
+    if ((await pane.readout()) !== '')
+      throw new Error(`after undo it reads "${await pane.readout()}"`);
     await record(`diagram-solutions-${tag}-undone`, { page: await pageShot(page) });
     await page.evaluate(async () => {
       const { handleMenuAction } = await import('/src/commands/menuActions.ts');
       await handleMenuAction('edit.redo');
     });
     await captured(page);
-    if ((await stepRecord(page)).json !== leftOn.json) throw new Error('redo did not bring the step back');
-    console.log(`[${tag}] undo: the order before; the cursor's worker closed; no readout; redo brought the step back`);
+    if ((await stepRecord(page)).json !== leftOn.json)
+      throw new Error('redo did not bring the step back');
+    console.log(
+      `[${tag}] undo: the order before; the cursor's worker closed; no readout; redo brought the step back`
+    );
 
     // A press, then Refresh: the order stepped to is kept, and the cursor goes with its worker.
     await pressPager(page, pane.previous);
@@ -1798,13 +2219,16 @@ function diagramSolutionCases(theme) {
     if (!didRefresh) throw new Error('Refresh did not capture');
     await captured(page);
     const refreshed = await stepRecord(page);
-    for (let waited = 0; closed.length === closedBefore && waited < 5000; waited += 100) await page.waitForTimeout(100);
+    for (let waited = 0; closed.length === closedBefore && waited < 5000; waited += 100)
+      await page.waitForTimeout(100);
     console.log(
       `[${tag}] a press (worker ${workersBefore}), then Refresh: order ${refreshed.order === stepped.order ? 'kept' : 'changed'}, ` +
         `constraints ${refreshed.constraints}, readout "${await pane.readout()}", ${closed.length - closedBefore} worker closed`
     );
-    if (refreshed.order !== stepped.order || refreshed.constraints !== stepped.constraints) throw new Error('Refresh lost the stepped order');
-    if (closed.length === closedBefore || (await pane.readout()) !== '') throw new Error('Refresh kept the cursor');
+    if (refreshed.order !== stepped.order || refreshed.constraints !== stepped.constraints)
+      throw new Error('Refresh lost the stepped order');
+    if (closed.length === closedBefore || (await pane.readout()) !== '')
+      throw new Error('Refresh kept the cursor');
     watch.stop();
 
     // Saved, and opened again in a fresh page: the order it was left on, no worker until a press.
@@ -1816,17 +2240,25 @@ function diagramSolutionCases(theme) {
           return { name: 'kabuto-diagram.osf', path: null };
         },
       };
-      if (!(await window.__treemakerWorkspaceStore.getState().saveProjectAs(files))) throw new Error('save failed');
+      if (!(await window.__treemakerWorkspaceStore.getState().saveProjectAs(files)))
+        throw new Error('save failed');
       return { text, stepId: window.__layerOrderStep };
     });
     await page.goto(new URL('/edit', url).href, { waitUntil: 'load', timeout: 120000 });
-    await page.waitForFunction(() => window.__treemakerWorkspaceStore?.getState().engineReady === true, null, { timeout: 120000 });
+    await page.waitForFunction(
+      () => window.__treemakerWorkspaceStore?.getState().engineReady === true,
+      null,
+      { timeout: 120000 }
+    );
     const reopenWatch = watchLayerOrderLoads(page);
     await page.evaluate(
       async ({ osf, stepId, theme }) => {
         const store = window.__treemakerWorkspaceStore;
-        const files = { openTextFile: async () => ({ text: osf, name: 'kabuto-diagram.osf', path: null }) };
-        if (!(await store.getState().openProject(files, { confirmDiscard: false }))) throw new Error('the diagram did not open');
+        const files = {
+          openTextFile: async () => ({ text: osf, name: 'kabuto-diagram.osf', path: null }),
+        };
+        if (!(await store.getState().openProject(files, { confirmDiscard: false })))
+          throw new Error('the diagram did not open');
         if (theme) {
           const { useThemeStore } = await import('/src/store/themeStore.ts');
           useThemeStore.getState().setThemeByName(theme);
@@ -1844,17 +2276,24 @@ function diagramSolutionCases(theme) {
     await reopenedPane.row.waitFor({ state: 'visible', timeout: 60000 });
     await page.waitForTimeout(1000);
     const reopened = await stepRecord(page);
-    if (reopened.order !== refreshed.order) throw new Error('the file did not keep the order the step was left on');
-    if (reopenWatch.workers().length > 0) throw new Error(`opening the diagram spawned ${reopenWatch.workers().join(', ')}`);
-    if ((await reopenedPane.readout()) !== '') throw new Error(`reopened, it reads "${await reopenedPane.readout()}"`);
+    if (reopened.order !== refreshed.order)
+      throw new Error('the file did not keep the order the step was left on');
+    if (reopenWatch.workers().length > 0)
+      throw new Error(`opening the diagram spawned ${reopenWatch.workers().join(', ')}`);
+    if ((await reopenedPane.readout()) !== '')
+      throw new Error(`reopened, it reads "${await reopenedPane.readout()}"`);
     await record(`diagram-solutions-${tag}-reopened`, { page: await pageShot(page) });
     await pressPager(page, reopenedPane.next);
     const afterReload = await reopenedPane.readout();
     if (!/^\d+ of \d+\+?$/.test(afterReload) || reopenWatch.workers().length !== 1) {
-      throw new Error(`after the reload › read "${afterReload}" on ${reopenWatch.workers().length} workers`);
+      throw new Error(
+        `after the reload › read "${afterReload}" on ${reopenWatch.workers().length} workers`
+      );
     }
     reopenWatch.stop();
-    console.log(`[${tag}] reloaded: left on its order, no readout, no worker; › makes one cursor and reads ${afterReload}`);
+    console.log(
+      `[${tag}] reloaded: left on its order, no readout, no worker; › makes one cursor and reads ${afterReload}`
+    );
     await record(`diagram-solutions-${tag}-reopened-stepped`, { page: await pageShot(page) });
   };
 }
@@ -1878,15 +2317,20 @@ const PANE_FIGURES = [
  */
 async function openFigureInEdit(page, url, { theme, file, style = null }) {
   await page.goto(new URL('/edit', url).href, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction(() => window.__treemakerWorkspaceStore?.getState().engineReady === true, null, {
-    timeout: 120000,
-  });
+  await page.waitForFunction(
+    () => window.__treemakerWorkspaceStore?.getState().engineReady === true,
+    null,
+    {
+      timeout: 120000,
+    }
+  );
   const text = await readFile(path.join(repoRoot, 'tests/fixtures', file), 'utf8');
   await page.evaluate(
     async ({ text, name, theme, style }) => {
       const store = window.__treemakerWorkspaceStore;
       const files = { openTextFile: async () => ({ text, name, path: null }) };
-      if (!(await store.getState().openProject(files, { confirmDiscard: false }))) throw new Error(`${name} did not open`);
+      if (!(await store.getState().openProject(files, { confirmDiscard: false })))
+        throw new Error(`${name} did not open`);
       if (theme) {
         const { useThemeStore } = await import('/src/store/themeStore.ts');
         useThemeStore.getState().setThemeByName(theme);
@@ -1915,10 +2359,12 @@ async function openPanesDialog(page, title, look = {}, { refused = false } = {})
       const { DEFAULT_FOLDED_MODEL } = await import('/src/lib/orieditaNativeMetadata.ts');
       const { DEFAULT_PAPER_STYLE } = await import('/src/lib/paper/paperStyle.ts');
       const { PAPER_STYLE_POLICIES } = await import('/src/lib/paper/paperStyleResolve.ts');
-      const { openLayerOrderDialog } = await import('/src/layer-order/dialog/layerOrderDialogGateway.ts');
+      const { openLayerOrderDialog } =
+        await import('/src/layer-order/dialog/layerOrderDialogGateway.ts');
       const { source, scene, style } = window.__layerOrderCheck;
       // Edit's line style and width, as Edit hands them; the dialog never reads the store itself.
-      const { lineStyle, lineWidth } = window.__treemakerWorkspaceStore.getState().oristudioCpViewport;
+      const { lineStyle, lineWidth } =
+        window.__treemakerWorkspaceStore.getState().oristudioCpViewport;
       window.__layerOrderOutcome = null;
       // A forged digest: the open refuses, and the crease pattern draws with nothing marked.
       const kernel = look.forge ? { ...source, digest: `${source.digest}-forged` } : source;
@@ -1949,10 +2395,16 @@ async function openPanesDialog(page, title, look = {}, { refused = false } = {})
     await dialog.waitFor({ state: 'visible', timeout: 30000 });
   } catch (error) {
     const outcome = await page.evaluate(() => window.__layerOrderOutcome);
-    throw new Error(`the dialog never showed on ${title} (it answered ${JSON.stringify(outcome)})`, { cause: error });
+    throw new Error(
+      `the dialog never showed on ${title} (it answered ${JSON.stringify(outcome)})`,
+      { cause: error }
+    );
   }
   if (refused) await dialog.getByRole('alert').waitFor({ state: 'visible', timeout: 120000 });
-  else await dialog.getByRole('heading', { name: 'Add a constraint' }).waitFor({ state: 'visible', timeout: 120000 });
+  else
+    await dialog
+      .getByRole('heading', { name: 'Add a constraint' })
+      .waitFor({ state: 'visible', timeout: 120000 });
   return dialog;
 }
 
@@ -1970,14 +2422,20 @@ async function inspectorFacts(page) {
   return page.evaluate(async () => {
     const { layerOrderSourceOf } = await import('/src/lib/layerOrder/layerOrderSource.ts');
     const { DEFAULT_FOLDED_MODEL } = await import('/src/lib/orieditaNativeMetadata.ts');
-    const { createLayerOrderRuntime } = await import('/src/layer-order/engine/layerOrderRuntime.ts');
+    const { createLayerOrderRuntime } =
+      await import('/src/layer-order/engine/layerOrderRuntime.ts');
     const { LAYER_ORDER_LIMITS } = await import('/src/layer-order/engine/layerOrderEngine.ts');
     const { openLayerOrderSession } = await import('/src/layer-order/dialog/layerOrderSession.ts');
     const check = window.__layerOrderCheck;
-    const request = { source: layerOrderSourceOf(check.source, DEFAULT_FOLDED_MODEL), record: null, shown: check.scene };
+    const request = {
+      source: layerOrderSourceOf(check.source, DEFAULT_FOLDED_MODEL),
+      record: null,
+      shown: check.scene,
+    };
     const runtime = createLayerOrderRuntime({ role: 'host' });
     const answer = await openLayerOrderSession(runtime.engine, request, LAYER_ORDER_LIMITS.open);
-    if (answer.kind !== 'ready') throw new Error(`the check's own open refused: ${JSON.stringify(answer.refusal)}`);
+    if (answer.kind !== 'ready')
+      throw new Error(`the check's own open refused: ${JSON.stringify(answer.refusal)}`);
     const { open } = answer;
     const letter = (face) => open.letters.letterOf(face);
     const partners = new Map();
@@ -1990,9 +2448,16 @@ async function inspectorFacts(page) {
     check.figure = { runtime, open, request, letter, partners };
     return {
       subjects: subjects.map(letter),
-      partners: Object.fromEntries(subjects.map((face) => [letter(face), [...partners.get(face)].sort(open.letters.compare).map(letter)])),
+      partners: Object.fromEntries(
+        subjects.map((face) => [
+          letter(face),
+          [...partners.get(face)].sort(open.letters.compare).map(letter),
+        ])
+      ),
       frontUp: Array.from(open.opened.front_up),
-      faceOf: Object.fromEntries(Array.from({ length: open.opened.faces }, (_, face) => [letter(face), face])),
+      faceOf: Object.fromEntries(
+        Array.from({ length: open.opened.faces }, (_, face) => [letter(face), face])
+      ),
     };
   });
 }
@@ -2041,7 +2506,8 @@ async function previewSettled(page, dialog, timeout = 180000) {
 async function previewKeptTrying(page, dialog) {
   const started = Date.now();
   let hint = await previewSettled(page, dialog);
-  if (Date.now() - started > 5000) console.log(`  the check took ${((Date.now() - started) / 1000).toFixed(1)} s: “${hint}”`);
+  if (Date.now() - started > 5000)
+    console.log(`  the check took ${((Date.now() - started) / 1000).toFixed(1)} s: “${hint}”`);
   for (let tries = 0; tries < 2 && /in time/.test(hint); tries += 1) {
     console.log(`  ran out (“${hint}”): Keep trying`);
     await dialog.getByRole('button', { name: 'Keep trying' }).click();
@@ -2066,7 +2532,8 @@ async function pickObjectsFromMenu(page, dialog, letters) {
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: /^Objects for / });
   await menu.waitFor({ state: 'visible', timeout: 10000 });
-  for (const letter of letters) await menu.getByRole('menuitemcheckbox', { name: `Face ${letter}`, exact: true }).click();
+  for (const letter of letters)
+    await menu.getByRole('menuitemcheckbox', { name: `Face ${letter}`, exact: true }).click();
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'detached', timeout: 10000 });
 }
@@ -2078,28 +2545,43 @@ async function pickObjectsFromMenu(page, dialog, letters) {
  */
 async function letterPoint(dialog, pane, letter) {
   // Not a chip beside its face, nor a hidden face's, which sits over the paper of the face on top.
-  const chip = dialog.locator(`[data-layer-order-marks="${pane}"] [data-layer-order-letter="${letter}"]:not([data-off]):not([data-under])`);
+  const chip = dialog.locator(
+    `[data-layer-order-marks="${pane}"] [data-layer-order-letter="${letter}"]:not([data-off]):not([data-under])`
+  );
   if ((await chip.count()) === 0) return null;
   const box = await chip.first().boundingBox();
   const frame = await dialog.locator(`[data-layer-order-marks="${pane}"]`).boundingBox();
   if (!box || !frame) return null;
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   // On the pane, clear of the zoom bar along its foot.
-  const inside = at.x > frame.x + 4 && at.x < frame.x + frame.width - 4 && at.y > frame.y + 4 && at.y < frame.y + frame.height - 64;
+  const inside =
+    at.x > frame.x + 4 &&
+    at.x < frame.x + frame.width - 4 &&
+    at.y > frame.y + 4 &&
+    at.y < frame.y + frame.height - 64;
   return inside ? at : null;
 }
 
 /** The middle of the face `face`'s ring on `pane`, page px, while it is ringed (the subject, an object). */
 async function ringPoint(dialog, pane, face) {
-  const ring = dialog.locator(`[data-layer-order-marks="${pane}"] [data-layer-order-ring="${face}"]`).first();
+  const ring = dialog
+    .locator(`[data-layer-order-marks="${pane}"] [data-layer-order-ring="${face}"]`)
+    .first();
   const points = await ring.evaluate((polygon) => {
     const box = polygon.ownerSVGElement.getBoundingClientRect();
-    return polygon.getAttribute('points').trim().split(/\s+/).map((pair) => {
-      const [x, y] = pair.split(',').map(Number);
-      return { x: box.left + x, y: box.top + y };
-    });
+    return polygon
+      .getAttribute('points')
+      .trim()
+      .split(/\s+/)
+      .map((pair) => {
+        const [x, y] = pair.split(',').map(Number);
+        return { x: box.left + x, y: box.top + y };
+      });
   });
-  return { x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length };
+  return {
+    x: points.reduce((s, p) => s + p.x, 0) / points.length,
+    y: points.reduce((s, p) => s + p.y, 0) / points.length,
+  };
 }
 
 /**
@@ -2118,7 +2600,9 @@ async function pickObjectsOnPane(page, dialog, pane, letters) {
       await page.keyboard.up('Shift');
     }
     // The pick shows as its chip in the object field.
-    await dialog.getByRole('button', { name: `Remove ${letter}`, exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+    await dialog
+      .getByRole('button', { name: `Remove ${letter}`, exact: true })
+      .waitFor({ state: 'visible', timeout: 5000 });
   }
 }
 
@@ -2133,7 +2617,8 @@ async function pickSubjectOnPane(page, dialog, pane, letter, face) {
   await page.mouse.click(at.x, at.y);
   await page.waitForTimeout(80);
   const name = await subjectSlot(dialog).getAttribute('aria-label');
-  if (!name?.includes(`face ${letter}.`)) throw new Error(`a click on ${letter}'s face on the ${pane} pane picked ${name}`);
+  if (!name?.includes(`face ${letter}.`))
+    throw new Error(`a click on ${letter}'s face on the ${pane} pane picked ${name}`);
 }
 
 /**
@@ -2150,17 +2635,34 @@ async function showPaneMarks(page, dialog, facts, kind, side = 'front') {
   if (kind === 'subjects') return { pickable: facts.subjects.length };
   if (kind === 'undecided') {
     return page.evaluate(async (side) => {
-      const { initLayerOrderDialog, layerOrderReducer } = await import('/src/layer-order/model/layerOrderReducer.ts');
+      const { initLayerOrderDialog, layerOrderReducer } =
+        await import('/src/layer-order/model/layerOrderReducer.ts');
       const { openSpotsOf } = await import('/src/layer-order/model/layerOrderSelectors.ts');
-      let { state } = initLayerOrderDialog({ surface: 'edit_figure', hasRecord: false, recordNeedsAttention: false, review: false, xray: false, at: 0 });
-      state = layerOrderReducer(state, { type: 'opened', request: 1, facts: window.__layerOrderCheck.figure.open.facts }).state;
+      let { state } = initLayerOrderDialog({
+        surface: 'edit_figure',
+        hasRecord: false,
+        recordNeedsAttention: false,
+        review: false,
+        xray: false,
+        at: 0,
+      });
+      state = layerOrderReducer(state, {
+        type: 'opened',
+        request: 1,
+        facts: window.__layerOrderCheck.figure.open.facts,
+      }).state;
       const front = openSpotsOf(state, 'front').length;
       const back = openSpotsOf(state, 'back').length;
       return { side, undecided: side === 'back' ? back : front, front, back };
     }, side);
   }
-  const ranked = [...facts.subjects].sort((a, b) => facts.partners[b].length - facts.partners[a].length);
-  const subject = kind === 'cap' ? ranked[0] : (facts.subjects.find((s) => facts.partners[s].length >= 3) ?? ranked[0]);
+  const ranked = [...facts.subjects].sort(
+    (a, b) => facts.partners[b].length - facts.partners[a].length
+  );
+  const subject =
+    kind === 'cap'
+      ? ranked[0]
+      : (facts.subjects.find((s) => facts.partners[s].length >= 3) ?? ranked[0]);
   await pickSubjectFromMenu(page, dialog, subject);
   if (kind === 'cap') return { subject, open: facts.partners[subject].length };
   const objects = facts.partners[subject].slice(0, 2);
@@ -2207,7 +2709,10 @@ async function creasePixelsChanged(page, plain, tinted, marked) {
         canvas.height = image.height;
         const context = canvas.getContext('2d');
         context.drawImage(image, 0, 0);
-        return { width: image.width, rgba: context.getImageData(0, 0, image.width, image.height).data };
+        return {
+          width: image.width,
+          rgba: context.getImageData(0, 0, image.width, image.height).data,
+        };
       };
       const [a, b, c] = await Promise.all([load(plain), load(tinted), load(marked)]);
       const counts = new Map();
@@ -2217,7 +2722,8 @@ async function creasePixelsChanged(page, plain, tinted, marked) {
       }
       const ground = [...counts].sort((x, y) => y[1] - x[1])[0][0];
       const g = [(ground >> 16) & 255, (ground >> 8) & 255, ground & 255];
-      const delta = (x, y, k) => Math.max(...[0, 1, 2].map((ch) => Math.abs(x.rgba[k + ch] - y.rgba[k + ch])));
+      const delta = (x, y, k) =>
+        Math.max(...[0, 1, 2].map((ch) => Math.abs(x.rgba[k + ch] - y.rgba[k + ch])));
       let creases = 0;
       let changed = 0;
       const at = [];
@@ -2232,7 +2738,11 @@ async function creasePixelsChanged(page, plain, tinted, marked) {
       }
       return { creases, changed, at };
     },
-    { plain: plain.toString('base64'), tinted: tinted.toString('base64'), marked: marked.toString('base64') }
+    {
+      plain: plain.toString('base64'),
+      tinted: tinted.toString('base64'),
+      marked: marked.toString('base64'),
+    }
   );
 }
 
@@ -2254,15 +2764,23 @@ function creaseCases(theme) {
         return steadyShot(page, paneOf(dialog), { masked: false });
       };
       // Plain: a refusal (a forged digest) draws the crease pattern with nothing marked, at the same frame.
-      let dialog = await openPanesDialog(page, 'Kabuto', { ...look, forge: true }, { refused: true });
+      let dialog = await openPanesDialog(
+        page,
+        'Kabuto',
+        { ...look, forge: true },
+        { refused: true }
+      );
       const plain = await shot(dialog);
       await dialog.getByRole('button', { name: 'Cancel' }).click();
-      await page.waitForFunction(() => window.__layerOrderOutcome !== null, null, { timeout: 30000 });
+      await page.waitForFunction(() => window.__layerOrderOutcome !== null, null, {
+        timeout: 30000,
+      });
       // Tinted: the open, choosing a subject: every face with choices faint.
       dialog = await openPanesDialog(page, 'Kabuto', look);
       const facts = await inspectorFacts(page);
       const tinted = await shot(dialog);
-      const subject = facts.subjects.find((s) => facts.partners[s].length >= 3) ?? facts.subjects[0];
+      const subject =
+        facts.subjects.find((s) => facts.partners[s].length >= 3) ?? facts.subjects[0];
       const results = {};
       const measure = async (kind, marked) => {
         results[kind] = await creasePixelsChanged(page, plain, tinted, marked);
@@ -2278,7 +2796,8 @@ function creaseCases(theme) {
       await pickSubjectFromMenu(page, dialog, subject);
       await pickObjectsFromMenu(page, dialog, [facts.partners[subject][0]]);
       await previewSettled(page, dialog);
-      if ((await addButton(dialog).getAttribute('aria-disabled')) === 'true') throw new Error(`${subject}'s first object can't be added`);
+      if ((await addButton(dialog).getAttribute('aria-disabled')) === 'true')
+        throw new Error(`${subject}'s first object can't be added`);
       await addButton(dialog).click();
       const row = dialog.getByRole('listitem').first();
       await row.waitFor({ state: 'visible' });
@@ -2292,10 +2811,15 @@ function creaseCases(theme) {
       await dropInspectorFacts(page);
       console.log(`[${tag}] kabuto creases at line width ${lineWidth}: ${JSON.stringify(results)}`);
       for (const [kind, { changed, at }] of Object.entries(results)) {
-        if (changed > 0) failures.push(`${kind} at line width ${lineWidth} changed ${changed} crease pixels, at ${JSON.stringify(at)}`);
+        if (changed > 0)
+          failures.push(
+            `${kind} at line width ${lineWidth} changed ${changed} crease pixels, at ${JSON.stringify(at)}`
+          );
       }
       await dialog.getByRole('button', { name: 'Cancel' }).click();
-      await page.waitForFunction(() => window.__layerOrderOutcome !== null, null, { timeout: 30000 });
+      await page.waitForFunction(() => window.__layerOrderOutcome !== null, null, {
+        timeout: 30000,
+      });
     }
     if (failures.length > 0) throw new Error(failures.join('; '));
   };
@@ -2316,7 +2840,9 @@ function paneCases(theme) {
       const shot = (state) => `panes-${tag}-${figure.name}-${state}`;
       // At Fit each pane fills itself with its own content, about 70% (your call, 2026-10-26).
       await fitFills(page, dialog, `[${tag}] ${figure.name}`);
-      console.log(`[${tag}] ${figure.name}: ${JSON.stringify(await showPaneMarks(page, dialog, facts, 'subjects'))}`);
+      console.log(
+        `[${tag}] ${figure.name}: ${JSON.stringify(await showPaneMarks(page, dialog, facts, 'subjects'))}`
+      );
       await record(shot('front'), await panesShot(page));
       await viewTool(dialog, 'Back');
       await record(shot('back'), await panesShot(page));
@@ -2334,25 +2860,33 @@ function paneCases(theme) {
       await viewTool(dialog, 'Undecided');
       if (side === 'back') await viewTool(dialog, 'Front');
       if (figure.name === 'kabuto') {
-        console.log(`[${tag}] kabuto compound: ${JSON.stringify(await showPaneMarks(page, dialog, facts, 'compound'))}`);
+        console.log(
+          `[${tag}] kabuto compound: ${JSON.stringify(await showPaneMarks(page, dialog, facts, 'compound'))}`
+        );
         await previewSettled(page, dialog);
         await record(shot('compound'), await panesShot(page));
         await clearSentence(dialog);
       }
       if (figure.name === 'iguana-c0') {
-        console.log(`[${tag}] iguana-c0 cap: ${JSON.stringify(await showPaneMarks(page, dialog, facts, 'cap'))}`);
+        console.log(
+          `[${tag}] iguana-c0 cap: ${JSON.stringify(await showPaneMarks(page, dialog, facts, 'cap'))}`
+        );
         await record(shot('cap'), await panesShot(page));
         // Zoomed in on both panes, where the cap's letters have room.
         for (let step = 0; step < 6; step += 1) {
           await dialog.getByRole('button', { name: 'Zoom in the crease pattern' }).click();
           await dialog.getByRole('button', { name: 'Zoom in the folded figure' }).click();
         }
-        console.log(`[${tag}] iguana-c0 letters zoomed in: ${await dialog.locator('[data-layer-order-letter]').count()}`);
+        console.log(
+          `[${tag}] iguana-c0 letters zoomed in: ${await dialog.locator('[data-layer-order-letter]').count()}`
+        );
         await record(shot('cap-zoomed'), await panesShot(page));
       }
       await dropInspectorFacts(page);
       await dialog.getByRole('button', { name: 'Cancel' }).click();
-      await page.waitForFunction(() => window.__layerOrderOutcome !== null, null, { timeout: 30000 });
+      await page.waitForFunction(() => window.__layerOrderOutcome !== null, null, {
+        timeout: 30000,
+      });
     }
   };
 }
@@ -2369,17 +2903,26 @@ async function paneRefusalCases(page, url, record) {
     const { DEFAULT_FOLDED_MODEL } = await import('/src/lib/orieditaNativeMetadata.ts');
     const { DEFAULT_PAPER_STYLE } = await import('/src/lib/paper/paperStyle.ts');
     const { PAPER_STYLE_POLICIES } = await import('/src/lib/paper/paperStyleResolve.ts');
-    const { openLayerOrderDialog } = await import('/src/layer-order/dialog/layerOrderDialogGateway.ts');
+    const { openLayerOrderDialog } =
+      await import('/src/layer-order/dialog/layerOrderDialogGateway.ts');
     const { source, scene } = window.__layerOrderCheck;
     const editLines = () => {
-      const { lineStyle, lineWidth } = window.__treemakerWorkspaceStore.getState().oristudioCpViewport;
+      const { lineStyle, lineWidth } =
+        window.__treemakerWorkspaceStore.getState().oristudioCpViewport;
       return { lineStyle, lineWidth };
     };
     window.__layerOrderOutcome = null;
     openLayerOrderDialog({
       source: layerOrderSourceOf(source, DEFAULT_FOLDED_MODEL),
       record: null,
-      look: { style: DEFAULT_PAPER_STYLE, policy: PAPER_STYLE_POLICIES['folded-flat'], turnDeg: 0, side: 'front', xray: false, ...editLines() },
+      look: {
+        style: DEFAULT_PAPER_STYLE,
+        policy: PAPER_STYLE_POLICIES['folded-flat'],
+        turnDeg: 0,
+        side: 'front',
+        xray: false,
+        ...editLines(),
+      },
       shown: scene,
       name: 'Frame',
     }).then((outcome) => {
@@ -2399,7 +2942,12 @@ const LAYER_ORDER_CONTEXT_PROBE = () => {
   HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
     const context = original.call(this, kind, ...rest);
     const id = this.getAttribute('data-testid') ?? '';
-    if (context && /webgl/.test(String(kind)) && id.startsWith('layer-order-') && !this.__layerOrderProbed) {
+    if (
+      context &&
+      /webgl/.test(String(kind)) &&
+      id.startsWith('layer-order-') &&
+      !this.__layerOrderProbed
+    ) {
       this.__layerOrderProbed = true;
       made.push(id);
     }
@@ -2424,15 +2972,21 @@ async function panePhoneCases(page, url, record) {
   await openFigureInEdit(page, url, { theme: null, file: 'flat-folder/kabuto.fold' });
   const dialog = await openPanesDialog(page, 'Kabuto');
   const facts = await inspectorFacts(page);
-  const switchTo = (name) => dialog.getByRole('group', { name: 'Pane' }).getByRole('button', { name }).click();
-  console.log(`[phone] kabuto compound: ${JSON.stringify(await showPaneMarks(page, dialog, facts, 'compound'))}`);
+  const switchTo = (name) =>
+    dialog.getByRole('group', { name: 'Pane' }).getByRole('button', { name }).click();
+  console.log(
+    `[phone] kabuto compound: ${JSON.stringify(await showPaneMarks(page, dialog, facts, 'compound'))}`
+  );
   await previewSettled(page, dialog);
   await record('panes-phone-folded', await panesShot(page));
   await switchTo('Crease pattern');
   await record('panes-phone-crease-pattern', await panesShot(page));
-  if ((await dialog.getByRole('toolbar').count()) !== 0) throw new Error('a toolbar floats over the phone’s pane');
+  if ((await dialog.getByRole('toolbar').count()) !== 0)
+    throw new Error('a toolbar floats over the phone’s pane');
   await clearSentence(dialog);
-  console.log(`[phone] kabuto cap: ${JSON.stringify(await showPaneMarks(page, dialog, facts, 'cap'))}`);
+  console.log(
+    `[phone] kabuto cap: ${JSON.stringify(await showPaneMarks(page, dialog, facts, 'cap'))}`
+  );
   await dropInspectorFacts(page);
   await record('panes-phone-crease-pattern-offer', await panesShot(page));
   await switchTo('Folded');
@@ -2445,15 +2999,19 @@ async function panePhoneCases(page, url, record) {
   const fitted = await steadyShot(page, folded, { masked: false });
   await page.mouse.wheel(0, -400);
   const zoomed = await steadyShot(page, folded, { masked: false });
-  if ((await pixelDiff(page, fitted, zoomed)).differing === 0) throw new Error('the wheel never zoomed the folded pane');
+  if ((await pixelDiff(page, fitted, zoomed)).differing === 0)
+    throw new Error('the wheel never zoomed the folded pane');
   await switchTo('Crease pattern');
   await switchTo('Folded');
   const back = await steadyShot(page, folded, { masked: false });
   const kept = await pixelDiff(page, zoomed, back);
   const contexts = await page.evaluate(() => window.__layerOrderContexts());
-  console.log(`[phone] after switches: ${kept.differing} pixels moved; contexts made ${JSON.stringify(contexts)}`);
+  console.log(
+    `[phone] after switches: ${kept.differing} pixels moved; contexts made ${JSON.stringify(contexts)}`
+  );
   if (kept.differing !== 0) throw new Error('a switch of pane reset the folded pane’s camera');
-  if (contexts.length !== 2) throw new Error(`the dialog made ${contexts.length} WebGL contexts, not 2`);
+  if (contexts.length !== 2)
+    throw new Error(`the dialog made ${contexts.length} WebGL contexts, not 2`);
   const errors = await page.evaluate(() => window.__layerOrderErrors());
   if (errors.length > 0) throw new Error(`the window heard errors: ${JSON.stringify(errors)}`);
   await page.setViewportSize(VIEWPORT);
@@ -2523,12 +3081,16 @@ async function hostLookCases(page, url, record) {
     useSettingsStore.getState().setPaperStyleFields('display', fields);
     const store = window.__treemakerWorkspaceStore;
     // Every line, as a selection of the whole pattern folds it.
-    const lineIds = Array.from({ length: store.getState().oristudioCpDocument.summary.line_segments }, (_, index) => index + 1);
+    const lineIds = Array.from(
+      { length: store.getState().oristudioCpDocument.summary.line_segments },
+      (_, index) => index + 1
+    );
     await store.getState().foldOristudioCpDocument({ startingFaceId: 1, lineIds });
     const figure = store.getState().oristudioCpFoldedFigures.at(-1);
     if (!figure?.handle) throw new Error('Edit folded no figure');
     const runtime = await import('/src/store/workspaceStore/oristudioCpRuntime.ts');
-    const { effectiveObjectPaperStyle } = await import('/src/cp-workspace/paper/objectPaperStyle.ts');
+    const { effectiveObjectPaperStyle } =
+      await import('/src/cp-workspace/paper/objectPaperStyle.ts');
     const source = await runtime.getOristudioCpFoldedFigureSource(figure.handle);
     const scene = await runtime.getOristudioCpFoldedFigurePaperScene(figure.handle);
     window.__layerOrderCheck = { source, scene, style: effectiveObjectPaperStyle(figure) };
@@ -2539,9 +3101,16 @@ async function hostLookCases(page, url, record) {
   // Edit's viewport, fitted to the pattern and the figure beside it.
   await page.getByRole('toolbar').getByRole('button', { name: 'Fit', exact: true }).first().click();
   await page.mouse.move(1, 1);
-  const editShot = await steadyShot(page, page.locator('.cp-panel__viewport').first(), { masked: false });
-  let dialog = await openPanesDialog(page, 'Kabuto', { turnDeg: edit.rotation, xray: edit.displayStyle === 'Transparent3' });
-  await record('host-edit-figure', { 'side-by-side': await sideBySide(page, editShot, await foldedPaneShot(page, dialog)) });
+  const editShot = await steadyShot(page, page.locator('.cp-panel__viewport').first(), {
+    masked: false,
+  });
+  let dialog = await openPanesDialog(page, 'Kabuto', {
+    turnDeg: edit.rotation,
+    xray: edit.displayStyle === 'Transparent3',
+  });
+  await record('host-edit-figure', {
+    'side-by-side': await sideBySide(page, editShot, await foldedPaneShot(page, dialog)),
+  });
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await page.waitForFunction(() => window.__layerOrderOutcome !== null, null, { timeout: 30000 });
 
@@ -2551,9 +3120,17 @@ async function hostLookCases(page, url, record) {
     await handleMenuAction('view.diagram');
   });
   await page.getByRole('button', { name: 'Link a pattern…' }).first().click();
-  await page.getByRole('group', { name: 'Show as' }).getByRole('button', { name: 'Folded' }).click();
-  await page.getByRole('listbox', { name: 'Patterns' }).getByRole('option', { name: 'Pattern 1' }).click();
-  await page.getByRole('button', { name: 'Adjust Pose' }).waitFor({ state: 'visible', timeout: 60000 });
+  await page
+    .getByRole('group', { name: 'Show as' })
+    .getByRole('button', { name: 'Folded' })
+    .click();
+  await page
+    .getByRole('listbox', { name: 'Patterns' })
+    .getByRole('option', { name: 'Pattern 1' })
+    .click();
+  await page
+    .getByRole('button', { name: 'Adjust Pose' })
+    .waitFor({ state: 'visible', timeout: 60000 });
   await page.getByRole('button', { name: 'Adjust Pose' }).click();
   const pose = page.getByRole('toolbar', { name: 'Pose' });
   await pose.waitFor({ state: 'visible', timeout: 60000 });
@@ -2571,20 +3148,35 @@ async function hostLookCases(page, url, record) {
   // Pose's stage: the page left of the Step pane, under the header.
   await page.mouse.move(1, 1);
   await page.waitForTimeout(1000);
-  const poseShot = await page.screenshot({ clip: { x: 50, y: 72, width: 1070, height: 760 }, animations: 'disabled' });
+  const poseShot = await page.screenshot({
+    clip: { x: 50, y: 72, width: 1070, height: 760 },
+    animations: 'disabled',
+  });
   const look = await page.evaluate(async (render) => {
     const state = window.__treemakerWorkspaceStore.getState();
     const { diagramScenePaintStyle } = await import('/src/diagram/pictures/diagramPaperStyle.ts');
     const runtime = await import('/src/store/workspaceStore/oristudioCpRuntime.ts');
     const figure = await runtime.foldOristudioCpDocument(1, 'Order5');
     const back = render.side === 'back';
-    if (back) await runtime.setOristudioCpFoldedFigureModel(figure.handle, { ...figure.snapshot.model, state: 'Back1' });
+    if (back)
+      await runtime.setOristudioCpFoldedFigureModel(figure.handle, {
+        ...figure.snapshot.model,
+        state: 'Back1',
+      });
     const source = await runtime.getOristudioCpFoldedFigureSource(figure.handle);
     const scene = await runtime.getOristudioCpFoldedFigurePaperScene(figure.handle);
-    window.__layerOrderCheck = { source, scene, style: diagramScenePaintStyle(state.diagram.style, false) };
+    window.__layerOrderCheck = {
+      source,
+      scene,
+      style: diagramScenePaintStyle(state.diagram.style, false),
+    };
     return { turnDeg: render.rotationDeg, side: render.side };
   }, posed);
-  dialog = await openPanesDialog(page, 'Step 1', { policy: 'diagram-workspace', turnDeg: look.turnDeg, side: look.side });
+  dialog = await openPanesDialog(page, 'Step 1', {
+    policy: 'diagram-workspace',
+    turnDeg: look.turnDeg,
+    side: look.side,
+  });
   const diagramPane = await foldedPaneShot(page, dialog);
   await record('host-pose', { 'side-by-side': await sideBySide(page, poseShot, diagramPane) });
   await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -2593,7 +3185,13 @@ async function hostLookCases(page, url, record) {
   const card = page.getByRole('listbox', { name: 'Steps' }).getByRole('option').first();
   await card.waitFor({ state: 'visible', timeout: 30000 });
   await page.waitForTimeout(1500);
-  await record('host-diagram-step', { 'side-by-side': await sideBySide(page, await steadyShot(page, card, { masked: false }), diagramPane) });
+  await record('host-diagram-step', {
+    'side-by-side': await sideBySide(
+      page,
+      await steadyShot(page, card, { masked: false }),
+      diagramPane
+    ),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -2605,7 +3203,11 @@ const INSPECTOR_FIGURES = PANE_FIGURES.filter((figure) => figure.name !== 'r271-
 async function rowSentences(dialog) {
   const list = dialog.getByRole('region', { name: /^Constraints/ });
   if ((await list.getByRole('listitem').count()) === 0) return [];
-  return list.getByRole('listitem').evaluateAll((rows) => rows.map((row) => row.querySelector('button')?.getAttribute('aria-label') ?? ''));
+  return list
+    .getByRole('listitem')
+    .evaluateAll((rows) =>
+      rows.map((row) => row.querySelector('button')?.getAttribute('aria-label') ?? '')
+    );
 }
 
 async function untilRows(page, dialog, expected, what) {
@@ -2616,7 +3218,9 @@ async function untilRows(page, dialog, expected, what) {
     if (JSON.stringify(rows) === JSON.stringify(expected)) return rows;
     await page.waitForTimeout(100);
   }
-  throw new Error(`${what}: the list reads ${JSON.stringify(rows)}, not ${JSON.stringify(expected)}`);
+  throw new Error(
+    `${what}: the list reads ${JSON.stringify(rows)}, not ${JSON.stringify(expected)}`
+  );
 }
 
 /** The status row's text, once the count has a number (or says there is none to give). */
@@ -2640,15 +3244,18 @@ async function statusText(page, dialog) {
  */
 async function findClash(page, budgetMs) {
   return page.evaluate(async (budgetMs) => {
-    const { constraintSeen, LAYER_ORDER_LIMITS } = await import('/src/layer-order/engine/layerOrderEngine.ts');
+    const { constraintSeen, LAYER_ORDER_LIMITS } =
+      await import('/src/layer-order/engine/layerOrderEngine.ts');
     const { runtime, open, partners, letter } = window.__layerOrderCheck.figure;
     const frontUp = open.opened.front_up;
     const verbs = ['in_front_of', 'behind'];
     const sentences = [];
     for (const [subject, objects] of partners) {
-      for (const object of objects) for (const verb of verbs) sentences.push({ subject, object, verb });
+      for (const object of objects)
+        for (const verb of verbs) sentences.push({ subject, object, verb });
     }
-    const seen = (s) => constraintSeen(s.subject, s.verb, s.object, 'front', frontUp[s.object] === 1);
+    const seen = (s) =>
+      constraintSeen(s.subject, s.verb, s.object, 'front', frontUp[s.object] === 1);
     const named = (s) => ({ subject: letter(s.subject), object: letter(s.object), verb: s.verb });
     const until = Date.now() + budgetMs;
     for (const s of sentences) {
@@ -2664,11 +3271,17 @@ async function findClash(page, budgetMs) {
         if (committed.verdict !== 'committed') continue;
         const pairs = committed.open_pairs;
         for (let i = 0; i + 1 < pairs.length; i += 2) {
-          for (const [subject, object] of [[pairs[i], pairs[i + 1]], [pairs[i + 1], pairs[i]]]) {
+          for (const [subject, object] of [
+            [pairs[i], pairs[i + 1]],
+            [pairs[i + 1], pairs[i]],
+          ]) {
             for (const verb of verbs) {
               if (Date.now() > until) return null;
               const b = { subject, object, verb };
-              const both = await runtime.engine.previewList([seen(a), seen(b)], LAYER_ORDER_LIMITS.preview);
+              const both = await runtime.engine.previewList(
+                [seen(a), seen(b)],
+                LAYER_ORDER_LIMITS.preview
+              );
               if (both.verdict === 'cant_fit') return { first: named(a), clash: named(b) };
             }
           }
@@ -2703,7 +3316,9 @@ async function buildSentence(page, dialog, { subject, verb, objects }) {
 /** Add what the builder holds; fails when Add waits. */
 async function addSentence(page, dialog) {
   if ((await addButton(dialog).getAttribute('aria-disabled')) === 'true') {
-    throw new Error(`Add waits: ${await addButton(dialog).getAttribute('title')} (hint: ${await hintText(dialog)})`);
+    throw new Error(
+      `Add waits: ${await addButton(dialog).getAttribute('title')} (hint: ${await hintText(dialog)})`
+    );
   }
   await addButton(dialog).click();
   // The commit lands when the sentence clears.
@@ -2732,12 +3347,16 @@ async function untilShown(page, dialog, expected, what) {
     if (JSON.stringify(shown) === JSON.stringify(expected)) return shown;
     await page.waitForTimeout(100);
   }
-  throw new Error(`${what}: the inspector shows ${JSON.stringify(shown)}, not ${JSON.stringify(expected)}`);
+  throw new Error(
+    `${what}: the inspector shows ${JSON.stringify(shown)}, not ${JSON.stringify(expected)}`
+  );
 }
 
 /** The page's accel key, as its shortcuts read it: Cmd on Apple platforms, Ctrl elsewhere. */
 async function accelOf(page) {
-  return page.evaluate(async () => ((await import('/src/platform/runtime.ts')).isApplePlatform() ? 'Meta' : 'Control'));
+  return page.evaluate(async () =>
+    (await import('/src/platform/runtime.ts')).isApplePlatform() ? 'Meta' : 'Control'
+  );
 }
 
 /**
@@ -2758,7 +3377,10 @@ async function undoEveryStep(page, dialog, { subject, objects, press, onEmpty = 
   // The pane once any flash has faded: the order on screen alone.
   const paneShot = async () => {
     await page.mouse.move(1, 1);
-    await dialog.locator('[data-layer-order-flash]').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
+    await dialog
+      .locator('[data-layer-order-flash]')
+      .waitFor({ state: 'detached', timeout: 10000 })
+      .catch(() => {});
     return steadyShot(page, folded, { masked: false });
   };
   const before = await paneShot();
@@ -2777,7 +3399,8 @@ async function undoEveryStep(page, dialog, { subject, objects, press, onEmpty = 
   await press(addButton(dialog));
   const deadline = Date.now() + 30000;
   let rows = [];
-  while (Date.now() < deadline && (rows = await rowSentences(dialog)).length !== 1) await page.waitForTimeout(100);
+  while (Date.now() < deadline && (rows = await rowSentences(dialog)).length !== 1)
+    await page.waitForTimeout(100);
   if (rows.length !== 1) throw new Error(`Add: the list reads ${JSON.stringify(rows)}`);
   const [sentence] = rows;
   trail.push(await inspectorShown(dialog));
@@ -2796,13 +3419,17 @@ async function undoEveryStep(page, dialog, { subject, objects, press, onEmpty = 
 
 /** The buttons a list row holds, by name: its own (the whole sentence) and its trash, and nothing per object (D21). */
 async function rowButtonNames(row) {
-  return row.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
+  return row
+    .getByRole('button')
+    .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
 }
 
 /** A grouped row's first comma, against the chip before it: the gap, px, how far above its foot it sits, and its opacity. */
 async function commaAfterFirstObject(row) {
   return row.evaluate((item) => {
-    const mark = [...item.querySelectorAll('span')].find((span) => span.children.length === 0 && span.textContent === ',');
+    const mark = [...item.querySelectorAll('span')].find(
+      (span) => span.children.length === 0 && span.textContent === ','
+    );
     const chip = mark?.previousElementSibling;
     if (!mark || !chip) return null;
     const box = mark.getBoundingClientRect();
@@ -2839,30 +3466,49 @@ function inspectorCases(theme) {
       const facts = await inspectorFacts(page);
       const shot = (state) => `inspector-${tag}-${figure.name}-${state}`;
       const status = await statusText(page, dialog);
-      console.log(`[${tag}] ${figure.name} opened: ${status}; ${facts.subjects.length} faces with choices`);
+      console.log(
+        `[${tag}] ${figure.name} opened: ${status}; ${facts.subjects.length} faces with choices`
+      );
       await record(shot('ready'), await dialogShot(page));
-      check((await dialog.getByText(/Apply keeps the order on screen/).count()) === 0, 'no routine foot note (spec §6.7)');
+      check(
+        (await dialog.getByText(/Apply keeps the order on screen/).count()) === 0,
+        'no routine foot note (spec §6.7)'
+      );
 
       // A subject picked on the crease pattern, by a click inside its face.
       // The subject with the fewest open faces, two at least: a compound sentence, quick to check.
-      const ranked = [...facts.subjects].sort((a, b) => facts.partners[a].length - facts.partners[b].length);
+      const ranked = [...facts.subjects].sort(
+        (a, b) => facts.partners[a].length - facts.partners[b].length
+      );
       const subject = ranked.find((s) => facts.partners[s].length >= 2) ?? ranked[0];
       await pickSubjectOnPane(page, dialog, 'pattern', subject, facts.faceOf[subject]);
       const objectsHint = await hintText(dialog);
-      console.log(`[${tag}] ${figure.name}: subject ${subject}, ${facts.partners[subject].length} open faces: ${facts.partners[subject].join(',')}`);
-      check(/Pick (one of the \d+|the) (labelled|tinted) face/.test(objectsHint), `the hint asks for an object: “${objectsHint}”`);
+      console.log(
+        `[${tag}] ${figure.name}: subject ${subject}, ${facts.partners[subject].length} open faces: ${facts.partners[subject].join(',')}`
+      );
+      check(
+        /Pick (one of the \d+|the) (labelled|tinted) face/.test(objectsHint),
+        `the hint asks for an object: “${objectsHint}”`
+      );
       // Objects where their letters can be clicked: on the folded figure first, else on the crease pattern.
       const clickable = [];
       const findClickable = async () => {
         for (const letter of facts.partners[subject]) {
-          const on = (await letterPoint(dialog, 'folded', letter)) ? 'folded' : (await letterPoint(dialog, 'pattern', letter)) ? 'pattern' : null;
+          const on = (await letterPoint(dialog, 'folded', letter))
+            ? 'folded'
+            : (await letterPoint(dialog, 'pattern', letter))
+              ? 'pattern'
+              : null;
           if (on) clickable.push({ letter, on });
         }
       };
       await findClickable();
       if (clickable.length === 0) {
         // Too small to letter at Fit (D7's addition): zoomed in, as the hint says, the letters find room.
-        check(/Zoom in to see their letters/.test(objectsHint), 'the hint says to zoom in for the letters');
+        check(
+          /Zoom in to see their letters/.test(objectsHint),
+          'the hint says to zoom in for the letters'
+        );
         // Toward the subject, where the nearest faces on offer keep their letters.
         const toward = await ringPoint(dialog, 'pattern', facts.faceOf[subject]);
         for (let step = 0; step < 8 && clickable.length === 0; step += 1) {
@@ -2873,13 +3519,18 @@ function inspectorCases(theme) {
         }
         await record(shot('zoomed-letters'), await dialogShot(page));
       }
-      const [first, second] = [...clickable.map((c) => c.letter), ...facts.partners[subject].filter((l) => !clickable.some((c) => c.letter === l))];
+      const [first, second] = [
+        ...clickable.map((c) => c.letter),
+        ...facts.partners[subject].filter((l) => !clickable.some((c) => c.letter === l)),
+      ];
       const pane = clickable[0]?.on ?? null;
       if (pane) await pickObjectsOnPane(page, dialog, pane, [first]);
       else await pickObjectsFromMenu(page, dialog, [first]);
       const previewed = await previewKeptTrying(page, dialog);
       const where = pane ? `on the ${pane} pane` : 'from the object menu (no letter clickable yet)';
-      console.log(`[${tag}] ${figure.name}: ${subject} in front of ${first}, picked ${where}: “${previewed}”`);
+      console.log(
+        `[${tag}] ${figure.name}: ${subject} in front of ${first}, picked ${where}: “${previewed}”`
+      );
       await record(shot('preview'), await dialogShot(page));
       const folded = dialog.locator('[data-layer-order-pane="folded"]');
       const inFront = await steadyShot(page, folded, { masked: false });
@@ -2889,7 +3540,9 @@ function inspectorCases(theme) {
       const verbMenu = page.getByRole('menu', { name: 'Verb' });
       await verbMenu.getByRole('menuitemradio', { name: 'behind', exact: true }).hover();
       await previewSettled(page, dialog);
-      await record(shot('verb-pointed'), { dialog: await steadyShot(page, dialog, { masked: false }) });
+      await record(shot('verb-pointed'), {
+        dialog: await steadyShot(page, dialog, { masked: false }),
+      });
       const behind = await steadyShot(page, folded, { masked: false });
       const verbDiff = await pixelDiff(page, inFront, behind);
       // With one picture from this side, every order that fits looks the same: nothing can move.
@@ -2904,17 +3557,26 @@ function inspectorCases(theme) {
       // Compound: a second object (D21), and Add's label says so.
       if (second) {
         const secondPane = (await letterPoint(dialog, 'folded', second)) ? 'folded' : 'pattern';
-        if (await letterPoint(dialog, secondPane, second)) await pickObjectsOnPane(page, dialog, secondPane, [second]);
+        if (await letterPoint(dialog, secondPane, second))
+          await pickObjectsOnPane(page, dialog, secondPane, [second]);
         else await pickObjectsFromMenu(page, dialog, [second]);
         const compoundHint = await previewKeptTrying(page, dialog);
-        check((await addButton(dialog).innerText()) === 'Add constraints', 'two objects: “Add constraints”');
-        check(compoundHint.includes('Shift-click to pick more faces'), `the hint says more can be picked: “${compoundHint}”`);
+        check(
+          (await addButton(dialog).innerText()) === 'Add constraints',
+          'two objects: “Add constraints”'
+        );
+        check(
+          compoundHint.includes('Shift-click to pick more faces'),
+          `the hint says more can be picked: “${compoundHint}”`
+        );
         await record(shot('compound'), await dialogShot(page));
       }
       const objects = [first, second].filter(Boolean).sort();
       if ((await addButton(dialog).getAttribute('aria-disabled')) === 'true') {
         // This pair can't go in front together; take the first alone.
-        console.log(`[${tag}] ${figure.name}: ${subject} in front of ${objects.join(', ')} waits: ${await hintText(dialog)}`);
+        console.log(
+          `[${tag}] ${figure.name}: ${subject} in front of ${objects.join(', ')} waits: ${await hintText(dialog)}`
+        );
         await clearSentence(dialog);
         await buildSentence(page, dialog, { subject, objects: [first] });
         objects.splice(0, objects.length, first);
@@ -2923,10 +3585,16 @@ function inspectorCases(theme) {
       const flash = await dialog.locator('[data-layer-order-flash]').count();
       const sentence = `${subject} in front of ${objects.join(', ')}`;
       await untilRows(page, dialog, [sentence], 'compound Add');
-      check(true, `Add committed “${sentence}” as one row; the flash ${flash > 0 ? 'shows' : 'had nothing to show'}`);
+      check(
+        true,
+        `Add committed “${sentence}” as one row; the flash ${flash > 0 ? 'shows' : 'had nothing to show'}`
+      );
       if (flash > 0) {
         await page.waitForTimeout(1900);
-        check((await dialog.locator('[data-layer-order-flash]').count()) === 0, 'the flash is one 1.6 s fade (Round3:172-176)');
+        check(
+          (await dialog.locator('[data-layer-order-flash]').count()) === 0,
+          'the flash is one 1.6 s fade (Round3:172-176)'
+        );
       }
       await record(shot('added'), await dialogShot(page));
 
@@ -2941,7 +3609,10 @@ function inspectorCases(theme) {
           `the grouped row holds its own button and its trash, no per-object × (${JSON.stringify(buttons)})`
         );
         const comma = await commaAfterFirstObject(row);
-        check(comma !== null && comma.gap >= 0 && comma.gap < 6 && comma.opacity === '1', `a comma right after the first object (${JSON.stringify(comma)})`);
+        check(
+          comma !== null && comma.gap >= 0 && comma.gap < 6 && comma.opacity === '1',
+          `a comma right after the first object (${JSON.stringify(comma)})`
+        );
       }
 
       // Every action one undo step: from an empty list, the sentence one pick at a time, then Add; ⌘Z back to
@@ -2956,8 +3627,14 @@ function inspectorCases(theme) {
         onEmpty: async () => record(shot('undone-to-empty'), await dialogShot(page)),
       });
       check(walk.sentence === sentence, `the walk built “${walk.sentence}”`);
-      check(true, `⌘Z took back all ${walk.steps} actions (each pick, then the Add) to the empty sentence, and ⇧⌘Z took them again`);
-      check(walk.moved === 0, `⌘Z put the order back exactly: the folded pane as before the walk (${walk.moved} pixels differ)`);
+      check(
+        true,
+        `⌘Z took back all ${walk.steps} actions (each pick, then the Add) to the empty sentence, and ⇧⌘Z took them again`
+      );
+      check(
+        walk.moved === 0,
+        `⌘Z put the order back exactly: the folded pane as before the walk (${walk.moved} pixels differ)`
+      );
       await record(shot('redone'), await dialogShot(page));
 
       if (objects.length === 2) {
@@ -2972,7 +3649,10 @@ function inspectorCases(theme) {
         await untilRows(page, dialog, [], 'Redo of the trash');
         await page.keyboard.press(`${await accelOf(page)}+z`);
         await untilRows(page, dialog, [sentence], '⌘Z of the trash');
-        check(true, 'the grouped row’s trash removes it whole, as one step: Undo, Redo and ⌘Z step it');
+        check(
+          true,
+          'the grouped row’s trash removes it whole, as one step: Undo, Redo and ⌘Z step it'
+        );
       }
 
       // The back side: the list reads from it, the figure turns over.
@@ -2994,10 +3674,13 @@ function inspectorCases(theme) {
       if ((await way.getAttribute('aria-disabled')) !== 'true') {
         await way.click();
         const deadline = Date.now() + 30000;
-        while (Date.now() < deadline && ((await pager.textContent())?.trim() ?? '') === before) await page.waitForTimeout(100);
+        while (Date.now() < deadline && ((await pager.textContent())?.trim() ?? '') === before)
+          await page.waitForTimeout(100);
       }
       const after = (await pager.textContent())?.trim() ?? '';
-      console.log(`[${tag}] ${figure.name} X-ray: “${xrayStatus}”, stepper “${before}” → “${after}”`);
+      console.log(
+        `[${tag}] ${figure.name} X-ray: “${xrayStatus}”, stepper “${before}” → “${after}”`
+      );
       check(/layer order/.test(xrayStatus), 'X-ray counts layer orders (D5)');
       await record(shot('xray-step'), await dialogShot(page));
       await viewTool(dialog, 'X-ray');
@@ -3008,25 +3691,54 @@ function inspectorCases(theme) {
         await dialog.getByRole('button', { name: 'Clear all' }).click();
         await untilRows(page, dialog, [], 'Clear all');
         if (clash.first) {
-          await buildSentence(page, dialog, { subject: clash.first.subject, verb: clash.first.verb, objects: [clash.first.object] });
+          await buildSentence(page, dialog, {
+            subject: clash.first.subject,
+            verb: clash.first.verb,
+            objects: [clash.first.object],
+          });
           await addSentence(page, dialog);
         }
-        const reason = await buildSentence(page, dialog, { subject: clash.clash.subject, verb: clash.clash.verb, objects: [clash.clash.object] });
+        const reason = await buildSentence(page, dialog, {
+          subject: clash.clash.subject,
+          verb: clash.clash.verb,
+          objects: [clash.clash.object],
+        });
         check(/^Can’t fit/.test(reason), `can't fit: “${reason}”`);
-        check((await addButton(dialog).getAttribute('aria-disabled')) === 'true', 'Add waits on a can’t-fit');
-        const danger = await dialog.locator('[data-layer-order-letter][data-tone="danger"]').evaluateAll((chips) => chips.map((chip) => chip.closest('[data-layer-order-marks]')?.getAttribute('data-layer-order-marks')));
-        check(danger.includes('pattern') && danger.includes('folded'), `the clash's letters are danger on both panes (${JSON.stringify(danger)})`);
+        check(
+          (await addButton(dialog).getAttribute('aria-disabled')) === 'true',
+          'Add waits on a can’t-fit'
+        );
+        const danger = await dialog
+          .locator('[data-layer-order-letter][data-tone="danger"]')
+          .evaluateAll((chips) =>
+            chips.map((chip) =>
+              chip.closest('[data-layer-order-marks]')?.getAttribute('data-layer-order-marks')
+            )
+          );
+        check(
+          danger.includes('pattern') && danger.includes('folded'),
+          `the clash's letters are danger on both panes (${JSON.stringify(danger)})`
+        );
         if (clash.first) {
           const marked = await dialog.locator('li[data-mark="clash"]').count();
           check(marked > 0, 'the clashing row is marked');
         }
         await page.mouse.move(1, 1);
-        const calm = await steadyShot(page, dialog.locator('[data-layer-order-pane="pattern"]'), { masked: false });
+        const calm = await steadyShot(page, dialog.locator('[data-layer-order-pane="pattern"]'), {
+          masked: false,
+        });
         await record(shot('cant-fit'), await dialogShot(page));
         await dialog.getByRole('alert').filter({ hasText: 'Can’t fit' }).hover();
-        const strong = await steadyShot(page, dialog.locator('[data-layer-order-pane="pattern"]'), { masked: false });
-        check((await pixelDiff(page, calm, strong)).differing > 0, 'pointing at the reason strengthens the tints');
-        await record(shot('cant-fit-reason'), { dialog: await steadyShot(page, dialog, { masked: false }) });
+        const strong = await steadyShot(page, dialog.locator('[data-layer-order-pane="pattern"]'), {
+          masked: false,
+        });
+        check(
+          (await pixelDiff(page, calm, strong)).differing > 0,
+          'pointing at the reason strengthens the tints'
+        );
+        await record(shot('cant-fit-reason'), {
+          dialog: await steadyShot(page, dialog, { masked: false }),
+        });
         await clearSentence(dialog);
       } else {
         console.log(`[${tag}] ${figure.name}: no can't-fit searched or found in budget`);
@@ -3058,9 +3770,15 @@ function inspectorCases(theme) {
 const TINY_BUDGET_PROBE = () => {
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...rest) {
-    if (window.__layerOrderTinyBudget && message && message.type === 'APPLY' && message.path?.[0] === 'previewList') {
+    if (
+      window.__layerOrderTinyBudget &&
+      message &&
+      message.type === 'APPLY' &&
+      message.path?.[0] === 'previewList'
+    ) {
       const limits = message.argumentList?.[1];
-      if (limits?.type === 'RAW') limits.value = { ...limits.value, maxNodes: 1, fastNodes: 0, deadlineMs: 0 };
+      if (limits?.type === 'RAW')
+        limits.value = { ...limits.value, maxNodes: 1, fastNodes: 0, deadlineMs: 0 };
       window.__layerOrderTinyBudgetHits = (window.__layerOrderTinyBudgetHits ?? 0) + 1;
     }
     return post.call(this, message, ...rest);
@@ -3102,10 +3820,13 @@ async function inspectorTimeoutCase(page, url, record) {
     const hits = await page.evaluate(() => window.__layerOrderTinyBudgetHits ?? 0);
     throw new Error(`no sentence ran out of a tiny budget on kabuto (${hits} previews shrunk)`);
   }
-  console.log(`[timeout] ${timedOut.subject} ${timedOut.verb} ${timedOut.object}: “${timedOut.hint}”`);
+  console.log(
+    `[timeout] ${timedOut.subject} ${timedOut.verb} ${timedOut.object}: “${timedOut.hint}”`
+  );
   const hint = await hintText(dialog);
   if (!/^Couldn’t check .* in time\./.test(hint)) throw new Error(`the hint: ${hint}`);
-  if ((await addButton(dialog).getAttribute('aria-disabled')) !== 'true') throw new Error('Add is offered after a timeout (D8)');
+  if ((await addButton(dialog).getAttribute('aria-disabled')) !== 'true')
+    throw new Error('Add is offered after a timeout (D8)');
   await record('inspector-timed-out', await dialogShot(page));
   await page.evaluate(() => {
     window.__layerOrderTinyBudget = false;
@@ -3138,7 +3859,10 @@ async function inspectorHoverCost(page, url) {
   const points = [];
   for (let row = 0; row < 4; row += 1) {
     for (let col = 0; col < 10; col += 1) {
-      points.push({ x: pane.x + pane.width * (0.2 + 0.06 * col), y: pane.y + pane.height * (0.25 + 0.12 * row) });
+      points.push({
+        x: pane.x + pane.width * (0.2 + 0.06 * col),
+        y: pane.y + pane.height * (0.25 + 0.12 * row),
+      });
     }
   }
   await page.mouse.move(points[0].x, points[0].y);
@@ -3168,7 +3892,9 @@ async function inspectorHoverCost(page, url) {
       if (fn.functionName in counts && fn.ranges[0]) counts[fn.functionName] += fn.ranges[0].count;
     }
   }
-  console.log(`[hover cost] iguana-c0, ${points.length} pointer moves on the crease pattern: ${JSON.stringify(counts)}`);
+  console.log(
+    `[hover cost] iguana-c0, ${points.length} pointer moves on the crease pattern: ${JSON.stringify(counts)}`
+  );
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await dialogOutcome(page);
 }
@@ -3184,9 +3910,11 @@ async function foldInsideScene(page) {
   return page.evaluate(async () => {
     const { layerOrderSourceOf } = await import('/src/lib/layerOrder/layerOrderSource.ts');
     const { DEFAULT_FOLDED_MODEL } = await import('/src/lib/orieditaNativeMetadata.ts');
-    const { createLayerOrderRuntime } = await import('/src/layer-order/engine/layerOrderRuntime.ts');
+    const { createLayerOrderRuntime } =
+      await import('/src/layer-order/engine/layerOrderRuntime.ts');
     const { LAYER_ORDER_LIMITS } = await import('/src/layer-order/engine/layerOrderEngine.ts');
-    const { layerOrderSceneRelations } = await import('/src/layer-order/engine/layerOrderSceneRelations.ts');
+    const { layerOrderSceneRelations } =
+      await import('/src/layer-order/engine/layerOrderSceneRelations.ts');
     const check = window.__layerOrderCheck;
     const { scene } = check;
     const source = layerOrderSourceOf(check.source, DEFAULT_FOLDED_MODEL);
@@ -3208,11 +3936,21 @@ async function foldInsideScene(page) {
                 if (!faces.includes(face) || !faces.includes(under)) return spot;
                 const rest = faces.filter((f) => f !== face);
                 const at = rest.indexOf(under) + 1;
-                return { ...spot, faces_top_to_bottom: [...rest.slice(0, at), face, ...rest.slice(at)] };
+                return {
+                  ...spot,
+                  faces_top_to_bottom: [...rest.slice(0, at), face, ...rest.slice(at)],
+                };
               }),
             };
-            const outcome = await runtime.engine.openShowing(source, layerOrderSceneRelations(forged), LAYER_ORDER_LIMITS.open);
-            const on = outcome.status === 'refused' ? null : outcome.opened?.opened_on ?? outcome.opened_on;
+            const outcome = await runtime.engine.openShowing(
+              source,
+              layerOrderSceneRelations(forged),
+              LAYER_ORDER_LIMITS.open
+            );
+            const on =
+              outcome.status === 'refused'
+                ? null
+                : (outcome.opened?.opened_on ?? outcome.opened_on);
             if (on?.kind === 'closest' && on.inside) {
               check.inside = forged;
               return { tries: tried.size, moved: on.moved, inside: on.inside };
@@ -3236,23 +3974,33 @@ async function foldInsideScene(page) {
 async function inspectorNoticeCase(page, url, record) {
   await openFigureInEdit(page, url, { theme: null, file: 'flat-folder/kabuto.fold' });
   const found = await foldInsideScene(page);
-  console.log(`[notice] forged in ${found.tries} tries: ${JSON.stringify(found.inside)} (moved ${found.moved})`);
+  console.log(
+    `[notice] forged in ${found.tries} tries: ${JSON.stringify(found.inside)} (moved ${found.moved})`
+  );
   if (!found.inside) throw new Error('no forged order broke a fold on kabuto');
   const dialog = await openPanesDialog(page, 'Kabuto', { inside: true });
   const letters = await page.evaluate(async (face) => {
     const { faceLettersOf } = await import('/src/layer-order/engine/faceIndex.ts');
     return faceLettersOf(window.__layerOrderCheck.scene).letterOf(face);
   }, found.inside.face);
-  const note = dialog.getByText(/can’t fold here: face \S+ sits inside the fold at a crease through it\. Showing the nearest order that folds\./);
+  const note = dialog.getByText(
+    /can’t fold here: face \S+ sits inside the fold at a crease through it\. Showing the nearest order that folds\./
+  );
   await note.waitFor({ state: 'visible', timeout: 30000 });
   const text = await note.textContent();
   console.log(`[notice] the foot: “${text}”`);
-  if (!text.startsWith('Edit’s order can’t fold here: face ')) throw new Error(`the foot names the host: ${text}`);
-  if (!text.includes(`face ${letters} `)) throw new Error(`the foot names face ${letters}: ${text}`);
+  if (!text.startsWith('Edit’s order can’t fold here: face '))
+    throw new Error(`the foot names the host: ${text}`);
+  if (!text.includes(`face ${letters} `))
+    throw new Error(`the foot names face ${letters}: ${text}`);
   const lit = (pane) =>
     dialog.locator(`[data-layer-order-marks="${pane}"]`).evaluate(
       (marks, face) => ({
-        crease: Number(marks.querySelector('[data-layer-order-crease]')?.getAttribute('data-layer-order-crease') ?? 0),
+        crease: Number(
+          marks
+            .querySelector('[data-layer-order-crease]')
+            ?.getAttribute('data-layer-order-crease') ?? 0
+        ),
         ring: marks.querySelector(`[data-layer-order-ring="${face}"]`) !== null,
       }),
       found.inside.face
@@ -3260,18 +4008,25 @@ async function inspectorNoticeCase(page, url, record) {
   for (const pane of ['pattern', 'folded']) {
     const marks = await lit(pane);
     console.log(`[notice] ${pane}: crease segments ${marks.crease}, face ringed ${marks.ring}`);
-    if (marks.crease < 1 || !marks.ring) throw new Error(`the ${pane} pane does not light the face and its crease`);
+    if (marks.crease < 1 || !marks.ring)
+      throw new Error(`the ${pane} pane does not light the face and its crease`);
   }
   await record('inspector-notice-lit', await dialogShot(page));
   // A face picked takes the panes: the notice's marks step aside, and come back while the note is pointed at.
   const facts = await inspectorFacts(page);
-  await pickSubjectFromMenu(page, dialog, facts.subjects.find((s) => s !== letters) ?? facts.subjects[0]);
+  await pickSubjectFromMenu(
+    page,
+    dialog,
+    facts.subjects.find((s) => s !== letters) ?? facts.subjects[0]
+  );
   const aside = await lit('pattern');
   if (aside.crease !== 0) throw new Error('the crease stays lit with a subject picked');
   await note.hover();
   const back = await lit('pattern');
   if (back.crease < 1) throw new Error('pointing at the note does not light the crease again');
-  await record('inspector-notice-hovered', { dialog: await steadyShot(page, dialog, { masked: false }) });
+  await record('inspector-notice-hovered', {
+    dialog: await steadyShot(page, dialog, { masked: false }),
+  });
   // On a phone the note wraps, whole, over Cancel and Apply: no title to hover there (U10's review).
   await page.setViewportSize(PHONE);
   await page.waitForTimeout(600);
@@ -3286,7 +4041,8 @@ async function inspectorNoticeCase(page, url, record) {
   });
   console.log(`[notice] on a phone: ${JSON.stringify(phone)}`);
   await record('inspector-notice-phone', await dialogShot(page));
-  if (!phone.whole || !phone.above) throw new Error(`the note is cut on a phone: ${JSON.stringify(phone)}`);
+  if (!phone.whole || !phone.above)
+    throw new Error(`the note is cut on a phone: ${JSON.stringify(phone)}`);
   await page.setViewportSize(VIEWPORT);
   await dropInspectorFacts(page);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -3306,40 +4062,58 @@ function inspectorCoarseCases(browserName) {
     const playwright = await import('playwright');
     const browser = await playwright[browserName].launch();
     try {
-      const context = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+      const context = await browser.newContext({
+        viewport: PHONE,
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 1,
+      });
       await context.addInitScript(TINY_BUDGET_PROBE);
       if (browserName === 'webkit') {
         // WebKit refuses a module worker's imports from the dev server under its COEP unless each says
         // it may be embedded; a production build serves no such imports. The dev server's, here.
         const origin = new URL(url).origin;
-        await context.route((asked) => asked.protocol === 'http:' && asked.origin === origin, async (route) => {
-          const response = await route.fetch();
-          await route.fulfill({ response, headers: { ...response.headers(), 'cross-origin-resource-policy': 'same-origin' } });
-        });
+        await context.route(
+          (asked) => asked.protocol === 'http:' && asked.origin === origin,
+          async (route) => {
+            const response = await route.fetch();
+            await route.fulfill({
+              response,
+              headers: { ...response.headers(), 'cross-origin-resource-policy': 'same-origin' },
+            });
+          }
+        );
       }
       const page = await context.newPage();
-      page.on('pageerror', (error) => console.warn(`[coarse ${browserName}] page error: ${error.message}`));
+      page.on('pageerror', (error) =>
+        console.warn(`[coarse ${browserName}] page error: ${error.message}`)
+      );
       await openFigureInEdit(page, url, { theme: null, file: 'flat-folder/kabuto.fold' });
       const coarse = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches);
       console.log(`[coarse ${browserName}] (pointer: coarse) matches: ${coarse}`);
       if (!coarse) throw new Error(`${browserName}: the page is not under a coarse pointer`);
       const dialog = await openPanesDialog(page, 'Kabuto');
       const facts = await inspectorFacts(page);
-      const subject = facts.subjects.find((s) => facts.partners[s].length >= 2) ?? facts.subjects[0];
+      const subject =
+        facts.subjects.find((s) => facts.partners[s].length >= 2) ?? facts.subjects[0];
       // The subject, tapped on the crease pattern (one pane at a time, D6): inside its face, where the
       // menu's pick rang it; faces never overlap there.
-      const switchTo = (name) => dialog.getByRole('group', { name: 'Pane' }).getByRole('button', { name }).tap();
+      const switchTo = (name) =>
+        dialog.getByRole('group', { name: 'Pane' }).getByRole('button', { name }).tap();
       await switchTo('Crease pattern');
       await pickSubjectFromMenu(page, dialog, subject);
       const at = await ringPoint(dialog, 'pattern', facts.faceOf[subject]);
       await dialog.getByRole('button', { name: `Clear ${subject} from the subject` }).tap();
       await page.touchscreen.tap(at.x, at.y);
       await page.waitForTimeout(500);
-      await record(`inspector-coarse-${browserName}-subject`, { dialog: await steadyShot(page, dialog, { masked: false }) });
+      await record(`inspector-coarse-${browserName}-subject`, {
+        dialog: await steadyShot(page, dialog, { masked: false }),
+      });
       await switchTo('Folded');
       const picked = await subjectSlot(dialog).getAttribute('aria-label');
       console.log(`[coarse ${browserName}] tapped ${subject}'s face: ${picked}`);
-      if (!picked?.includes(`face ${subject}.`)) throw new Error(`a tap on ${subject} picked ${picked}`);
+      if (!picked?.includes(`face ${subject}.`))
+        throw new Error(`a tap on ${subject} picked ${picked}`);
       // Two objects, tapped where their letters are: on the folded figure, else on the crease pattern.
       console.log(`[coarse ${browserName}] choosing objects: “${await hintText(dialog)}”`);
       const tapped = [];
@@ -3356,10 +4130,17 @@ function inspectorCoarseCases(browserName) {
         if (tapped.length === 2) break;
       }
       await switchTo('Folded');
-      if (tapped.length < 2) await pickObjectsFromMenu(page, dialog, facts.partners[subject].filter((l) => !tapped.includes(l)).slice(0, 2 - tapped.length));
+      if (tapped.length < 2)
+        await pickObjectsFromMenu(
+          page,
+          dialog,
+          facts.partners[subject].filter((l) => !tapped.includes(l)).slice(0, 2 - tapped.length)
+        );
       const hint = await previewKeptTrying(page, dialog);
       console.log(`[coarse ${browserName}] tapped objects ${tapped.join(', ')}: “${hint}”`);
-      await record(`inspector-coarse-${browserName}-sentence`, { dialog: await steadyShot(page, dialog, { masked: false }) });
+      await record(`inspector-coarse-${browserName}-sentence`, {
+        dialog: await steadyShot(page, dialog, { masked: false }),
+      });
 
       // Keep trying under a finger (U10's review): the other verb's check, out of a tiny budget, and its
       // button whole inside the hint line, a 44 px target that nothing clips.
@@ -3377,16 +4158,25 @@ function inspectorCoarseCases(browserName) {
           const line = button.parentElement.getBoundingClientRect();
           const box = button.getBoundingClientRect();
           const hit = document.elementFromPoint(box.left + box.width / 2, box.top + 2);
-          return { height: box.height, inside: box.top >= line.top - 0.5 && box.bottom <= line.bottom + 0.5, hitTop: button.contains(hit) };
+          return {
+            height: box.height,
+            inside: box.top >= line.top - 0.5 && box.bottom <= line.bottom + 0.5,
+            hitTop: button.contains(hit),
+          };
         });
         console.log(`[coarse ${browserName}] Keep trying in “${ranOut}”: ${JSON.stringify(fit)}`);
-        await record(`inspector-coarse-${browserName}-keep-trying`, { dialog: await steadyShot(page, dialog, { masked: false }) });
-        if (fit.height < 44 || !fit.inside || !fit.hitTop) throw new Error(`${browserName}: Keep trying is clipped: ${JSON.stringify(fit)}`);
+        await record(`inspector-coarse-${browserName}-keep-trying`, {
+          dialog: await steadyShot(page, dialog, { masked: false }),
+        });
+        if (fit.height < 44 || !fit.inside || !fit.hitTop)
+          throw new Error(`${browserName}: Keep trying is clipped: ${JSON.stringify(fit)}`);
         await keep.tap();
         await previewKeptTrying(page, dialog);
       } else {
         const line = await keep.count();
-        console.log(`[coarse ${browserName}] the other verb answered in a tiny budget (“${ranOut}”, ${line} Keep trying): no timeout to draw`);
+        console.log(
+          `[coarse ${browserName}] the other verb answered in a tiny budget (“${ranOut}”, ${line} Keep trying): no timeout to draw`
+        );
       }
       await setVerb(page, dialog, 'in_front_of');
       await previewKeptTrying(page, dialog);
@@ -3399,15 +4189,27 @@ function inspectorCoarseCases(browserName) {
       const buttons = await rowButtonNames(row);
       const height = (await row.boundingBox())?.height ?? 0;
       const comma = await commaAfterFirstObject(row);
-      console.log(`[coarse ${browserName}] the row “${sentence}”: ${JSON.stringify(buttons)}, ${height} px tall, comma ${JSON.stringify(comma)}`);
+      console.log(
+        `[coarse ${browserName}] the row “${sentence}”: ${JSON.stringify(buttons)}, ${height} px tall, comma ${JSON.stringify(comma)}`
+      );
       if (JSON.stringify(buttons) !== JSON.stringify([sentence, `Remove ${sentence}`])) {
-        throw new Error(`${browserName}: a grouped row should hold its own button and its trash only: ${JSON.stringify(buttons)}`);
+        throw new Error(
+          `${browserName}: a grouped row should hold its own button and its trash only: ${JSON.stringify(buttons)}`
+        );
       }
-      if (height < 44) throw new Error(`${browserName}: the row is ${height} px tall, under a 44 px target`);
-      if (sentence.includes(',') && (comma === null || comma.gap < 0 || comma.gap >= 6 || comma.opacity !== '1')) {
-        throw new Error(`${browserName}: the comma should sit right after the first object: ${JSON.stringify(comma)}`);
+      if (height < 44)
+        throw new Error(`${browserName}: the row is ${height} px tall, under a 44 px target`);
+      if (
+        sentence.includes(',') &&
+        (comma === null || comma.gap < 0 || comma.gap >= 6 || comma.opacity !== '1')
+      ) {
+        throw new Error(
+          `${browserName}: the comma should sit right after the first object: ${JSON.stringify(comma)}`
+        );
       }
-      await record(`inspector-coarse-${browserName}-row`, { dialog: await steadyShot(page, dialog, { masked: false }) });
+      await record(`inspector-coarse-${browserName}-row`, {
+        dialog: await steadyShot(page, dialog, { masked: false }),
+      });
 
       // Every action one undo step, under a finger with a keyboard: from an empty list, the sentence one pick at a
       // time from the menus, then Add by tap; ⌘Z back to the empty sentence, ⇧⌘Z forward to the row.
@@ -3418,12 +4220,18 @@ function inspectorCoarseCases(browserName) {
         subject,
         objects,
         press: (button) => button.tap(),
-        onEmpty: async () => record(`inspector-coarse-${browserName}-undone-to-empty`, { dialog: await steadyShot(page, dialog, { masked: false }) }),
+        onEmpty: async () =>
+          record(`inspector-coarse-${browserName}-undone-to-empty`, {
+            dialog: await steadyShot(page, dialog, { masked: false }),
+          }),
       });
       console.log(
         `[coarse ${browserName}] ⌘Z took back ${walk.steps} actions to the empty sentence (the folded pane ${walk.moved} pixels off), and ⇧⌘Z took them again`
       );
-      if (walk.moved !== 0) throw new Error(`${browserName}: ⌘Z did not put the order back exactly (${walk.moved} pixels differ)`);
+      if (walk.moved !== 0)
+        throw new Error(
+          `${browserName}: ⌘Z did not put the order back exactly (${walk.moved} pixels differ)`
+        );
       // The grouped row's trash by tap: the whole row, one step, which Undo's tap brings back.
       await row.getByRole('button', { name: `Remove ${sentence}`, exact: true }).tap();
       await untilRows(page, dialog, [], 'the row’s trash');
@@ -3431,16 +4239,21 @@ function inspectorCoarseCases(browserName) {
       await untilRows(page, dialog, [sentence], 'Undo of the trash');
       console.log(`[coarse ${browserName}] the trash took the whole row; Undo brought it back`);
       // A tap on the row, on its subject, puts that subject in the builder.
-      await row.getByRole('button').first().tap({ position: { x: 14, y: 22 } });
+      await row
+        .getByRole('button')
+        .first()
+        .tap({ position: { x: 14, y: 22 } });
       await page.waitForTimeout(300);
       const revealed = await subjectSlot(dialog).getAttribute('aria-label');
       console.log(`[coarse ${browserName}] a tap on the row: ${revealed}`);
-      if (!revealed?.includes(`face ${subject}.`)) throw new Error(`${browserName}: a tap on the row put ${revealed} in the builder`);
+      if (!revealed?.includes(`face ${subject}.`))
+        throw new Error(`${browserName}: a tap on the row put ${revealed} in the builder`);
       await dropInspectorFacts(page);
       await dialog.getByRole('button', { name: 'Apply' }).tap();
       const outcome = await dialogOutcome(page);
       console.log(`[coarse ${browserName}] Apply: ${JSON.stringify(outcome)}`);
-      if (outcome.kind !== 'applied') throw new Error(`${browserName}: Apply answered ${outcome.kind}`);
+      if (outcome.kind !== 'applied')
+        throw new Error(`${browserName}: Apply answered ${outcome.kind}`);
     } finally {
       await browser.close();
     }
@@ -3453,9 +4266,13 @@ function inspectorCoarseCases(browserName) {
 /** Open `file` (repo-relative) in Edit as File ▸ Open does, in `theme` (a preset's name, or null). */
 async function openFileInEdit(page, url, file, theme) {
   await page.goto(new URL('/edit', url).href, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction(() => window.__treemakerWorkspaceStore?.getState().engineReady === true, null, {
-    timeout: 120000,
-  });
+  await page.waitForFunction(
+    () => window.__treemakerWorkspaceStore?.getState().engineReady === true,
+    null,
+    {
+      timeout: 120000,
+    }
+  );
   const text = await readFile(path.join(repoRoot, file), 'utf8');
   await openTextInEdit(page, text, path.basename(file), theme);
 }
@@ -3466,7 +4283,8 @@ async function openTextInEdit(page, text, name, theme) {
     async ({ text, name, theme }) => {
       const store = window.__treemakerWorkspaceStore;
       const files = { openTextFile: async () => ({ text, name, path: null }) };
-      if (!(await store.getState().openProject(files, { confirmDiscard: false }))) throw new Error(`${name} did not open`);
+      if (!(await store.getState().openProject(files, { confirmDiscard: false })))
+        throw new Error(`${name} did not open`);
       if (theme) {
         const { useThemeStore } = await import('/src/store/themeStore.ts');
         useThemeStore.getState().setThemeByName(theme);
@@ -3497,7 +4315,8 @@ const FIGURE_TOOLBAR = { role: 'toolbar', name: 'Folded figure actions' };
 
 /** Zoom the crease pattern out until the folded figure beside it is in view. */
 async function zoomOutToFigure(page, times = 2) {
-  for (let i = 0; i < times; i += 1) await page.getByRole('button', { name: 'Zoom Out', exact: true }).first().click();
+  for (let i = 0; i < times; i += 1)
+    await page.getByRole('button', { name: 'Zoom Out', exact: true }).first().click();
   await page.mouse.move(1, 1);
 }
 
@@ -3513,7 +4332,9 @@ async function figureShots(page, { hover = false, hoverName = 'Layer order…' }
   await sheet.waitFor({ state: 'visible', timeout: 30000 });
   await page.mouse.move(1, 1);
   const shots = {
-    canvas: await steadyShot(page, page.locator('canvas.cp-webgl-layer').locator('..'), { masked: false }),
+    canvas: await steadyShot(page, page.locator('canvas.cp-webgl-layer').locator('..'), {
+      masked: false,
+    }),
     toolbar: await steadyShot(page, toolbar, { masked: false }),
     properties: await steadyShot(page, sheet, { masked: false }),
   };
@@ -3525,7 +4346,12 @@ async function figureShots(page, { hover = false, hoverName = 'Layer order…' }
     const box = await toolbar.boundingBox();
     await settle(page);
     shots.tooltip = await page.screenshot({
-      clip: { x: Math.max(0, box.x - 120), y: Math.max(0, box.y - 70), width: box.width + 240, height: box.height + 140 },
+      clip: {
+        x: Math.max(0, box.x - 120),
+        y: Math.max(0, box.y - 70),
+        width: box.width + 240,
+        height: box.height + 140,
+      },
       animations: 'disabled',
     });
     await page.mouse.move(1, 1);
@@ -3544,7 +4370,9 @@ function figureState(page, index = 0) {
       status: figure.status,
       shownOrder: figure.snapshot?.shown_order ?? 'searched',
       picture: JSON.stringify(figure.renderSnapshot),
-      layerOrder: figure.layerOrder ? { kind: figure.layerOrder.kind, json: figure.layerOrder.json ?? null } : null,
+      layerOrder: figure.layerOrder
+        ? { kind: figure.layerOrder.kind, json: figure.layerOrder.json ?? null }
+        : null,
     };
   }, index);
 }
@@ -3561,9 +4389,14 @@ async function chosenOrder(page, figureId) {
     const figure = store.getState().oristudioCpFoldedFigures.find((entry) => entry.id === figureId);
     const runtime = await import('/src/store/workspaceStore/oristudioCpRuntime.ts');
     const { layerOrderSourceOf } = await import('/src/lib/layerOrder/layerOrderSource.ts');
-    const { createLayerOrderRuntime } = await import('/src/layer-order/engine/layerOrderRuntime.ts');
-    const { LAYER_ORDER_LIMITS, constraintSeen } = await import('/src/layer-order/engine/layerOrderEngine.ts');
-    const source = layerOrderSourceOf(await runtime.getOristudioCpFoldedFigureSource(figure.handle), figure.snapshot.model);
+    const { createLayerOrderRuntime } =
+      await import('/src/layer-order/engine/layerOrderRuntime.ts');
+    const { LAYER_ORDER_LIMITS, constraintSeen } =
+      await import('/src/layer-order/engine/layerOrderEngine.ts');
+    const source = layerOrderSourceOf(
+      await runtime.getOristudioCpFoldedFigureSource(figure.handle),
+      figure.snapshot.model
+    );
     const engine = createLayerOrderRuntime({ role: 'dialog' });
     try {
       const opened = await engine.engine.open(source, LAYER_ORDER_LIMITS.open);
@@ -3578,7 +4411,8 @@ async function chosenOrder(page, figureId) {
           const relations = await engine.engine.relations();
           if (Array.from(relations).join() === first) continue;
           const saved = await engine.engine.save();
-          if (saved.status !== 'ok') throw new Error(`save refused: ${JSON.stringify(saved.refusal)}`);
+          if (saved.status !== 'ok')
+            throw new Error(`save refused: ${JSON.stringify(saved.refusal)}`);
           window.__layerOrderApplied = { record: saved.record, relations, source };
           return { constraints: saved.record.constraints.length, relations: relations.length };
         }
@@ -3593,7 +4427,8 @@ async function chosenOrder(page, figureId) {
 /** Commit what `chosenOrder` left, as the dialog's Apply is committed: one undo entry. */
 async function applyChosenOrder(page, figureId) {
   return page.evaluate(async (figureId) => {
-    const { applyFoldedFigureLayerOrder } = await import('/src/cp-workspace/folded/openFoldedFigureLayerOrder.ts');
+    const { applyFoldedFigureLayerOrder } =
+      await import('/src/cp-workspace/folded/openFoldedFigureLayerOrder.ts');
     const { markFoldPress } = await import('/src/cp-workspace/folded/foldPress.ts');
     const i18n = (await import('/src/i18n/index.ts')).default;
     const press = markFoldPress(window.__treemakerWorkspaceStore.getState());
@@ -3613,7 +4448,8 @@ async function savedProject(page) {
         return { name: options.suggestedName, path: null };
       },
     };
-    if (!(await window.__treemakerWorkspaceStore.getState().saveProjectAs(files))) throw new Error('save failed');
+    if (!(await window.__treemakerWorkspaceStore.getState().saveProjectAs(files)))
+      throw new Error('save failed');
     return contents;
   });
 }
@@ -3624,7 +4460,9 @@ async function restyled(page, id) {
     const store = window.__treemakerWorkspaceStore;
     await store.getState().setOristudioCpFoldedFigureDisplayStyle(id, 'Transparent3');
     await store.getState().setOristudioCpFoldedFigureDisplayStyle(id, 'Paper5');
-    return JSON.stringify(store.getState().oristudioCpFoldedFigures.find((entry) => entry.id === id).renderSnapshot);
+    return JSON.stringify(
+      store.getState().oristudioCpFoldedFigures.find((entry) => entry.id === id).renderSnapshot
+    );
   }, id);
 }
 
@@ -3640,7 +4478,12 @@ function watchLayerOrderLoads(page) {
   page.context().on('request', onRequest);
   page.on('worker', onWorker);
   return {
-    loaded: () => seen.filter((url) => /layerOrderWorker|oristudio_fold_wasm|components\/layer-order\/LayerOrderDialog\.tsx/.test(url)),
+    loaded: () =>
+      seen.filter((url) =>
+        /layerOrderWorker|oristudio_fold_wasm|components\/layer-order\/LayerOrderDialog\.tsx/.test(
+          url
+        )
+      ),
     /** Workers started on the Layer order worker's script. */
     workers: () => spawned.filter((url) => /layerOrderWorker/.test(url)),
     stop: () => {
@@ -3672,14 +4515,21 @@ function editFigureCases(theme) {
     const chosen = await chosenOrder(page, id);
     if (!(await applyChosenOrder(page, id))) throw new Error('Apply wrote nothing');
     const after = await figureState(page);
-    if (after.handle === before.handle || after.shownOrder !== 'given' || after.layerOrder?.kind !== 'record') {
+    if (
+      after.handle === before.handle ||
+      after.shownOrder !== 'given' ||
+      after.layerOrder?.kind !== 'record'
+    ) {
       throw new Error(`Apply did not land: ${JSON.stringify(after)}`);
     }
-    if (after.picture === before.picture) throw new Error('the constrained order draws the same picture');
+    if (after.picture === before.picture)
+      throw new Error('the constrained order draws the same picture');
     const constrained = await figureShots(page);
     const moved = await pixelDiff(page, plain.canvas, constrained.canvas);
     if (!moved.differing) throw new Error('the canvas shows no change after Apply');
-    console.log(`[${tag}] Apply of ${chosen.constraints} constraint: new fold, order given; ${moved.differing} canvas pixels changed`);
+    console.log(
+      `[${tag}] Apply of ${chosen.constraints} constraint: new fold, order given; ${moved.differing} canvas pixels changed`
+    );
     await record(`edit-${tag}-constrained`, constrained);
 
     // Its creases moved: Refold and Layer order… are both held, until H4 refolds with the constraints.
@@ -3687,23 +4537,31 @@ function editFigureCases(theme) {
       const store = window.__treemakerWorkspaceStore;
       const figure = store.getState().oristudioCpFoldedFigures.find((entry) => entry.id === id);
       store.setState({
-        oristudioCpFoldedFigures: store.getState().oristudioCpFoldedFigures.map((entry) =>
-          entry.id === id ? { ...entry, sourceFingerprint: 'cs1:moved' } : entry
-        ),
+        oristudioCpFoldedFigures: store
+          .getState()
+          .oristudioCpFoldedFigures.map((entry) =>
+            entry.id === id ? { ...entry, sourceFingerprint: 'cs1:moved' } : entry
+          ),
       });
       return figure.sourceFingerprint;
     }, id);
     const toolbar = page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name });
     await toolbar.getByRole('button', { name: 'Refold' }).waitFor({ state: 'visible' });
-    if ((await toolbar.getByRole('button', { name: 'Refold' }).isDisabled()) !== true) throw new Error('Refold is not held');
-    await record(`edit-${tag}-stale-constrained`, await figureShots(page, { hover: true, hoverName: 'Refold' }));
+    if ((await toolbar.getByRole('button', { name: 'Refold' }).isDisabled()) !== true)
+      throw new Error('Refold is not held');
+    await record(
+      `edit-${tag}-stale-constrained`,
+      await figureShots(page, { hover: true, hoverName: 'Refold' })
+    );
     await page.evaluate(
       ({ id, fingerprint }) => {
         const store = window.__treemakerWorkspaceStore;
         store.setState({
-          oristudioCpFoldedFigures: store.getState().oristudioCpFoldedFigures.map((entry) =>
-            entry.id === id ? { ...entry, sourceFingerprint: fingerprint } : entry
-          ),
+          oristudioCpFoldedFigures: store
+            .getState()
+            .oristudioCpFoldedFigures.map((entry) =>
+              entry.id === id ? { ...entry, sourceFingerprint: fingerprint } : entry
+            ),
         });
       },
       { id, fingerprint }
@@ -3712,16 +4570,26 @@ function editFigureCases(theme) {
 
     // Undo shows the order before, and a restyle redraws it from the old fold, not the new.
     await page.evaluate(() => window.__treemakerWorkspaceStore.getState().undo());
-    if ((await figureState(page)).handle !== before.handle) throw new Error('undo did not put the old fold back');
-    if ((await restyled(page, id)) !== before.picture) throw new Error('a restyle after undo drew another order');
+    if ((await figureState(page)).handle !== before.handle)
+      throw new Error('undo did not put the old fold back');
+    if ((await restyled(page, id)) !== before.picture)
+      throw new Error('a restyle after undo drew another order');
     await page.evaluate(() => window.__treemakerWorkspaceStore.getState().redo());
-    if ((await figureState(page)).handle !== after.handle) throw new Error('redo did not put the new fold back');
-    if ((await restyled(page, id)) !== after.picture) throw new Error('a restyle after redo drew another order');
+    if ((await figureState(page)).handle !== after.handle)
+      throw new Error('redo did not put the new fold back');
+    if ((await restyled(page, id)) !== after.picture)
+      throw new Error('a restyle after redo drew another order');
     console.log(`[${tag}] undo, restyle, redo, restyle: each fold draws its own order`);
 
     // Duplicate keeps the order.
-    await page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name }).getByRole('button', { name: 'Duplicate' }).click();
-    await page.waitForFunction(() => window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[1]?.status === 'ready');
+    await page
+      .getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name })
+      .getByRole('button', { name: 'Duplicate' })
+      .click();
+    await page.waitForFunction(
+      () =>
+        window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[1]?.status === 'ready'
+    );
     const copy = await figureState(page, 1);
     if (copy.layerOrder?.json !== after.layerOrder.json || copy.picture !== after.picture) {
       throw new Error(`the copy lost the order: ${JSON.stringify(copy)}`);
@@ -3733,44 +4601,76 @@ function editFigureCases(theme) {
     if (!tag.includes('horizon')) await writeFile(path.join(dir, 'kabuto-constrained.osf'), osf);
     const watch = watchLayerOrderLoads(page);
     await page.goto(new URL('/edit', url).href, { waitUntil: 'load', timeout: 120000 });
-    await page.waitForFunction(() => window.__treemakerWorkspaceStore?.getState().engineReady === true, null, { timeout: 120000 });
+    await page.waitForFunction(
+      () => window.__treemakerWorkspaceStore?.getState().engineReady === true,
+      null,
+      { timeout: 120000 }
+    );
     await openTextInEdit(page, osf, 'kabuto-constrained.osf', theme);
     await page.evaluate(() => {
       const store = window.__treemakerWorkspaceStore;
-      store.getState().setOristudioCpActiveFoldedFigure(store.getState().oristudioCpFoldedFigures[0].id);
+      store
+        .getState()
+        .setOristudioCpActiveFoldedFigure(store.getState().oristudioCpFoldedFigures[0].id);
     });
     await zoomOutToFigure(page);
     const reopenedShots = await figureShots(page);
     await page.waitForTimeout(1500);
-    if (watch.loaded().length > 0) throw new Error(`opening and selecting loaded ${watch.loaded().join(', ')}`);
+    if (watch.loaded().length > 0)
+      throw new Error(`opening and selecting loaded ${watch.loaded().join(', ')}`);
     const reopened = await figureState(page);
-    if (reopened.handle !== null || reopened.layerOrder?.json !== after.layerOrder.json || reopened.picture !== after.picture) {
+    if (
+      reopened.handle !== null ||
+      reopened.layerOrder?.json !== after.layerOrder.json ||
+      reopened.picture !== after.picture
+    ) {
       throw new Error(`the file did not keep the order: ${JSON.stringify(reopened)}`);
     }
-    if ((await figureState(page, 1))?.layerOrder?.json !== after.layerOrder.json) throw new Error('the copy lost its record in the file');
-    console.log(`[${tag}] reopened: both figures carry the record and draw the constrained order; no worker, no Fold wasm, no dialog code loaded`);
+    if ((await figureState(page, 1))?.layerOrder?.json !== after.layerOrder.json)
+      throw new Error('the copy lost its record in the file');
+    console.log(
+      `[${tag}] reopened: both figures carry the record and draw the constrained order; no worker, no Fold wasm, no dialog code loaded`
+    );
     await record(`edit-${tag}-reopened`, reopenedShots);
 
     // The canvas turned a step: the dialog's paper turns as the canvas shows the figure.
     await page.getByRole('button', { name: 'Rotate view right' }).first().click();
-    await page.waitForFunction(() => (window.__treemakerWorkspaceStore.getState().oristudioCpCamera?.rotation ?? 0) !== 0, null, {
-      timeout: 10000,
-    });
+    await page.waitForFunction(
+      () => (window.__treemakerWorkspaceStore.getState().oristudioCpCamera?.rotation ?? 0) !== 0,
+      null,
+      {
+        timeout: 10000,
+      }
+    );
 
     // The press: the host engine folds the figure with its record, and the dialog opens on it.
-    await page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name }).getByRole('button', { name: 'Layer order…' }).click();
+    await page
+      .getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name })
+      .getByRole('button', { name: 'Layer order…' })
+      .click();
     const dialog = page.getByRole(DIALOG.role, { name: DIALOG.name });
     await dialog.waitFor({ state: 'visible', timeout: 60000 });
-    await dialog.getByRole('complementary', { name: 'Layer order details' }).waitFor({ state: 'visible', timeout: 60000 });
+    await dialog
+      .getByRole('complementary', { name: 'Layer order details' })
+      .waitFor({ state: 'visible', timeout: 60000 });
     const workers = watch.workers();
     watch.stop();
-    if (workers.length < 2) throw new Error(`the press spawned ${workers.length} Layer order workers, not the host engine's and the dialog's`);
+    if (workers.length < 2)
+      throw new Error(
+        `the press spawned ${workers.length} Layer order workers, not the host engine's and the dialog's`
+      );
     const asked = await page.evaluate(async () => {
-      const { useLayerOrderDialogStore } = await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
+      const { useLayerOrderDialogStore } =
+        await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
       const { request } = useLayerOrderDialogStore.getState().opening;
       const state = window.__treemakerWorkspaceStore.getState();
       const figure = state.oristudioCpFoldedFigures[0];
-      const turned = ((((figure.placement.rotation + state.oristudioCpCamera.rotation) * 180) / Math.PI) % 360 + 540) % 360 - 180;
+      const turned =
+        ((((((figure.placement.rotation + state.oristudioCpCamera.rotation) * 180) / Math.PI) %
+          360) +
+          540) %
+          360) -
+        180;
       const { look } = request;
       return {
         surface: request.surface,
@@ -3780,7 +4680,10 @@ function editFigureCases(theme) {
         record: request.record != null,
         side: look.side,
         pen: [look.lineStyle, look.lineWidth],
-        editPen: [state.oristudioCpViewport.lineStyle ?? 'color', state.oristudioCpViewport.lineWidth ?? 1],
+        editPen: [
+          state.oristudioCpViewport.lineStyle ?? 'color',
+          state.oristudioCpViewport.lineWidth ?? 1,
+        ],
       };
     });
     if (
@@ -3801,18 +4704,35 @@ function editFigureCases(theme) {
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await dialog.waitFor({ state: 'detached' });
     const live = await figureState(page);
-    if (live.handle === null || live.layerOrder?.json !== after.layerOrder.json || live.picture !== after.picture) {
+    if (
+      live.handle === null ||
+      live.layerOrder?.json !== after.layerOrder.json ||
+      live.picture !== after.picture
+    ) {
       throw new Error(`the press did not fold it again with its record: ${JSON.stringify(live)}`);
     }
-    console.log(`[${tag}] the press spawned ${workers.length} Layer order workers (host engine, dialog); the figure is live on its record`);
+    console.log(
+      `[${tag}] the press spawned ${workers.length} Layer order workers (host engine, dialog); the figure is live on its record`
+    );
 
     // Live now, so it duplicates, with its record; and the file keeps all three.
-    await page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name }).getByRole('button', { name: 'Duplicate' }).click();
-    await page.waitForFunction(() => window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[2]?.status === 'ready');
-    if ((await figureState(page, 2)).layerOrder?.json !== after.layerOrder.json) throw new Error('the reopened copy lost the order');
+    await page
+      .getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name })
+      .getByRole('button', { name: 'Duplicate' })
+      .click();
+    await page.waitForFunction(
+      () =>
+        window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[2]?.status === 'ready'
+    );
+    if ((await figureState(page, 2)).layerOrder?.json !== after.layerOrder.json)
+      throw new Error('the reopened copy lost the order');
     const again = await savedProject(page);
     await page.goto(new URL('/edit', url).href, { waitUntil: 'load', timeout: 120000 });
-    await page.waitForFunction(() => window.__treemakerWorkspaceStore?.getState().engineReady === true, null, { timeout: 120000 });
+    await page.waitForFunction(
+      () => window.__treemakerWorkspaceStore?.getState().engineReady === true,
+      null,
+      { timeout: 120000 }
+    );
     await openTextInEdit(page, again, 'kabuto-constrained.osf', theme);
     for (const index of [0, 1, 2]) {
       const figure = await figureState(page, index);
@@ -3842,40 +4762,67 @@ async function editFigureReviewCases(page, url) {
   const steps = await page.evaluate(async (id) => {
     const store = window.__treemakerWorkspaceStore;
     const runtime = await import('/src/store/workspaceStore/oristudioCpRuntime.ts');
-    const { showAnotherFoldedSolution } = await import('/src/cp-workspace/folded/foldedFigureVerbs.ts');
+    const { showAnotherFoldedSolution } =
+      await import('/src/cp-workspace/folded/foldedFigureVerbs.ts');
     const i18n = (await import('/src/i18n/index.ts')).default;
     const figure = () => store.getState().oristudioCpFoldedFigures.find((entry) => entry.id === id);
-    const first = JSON.stringify(await runtime.getOristudioCpFoldedFigurePaperScene(figure().handle));
+    const first = JSON.stringify(
+      await runtime.getOristudioCpFoldedFigurePaperScene(figure().handle)
+    );
     await showAnotherFoldedSolution(id, i18n.t);
-    const second = JSON.stringify(await runtime.getOristudioCpFoldedFigurePaperScene(figure().handle));
+    const second = JSON.stringify(
+      await runtime.getOristudioCpFoldedFigurePaperScene(figure().handle)
+    );
     await store.getState().undo();
     const entryCase = figure().snapshot.current_fold_case;
     const opening = await store.getState().prepareOristudioCpFigureLayerOrder(id);
-    const kernelCase = (await runtime.getOristudioCpFoldedFigureSnapshot(figure().handle)).current_fold_case;
+    const kernelCase = (await runtime.getOristudioCpFoldedFigureSnapshot(figure().handle))
+      .current_fold_case;
     const shown = JSON.stringify(opening.shown);
     await opening.release();
     window.__layerOrderScenes = { first, second };
-    return { differ: first !== second, entryCase, kernelCase, opensOn: shown === first ? 'first' : shown === second ? 'second' : 'other' };
+    return {
+      differ: first !== second,
+      entryCase,
+      kernelCase,
+      opensOn: shown === first ? 'first' : shown === second ? 'second' : 'other',
+    };
   }, id);
-  if (!steps.differ || steps.entryCase !== 1 || steps.kernelCase !== 2 || steps.opensOn !== 'first') {
-    throw new Error(`after Another solution and Undo, Layer order… opened on another order: ${JSON.stringify(steps)}`);
+  if (
+    !steps.differ ||
+    steps.entryCase !== 1 ||
+    steps.kernelCase !== 2 ||
+    steps.opensOn !== 'first'
+  ) {
+    throw new Error(
+      `after Another solution and Undo, Layer order… opened on another order: ${JSON.stringify(steps)}`
+    );
   }
   // Pressed once the undo's model write has landed, it opens on whatever the figure shows then.
   await page.waitForTimeout(500);
-  await page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name }).getByRole('button', { name: 'Layer order…' }).click();
+  await page
+    .getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name })
+    .getByRole('button', { name: 'Layer order…' })
+    .click();
   const dialog = page.getByRole(DIALOG.role, { name: DIALOG.name });
   await dialog.waitFor({ state: 'visible', timeout: 60000 });
   const pressed = await page.evaluate(async () => {
-    const { useLayerOrderDialogStore } = await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
+    const { useLayerOrderDialogStore } =
+      await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
     const shown = JSON.stringify(useLayerOrderDialogStore.getState().opening.request.shown);
     const figure = window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[0];
     const { first, second } = window.__layerOrderScenes;
-    return { entryCase: figure.snapshot.current_fold_case, opensOn: shown === first ? 'first' : shown === second ? 'second' : 'other' };
+    return {
+      entryCase: figure.snapshot.current_fold_case,
+      opensOn: shown === first ? 'first' : shown === second ? 'second' : 'other',
+    };
   });
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await dialog.waitFor({ state: 'detached' });
   if (pressed.opensOn !== (pressed.entryCase === 1 ? 'first' : 'second')) {
-    throw new Error(`the press opened on an order the figure does not show: ${JSON.stringify(pressed)}`);
+    throw new Error(
+      `the press opened on an order the figure does not show: ${JSON.stringify(pressed)}`
+    );
   }
   console.log(
     `[review] after Another solution and Undo (entry on ${steps.entryCase}, handle on ${steps.kernelCase}), Layer order… opens on the entry's order; pressed later, on the one the figure shows (${pressed.entryCase})`
@@ -3886,32 +4833,49 @@ async function editFigureReviewCases(page, url) {
   const fresh = await foldWholeAndSelect(page);
   const original = await figureState(page, 1);
   if (original.id !== fresh) throw new Error('the fresh fold is not the second figure');
-  await page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name }).getByRole('button', { name: 'Delete' }).click();
+  await page
+    .getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name })
+    .getByRole('button', { name: 'Delete' })
+    .click();
   await page.evaluate(() => window.__treemakerWorkspaceStore.getState().undo());
   const back = await page.evaluate(async (id) => {
     const store = window.__treemakerWorkspaceStore;
     await store.getState().setOristudioCpFoldedFigureDisplayStyle(id, 'Transparent3');
     await store.getState().setOristudioCpFoldedFigureDisplayStyle(id, 'Paper5');
     const figure = store.getState().oristudioCpFoldedFigures.find((entry) => entry.id === id);
-    return { status: figure.status, error: store.getState().oristudioCpError, handle: figure.handle };
+    return {
+      status: figure.status,
+      error: store.getState().oristudioCpError,
+      handle: figure.handle,
+    };
   }, fresh);
   if (back.status !== 'ready' || back.error || back.handle !== original.handle) {
-    throw new Error(`Delete then Undo put back a figure that does not draw: ${JSON.stringify(back)}`);
+    throw new Error(
+      `Delete then Undo put back a figure that does not draw: ${JSON.stringify(back)}`
+    );
   }
 
   // Delete, fold again, Undo twice: the first figure's slot was never the second's.
-  await page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name }).getByRole('button', { name: 'Delete' }).click();
+  await page
+    .getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name })
+    .getByRole('button', { name: 'Delete' })
+    .click();
   await foldWholeAndSelect(page);
   const second = await figureState(page, 1);
-  if (second.id === fresh || second.handle === original.handle) throw new Error('the next fold took the deleted figure’s slot');
+  if (second.id === fresh || second.handle === original.handle)
+    throw new Error('the next fold took the deleted figure’s slot');
   await page.evaluate(() => window.__treemakerWorkspaceStore.getState().undo());
   await page.evaluate(() => window.__treemakerWorkspaceStore.getState().undo());
   const redrawn = await restyled(page, fresh);
   const restored = await figureState(page, 1);
   if (restored.handle !== original.handle || redrawn !== original.picture) {
-    throw new Error(`the undone figure draws another fold: ${JSON.stringify({ restored, second: second.handle })}`);
+    throw new Error(
+      `the undone figure draws another fold: ${JSON.stringify({ restored, second: second.handle })}`
+    );
   }
-  console.log('[review] Delete then Undo draws through its own fold; the next fold never took its slot');
+  console.log(
+    '[review] Delete then Undo draws through its own fold; the next fold never took its slot'
+  );
 }
 
 /**
@@ -3939,7 +4903,13 @@ function editFigureStateCases(theme) {
       store.setState({
         oristudioCpFoldedFigures: store.getState().oristudioCpFoldedFigures.map((figure) =>
           figure.id === id
-            ? { ...figure, layerOrder: { kind: 'newer', saved: { figureKey: 'fk9:later', record: '{"v":2}' } } }
+            ? {
+                ...figure,
+                layerOrder: {
+                  kind: 'newer',
+                  saved: { figureKey: 'fk9:later', record: '{"v":2}' },
+                },
+              }
             : figure
         ),
       });
@@ -3965,7 +4935,9 @@ function recordState(page, index = 0) {
       constraints: record?.constraints.length ?? null,
       attention: record?.attention ?? null,
       error: window.__treemakerWorkspaceStore.getState().oristudioCpError,
-      stale: (await import('/src/cp-workspace/folded/foldedFigureStaleness.ts')).isFoldedFigureStale(
+      stale: (
+        await import('/src/cp-workspace/folded/foldedFigureStaleness.ts')
+      ).isFoldedFigureStale(
         window.__treemakerWorkspaceStore.getState().oristudioCpDocument.document,
         figure
       ),
@@ -3985,7 +4957,12 @@ async function splitCornerFace(page) {
     const lines = store.getState().oristudioCpDocument.document.crease_pattern.line_segments;
     const xs = lines.flatMap((line) => [line.a.x, line.b.x]);
     const ys = lines.flatMap((line) => [line.a.y, line.b.y]);
-    const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const [minX, maxX, minY, maxY] = [
+      Math.min(...xs),
+      Math.max(...xs),
+      Math.min(...ys),
+      Math.max(...ys),
+    ];
     const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-9;
     const creases = lines.filter((line) => line.color !== 'Black0');
     for (const corner of [
@@ -4009,11 +4986,15 @@ async function splitCornerFace(page) {
       const b = { x: corner.x, y: corner.y + sy * d };
       const figureId = store.getState().oristudioCpActiveFoldedFigureId;
       // Drawn as the Draw crease tool draws one, so the border lines it ends on are split there.
-      if (!(await store.getState().executeOristudioCpCommand('DrawCreaseFree', { points: [a, b] }))) {
+      if (
+        !(await store.getState().executeOristudioCpCommand('DrawCreaseFree', { points: [a, b] }))
+      ) {
         throw new Error('the crease did not land');
       }
       const after = store.getState().oristudioCpDocument.document.crease_pattern.line_segments;
-      const drawn = after.find((line) => (near(line.a, a) && near(line.b, b)) || (near(line.a, b) && near(line.b, a)));
+      const drawn = after.find(
+        (line) => (near(line.a, a) && near(line.b, b)) || (near(line.a, b) && near(line.b, a))
+      );
       if (!drawn) throw new Error('the drawn crease is not in the document');
       // The new crease took the selection: the figure takes it back, as a click on it would.
       store.getState().setOristudioCpActiveFoldedFigure(figureId);
@@ -4025,11 +5006,17 @@ async function splitCornerFace(page) {
 
 /** Press a figure toolbar button by name and wait until no fold runs and the figure is at rest. */
 async function pressFigureVerb(page, name) {
-  await page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name }).getByRole('button', { name }).click();
+  await page
+    .getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name })
+    .getByRole('button', { name })
+    .click();
   await page.waitForFunction(
     () => {
       const state = window.__treemakerWorkspaceStore.getState();
-      return Object.keys(state.oristudioCpFoldRuns).length === 0 && state.oristudioCpFoldedFigures.every((f) => f.status !== 'loading');
+      return (
+        Object.keys(state.oristudioCpFoldRuns).length === 0 &&
+        state.oristudioCpFoldedFigures.every((f) => f.status !== 'loading')
+      );
     },
     null,
     { timeout: 120000 }
@@ -4042,11 +5029,17 @@ async function reopenSaved(page, url, theme, name) {
   const osf = await savedProject(page);
   const watch = watchLayerOrderLoads(page);
   await page.goto(new URL('/edit', url).href, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction(() => window.__treemakerWorkspaceStore?.getState().engineReady === true, null, { timeout: 120000 });
+  await page.waitForFunction(
+    () => window.__treemakerWorkspaceStore?.getState().engineReady === true,
+    null,
+    { timeout: 120000 }
+  );
   await openTextInEdit(page, osf, name, theme);
   await page.evaluate(() => {
     const store = window.__treemakerWorkspaceStore;
-    store.getState().setOristudioCpActiveFoldedFigure(store.getState().oristudioCpFoldedFigures[0].id);
+    store
+      .getState()
+      .setOristudioCpActiveFoldedFigure(store.getState().oristudioCpFoldedFigures[0].id);
   });
   return watch;
 }
@@ -4075,7 +5068,9 @@ function editRefoldCases(theme) {
     const chosen = await chosenOrder(page, id);
     if (!(await applyChosenOrder(page, id))) throw new Error('Apply wrote nothing');
     const before = await recordState(page);
-    console.log(`[${tag}] kabuto constrained: ${chosen.constraints} constraint, handle ${before.handle}`);
+    console.log(
+      `[${tag}] kabuto constrained: ${chosen.constraints} constraint, handle ${before.handle}`
+    );
 
     // A new crease splits a face: the figure goes stale, and Refold (no longer held) folds it in its order.
     const split = await splitCornerFace(page);
@@ -4085,8 +5080,11 @@ function editRefoldCases(theme) {
       `[${tag}] drew a ${split.color} crease across the corner face at ${JSON.stringify(split.corner)}, ${split.d.toFixed(4)} in ` +
         `(lines ${split.lines.join(' → ')}): figure stale`
     );
-    const refoldButton = page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name }).getByRole('button', { name: 'Refold' });
-    if (await refoldButton.isDisabled()) throw new Error('Refold is still held on a constrained figure');
+    const refoldButton = page
+      .getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name })
+      .getByRole('button', { name: 'Refold' });
+    if (await refoldButton.isDisabled())
+      throw new Error('Refold is still held on a constrained figure');
     const watch = watchLayerOrderLoads(page);
     const started = Date.now();
     await pressFigureVerb(page, 'Refold');
@@ -4097,10 +5095,16 @@ function editRefoldCases(theme) {
       `[${tag}] Refold in ${Date.now() - started} ms: handle ${refolded.handle}, ${refolded.kind}, stale ${refolded.stale}, ` +
         `attention ${JSON.stringify(refolded.attention)}, ${workers.length} host engine worker(s), error ${JSON.stringify(refolded.error)}`
     );
-    if (workers.length !== 1) throw new Error(`Refold spawned ${workers.length} Layer order workers, not the host engine's one`);
+    if (workers.length !== 1)
+      throw new Error(
+        `Refold spawned ${workers.length} Layer order workers, not the host engine's one`
+      );
     const applied = refolded.handle !== before.handle && !refolded.stale;
     const flaggedFirst = refolded.handle === before.handle && refolded.attention !== null;
-    if (!applied && !flaggedFirst) throw new Error(`Refold neither drew the order nor flagged the record: ${JSON.stringify(refolded)}`);
+    if (!applied && !flaggedFirst)
+      throw new Error(
+        `Refold neither drew the order nor flagged the record: ${JSON.stringify(refolded)}`
+      );
     await record(`edit-refold-${tag}-${applied ? 'applied' : 'flagged'}`, await figureShots(page));
 
     // Stale again, its record whole: Layer order… opens the real dialog on the creases as they are now,
@@ -4109,9 +5113,15 @@ function editRefoldCases(theme) {
       await splitCornerFace(page);
       const staleAgain = await recordState(page);
       if (!staleAgain.stale) throw new Error('the second crease did not make the figure stale');
-      await page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name }).getByRole('button', { name: 'Layer order…' }).click();
+      await page
+        .getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name })
+        .getByRole('button', { name: 'Layer order…' })
+        .click();
       const staleDialog = page.getByRole(DIALOG.role, { name: DIALOG.name });
-      await staleDialog.getByRole('status').filter({ hasText: 'Apply also refolds' }).waitFor({ state: 'visible', timeout: 60000 });
+      await staleDialog
+        .getByRole('status')
+        .filter({ hasText: 'Apply also refolds' })
+        .waitFor({ state: 'visible', timeout: 60000 });
       await page.waitForTimeout(500);
       await record(`edit-refold-${tag}-stale-apply-dialog`, await dialogShot(page));
       // Untouched: Apply waits on the dialog's own check, then goes.
@@ -4120,19 +5130,31 @@ function editRefoldCases(theme) {
       await page.waitForFunction(
         () => {
           const state = window.__treemakerWorkspaceStore.getState();
-          return Object.keys(state.oristudioCpFoldRuns).length === 0 && state.oristudioCpFoldedFigures.every((f) => f.status !== 'loading');
+          return (
+            Object.keys(state.oristudioCpFoldRuns).length === 0 &&
+            state.oristudioCpFoldedFigures.every((f) => f.status !== 'loading')
+          );
         },
         null,
         { timeout: 120000 }
       );
       const appliedStale = await recordState(page);
-      const staleLabel = await page.evaluate(() => window.__treemakerWorkspaceStore.getState().oristudioCpHistoryPast.at(-1)?.label);
+      const staleLabel = await page.evaluate(
+        () => window.__treemakerWorkspaceStore.getState().oristudioCpHistoryPast.at(-1)?.label
+      );
       console.log(
         `[${tag}] stale, its record whole, untouched Apply through the dialog: "${staleLabel}", handle ${staleAgain.handle} → ${appliedStale.handle}, ` +
           `stale ${appliedStale.stale}, record ${JSON.stringify(appliedStale.constraints)}`
       );
-      if (staleLabel !== 'Refold with layer order' || appliedStale.stale || appliedStale.handle === staleAgain.handle || appliedStale.constraints === null) {
-        throw new Error(`an untouched Apply on the stale constrained figure did not refold it: ${JSON.stringify({ staleLabel, appliedStale })}`);
+      if (
+        staleLabel !== 'Refold with layer order' ||
+        appliedStale.stale ||
+        appliedStale.handle === staleAgain.handle ||
+        appliedStale.constraints === null
+      ) {
+        throw new Error(
+          `an untouched Apply on the stale constrained figure did not refold it: ${JSON.stringify({ staleLabel, appliedStale })}`
+        );
       }
       await record(`edit-refold-${tag}-stale-applied`, await figureShots(page));
     }
@@ -4141,15 +5163,21 @@ function editRefoldCases(theme) {
     // Refold keeps the picture and flags it (D10), with Review… (D14).
     await page.evaluate(async () => {
       const store = window.__treemakerWorkspaceStore;
-      const { foldedFigureLayerOrder } = await import('/src/lib/layerOrder/foldedFigureLayerOrder.ts');
+      const { foldedFigureLayerOrder } =
+        await import('/src/lib/layerOrder/foldedFigureLayerOrder.ts');
       const figure = store.getState().oristudioCpFoldedFigures[0];
       const { record } = figure.layerOrder;
       const [f, g, sign] = record.constraints[0];
-      const clashing = foldedFigureLayerOrder({ ...record, constraints: [...record.constraints, [f, g, -sign]] });
+      const clashing = foldedFigureLayerOrder({
+        ...record,
+        constraints: [...record.constraints, [f, g, -sign]],
+      });
       store.setState({
         oristudioCpFoldedFigures: store
           .getState()
-          .oristudioCpFoldedFigures.map((entry) => (entry.id === figure.id ? { ...entry, layerOrder: clashing.layerOrder } : entry)),
+          .oristudioCpFoldedFigures.map((entry) =>
+            entry.id === figure.id ? { ...entry, layerOrder: clashing.layerOrder } : entry
+          ),
       });
     });
     await splitCornerFace(page);
@@ -4157,16 +5185,32 @@ function editRefoldCases(theme) {
     const handleBefore = (await recordState(page)).handle;
     await pressFigureVerb(page, 'Refold');
     const kept = await recordState(page);
-    console.log(`[${tag}] clash: handle ${kept.handle}, attention ${JSON.stringify(kept.attention)}, stale ${kept.stale}`);
-    if (kept.attention?.reason !== 'conflict' || kept.picture !== pictureBefore || kept.handle !== handleBefore || !kept.stale) {
-      throw new Error(`the clash did not keep the picture and flag the record: ${JSON.stringify(kept)}`);
+    console.log(
+      `[${tag}] clash: handle ${kept.handle}, attention ${JSON.stringify(kept.attention)}, stale ${kept.stale}`
+    );
+    if (
+      kept.attention?.reason !== 'conflict' ||
+      kept.picture !== pictureBefore ||
+      kept.handle !== handleBefore ||
+      !kept.stale
+    ) {
+      throw new Error(
+        `the clash did not keep the picture and flag the record: ${JSON.stringify(kept)}`
+      );
     }
     const sheet = page.locator('[data-property-sheet]');
-    await sheet.getByRole('button', { name: 'Review…' }).waitFor({ state: 'visible', timeout: 10000 });
+    await sheet
+      .getByRole('button', { name: 'Review…' })
+      .waitFor({ state: 'visible', timeout: 10000 });
     const subtitle = await sheet.locator('[data-property-sheet-subtitle]').innerText();
-    console.log(`[${tag}] Properties: "${subtitle}", Review… shown; the toolbar leads with the flag`);
+    console.log(
+      `[${tag}] Properties: "${subtitle}", Review… shown; the toolbar leads with the flag`
+    );
     // Another solution's tooltip: ‹ › wait until the constraints are reviewed.
-    await record(`edit-refold-${tag}-attention`, await figureShots(page, { hover: true, hoverName: 'Another solution' }));
+    await record(
+      `edit-refold-${tag}-attention`,
+      await figureShots(page, { hover: true, hoverName: 'Another solution' })
+    );
 
     // Review… on the stale flagged figure: the dialog opens on its creases as they are now, and says Apply also refolds.
     // (Once the Refold's toast has gone, so it covers nothing in the picture.)
@@ -4174,15 +5218,28 @@ function editRefoldCases(theme) {
     await sheet.getByRole('button', { name: 'Review…' }).click();
     const dialog = page.getByRole(DIALOG.role, { name: DIALOG.name });
     await dialog.waitFor({ state: 'visible', timeout: 60000 });
-    await dialog.getByRole('complementary', { name: 'Layer order details' }).waitFor({ state: 'visible', timeout: 60000 });
-    const note = await dialog.getByRole('status').filter({ hasText: 'Apply also refolds' }).innerText();
+    await dialog
+      .getByRole('complementary', { name: 'Layer order details' })
+      .waitFor({ state: 'visible', timeout: 60000 });
+    const note = await dialog
+      .getByRole('status')
+      .filter({ hasText: 'Apply also refolds' })
+      .innerText();
     const asked = await page.evaluate(async () => {
-      const { useLayerOrderDialogStore } = await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
+      const { useLayerOrderDialogStore } =
+        await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
       const { request } = useLayerOrderDialogStore.getState().opening;
-      return { review: request.review === true, applyRefolds: request.applyRefolds === true, record: request.record !== null };
+      return {
+        review: request.review === true,
+        applyRefolds: request.applyRefolds === true,
+        record: request.record !== null,
+      };
     });
-    console.log(`[${tag}] Review… opened the dialog: ${JSON.stringify(asked)}; its foot says "${note}"`);
-    if (!asked.review || !asked.applyRefolds || !asked.record) throw new Error(`the request is not a stale review: ${JSON.stringify(asked)}`);
+    console.log(
+      `[${tag}] Review… opened the dialog: ${JSON.stringify(asked)}; its foot says "${note}"`
+    );
+    if (!asked.review || !asked.applyRefolds || !asked.record)
+      throw new Error(`the request is not a stale review: ${JSON.stringify(asked)}`);
     await record(`edit-refold-${tag}-stale-dialog`, await dialogShot(page));
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await dialog.waitFor({ state: 'detached' });
@@ -4192,11 +5249,15 @@ function editRefoldCases(theme) {
     await zoomOutToFigure(page);
     const reopenedShots = await figureShots(page);
     await page.waitForTimeout(1500);
-    if (reopened.loaded().length > 0) throw new Error(`opening and selecting loaded ${reopened.loaded().join(', ')}`);
+    if (reopened.loaded().length > 0)
+      throw new Error(`opening and selecting loaded ${reopened.loaded().join(', ')}`);
     reopened.stop();
     const back = await recordState(page);
-    if (back.attention?.reason !== 'conflict' || back.picture !== kept.picture) throw new Error(`the flag did not survive a reload: ${JSON.stringify(back)}`);
-    console.log(`[${tag}] reloaded: still flagged ${JSON.stringify(back.attention)}, no worker, no Fold wasm, no dialog code`);
+    if (back.attention?.reason !== 'conflict' || back.picture !== kept.picture)
+      throw new Error(`the flag did not survive a reload: ${JSON.stringify(back)}`);
+    console.log(
+      `[${tag}] reloaded: still flagged ${JSON.stringify(back.attention)}, no worker, no Fold wasm, no dialog code`
+    );
     await record(`edit-refold-${tag}-reopened-attention`, reopenedShots);
 
     // A stale figure with no record: Layer order… opens on the order a plain Refold draws, so an
@@ -4205,27 +5266,44 @@ function editRefoldCases(theme) {
     await foldWholeAndSelect(page);
     await zoomOutToFigure(page);
     await splitCornerFace(page);
-    await page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name }).getByRole('button', { name: 'Layer order…' }).click();
+    await page
+      .getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name })
+      .getByRole('button', { name: 'Layer order…' })
+      .click();
     const plainDialog = page.getByRole(DIALOG.role, { name: DIALOG.name });
-    await plainDialog.getByRole('status').filter({ hasText: 'Apply also refolds' }).waitFor({ state: 'visible', timeout: 60000 });
+    await plainDialog
+      .getByRole('status')
+      .filter({ hasText: 'Apply also refolds' })
+      .waitFor({ state: 'visible', timeout: 60000 });
     const plainAsked = await page.evaluate(async () => {
-      const { useLayerOrderDialogStore } = await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
+      const { useLayerOrderDialogStore } =
+        await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
       const { request } = useLayerOrderDialogStore.getState().opening;
-      return { record: request.record !== null, shown: request.shown != null, applyRefolds: request.applyRefolds === true };
+      return {
+        record: request.record !== null,
+        shown: request.shown != null,
+        applyRefolds: request.applyRefolds === true,
+      };
     });
-    if (plainAsked.record || !plainAsked.shown || !plainAsked.applyRefolds) throw new Error(`the stale opening is not the plain one: ${JSON.stringify(plainAsked)}`);
+    if (plainAsked.record || !plainAsked.shown || !plainAsked.applyRefolds)
+      throw new Error(`the stale opening is not the plain one: ${JSON.stringify(plainAsked)}`);
     await plainDialog.getByRole('button', { name: 'Apply' }).click();
     await plainDialog.waitFor({ state: 'detached', timeout: 60000 });
     await page.waitForFunction(
       () => {
         const state = window.__treemakerWorkspaceStore.getState();
-        return Object.keys(state.oristudioCpFoldRuns).length === 0 && state.oristudioCpFoldedFigures.every((f) => f.status !== 'loading');
+        return (
+          Object.keys(state.oristudioCpFoldRuns).length === 0 &&
+          state.oristudioCpFoldedFigures.every((f) => f.status !== 'loading')
+        );
       },
       null,
       { timeout: 120000 }
     );
     const untouched = await recordState(page);
-    const untouchedLabel = await page.evaluate(() => window.__treemakerWorkspaceStore.getState().oristudioCpHistoryPast.at(-1)?.label);
+    const untouchedLabel = await page.evaluate(
+      () => window.__treemakerWorkspaceStore.getState().oristudioCpHistoryPast.at(-1)?.label
+    );
     await page.evaluate(() => window.__treemakerWorkspaceStore.getState().undo());
     await pressFigureVerb(page, 'Refold');
     const plainRefold = await recordState(page);
@@ -4233,8 +5311,15 @@ function editRefoldCases(theme) {
       `[${tag}] stale, no record, untouched Apply: "${untouchedLabel}", record ${JSON.stringify(untouched.constraints)}, stale ${untouched.stale}; ` +
         `same picture as a plain Refold: ${untouched.picture === plainRefold.picture}`
     );
-    if (untouched.constraints !== null || untouched.stale || untouchedLabel !== 'Refold folded model' || untouched.picture !== plainRefold.picture) {
-      throw new Error(`an untouched Apply is not the plain Refold: ${JSON.stringify({ untouched, untouchedLabel })}`);
+    if (
+      untouched.constraints !== null ||
+      untouched.stale ||
+      untouchedLabel !== 'Refold folded model' ||
+      untouched.picture !== plainRefold.picture
+    ) {
+      throw new Error(
+        `an untouched Apply is not the plain Refold: ${JSON.stringify({ untouched, untouchedLabel })}`
+      );
     }
 
     // A released build edits a crease inside a constrained figure and refolds it, as it can: its Refold
@@ -4253,7 +5338,9 @@ function editRefoldCases(theme) {
       store.setState({
         oristudioCpFoldedFigures: store
           .getState()
-          .oristudioCpFoldedFigures.map((entry) => (entry.id === detachedId ? { ...entry, layerOrder: undefined } : entry)),
+          .oristudioCpFoldedFigures.map((entry) =>
+            entry.id === detachedId ? { ...entry, layerOrder: undefined } : entry
+          ),
       });
     }, detachedId);
     await splitCornerFace(page);
@@ -4263,29 +5350,39 @@ function editRefoldCases(theme) {
     delete olderFigure.snapshot.shown_order;
     olderBuilds.workspace.creasePattern.extensions = ours.workspace.creasePattern.extensions;
     const oursFigure = ours.workspace.creasePattern.viewState.foldedFigures[0];
-    const linesIn = (file) => file.workspace.creasePattern.creasePattern.document.crease_pattern.line_segments.length;
+    const linesIn = (file) =>
+      file.workspace.creasePattern.creasePattern.document.crease_pattern.line_segments.length;
     console.log(
       `[${tag}] an older build's refold after an edit: lines ${linesIn(ours)} → ${linesIn(olderBuilds)}, ` +
         `fingerprint changed ${oursFigure.sourceFingerprint !== olderFigure.sourceFingerprint}, the bag carried as it came`
     );
-    if (oursFigure.sourceFingerprint === olderFigure.sourceFingerprint) throw new Error('the older build’s refold kept the fingerprint');
+    if (oursFigure.sourceFingerprint === olderFigure.sourceFingerprint)
+      throw new Error('the older build’s refold kept the fingerprint');
     const watchDetached = watchLayerOrderLoads(page);
     await page.goto(new URL('/edit', url).href, { waitUntil: 'load', timeout: 120000 });
-    await page.waitForFunction(() => window.__treemakerWorkspaceStore?.getState().engineReady === true, null, { timeout: 120000 });
+    await page.waitForFunction(
+      () => window.__treemakerWorkspaceStore?.getState().engineReady === true,
+      null,
+      { timeout: 120000 }
+    );
     await openTextInEdit(page, JSON.stringify(olderBuilds), 'kabuto-older.osf', theme);
     await page.evaluate(() => {
       const store = window.__treemakerWorkspaceStore;
-      store.getState().setOristudioCpActiveFoldedFigure(store.getState().oristudioCpFoldedFigures[0].id);
+      store
+        .getState()
+        .setOristudioCpActiveFoldedFigure(store.getState().oristudioCpFoldedFigures[0].id);
     });
     await zoomOutToFigure(page);
     const detachedShots = await figureShots(page);
     await page.waitForTimeout(1500);
-    if (watchDetached.loaded().length > 0) throw new Error(`the detached figure loaded ${watchDetached.loaded().join(', ')}`);
+    if (watchDetached.loaded().length > 0)
+      throw new Error(`the detached figure loaded ${watchDetached.loaded().join(', ')}`);
     watchDetached.stop();
     const detachedState = await page.evaluate(async () => {
       const state = window.__treemakerWorkspaceStore.getState();
       const figure = state.oristudioCpFoldedFigures[0];
-      const { isFoldedFigureStale } = await import('/src/cp-workspace/folded/foldedFigureStaleness.ts');
+      const { isFoldedFigureStale } =
+        await import('/src/cp-workspace/folded/foldedFigureStaleness.ts');
       return {
         own: figure.layerOrder?.kind ?? null,
         detached: figure.detachedLayerOrder?.record.constraints.length ?? null,
@@ -4293,27 +5390,41 @@ function editRefoldCases(theme) {
       };
     });
     const detachedSheet = page.locator('[data-property-sheet]');
-    const detachedSubtitle = await detachedSheet.locator('[data-property-sheet-subtitle]').innerText();
-    const chip = await page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name }).getByRole('button', { name: 'Not applied' }).innerText();
-    await detachedSheet.getByRole('button', { name: 'Dismiss' }).waitFor({ state: 'visible', timeout: 10000 });
+    const detachedSubtitle = await detachedSheet
+      .locator('[data-property-sheet-subtitle]')
+      .innerText();
+    const chip = await page
+      .getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name })
+      .getByRole('button', { name: 'Not applied' })
+      .innerText();
+    await detachedSheet
+      .getByRole('button', { name: 'Dismiss' })
+      .waitFor({ state: 'visible', timeout: 10000 });
     console.log(
       `[${tag}] detached by an older build: ${JSON.stringify(detachedState)}; Properties "${detachedSubtitle}" with Review… and Dismiss; chip "${chip}"; nothing loaded`
     );
     if (detachedState.own !== null || detachedState.detached === null || detachedState.stale) {
-      throw new Error(`the record is not shown detached on an up-to-date figure: ${JSON.stringify(detachedState)}`);
+      throw new Error(
+        `the record is not shown detached on an up-to-date figure: ${JSON.stringify(detachedState)}`
+      );
     }
     await record(`edit-refold-${tag}-detached`, detachedShots);
 
     await detachedSheet.getByRole('button', { name: 'Review…' }).click();
     const detachedDialog = page.getByRole(DIALOG.role, { name: DIALOG.name });
-    await detachedDialog.getByRole('complementary', { name: 'Layer order details' }).waitFor({ state: 'visible', timeout: 60000 });
+    await detachedDialog
+      .getByRole('complementary', { name: 'Layer order details' })
+      .waitFor({ state: 'visible', timeout: 60000 });
     const detachedAsked = await page.evaluate(async () => {
-      const { useLayerOrderDialogStore } = await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
+      const { useLayerOrderDialogStore } =
+        await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
       const { request } = useLayerOrderDialogStore.getState().opening;
       return { review: request.review === true, attention: request.record?.attention ?? null };
     });
     if (!detachedAsked.review || detachedAsked.attention?.reason !== 'detached') {
-      throw new Error(`Review… did not open on the detached record: ${JSON.stringify(detachedAsked)}`);
+      throw new Error(
+        `Review… did not open on the detached record: ${JSON.stringify(detachedAsked)}`
+      );
     }
     await page.waitForTimeout(500);
     await record(`edit-refold-${tag}-detached-dialog`, await dialogShot(page));
@@ -4321,37 +5432,61 @@ function editRefoldCases(theme) {
     await detachedDialog.getByRole('button', { name: 'Apply' }).click();
     await detachedDialog.waitFor({ state: 'detached', timeout: 60000 });
     await page.waitForFunction(
-      () => window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.layerOrder?.kind === 'record',
+      () =>
+        window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.layerOrder
+          ?.kind === 'record',
       null,
       { timeout: 60000 }
     );
-    const takenUp = JSON.parse(await savedProject(page)).workspace.creasePattern.extensions['oristudio.foldedFigureLayerOrders'];
-    console.log(`[${tag}] Review… and an untouched Apply took it up: the bag holds ${Object.keys(takenUp.figures ?? {}).length} record, ${takenUp.detached?.length ?? 0} detached`);
-    if (!takenUp.figures || takenUp.detached) throw new Error(`the save kept the detached entry: ${JSON.stringify(takenUp)}`);
+    const takenUp = JSON.parse(await savedProject(page)).workspace.creasePattern.extensions[
+      'oristudio.foldedFigureLayerOrders'
+    ];
+    console.log(
+      `[${tag}] Review… and an untouched Apply took it up: the bag holds ${Object.keys(takenUp.figures ?? {}).length} record, ${takenUp.detached?.length ?? 0} detached`
+    );
+    if (!takenUp.figures || takenUp.detached)
+      throw new Error(`the save kept the detached entry: ${JSON.stringify(takenUp)}`);
     await record(`edit-refold-${tag}-detached-taken`, await figureShots(page));
 
     // The Apply undone, the flag is back; Dismiss lets it go as one entry, and an undo takes that back.
     const flagShown = () =>
       page.evaluate(() => {
         const figure = window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[0];
-        return figure.layerOrder == null && figure.detachedLayerOrder != null && figure.detachedLayerOrder.settled == null;
+        return (
+          figure.layerOrder == null &&
+          figure.detachedLayerOrder != null &&
+          figure.detachedLayerOrder.settled == null
+        );
       });
     await page.evaluate(() => window.__treemakerWorkspaceStore.getState().undo());
-    await detachedSheet.getByRole('button', { name: 'Dismiss' }).waitFor({ state: 'visible', timeout: 10000 });
+    await detachedSheet
+      .getByRole('button', { name: 'Dismiss' })
+      .waitFor({ state: 'visible', timeout: 10000 });
     if (!(await flagShown())) throw new Error('the undone Apply did not bring the flag back');
     await detachedSheet.getByRole('button', { name: 'Dismiss' }).click();
-    await detachedSheet.getByRole('button', { name: 'Dismiss' }).waitFor({ state: 'detached', timeout: 10000 });
-    const dismissedLabel = await page.evaluate(() => window.__treemakerWorkspaceStore.getState().oristudioCpHistoryPast.at(-1)?.label);
-    const dismissedBag = JSON.parse(await savedProject(page)).workspace.creasePattern.extensions['oristudio.foldedFigureLayerOrders'] ?? null;
+    await detachedSheet
+      .getByRole('button', { name: 'Dismiss' })
+      .waitFor({ state: 'detached', timeout: 10000 });
+    const dismissedLabel = await page.evaluate(
+      () => window.__treemakerWorkspaceStore.getState().oristudioCpHistoryPast.at(-1)?.label
+    );
+    const dismissedBag =
+      JSON.parse(await savedProject(page)).workspace.creasePattern.extensions[
+        'oristudio.foldedFigureLayerOrders'
+      ] ?? null;
     const dismissedShots = await figureShots(page);
     await page.evaluate(() => window.__treemakerWorkspaceStore.getState().undo());
-    await detachedSheet.getByRole('button', { name: 'Dismiss' }).waitFor({ state: 'visible', timeout: 10000 });
+    await detachedSheet
+      .getByRole('button', { name: 'Dismiss' })
+      .waitFor({ state: 'visible', timeout: 10000 });
     const backAfterUndo = await flagShown();
     console.log(
       `[${tag}] Dismiss: "${dismissedLabel}", the bag after it ${JSON.stringify(dismissedBag)}; undone, the flag is back ${backAfterUndo}`
     );
     if (dismissedLabel !== 'Dismiss layer constraints' || dismissedBag !== null || !backAfterUndo) {
-      throw new Error(`Dismiss did not let the record go as one entry: ${JSON.stringify({ dismissedLabel, dismissedBag, backAfterUndo })}`);
+      throw new Error(
+        `Dismiss did not let the record go as one entry: ${JSON.stringify({ dismissedLabel, dismissedBag, backAfterUndo })}`
+      );
     }
     await record(`edit-refold-${tag}-detached-dismissed`, dismissedShots);
 
@@ -4363,19 +5498,28 @@ function editRefoldCases(theme) {
       const { deleteFoldedFigure } = await import('/src/cp-workspace/folded/foldedFigureVerbs.ts');
       const i18n = (await import('/src/i18n/index.ts')).default;
       await deleteFoldedFigure(figure.id, i18n.t);
-      return { id: figure.id, title: figure.title, left: store.getState().oristudioCpFoldedFigures.length };
+      return {
+        id: figure.id,
+        title: figure.title,
+        left: store.getState().oristudioCpFoldedFigures.length,
+      };
     });
     const refoldedId = await foldWholeAndSelect(page);
     const flagAfterFold = await page.evaluate(() =>
-      window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures.some((figure) => figure.detachedLayerOrder != null)
+      window.__treemakerWorkspaceStore
+        .getState()
+        .oristudioCpFoldedFigures.some((figure) => figure.detachedLayerOrder != null)
     );
     const reusedWatch = await reopenSaved(page, url, theme, 'kabuto-reused.osf');
     const reusedReopened = await page.evaluate(() => {
       const state = window.__treemakerWorkspaceStore.getState();
       return {
         ids: state.oristudioCpFoldedFigures.map((figure) => figure.id),
-        shown: state.oristudioCpFoldedFigures.filter((figure) => figure.detachedLayerOrder != null).length,
-        detached: (state.oristudioCpDocumentExtensions['oristudio.foldedFigureLayerOrders']?.detached ?? []).map((entry) => entry.reason),
+        shown: state.oristudioCpFoldedFigures.filter((figure) => figure.detachedLayerOrder != null)
+          .length,
+        detached: (
+          state.oristudioCpDocumentExtensions['oristudio.foldedFigureLayerOrders']?.detached ?? []
+        ).map((entry) => entry.reason),
       };
     });
     reusedWatch.stop();
@@ -4384,8 +5528,15 @@ function editRefoldCases(theme) {
         `saved and reopened: ${JSON.stringify(reusedReopened)}`
     );
     // Its entry: gone with it (earlier saves here dropped it, settled, before the undos brought the flag back), or missing.
-    if (refoldedId === reusedBefore.id || flagAfterFold || reusedReopened.shown !== 0 || reusedReopened.detached.includes('order-not-given')) {
-      throw new Error(`a fold after the Delete was shown the record: ${JSON.stringify({ refoldedId, flagAfterFold, reusedReopened })}`);
+    if (
+      refoldedId === reusedBefore.id ||
+      flagAfterFold ||
+      reusedReopened.shown !== 0 ||
+      reusedReopened.detached.includes('order-not-given')
+    ) {
+      throw new Error(
+        `a fold after the Delete was shown the record: ${JSON.stringify({ refoldedId, flagAfterFold, reusedReopened })}`
+      );
     }
 
     // A book fold whose crease gains a fold angle: Refold shows it in 3D, its record kept and waiting (D13).
@@ -4403,7 +5554,8 @@ function editRefoldCases(theme) {
     await zoomOutToFigure(page);
     await page.evaluate(async (bookId) => {
       const store = window.__treemakerWorkspaceStore;
-      const { foldedFigureLayerOrder } = await import('/src/lib/layerOrder/foldedFigureLayerOrder.ts');
+      const { foldedFigureLayerOrder } =
+        await import('/src/lib/layerOrder/foldedFigureLayerOrder.ts');
       const { FOLD_MAGNITUDE_UNITS_PER_DEGREE } = await import('/src/lib/foldAngle.ts');
       // Synthetic: one constraint between the two halves, which the fold forces anyway.
       const held = foldedFigureLayerOrder({
@@ -4417,36 +5569,56 @@ function editRefoldCases(theme) {
       store.setState({
         oristudioCpFoldedFigures: store
           .getState()
-          .oristudioCpFoldedFigures.map((entry) => (entry.id === bookId ? { ...entry, layerOrder: held.layerOrder } : entry)),
+          .oristudioCpFoldedFigures.map((entry) =>
+            entry.id === bookId ? { ...entry, layerOrder: held.layerOrder } : entry
+          ),
       });
       const lines = store.getState().oristudioCpDocument.document.crease_pattern.line_segments;
       const index = lines.findIndex((line) => line.color === 'Blue2');
       await store
         .getState()
-        .replaceOristudioCpLineSegments([index + 1], [{ ...lines[index], fold_magnitude: 90 * FOLD_MAGNITUDE_UNITS_PER_DEGREE }], 'Set fold angle');
+        .replaceOristudioCpLineSegments(
+          [index + 1],
+          [{ ...lines[index], fold_magnitude: 90 * FOLD_MAGNITUDE_UNITS_PER_DEGREE }],
+          'Set fold angle'
+        );
       // The edited crease took the selection: the figure takes it back.
       store.getState().setOristudioCpActiveFoldedFigure(bookId);
     }, bookId);
     await pressFigureVerb(page, 'Refold');
     const spatial = await recordState(page);
-    console.log(`[${tag}] book refolded: ${spatial.kind}, record ${spatial.constraints} constraint, ${JSON.stringify(spatial.attention)}`);
-    if (spatial.kind !== '3d' || spatial.constraints !== 1 || spatial.attention?.reason !== 'route-3d') {
+    console.log(
+      `[${tag}] book refolded: ${spatial.kind}, record ${spatial.constraints} constraint, ${JSON.stringify(spatial.attention)}`
+    );
+    if (
+      spatial.kind !== '3d' ||
+      spatial.constraints !== 1 ||
+      spatial.attention?.reason !== 'route-3d'
+    ) {
       throw new Error(`the 3D refold did not keep the record waiting: ${JSON.stringify(spatial)}`);
     }
     await record(`edit-refold-${tag}-3d`, await figureShots(page, { hover: true }));
     const reopened3d = await reopenSaved(page, url, theme, 'book-3d.osf');
     await zoomOutToFigure(page);
     // The idle 3D rehydrate runs in the background: it makes the figure live and asks nothing of the record.
-    await page.waitForFunction(() => window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.handle != null, null, {
-      timeout: 60000,
-    });
+    await page.waitForFunction(
+      () => window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.handle != null,
+      null,
+      {
+        timeout: 60000,
+      }
+    );
     const shots3d = await figureShots(page);
     await page.waitForTimeout(1500);
-    if (reopened3d.loaded().length > 0) throw new Error(`the reopened 3D figure loaded ${reopened3d.loaded().join(', ')}`);
+    if (reopened3d.loaded().length > 0)
+      throw new Error(`the reopened 3D figure loaded ${reopened3d.loaded().join(', ')}`);
     reopened3d.stop();
     const back3d = await recordState(page);
-    if (back3d.kind !== '3d' || back3d.attention?.reason !== 'route-3d') throw new Error(`the 3D record did not survive a reload: ${JSON.stringify(back3d)}`);
-    console.log(`[${tag}] book reloaded and rehydrated in 3D: record kept ${JSON.stringify(back3d.attention)}, no worker, no Fold wasm`);
+    if (back3d.kind !== '3d' || back3d.attention?.reason !== 'route-3d')
+      throw new Error(`the 3D record did not survive a reload: ${JSON.stringify(back3d)}`);
+    console.log(
+      `[${tag}] book reloaded and rehydrated in 3D: record kept ${JSON.stringify(back3d.attention)}, no worker, no Fold wasm`
+    );
     await record(`edit-refold-${tag}-reopened-3d`, shots3d);
     console.log(`[${tag}] done in ${Math.round((Date.now() - t0) / 1000)} s`);
   };
@@ -4464,7 +5636,9 @@ async function selectWholeSheet(page) {
     const { handleMenuAction } = await import('/src/commands/menuActions.ts');
     await handleMenuAction('edit.selectAll');
   });
-  await page.getByRole(SELECTION_TOOLBAR.role, { name: SELECTION_TOOLBAR.name }).waitFor({ state: 'visible', timeout: 30000 });
+  await page
+    .getByRole(SELECTION_TOOLBAR.role, { name: SELECTION_TOOLBAR.name })
+    .waitFor({ state: 'visible', timeout: 30000 });
 }
 
 /** The selection toolbar, and again with the pointer on Fold with layer order…, its tooltip in the picture. */
@@ -4478,7 +5652,12 @@ async function selectionToolbarShots(page) {
   const box = await toolbar.boundingBox();
   await settle(page);
   shots.tooltip = await page.screenshot({
-    clip: { x: Math.max(0, box.x - 60), y: Math.max(0, box.y - 70), width: box.width + 120, height: box.height + 110 },
+    clip: {
+      x: Math.max(0, box.x - 60),
+      y: Math.max(0, box.y - 70),
+      width: box.width + 120,
+      height: box.height + 110,
+    },
     animations: 'disabled',
   });
   await page.mouse.move(1, 1);
@@ -4508,7 +5687,8 @@ function editCanvasState(page) {
 /** The request the open dialog was asked with, as far as the host decides it. */
 function openedRequest(page) {
   return page.evaluate(async () => {
-    const { useLayerOrderDialogStore } = await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
+    const { useLayerOrderDialogStore } =
+      await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
     const request = useLayerOrderDialogStore.getState().opening?.request;
     if (!request) return null;
     return {
@@ -4532,9 +5712,12 @@ function openedRequest(page) {
  */
 async function applyEngineChosenOrder(page) {
   return page.evaluate(async () => {
-    const { useLayerOrderDialogStore, settleLayerOrderDialog } = await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
-    const { createLayerOrderRuntime } = await import('/src/layer-order/engine/layerOrderRuntime.ts');
-    const { LAYER_ORDER_LIMITS, constraintSeen } = await import('/src/layer-order/engine/layerOrderEngine.ts');
+    const { useLayerOrderDialogStore, settleLayerOrderDialog } =
+      await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
+    const { createLayerOrderRuntime } =
+      await import('/src/layer-order/engine/layerOrderRuntime.ts');
+    const { LAYER_ORDER_LIMITS, constraintSeen } =
+      await import('/src/layer-order/engine/layerOrderEngine.ts');
     const opening = useLayerOrderDialogStore.getState().opening;
     const { source } = opening.request;
     const engine = createLayerOrderRuntime({ role: 'dialog' });
@@ -4545,13 +5728,20 @@ async function applyEngineChosenOrder(page) {
       for (let i = 0; i < opened.open_pairs.length; i += 2) {
         const [lo, hi] = [opened.open_pairs[i], opened.open_pairs[i + 1]];
         for (const verb of ['in_front_of', 'behind']) {
-          const committed = await engine.engine.commit([constraintSeen(lo, verb, hi, 'front', opened.front_up[hi] === 1)], LAYER_ORDER_LIMITS.commit);
+          const committed = await engine.engine.commit(
+            [constraintSeen(lo, verb, hi, 'front', opened.front_up[hi] === 1)],
+            LAYER_ORDER_LIMITS.commit
+          );
           if (committed.verdict !== 'committed') continue;
           const relations = await engine.engine.relations();
           if (Array.from(relations).join() === first) continue;
           const saved = await engine.engine.save();
-          if (saved.status !== 'ok') throw new Error(`save refused: ${JSON.stringify(saved.refusal)}`);
-          settleLayerOrderDialog(opening.id, { kind: 'applied', applied: { record: saved.record, relations, source } });
+          if (saved.status !== 'ok')
+            throw new Error(`save refused: ${JSON.stringify(saved.refusal)}`);
+          settleLayerOrderDialog(opening.id, {
+            kind: 'applied',
+            applied: { record: saved.record, relations, source },
+          });
           return saved.record.constraints.length;
         }
       }
@@ -4573,10 +5763,14 @@ function patternChangedToast(page) {
 async function clearCpError(page) {
   await page.evaluate(() => {
     window.__treemakerWorkspaceStore.setState({ oristudioCpError: null, error: null });
-    for (const close of document.querySelectorAll('[data-sonner-toast] [data-close-button]')) close.click();
+    for (const close of document.querySelectorAll('[data-sonner-toast] [data-close-button]'))
+      close.click();
   });
   await page.waitForFunction(
-    (text) => ![...document.querySelectorAll('[data-sonner-toast]')].some((toast) => toast.textContent.includes(text)),
+    (text) =>
+      ![...document.querySelectorAll('[data-sonner-toast]')].some((toast) =>
+        toast.textContent.includes(text)
+      ),
     PATTERN_CHANGED,
     { timeout: 10000 }
   );
@@ -4592,14 +5786,19 @@ async function saidPatternChanged(page) {
   await toast.waitFor({ state: 'visible', timeout: 30000 });
   const kind = await toast.getAttribute('data-type');
   const error = await page.evaluate(() => window.__treemakerWorkspaceStore.getState().error);
-  if (kind === 'error' || error) throw new Error(`the press said its crease pattern changed as an error (${kind}, ${JSON.stringify(error)})`);
+  if (kind === 'error' || error)
+    throw new Error(
+      `the press said its crease pattern changed as an error (${kind}, ${JSON.stringify(error)})`
+    );
 }
 
 /** One crease deleted, as Delete does on a selected crease. */
 async function deleteOneCrease(page) {
   await page.evaluate(async () => {
     const store = window.__treemakerWorkspaceStore;
-    store.getState().setOristudioCpSelection({ ...store.getState().oristudioCpSelection, lines: [5] });
+    store
+      .getState()
+      .setOristudioCpSelection({ ...store.getState().oristudioCpSelection, lines: [5] });
     const { handleMenuAction } = await import('/src/commands/menuActions.ts');
     await handleMenuAction('edit.delete');
   });
@@ -4609,7 +5808,9 @@ async function deleteOneCrease(page) {
 async function readyDialog(page) {
   const dialog = page.getByRole(DIALOG.role, { name: DIALOG.name });
   await dialog.waitFor({ state: 'visible', timeout: 60000 });
-  await dialog.getByRole('complementary', { name: 'Layer order details' }).waitFor({ state: 'visible', timeout: 60000 });
+  await dialog
+    .getByRole('complementary', { name: 'Layer order details' })
+    .waitFor({ state: 'visible', timeout: 60000 });
   return dialog;
 }
 
@@ -4635,21 +5836,34 @@ function editSelectionCases(theme) {
     await toolbar.getByRole('button', { name: FOLD_WITH_LAYER_ORDER }).click();
     let dialog = await readyDialog(page);
     const asked = await openedRequest(page);
-    if (asked?.surface !== 'edit_pattern' || asked.record !== null || !asked.shown || asked.side !== 'front' || asked.xray) {
+    if (
+      asked?.surface !== 'edit_pattern' ||
+      asked.record !== null ||
+      !asked.shown ||
+      asked.side !== 'front' ||
+      asked.xray
+    ) {
       throw new Error(`the request: ${JSON.stringify(asked)}`);
     }
     const whileOpen = await editCanvasState(page);
     if (whileOpen.figures.length !== 0 || whileOpen.history.length !== 0) {
       throw new Error(`the press put something on the canvas: ${JSON.stringify(whileOpen)}`);
     }
-    console.log(`[${tag}] the press opened the dialog on the sheet's fold (${asked.segments} creases, turned ${asked.turnDeg}°, "${asked.name}"); nothing on the canvas`);
+    console.log(
+      `[${tag}] the press opened the dialog on the sheet's fold (${asked.segments} creases, turned ${asked.turnDeg}°, "${asked.name}"); nothing on the canvas`
+    );
     await record(`selection-${tag}-dialog`, await dialogShot(page));
 
     // Cancel: no figure, no entry.
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await dialog.waitFor({ state: 'detached', timeout: 30000 });
     const cancelled = await editCanvasState(page);
-    if (cancelled.figures.length !== 0 || cancelled.history.length !== 0 || cancelled.folding !== 0 || cancelled.dirty) {
+    if (
+      cancelled.figures.length !== 0 ||
+      cancelled.history.length !== 0 ||
+      cancelled.folding !== 0 ||
+      cancelled.dirty
+    ) {
       throw new Error(`Cancel left something: ${JSON.stringify(cancelled)}`);
     }
     console.log(`[${tag}] Cancel: no figure, no undo entry, not dirty`);
@@ -4660,18 +5874,27 @@ function editSelectionCases(theme) {
     dialog = await readyDialog(page);
     await dialog.getByRole('button', { name: 'Apply' }).click();
     await page.waitForFunction(
-      () => window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.status === 'ready',
+      () =>
+        window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.status === 'ready',
       null,
       { timeout: 60000 }
     );
     const unchanged = await editCanvasState(page);
-    if (unchanged.figures.length !== 1 || unchanged.history.join() !== 'Fold model' || unchanged.figures[0].layerOrder !== null) {
+    if (
+      unchanged.figures.length !== 1 ||
+      unchanged.history.join() !== 'Fold model' ||
+      unchanged.figures[0].layerOrder !== null
+    ) {
       throw new Error(`Apply unchanged: ${JSON.stringify(unchanged)}`);
     }
-    console.log(`[${tag}] Apply on the order it opened on: one figure, no record, one entry "${unchanged.history[0]}"`);
+    console.log(
+      `[${tag}] Apply on the order it opened on: one figure, no record, one entry "${unchanged.history[0]}"`
+    );
     await zoomOutToFigure(page);
     await record(`selection-${tag}-applied-unchanged`, {
-      canvas: await steadyShot(page, page.locator('canvas.cp-webgl-layer').locator('..'), { masked: false }),
+      canvas: await steadyShot(page, page.locator('canvas.cp-webgl-layer').locator('..'), {
+        masked: false,
+      }),
     });
 
     // The order the dialog's engine would choose on the open dialog's source, handed back as its Apply hands it.
@@ -4683,50 +5906,76 @@ function editSelectionCases(theme) {
     await readyDialog(page);
     await applyEngineChosenOrder(page);
     await page.waitForFunction(
-      () => window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.status === 'ready',
+      () =>
+        window.__treemakerWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.status === 'ready',
       null,
       { timeout: 60000 }
     );
     const applied = await editCanvasState(page);
     const [figure] = applied.figures;
-    if (applied.figures.length !== 1 || figure.shownOrder !== 'given' || figure.layerOrder !== 'record' || applied.history.join() !== 'Fold model') {
+    if (
+      applied.figures.length !== 1 ||
+      figure.shownOrder !== 'given' ||
+      figure.layerOrder !== 'record' ||
+      applied.history.join() !== 'Fold model'
+    ) {
       throw new Error(`the chosen order did not land: ${JSON.stringify(applied)}`);
     }
-    if (figure.picture === plain.picture) throw new Error('the chosen order draws Oriedita’s picture');
-    console.log(`[${tag}] the chosen order folded through fold_with_order: one figure, order given, record kept, one entry`);
+    if (figure.picture === plain.picture)
+      throw new Error('the chosen order draws Oriedita’s picture');
+    console.log(
+      `[${tag}] the chosen order folded through fold_with_order: one figure, order given, record kept, one entry`
+    );
     await record(`selection-${tag}-applied-chosen`, {
-      canvas: await steadyShot(page, page.locator('canvas.cp-webgl-layer').locator('..'), { masked: false }),
+      canvas: await steadyShot(page, page.locator('canvas.cp-webgl-layer').locator('..'), {
+        masked: false,
+      }),
     });
     await page.evaluate(() => window.__treemakerWorkspaceStore.getState().undo());
-    if ((await editCanvasState(page)).figures.length !== 0) throw new Error('undo left the chosen figure');
+    if ((await editCanvasState(page)).figures.length !== 0)
+      throw new Error('undo left the chosen figure');
     await page.evaluate(() => window.__treemakerWorkspaceStore.getState().redo());
     const redone = await editCanvasState(page);
     if (redone.figures[0]?.handle !== figure.handle || redone.figures[0]?.layerOrder !== 'record') {
       throw new Error(`redo: ${JSON.stringify(redone)}`);
     }
-    console.log(`[${tag}] undo and redo: the figure goes and comes back on its fold, with its record`);
+    console.log(
+      `[${tag}] undo and redo: the figure goes and comes back on its fold, with its record`
+    );
 
     // Settings ▸ Shortcuts: Unassigned, right after Fold estimate; then a key bound there.
     await page.evaluate(async () => {
       const { useSettingsStore } = await import('/src/store/settingsStore.ts');
       useSettingsStore.getState().openSettings('shortcuts');
     });
-    const row = (label) => page.locator('.settings-shortcuts__row').filter({ has: page.getByText(label, { exact: true }) });
+    const row = (label) =>
+      page
+        .locator('.settings-shortcuts__row')
+        .filter({ has: page.getByText(label, { exact: true }) });
     const ours = row(FOLD_WITH_LAYER_ORDER);
     await ours.waitFor({ state: 'visible', timeout: 30000 });
     const estimate = row('Fold estimate');
     const order = await page.evaluate(() =>
-      [...document.querySelectorAll('.settings-shortcuts__copy span')].map((span) => span.textContent)
+      [...document.querySelectorAll('.settings-shortcuts__copy span')].map(
+        (span) => span.textContent
+      )
     );
-    if (order[order.indexOf('Fold estimate') + 1] !== FOLD_WITH_LAYER_ORDER) throw new Error('not right after Fold estimate');
-    if ((await ours.getByRole('button', { name: 'Unassigned' }).count()) !== 1) throw new Error('not Unassigned');
+    if (order[order.indexOf('Fold estimate') + 1] !== FOLD_WITH_LAYER_ORDER)
+      throw new Error('not right after Fold estimate');
+    if ((await ours.getByRole('button', { name: 'Unassigned' }).count()) !== 1)
+      throw new Error('not Unassigned');
     await estimate.scrollIntoViewIfNeeded();
     await page.mouse.move(1, 1);
     const rows = async () => {
       const top = await estimate.boundingBox();
       const bottom = await ours.boundingBox();
       return page.screenshot({
-        clip: { x: top.x - 8, y: top.y - 8, width: top.width + 16, height: bottom.y + bottom.height - top.y + 16 },
+        clip: {
+          x: top.x - 8,
+          y: top.y - 8,
+          width: top.width + 16,
+          height: bottom.y + bottom.height - top.y + 16,
+        },
         animations: 'disabled',
       });
     };
@@ -4745,18 +5994,23 @@ function editSelectionCases(theme) {
       useSettingsStore.getState().closeSettings();
     });
     await ours.waitFor({ state: 'detached', timeout: 30000 });
-    console.log(`[${tag}] Settings: Unassigned after Fold estimate; bound to ${JSON.stringify(bound)}`);
+    console.log(
+      `[${tag}] Settings: Unassigned after Fold estimate; bound to ${JSON.stringify(bound)}`
+    );
 
     // The key, on the canvas, with the sheet selected: the dialog opens on it.
     await page.evaluate(() => window.__treemakerWorkspaceStore.getState().undo());
     await selectWholeSheet(page);
     await page.keyboard.press('Alt+Shift+KeyK');
     dialog = await readyDialog(page);
-    if ((await openedRequest(page))?.digest !== asked.digest) throw new Error('the key opened the dialog on another fold');
+    if ((await openedRequest(page))?.digest !== asked.digest)
+      throw new Error('the key opened the dialog on another fold');
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached', timeout: 30000 });
     if ((await editCanvasState(page)).figures.length !== 0) throw new Error('Escape left a figure');
-    console.log(`[${tag}] the bound key opened the dialog on the sheet's fold; Escape left nothing`);
+    console.log(
+      `[${tag}] the bound key opened the dialog on the sheet's fold; Escape left nothing`
+    );
 
     // A crease edited between the press and its fold: the press is held at its pre-fold
     // warning (a crease deleted first, so the sheet has errors), a second crease is deleted
@@ -4776,10 +6030,16 @@ function editSelectionCases(theme) {
     await deleteOneCrease(page);
     await page.getByRole('button', { name: 'Yes', exact: true }).click();
     await saidPatternChanged(page);
-    if (await page.getByRole(DIALOG.role, { name: DIALOG.name }).isVisible()) throw new Error('the dialog opened on creases that changed');
-    if ((await figuresMade()) !== 0) throw new Error('an edit behind the press still made a figure');
-    console.log(`[${tag}] a crease edited between the press and its fold: no dialog, no figure, "${PATTERN_CHANGED}"`);
-    await record(`selection-${tag}-edited-behind-press`, { toast: await steadyShot(page, patternChangedToast(page).first(), { masked: false }) });
+    if (await page.getByRole(DIALOG.role, { name: DIALOG.name }).isVisible())
+      throw new Error('the dialog opened on creases that changed');
+    if ((await figuresMade()) !== 0)
+      throw new Error('an edit behind the press still made a figure');
+    console.log(
+      `[${tag}] a crease edited between the press and its fold: no dialog, no figure, "${PATTERN_CHANGED}"`
+    );
+    await record(`selection-${tag}-edited-behind-press`, {
+      toast: await steadyShot(page, patternChangedToast(page).first(), { masked: false }),
+    });
     // Kabuto again: both deletions undone.
     await page.evaluate(async () => {
       await window.__treemakerWorkspaceStore.getState().undo();
@@ -4795,7 +6055,9 @@ function editSelectionCases(theme) {
     await dialog.getByRole('button', { name: 'Apply' }).click();
     await saidPatternChanged(page);
     if ((await figuresMade()) !== 0) throw new Error('Apply after an edit made a figure');
-    console.log(`[${tag}] a crease deleted while the dialog was open: Apply made no figure, and said why`);
+    console.log(
+      `[${tag}] a crease deleted while the dialog was open: Apply made no figure, and said why`
+    );
     await page.evaluate(() => window.__treemakerWorkspaceStore.getState().undo());
 
     // Another document opened while the dialog is open: Apply lands nothing in it.
@@ -4803,7 +6065,10 @@ function editSelectionCases(theme) {
     await selectWholeSheet(page);
     await toolbar.getByRole('button', { name: FOLD_WITH_LAYER_ORDER }).click();
     dialog = await readyDialog(page);
-    const other = await readFile(path.join(repoRoot, 'tests/fixtures/oriedita/solution_sample_1.cp'), 'utf8');
+    const other = await readFile(
+      path.join(repoRoot, 'tests/fixtures/oriedita/solution_sample_1.cp'),
+      'utf8'
+    );
     await openTextInEdit(page, other, 'solution_sample_1.cp', theme);
     if (!(await dialog.isVisible())) throw new Error('the dialog closed with the document');
     await dialog.getByRole('button', { name: 'Apply' }).click();
@@ -4812,16 +6077,21 @@ function editSelectionCases(theme) {
     if (replaced.figures.length !== 0 || replaced.history.length !== 0) {
       throw new Error(`Apply landed in the new document: ${JSON.stringify(replaced)}`);
     }
-    console.log(`[${tag}] another document opened while the dialog was open: Apply landed nothing in it, and said why`);
+    console.log(
+      `[${tag}] another document opened while the dialog was open: Apply landed nothing in it, and said why`
+    );
     await page.mouse.move(1, 1);
     await record(`selection-${tag}-document-replaced`, {
-      canvas: await steadyShot(page, page.locator('canvas.cp-webgl-layer').locator('..'), { masked: false }),
+      canvas: await steadyShot(page, page.locator('canvas.cp-webgl-layer').locator('..'), {
+        masked: false,
+      }),
     });
 
     // Creases that fold in 3D: held, with why.
     await openFileInEdit(page, url, 'tests/fixtures/fold-angle-3d/box_90.fold', theme);
     await selectWholeSheet(page);
-    if (!(await toolbar.getByRole('button', { name: FOLD_WITH_LAYER_ORDER }).isDisabled())) throw new Error('not held on 3D creases');
+    if (!(await toolbar.getByRole('button', { name: FOLD_WITH_LAYER_ORDER }).isDisabled()))
+      throw new Error('not held on 3D creases');
     await record(`selection-${tag}-3d`, await selectionToolbarShots(page));
   };
 }
@@ -4836,7 +6106,9 @@ function editSelectionCases(theme) {
  * designer's patterns is. Built here: nobody's file.
  */
 async function manyKabutosCp(columns, rows) {
-  const fold = JSON.parse(await readFile(path.join(repoRoot, 'tests/fixtures/flat-folder/kabuto.fold'), 'utf8'));
+  const fold = JSON.parse(
+    await readFile(path.join(repoRoot, 'tests/fixtures/flat-folder/kabuto.fold'), 'utf8')
+  );
   const TYPE = { B: 1, M: 2, V: 3, F: 4 };
   const lines = [];
   for (let row = 0; row < rows; row += 1) {
@@ -4847,7 +6119,9 @@ async function manyKabutosCp(columns, rows) {
       fold.edges_vertices.forEach(([a, b], edge) => {
         const type = TYPE[fold.edges_assignment[edge]];
         if (!type) return;
-        lines.push(`${type} ${at(fold.vertices_coords[a]).join(' ')} ${at(fold.vertices_coords[b]).join(' ')}`);
+        lines.push(
+          `${type} ${at(fold.vertices_coords[a]).join(' ')} ${at(fold.vertices_coords[b]).join(' ')}`
+        );
       });
       lines.push(`4 ${ox} ${oy + 12} ${ox + 40} ${oy + 12}`);
     }
@@ -4858,26 +6132,46 @@ async function manyKabutosCp(columns, rows) {
 /** Edit on {@link manyKabutosCp}, in `theme`; the sheet nearest the middle of the canvas, and how many there are. */
 async function openManyPatterns(page, url, theme, { columns = 10, rows = 10 } = {}) {
   await page.goto(new URL('/edit', url).href, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction(() => window.__treemakerWorkspaceStore?.getState().engineReady === true, null, { timeout: 120000 });
+  await page.waitForFunction(
+    () => window.__treemakerWorkspaceStore?.getState().engineReady === true,
+    null,
+    { timeout: 120000 }
+  );
   await openTextInEdit(page, await manyKabutosCp(columns, rows), 'many-kabutos.cp', theme);
   return page.evaluate(async () => {
     const store = window.__treemakerWorkspaceStore;
     const { ensureCpSheetIndex } = await import('/src/cp-workspace/sheets/cpSheetIndex.ts');
     const { sheetRegions } = await import('/src/cp-workspace/sheets/cpSheetRegions.ts');
-    const regions = sheetRegions(await ensureCpSheetIndex(store.getState().oristudioCpDocument.document));
-    const centre = ({ bounds }) => ({ x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 });
-    const middle = regions.map(centre).reduce((sum, c) => ({ x: sum.x + c.x / regions.length, y: sum.y + c.y / regions.length }), { x: 0, y: 0 });
+    const regions = sheetRegions(
+      await ensureCpSheetIndex(store.getState().oristudioCpDocument.document)
+    );
+    const centre = ({ bounds }) => ({
+      x: (bounds.minX + bounds.maxX) / 2,
+      y: (bounds.minY + bounds.maxY) / 2,
+    });
+    const middle = regions
+      .map(centre)
+      .reduce((sum, c) => ({ x: sum.x + c.x / regions.length, y: sum.y + c.y / regions.length }), {
+        x: 0,
+        y: 0,
+      });
     const away = (region) => Math.hypot(centre(region).x - middle.x, centre(region).y - middle.y);
     const sheet = regions.reduce((best, region) => (away(region) < away(best) ? region : best));
     window.__layerOrderCheck = { ...(window.__layerOrderCheck ?? {}), sheet: sheet.id };
-    return { sheets: regions.length, sheet: sheet.id, lineIds: [...sheet.lineIds], bounds: sheet.bounds };
+    return {
+      sheets: regions.length,
+      sheet: sheet.id,
+      lineIds: [...sheet.lineIds],
+      bounds: sheet.bounds,
+    };
   });
 }
 
 /** The region the open dialog was asked with, against its source: how much of the document it draws. */
 function openedRegion(page) {
   return page.evaluate(async () => {
-    const { useLayerOrderDialogStore } = await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
+    const { useLayerOrderDialogStore } =
+      await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
     const { ringsBounds } = await import('/src/layer-order/panes/layerPaneFigure.ts');
     const request = useLayerOrderDialogStore.getState().opening?.request;
     if (!request) return null;
@@ -4901,18 +6195,25 @@ function openedRegion(page) {
  */
 async function paneFill(page, dialog, pane) {
   const canvas = dialog.locator(`[data-testid="layer-order-${pane}-canvas"]`);
-  const bar = dialog.getByRole('toolbar', { name: pane === 'pattern' ? 'Crease pattern view' : 'Folded figure view' });
+  const bar = dialog.getByRole('toolbar', {
+    name: pane === 'pattern' ? 'Crease pattern view' : 'Folded figure view',
+  });
   await page.mouse.move(1, 1);
   const shot = await steadyShot(page, canvas, { masked: false });
   const [box, barBox] = [await canvas.boundingBox(), await bar.boundingBox()];
   // The bar's rows, and its shadow's, in the shot's pixels.
-  const clear = barBox ? { from: barBox.y - box.y - 24, to: barBox.y + barBox.height - box.y + 24 } : { from: Infinity, to: -Infinity };
+  const clear = barBox
+    ? { from: barBox.y - box.y - 24, to: barBox.y + barBox.height - box.y + 24 }
+    : { from: Infinity, to: -Infinity };
   return page.evaluate(
     async ({ data, clear }) => {
       const image = new Image();
       image.src = `data:image/png;base64,${data}`;
       await image.decode();
-      const context = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d');
+      const context = Object.assign(document.createElement('canvas'), {
+        width: image.width,
+        height: image.height,
+      }).getContext('2d');
       context.drawImage(image, 0, 0);
       const { data: rgba } = context.getImageData(0, 0, image.width, image.height);
       // Not the pane's own rim: the rule between the panes runs along one side.
@@ -4925,7 +6226,10 @@ async function paneFill(page, dialog, pane) {
         if (y >= clear.from && y <= clear.to) continue;
         for (let x = RIM; x < image.width - RIM; x += 1) {
           const k = (y * image.width + x) * 4;
-          const unlike = Math.abs(rgba[k] - rgba[ground]) + Math.abs(rgba[k + 1] - rgba[ground + 1]) + Math.abs(rgba[k + 2] - rgba[ground + 2]);
+          const unlike =
+            Math.abs(rgba[k] - rgba[ground]) +
+            Math.abs(rgba[k + 1] - rgba[ground + 1]) +
+            Math.abs(rgba[k + 2] - rgba[ground + 2]);
           if (unlike < 30) continue;
           minX = Math.min(minX, x);
           minY = Math.min(minY, y);
@@ -4936,7 +6240,11 @@ async function paneFill(page, dialog, pane) {
       const width = image.width - 2 * side;
       const height = image.height - 2 * minY;
       const fill = Math.max(width / image.width, height / image.height);
-      return { pane: [image.width, image.height], content: [width, height], fill: Math.round(fill * 1000) / 1000 };
+      return {
+        pane: [image.width, image.height],
+        content: [width, height],
+        fill: Math.round(fill * 1000) / 1000,
+      };
     },
     { data: shot.toString('base64'), clear }
   );
@@ -4948,14 +6256,23 @@ const FIT_FILL = 0.7;
 /** Fit both panes, then how much each fills; throws unless each fills about {@link FIT_FILL}. */
 async function fitFills(page, dialog, what) {
   await dialog.getByRole('button', { name: 'Fit both views' }).first().click();
-  const fills = { pattern: await paneFill(page, dialog, 'pattern'), folded: await paneFill(page, dialog, 'folded') };
+  const fills = {
+    pattern: await paneFill(page, dialog, 'pattern'),
+    folded: await paneFill(page, dialog, 'folded'),
+  };
   const readouts = await Promise.all(
-    ['crease pattern', 'folded figure'].map((pane) => dialog.getByRole('button', { name: `Reset the ${pane} zoom` }).innerText())
+    ['crease pattern', 'folded figure'].map((pane) =>
+      dialog.getByRole('button', { name: `Reset the ${pane} zoom` }).innerText()
+    )
   );
-  console.log(`  ${what} at Fit: crease pattern ${JSON.stringify(fills.pattern)} at ${readouts[0]}, folded ${JSON.stringify(fills.folded)} at ${readouts[1]}`);
+  console.log(
+    `  ${what} at Fit: crease pattern ${JSON.stringify(fills.pattern)} at ${readouts[0]}, folded ${JSON.stringify(fills.folded)} at ${readouts[1]}`
+  );
   for (const [pane, { fill }] of Object.entries(fills)) {
     if (Math.abs(fill - FIT_FILL) > 0.03 && !process.env.LAYER_ORDER_CHECK_LENIENT) {
-      throw new Error(`${what}: the ${pane} pane fills ${fill} of itself at Fit, not about ${FIT_FILL}`);
+      throw new Error(
+        `${what}: the ${pane} pane fills ${fill} of itself at Fit, not about ${FIT_FILL}`
+      );
     }
   }
   return fills;
@@ -4973,13 +6290,27 @@ async function patternPickLightsFolded(page, dialog, what) {
   await menu.waitFor({ state: 'visible', timeout: 10000 });
   await menu.getByRole('menuitemradio').first().click();
   await menu.waitFor({ state: 'detached', timeout: 10000 });
-  const letter = (await subjectSlot(dialog).getAttribute('aria-label'))?.match(/face ([^.\s]+)\./)?.[1];
-  const face = Number(await dialog.locator('[data-layer-order-marks="pattern"] [data-layer-order-ring]').first().getAttribute('data-layer-order-ring'));
+  const letter = (await subjectSlot(dialog).getAttribute('aria-label'))?.match(
+    /face ([^.\s]+)\./
+  )?.[1];
+  const face = Number(
+    await dialog
+      .locator('[data-layer-order-marks="pattern"] [data-layer-order-ring]')
+      .first()
+      .getAttribute('data-layer-order-ring')
+  );
   if (!letter || !Number.isInteger(face)) throw new Error(`${what}: no subject to pick`);
   await pickSubjectOnPane(page, dialog, 'pattern', letter, face);
-  const lit = await dialog.locator(`[data-layer-order-marks="folded"] [data-layer-order-ring="${face}"]`).count();
-  if (lit === 0) throw new Error(`${what}: ${letter} picked on the crease pattern lights nothing on the folded figure`);
-  console.log(`  ${what}: ${letter} (face ${face}) picked on the crease pattern, ringed on the folded figure`);
+  const lit = await dialog
+    .locator(`[data-layer-order-marks="folded"] [data-layer-order-ring="${face}"]`)
+    .count();
+  if (lit === 0)
+    throw new Error(
+      `${what}: ${letter} picked on the crease pattern lights nothing on the folded figure`
+    );
+  console.log(
+    `  ${what}: ${letter} (face ${face}) picked on the crease pattern, ringed on the folded figure`
+  );
   return { letter, face };
 }
 
@@ -4988,7 +6319,8 @@ async function checkRegionDialog(page, record, shot, what) {
   const dialog = await readyDialog(page);
   const region = await openedRegion(page);
   console.log(`  ${what}: ${JSON.stringify(region)}`);
-  if (!region?.paper && !process.env.LAYER_ORDER_CHECK_LENIENT) throw new Error(`${what}: the request names no region`);
+  if (!region?.paper && !process.env.LAYER_ORDER_CHECK_LENIENT)
+    throw new Error(`${what}: the request names no region`);
   await page.waitForTimeout(500);
   await record(shot, await panesShot(page));
   await fitFills(page, dialog, what);
@@ -5012,8 +6344,11 @@ function manyPatternCases(theme) {
   const tag = theme ? theme.toLowerCase().replace(/\s+/g, '-') : 'default';
   return async (page, url, record) => {
     const middle = await openManyPatterns(page, url, theme);
-    console.log(`[${tag}] ${middle.sheets} patterns; the middle one is sheet ${middle.sheet}, ${middle.lineIds.length} lines`);
-    if (middle.sheets !== 100) throw new Error(`the document holds ${middle.sheets} patterns, not 100`);
+    console.log(
+      `[${tag}] ${middle.sheets} patterns; the middle one is sheet ${middle.sheet}, ${middle.lineIds.length} lines`
+    );
+    if (middle.sheets !== 100)
+      throw new Error(`the document holds ${middle.sheets} patterns, not 100`);
 
     // Fold with layer order… on the middle pattern, selected (H5).
     await page.evaluate(async (lines) => {
@@ -5024,24 +6359,38 @@ function manyPatternCases(theme) {
     const toolbar = page.getByRole(SELECTION_TOOLBAR.role, { name: SELECTION_TOOLBAR.name });
     await toolbar.waitFor({ state: 'visible', timeout: 30000 });
     await toolbar.getByRole('button', { name: FOLD_WITH_LAYER_ORDER }).click();
-    await checkRegionDialog(page, record, `many-${tag}-selection`, `[${tag}] Fold with layer order… (H5)`);
+    await checkRegionDialog(
+      page,
+      record,
+      `many-${tag}-selection`,
+      `[${tag}] Fold with layer order… (H5)`
+    );
 
     // A figure folded from it, then its Layer order… (H3).
     const figureId = await page.evaluate(async (lineIds) => {
       const store = window.__treemakerWorkspaceStore;
-      const { foldedFigureGesture } = await import('/src/cp-workspace/folded/foldedFigureGesture.ts');
-      await foldedFigureGesture.run('verb', 'Fold model', () => store.getState().foldOristudioCpDocument({ startingFaceId: 1, lineIds }));
+      const { foldedFigureGesture } =
+        await import('/src/cp-workspace/folded/foldedFigureGesture.ts');
+      await foldedFigureGesture.run('verb', 'Fold model', () =>
+        store.getState().foldOristudioCpDocument({ startingFaceId: 1, lineIds })
+      );
       const figure = store.getState().oristudioCpFoldedFigures.at(-1);
       if (!figure || figure.status !== 'ready') throw new Error('the fold made no figure');
       store.getState().setOristudioCpActiveFoldedFigure(figure.id);
       return figure.id;
     }, middle.lineIds);
     await page.evaluate(async (id) => {
-      const { openFoldedFigureLayerOrder } = await import('/src/cp-workspace/folded/openFoldedFigureLayerOrder.ts');
+      const { openFoldedFigureLayerOrder } =
+        await import('/src/cp-workspace/folded/openFoldedFigureLayerOrder.ts');
       const { default: i18n } = await import('/src/i18n/index.ts');
       void openFoldedFigureLayerOrder(id, i18n.t);
     }, figureId);
-    await checkRegionDialog(page, record, `many-${tag}-figure`, `[${tag}] Layer order… on a figure (H3)`);
+    await checkRegionDialog(
+      page,
+      record,
+      `many-${tag}-figure`,
+      `[${tag}] Layer order… on a figure (H3)`
+    );
 
     // A Diagram step linked to it, folded flat: the Step pane's Edit… (H7).
     await page.evaluate(async (sheetId) => {
@@ -5051,15 +6400,19 @@ function manyPatternCases(theme) {
       const { sheetRegions } = await import('/src/cp-workspace/sheets/cpSheetRegions.ts');
       const { linkDiagramStep } = await import('/src/diagram/capture/stepCaptureActions.ts');
       useLayoutStore.getState().activateWorkspace('diagram');
-      const sheet = sheetRegions(await ensureCpSheetIndex(store.getState().oristudioCpDocument.document))[sheetId];
+      const sheet = sheetRegions(
+        await ensureCpSheetIndex(store.getState().oristudioCpDocument.document)
+      )[sheetId];
       const stepId = store.getState().addDiagramStep();
-      if (!(await linkDiagramStep(stepId, sheet, 'folded'))) throw new Error('the pattern did not link');
+      if (!(await linkDiagramStep(stepId, sheet, 'folded')))
+        throw new Error('the pattern did not link');
       store.getState().openDiagramStep(stepId);
       window.__layerOrderStep = stepId;
     }, middle.sheet);
     await captured(page);
     await page.evaluate(async () => {
-      const { openDiagramStepLayerOrder } = await import('/src/diagram/capture/stepLayerOrderActions.ts');
+      const { openDiagramStepLayerOrder } =
+        await import('/src/diagram/capture/stepLayerOrderActions.ts');
       void openDiagramStepLayerOrder(window.__layerOrderStep);
     });
     await checkRegionDialog(page, record, `many-${tag}-step`, `[${tag}] a Diagram step (H7)`);
@@ -5088,13 +6441,19 @@ async function unorderedCreasesToast(page, url, record) {
   const pressed = (await toast.innerText()).replace(/\s+/g, ' ').trim();
   const kind = await toast.getAttribute('data-type');
   const storeError = await page.evaluate(() => window.__treemakerWorkspaceStore.getState().error);
-  console.log(`Fold with layer order… on them: “${pressed}”, a ${kind} toast; the store's error: ${JSON.stringify(storeError)}`);
-  if ((kind === 'error' || storeError || !/couldn’t be determined/.test(pressed)) && !process.env.LAYER_ORDER_CHECK_LENIENT) {
+  console.log(
+    `Fold with layer order… on them: “${pressed}”, a ${kind} toast; the store's error: ${JSON.stringify(storeError)}`
+  );
+  if (
+    (kind === 'error' || storeError || !/couldn’t be determined/.test(pressed)) &&
+    !process.env.LAYER_ORDER_CHECK_LENIENT
+  ) {
     throw new Error('the press refuses unordered creases as an error, or in other words than D3’s');
   }
   await record('unordered-press', { page: await page.screenshot({ animations: 'disabled' }) });
   await page.evaluate(() => {
-    for (const close of document.querySelectorAll('[data-sonner-toast] [data-close-button]')) close.click();
+    for (const close of document.querySelectorAll('[data-sonner-toast] [data-close-button]'))
+      close.click();
     window.__treemakerWorkspaceStore.setState({ oristudioCpError: null, error: null });
   });
   await page.waitForTimeout(600);
@@ -5104,9 +6463,16 @@ async function unorderedCreasesToast(page, url, record) {
     const count = store.getState().oristudioCpDocument.summary.line_segments;
     const lineIds = Array.from({ length: count }, (_, i) => i + 1);
     const { foldedFigureGesture } = await import('/src/cp-workspace/folded/foldedFigureGesture.ts');
-    await foldedFigureGesture.run('verb', 'Fold model', () => store.getState().foldOristudioCpDocument({ startingFaceId: 1, lineIds }));
+    await foldedFigureGesture.run('verb', 'Fold model', () =>
+      store.getState().foldOristudioCpDocument({ startingFaceId: 1, lineIds })
+    );
     const figure = store.getState().oristudioCpFoldedFigures.at(-1);
-    return { figure: figure?.status ?? null, style: figure?.displayStyle ?? null, outcome: figure?.snapshot?.outcome ?? null, error: store.getState().oristudioCpError };
+    return {
+      figure: figure?.status ?? null,
+      style: figure?.displayStyle ?? null,
+      outcome: figure?.snapshot?.outcome ?? null,
+      error: store.getState().oristudioCpError,
+    };
   });
   await page.waitForTimeout(600);
   const toasts = await page.locator('[data-sonner-toast]').allInnerTexts();
@@ -5131,7 +6497,9 @@ async function foldSequenceState(page) {
     return {
       steps: steps.length,
       kinds: steps.map((step) => step.op?.kind ?? null),
-      last: steps.at(-1) ? { expect: steps.at(-1).expect ?? null, origin: steps.at(-1).op?.origin ?? null } : null,
+      last: steps.at(-1)
+        ? { expect: steps.at(-1).expect ?? null, origin: steps.at(-1).op?.origin ?? null }
+        : null,
       history: state.foldHistory.past.map((entry) => entry.label),
     };
   });
@@ -5168,13 +6536,15 @@ async function importIntoFold(page, file) {
 async function relationsAfter(page, { subject, verb, object }) {
   return page.evaluate(
     async ({ subject, verb, object }) => {
-      const { constraintSeen, LAYER_ORDER_LIMITS } = await import('/src/layer-order/engine/layerOrderEngine.ts');
+      const { constraintSeen, LAYER_ORDER_LIMITS } =
+        await import('/src/layer-order/engine/layerOrderEngine.ts');
       const { runtime, open } = window.__layerOrderCheck.figure;
       const committed = await runtime.engine.commit(
         [constraintSeen(subject, verb, object, 'front', open.opened.front_up[object] === 1)],
         LAYER_ORDER_LIMITS.commit
       );
-      if (committed.verdict !== 'committed') throw new Error(`the check's own commit: ${JSON.stringify(committed)}`);
+      if (committed.verdict !== 'committed')
+        throw new Error(`the check's own commit: ${JSON.stringify(committed)}`);
       return Array.from(await runtime.engine.relations());
     },
     { subject, verb, object }
@@ -5194,17 +6564,21 @@ async function landedOrder(page, file, expect) {
     async ({ text, expect }) => {
       const { foldSession } = await import('/src/store/workspaceStore/foldSession.ts');
       const { selectFoldCursorNode } = await import('/src/fold/session/foldSessionState.ts');
-      const { layerOrderSceneRelations } = await import('/src/layer-order/engine/layerOrderSceneRelations.ts');
+      const { layerOrderSceneRelations } =
+        await import('/src/layer-order/engine/layerOrderSceneRelations.ts');
       const session = foldSession();
       const release = session.retain();
       try {
         const node = selectFoldCursorNode(session.store.getState());
         const answer = await session.withState(node.state, async (worker) => {
           const opened = await worker.importCp({ format: 'fold', text }, { kind: 'empty' });
-          if (opened.status !== 'ok') throw new Error(`reimport: ${JSON.stringify(opened.refusal)}`);
+          if (opened.status !== 'ok')
+            throw new Error(`reimport: ${JSON.stringify(opened.refusal)}`);
           let choices = [[]];
           for (const component of opened.components) {
-            choices = choices.flatMap((choice) => Array.from({ length: component.orders }, (_, k) => [...choice, k]));
+            choices = choices.flatMap((choice) =>
+              Array.from({ length: component.orders }, (_, k) => [...choice, k])
+            );
           }
           const found = [];
           for (const choice of choices) {
@@ -5213,7 +6587,8 @@ async function landedOrder(page, file, expect) {
             await worker.release([picked.state]);
             if (picked.fingerprint !== expect) continue;
             const opening = await worker.importLayerOpening(opened.import, choice);
-            if (opening.status !== 'ok') throw new Error(`opening: ${JSON.stringify(opening.refusal)}`);
+            if (opening.status !== 'ok')
+              throw new Error(`opening: ${JSON.stringify(opening.refusal)}`);
             found.push({ choice, relations: Array.from(layerOrderSceneRelations(opening.shown)) });
           }
           await worker.releaseImports([opened.import]);
@@ -5267,35 +6642,52 @@ function foldImportCases(theme) {
       const { useFoldImportUiStore } = await import('/src/fold/io/foldImportUiStore.ts');
       useFoldImportUiStore.getState().open();
     });
-    await page.getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name }).waitFor({ state: 'visible', timeout: 30000 });
+    await page
+      .getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name })
+      .waitFor({ state: 'visible', timeout: 30000 });
     await page.waitForTimeout(2000);
     page.context().off('request', onRequest);
-    if (loaded.length > 0) throw new Error(`Import CP's open loaded the dialog's code: ${loaded.join(', ')}`);
+    if (loaded.length > 0)
+      throw new Error(`Import CP's open loaded the dialog's code: ${loaded.join(', ')}`);
     await page.keyboard.press('Escape');
-    await page.getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name }).waitFor({ state: 'detached', timeout: 30000 });
+    await page
+      .getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name })
+      .waitFor({ state: 'detached', timeout: 30000 });
     console.log(`[${tag}] Import CP opened with no file: none of the dialog's code loaded`);
 
     // Kabuto, dropped on Import CP: the Layer order dialog opens on it, alone.
     await importIntoFold(page, kabuto);
     let dialog = await readyDialog(page);
     const asked = await openedRequest(page);
-    if (asked?.surface !== 'fold_import' || asked.record !== null || !asked.shown || asked.name !== 'kabuto.fold' || asked.xray) {
+    if (
+      asked?.surface !== 'fold_import' ||
+      asked.record !== null ||
+      !asked.shown ||
+      asked.name !== 'kabuto.fold' ||
+      asked.xray
+    ) {
       throw new Error(`the request: ${JSON.stringify(asked)}`);
     }
     const framed = await openedRegion(page);
-    if (framed?.paper !== null) throw new Error(`an import's request names a region: ${JSON.stringify(framed)}`);
+    if (framed?.paper !== null)
+      throw new Error(`an import's request names a region: ${JSON.stringify(framed)}`);
     if (await page.getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name }).isVisible()) {
       throw new Error('Import CP’s own dialog stayed up under the Layer order dialog');
     }
-    console.log(`[${tag}] kabuto opened the Layer order dialog (${asked.segments} creases, ${asked.side}, turned ${asked.turnDeg}°, no region: the import is its one sheet); Import CP stepped aside`);
+    console.log(
+      `[${tag}] kabuto opened the Layer order dialog (${asked.segments} creases, ${asked.side}, turned ${asked.turnDeg}°, no region: the import is its one sheet); Import CP stepped aside`
+    );
     await record(`fold-import-${tag}-dialog`, await dialogShot(page));
 
     // Cancel: the import is cancelled, the sequence as it was.
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await dialog.waitFor({ state: 'detached', timeout: 30000 });
-    await page.getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name }).waitFor({ state: 'detached', timeout: 30000 });
+    await page
+      .getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name })
+      .waitFor({ state: 'detached', timeout: 30000 });
     const cancelled = await foldSequenceState(page);
-    if (JSON.stringify(cancelled) !== JSON.stringify(before)) throw new Error(`Cancel changed the sequence: ${JSON.stringify(cancelled)}`);
+    if (JSON.stringify(cancelled) !== JSON.stringify(before))
+      throw new Error(`Cancel changed the sequence: ${JSON.stringify(cancelled)}`);
     console.log(`[${tag}] Cancel: no step, no undo entry, Import CP closed`);
 
     // The browser's Back while the dialog is open: the dialog goes with Import CP, and nothing
@@ -5315,26 +6707,36 @@ function foldImportCases(theme) {
     await dialog.waitFor({ state: 'detached', timeout: 30000 });
     const backed = await page.evaluate(() => location.pathname);
     if (backed !== '/edit') throw new Error(`Back went to ${backed}`);
-    if (await page.getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name }).isVisible()) throw new Error('Import CP outlived Back');
-    if (JSON.stringify(await foldSequenceState(page)) !== JSON.stringify(before)) throw new Error('Back left a step');
+    if (await page.getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name }).isVisible())
+      throw new Error('Import CP outlived Back');
+    if (JSON.stringify(await foldSequenceState(page)) !== JSON.stringify(before))
+      throw new Error('Back left a step');
     await page.goForward();
     await page.locator(FOLDED).waitFor({ state: 'visible', timeout: 120000 });
     await settle(page);
     for (const name of [DIALOG.name, IMPORT_DIALOG.name]) {
-      if (await page.getByRole('dialog', { name }).isVisible()) throw new Error(`${name} came back with Forward`);
+      if (await page.getByRole('dialog', { name }).isVisible())
+        throw new Error(`${name} came back with Forward`);
     }
     const forward = await foldSequenceState(page);
-    if (JSON.stringify(forward) !== JSON.stringify(before)) throw new Error(`Forward found a step: ${JSON.stringify(forward)}`);
-    console.log(`[${tag}] Back with the dialog open: it closed with Import CP on Edit; Forward: no dialog, no step`);
+    if (JSON.stringify(forward) !== JSON.stringify(before))
+      throw new Error(`Forward found a step: ${JSON.stringify(forward)}`);
+    console.log(
+      `[${tag}] Back with the dialog open: it closed with Import CP on Edit; Forward: no dialog, no step`
+    );
 
     // A constraint added through the inspector, then Apply.
     await importIntoFold(page, kabuto);
     dialog = await readyDialog(page);
     await page.evaluate(async () => {
-      const { useLayerOrderDialogStore } = await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
+      const { useLayerOrderDialogStore } =
+        await import('/src/layer-order/dialog/layerOrderDialogStore.ts');
       const { kernelFoldSourceOf } = await import('/src/lib/layerOrder/layerOrderSource.ts');
       const { request } = useLayerOrderDialogStore.getState().opening;
-      window.__layerOrderCheck = { source: kernelFoldSourceOf(request.source), scene: request.shown };
+      window.__layerOrderCheck = {
+        source: kernelFoldSourceOf(request.source),
+        scene: request.shown,
+      };
     });
     const facts = await inspectorFacts(page);
     // The first subject's first object, the way round the order it opened on doesn't have it: from
@@ -5343,7 +6745,8 @@ function foldImportCases(theme) {
     const object = facts.partners[subject][0];
     const verb = await page.evaluate(
       async ({ subject, object }) => {
-        const { layerOrderSceneRelations } = await import('/src/layer-order/engine/layerOrderSceneRelations.ts');
+        const { layerOrderSceneRelations } =
+          await import('/src/layer-order/engine/layerOrderSceneRelations.ts');
         const relations = layerOrderSceneRelations(window.__layerOrderCheck.scene);
         for (let i = 0; i < relations.length; i += 2) {
           if (relations[i] === subject && relations[i + 1] === object) return 'behind';
@@ -5357,28 +6760,54 @@ function foldImportCases(theme) {
     await buildSentence(page, dialog, { subject, verb: seenVerb, objects: [object] });
     await addSentence(page, dialog);
     await record(`fold-import-${tag}-constrained`, await dialogShot(page));
-    const chosen = await relationsAfter(page, { subject: facts.faceOf[subject], verb, object: facts.faceOf[object] });
+    const chosen = await relationsAfter(page, {
+      subject: facts.faceOf[subject],
+      verb,
+      object: facts.faceOf[object],
+    });
     await dropInspectorFacts(page);
     await dialog.getByRole('button', { name: 'Apply' }).click();
     await dialog.waitFor({ state: 'detached', timeout: 30000 });
-    await page.waitForFunction((steps) => window.__treemakerWorkspaceStore.getState().foldSequences[0]?.document.steps.length === steps + 1, before.steps, { timeout: 60000 });
-    await page.getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name }).waitFor({ state: 'detached', timeout: 30000 });
+    await page.waitForFunction(
+      (steps) =>
+        window.__treemakerWorkspaceStore.getState().foldSequences[0]?.document.steps.length ===
+        steps + 1,
+      before.steps,
+      { timeout: 60000 }
+    );
+    await page
+      .getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name })
+      .waitFor({ state: 'detached', timeout: 30000 });
     const applied = await foldSequenceState(page);
-    if (applied.kinds.at(-1) !== 'cp-jump' || applied.last?.origin !== 'fold' || applied.history.length !== before.history.length + 1) {
+    if (
+      applied.kinds.at(-1) !== 'cp-jump' ||
+      applied.last?.origin !== 'fold' ||
+      applied.history.length !== before.history.length + 1
+    ) {
       throw new Error(`Apply: ${JSON.stringify(applied)}`);
     }
     await page.mouse.move(1, 1);
     await record(`fold-import-${tag}-applied`, await foldPanes(page));
     const landed = await landedOrder(page, kabuto, applied.last.expect);
-    if (landed.found.length !== 1) throw new Error(`the step is ${landed.found.length} of the import's ${landed.orders} orders`);
+    if (landed.found.length !== 1)
+      throw new Error(`the step is ${landed.found.length} of the import's ${landed.orders} orders`);
     const [order] = landed.found;
     // As sets of [upper, lower]: the scene's reading and the engine's list them in other orders.
-    const pairsOf = (flat) => [...Array(flat.length / 2).keys()].map((i) => `${flat[2 * i]}>${flat[2 * i + 1]}`).sort().join(' ');
+    const pairsOf = (flat) =>
+      [...Array(flat.length / 2).keys()]
+        .map((i) => `${flat[2 * i]}>${flat[2 * i + 1]}`)
+        .sort()
+        .join(' ');
     if (pairsOf(order.relations) !== pairsOf(chosen)) {
-      throw new Error(`the step's order is not the dialog's: ${JSON.stringify({ step: order.relations, dialog: chosen })}`);
+      throw new Error(
+        `the step's order is not the dialog's: ${JSON.stringify({ step: order.relations, dialog: chosen })}`
+      );
     }
-    if (order.choice.every((k) => k === 0)) throw new Error('the constraint left the default order');
-    console.log(`[${tag}] "${subject} ${verb} ${object}", Applied: one step, one undo entry ("${applied.history.at(-1)}"); its order is the import's order [${order.choice}] of ${landed.orders}, relation for relation the dialog's (${chosen.length / 2} pairs)`);
+    if (order.choice.every((k) => k === 0))
+      throw new Error('the constraint left the default order');
+    console.log(
+      `[${tag}] "${subject} ${verb} ${object}", Applied: one step, one undo entry ("${applied.history.at(-1)}"); its order is the import's order [${order.choice}] of ${landed.orders}, relation for relation the dialog's (${chosen.length / 2} pairs)`
+    );
 
     // Undo takes the one step away; redo brings it back.
     await page.evaluate(() => window.__treemakerWorkspaceStore.getState().undo());
@@ -5386,14 +6815,24 @@ function foldImportCases(theme) {
     if (undone.steps !== before.steps) throw new Error(`undo left ${undone.steps} steps`);
     await page.evaluate(() => window.__treemakerWorkspaceStore.getState().redo());
     const redone = await foldSequenceState(page);
-    if (redone.steps !== before.steps + 1 || redone.last?.expect !== applied.last.expect) throw new Error(`redo: ${JSON.stringify(redone)}`);
+    if (redone.steps !== before.steps + 1 || redone.last?.expect !== applied.last.expect)
+      throw new Error(`redo: ${JSON.stringify(redone)}`);
     console.log(`[${tag}] undo: the import gone in one entry; redo: back`);
 
     // One order: straight through, no Layer order dialog.
     await importIntoFold(page, 'tests/fixtures/fold-samples/preliminary-base.fold');
-    await page.waitForFunction((steps) => window.__treemakerWorkspaceStore.getState().foldSequences[0]?.document.steps.length === steps + 2, before.steps, { timeout: 60000 });
-    if (await page.getByRole(DIALOG.role, { name: DIALOG.name }).isVisible()) throw new Error('a pattern with one order opened the dialog');
-    await page.getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name }).waitFor({ state: 'detached', timeout: 30000 });
+    await page.waitForFunction(
+      (steps) =>
+        window.__treemakerWorkspaceStore.getState().foldSequences[0]?.document.steps.length ===
+        steps + 2,
+      before.steps,
+      { timeout: 60000 }
+    );
+    if (await page.getByRole(DIALOG.role, { name: DIALOG.name }).isVisible())
+      throw new Error('a pattern with one order opened the dialog');
+    await page
+      .getByRole(IMPORT_DIALOG.role, { name: IMPORT_DIALOG.name })
+      .waitFor({ state: 'detached', timeout: 30000 });
     await page.mouse.move(1, 1);
     await record(`fold-import-${tag}-one-order`, await foldPanes(page));
     console.log(`[${tag}] a pattern with one order imported straight through, no dialog`);
@@ -5416,9 +6855,14 @@ async function severalSolutionsOrder(page, figureId) {
     const figure = store.getState().oristudioCpFoldedFigures.find((entry) => entry.id === figureId);
     const runtime = await import('/src/store/workspaceStore/oristudioCpRuntime.ts');
     const { layerOrderSourceOf } = await import('/src/lib/layerOrder/layerOrderSource.ts');
-    const { createLayerOrderRuntime } = await import('/src/layer-order/engine/layerOrderRuntime.ts');
-    const { LAYER_ORDER_LIMITS, constraintSeen } = await import('/src/layer-order/engine/layerOrderEngine.ts');
-    const source = layerOrderSourceOf(await runtime.getOristudioCpFoldedFigureSource(figure.handle), figure.snapshot.model);
+    const { createLayerOrderRuntime } =
+      await import('/src/layer-order/engine/layerOrderRuntime.ts');
+    const { LAYER_ORDER_LIMITS, constraintSeen } =
+      await import('/src/layer-order/engine/layerOrderEngine.ts');
+    const source = layerOrderSourceOf(
+      await runtime.getOristudioCpFoldedFigureSource(figure.handle),
+      figure.snapshot.model
+    );
     const engine = createLayerOrderRuntime({ role: 'dialog' });
     try {
       const opened = await engine.engine.open(source, LAYER_ORDER_LIMITS.open);
@@ -5431,17 +6875,26 @@ async function severalSolutionsOrder(page, figureId) {
           const committed = await engine.engine.commit([constraint], LAYER_ORDER_LIMITS.commit);
           if (committed.verdict !== 'committed') continue;
           const counted = await engine.engine.countSlice(LAYER_ORDER_LIMITS.restore);
-          if (counted.count.done && counted.count.front.n >= 3 && counted.count.front.n > (best?.pictures ?? 0)) {
+          if (
+            counted.count.done &&
+            counted.count.front.n >= 3 &&
+            counted.count.front.n > (best?.pictures ?? 0)
+          ) {
             best = { constraint, pictures: counted.count.front.n };
           }
         }
       }
       if (!best) throw new Error('no one constraint on kabuto leaves three pictures');
       const committed = await engine.engine.commit([best.constraint], LAYER_ORDER_LIMITS.commit);
-      if (committed.verdict !== 'committed') throw new Error('the best constraint no longer commits');
+      if (committed.verdict !== 'committed')
+        throw new Error('the best constraint no longer commits');
       const saved = await engine.engine.save();
       if (saved.status !== 'ok') throw new Error(`save refused: ${JSON.stringify(saved.refusal)}`);
-      window.__layerOrderApplied = { record: saved.record, relations: await engine.engine.relations(), source };
+      window.__layerOrderApplied = {
+        record: saved.record,
+        relations: await engine.engine.relations(),
+        source,
+      };
       return { pictures: best.pictures };
     } finally {
       engine.dispose();
@@ -5474,7 +6927,10 @@ async function pressStep(page, verb) {
   await page.waitForFunction(
     () => {
       const state = window.__treemakerWorkspaceStore.getState();
-      return state.oristudioCpFoldedFigures[0]?.status === 'ready' && Object.keys(state.oristudioCpFoldRuns).length === 0;
+      return (
+        state.oristudioCpFoldedFigures[0]?.status === 'ready' &&
+        Object.keys(state.oristudioCpFoldRuns).length === 0
+      );
     },
     null,
     { timeout: 60000 }
@@ -5485,7 +6941,9 @@ async function pressStep(page, verb) {
 
 /** How many undo entries Edit holds. */
 function undoDepth(page) {
-  return page.evaluate(() => window.__treemakerWorkspaceStore.getState().oristudioCpHistoryPast.length);
+  return page.evaluate(
+    () => window.__treemakerWorkspaceStore.getState().oristudioCpHistoryPast.length
+  );
 }
 
 /**
@@ -5515,19 +6973,25 @@ function editFigureSolutionCases(theme) {
     await page.evaluate(() => {
       const store = window.__treemakerWorkspaceStore;
       store.getState().setOristudioCpActiveFoldedFigure(null);
-      store.getState().setOristudioCpActiveFoldedFigure(store.getState().oristudioCpFoldedFigures[0].id);
+      store
+        .getState()
+        .setOristudioCpActiveFoldedFigure(store.getState().oristudioCpFoldedFigures[0].id);
     });
     const row = layerOrderRow(page);
     await row.row.waitFor({ state: 'visible', timeout: 30000 });
     const atRest = await figureShots(page);
     await page.waitForTimeout(1000);
-    if (watch.workers().length > 0) throw new Error(`selecting it spawned ${watch.workers().join(', ')}`);
+    if (watch.workers().length > 0)
+      throw new Error(`selecting it spawned ${watch.workers().join(', ')}`);
     if ((await row.readout()) !== '' || (await waits(row.next)) || (await waits(row.previous))) {
       throw new Error(`at rest the row reads "${await row.readout()}", or a verb waits`);
     }
-    if ((await row.note()) !== '1 constraint') throw new Error(`the note reads "${await row.note()}"`);
+    if ((await row.note()) !== '1 constraint')
+      throw new Error(`the note reads "${await row.note()}"`);
     await record(`edit-${tag}-solutions-at-rest`, atRest);
-    console.log(`[${tag}] selected, its pane drawn: no worker; ‹ › live, no readout, note "1 constraint"`);
+    console.log(
+      `[${tag}] selected, its pane drawn: no worker; ‹ › live, no readout, note "1 constraint"`
+    );
 
     // Back to the first: the first press makes the cursor, one worker.
     const readouts = [];
@@ -5537,11 +7001,16 @@ function editFigureSolutionCases(theme) {
       last = await pressStep(page, row.previous);
       readouts.push(await row.readout());
     }
-    if (watch.workers().length !== 1) throw new Error(`the presses spawned ${watch.workers().length} workers, not one`);
+    if (watch.workers().length !== 1)
+      throw new Error(`the presses spawned ${watch.workers().length} workers, not one`);
     if (!(await waits(row.previous))) throw new Error('‹ never reached the first solution');
-    if (!/^1 of \d+\+?$/.test(await row.readout())) throw new Error(`at the first it reads "${await row.readout()}"`);
+    if (!/^1 of \d+\+?$/.test(await row.readout()))
+      throw new Error(`at the first it reads "${await row.readout()}"`);
     console.log(`[${tag}] ‹ to the first: ${readouts.join(' → ')}, on one worker; ‹ waits`);
-    await record(`edit-${tag}-solutions-first`, await figureShots(page, { hover: true, hoverName: 'Another solution' }));
+    await record(
+      `edit-${tag}-solutions-first`,
+      await figureShots(page, { hover: true, hoverName: 'Another solution' })
+    );
 
     // On through the solutions that fit: each press a new fold and an entry; the readout counts on.
     const firstPicture = (await figureState(page)).picture;
@@ -5550,26 +7019,35 @@ function editFigureSolutionCases(theme) {
       const before = await figureState(page);
       const after = await pressStep(page, row.next);
       if (after.handle === before.handle || after.layerOrder?.json === before.layerOrder?.json) {
-        throw new Error(`› wrote no new fold and record: ${JSON.stringify({ before: before.handle, after: after.handle })}`);
+        throw new Error(
+          `› wrote no new fold and record: ${JSON.stringify({ before: before.handle, after: after.handle })}`
+        );
       }
       onward.push(await row.readout());
     }
     const expected = Array.from({ length: pictures - 1 }, (_, i) => `${i + 2} of ${pictures}`);
-    if (onward.join() !== expected.join()) throw new Error(`› read ${onward.join(', ')}, not ${expected.join(', ')}`);
+    if (onward.join() !== expected.join())
+      throw new Error(`› read ${onward.join(', ')}, not ${expected.join(', ')}`);
     if (!(await waits(row.next))) throw new Error('› never waited at the last solution');
     const lastShots = await figureShots(page);
     const moved = await pixelDiff(page, atRest.canvas, lastShots.canvas);
-    console.log(`[${tag}] › to the last: ${onward.join(' → ')}; › waits; ${moved.differing} canvas pixels from where it started`);
+    console.log(
+      `[${tag}] › to the last: ${onward.join(' → ')}; › waits; ${moved.differing} canvas pixels from where it started`
+    );
     await record(`edit-${tag}-solutions-last`, lastShots);
     const entries = (await undoDepth(page)) - depth;
-    if (entries !== readouts.length + onward.length) throw new Error(`${entries} undo entries for ${readouts.length + onward.length} steps`);
+    if (entries !== readouts.length + onward.length)
+      throw new Error(`${entries} undo entries for ${readouts.length + onward.length} steps`);
 
     // The toolbar's Another solution waits there too, saying why.
     const toolbar = page.getByRole(FIGURE_TOOLBAR.role, { name: FIGURE_TOOLBAR.name });
     if ((await toolbar.getByRole('button', { name: 'Another solution' }).isDisabled()) !== true) {
       throw new Error('the toolbar’s Another solution does not wait at the last solution');
     }
-    await record(`edit-${tag}-solutions-last-toolbar`, await figureShots(page, { hover: true, hoverName: 'Another solution' }));
+    await record(
+      `edit-${tag}-solutions-last-toolbar`,
+      await figureShots(page, { hover: true, hoverName: 'Another solution' })
+    );
 
     // ‹ back one.
     await pressStep(page, row.previous);
@@ -5586,15 +7064,21 @@ function editFigureSolutionCases(theme) {
     if (undone.layerOrder?.json === leftOn.layerOrder?.json || undone.handle === leftOn.handle) {
       throw new Error('undo did not put the order before back');
     }
-    if ((await row.readout()) !== '') throw new Error(`after undo it reads "${await row.readout()}"`);
-    for (let waited = 0; closed.length === beforeUndo && waited < 5000; waited += 100) await page.waitForTimeout(100);
+    if ((await row.readout()) !== '')
+      throw new Error(`after undo it reads "${await row.readout()}"`);
+    for (let waited = 0; closed.length === beforeUndo && waited < 5000; waited += 100)
+      await page.waitForTimeout(100);
     if (closed.length === beforeUndo) throw new Error('the cursor’s worker outlived the undo');
-    if ((await restyled(page, undone.id)) !== undone.picture) throw new Error('a restyle after undo drew another order');
-    console.log(`[${tag}] undo: the order before, from its own fold; the cursor's worker closed; no readout`);
+    if ((await restyled(page, undone.id)) !== undone.picture)
+      throw new Error('a restyle after undo drew another order');
+    console.log(
+      `[${tag}] undo: the order before, from its own fold; the cursor's worker closed; no readout`
+    );
     await record(`edit-${tag}-solutions-undone`, await figureShots(page));
     await page.evaluate(() => window.__treemakerWorkspaceStore.getState().redo());
     await settle(page);
-    if ((await figureState(page)).layerOrder?.json !== leftOn.layerOrder?.json) throw new Error('redo did not bring the step back');
+    if ((await figureState(page)).layerOrder?.json !== leftOn.layerOrder?.json)
+      throw new Error('redo did not bring the step back');
     watch.stop();
 
     // Saved and opened again: the order it was left on, no cursor, no worker until a press.
@@ -5602,34 +7086,54 @@ function editFigureSolutionCases(theme) {
     if (!tag.includes('horizon')) await writeFile(path.join(dir, 'kabuto-solutions.osf'), osf);
     const reopenWatch = watchLayerOrderLoads(page);
     await page.goto(new URL('/edit', url).href, { waitUntil: 'load', timeout: 120000 });
-    await page.waitForFunction(() => window.__treemakerWorkspaceStore?.getState().engineReady === true, null, { timeout: 120000 });
+    await page.waitForFunction(
+      () => window.__treemakerWorkspaceStore?.getState().engineReady === true,
+      null,
+      { timeout: 120000 }
+    );
     await openTextInEdit(page, osf, 'kabuto-solutions.osf', theme);
     await page.evaluate(() => {
       const store = window.__treemakerWorkspaceStore;
-      store.getState().setOristudioCpActiveFoldedFigure(store.getState().oristudioCpFoldedFigures[0].id);
+      store
+        .getState()
+        .setOristudioCpActiveFoldedFigure(store.getState().oristudioCpFoldedFigures[0].id);
     });
     await zoomOutToFigure(page);
     const reopenedShots = await figureShots(page);
     await page.waitForTimeout(1000);
     const reopened = await figureState(page);
-    if (reopened.handle !== null || reopened.layerOrder?.json !== leftOn.layerOrder?.json || reopened.picture !== leftOn.picture) {
-      throw new Error(`the file did not keep the order it was left on: ${JSON.stringify(reopened)}`);
+    if (
+      reopened.handle !== null ||
+      reopened.layerOrder?.json !== leftOn.layerOrder?.json ||
+      reopened.picture !== leftOn.picture
+    ) {
+      throw new Error(
+        `the file did not keep the order it was left on: ${JSON.stringify(reopened)}`
+      );
     }
-    if (reopenWatch.workers().length > 0) throw new Error(`opening and selecting spawned ${reopenWatch.workers().join(', ')}`);
+    if (reopenWatch.workers().length > 0)
+      throw new Error(`opening and selecting spawned ${reopenWatch.workers().join(', ')}`);
     const reopenedRow = layerOrderRow(page);
-    if ((await reopenedRow.readout()) !== '') throw new Error(`reopened, it reads "${await reopenedRow.readout()}"`);
+    if ((await reopenedRow.readout()) !== '')
+      throw new Error(`reopened, it reads "${await reopenedRow.readout()}"`);
     await record(`edit-${tag}-solutions-reopened`, reopenedShots);
     // A press folds it from its creases as it steps, on a fresh cursor.
     await pressStep(page, reopenedRow.next);
     const afterReload = await reopenedRow.readout();
     if (afterReload !== `${pictures} of ${pictures}` || reopenWatch.workers().length !== 1) {
-      throw new Error(`after the reload › read "${afterReload}" on ${reopenWatch.workers().length} workers`);
+      throw new Error(
+        `after the reload › read "${afterReload}" on ${reopenWatch.workers().length} workers`
+      );
     }
-    if ((await figureState(page)).handle === null) throw new Error('the press did not fold the reopened figure');
+    if ((await figureState(page)).handle === null)
+      throw new Error('the press did not fold the reopened figure');
     reopenWatch.stop();
-    console.log(`[${tag}] reloaded: left on ${pictures - 1} of ${pictures}, no readout, no worker; › folds it and reads ${afterReload}`);
+    console.log(
+      `[${tag}] reloaded: left on ${pictures - 1} of ${pictures}, no readout, no worker; › folds it and reads ${afterReload}`
+    );
     await record(`edit-${tag}-solutions-reopened-stepped`, await figureShots(page));
-    if (firstPicture === leftOn.picture) throw new Error('the first and the last solutions draw alike');
+    if (firstPicture === leftOn.picture)
+      throw new Error('the first and the last solutions draw alike');
   };
 }
 
@@ -5700,7 +7204,8 @@ async function capture({ label, url, only }) {
         url,
         async (shot, panes) => {
           for (const [pane, png] of Object.entries(panes)) {
-            if (!(await darkBox(page, png))) throw new Error(`${shot}: the ${pane} pane drew nothing`);
+            if (!(await darkBox(page, png)))
+              throw new Error(`${shot}: the ${pane} pane drew nothing`);
             const file = path.join(dir, `${shot}-${pane}.png`);
             await writeFile(file, png);
             console.log(`wrote ${path.relative(repoRoot, file)}`);
@@ -5772,6 +7277,8 @@ if (command === 'capture') {
 } else if (command === 'compare' && rest.length === 2) {
   await compare(rest[0], rest[1]);
 } else {
-  console.error('usage: layer-order-dialog-check.mjs capture [--label L] [--url U] [--only CASE…] | compare A B');
+  console.error(
+    'usage: layer-order-dialog-check.mjs capture [--label L] [--url U] [--only CASE…] | compare A B'
+  );
   process.exitCode = 2;
 }

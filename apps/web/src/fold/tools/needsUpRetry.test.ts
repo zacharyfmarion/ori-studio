@@ -4,7 +4,10 @@ import type { FoldOp } from '../document/foldSequenceDocument';
 import { needsUpRetry, withFoldUp } from './needsUpRetry';
 import type { FoldRefused } from './refusalNotice';
 
-const refused = (code: string): FoldRefused => ({ refusal: { code } as FoldRefused['refusal'], fixes: [] });
+const refused = (code: string): FoldRefused => ({
+  refusal: { code } as FoldRefused['refusal'],
+  fixes: [],
+});
 const ONTO: FoldOp = { ...valleyAt(0.5), angle: 180, on: [0.25, 0.5] };
 
 describe('needsUpRetry', () => {
@@ -19,7 +22,9 @@ describe('needsUpRetry', () => {
     expect(needsUpRetry({ ...ONTO, up: 'back' }, refused('needs_up'), 'front')).toBeNull();
     expect(needsUpRetry(valleyAt(0.5), refused('needs_up'), 'front')).toBeNull();
     expect(needsUpRetry(ONTO, refused('needs_up'), undefined)).toBeNull();
-    expect(needsUpRetry({ kind: 'turn', axis: 'vertical' }, refused('needs_up'), 'front')).toBeNull();
+    expect(
+      needsUpRetry({ kind: 'turn', axis: 'vertical' }, refused('needs_up'), 'front')
+    ).toBeNull();
   });
 
   it('sets up on a valley or mountain only', () => {

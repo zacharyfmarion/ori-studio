@@ -1,8 +1,5 @@
 import { cpActionById, cpActionForVariant } from './oristudioCpActions';
-import type {
-  OristudioCpActionDefinition,
-  OristudioCpActionId,
-} from './oristudioCpActions';
+import type { OristudioCpActionDefinition, OristudioCpActionId } from './oristudioCpActions';
 import type {
   OristudioCpCommandDefinition,
   OristudioCpCommandUiStatus,
@@ -169,7 +166,13 @@ function resolveActiveVariant(
   if (steps.length === state.steps.length && steps.every((step, i) => step === state.steps[i])) {
     return { ...state, activeOperationId };
   }
-  return { ...state, activeOperationId, steps, stepIndex: 0, prompt: promptForStep(action.label, steps, 0) };
+  return {
+    ...state,
+    activeOperationId,
+    steps,
+    stepIndex: 0,
+    prompt: promptForStep(action.label, steps, 0),
+  };
 }
 
 function blockedCommandState(

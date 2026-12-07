@@ -22,7 +22,11 @@ function paper(...rings: PicturePoint[][]): PictureCover[] {
   return rings.map((ring, order) => {
     const xs = ring.map(([x]) => x);
     const ys = ring.map(([, y]) => y);
-    return { ring, order, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] as const };
+    return {
+      ring,
+      order,
+      box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] as const,
+    };
   });
 }
 
@@ -55,7 +59,8 @@ function pointAt(outline: DiagramZoomOutline, share: number): PicturePoint {
   for (let index = 0; index < ring.length; index += 1) {
     const [a, b] = [ring[index]!, ring[(index + 1) % ring.length]!];
     const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (want <= run) return [a[0] + ((b[0] - a[0]) * want) / run, a[1] + ((b[1] - a[1]) * want) / run];
+    if (want <= run)
+      return [a[0] + ((b[0] - a[0]) * want) / run, a[1] + ((b[1] - a[1]) * want) / run];
     want -= run;
   }
   return ring[0]!;
@@ -84,16 +89,23 @@ describe("an enlarged step's boundary", () => {
       expect(arc![0]).toBeCloseTo(from - share, 9);
       expect(arc![1]).toBeCloseTo(to + share, 9);
       // The span: the lower part of the circle, under the head's tip — never the top, where only its point is.
-      for (const at of [from, (from + to) / 2, to]) expect(pointAt(head, at)[1]).toBeGreaterThan(head.centre[1]);
+      for (const at of [from, (from + to) / 2, to])
+        expect(pointAt(head, at)[1]).toBeGreaterThan(head.centre[1]);
     });
 
     it('runs on 0.2 of its printed radius, never less than 2 mm nor more than 6', () => {
-      expect(zoomOvershootMm(head, mmPerUnit)).toBeCloseTo(ZOOM_OVERSHOOT.share * 0.13 * mmPerUnit, 9);
+      expect(zoomOvershootMm(head, mmPerUnit)).toBeCloseTo(
+        ZOOM_OVERSHOOT.share * 0.13 * mmPerUnit,
+        9
+      );
       // Printed tiny, a stub would not read: 2 mm. Printed vast, it would run on round the circle: 6 mm.
       expect(zoomOvershootMm(head, 10)).toBe(ZOOM_OVERSHOOT.minMm);
       expect(zoomOvershootMm(head, 10_000)).toBe(ZOOM_OVERSHOOT.maxMm);
       // A rounded rectangle's printed radius is its shorter half-side.
-      expect(zoomOvershootMm({ centre: [0, 0], size: [0.4, 0.2] }, 200)).toBeCloseTo(0.2 * 0.1 * 200, 9);
+      expect(zoomOvershootMm({ centre: [0, 0], size: [0.4, 0.2] }, 200)).toBeCloseTo(
+        0.2 * 0.1 * 200,
+        9
+      );
     });
 
     it('is drawn as the arc of the circle itself', () => {
@@ -148,11 +160,16 @@ describe("an enlarged step's boundary", () => {
 
   it('draws closed when the paper covers 97% of it, the one that lies over paper', () => {
     // Wholly over it.
-    expect(zoomEdgeDrawn({ centre: [0.5, 0.5], radius: 0.3 }, 'cut', SQUARE, 200)).toEqual({ kind: 'whole' });
+    expect(zoomEdgeDrawn({ centre: [0.5, 0.5], radius: 0.3 }, 'cut', SQUARE, 200)).toEqual({
+      kind: 'whole',
+    });
     // Its right side past the paper's edge by 1.6% of its length — 40 mm printed 400 mm across its
     // radius, more than the overshoots and the gap rule close (6 + 6 + 2 mm): whole, as Zach's rule for
     // look 2 says of a frame lying over paper.
-    const across = (share: number) => ({ centre: [0.6, 0.5] as PicturePoint, radius: 0.4 / Math.cos(Math.PI * share) });
+    const across = (share: number) => ({
+      centre: [0.6, 0.5] as PicturePoint,
+      radius: 0.4 / Math.cos(Math.PI * share),
+    });
     expect(zoomEdgeDrawn(across(0.016), 'cut', SQUARE, 1000)).toEqual({ kind: 'whole' });
     // Past it by 6%: cut.
     expect(stretches(zoomEdgeDrawn(across(0.06), 'cut', SQUARE, 1000))).toHaveLength(1);
@@ -184,9 +201,13 @@ describe("an enlarged step's boundary", () => {
   });
 
   it('draws nothing over no paper; an upload, with no paper to cut along, whole', () => {
-    expect(zoomEdgeDrawn({ centre: [3, 3], radius: 0.2 }, 'cut', SQUARE, 200)).toEqual({ kind: 'none' });
+    expect(zoomEdgeDrawn({ centre: [3, 3], radius: 0.2 }, 'cut', SQUARE, 200)).toEqual({
+      kind: 'none',
+    });
     expect(zoomEdgePaths({ centre: [3, 3], radius: 0.2 }, { kind: 'none' })).toEqual([]);
-    expect(zoomEdgeDrawn({ centre: [0.5, 0.5], radius: 0.6 }, 'cut', null, 200)).toEqual({ kind: 'whole' });
+    expect(zoomEdgeDrawn({ centre: [0.5, 0.5], radius: 0.6 }, 'cut', null, 200)).toEqual({
+      kind: 'whole',
+    });
   });
 
   it("reads a step's paper: a flat fold's faces as drawn, a References card's sheet and flaps, nothing of an upload", () => {

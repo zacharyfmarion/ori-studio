@@ -44,7 +44,9 @@ export async function createCpTaskSession(signal?: AbortSignal): Promise<CpTaskS
     const worker = new Worker(new URL('../workers/oristudioCpWorker.ts', import.meta.url), {
       type: 'module',
     });
-    const detach = attachWorkerDiagnostics(worker, 'cp-task', (info) => fail(new Error(info.message)));
+    const detach = attachWorkerDiagnostics(worker, 'cp-task', (info) =>
+      fail(new Error(info.message))
+    );
     client = Comlink.wrap<OristudioCpWorkerApi>(worker);
     const shared =
       typeof SharedArrayBuffer === 'function' && globalThis.crossOriginIsolated

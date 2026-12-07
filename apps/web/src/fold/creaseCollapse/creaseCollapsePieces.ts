@@ -109,11 +109,19 @@ export function collapsePieces(scene: FoldScene): FoldCollapsePiece[] {
       if (t !== null) cuts.push(t);
     }
     cuts.sort((p, q) => p - q);
-    const at = (t: number): SheetPoint => [line.a.x + (line.b.x - line.a.x) * t, line.a.y + (line.b.y - line.a.y) * t];
+    const at = (t: number): SheetPoint => [
+      line.a.x + (line.b.x - line.a.x) * t,
+      line.a.y + (line.b.y - line.a.y) * t,
+    ];
     const length = Math.hypot(line.b.x - line.a.x, line.b.y - line.a.y);
     for (let k = 1; k < cuts.length; k++) {
       if ((cuts[k]! - cuts[k - 1]!) * length <= SAME) continue;
-      pieces.push({ sheet: [at(cuts[k - 1]!), at(cuts[k]!)], now: line.now, letter: line.letter, mark: line.mark });
+      pieces.push({
+        sheet: [at(cuts[k - 1]!), at(cuts[k]!)],
+        now: line.now,
+        letter: line.letter,
+        mark: line.mark,
+      });
     }
   }
   return pieces;
@@ -172,9 +180,15 @@ export function collapsePieceIndex(parent: FoldScene, shown: FoldScene): FoldCol
       const transform = shown.face_transforms[face];
       if (!ring || !transform || !insideConvex(ring, middle, 1e-7)) return;
       // A point just inside the face beside the piece's middle: whether that paper is on top.
-      const centre = ring.reduce((sum, p) => ({ x: sum.x + p.x / ring.length, y: sum.y + p.y / ring.length }), { x: 0, y: 0 });
+      const centre = ring.reduce(
+        (sum, p) => ({ x: sum.x + p.x / ring.length, y: sum.y + p.y / ring.length }),
+        { x: 0, y: 0 }
+      );
       const toward = Math.hypot(centre.x - middle.x, centre.y - middle.y) || 1;
-      const inside = { x: middle.x + ((centre.x - middle.x) / toward) * 1e-4, y: middle.y + ((centre.y - middle.y) / toward) * 1e-4 };
+      const inside = {
+        x: middle.x + ((centre.x - middle.x) / toward) * 1e-4,
+        y: middle.y + ((centre.y - middle.y) / toward) * 1e-4,
+      };
       const image: FoldCollapseImage = {
         piece: k,
         scene: [applyIsometry(transform, a), applyIsometry(transform, b)],
@@ -184,7 +198,8 @@ export function collapsePieceIndex(parent: FoldScene, shown: FoldScene): FoldCol
       // A fold's two faces draw it in one place: one image, seen if either face is.
       const same = seen.find((other) => sameSegment(other.scene, image.scene));
       if (same) {
-        if (image.visible && !same.visible) Object.assign(same, { visible: true, frontUp: image.frontUp });
+        if (image.visible && !same.visible)
+          Object.assign(same, { visible: true, frontUp: image.frontUp });
         return;
       }
       seen.push(image);
@@ -192,10 +207,16 @@ export function collapsePieceIndex(parent: FoldScene, shown: FoldScene): FoldCol
     images.push(...seen);
   });
   const creasePattern = new LineHitIndex(
-    pieces.map((piece, k) => ({ id: k + 1, a: toPoint(piece.sheet[0]), b: toPoint(piece.sheet[1]) }))
+    pieces.map((piece, k) => ({
+      id: k + 1,
+      a: toPoint(piece.sheet[0]),
+      b: toPoint(piece.sheet[1]),
+    }))
   );
   const folded = new LineHitIndex(
-    images.flatMap((image, k) => (image.visible ? [{ id: k + 1, a: image.scene[0], b: image.scene[1] }] : []))
+    images.flatMap((image, k) =>
+      image.visible ? [{ id: k + 1, a: image.scene[0], b: image.scene[1] }] : []
+    )
   );
   return { pieces, images, creasePattern, folded };
 }
@@ -215,7 +236,9 @@ export function collapsePieceAt(
   if (pane === 'crease-pattern') {
     const hit = index.creasePattern.query(at.x, at.y, radius);
     if (hit < 1) return null;
-    const image = index.images.find((each) => each.piece === hit - 1 && each.visible) ?? index.images.find((each) => each.piece === hit - 1);
+    const image =
+      index.images.find((each) => each.piece === hit - 1 && each.visible) ??
+      index.images.find((each) => each.piece === hit - 1);
     return { piece: hit - 1, scene: image?.scene ?? null };
   }
   const hit = index.folded.query(at.x, at.y, radius);

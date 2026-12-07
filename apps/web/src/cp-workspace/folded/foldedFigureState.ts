@@ -76,11 +76,18 @@ export function foldedSnapshotCase(
  * and not the kernel's case.
  */
 export function sameFoldedOrder(
-  a: Pick<OristudioCpFoldedFigureSnapshot, 'current_fold_case' | 'discovered_fold_cases' | 'shown_order'>,
-  b: Pick<OristudioCpFoldedFigureSnapshot, 'current_fold_case' | 'discovered_fold_cases' | 'shown_order'>
+  a: Pick<
+    OristudioCpFoldedFigureSnapshot,
+    'current_fold_case' | 'discovered_fold_cases' | 'shown_order'
+  >,
+  b: Pick<
+    OristudioCpFoldedFigureSnapshot,
+    'current_fold_case' | 'discovered_fold_cases' | 'shown_order'
+  >
 ): boolean {
   return (
-    foldedSnapshotCase(a) === foldedSnapshotCase(b) && (a.shown_order ?? 'searched') === (b.shown_order ?? 'searched')
+    foldedSnapshotCase(a) === foldedSnapshotCase(b) &&
+    (a.shown_order ?? 'searched') === (b.shown_order ?? 'searched')
   );
 }
 
@@ -137,9 +144,15 @@ export function foldedFigureFrontier(
 
 /** What a kernel snapshot reports of its search: how many found, and whether another may be. */
 export function reportedSolutions(
-  snapshot: Pick<OristudioCpFoldedFigureSnapshot, 'discovered_fold_cases' | 'find_another_overlap_valid'>
+  snapshot: Pick<
+    OristudioCpFoldedFigureSnapshot,
+    'discovered_fold_cases' | 'find_another_overlap_valid'
+  >
 ): ReportedSolutions {
-  return { discovered: snapshot.discovered_fold_cases, hasNext: snapshot.find_another_overlap_valid };
+  return {
+    discovered: snapshot.discovered_fold_cases,
+    hasNext: snapshot.find_another_overlap_valid,
+  };
 }
 
 /**

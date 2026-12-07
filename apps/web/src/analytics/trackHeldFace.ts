@@ -9,7 +9,10 @@ import { track } from './runtime';
  * across the paper from the one before, where the change knows it. Once per
  * change that landed; never a face, a point or a sheet.
  */
-export function trackHeldFaceChanged(properties: { via: HeldFaceVia; side_changed?: boolean }): void {
+export function trackHeldFaceChanged(properties: {
+  via: HeldFaceVia;
+  side_changed?: boolean;
+}): void {
   track(ANALYTICS_EVENTS.heldFaceChanged, {
     via: properties.via,
     ...(properties.side_changed === undefined ? {} : { side_changed: properties.side_changed }),

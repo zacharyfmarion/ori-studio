@@ -26,7 +26,8 @@ let engine: FakeFoldEngine;
 let runtime: ReturnType<typeof inProcessFoldRuntime>;
 
 const snapshot = () => session.store.getState();
-const statuses = () => Object.fromEntries([...snapshot().nodes].map(([id, node]) => [id, node.status]));
+const statuses = () =>
+  Object.fromEntries([...snapshot().nodes].map(([id, node]) => [id, node.status]));
 
 async function commit(y: number): Promise<string> {
   const committed = await session.commitStep(valleyAt(y));
@@ -63,7 +64,10 @@ describe('the Fold session over the store', () => {
 
     await settle();
     expect(snapshot()).toMatchObject({ cursor: committed.stepId, activePath: [committed.stepId] });
-    expect(selectFoldCursorNode(snapshot())).toMatchObject({ status: 'ok', fingerprint: committed.fingerprint });
+    expect(selectFoldCursorNode(snapshot())).toMatchObject({
+      status: 'ok',
+      fingerprint: committed.fingerprint,
+    });
     expect(snapshot().progress.done).toBe(true);
   });
 
@@ -119,7 +123,9 @@ describe('the Fold session over the store', () => {
     const before = snapshot().nodes.get(a);
 
     // Fold starts every step with no spread: turning one on is the change, and needs no fold.
-    expect(state().setFoldStepSpread(a, { kind: 'depth', amount: 0.05, toward: 'down' })).toBe(true);
+    expect(state().setFoldStepSpread(a, { kind: 'depth', amount: 0.05, toward: 'down' })).toBe(
+      true
+    );
     await settle();
     expect(engine.log).toEqual([]);
     expect(snapshot().nodes.get(a)).toBe(before);
@@ -129,12 +135,18 @@ describe('the Fold session over the store', () => {
     expect(snapshot().nodes.size).toBe(0);
     await settle();
     expect(engine.log).toEqual(['sheet']);
-    expect(snapshot()).toMatchObject({ paper: { shape: { kind: 'rectangle' } }, sheet: { status: 'ok' } });
+    expect(snapshot()).toMatchObject({
+      paper: { shape: { kind: 'rectangle' } },
+      sheet: { status: 'ok' },
+    });
   });
 
   it('replays a loaded project, and commits nothing a load replaced while it folded', async () => {
     await commit(0.5);
-    const loaded = { ...createFoldSequence(), steps: [{ id: 'fstep-x', parent: null, op: valleyAt(0.4) }] };
+    const loaded = {
+      ...createFoldSequence(),
+      steps: [{ id: 'fstep-x', parent: null, op: valleyAt(0.4) }],
+    };
     runtime.hold();
     const late = session.commitStep(valleyAt(0.25));
     state().installFoldSequences([{ document: loaded, readOnlyRaw: null }], null);

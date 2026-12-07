@@ -48,7 +48,6 @@ export interface FoldEffectiveSpread {
   from: string | null;
 }
 
-
 /**
  * A node's own setting, when it has one this build reads. A locked node has
  * none: it and everything below it show no picture, so none takes its look.
@@ -78,13 +77,24 @@ function* backFrom(document: FoldSequenceDocument, stepId: string | null): Gener
  * else the nearest earlier step's on its path, else the default. The sheet
  * (`null`) and a step not in the sequence show the default.
  */
-export function foldEffectiveSpread(document: FoldSequenceDocument, stepId: string | null): FoldEffectiveSpread {
+export function foldEffectiveSpread(
+  document: FoldSequenceDocument,
+  stepId: string | null
+): FoldEffectiveSpread {
   for (const node of backFrom(document, stepId)) {
     const own = ownSetting(node);
     if (own === undefined) continue;
-    return { spread: own === 'off' ? null : own, origin: node.id === stepId ? 'own' : 'earlier', from: node.id };
+    return {
+      spread: own === 'off' ? null : own,
+      origin: node.id === stepId ? 'own' : 'earlier',
+      from: node.id,
+    };
   }
-  return {spread: document.defaultSpread === 'off' ? null : document.defaultSpread ?? null, origin: 'default', from: null};
+  return {
+    spread: document.defaultSpread === 'off' ? null : (document.defaultSpread ?? null),
+    origin: 'default',
+    from: null,
+  };
 }
 
 /**
@@ -92,12 +102,18 @@ export function foldEffectiveSpread(document: FoldSequenceDocument, stepId: stri
  * folded pane, a step's card and a Diagram step pulled from it are drawn
  * with. The sheet (`null`) shows the default.
  */
-export function foldStepSpread(document: FoldSequenceDocument, stepId: string | null): LayerSpreadOptions | null {
+export function foldStepSpread(
+  document: FoldSequenceDocument,
+  stepId: string | null
+): LayerSpreadOptions | null {
   return foldEffectiveSpread(document, stepId).spread;
 }
 
 /** What step `stepId` would show with no setting of its own: the steps before it decide. */
-export function foldInheritedSpread(document: FoldSequenceDocument, stepId: string): LayerSpreadOptions | null {
+export function foldInheritedSpread(
+  document: FoldSequenceDocument,
+  stepId: string
+): LayerSpreadOptions | null {
   const node = foldStepTree(document.steps).byId.get(stepId);
   return foldStepSpread(document, node?.parent ?? null);
 }
@@ -113,7 +129,9 @@ export function foldStateSpread(
   stepId: string,
   moment: 'before' | 'after'
 ): LayerSpreadOptions | null {
-  return moment === 'after' ? foldStepSpread(document, stepId) : foldInheritedSpread(document, stepId);
+  return moment === 'after'
+    ? foldStepSpread(document, stepId)
+    : foldInheritedSpread(document, stepId);
 }
 
 /**
@@ -122,7 +140,10 @@ export function foldStateSpread(
  * steps before it show, nearest first — so turning one on takes the look of
  * the steps around it — else the defaults.
  */
-export function foldSpreadStarts(document: FoldSequenceDocument, stepId: string): LayerSpreadStarts {
+export function foldSpreadStarts(
+  document: FoldSequenceDocument,
+  stepId: string
+): LayerSpreadStarts {
   const parent = foldStepTree(document.steps).byId.get(stepId)?.parent ?? null;
   function* earlier(): Generator<LayerSpreadOptions> {
     for (const node of backFrom(document, parent)) {
@@ -135,6 +156,9 @@ export function foldSpreadStarts(document: FoldSequenceDocument, stepId: string)
 }
 
 /** Whether a setting is what the steps before would give anyway: the same spread, or off and off. */
-export function sameAsInherited(setting: FoldSpreadSetting, inherited: LayerSpreadOptions | null): boolean {
+export function sameAsInherited(
+  setting: FoldSpreadSetting,
+  inherited: LayerSpreadOptions | null
+): boolean {
   return setting === 'off' ? inherited === null : sameSpread(setting, inherited);
 }

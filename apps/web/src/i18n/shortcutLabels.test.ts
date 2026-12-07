@@ -29,7 +29,9 @@ describe('shortcutActionLabel', () => {
   });
 
   it('names every placement key on the pages, and its scope, from the catalogue', () => {
-    const placement = SHORTCUT_DEFINITIONS.filter((definition) => definition.scope === 'diagram-place');
+    const placement = SHORTCUT_DEFINITIONS.filter(
+      (definition) => definition.scope === 'diagram-place'
+    );
     expect(placement.length).toBe(9);
     for (const definition of placement) {
       expect(shortcutActionLabel(keyOf, definition)).toBe(`tools:${definition.id}`);

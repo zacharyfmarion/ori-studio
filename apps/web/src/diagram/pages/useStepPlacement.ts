@@ -17,23 +17,31 @@ import { usePrintedLayout } from './printedFrames';
  */
 export function useStepPlacement(step: DiagramStep) {
   const { pages, document } = usePrintedLayout();
-  const cell = pages?.layout.pages.flatMap((page) => page.cells).find((each) => each.stepId === step.id) ?? null;
+  const cell =
+    pages?.layout.pages.flatMap((page) => page.cells).find((each) => each.stepId === step.id) ??
+    null;
   const selected = useWorkspaceStore((state) =>
-    state.diagramSelectedStepId === step.id ? state.diagramPagesPart : null,
+    state.diagramSelectedStepId === step.id ? state.diagramPagesPart : null
   );
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const loadId = useWorkspaceStore((state) => state.diagramLoadId);
   const blocked = placementBlocker(step);
-  const size = cell && document ? printedFrameMm(step, document.assets, document.style, cell) : null;
+  const size =
+    cell && document ? printedFrameMm(step, document.assets, document.style, cell) : null;
   const auto = cell?.placed?.auto;
   const autoSize =
-    cell && document && auto ? printedFrameMm(step, document.assets, document.style, { ...cell, ...auto }) : size;
+    cell && document && auto
+      ? printedFrameMm(step, document.assets, document.style, { ...cell, ...auto })
+      : size;
   // The caption's measure, when it has lines to set: as printed, what Auto gives it, and how narrow and wide it may be.
   const textWidth = cell && cell.text.lines.length > 0 ? cell.text.widthMm : null;
   const autoTextWidth = textWidth === null ? null : (auto?.textWidthMm ?? textWidth);
   const textWidthRange =
     selected === 'text' && textWidth !== null && pages
-      ? { least: narrowestCaptionWidth(step.text, pages.setter), most: captionCeilingMm(pages.layout.paper) }
+      ? {
+          least: narrowestCaptionWidth(step.text, pages.setter),
+          most: captionCeilingMm(pages.layout.paper),
+        }
       : null;
   return {
     cell,
@@ -70,7 +78,7 @@ export function useStepPlacement(step: DiagramStep) {
               : { frameMm: (cell.frameMm ?? size) * factor },
         },
         'pane',
-        { loadId },
+        { loadId }
       );
     },
     /** The caption's measure typed: pinned, or — the automatic one — let go. */

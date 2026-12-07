@@ -29,7 +29,12 @@
  * Pure: no React, no store, no engine.
  */
 import { convexHull, type Point } from '../../../lib/geometry';
-import { arcSamplePoints, arcThroughPoints, foldArrowArc, type DiagramArc } from '../../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  arcSamplePoints,
+  arcThroughPoints,
+  foldArrowArc,
+  type DiagramArc,
+} from '../../../lib/stepDiagram/stepDiagramGeometry';
 import type { FoldDirection, FoldPaperSide } from '../../document/foldSequenceDocument';
 import type { FoldPlaneSeen } from '../../engine/foldEngineSpatialWire';
 import type { FoldActed, FoldActionGeometry } from '../../engine/foldEngineWire';
@@ -55,7 +60,9 @@ export function foldShownAction(acted: FoldActed): FoldShownAction {
 
 /** The fold's arrow on the picture, in the pane's frame. */
 export interface FoldPlacedArrowPicture {
-  out: DiagramArc;
+  out: DiagramArc | null;
+  pleat?: FoldActionGeometry['pleat'];
+  push?: FoldActionGeometry['push'];
   /** The paper it is drawn over, in the pane's frame: where it takes the style's ink rather than the ground's. */
   outline: Point[];
   /** As the eye sees the fold. */
@@ -70,7 +77,10 @@ export type FoldPlaneToPane = (point: Point) => Point | null;
  * from a side of its reference face (`spatial.seen`), and the eye saw
  * `seen` at the first pick; a flat state's picture is as its view shows it.
  */
-export function foldSeenDirection(action: FoldShownAction, seen: FoldPaperSide | null): FoldDirection {
+export function foldSeenDirection(
+  action: FoldShownAction,
+  seen: FoldPaperSide | null
+): FoldDirection {
   const { spatial, direction } = action;
   if (!spatial || seen === null || seen === spatial.seen) return direction;
   return direction === 'valley' ? 'mountain' : 'valley';
@@ -91,27 +101,47 @@ export function foldPlacedPlaneArrow(
   seen: FoldPaperSide | null,
   place: FoldPlaneToPane | null = index.placed?.toPane ?? null
 ): FoldPlacedArrowPicture | null {
-  const { grip, spatial } = action;
-  if (!grip || !place) return null;
+  const { grip, pleat, push, spatial } = action;
+  if ((!grip && !pleat && !push) || !place) return null;
   // A plane picture is of the index's plane; a flat state's, of a flat index.
   if (spatial ? index.placed?.plane !== spatial.plane : index.placed !== undefined) return null;
   // The answer is seen from a side of the plane: a point [x, y] of it is the plane's [−x, y] when that side turns it over.
-  const inFrame = (point: Point): [number, number] => [spatial?.flipped ? -point.x : point.x, point.y];
+  const inFrame = (point: Point): [number, number] => [
+    spatial?.flipped ? -point.x : point.x,
+    point.y,
+  ];
   const paper = index.subfaces.flatMap((cell) => cell.polygon);
+  const outline = convexHull(
+    paper.flatMap((point) => {
+      const at = place(point);
+      return at ? [at] : [];
+    })
+  );
+  const direction = foldSeenDirection(action, seen);
+  const project = (p: Point) => place({ x: spatial?.flipped ? -p.x : p.x, y: p.y });
+  if (pleat) {
+    const from = project(pleat.from);
+    const to = project(pleat.to);
+    return from && to
+      ? { out: null, outline, direction, pleat: { from, to, kinks: pleat.kinks } }
+      : null;
+  }
+  const at = push && project(push.at);
+  const toward = push && project(push.toward);
+  const picture = { outline, direction, ...(at && toward ? { push: { at, toward } } : {}) };
+  if (!grip) return picture.push ? { ...picture, out: null } : null;
   const hull = convexHull(paper);
   const centre: [number, number] = hull.length
-    ? [hull.reduce((sum, p) => sum + p.x, 0) / hull.length, hull.reduce((sum, p) => sum + p.y, 0) / hull.length]
+    ? [
+        hull.reduce((sum, p) => sum + p.x, 0) / hull.length,
+        hull.reduce((sum, p) => sum + p.y, 0) / hull.length,
+      ]
     : inFrame(grip.at);
   const arc = foldArrowArc(inFrame(grip.at), inFrame(grip.image), centre);
   const drawn = arc ? arcSamplePoints(arc).map(([x, y]) => place({ x, y })) : [];
   const [a, b, c] = drawn;
   const out = a && b && c ? arcThroughPoints([a.x, a.y], [b.x, b.y], [c.x, c.y]) : null;
-  if (!out) return null;
-  const outline = convexHull(paper.flatMap((point) => {
-    const at = place(point);
-    return at ? [at] : [];
-  }));
-  return { out, outline, direction: foldSeenDirection(action, seen) };
+  return out || picture.push ? { ...picture, out } : null;
 }
 
 /**
@@ -121,7 +151,11 @@ export function foldPlacedPlaneArrow(
  * its scene frame on the table. The paper that stayed is where it was, so
  * the plane is where the result draws it.
  */
-export function foldPosedPlace(action: FoldShownAction, index: FoldPickIndex, project: (model: Vec3) => Point | null): FoldPlaneToPane {
+export function foldPosedPlace(
+  action: FoldShownAction,
+  index: FoldPickIndex,
+  project: (model: Vec3) => Point | null
+): FoldPlaneToPane {
   const { spatial } = action;
   if (spatial) return (point) => project(foldPlanePoint(spatial.frame, [point.x, point.y]));
   return (point) => {

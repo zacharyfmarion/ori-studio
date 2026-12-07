@@ -279,7 +279,6 @@ export function foldedSourceFingerprint(lines: readonly OristudioCpLineSegment[]
   return keyDigest(lines.map(segmentKey).sort(), FINGERPRINT_PREFIX);
 }
 
-
 /**
  * `document` + region -> the fingerprint that region's creases hash to *today*.
  *

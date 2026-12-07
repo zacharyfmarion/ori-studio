@@ -10,7 +10,8 @@ import { foldReachQuery } from '../session/foldStateQueries';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 
 /** The reach each way of a located fold: the answer, or that the engine could not give one. */
-export type FoldAngleReachAnswer = { status: 'reached'; reached: FoldReached } | { status: 'failed' };
+export type FoldAngleReachAnswer =
+  { status: 'reached'; reached: FoldReached } | { status: 'failed' };
 
 /**
  * How far a located valley or mountain can turn each way from the state on
@@ -43,7 +44,8 @@ export function useFoldAngleReach(
     let current = true;
     void query(state, call).then(
       (result) => {
-        if (current && result.status === 'answered') setAnswer({ call, state, answer: reachedOf(result.value) });
+        if (current && result.status === 'answered')
+          setAnswer({ call, state, answer: reachedOf(result.value) });
       },
       (error: unknown) => {
         if (!current) return;
@@ -57,7 +59,9 @@ export function useFoldAngleReach(
   }, [query, peek, state, call]);
   if (!call || !state) return null;
   if (held) return reachedOf(held.value);
-  return answer && answer.call === call && sameFoldState(answer.state, state) ? answer.answer : null;
+  return answer && answer.call === call && sameFoldState(answer.state, state)
+    ? answer.answer
+    : null;
 }
 
 /** The answer as the row reads it: the reach, or — a refusal of the whole query — none. */

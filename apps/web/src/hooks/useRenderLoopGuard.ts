@@ -43,7 +43,7 @@ export function useRenderLoopGuard(label: string): <T>(value: T) => T {
   useLayoutEffect(() => {
     sets.current = 0;
   });
-  return <T,>(value: T): T => {
+  return <T>(value: T): T => {
     // So does a task: a loop runs in one, a render interrupted and started again does not.
     if (sets.current === 0) {
       queueMicrotask(() => {

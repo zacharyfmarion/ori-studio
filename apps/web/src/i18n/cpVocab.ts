@@ -60,9 +60,7 @@ export function cpActionTooltip(t: TFunction, action: OristudioCpActionDefinitio
 }
 
 export function cpActionDisabledReason(t: TFunction, action: OristudioCpActionDefinition): string {
-  return action.disabledReason
-    ? t(actionKey(action, 'disabledReason'), action.disabledReason)
-    : '';
+  return action.disabledReason ? t(actionKey(action, 'disabledReason'), action.disabledReason) : '';
 }
 
 /** Localized tool-step instructions for a command action (empty when it has none). */

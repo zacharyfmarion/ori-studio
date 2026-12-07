@@ -11,7 +11,13 @@ import { DiagramAnnotationLayer } from './DiagramAnnotationLayer';
  * as the marks are. Nothing here is named by an annotation's id: a press
  * finds a close-up by where it is, not by what it shows.
  */
-export function DiagramCloseUpInsides({ insides, style }: { insides: readonly CloseUpInside[]; style: DiagramStyle }) {
+export function DiagramCloseUpInsides({
+  insides,
+  style,
+}: {
+  insides: readonly CloseUpInside[];
+  style: DiagramStyle;
+}) {
   const base = `close-up-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   if (insides.length === 0) return null;
   return (

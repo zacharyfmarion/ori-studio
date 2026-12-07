@@ -6,7 +6,10 @@
  * `fold/canvas/foldPaneErode.wasm.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
-import type { OristudioCpFoldedPaperFace, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedPaperFace,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import type { PaperLineItem, PaperScene } from '../../lib/paper/paperScene';
 import { erodeLine } from '../../lib/paper/paperSvg';
@@ -39,30 +42,89 @@ function kernelScene(
  * crossing: sheet vertices 0 1 2 along the bottom, 3 on the right at `y`, 4 5
  * 6 along the top, 7 on the left at `y`, 8 the crossing.
  */
-function crossed(y = 0.5, aux: OristudioCpFoldedPaperScene['aux_lines'] = []): OristudioCpFoldedPaperScene {
+function crossed(
+  y = 0.5,
+  aux: OristudioCpFoldedPaperScene['aux_lines'] = []
+): OristudioCpFoldedPaperScene {
   return kernelScene(
     [
-      kernelFace([[0, 0], [0.5, 0], [0.5, y], [0, y]], [0, 1, 8, 7], ['border', 'flat', 'flat', 'border']),
-      kernelFace([[0.5, 0], [1, 0], [1, y], [0.5, y]], [1, 2, 3, 8], ['border', 'border', 'flat', 'flat']),
-      kernelFace([[0.5, y], [1, y], [1, 1], [0.5, 1]], [8, 3, 4, 5], ['flat', 'border', 'border', 'flat']),
-      kernelFace([[0, y], [0.5, y], [0.5, 1], [0, 1]], [7, 8, 5, 6], ['flat', 'flat', 'border', 'border']),
+      kernelFace(
+        [
+          [0, 0],
+          [0.5, 0],
+          [0.5, y],
+          [0, y],
+        ],
+        [0, 1, 8, 7],
+        ['border', 'flat', 'flat', 'border']
+      ),
+      kernelFace(
+        [
+          [0.5, 0],
+          [1, 0],
+          [1, y],
+          [0.5, y],
+        ],
+        [1, 2, 3, 8],
+        ['border', 'border', 'flat', 'flat']
+      ),
+      kernelFace(
+        [
+          [0.5, y],
+          [1, y],
+          [1, 1],
+          [0.5, 1],
+        ],
+        [8, 3, 4, 5],
+        ['flat', 'border', 'border', 'flat']
+      ),
+      kernelFace(
+        [
+          [0, y],
+          [0.5, y],
+          [0.5, 1],
+          [0, 1],
+        ],
+        [7, 8, 5, 6],
+        ['flat', 'flat', 'border', 'border']
+      ),
     ],
-    [[0, 0], [0.5, 0], [1, 0], [1, y], [1, 1], [0.5, 1], [0, 1], [0, y], [0.5, y]],
+    [
+      [0, 0],
+      [0.5, 0],
+      [1, 0],
+      [1, y],
+      [1, 1],
+      [0.5, 1],
+      [0, 1],
+      [0, y],
+      [0.5, y],
+    ],
     aux
   );
 }
 
 /** The figure's scene in its own units (one scene px per kernel unit, y up). */
 function sceneOf(kernel: OristudioCpFoldedPaperScene): PaperScene {
-  return foldedFlatPaperScene(kernel, { markHidden: false, toScenePx: ({ x, y }) => [x, y], scale: 1 });
+  return foldedFlatPaperScene(kernel, {
+    markHidden: false,
+    toScenePx: ({ x, y }) => [x, y],
+    scale: 1,
+  });
 }
 
 /** The aux ink a scene draws along the line `a`–`b` under erode, as merged parameters along it. */
-function inkAlong(scene: PaperScene, a: Point, b: Point, which: (line: PaperLineItem) => boolean = () => true): number[][] {
+function inkAlong(
+  scene: PaperScene,
+  a: Point,
+  b: Point,
+  which: (line: PaperLineItem) => boolean = () => true
+): number[][] {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const span = dx * dx + dy * dy;
-  const off = ([x, y]: [number, number]) => Math.abs(dx * (y - a.y) - dy * (x - a.x)) / Math.sqrt(span);
+  const off = ([x, y]: [number, number]) =>
+    Math.abs(dx * (y - a.y) - dy * (x - a.x)) / Math.sqrt(span);
   const along = ([x, y]: [number, number]) => ((x - a.x) * dx + (y - a.y) * dy) / span;
   const stretches = scene.items
     .flatMap((item) => {
@@ -99,7 +161,9 @@ describe('a flat crease’s run', () => {
 
   it('keeps the stub of a crease another cuts within twice the pull of the edge', () => {
     // The piece of x = ½ below the crossing is 0.06 long; eroded on its own it was nothing.
-    expect(inkAlong(sceneOf(crossed(0.06)), point(0.5, 0), point(0.5, 1))).toEqual([[ERODE, 1 - ERODE]]);
+    expect(inkAlong(sceneOf(crossed(0.06)), point(0.5, 0), point(0.5, 1))).toEqual([
+      [ERODE, 1 - ERODE],
+    ]);
   });
 
   it('stops at a fold, and retreats there: a precreased book', () => {
@@ -115,22 +179,75 @@ describe('a flat crease’s run', () => {
     // Creases joining the edges' midpoints: a diamond of flat creases whose corners are on the edge.
     const kernel = kernelScene(
       [
-        kernelFace([[0, 0], [0.5, 0], [0, 0.5]], [0, 1, 7], ['border', 'flat', 'border']),
-        kernelFace([[0.5, 0], [1, 0], [1, 0.5]], [1, 2, 3], ['border', 'border', 'flat']),
-        kernelFace([[1, 0.5], [1, 1], [0.5, 1]], [3, 4, 5], ['border', 'border', 'flat']),
-        kernelFace([[0.5, 1], [0, 1], [0, 0.5]], [5, 6, 7], ['border', 'border', 'flat']),
-        kernelFace([[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]], [1, 3, 5, 7], ['flat', 'flat', 'flat', 'flat']),
+        kernelFace(
+          [
+            [0, 0],
+            [0.5, 0],
+            [0, 0.5],
+          ],
+          [0, 1, 7],
+          ['border', 'flat', 'border']
+        ),
+        kernelFace(
+          [
+            [0.5, 0],
+            [1, 0],
+            [1, 0.5],
+          ],
+          [1, 2, 3],
+          ['border', 'border', 'flat']
+        ),
+        kernelFace(
+          [
+            [1, 0.5],
+            [1, 1],
+            [0.5, 1],
+          ],
+          [3, 4, 5],
+          ['border', 'border', 'flat']
+        ),
+        kernelFace(
+          [
+            [0.5, 1],
+            [0, 1],
+            [0, 0.5],
+          ],
+          [5, 6, 7],
+          ['border', 'border', 'flat']
+        ),
+        kernelFace(
+          [
+            [0.5, 0],
+            [1, 0.5],
+            [0.5, 1],
+            [0, 0.5],
+          ],
+          [1, 3, 5, 7],
+          ['flat', 'flat', 'flat', 'flat']
+        ),
       ],
-      [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5]]
+      [
+        [0, 0],
+        [0.5, 0],
+        [1, 0],
+        [1, 0.5],
+        [1, 1],
+        [0.5, 1],
+        [0, 1],
+        [0, 0.5],
+      ]
     );
     const scene = sceneOf(kernel);
     const diamond = scene.items.find((item) => item.kind === 'face' && item.face === 4);
     expect(diamond).not.toHaveProperty('outline');
     const side = Math.SQRT1_2;
     // Every face that draws the crease pulls it back at both ends.
-    expect(inkAlong(scene, point(0.5, 0), point(1, 0.5))).toEqual([[ERODE / side, 1 - ERODE / side].map((t) => Math.round(t * 1e6) / 1e6)]);
+    expect(inkAlong(scene, point(0.5, 0), point(1, 0.5))).toEqual([
+      [ERODE / side, 1 - ERODE / side].map((t) => Math.round(t * 1e6) / 1e6),
+    ]);
     for (const item of scene.items) {
-      if (item.kind === 'line' && item.role === 'aux') expect(item.onBoundary).toEqual([true, true]);
+      if (item.kind === 'line' && item.role === 'aux')
+        expect(item.onBoundary).toEqual([true, true]);
     }
   });
 });
@@ -138,8 +255,12 @@ describe('a flat crease’s run', () => {
 describe('a crease mark’s run', () => {
   it('reads a flat crease it ends on as inside its layer, and a border as an end', () => {
     const kernel = crossed();
-    expect(auxLineEnds(kernel, { face: 0, from: point(0.25, 0.25), to: point(0.5, 0.25) }, 1e-9)).toEqual([false, false]);
-    expect(auxLineEnds(kernel, { face: 0, from: point(0, 0.25), to: point(0.5, 0.25) }, 1e-9)).toEqual([true, false]);
+    expect(
+      auxLineEnds(kernel, { face: 0, from: point(0.25, 0.25), to: point(0.5, 0.25) }, 1e-9)
+    ).toEqual([false, false]);
+    expect(
+      auxLineEnds(kernel, { face: 0, from: point(0, 0.25), to: point(0.5, 0.25) }, 1e-9)
+    ).toEqual([true, false]);
   });
 
   it('goes on into the face across the flat crease it was cut at', () => {
@@ -164,10 +285,15 @@ describe('a crease mark’s run', () => {
 describe('runEnds', () => {
   it('lays the crease along the piece, and flags only the piece’s own retreating ends', () => {
     const run = { before: 1, after: 0, onBoundary: [true, true] as [boolean, boolean] };
-    expect(runEnds([2, 0], [4, 0], run)).toEqual({ onBoundary: [false, true], whole: { a: [0, 0], b: [4, 0], onBoundary: [true, true] } });
+    expect(runEnds([2, 0], [4, 0], run)).toEqual({
+      onBoundary: [false, true],
+      whole: { a: [0, 0], b: [4, 0], onBoundary: [true, true] },
+    });
     // A stretch of the piece: the crease past both of its ends.
     expect(runEnds([2, 0], [4, 0], run, [0.5, 0.75]).onBoundary).toEqual([false, false]);
-    expect(runEnds([2, 0], [4, 0], { before: 0, after: 0, onBoundary: [true, false] })).toEqual({ onBoundary: [true, false] });
+    expect(runEnds([2, 0], [4, 0], { before: 0, after: 0, onBoundary: [true, false] })).toEqual({
+      onBoundary: [true, false],
+    });
   });
 
   it('chains a graph’s joining edges straight through a vertex that does not retreat', () => {

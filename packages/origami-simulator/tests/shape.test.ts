@@ -6,7 +6,11 @@ import { prepareFoldModel } from '../src/prepare.js';
 import { OrigamiModel } from '../src/model.js';
 import { ReferenceSolver } from '../src/referenceSolver.js';
 import { SimulationClock } from '../src/simulationClock.js';
-import { createSolverShape, InvalidSolverShapeError, type SolverShape } from '../src/solverBackend.js';
+import {
+  createSolverShape,
+  InvalidSolverShapeError,
+  type SolverShape,
+} from '../src/solverBackend.js';
 import { makeBirdBase, makeBookFold, makeMiura } from '../bench/fixtures.js';
 import type { FoldDocument } from '../src/types.js';
 
@@ -34,7 +38,11 @@ function maxDisplacement(a: Float32Array, b: Float32Array): number {
   for (let node = 0; node < a.length / 3; node += 1) {
     max = Math.max(
       max,
-      Math.hypot(a[node * 3]! - b[node * 3]!, a[node * 3 + 1]! - b[node * 3 + 1]!, a[node * 3 + 2]! - b[node * 3 + 2]!)
+      Math.hypot(
+        a[node * 3]! - b[node * 3]!,
+        a[node * 3 + 1]! - b[node * 3 + 1]!,
+        a[node * 3 + 2]! - b[node * 3 + 2]!
+      )
     );
   }
   return max;
@@ -118,7 +126,9 @@ describe('readShape and writeShape (ReferenceSolver)', () => {
     // The pins hold the positions written, bit for bit.
     for (const node of [0, 4, 8]) {
       for (let axis = 0; axis < 3; axis += 1) {
-        expect(restored.model.positions[node * 3 + axis]).toBe(posed.model.positions[node * 3 + axis]);
+        expect(restored.model.positions[node * 3 + axis]).toBe(
+          posed.model.positions[node * 3 + axis]
+        );
       }
     }
   });
@@ -154,7 +164,10 @@ describe('readShape and writeShape (ReferenceSolver)', () => {
     expect(wander(kept.model, kept.solver, 4000)).toBeLessThan(1e-4);
 
     const wrapped = solverFor(makeBookFold(), 100);
-    wrapped.solver.writeShape({ offsets: shape.offsets, theta: shape.theta.map((theta) => theta + 2 * Math.PI) }, false);
+    wrapped.solver.writeShape(
+      { offsets: shape.offsets, theta: shape.theta.map((theta) => theta + 2 * Math.PI) },
+      false
+    );
     // Told it sits at +π with its target at -π, the crease turns all the way
     // round through flat: the leaf sweeps across the sheet.
     expect(wander(wrapped.model, wrapped.solver, 4000)).toBeGreaterThan(0.5);
@@ -172,7 +185,9 @@ describe('readShape and writeShape (ReferenceSolver)', () => {
       settle(solver);
     }
     const after = shapeOf(restored.model, restored.solver);
-    shape.theta.forEach((theta, crease) => expect(Math.abs(after.theta[crease]! - theta)).toBeLessThan(Math.PI / 2));
+    shape.theta.forEach((theta, crease) =>
+      expect(Math.abs(after.theta[crease]! - theta)).toBeLessThan(Math.PI / 2)
+    );
     // Back where the pose the restore came from springs back to.
     expect(maxDisplacement(restored.model.positions, posed.model.positions)).toBeLessThan(1e-3);
   });
@@ -180,7 +195,11 @@ describe('readShape and writeShape (ReferenceSolver)', () => {
   it('ends a pull and drops a pose before writing', () => {
     const posed = posedBirdBase();
     const shape = shapeOf(posed.model, posed.solver);
-    posed.solver.beginPull({ nodes: [2, 2, 2], weights: [1, 0, 0], ray: { origin: [0, 5, 0], direction: [0, -1, 0] } });
+    posed.solver.beginPull({
+      nodes: [2, 2, 2],
+      weights: [1, 0, 0],
+      ray: { origin: [0, 5, 0], direction: [0, -1, 0] },
+    });
 
     posed.solver.writeShape(shape, false);
     expect(posed.solver.pulling).toBe(false);

@@ -60,7 +60,12 @@ function scene(): OristudioCpFoldedPaperScene {
     { x: 0, y: 4 },
     { x: 2, y: 2 },
   ];
-  const face = (corners: number[]) => ({ outline: corners.map((p) => points[p]!), points: corners, front_up: true, edges: [] });
+  const face = (corners: number[]) => ({
+    outline: corners.map((p) => points[p]!),
+    points: corners,
+    front_up: true,
+    edges: [],
+  });
   return {
     schema_version: 3,
     flipped: false,
@@ -111,9 +116,16 @@ const initial = useWorkspaceStore.getInitialState();
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-async function mount(entry: OristudioCpFoldedFigureEntry, more: Partial<ReturnType<typeof useWorkspaceStore.getState>> = {}) {
+async function mount(
+  entry: OristudioCpFoldedFigureEntry,
+  more: Partial<ReturnType<typeof useWorkspaceStore.getState>> = {}
+) {
   useWorkspaceStore.setState({
-    oristudioCpDocument: { handle: 4, loadSerial: 1, document: at.document } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 4,
+      loadSerial: 1,
+      document: at.document,
+    } as unknown as OristudioCpDocumentState,
     oristudioCpFoldedFigures: [entry],
     oristudioCpActiveFoldedFigureId: entry.id,
     ...more,
@@ -129,7 +141,9 @@ async function mount(entry: OristudioCpFoldedFigureEntry, more: Partial<ReturnTy
 const marks = () => host!.querySelector('[data-held-face-marks]');
 const dot = () => {
   const found = host!.querySelector('[data-held-face-dot]');
-  return found ? { x: Number(found.getAttribute('cx')), y: Number(found.getAttribute('cy')) } : null;
+  return found
+    ? { x: Number(found.getAttribute('cx')), y: Number(found.getAttribute('cy')) }
+    : null;
 };
 
 /** The X's faces in crease-pattern coordinates: along x = 4 (face 2 from 1), and along y = 4 (face 3). */
@@ -149,7 +163,12 @@ beforeEach(() => {
   kernel.index = at.index;
   kernel.middle.mockReset();
   // The middle of the paper lies on the X's crossing: the kernel holds the face beside it, along y = 4.
-  kernel.middle.mockResolvedValue({ starting_face_id: 3, point: { x: 2, y: 3.2 }, found: 'middle', ring: TOP_FACE });
+  kernel.middle.mockResolvedValue({
+    starting_face_id: 3,
+    point: { x: 2, y: 3.2 },
+    found: 'middle',
+    ring: TOP_FACE,
+  });
   cpOverlayViewStore.set({ model: MODEL_VIEW, user: USER_VIEW });
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -174,7 +193,12 @@ describe('the dot', () => {
   });
 
   it('sits in the middle of the face the sheet’s picked spot holds, as the kernel finds it for the lines folded', async () => {
-    kernel.middle.mockResolvedValue({ starting_face_id: 2, point: { x: 3, y: 1.5 }, found: 'spot', ring: RIGHT_FACE });
+    kernel.middle.mockResolvedValue({
+      starting_face_id: 2,
+      point: { x: 3, y: 1.5 },
+      found: 'spot',
+      ring: RIGHT_FACE,
+    });
     await mount(figure(), { oristudioCpHeldSpots: [keyedHeldSpot(at, at.left, { x: 3, y: 1.5 })] });
     expect(kernel.middle).toHaveBeenCalledWith(at.left, { x: 3, y: 1.5 });
     expect(dot()).toEqual(css(ringInterior(RIGHT_FACE)!));
@@ -182,7 +206,12 @@ describe('the dot', () => {
 
   it('sits in the face the fold holds, not on a crease drawn through the picked spot since', async () => {
     // (3, 3) is on the X's diagonal: the kernel holds the face beside it, along x = 4.
-    kernel.middle.mockResolvedValue({ starting_face_id: 2, point: ringInterior(RIGHT_FACE)!, found: 'spot', ring: RIGHT_FACE });
+    kernel.middle.mockResolvedValue({
+      starting_face_id: 2,
+      point: ringInterior(RIGHT_FACE)!,
+      found: 'spot',
+      ring: RIGHT_FACE,
+    });
     await mount(figure(), { oristudioCpHeldSpots: [keyedHeldSpot(at, at.left, { x: 3, y: 3 })] });
     expect(kernel.middle).toHaveBeenCalledWith(at.left, { x: 3, y: 3 });
     expect(dot()).not.toEqual(css({ x: 3, y: 3 }));
@@ -190,7 +219,12 @@ describe('the dot', () => {
   });
 
   it('falls back to the point the kernel found the face by when its ring names too few corners', async () => {
-    kernel.middle.mockResolvedValue({ starting_face_id: 3, point: { x: 2, y: 3.2 }, found: 'middle', ring: [] });
+    kernel.middle.mockResolvedValue({
+      starting_face_id: 3,
+      point: { x: 2, y: 3.2 },
+      found: 'middle',
+      ring: [],
+    });
     await mount(figure());
     expect(dot()).toEqual(css({ x: 2, y: 3.2 }));
   });
@@ -209,7 +243,9 @@ describe('the dot', () => {
   });
 
   it('is drawn on no 3D figure', async () => {
-    await mount(figure({ snapshot: null, folded3d: {} as OristudioCpFoldedFigureEntry['folded3d'] }));
+    await mount(
+      figure({ snapshot: null, folded3d: {} as OristudioCpFoldedFigureEntry['folded3d'] })
+    );
     expect(marks()).toBeNull();
   });
 });
@@ -228,7 +264,9 @@ describe('the Hold still pick’s marks', () => {
     const ring = host!.querySelector('[data-held-face-ring]');
     expect(ring?.getAttribute('data-held-face-ring')).toBe('1');
     // Inside the face: every corner of the ring within face 1's triangle, on screen.
-    const corners = (ring?.getAttribute('points') ?? '').split(' ').map((pair) => pair.split(',').map(Number));
+    const corners = (ring?.getAttribute('points') ?? '')
+      .split(' ')
+      .map((pair) => pair.split(',').map(Number));
     expect(corners).toHaveLength(3);
     for (const [x, y] of corners) {
       expect(x).toBeGreaterThan(css({ x: 2, y: 2 }).x);
@@ -242,7 +280,9 @@ describe('the Hold still pick’s marks', () => {
     expect(lit?.getAttribute('data-held-face-lit')).toBe('1');
     const pivot = foldedFigurePivot(entry);
     const expected = scene()
-      .faces[1]!.outline.map((point) => applyFoldedPlacementToPoint(cpModelToSvg(point), entry.placement, pivot))
+      .faces[1]!.outline.map((point) =>
+        applyFoldedPlacementToPoint(cpModelToSvg(point), entry.placement, pivot)
+      )
       .map(({ x, y }) => `${5 + x},${5 + y}`)
       .join(' ');
     expect(lit?.getAttribute('points')).toBe(expected);
@@ -250,7 +290,11 @@ describe('the Hold still pick’s marks', () => {
 
   it('light nothing on a figure whose layers are spread, whose picture is not its outlines', async () => {
     const entry = figure({
-      snapshot: { ...SNAPSHOT, display_style: 'Paper5', outcome: 'Solved' } as OristudioCpFoldedFigureSnapshot,
+      snapshot: {
+        ...SNAPSHOT,
+        display_style: 'Paper5',
+        outcome: 'Solved',
+      } as OristudioCpFoldedFigureSnapshot,
       spread: { kind: 'record', spread: DEFAULT_DEPTH_SPREAD },
     });
     expect(foldedFigureWantsSpread(entry)).toBe(true);

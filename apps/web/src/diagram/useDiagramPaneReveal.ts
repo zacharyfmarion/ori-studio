@@ -4,14 +4,19 @@ import { isCoarsePointerSurface } from '../platform/pointerSurface';
 import { useLayoutStore } from '../store/layoutStore';
 import { selectionPaneReveal } from '../store/sidePaneReveal';
 import { useWorkspaceStore } from '../store/workspaceStore';
-import { activeAnchorPick, layersSelectionId, pagesLayersStepId } from '../store/workspaceStore/diagramState';
+import {
+  activeAnchorPick,
+  layersSelectionId,
+  pagesLayersStepId,
+} from '../store/workspaceStore/diagramState';
 import type { WorkspaceState } from '../store/workspaceStore/types';
 
 export const DIAGRAM_STEP_PANE_ID = 'diagram-step';
 export const DIAGRAM_PAGE_PANE_ID = 'diagram-page';
 export const DIAGRAM_LAYERS_PANE_ID = 'diagram-layers';
 
-type DiagramPaneId = typeof DIAGRAM_STEP_PANE_ID | typeof DIAGRAM_PAGE_PANE_ID | typeof DIAGRAM_LAYERS_PANE_ID;
+type DiagramPaneId =
+  typeof DIAGRAM_STEP_PANE_ID | typeof DIAGRAM_PAGE_PANE_ID | typeof DIAGRAM_LAYERS_PANE_ID;
 
 /**
  * Bring the Step or Page tab forward (D13), as the Edit workspace brings its
@@ -114,7 +119,8 @@ export function useDiagramPaneReveal(): void {
       if (nextLayer === layer) return;
       layer = nextLayer;
       if (layer !== null) layers.reveal();
-      else if (opened && selected !== null) revealDiagramPane(DIAGRAM_STEP_PANE_ID, () => !layerSelected());
+      else if (opened && selected !== null)
+        revealDiagramPane(DIAGRAM_STEP_PANE_ID, () => !layerSelected());
       else layers.restore();
     });
   }, []);

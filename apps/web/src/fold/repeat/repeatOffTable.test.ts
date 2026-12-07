@@ -61,8 +61,14 @@ function raised(cos: number, sin: number): Hand {
   };
 }
 
-const seen = (pairs: [string, number][] = []): RepeatOrder => ({ by: 'seen', pairs: new Map(pairs) });
-const sides = (pairs: [string, boolean][] = []): RepeatOrder => ({ by: 'sides', pairs: new Map(pairs) });
+const seen = (pairs: [string, number][] = []): RepeatOrder => ({
+  by: 'seen',
+  pairs: new Map(pairs),
+});
+const sides = (pairs: [string, boolean][] = []): RepeatOrder => ({
+  by: 'sides',
+  pairs: new Map(pairs),
+});
 
 /**
  * A state of `faces`, in order, its first lying on the table; no layers
@@ -104,7 +110,9 @@ describe('Repeat’s checks on paper off the table', () => {
   it('read flat paper’s mirror: a book folded on the axis repeats behind, its frame the plane’s', () => {
     expect(verifiedSymmetry(BOOK, CENTER)).toEqual({ sheet: CENTER, side: 'behind' });
     // `+ 0` reads −0 as 0: the zeros' signs are not what this asks.
-    expect(correspondingFrame(BOOK, BOOK, MIRROR, [0.25, 0.5]).map((v) => v + 0)).toEqual([1, 0, 0, 0, 1, 0]);
+    expect(correspondingFrame(BOOK, BOOK, MIRROR, [0.25, 0.5]).map((v) => v + 0)).toEqual([
+      1, 0, 0, 0, 1, 0,
+    ]);
   });
 
   it('read a mirror across a slanted plane as tilted, whatever its tilt alone would say, and repeat it as the same side', () => {
@@ -114,7 +122,9 @@ describe('Repeat’s checks on paper off the table', () => {
     expect(mirrorSide(frameBetween(upright, upright, MIRROR, [0.25, 0.5]))).toBe('tilted');
     expect(verifiedSymmetry(upright, CENTER)).toEqual({ sheet: CENTER, side: 'same' });
     // It keeps no line of sight: an op read through the view has no mirror there (R13).
-    expect(refusal(() => correspondingFrame(upright, upright, MIRROR, [0.25, 0.5]))).toBe('repeat_view_axis');
+    expect(refusal(() => correspondingFrame(upright, upright, MIRROR, [0.25, 0.5]))).toBe(
+      'repeat_view_axis'
+    );
     // A half raised 120°: its tilt −½ would read as behind.
     const open = state([flat(LEFT), raised(-0.5, Math.sqrt(3) / 2)]);
     expect(mirrorSide(frameBetween(open, open, MIRROR, [0.25, 0.5]))).toBe('tilted');
@@ -143,7 +153,9 @@ describe('Repeat’s checks on paper off the table', () => {
     }
     // Two readers' orders are never compared.
     const read = state([flat(LEFT), FOLDED_OVER], sides([['0:1', true]]));
-    expect(() => orderKept(BOOK, read, [[1], [0]], 1)).toThrow(/scene with one read from its poses/);
+    expect(() => orderKept(BOOK, read, [[1], [0]], 1)).toThrow(
+      /scene with one read from its poses/
+    );
   });
 
   it('read the tilt of the paper a motion turns, ±1 on the table, between for paper it stands up', () => {

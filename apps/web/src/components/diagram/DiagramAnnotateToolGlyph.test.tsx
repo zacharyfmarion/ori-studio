@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { DiagramAnnotationGlyph } from './DiagramAnnotateToolGlyph';
 
 /** A glyph's part, by its data attribute: its path's points and its stroke's width (the icon's 1.5 unless said). */
-function part(markup: string, name: string): { points: [number, number][]; width: number; runs: number } {
+function part(
+  markup: string,
+  name: string
+): { points: [number, number][]; width: number; runs: number } {
   const element = new RegExp(`<path [^>]*data-glyph-part="${name}"[^>]*>`).exec(markup)![0];
   const d = /\sd="([^"]+)"/.exec(element)![1]!;
   const width = /stroke-width="([\d.]+)"/.exec(element);

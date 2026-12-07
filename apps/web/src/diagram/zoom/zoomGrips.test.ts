@@ -11,7 +11,8 @@ const turned: DiagramZoomOutline = { centre: [0.5, 0.4], size: [0.4, 0.2], angle
 const close = (point: PicturePoint) => [expect.closeTo(point[0], 9), expect.closeTo(point[1], 9)];
 
 /** The outline's corner opposite `corner`, on the page. */
-const corner = (outline: DiagramZoomOutline, index: 0 | 1 | 2 | 3) => zoomGripPoint(outline, { part: 'corner', corner: index });
+const corner = (outline: DiagramZoomOutline, index: 0 | 1 | 2 | 3) =>
+  zoomGripPoint(outline, { part: 'corner', corner: index });
 
 describe('an enlarge area’s grips (Revision 2, S3)', () => {
   it('are a circle’s centre and rim; a rectangle’s centre, corners and edges, turned with it', () => {
@@ -60,32 +61,56 @@ describe('the outline a grip’s drag makes', () => {
   });
 
   it('resizes a circle by its rim, as far in or out as the pointer has gone', () => {
-    expect(draggedOutline(circle, { part: 'rim' }, [0.7, 0.4], [0.8, 0.4]).radius).toBeCloseTo(0.3, 9);
-    expect(draggedOutline(circle, { part: 'rim' }, [0.5, 0.2], [0.5, 0.25]).radius).toBeCloseTo(0.15, 9);
+    expect(draggedOutline(circle, { part: 'rim' }, [0.7, 0.4], [0.8, 0.4]).radius).toBeCloseTo(
+      0.3,
+      9
+    );
+    expect(draggedOutline(circle, { part: 'rim' }, [0.5, 0.2], [0.5, 0.25]).radius).toBeCloseTo(
+      0.15,
+      9
+    );
   });
 
   it('drags a corner with the opposite one held — at any turn — or about the centre with Alt', () => {
-    const dragged = draggedOutline(rectangle, { part: 'corner', corner: 2 }, [0.7, 0.5], [0.8, 0.6]);
+    const dragged = draggedOutline(
+      rectangle,
+      { part: 'corner', corner: 2 },
+      [0.7, 0.5],
+      [0.8, 0.6]
+    );
     expect(dragged.size).toEqual(close([0.5, 0.3]));
     expect(corner(dragged, 0)).toEqual(close(corner(rectangle, 0)));
     expect(corner(dragged, 2)).toEqual(close([0.8, 0.6]));
     // Turned a quarter: its corner 2, on the page at the bottom left, goes where the pointer does; corner 0 stays.
     const from = corner(turned, 2);
-    const turnedDrag = draggedOutline(turned, { part: 'corner', corner: 2 }, from, [from[0] - 0.05, from[1] + 0.1]);
+    const turnedDrag = draggedOutline(turned, { part: 'corner', corner: 2 }, from, [
+      from[0] - 0.05,
+      from[1] + 0.1,
+    ]);
     expect(corner(turnedDrag, 0)).toEqual(close(corner(turned, 0)));
     expect(corner(turnedDrag, 2)).toEqual(close([from[0] - 0.05, from[1] + 0.1]));
-    const alt = draggedOutline(rectangle, { part: 'corner', corner: 2 }, [0.7, 0.5], [0.8, 0.6], { alt: true });
+    const alt = draggedOutline(rectangle, { part: 'corner', corner: 2 }, [0.7, 0.5], [0.8, 0.6], {
+      alt: true,
+    });
     expect(alt.centre).toEqual(close([0.5, 0.4]));
     expect(alt.size).toEqual(close([0.6, 0.4]));
   });
 
   it('keeps the aspect with Shift, by the side dragged further', () => {
-    const square = draggedOutline(rectangle, { part: 'corner', corner: 2 }, [0.7, 0.5], [0.9, 0.52], { shift: true });
+    const square = draggedOutline(
+      rectangle,
+      { part: 'corner', corner: 2 },
+      [0.7, 0.5],
+      [0.9, 0.52],
+      { shift: true }
+    );
     // Half as wide again, and so half as tall again: the top-left corner held.
     expect(square.size).toEqual(close([0.6, 0.3]));
     expect(corner(square, 0)).toEqual(close(corner(rectangle, 0)));
     // An edge with Shift: the other side with it, about the line through the centre.
-    const edge = draggedOutline(rectangle, { part: 'edge', edge: 1 }, [0.7, 0.4], [0.9, 0.4], { shift: true });
+    const edge = draggedOutline(rectangle, { part: 'edge', edge: 1 }, [0.7, 0.4], [0.9, 0.4], {
+      shift: true,
+    });
     expect(edge.size).toEqual(close([0.6, 0.3]));
     expect(edge.centre).toEqual(close([0.6, 0.4]));
   });

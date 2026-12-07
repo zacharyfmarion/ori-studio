@@ -121,10 +121,7 @@ function creaseSources(model: OristudioCpFolded3dRenderModel, mesh: Folded3dMesh
   return sources;
 }
 
-function cellStackOf(
-  model: OristudioCpFolded3dRenderModel,
-  cell: number
-): number[] {
+function cellStackOf(model: OristudioCpFolded3dRenderModel, cell: number): number[] {
   const start = model.cell_attr[cell * FOLDED_3D_CELL_ATTR_STRIDE + 3] ?? 0;
   const length = model.cell_attr[cell * FOLDED_3D_CELL_ATTR_STRIDE + 4] ?? 0;
   return model.cell_stack.slice(start, start + length);
@@ -220,11 +217,7 @@ function simBasisRelative(
   point: readonly [number, number, number]
 ): [number, number, number] {
   const centre = modelCentroid(model);
-  return [
-    point[0] - centre[0],
-    point[2] - centre[2],
-    -(point[1] - centre[1]),
-  ];
+  return [point[0] - centre[0], point[2] - centre[2], -(point[1] - centre[1])];
 }
 
 function distanceToSegment(
@@ -261,19 +254,12 @@ function uniformsFor(mesh: Folded3dMesh, camera: FoldedFigureCamera): CameraUnif
   return cameraUniforms(orbit(camera), mesh.center, mesh.radius, FRAME, FRAME);
 }
 
-
-
 /**
  * The screen winding `gl_FrontFacing` decides on, mirrored from `projectedMesh.ts`:
  * the signed area in pixel space, negated because pixel y points down while NDC
  * y points up. Front-facing — and so `u_frontColor` — when this is positive.
  */
-function screenWinding(
-  projected: ProjectedVertices,
-  a: number,
-  b: number,
-  c: number
-): number {
+function screenWinding(projected: ProjectedVertices, a: number, b: number, c: number): number {
   const ax = projected.screen[a * 2]!;
   const ay = projected.screen[a * 2 + 1]!;
   return -(
@@ -325,9 +311,7 @@ describe('folded3dMesh', () => {
       }
       expect(mesh.slots.indexStart.length).toBe(mesh.slots.count + 1);
       expect(mesh.slots.indexStart[mesh.slots.count]).toBe(mesh.topology.faceIndices.length);
-      expect(mesh.topology.edgeIndices.length).toBe(
-        mesh.topology.edgeAssignments.length * 2
-      );
+      expect(mesh.topology.edgeIndices.length).toBe(mesh.topology.edgeAssignments.length * 2);
       // The fallback sits at the head, before the first skin.
       const firstSkinEdge = mesh.skins[0]?.edgeStart ?? mesh.translucent.edgeStart;
       expect(firstSkinEdge).toBe(mesh.fallbackEdgeCount);
@@ -368,7 +352,11 @@ describe('folded3dMesh', () => {
         for (let slot = 0; slot < mesh.slots.count; slot += 1) {
           const cell = mesh.slots.cell[slot]!;
           if ((model.cell_attr[cell * FOLDED_3D_CELL_ATTR_STRIDE] ?? 0) !== skin.plane) continue;
-          if ((model.cell_attr[cell * FOLDED_3D_CELL_ATTR_STRIDE + 5] ?? 0) === FOLDED_3D_CELL_UNDETERMINED) continue;
+          if (
+            (model.cell_attr[cell * FOLDED_3D_CELL_ATTR_STRIDE + 5] ?? 0) ===
+            FOLDED_3D_CELL_UNDETERMINED
+          )
+            continue;
           const stack = cellStack(model, cell);
           const depth = mesh.slots.depth[slot]!;
           if (depth !== (skin.side === 1 ? 0 : stack.length - 1)) continue;
@@ -391,7 +379,11 @@ describe('folded3dMesh', () => {
         for (let slot = 0; slot < mesh.slots.count; slot += 1) {
           const cell = mesh.slots.cell[slot]!;
           if ((model.cell_attr[cell * FOLDED_3D_CELL_ATTR_STRIDE] ?? 0) !== skin.plane) continue;
-          if ((model.cell_attr[cell * FOLDED_3D_CELL_ATTR_STRIDE + 5] ?? 0) === FOLDED_3D_CELL_UNDETERMINED) continue;
+          if (
+            (model.cell_attr[cell * FOLDED_3D_CELL_ATTR_STRIDE + 5] ?? 0) ===
+            FOLDED_3D_CELL_UNDETERMINED
+          )
+            continue;
           const stack = cellStack(model, cell);
           const depth = mesh.slots.depth[slot]!;
           if (depth !== (skin.side === 1 ? 0 : stack.length - 1)) continue;
@@ -418,9 +410,7 @@ describe('folded3dMesh', () => {
       for (const [cell, slots] of byCell) {
         const stack = cellStack(model, cell);
         expect(slots.map((slot) => mesh.slots.face[slot])).toEqual(stack);
-        expect(slots.map((slot) => mesh.slots.depth[slot])).toEqual(
-          stack.map((_, index) => index)
-        );
+        expect(slots.map((slot) => mesh.slots.depth[slot])).toEqual(stack.map((_, index) => index));
       }
     });
 
@@ -543,7 +533,8 @@ describe('folded3dMesh', () => {
         const second = slots.find((slot) => facing(mesh.slots.face[slot]!) < 0)!;
         const order = (slot: number): number[] => {
           const start = mesh.slots.indexStart[slot]!;
-          const base = start === mesh.slots.indexStart[slot + 1]! ? 0 : mesh.topology.faceIndices[start]!;
+          const base =
+            start === mesh.slots.indexStart[slot + 1]! ? 0 : mesh.topology.faceIndices[start]!;
           const out: number[] = [];
           for (let i = start; i < mesh.slots.indexStart[slot + 1]!; i += 1) {
             out.push(mesh.topology.faceIndices[i]! - base);
@@ -651,65 +642,72 @@ describe('folded3dMesh', () => {
       expect(new Set(sources).size).toBe(model.edge_count);
     });
 
-    it.each(NAMES)('%s states each hinge’s condition per crease, as its skins group them', (name) => {
-      // The skins carry a hinge's condition as a group; the translucent run,
-      // which the vector export reads every layer from, carries the same
-      // creases with no groups at all. The per-crease table has to say the
-      // same thing in both places, or the export admits a bend the window
-      // hides.
-      const model = fixture(name);
-      const mesh = meshOf(model);
-      const { partnerPlane, requiredSide } = mesh.hinges;
-      expect(partnerPlane.length).toBe(mesh.topology.edgeAssignments.length);
-      expect(requiredSide.length).toBe(mesh.topology.edgeAssignments.length);
-      for (let crease = 0; crease < mesh.fallbackEdgeCount; crease += 1) {
-        expect(partnerPlane[crease]).toBe(-1);
-      }
-      for (const skin of mesh.skins) {
-        for (let crease = skin.edgeStart; crease < skin.edgeStart + skin.edgeCount; crease += 1) {
-          expect(partnerPlane[crease], `${name} skin ${skin.plane}/${skin.side}`).toBe(-1);
+    it.each(NAMES)(
+      '%s states each hinge’s condition per crease, as its skins group them',
+      (name) => {
+        // The skins carry a hinge's condition as a group; the translucent run,
+        // which the vector export reads every layer from, carries the same
+        // creases with no groups at all. The per-crease table has to say the
+        // same thing in both places, or the export admits a bend the window
+        // hides.
+        const model = fixture(name);
+        const mesh = meshOf(model);
+        const { partnerPlane, requiredSide } = mesh.hinges;
+        expect(partnerPlane.length).toBe(mesh.topology.edgeAssignments.length);
+        expect(requiredSide.length).toBe(mesh.topology.edgeAssignments.length);
+        for (let crease = 0; crease < mesh.fallbackEdgeCount; crease += 1) {
+          expect(partnerPlane[crease]).toBe(-1);
         }
-        for (const group of skin.hingeGroups) {
-          for (let crease = group.edgeStart; crease < group.edgeStart + group.edgeCount; crease += 1) {
-            expect(partnerPlane[crease]).toBe(group.partnerPlane);
-            expect(requiredSide[crease]).toBe(group.requiredSide);
+        for (const skin of mesh.skins) {
+          for (let crease = skin.edgeStart; crease < skin.edgeStart + skin.edgeCount; crease += 1) {
+            expect(partnerPlane[crease], `${name} skin ${skin.plane}/${skin.side}`).toBe(-1);
+          }
+          for (const group of skin.hingeGroups) {
+            for (
+              let crease = group.edgeStart;
+              crease < group.edgeStart + group.edgeCount;
+              crease += 1
+            ) {
+              expect(partnerPlane[crease]).toBe(group.partnerPlane);
+              expect(requiredSide[crease]).toBe(group.requiredSide);
+            }
           }
         }
-      }
-      // In the translucent run every kind appears, keyed the same way: the
-      // buried-both-sides hinges the skins leave out entirely are the ones
-      // with a partner and no side that admits them.
-      const ink = buildFolded3dInk(model);
-      let buried = 0;
-      let conditional = 0;
-      const start = mesh.translucent.edgeStart;
-      const end = mesh.undetermined.edgeStart + mesh.undetermined.edgeCount;
-      const sources = creaseSources(model, mesh);
-      const creases = everyCrease(mesh);
-      for (let nth = 0; nth < creases.length; nth += 1) {
-        const crease = creases[nth]!;
-        if (crease < start || crease >= end) continue;
-        const slot = slotOfCrease(mesh, crease);
-        const cell = mesh.slots.cell[slot]!;
-        const segment = segmentOfCrease(model, mesh, slot, crease, sources[nth]!, ink);
-        const hinge = ink.hingeAt(cell, mesh.slots.depth[slot]!, segment);
-        if (!hinge || (hinge.exposedOnPlus && hinge.exposedOnMinus)) {
-          expect(partnerPlane[crease]).toBe(-1);
-        } else if (hinge.exposedOnPlus || hinge.exposedOnMinus) {
-          conditional += 1;
-          expect(partnerPlane[crease]).toBe(hinge.partnerPlane);
-          expect(requiredSide[crease]).toBe(hinge.exposedOnPlus ? 1 : -1);
-        } else {
-          buried += 1;
-          expect(partnerPlane[crease]).toBe(hinge.partnerPlane);
-          expect(requiredSide[crease]).toBe(0);
+        // In the translucent run every kind appears, keyed the same way: the
+        // buried-both-sides hinges the skins leave out entirely are the ones
+        // with a partner and no side that admits them.
+        const ink = buildFolded3dInk(model);
+        let buried = 0;
+        let conditional = 0;
+        const start = mesh.translucent.edgeStart;
+        const end = mesh.undetermined.edgeStart + mesh.undetermined.edgeCount;
+        const sources = creaseSources(model, mesh);
+        const creases = everyCrease(mesh);
+        for (let nth = 0; nth < creases.length; nth += 1) {
+          const crease = creases[nth]!;
+          if (crease < start || crease >= end) continue;
+          const slot = slotOfCrease(mesh, crease);
+          const cell = mesh.slots.cell[slot]!;
+          const segment = segmentOfCrease(model, mesh, slot, crease, sources[nth]!, ink);
+          const hinge = ink.hingeAt(cell, mesh.slots.depth[slot]!, segment);
+          if (!hinge || (hinge.exposedOnPlus && hinge.exposedOnMinus)) {
+            expect(partnerPlane[crease]).toBe(-1);
+          } else if (hinge.exposedOnPlus || hinge.exposedOnMinus) {
+            conditional += 1;
+            expect(partnerPlane[crease]).toBe(hinge.partnerPlane);
+            expect(requiredSide[crease]).toBe(hinge.exposedOnPlus ? 1 : -1);
+          } else {
+            buried += 1;
+            expect(partnerPlane[crease]).toBe(hinge.partnerPlane);
+            expect(requiredSide[crease]).toBe(0);
+          }
+        }
+        if (name === 'spikes_small') {
+          expect(conditional).toBeGreaterThan(0);
+          expect(buried).toBeGreaterThan(0);
         }
       }
-      if (name === 'spikes_small') {
-        expect(conditional).toBeGreaterThan(0);
-        expect(buried).toBeGreaterThan(0);
-      }
-    });
+    );
 
     it.each(NAMES)('%s erodes the same crease ends on screen as the export does', (name) => {
       // The window's edge pass reads `edgeBoundaryFlags` over the whole

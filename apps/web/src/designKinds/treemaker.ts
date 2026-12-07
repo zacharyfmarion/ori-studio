@@ -53,9 +53,7 @@ const BLANK_PAPER = { paper_width: 1, paper_height: 1 } as const;
  * this module carries no runtime dependency on `engineRuntime` — the descriptor
  * is imported by the capability layer, which must not drag the engine in with it.
  */
-export function createTreemakerCodec(
-  getClient: () => Promise<EngineClient>
-): DesignKindCodec {
+export function createTreemakerCodec(getClient: () => Promise<EngineClient>): DesignKindCodec {
   return {
     async create() {
       const api = await getClient();

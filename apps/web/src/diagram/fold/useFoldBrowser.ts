@@ -20,7 +20,13 @@ import {
 import { pullableCards, type BrowserSelection } from '../references/referencesBrowserSelection';
 import { usePullSelection, type PullSelection } from '../references/usePullSelection';
 import { pullFromFold } from './foldBrowserActions';
-import { boundaryKey, diagramJoins, foldMergeLayout, type FoldDrawnSource, type FoldMergeKind } from './foldMergeLayout';
+import {
+  boundaryKey,
+  diagramJoins,
+  foldMergeLayout,
+  type FoldDrawnSource,
+  type FoldMergeKind,
+} from './foldMergeLayout';
 import { foldBrowserCards, type FoldBrowserCard, type FoldPullTarget } from './foldPull';
 import { useFoldStepGroups } from './useFoldStepGroups';
 
@@ -62,7 +68,11 @@ export interface FoldBrowserProvider {
   /** The shown sequence's active path as cards — each run drawn as one a card, as `choice` says — kept current. */
   useCards: (choice: FoldMergeChoice) => FoldBrowserCardsState;
   /** Add `targets` where `anchor` says, from the browser opening `opening`; how many entries it added. */
-  pull: (targets: readonly FoldPullTarget[], anchor: DiagramPullAnchor, opening: number) => Promise<number>;
+  pull: (
+    targets: readonly FoldPullTarget[],
+    anchor: DiagramPullAnchor,
+    opening: number
+  ) => Promise<number>;
   /** Show Fold. */
   openFold: () => void;
 }
@@ -95,7 +105,12 @@ function useAppFoldCards(choice: FoldMergeChoice): FoldBrowserCardsState {
     return {
       status: 'ready',
       sequence: document.id,
-      cards: foldBrowserCards(t, { document, entries, words, frames, failed }, layout?.runs, layout?.offers),
+      cards: foldBrowserCards(
+        t,
+        { document, entries, words, frames, failed },
+        layout?.runs,
+        layout?.offers
+      ),
       mergeable: !!merges && merges.groups.length + merges.repeats.length > 0,
       places: merges ? mergePlaces(merges) : NO_PLACES,
     };
@@ -105,7 +120,8 @@ function useAppFoldCards(choice: FoldMergeChoice): FoldBrowserCardsState {
 /** The app's Fold browser: the Fold session, and a pull that captures from it into the diagram. */
 export const APP_FOLD_PROVIDER: FoldBrowserProvider = {
   useCards: useAppFoldCards,
-  pull: (targets, anchor, opening) => pullFromFold(targets, anchor, { via: 'diagram_browser', opening }),
+  pull: (targets, anchor, opening) =>
+    pullFromFold(targets, anchor, { via: 'diagram_browser', opening }),
   openFold: () => useLayoutStore.getState().activateWorkspace('fold'),
 };
 
@@ -148,12 +164,18 @@ export interface FoldBrowser extends PullSelection {
  * on a step that folds. A merged card can be split and two cards joined
  * while the browser is open; the selection follows its steps.
  */
-export function useFoldBrowser(state: DiagramFoldBrowserState, provider: FoldBrowserProvider = APP_FOLD_PROVIDER): FoldBrowser {
+export function useFoldBrowser(
+  state: DiagramFoldBrowserState,
+  provider: FoldBrowserProvider = APP_FOLD_PROVIDER
+): FoldBrowser {
   const diagram = useWorkspaceStore((store) => store.diagram);
   const merge = useSettingsStore((store) => store.diagramFoldMergePrecreases);
   const [choices, setChoices] = useState<ReadonlyMap<string, boolean>>(NO_CHOICES);
   const drawn = useMemo(() => drawnSteps(diagram), [diagram]);
-  const choice = useMemo<FoldMergeChoice>(() => ({ mirrors: merge, choices, drawn }), [merge, choices, drawn]);
+  const choice = useMemo<FoldMergeChoice>(
+    () => ({ mirrors: merge, choices, drawn }),
+    [merge, choices, drawn]
+  );
   const cards = provider.useCards(choice);
   const shown = cards.status === 'ready' ? cards.cards : NO_CARDS;
   // Another grouping is another list: a card's index names another step once runs merge or part.
@@ -161,11 +183,17 @@ export function useFoldBrowser(state: DiagramFoldBrowserState, provider: FoldBro
   // The lists shown lately, by key: the selection follows its steps from the one before (`carryFoldSelection`).
   // Kept as information from earlier renders: a new list is added as it is first drawn.
   const [lists, setLists] = useState<readonly ShownList[]>([]);
-  if (lists.at(-1)?.key !== listKey) setLists((was) => [...was.filter((list) => list.key !== listKey).slice(-3), { key: listKey, cards: shown }]);
+  if (lists.at(-1)?.key !== listKey)
+    setLists((was) => [
+      ...was.filter((list) => list.key !== listKey).slice(-3),
+      { key: listKey, cards: shown },
+    ]);
   const carry = useCallback(
     (from: string, selection: BrowserSelection) => {
       const before = lists.find((list) => list.key === from)?.cards;
-      return before && from.split(':')[0] === listKey.split(':')[0] ? carryFoldSelection(selection, before, shown) : null;
+      return before && from.split(':')[0] === listKey.split(':')[0]
+        ? carryFoldSelection(selection, before, shown)
+        : null;
     },
     [lists, listKey, shown]
   );
@@ -190,7 +218,9 @@ export function useFoldBrowser(state: DiagramFoldBrowserState, provider: FoldBro
   const anchorStep = 'stepId' in state.anchor ? state.anchor.stepId : null;
   // After a turn, the step before it: the steps go after both.
   const anchorNumber =
-    diagram && anchorStep !== null ? (stepNumber(diagram, anchorStep) ?? stepsAround(diagram, anchorStep).before) : null;
+    diagram && anchorStep !== null
+      ? (stepNumber(diagram, anchorStep) ?? stepsAround(diagram, anchorStep).before)
+      : null;
   const places = cards.status === 'ready' ? (cards.places ?? NO_PLACES) : NO_PLACES;
   return {
     state,
@@ -221,7 +251,8 @@ export function useFoldBrowser(state: DiagramFoldBrowserState, provider: FoldBro
       const { kind } = card.merged;
       setChoices((was) => {
         const next = new Map(was);
-        for (let k = 1; k < card.ids.length; k += 1) next.set(boundaryKey(card.ids[k - 1]!, card.ids[k]!), false);
+        for (let k = 1; k < card.ids.length; k += 1)
+          next.set(boundaryKey(card.ids[k - 1]!, card.ids[k]!), false);
         return next;
       });
       trackDiagramFoldMergeChanged({ action: 'split', kind });
@@ -257,12 +288,17 @@ const NO_PLACES: ReadonlyMap<string, FoldMergeKind> = new Map();
  * group, a mirror image where the later step mirrors one before it in the
  * group, else a turned copy; a Repeat run's place before its Repeat.
  */
-function mergePlaces(merges: NonNullable<ReturnType<typeof useFoldStepGroups>>): Map<string, FoldMergeKind> {
+function mergePlaces(
+  merges: NonNullable<ReturnType<typeof useFoldStepGroups>>
+): Map<string, FoldMergeKind> {
   const places = new Map<string, FoldMergeKind>();
   for (const group of merges.groups) {
     for (let k = 1; k < group.steps.length; k += 1) {
       const row = group.related[k]!;
-      places.set(boundaryKey(group.steps[k - 1]!, group.steps[k]!), row.includes('mirror') ? 'mirror' : 'turn');
+      places.set(
+        boundaryKey(group.steps[k - 1]!, group.steps[k]!),
+        row.includes('mirror') ? 'mirror' : 'turn'
+      );
     }
   }
   for (const run of merges.repeats) {
@@ -307,7 +343,9 @@ export function carryFoldSelection(
     return found < 0 ? null : found;
   };
   return {
-    indices: new Set(after.flatMap((card) => (card.ids.some((id) => chosen.has(id)) ? [card.index] : []))),
+    indices: new Set(
+      after.flatMap((card) => (card.ids.some((id) => chosen.has(id)) ? [card.index] : []))
+    ),
     pivot: cardOf(selection.pivot),
     focus: cardOf(selection.focus),
   };
@@ -338,7 +376,11 @@ function diagramUse(
   const cardOf = (id: string, moment: DiagramFoldMoment) =>
     cards.findIndex((card) => {
       const target = card.step;
-      return target?.kind === 'step' && target.moment === moment && (target.step === id || target.through === id);
+      return (
+        target?.kind === 'step' &&
+        target.moment === moment &&
+        (target.step === id || target.through === id)
+      );
     });
   for (const step of stepsOf(diagram)) {
     const source = step.source;
@@ -348,7 +390,8 @@ function diagramUse(
     if (first < 0 || last < first) continue;
     for (let index = first; index <= last; index += 1) {
       // A run's cards are its steps': a turn between them is none of it.
-      if ((index === first || cards[index]?.kind === 'fold') && !used.has(index)) used.set(index, numbers.get(step.id)!);
+      if ((index === first || cards[index]?.kind === 'fold') && !used.has(index))
+        used.set(index, numbers.get(step.id)!);
     }
   }
   return used;

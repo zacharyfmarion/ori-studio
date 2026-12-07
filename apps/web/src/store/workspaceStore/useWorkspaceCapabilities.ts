@@ -32,8 +32,12 @@ export function useWorkspaceCapabilities() {
   const creaseCount = useWorkspaceStore((state) => selectProject(state).creases.length);
   const facetCount = useWorkspaceStore((state) => selectProject(state).facets.length);
   const hasEditableCreasePattern = useWorkspaceStore((state) => state.oristudioCpDocument !== null);
-  const hasImportedCreasePattern = useWorkspaceStore((state) => state.importedCreasePattern !== null);
-  const hasBoxPleatDocument = useWorkspaceStore((state) => selectOristudioBpDocument(state) !== null);
+  const hasImportedCreasePattern = useWorkspaceStore(
+    (state) => state.importedCreasePattern !== null
+  );
+  const hasBoxPleatDocument = useWorkspaceStore(
+    (state) => selectOristudioBpDocument(state) !== null
+  );
   const boxPleatTreeEdgeCount = useWorkspaceStore(
     (state) => selectOristudioBpDocument(state)?.snapshot?.tree?.edges?.length ?? 0
   );
@@ -44,7 +48,9 @@ export function useWorkspaceCapabilities() {
   const boxPleatCanUnsubdivide = useWorkspaceStore((state) =>
     bpSheetCanUnsubdivide(selectOristudioBpDocument(state))
   );
-  const hasSimulationModel = useWorkspaceStore((state) => state.foldArtifacts?.simulation_model != null);
+  const hasSimulationModel = useWorkspaceStore(
+    (state) => state.foldArtifacts?.simulation_model != null
+  );
   const oristudioCpSelectedLineCount = useWorkspaceStore(
     (state) => state.oristudioCpSelection.lines.length
   );
@@ -67,7 +73,9 @@ export function useWorkspaceCapabilities() {
   });
   // Every tab, not the focused one — a save writes the whole workspace.
   const canSaveDesign = useWorkspaceStore((state) =>
-    state.designTabs.some((tab) => (tab.kind ? designKind(tab.kind)?.isSavable(tab) : false) ?? false)
+    state.designTabs.some(
+      (tab) => (tab.kind ? designKind(tab.kind)?.isSavable(tab) : false) ?? false
+    )
   );
   const hasProjectDocument = useWorkspaceStore(selectHasProjectDocument);
   const diagramStepCount = useWorkspaceStore((state) => state.diagram?.steps.length ?? 0);
@@ -91,7 +99,9 @@ export function useWorkspaceCapabilities() {
   const clipboard = useWorkspaceStore((state) => state.clipboard);
   const selection = useWorkspaceStore((state) => selectSelection(state));
   // Fold's imports and hand-offs: primitives, so an edit that changes none re-renders nothing.
-  const foldStepCount = useWorkspaceStore((state) => shownFoldSequence(state)?.document.steps.length ?? 0);
+  const foldStepCount = useWorkspaceStore(
+    (state) => shownFoldSequence(state)?.document.steps.length ?? 0
+  );
   const foldPageAtCursor = useWorkspaceStore(selectFoldPageAtCursor);
   const hasFoldStartingFigure = useWorkspaceStore((state) => foldStartingFigure(state) !== null);
   const historyPastCount = historyCountForContext(

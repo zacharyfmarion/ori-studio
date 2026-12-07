@@ -55,9 +55,7 @@ export function useReferencesDiagramScene(
   // (`sheetFillGeometry`), so an arrow changes ink exactly at the paper's edge.
   const outline = useMemo<readonly SheetPoint[]>(
     () =>
-      geometry
-        ? sheetOutline(geometry, border).map(({ x, y }): SheetPoint => [x, y])
-        : NO_PAPER,
+      geometry ? sheetOutline(geometry, border).map(({ x, y }): SheetPoint => [x, y]) : NO_PAPER,
     [geometry, border]
   );
   return useMemo(() => {

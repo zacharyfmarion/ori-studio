@@ -32,14 +32,17 @@ export function useXRayControls(step: DiagramStep, xray: KnownDiagramAnnotation)
   const { t } = useTranslation();
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const loadId = useWorkspaceStore((state) => state.diagramLoadId);
-  const number = useWorkspaceStore((state) => (state.diagram ? stepNumber(state.diagram, step.id) : null)) ?? 0;
+  const number =
+    useWorkspaceStore((state) => (state.diagram ? stepNumber(state.diagram, step.id) : null)) ?? 0;
   const picking = useWorkspaceStore((state) => {
     const pick = activeAnchorPick(state);
     return pick?.stepId === step.id && pick.target === xray.id;
   });
   const standing = useXRayStanding(step);
   // Its step's faces being fetched, as it was laid or pasted there: it waits for them, saying nothing meanwhile.
-  const fetching = useWorkspaceStore((state) => Object.hasOwn(state.diagramPaperFacesFetching, step.id));
+  const fetching = useWorkspaceStore((state) =>
+    Object.hasOwn(state.diagramPaperFacesFetching, step.id)
+  );
   const { id } = xray;
   const stepId = step.id;
   // The steps its window peels as it draws them: none to count on a picture without layers.
@@ -55,18 +58,27 @@ export function useXRayControls(step: DiagramStep, xray: KnownDiagramAnnotation)
       store().editDiagramAnnotations(
         stepId,
         'Change X-ray',
-        (list) => list.map((each) => (each.id === id && isKnownAnnotation(each) && each.kind === 'x-ray' ? edit(each) : each)),
+        (list) =>
+          list.map((each) =>
+            each.id === id && isKnownAnnotation(each) && each.kind === 'x-ray' ? edit(each) : each
+          ),
         { loadId }
       );
     return {
       setDepth: (next: number) => {
         const changed = change((each) => withXRayDepth(each, next));
-        if (changed) trackDiagramMarkStyled('x_ray', 'depth', xrayDepthBucket(withXRayDepth(xray, next).depth!));
+        if (changed)
+          trackDiagramMarkStyled(
+            'x_ray',
+            'depth',
+            xrayDepthBucket(withXRayDepth(xray, next).depth!)
+          );
       },
       pick: () => store().setDiagramAnchorPick(picking ? null : { stepId, target: id }),
       resetAnchor: () => {
         store().setDiagramAnchorPick(null);
-        if (change((each) => withZoomAnchor(each, null))) trackDiagramMarkStyled('x_ray', 'anchor', 'auto');
+        if (change((each) => withZoomAnchor(each, null)))
+          trackDiagramMarkStyled('x_ray', 'anchor', 'auto');
       },
     };
   }, [stepId, id, loadId, picking, xray]);
@@ -89,7 +101,9 @@ export function useXRayControls(step: DiagramStep, xray: KnownDiagramAnnotation)
       ? null
       : standing.kind === 'none'
         ? t('panels:diagram.annotations.xRayNoLayers', 'This picture has no layers to x-ray')
-        : t('panels:diagram.annotate.xRayRefresh', 'Refresh step {{number}} to x-ray it', { number });
+        : t('panels:diagram.annotate.xRayRefresh', 'Refresh step {{number}} to x-ray it', {
+            number,
+          });
 
   return {
     editable: editable && ready,

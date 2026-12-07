@@ -28,7 +28,11 @@ import { DEFAULT_ORISTUDIO_CP_LINE_WIDTH } from '../../lib/creasePatternViewport
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { PaperExportTarget } from '../../paperExport/paperExportTarget';
 import type { DiagramSheet } from '../../lib/stepDiagram/stepDiagramGeometry';
-import type { DiagramLineStyleName, StepDiagramModel, StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
+import type {
+  DiagramLineStyleName,
+  StepDiagramModel,
+  StepDiagramPrimitive,
+} from '../../lib/stepDiagram/stepDiagramModel';
 import { madeByStep } from '../canvas/foldPaneScenes';
 import type { FoldOp } from '../document/foldSequenceDocument';
 import type { FoldSceneCrease } from '../engine/foldEngineWire';
@@ -37,7 +41,8 @@ import type { FoldSceneCrease } from '../engine/foldEngineWire';
 function lineStyle(crease: FoldSceneCrease, own: boolean): DiagramLineStyleName | null {
   if (crease.kind === 'border') return null;
   if (own && crease.letter) return crease.letter;
-  if (crease.kind === 'fold' && crease.letter) return crease.letter === 'mountain' ? 'fold-mountain' : 'fold-valley';
+  if (crease.kind === 'fold' && crease.letter)
+    return crease.letter === 'mountain' ? 'fold-mountain' : 'fold-valley';
   return 'crease';
 }
 
@@ -48,14 +53,21 @@ function lineStyle(crease: FoldSceneCrease, own: boolean): DiagramLineStyleName 
 function pageSheet(outline: readonly (readonly [number, number])[]): DiagramSheet {
   const xs = outline.map(([x]) => x);
   const ys = outline.map(([, y]) => y);
-  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [minX, maxX, minY, maxY] = [
+    Math.min(...xs),
+    Math.max(...xs),
+    Math.min(...ys),
+    Math.max(...ys),
+  ];
   const width = Math.max(maxX - minX, 0);
   const height = Math.max(maxY - minY, 0);
   const sheet: DiagramSheet = { width, height, centre: [(minX + maxX) / 2, (minY + maxY) / 2] };
   const tolerance = 1e-9 * Math.max(width, height, 1);
-  const near = (value: number, ...ends: number[]) => ends.some((end) => Math.abs(value - end) <= tolerance);
+  const near = (value: number, ...ends: number[]) =>
+    ends.some((end) => Math.abs(value - end) <= tolerance);
   // The extent's own rectangle: four corners on it. A diamond has four points too.
-  const rectangle = outline.length === 4 && outline.every(([x, y]) => near(x, minX, maxX) && near(y, minY, maxY));
+  const rectangle =
+    outline.length === 4 && outline.every(([x, y]) => near(x, minX, maxX) && near(y, minY, maxY));
   return rectangle ? sheet : { ...sheet, outline: outline.map(([x, y]) => [x, y] as const) };
 }
 
@@ -74,7 +86,9 @@ export function foldStepCreaseDiagram(
   since: number = step - 1
 ): StepDiagramModel {
   const sheet = pageSheet(outline);
-  const primitives: StepDiagramPrimitive[] = [{ kind: 'sheet', width: sheet.width, height: sheet.height }];
+  const primitives: StepDiagramPrimitive[] = [
+    { kind: 'sheet', width: sheet.width, height: sheet.height },
+  ];
   const lines: StepDiagramPrimitive[] = [];
   const instructions: StepDiagramPrimitive[] = [];
   for (const crease of creases) {
@@ -128,7 +142,13 @@ function stem(title: string): string {
  * References names its step pages, so a reader's files from the two read
  * alike: `<title> step 3`, and inside the ZIP `03 step 3`.
  */
-export function foldStepsExportTarget({ pages, current, title, exportStyle, t }: FoldStepsExportCapture): PaperExportTarget {
+export function foldStepsExportTarget({
+  pages,
+  current,
+  title,
+  exportStyle,
+  t,
+}: FoldStepsExportCapture): PaperExportTarget {
   const onShow = pages[current] ?? pages[0];
   const width = String(pages.length).length;
   const steps: StepDiagramExportPage[] = pages.map((page, index) => ({
@@ -143,7 +163,9 @@ export function foldStepsExportTarget({ pages, current, title, exportStyle, t }:
     marks: [],
     steps,
     current: Math.min(Math.max(current, 0), Math.max(steps.length - 1, 0)),
-    title: t('dialogs:paperExport.titleStep', 'Export step {{number}}', { number: onShow?.number ?? 1 }),
+    title: t('dialogs:paperExport.titleStep', 'Export step {{number}}', {
+      number: onShow?.number ?? 1,
+    }),
     fileStem: `${stem(title)} step ${onShow?.number ?? 1}`,
     allTitle: t('dialogs:paperExport.titleAllSteps', 'Export all steps'),
     zipStem: `${stem(title)} steps`,

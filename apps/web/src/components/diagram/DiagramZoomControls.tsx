@@ -1,5 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import type { DiagramStep, DiagramZoomEdge, DiagramZoomShape } from '../../diagram/document/diagramDocument';
+import type {
+  DiagramStep,
+  DiagramZoomEdge,
+  DiagramZoomShape,
+} from '../../diagram/document/diagramDocument';
 import { useZoomControls, type ZoomControlsTarget } from '../../diagram/zoom/useZoomControls';
 import { FieldRow } from '../ui/fieldRows';
 import { SegmentedControl } from '../ui/SegmentedControl';
@@ -21,13 +25,22 @@ import styles from './DiagramZoomControls.module.css';
  * are the rows Annotate's Step pane draws for the step's frame too
  * (`DiagramZoomRows`).
  */
-export function DiagramZoomControls({ step, target }: { step: DiagramStep; target: ZoomControlsTarget }) {
+export function DiagramZoomControls({
+  step,
+  target,
+}: {
+  step: DiagramStep;
+  target: ZoomControlsTarget;
+}) {
   const { t } = useTranslation();
   const controls = useZoomControls(step, target);
   const { editable, shape, edge } = controls;
   const shapeLabel = t('panels:diagram.annotations.enlargeShape', 'Shape');
   const edgeLabel = t('panels:diagram.annotations.enlargeEdge', 'Edge');
-  const noOutline = t('panels:diagram.annotations.enlargeCutNone', 'This picture has no paper outline to cut along');
+  const noOutline = t(
+    'panels:diagram.annotations.enlargeCutNone',
+    'This picture has no paper outline to cut along'
+  );
   return (
     <div className={styles.controls} data-zoom-controls={controls.on}>
       <FieldRow label={shapeLabel} kind="segmented" disabled={!editable}>
@@ -61,7 +74,10 @@ export function DiagramZoomControls({ step, target }: { step: DiagramStep; targe
               label: t('panels:diagram.annotations.enlargeCut', 'Cut'),
               disabled: !controls.cutAvailable,
               tooltip: controls.cutAvailable
-                ? t('panels:diagram.annotations.enlargeCutHint', 'Draw the frame only where it crosses paper')
+                ? t(
+                    'panels:diagram.annotations.enlargeCutHint',
+                    'Draw the frame only where it crosses paper'
+                  )
                 : noOutline,
             },
             {
@@ -77,7 +93,12 @@ export function DiagramZoomControls({ step, target }: { step: DiagramStep; targe
       <ZoomReadout controls={controls} />
       {controls.on === 'frame' && (
         // Update is offered only while the step is out of date (review of review fix 4), which the row's subtitle says.
-        <ZoomNote>{t('panels:diagram.annotations.frameNoteGone', 'Turning Enlarged off and on places this frame again.')}</ZoomNote>
+        <ZoomNote>
+          {t(
+            'panels:diagram.annotations.frameNoteGone',
+            'Turning Enlarged off and on places this frame again.'
+          )}
+        </ZoomNote>
       )}
       {controls.actions.length > 0 && (
         <span className={styles.verbs}>
@@ -97,7 +118,16 @@ function ShapeMark({ shape }: { shape: DiagramZoomShape }) {
       {shape === 'circle' ? (
         <circle cx={9} cy={7} r={5.5} fill="none" stroke="currentColor" strokeWidth={1.4} />
       ) : (
-        <rect x={2} y={2.5} width={14} height={9} rx={2} fill="none" stroke="currentColor" strokeWidth={1.4} />
+        <rect
+          x={2}
+          y={2.5}
+          width={14}
+          height={9}
+          rx={2}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.4}
+        />
       )}
     </svg>
   );

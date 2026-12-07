@@ -10,10 +10,13 @@ export function useSettledPosePicture(pose: object, matchingUrl: string | null) 
   const [rest, setRest] = useState<{ pose: object; activity: number } | null>(null);
   const [loaded, setLoaded] = useState<string | null>(null);
   const wake = useCallback(() => setActivity((was) => was + 1), []);
-  const down = useCallback((id: number) => {
-    setPressed((was) => new Set([...was, id]));
-    wake();
-  }, [wake]);
+  const down = useCallback(
+    (id: number) => {
+      setPressed((was) => new Set([...was, id]));
+      wake();
+    },
+    [wake]
+  );
   const up = useCallback((id: number) => {
     setPressed((was) => {
       if (!was.has(id)) return was;
@@ -28,7 +31,10 @@ export function useSettledPosePicture(pose: object, matchingUrl: string | null) 
     return () => clearTimeout(timer);
   }, [pose, activity, pressed]);
   useEffect(() => {
-    const blur = () => { setPressed(new Set()); wake(); };
+    const blur = () => {
+      setPressed(new Set());
+      wake();
+    };
     window.addEventListener('blur', blur);
     return () => window.removeEventListener('blur', blur);
   }, [wake]);
@@ -38,12 +44,23 @@ export function useSettledPosePicture(pose: object, matchingUrl: string | null) 
     const image = new Image();
     // Decoding is asynchronous; do not blank the live canvas while it loads.
     image.src = matchingUrl;
-    void image.decode().then(() => { if (current) setLoaded(matchingUrl); }, () => {});
-    return () => { current = false; };
+    void image.decode().then(
+      () => {
+        if (current) setLoaded(matchingUrl);
+      },
+      () => {}
+    );
+    return () => {
+      current = false;
+    };
   }, [matchingUrl]);
   return {
-    url: !pressed.size && rest?.pose === pose && rest.activity === activity && loaded === matchingUrl
-      ? matchingUrl : null,
-    wake, down, up,
+    url:
+      !pressed.size && rest?.pose === pose && rest.activity === activity && loaded === matchingUrl
+        ? matchingUrl
+        : null,
+    wake,
+    down,
+    up,
   };
 }

@@ -9,7 +9,10 @@ import {
 } from '../../analytics';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { isDiagramAnnotating, selectedDiagramPathNode } from '../../store/workspaceStore/diagramState';
+import {
+  isDiagramAnnotating,
+  selectedDiagramPathNode,
+} from '../../store/workspaceStore/diagramState';
 import {
   annotationsOutOfStep,
   isKnownAnnotation,
@@ -23,8 +26,18 @@ import {
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { EDIT_PATH } from './annotateTools';
-import { annotationActionEdit, buildAnnotationActions, type AnnotationEdit } from './annotationActions';
-import { annotationEventColor, annotationEventKind, starFillName, textSizeName, textToggleName } from './annotationEventKind';
+import {
+  annotationActionEdit,
+  buildAnnotationActions,
+  type AnnotationEdit,
+} from './annotationActions';
+import {
+  annotationEventColor,
+  annotationEventKind,
+  starFillName,
+  textSizeName,
+  textToggleName,
+} from './annotationEventKind';
 import {
   hasTicks,
   withBehind,
@@ -55,15 +68,27 @@ import { editableCardMarks } from '../references/referencesCardMarks';
  */
 function trackBehind(annotation: KnownDiagramAnnotation): void {
   const { from, to } = annotation.behind ?? {};
-  const ends = annotation.kind === 'circle' ? 'whole' : from !== undefined && to !== undefined ? 'both' : from !== undefined ? 'tail' : 'tip';
+  const ends =
+    annotation.kind === 'circle'
+      ? 'whole'
+      : from !== undefined && to !== undefined
+        ? 'both'
+        : from !== undefined
+          ? 'tail'
+          : 'tip';
   const deep = from ?? to ?? 1;
-  trackDiagramAnnotationBehind(annotationEventKind(annotation), ends, deep >= 3 ? '3+' : deep === 2 ? '2' : '1');
+  trackDiagramAnnotationBehind(
+    annotationEventKind(annotation),
+    ends,
+    deep >= 3 ? '3+' : deep === 2 ? '2' : '1'
+  );
 }
 
 const NO_ANNOTATIONS: readonly KnownDiagramAnnotation[] = [];
 
 /** One of a label's options, as the Layers pane sets it (17b): Bold or a halo on or off, or its size in pt — null for With the picture. */
-export type TextStyleOption = { option: 'bold' | 'halo'; value: boolean } | { option: 'size'; value: number | null };
+export type TextStyleOption =
+  { option: 'bold' | 'halo'; value: boolean } | { option: 'size'; value: number | null };
 
 /** The colour pick last counted (17a): every move of one pick is one recolouring. Picks are numbered app-wide (`DiagramColorSelect`). */
 let countedPick: number | null = null;
@@ -101,7 +126,12 @@ export function useStepAnnotations(step: DiagramStep | null) {
   const verbs = useMemo(() => {
     const store = () => useWorkspaceStore.getState();
     /** One annotation changed, as one undo step called `label`; `session` makes a sitting at a field one. */
-    const change = (id: string, label: string, edit: (annotation: KnownDiagramAnnotation) => KnownDiagramAnnotation, session?: number) => {
+    const change = (
+      id: string,
+      label: string,
+      edit: (annotation: KnownDiagramAnnotation) => KnownDiagramAnnotation,
+      session?: number
+    ) => {
       if (stepId === null) return;
       store().editDiagramAnnotations(
         stepId,
@@ -113,7 +143,10 @@ export function useStepAnnotations(step: DiagramStep | null) {
     /** The annotation as the store has it now. */
     const current = (id: string) => {
       const diagram = store().diagram;
-      const found = diagram && stepId !== null ? stepById(diagram, stepId)?.annotations.find((annotation) => annotation.id === id) : undefined;
+      const found =
+        diagram && stepId !== null
+          ? stepById(diagram, stepId)?.annotations.find((annotation) => annotation.id === id)
+          : undefined;
       return found && isKnownAnnotation(found) ? found : null;
     };
     /** A verb of the catalog's, made on this step as one undo step. */
@@ -137,7 +170,8 @@ export function useStepAnnotations(step: DiagramStep | null) {
       },
       select: (id: string | null) => {
         store().selectDiagramAnnotation(id);
-        if (id !== null && store().diagramAnnotateTool !== EDIT_PATH) store().setDiagramAnnotateTool(null);
+        if (id !== null && store().diagramAnnotateTool !== EDIT_PATH)
+          store().setDiagramAnnotateTool(null);
       },
       annotate: () => {
         if (stepId !== null) store().openDiagramStep(stepId, 'annotate');
@@ -152,7 +186,8 @@ export function useStepAnnotations(step: DiagramStep | null) {
       finishText: () => store().setDiagramAnnotateTool(null),
       setText: (id: string, text: string, session: number) =>
         change(id, 'Edit label', (annotation) => ({ ...annotation, text }), session),
-      setRotation: (id: string, rotate: DiagramRotation) => change(id, 'Change rotation', (annotation) => ({ ...annotation, rotate })),
+      setRotation: (id: string, rotate: DiagramRotation) =>
+        change(id, 'Change rotation', (annotation) => ({ ...annotation, rotate })),
       setAxis: (id: string, axis: 'vertical' | 'horizontal') =>
         change(id, 'Change turn-over', (annotation) => ({ ...annotation, axis })),
       /** A white arrow's width, tail or fill, or any of them together, as one undo step. */
@@ -165,19 +200,25 @@ export function useStepAnnotations(step: DiagramStep | null) {
           const { hidden: _hidden, ...rest } = annotation;
           return visible ? rest : { ...rest, hidden: true };
         });
-        if (before?.hidden !== current(id)?.hidden) trackDiagramMarkStyled('angle_mark', 'visibility', visible ? 'on' : 'off');
+        if (before?.hidden !== current(id)?.hidden)
+          trackDiagramMarkStyled('angle_mark', 'visibility', visible ? 'on' : 'off');
       },
       setAngleRadius: (id: string, radius: number) => {
         const before = current(id);
         change(id, 'Resize equal angles', (annotation) =>
-          annotation.kind === 'angle-mark' ? { ...annotation, radiusMm: angleRadiusWithin(radius) } : annotation
+          annotation.kind === 'angle-mark'
+            ? { ...annotation, radiusMm: angleRadiusWithin(radius) }
+            : annotation
         );
-        if (before?.radiusMm !== current(id)?.radiusMm) trackDiagramMarkStyled('angle_mark', 'radius', 'field');
+        if (before?.radiusMm !== current(id)?.radiusMm)
+          trackDiagramMarkStyled('angle_mark', 'radius', 'field');
       },
       /** An angle mark's ticks across each half (15b), or equal divisions' on each part (ED7), as one undo step. */
       setTicks: (id: string, ticks: DiagramTicks) =>
-        change(id, current(id)?.kind === 'divisions' ? 'Change equal divisions' : 'Change angle mark', (annotation) =>
-          hasTicks(annotation.kind) ? { ...annotation, ticks } : annotation
+        change(
+          id,
+          current(id)?.kind === 'divisions' ? 'Change equal divisions' : 'Change angle mark',
+          (annotation) => (hasTicks(annotation.kind) ? { ...annotation, ticks } : annotation)
         ),
       /** How many parts equal divisions cut their line into (ED5), held to two to thirty-two, as one undo step. */
       setParts: (id: string, parts: number) =>
@@ -206,12 +247,18 @@ export function useStepAnnotations(step: DiagramStep | null) {
         );
         const after = current(id);
         if (!before || !after || before.shortDividers === after.shortDividers) return;
-        trackDiagramMarkStyled(annotationEventKind(after), 'short_dividers', after.shortDividers ? 'on' : 'off');
+        trackDiagramMarkStyled(
+          annotationEventKind(after),
+          'short_dividers',
+          after.shortDividers ? 'on' : 'off'
+        );
       },
       /** A star filled or an outline (Revision 3, R3-4 C), as one undo step, counted when it changes it. */
       setStarFill: (id: string, fill: DiagramStarFill) => {
         const before = current(id);
-        change(id, 'Change star', (annotation) => (annotation.kind === 'star' ? withStarFill(annotation, fill) : annotation));
+        change(id, 'Change star', (annotation) =>
+          annotation.kind === 'star' ? withStarFill(annotation, fill) : annotation
+        );
         const after = current(id);
         if (!before || !after || before.fill === after.fill) return;
         trackDiagramMarkStyled(annotationEventKind(after), 'fill', starFillName(after));
@@ -224,7 +271,11 @@ export function useStepAnnotations(step: DiagramStep | null) {
        */
       setMarkAngle: (id: string, degrees: number) => {
         const before = current(id);
-        change(id, 'Rotate annotation', (annotation) => boxedMarkOf(annotation)?.turned(degrees) ?? annotation);
+        change(
+          id,
+          'Rotate annotation',
+          (annotation) => boxedMarkOf(annotation)?.turned(degrees) ?? annotation
+        );
         const after = current(id);
         if (!before || !after || before.angle === after.angle) return;
         trackDiagramMarkStyled(annotationEventKind(after), 'rotation', 'field');
@@ -241,7 +292,9 @@ export function useStepAnnotations(step: DiagramStep | null) {
        */
       setLineType: (id: string, type: DiagramLineType) =>
         change(id, 'Change line type', (annotation) =>
-          isLineKind(annotation.kind) ? withColor({ ...annotation, kind: lineKindOf(type) }, annotation.color ?? null) : annotation
+          isLineKind(annotation.kind)
+            ? withColor({ ...annotation, kind: lineKindOf(type) }, annotation.color ?? null)
+            : annotation
         ),
       /**
        * A solid line's colour (17a), null for the style's ink, as one undo
@@ -264,8 +317,14 @@ export function useStepAnnotations(step: DiagramStep | null) {
        */
       setTextStyle: (id: string, option: TextStyleOption) => {
         const before = current(id);
-        const label = option.option === 'size' ? 'Change text size' : option.option === 'bold' ? 'Change bold' : 'Change halo';
-        const style = option.option === 'size' ? { sizePt: option.value } : { [option.option]: option.value };
+        const label =
+          option.option === 'size'
+            ? 'Change text size'
+            : option.option === 'bold'
+              ? 'Change bold'
+              : 'Change halo';
+        const style =
+          option.option === 'size' ? { sizePt: option.value } : { [option.option]: option.value };
         change(id, label, (annotation) => withTextStyle(annotation, style));
         const after = current(id);
         // Counted once it changed what the label is, not for a choice it already had.
@@ -281,7 +340,11 @@ export function useStepAnnotations(step: DiagramStep | null) {
       setBehind: (id: string, end: 'from' | 'to', behind: boolean) => {
         const before = current(id);
         change(id, 'Change behind', (annotation) =>
-          withBehind(annotation, end, behind ? (annotation.behind?.from ?? annotation.behind?.to ?? 1) : null)
+          withBehind(
+            annotation,
+            end,
+            behind ? (annotation.behind?.from ?? annotation.behind?.to ?? 1) : null
+          )
         );
         const after = current(id);
         if (before && !before.behind && after?.behind) trackBehind(after);
@@ -294,21 +357,34 @@ export function useStepAnnotations(step: DiagramStep | null) {
   }, [stepId, loadId]);
 
   // A References step whose card's marks are part of its picture (17e, RM8): Annotate says so, and offers to lift them.
-  const cardMarks = useMemo(() => (step && style ? editableCardMarks(step, style) : null), [step, style]);
+  const cardMarks = useMemo(
+    () => (step && style ? editableCardMarks(step, style) : null),
+    [step, style]
+  );
 
   // Only a flat fold knows its layers, and so its flaps (15e).
-  const knowsFlaps = useMemo(() => step !== null && markGeometry(step, assets, style).kind === 'flat-fold', [step, assets, style]);
+  const knowsFlaps = useMemo(
+    () => step !== null && markGeometry(step, assets, style).kind === 'flat-fold',
+    [step, assets, style]
+  );
 
   const selected = known.find((annotation) => annotation.id === selectedId) ?? null;
   const editingPath = tool === EDIT_PATH;
   // The frame the marks are measured in: an enlarged step's window (Revision 2).
-  const frame = useMemo(() => (step ? viewFrame(viewOfStep(step), assets) : null) ?? undefined, [step, assets]);
+  const frame = useMemo(
+    () => (step ? viewFrame(viewOfStep(step), assets) : null) ?? undefined,
+    [step, assets]
+  );
   const { apply, selectNode } = verbs;
   /** The selected annotation's verbs from the catalog, in the pane's order. */
   const actions = useMemo(
     () =>
       selected
-        ? buildAnnotationActions(selected, { editable, editingPath, node, frame }, { t, apply, selectNode })
+        ? buildAnnotationActions(
+            selected,
+            { editable, editingPath, node, frame },
+            { t, apply, selectNode }
+          )
         : [],
     [selected, editable, editingPath, node, frame, t, apply, selectNode]
   );

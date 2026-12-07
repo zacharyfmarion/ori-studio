@@ -74,7 +74,8 @@ const kernel = vi.hoisted(() => ({
   meanwhile: null as (() => void) | null,
 }));
 
-const named = (name: string) => kernel.calls.filter(([call]) => call === name).map(([, args]) => args);
+const named = (name: string) =>
+  kernel.calls.filter(([call]) => call === name).map(([, args]) => args);
 
 vi.mock('./oristudioCpRuntime', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./oristudioCpRuntime')>();
@@ -89,24 +90,39 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
     fetchOristudioCpSheetIndex: async () => kernel.index,
     runOristudioCpCheckCommand: async () => ({ diagnostic_entries: [] }),
     freeOristudioCpFoldedFigure: logged('free', async () => {}),
-    getOristudioCpStartingFaceAt: logged('startingFaceAt', async (_lines: number[], spot?: Point | null) => held(spot)),
-    holdOristudioCpFoldSourceAt: logged('holdSourceAt', async (source: OristudioCpFoldSource, spot?: Point | null) => {
-      const face = faceUnder(spot);
-      kernel.lastOtherSide = kernel.otherSide.has(face) !== kernel.otherSide.has(source.starting_face_id);
-      return {
-        source: { ...source, starting_face_id: face, digest: `digest-${face}` },
-        held: held(spot),
-        other_side: kernel.lastOtherSide,
-      };
-    }),
+    getOristudioCpStartingFaceAt: logged(
+      'startingFaceAt',
+      async (_lines: number[], spot?: Point | null) => held(spot)
+    ),
+    holdOristudioCpFoldSourceAt: logged(
+      'holdSourceAt',
+      async (source: OristudioCpFoldSource, spot?: Point | null) => {
+        const face = faceUnder(spot);
+        kernel.lastOtherSide =
+          kernel.otherSide.has(face) !== kernel.otherSide.has(source.starting_face_id);
+        return {
+          source: { ...source, starting_face_id: face, digest: `digest-${face}` },
+          held: held(spot),
+          other_side: kernel.lastOtherSide,
+        };
+      }
+    ),
     getOristudioCpFoldedFigureSource: logged('figureSource', async (handle: number) =>
       source(kernel.faces.get(handle) ?? 1)
     ),
-    getOristudioCpSelectionFoldSource: logged('selectionSource', async (_lines: number[], face: number) => source(face)),
+    getOristudioCpSelectionFoldSource: logged(
+      'selectionSource',
+      async (_lines: number[], face: number) => source(face)
+    ),
     getOristudioCpFoldedFigureSnapshot: logged('figureSnapshot', async () => snapshot()),
     getOristudioCpFoldedFigurePaperScene: logged('paperScene', async () => scene()),
-    getOristudioCpFoldedFigureDigest: logged('digest', async (handle: number) => kernel.digests.get(handle) ?? ''),
-    getOristudioCpFoldedFigureRenderSnapshot: logged('picture', async (handle: number) => picture(handle)),
+    getOristudioCpFoldedFigureDigest: logged(
+      'digest',
+      async (handle: number) => kernel.digests.get(handle) ?? ''
+    ),
+    getOristudioCpFoldedFigureRenderSnapshot: logged('picture', async (handle: number) =>
+      picture(handle)
+    ),
     foldOristudioCpDocument: logged('fold', async (face: number) => {
       const handle = kernel.nextHandle++;
       kernel.digests.set(handle, `digest-${face}`);
@@ -115,7 +131,11 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
     }),
     foldOristudioCpWithOrder: logged(
       'foldWithOrder',
-      async (from: OristudioCpFoldSource, _relations: Uint32Array, model: OristudioCpFoldedFigureSnapshot['model']) => {
+      async (
+        from: OristudioCpFoldSource,
+        _relations: Uint32Array,
+        model: OristudioCpFoldedFigureSnapshot['model']
+      ) => {
         kernel.meanwhile?.();
         const handle = kernel.nextHandle++;
         kernel.digests.set(handle, from.digest);
@@ -128,10 +148,13 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
     fold3dWithOrderOristudioCpDocument: logged('fold3dWithOrder', (..._args: unknown[]) =>
       Promise.reject({ code: 'fold_3d_failed', message: 'stood in' })
     ),
-    setOristudioCpFoldedFigureModel: logged('setModel', async (_handle: number, model: OristudioCpFoldedFigureSnapshot['model']) => ({
-      ...snapshot(),
-      model,
-    })),
+    setOristudioCpFoldedFigureModel: logged(
+      'setModel',
+      async (_handle: number, model: OristudioCpFoldedFigureSnapshot['model']) => ({
+        ...snapshot(),
+        model,
+      })
+    ),
     isCurrentOristudioCpDocumentState: () => true,
   };
 });
@@ -150,7 +173,12 @@ vi.mock('../../analytics', async (importOriginal) => ({
 }));
 
 vi.mock('sonner', () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), message: vi.fn(), dismiss: vi.fn() }),
+  toast: Object.assign(vi.fn(), {
+    error: vi.fn(),
+    success: vi.fn(),
+    message: vi.fn(),
+    dismiss: vi.fn(),
+  }),
 }));
 
 import { useWorkspaceStore } from './store';
@@ -161,7 +189,10 @@ import { layerOrderSceneRelations } from '../../layer-order/engine/layerOrderSce
 import { foldedFigureLayerOrder } from '../../lib/layerOrder/foldedFigureLayerOrder';
 import { twoConstraintRecord } from '../../lib/layerOrder/layerOrderRecord.fixtures';
 import { layerOrderSourceOf } from '../../lib/layerOrder/layerOrderSource';
-import { resetFoldedFigureHandles, retainFoldedFigureHandle } from '../../cp-workspace/folded/foldedFigureHandles';
+import {
+  resetFoldedFigureHandles,
+  retainFoldedFigureHandle,
+} from '../../cp-workspace/folded/foldedFigureHandles';
 import { foldedFigureGesture } from '../../cp-workspace/folded/foldedFigureGesture';
 import { cpLinesByIds, foldedSourceBounds } from '../../cp-workspace/folded/foldedFigureStaleness';
 import {
@@ -181,7 +212,12 @@ const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction
 
 function held(spot: Point | null | undefined): OristudioCpHeldFace {
   const face = faceUnder(spot);
-  return { starting_face_id: face, point: spot ?? { x: 2.01, y: 2.03 }, found: spot ? 'spot' : 'middle', ring: RINGS[face]! };
+  return {
+    starting_face_id: face,
+    point: spot ?? { x: 2.01, y: 2.03 },
+    found: spot ? 'spot' : 'middle',
+    ring: RINGS[face]!,
+  };
 }
 
 function line(a: Point, b: Point, color: string): OristudioCpLineSegment {
@@ -222,7 +258,12 @@ function source(face: number): OristudioCpFoldSource {
 }
 
 function picture(handle: number): OristudioCpFoldedRenderSnapshot {
-  return { schema_version: 1, fixture: null, pass: `fold ${handle}`, primitives: [] } as OristudioCpFoldedRenderSnapshot;
+  return {
+    schema_version: 1,
+    fixture: null,
+    pass: `fold ${handle}`,
+    primitives: [],
+  } as OristudioCpFoldedRenderSnapshot;
 }
 
 /** The X folded: faces 0 and 2 (from 0) stacked over 1 and 3, the scene drawn front up. */
@@ -244,7 +285,12 @@ function scene(): OristudioCpFoldedPaperScene {
     schema_version: 3,
     flipped: false,
     sheet: 4,
-    faces: [face([0, 1, 4], true), face([1, 2, 4], false), face([2, 3, 4], true), face([3, 0, 4], false)],
+    faces: [
+      face([0, 1, 4], true),
+      face([1, 2, 4], false),
+      face([2, 3, 4], true),
+      face([3, 0, 4], false),
+    ],
     subfaces: [
       { polygon: [], faces_top_to_bottom: [0, 1] },
       { polygon: [], faces_top_to_bottom: [2, 3, 1] },
@@ -257,7 +303,9 @@ function scene(): OristudioCpFoldedPaperScene {
 /** The order the X's fold shows, read from the face last held: every pair swapped from across the paper. */
 function shownRelations(otherSide: boolean): Uint32Array {
   const relations = layerOrderSceneRelations(scene());
-  return otherSide ? Uint32Array.from(relations, (_, at) => relations[at % 2 === 0 ? at + 1 : at - 1]!) : relations;
+  return otherSide
+    ? Uint32Array.from(relations, (_, at) => relations[at % 2 === 0 ? at + 1 : at - 1]!)
+    : relations;
 }
 
 /** The host engine's answer to a re-hold's record of no constraints, showing `relations`. */
@@ -277,7 +325,9 @@ async function engineShowsSeeded() {
   return applied(shownRelations(kernel.lastOtherSide));
 }
 
-function snapshot(overrides: Partial<OristudioCpFoldedFigureSnapshot> = {}): OristudioCpFoldedFigureSnapshot {
+function snapshot(
+  overrides: Partial<OristudioCpFoldedFigureSnapshot> = {}
+): OristudioCpFoldedFigureSnapshot {
   return {
     model: {
       front_color: { red: 255, green: 255, blue: 50 },
@@ -299,7 +349,15 @@ function snapshot(overrides: Partial<OristudioCpFoldedFigureSnapshot> = {}): Ori
     find_another_overlap_valid: true,
     outcome: 'Solved',
     text_result: '',
-    wireframe: { points: [], lines: [], faces: [], starting_face: 0, face_positions: [], next_faces: [], associated_lines: [] },
+    wireframe: {
+      points: [],
+      lines: [],
+      faces: [],
+      starting_face: 0,
+      face_positions: [],
+      next_faces: [],
+      associated_lines: [],
+    },
     ...overrides,
   } as OristudioCpFoldedFigureSnapshot;
 }
@@ -328,11 +386,16 @@ function cpState(): OristudioCpDocumentState {
 }
 
 const state = () => useWorkspaceStore.getState();
-const figureOf = (id: string) => state().oristudioCpFoldedFigures.find((figure) => figure.id === id)!;
+const figureOf = (id: string) =>
+  state().oristudioCpFoldedFigures.find((figure) => figure.id === id)!;
 const history = () => state().oristudioCpHistoryPast.map((entry) => entry.label);
 
 /** A flat figure of the whole sheet, on `handle`, held by face 1 as every figure was before. */
-function figure(id: string, handle: number, overrides: Partial<OristudioCpFoldedFigureEntry> = {}): OristudioCpFoldedFigureEntry {
+function figure(
+  id: string,
+  handle: number,
+  overrides: Partial<OristudioCpFoldedFigureEntry> = {}
+): OristudioCpFoldedFigureEntry {
   return {
     id,
     title: id,
@@ -406,7 +469,12 @@ describe('a new fold', () => {
     await holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t);
     kernel.calls.length = 0;
     await foldCreases(ALL, t);
-    const spot = heldPointOfSheet(cpState().document, sheetIndex(), 0, state().oristudioCpHeldSpots)!;
+    const spot = heldPointOfSheet(
+      cpState().document,
+      sheetIndex(),
+      0,
+      state().oristudioCpHeldSpots
+    )!;
     expect(named('startingFaceAt')).toEqual([[ALL, spot]]);
     const made = state().oristudioCpFoldedFigures.at(-1)!;
     expect(made).toMatchObject({ startingFaceId: 2, heldAt: spot });
@@ -421,10 +489,19 @@ describe('a new fold', () => {
     useWorkspaceStore.setState({
       oristudioCpDocument: {
         ...flat,
-        document: { ...flat.document, crease_pattern: { ...flat.document.crease_pattern, line_segments: lines } },
+        document: {
+          ...flat.document,
+          crease_pattern: { ...flat.document.crease_pattern, line_segments: lines },
+        },
       },
     });
-    const order: OristudioCpFold3dGivenOrder = { faces: [[1, 0.5], [3, 0.5]], orders: [[0, 1, 1]] };
+    const order: OristudioCpFold3dGivenOrder = {
+      faces: [
+        [1, 0.5],
+        [3, 0.5],
+      ],
+      orders: [[0, 1, 1]],
+    };
     await foldCreasesWithGivenOrder(ALL, order, t);
     expect(named('startingFaceAt')).toEqual([[ALL, null]]);
     expect(named('fold3dWithOrder')[0]!.slice(0, 3)).toEqual([ALL, 3, order]);
@@ -457,7 +534,12 @@ describe('holding a face still', () => {
     expect(history()).toEqual(['Hold face still']);
 
     // The spot is the inside of the face picked, never the click.
-    const spot = heldPointOfSheet(cpState().document, sheetIndex(), 0, state().oristudioCpHeldSpots)!;
+    const spot = heldPointOfSheet(
+      cpState().document,
+      sheetIndex(),
+      0,
+      state().oristudioCpHeldSpots
+    )!;
     expect(spot.x).toBeCloseTo(10 / 3, 9);
     expect(spot.y).toBeCloseTo(2, 9);
 
@@ -489,7 +571,9 @@ describe('holding a face still', () => {
     expect(figureOf('generated-2')).toMatchObject({ startingFaceId: 1, handle: 4 });
     endOpenCanvasSessions('history');
     await state().redo();
-    expect(heldPointOfSheet(cpState().document, sheetIndex(), 0, state().oristudioCpHeldSpots)).toEqual(spot);
+    expect(
+      heldPointOfSheet(cpState().document, sheetIndex(), 0, state().oristudioCpHeldSpots)
+    ).toEqual(spot);
     expect(figureOf('generated-1')).toMatchObject({ startingFaceId: 2, heldAt: spot });
   });
 
@@ -498,7 +582,10 @@ describe('holding a face still', () => {
     const record = twoConstraintRecord({ constraints: [] });
     gateway.resolve.mockImplementation(async (resolvedOn: { startingFaceId: number }) => {
       const relations = layerOrderSceneRelations(scene());
-      const swapped = Uint32Array.from(relations, (_, at) => relations[at % 2 === 0 ? at + 1 : at - 1]!);
+      const swapped = Uint32Array.from(
+        relations,
+        (_, at) => relations[at % 2 === 0 ? at + 1 : at - 1]!
+      );
       return {
         outcome: 'applied',
         applied: { record, relations: swapped, source: resolvedOn },
@@ -556,7 +643,9 @@ describe('holding a face still', () => {
     seed(figure('generated-1', 3));
     const before = figureOf('generated-1');
     gateway.resolve.mockResolvedValueOnce({ outcome: 'cancelled' });
-    await expect(holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t)).resolves.toEqual({ status: 'stopped' });
+    await expect(holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t)).resolves.toEqual({
+      status: 'stopped',
+    });
     expect(figureOf('generated-1')).toEqual(before);
     expect(state().oristudioCpHeldSpots).toEqual([]);
     expect(history()).toEqual([]);
@@ -565,20 +654,38 @@ describe('holding a face still', () => {
 
   it('leaves a sheet’s other figure on its face when no record of its order can be made, and holds the one picked on', async () => {
     seed(figure('generated-1', 3), figure('generated-2', 4, { heldAt: null }));
-    gateway.resolve.mockImplementationOnce(engineShowsSeeded).mockResolvedValueOnce(applied(Uint32Array.of(9, 8)));
+    gateway.resolve
+      .mockImplementationOnce(engineShowsSeeded)
+      .mockResolvedValueOnce(applied(Uint32Array.of(9, 8)));
     const outcome = await holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t);
     expect(outcome).toEqual({ status: 'held', sideChanged: true, left: 1 });
-    const spot = heldPointOfSheet(cpState().document, sheetIndex(), 0, state().oristudioCpHeldSpots)!;
+    const spot = heldPointOfSheet(
+      cpState().document,
+      sheetIndex(),
+      0,
+      state().oristudioCpHeldSpots
+    )!;
     expect(figureOf('generated-1')).toMatchObject({ startingFaceId: 2, heldAt: spot });
-    expect(figureOf('generated-2')).toMatchObject({ startingFaceId: 1, heldAt: null, handle: 4, status: 'ready' });
+    expect(figureOf('generated-2')).toMatchObject({
+      startingFaceId: 1,
+      heldAt: null,
+      handle: 4,
+      status: 'ready',
+    });
     expect(named('foldWithOrder')).toHaveLength(1);
     expect(history()).toEqual(['Hold face still']);
     expect(analytics.held).toHaveBeenCalledTimes(1);
   });
 
   it('asks the engine nothing for a figure whose search proved its order the only one', async () => {
-    seed(figure('generated-1', 3, { snapshot: snapshot({ discovered_fold_cases: 1, find_another_overlap_valid: false }) }));
-    await expect(holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t)).resolves.toMatchObject({ status: 'held' });
+    seed(
+      figure('generated-1', 3, {
+        snapshot: snapshot({ discovered_fold_cases: 1, find_another_overlap_valid: false }),
+      })
+    );
+    await expect(
+      holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t)
+    ).resolves.toMatchObject({ status: 'held' });
     expect(gateway.resolve).not.toHaveBeenCalled();
     expect(figureOf('generated-1').startingFaceId).toBe(2);
     expect(figureOf('generated-1').layerOrder).toBeUndefined();
@@ -594,7 +701,9 @@ describe('holding a face still', () => {
     analytics.held.mockClear();
 
     // Another click inside the same face: the same spot, the same face, the pose a pick starts.
-    await expect(holdFoldedFigureFaceAsEntry('generated-1', { x: 3.5, y: 1.9 }, t)).resolves.toEqual({ status: 'unchanged' });
+    await expect(
+      holdFoldedFigureFaceAsEntry('generated-1', { x: 3.5, y: 1.9 }, t)
+    ).resolves.toEqual({ status: 'unchanged' });
     expect(history()).toEqual(['Hold face still']);
     expect(state().dirty).toBe(false);
     expect(analytics.held).not.toHaveBeenCalled();
@@ -604,12 +713,18 @@ describe('holding a face still', () => {
 
     // Turned since, the same pick starts its pose over: that is a change.
     state().setOristudioCpFoldedFigurePlacement('generated-1', { rotation: 1 });
-    await expect(holdFoldedFigureFaceAsEntry('generated-1', { x: 3.5, y: 1.9 }, t)).resolves.toMatchObject({ status: 'held' });
+    await expect(
+      holdFoldedFigureFaceAsEntry('generated-1', { x: 3.5, y: 1.9 }, t)
+    ).resolves.toMatchObject({ status: 'held' });
     expect(figureOf('generated-1').placement.rotation).toBe(0);
   });
 
   it('stops holding the sheet’s other figures once an undo lands mid-pick, and says nothing of a change that did not land', async () => {
-    seed(figure('generated-1', 3), figure('generated-2', 4, { heldAt: null }), figure('generated-3', 5, { heldAt: null }));
+    seed(
+      figure('generated-1', 3),
+      figure('generated-2', 4, { heldAt: null }),
+      figure('generated-3', 5, { heldAt: null })
+    );
     // A pick first, for the undo to take back.
     await holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t);
     expect(history()).toEqual(['Hold face still']);
@@ -644,7 +759,9 @@ describe('holding a face still', () => {
     expect(figureOf('generated-1')).toMatchObject({ startingFaceId: 3, heldAt: null });
     expect(analytics.held).toHaveBeenLastCalledWith({ via: 'edit_reset', side_changed: true });
     // Holding the middle already: nothing to do, and no step.
-    await expect(releaseFoldedFigureFaceAsEntry('generated-1', t)).resolves.toEqual({ status: 'unchanged' });
+    await expect(releaseFoldedFigureFaceAsEntry('generated-1', t)).resolves.toEqual({
+      status: 'unchanged',
+    });
     expect(history()).toHaveLength(2);
   });
 
@@ -693,7 +810,9 @@ describe('the Layer order dialog’s moved pin', () => {
     expect(landed).toMatchObject({ startingFaceId: 2, heldAt: spot });
     expect(landed.snapshot?.model.state).toBe('Front0');
     expect(landed.placement.rotation).toBeCloseTo(Math.PI / 2, 12);
-    expect(heldPointOfSheet(cpState().document, sheetIndex(), 0, state().oristudioCpHeldSpots)).toEqual(spot);
+    expect(
+      heldPointOfSheet(cpState().document, sheetIndex(), 0, state().oristudioCpHeldSpots)
+    ).toEqual(spot);
     expect(analytics.held).toHaveBeenCalledWith({ via: 'dialog_edit_figure', side_changed: true });
   });
 
@@ -701,7 +820,11 @@ describe('the Layer order dialog’s moved pin', () => {
     seed(figure('generated-1', 3));
     const before = figureOf('generated-1');
     const relations = Uint32Array.of(0, 1, 2, 3);
-    const applied = { record: twoConstraintRecord(), relations, source: layerOrderSourceOf(source(1), snapshot().model) };
+    const applied = {
+      record: twoConstraintRecord(),
+      relations,
+      source: layerOrderSourceOf(source(1), snapshot().model),
+    };
     // The kernel holds this spot by face 2; the dialog held face 1 there, as a sliver beside an edge can come out.
     const spot = { x: 10 / 3, y: 2 };
     const landed = await foldedFigureGesture.run('verb', 'Set layer order', () =>
@@ -715,7 +838,9 @@ describe('the Layer order dialog’s moved pin', () => {
     expect(figureOf('generated-1')).toEqual(before);
     expect(state().oristudioCpHeldSpots).toEqual([]);
     expect(history()).toEqual([]);
-    expect(state().oristudioCpError).toBe('Layer order couldn’t apply this order to generated-1. Its picture is unchanged.');
+    expect(state().oristudioCpError).toBe(
+      'Layer order couldn’t apply this order to generated-1. Its picture is unchanged.'
+    );
     expect(analytics.held).not.toHaveBeenCalled();
   });
 
@@ -742,7 +867,9 @@ describe('the Layer order dialog’s moved pin', () => {
     // Face 3 and face 2 lie across the paper from each other: the pairs swap.
     expect(Array.from(folded![1] as Uint32Array)).toEqual([1, 0]);
     expect(state().oristudioCpFoldedFigures[0]).toMatchObject({ startingFaceId: 2, heldAt: spot });
-    expect(heldPointOfSheet(cpState().document, sheetIndex(), 0, state().oristudioCpHeldSpots)).toEqual(spot);
+    expect(
+      heldPointOfSheet(cpState().document, sheetIndex(), 0, state().oristudioCpHeldSpots)
+    ).toEqual(spot);
     expect(analytics.held).toHaveBeenCalledWith({ via: 'dialog_edit_pattern', side_changed: true });
   });
 
@@ -764,7 +891,9 @@ describe('the Layer order dialog’s moved pin', () => {
     });
     expect(named('holdSourceAt')).toHaveLength(1);
     expect(named('foldWithOrder')).toEqual([]);
-    expect(state().oristudioCpFoldedFigures.filter((entry) => entry.status !== 'loading')).toEqual([]);
+    expect(state().oristudioCpFoldedFigures.filter((entry) => entry.status !== 'loading')).toEqual(
+      []
+    );
     expect(state().oristudioCpHeldSpots).toEqual([]);
     expect(analytics.held).not.toHaveBeenCalled();
   });

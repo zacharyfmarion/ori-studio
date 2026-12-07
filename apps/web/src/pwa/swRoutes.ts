@@ -96,7 +96,8 @@ const ASSET_PREFIX = '/assets/';
  * rather than pruned.
  */
 const DIAGRAM_FONTS = '/fonts/diagram/';
-const DIAGRAM_FONT_FILE = /^NotoSans(SC|TC|JP|KR)-(Regular|Bold)\.(common|full)\.[0-9a-f]{12}\.ttf$/;
+const DIAGRAM_FONT_FILE =
+  /^NotoSans(SC|TC|JP|KR)-(Regular|Bold)\.(common|full)\.[0-9a-f]{12}\.ttf$/;
 
 /**
  * Which of the page's own resource paths the worker will accept and store.

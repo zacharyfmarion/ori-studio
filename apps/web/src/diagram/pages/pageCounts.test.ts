@@ -51,7 +51,13 @@ function diagram(
 function pages(document: DiagramDocument): string[] {
   const steps = stepsOf(document);
   return paginate(steps, { ...document.page, layout: 'flow' }).map((page) =>
-    page.steps.map((at, k) => (k === 0 && steps[at]!.pageSteps !== undefined ? `${steps[at]!.id}:${steps[at]!.pageSteps}` : steps[at]!.id)).join(' ')
+    page.steps
+      .map((at, k) =>
+        k === 0 && steps[at]!.pageSteps !== undefined
+          ? `${steps[at]!.id}:${steps[at]!.pageSteps}`
+          : steps[at]!.id
+      )
+      .join(' ')
   );
 }
 
@@ -64,17 +70,25 @@ function breaks(document: DiagramDocument): string[] {
 
 /** Every step's own count, by id: only the steps that have one. */
 function counts(document: DiagramDocument): Record<string, number> {
-  return Object.fromEntries(stepsOf(document).flatMap((step) => (step.pageSteps !== undefined ? [[step.id, step.pageSteps]] : [])));
+  return Object.fromEntries(
+    stepsOf(document).flatMap((step) =>
+      step.pageSteps !== undefined ? [[step.id, step.pageSteps]] : []
+    )
+  );
 }
 
 const fresh = (id: string) => createStep(() => id);
 /** An edit as the store makes it: the edit, then the counts kept through it. */
-const kept = (before: DiagramDocument, edit: (document: DiagramDocument) => DiagramDocument) => retainPageCounts(before, edit(before));
+const kept = (before: DiagramDocument, edit: (document: DiagramDocument) => DiagramDocument) =>
+  retainPageCounts(before, edit(before));
 /** Where a step lands after `afterId`, as an insert there puts it. */
 const after = (document: DiagramDocument, afterId: string) => stepIndex(document, afterId) + 1;
 /** Moving `id` to land right after `afterId`. */
 const moveAfter = (document: DiagramDocument, id: string, afterId: string) => {
-  const without = stepIndex(document, afterId) > stepIndex(document, id) ? stepIndex(document, afterId) : stepIndex(document, afterId) + 1;
+  const without =
+    stepIndex(document, afterId) > stepIndex(document, id)
+      ? stepIndex(document, afterId)
+      : stepIndex(document, afterId) + 1;
   return moveStep(document, id, without);
 };
 
@@ -119,7 +133,10 @@ describe('retainPageCounts', () => {
 
     it('“Add step” after the last step of a page with its own count, followed by another: it stays on the earlier page', () => {
       const two = diagram(8, { 0: 4, 4: 4 });
-      expect(pages(kept(two, (d) => insertSteps(d, [fresh('x')], after(d, 's3'))))).toEqual(['s0:5 s1 s2 s3 x', 's4:4 s5 s6 s7']);
+      expect(pages(kept(two, (d) => insertSteps(d, [fresh('x')], after(d, 's3'))))).toEqual([
+        's0:5 s1 s2 s3 x',
+        's4:4 s5 s6 s7',
+      ]);
     });
 
     it('after the diagram’s last step: its counted page gains nothing, and once full they start a page of their own', () => {
@@ -132,15 +149,17 @@ describe('retainPageCounts', () => {
         'x',
       ]);
       // A step moved to the end, too: it leaves its page and starts one after the last.
-      expect(pages(kept(last, (d) => moveAfter(d, 's5', 's9')))).toEqual(['s0:4 s1 s2 s3', 's4:3 s6 s7', 's8:2 s9', 's5']);
+      expect(pages(kept(last, (d) => moveAfter(d, 's5', 's9')))).toEqual([
+        's0:4 s1 s2 s3',
+        's4:3 s6 s7',
+        's8:2 s9',
+        's5',
+      ]);
       // A last page that holds fewer than its count fills to it first.
       const room = diagram(10, { 0: 4, 4: 4, 8: 3 });
-      expect(pages(kept(room, (d) => insertSteps(d, [fresh('x'), fresh('y')], after(d, 's9'))))).toEqual([
-        's0:4 s1 s2 s3',
-        's4:4 s5 s6 s7',
-        's8:3 s9 x',
-        'y',
-      ]);
+      expect(
+        pages(kept(room, (d) => insertSteps(d, [fresh('x'), fresh('y')], after(d, 's9'))))
+      ).toEqual(['s0:4 s1 s2 s3', 's4:4 s5 s6 s7', 's8:3 s9 x', 'y']);
       // Inside the last page, it gains them as any page with its own count does.
       expect(pages(kept(last, (d) => insertSteps(d, [fresh('x')], after(d, 's8'))))).toEqual([
         's0:4 s1 s2 s3',
@@ -156,7 +175,9 @@ describe('retainPageCounts', () => {
     });
 
     it('several at once — a paste — and to 30 at most, the last step then spilling onto a page of its own', () => {
-      const pasted = kept(BASE, (d) => insertSteps(d, [fresh('x'), fresh('y'), fresh('z')], after(d, 's5')));
+      const pasted = kept(BASE, (d) =>
+        insertSteps(d, [fresh('x'), fresh('y'), fresh('z')], after(d, 's5'))
+      );
       expect(pages(pasted)).toEqual(['s0:3 s1 s2', 's3:7 s4 s5 x y z s6', 's7 s8 s9 s10', 's11']);
       const full = diagram(32, { 0: 30, 30: 2 });
       const over = kept(full, (d) => insertSteps(d, [fresh('x')], after(d, 's3')));
@@ -168,38 +189,70 @@ describe('retainPageCounts', () => {
 
   describe('rule 2: a page with its own count loses its deleted steps', () => {
     it.each([
-      ['its first step: the count moves to its next', ['s3'], ['s0:3 s1 s2', 's4:3 s5 s6', 's7 s8 s9 s10', 's11']],
+      [
+        'its first step: the count moves to its next',
+        ['s3'],
+        ['s0:3 s1 s2', 's4:3 s5 s6', 's7 s8 s9 s10', 's11'],
+      ],
       ['a middle step', ['s5'], ['s0:3 s1 s2', 's3:3 s4 s6', 's7 s8 s9 s10', 's11']],
       ['its last step', ['s6'], ['s0:3 s1 s2', 's3:3 s4 s5', 's7 s8 s9 s10', 's11']],
-      ['every step: the page is gone, and the pages after stay as they were', ['s3', 's4', 's5', 's6'], ['s0:3 s1 s2', 's7 s8 s9 s10', 's11']],
+      [
+        'every step: the page is gone, and the pages after stay as they were',
+        ['s3', 's4', 's5', 's6'],
+        ['s0:3 s1 s2', 's7 s8 s9 s10', 's11'],
+      ],
       ['steps on two pages', ['s2', 's4'], ['s0:2 s1', 's3:3 s5 s6', 's7 s8 s9 s10', 's11']],
     ])('%s', (_label, ids, expected) => {
       expect(pages(kept(BASE, (d) => removeSteps(d, ids)))).toEqual(expected);
     });
 
     it('a first step made a turn, as a deleted one', () => {
-      const next = kept(BASE, (d) => stepToTurn(d, 's3', { kind: 'turn-over', axis: 'vertical' }, () => 'turn-1')!.document);
+      const next = kept(
+        BASE,
+        (d) =>
+          stepToTurn(d, 's3', { kind: 'turn-over', axis: 'vertical' }, () => 'turn-1')!.document
+      );
       expect(pages(next)).toEqual(['s0:3 s1 s2', 's4:3 s5 s6', 's7 s8 s9 s10', 's11']);
     });
   });
 
   describe('rule 3: moved steps leave their page and join the page of the step they land after', () => {
     it('one step within its page: no count changes', () => {
-      expect(pages(kept(BASE, (d) => moveAfter(d, 's4', 's6')))).toEqual(['s0:3 s1 s2', 's3:4 s5 s6 s4', 's7 s8 s9 s10', 's11']);
+      expect(pages(kept(BASE, (d) => moveAfter(d, 's4', 's6')))).toEqual([
+        's0:3 s1 s2',
+        's3:4 s5 s6 s4',
+        's7 s8 s9 s10',
+        's11',
+      ]);
     });
 
     it('one step across pages', () => {
-      expect(pages(kept(BASE, (d) => moveAfter(d, 's1', 's4')))).toEqual(['s0:2 s2', 's3:5 s4 s1 s5 s6', 's7 s8 s9 s10', 's11']);
+      expect(pages(kept(BASE, (d) => moveAfter(d, 's1', 's4')))).toEqual([
+        's0:2 s2',
+        's3:5 s4 s1 s5 s6',
+        's7 s8 s9 s10',
+        's11',
+      ]);
     });
 
     it('a block within its page', () => {
       const moved = moveAfter(moveAfter(BASE, 's4', 's6'), 's5', 's4');
-      expect(pages(retainPageCounts(BASE, moved))).toEqual(['s0:3 s1 s2', 's3:4 s6 s4 s5', 's7 s8 s9 s10', 's11']);
+      expect(pages(retainPageCounts(BASE, moved))).toEqual([
+        's0:3 s1 s2',
+        's3:4 s6 s4 s5',
+        's7 s8 s9 s10',
+        's11',
+      ]);
     });
 
     it('a block across pages', () => {
       const moved = moveAfter(moveAfter(BASE, 's1', 's5'), 's2', 's1');
-      expect(pages(retainPageCounts(BASE, moved))).toEqual(['s0:1', 's3:6 s4 s5 s1 s2 s6', 's7 s8 s9 s10', 's11']);
+      expect(pages(retainPageCounts(BASE, moved))).toEqual([
+        's0:1',
+        's3:6 s4 s5 s1 s2 s6',
+        's7 s8 s9 s10',
+        's11',
+      ]);
     });
 
     it('a page’s first step moved elsewhere: its count goes to its next step, and the step joins an automatic page as any', () => {
@@ -210,7 +263,12 @@ describe('retainPageCounts', () => {
 
     it('a page’s first step swapped with the step before it: the step before is the one taken to move (rule 6)', () => {
       // Move Earlier on s3 and Move Later on s2 make the same order; the page keeps its first step.
-      expect(pages(kept(BASE, (d) => moveStep(d, 's3', stepIndex(d, 's2'))))).toEqual(['s0:2 s1', 's3:5 s2 s4 s5 s6', 's7 s8 s9 s10', 's11']);
+      expect(pages(kept(BASE, (d) => moveStep(d, 's3', stepIndex(d, 's2'))))).toEqual([
+        's0:2 s1',
+        's3:5 s2 s4 s5 s6',
+        's7 s8 s9 s10',
+        's11',
+      ]);
     });
   });
 
@@ -224,7 +282,10 @@ describe('retainPageCounts', () => {
 
   it('takes the count off a step that carries one where it starts no counted page: a paste of a page’s first step', () => {
     const pasted = { ...fresh('x'), pageSteps: 2 };
-    expect(counts(kept(BASE, (d) => insertSteps(d, [pasted], after(d, 's8'))))).toEqual({ s0: 3, s3: 4 });
+    expect(counts(kept(BASE, (d) => insertSteps(d, [pasted], after(d, 's8'))))).toEqual({
+      s0: 3,
+      s3: 4,
+    });
   });
 
   it('rule 5: an edit on pages without a count of their own changes no count, and leaves the document as the edit made it', () => {
@@ -237,7 +298,12 @@ describe('retainPageCounts', () => {
       expect(retainPageCounts(BASE, edited)).toBe(edited);
     }
     // An automatic page fills with the default as before: the pages after it shift.
-    expect(pages(kept(BASE, (d) => insertSteps(d, [fresh('x')], after(d, 's8'))))).toEqual(['s0:3 s1 s2', 's3:4 s4 s5 s6', 's7 s8 x s9', 's10 s11']);
+    expect(pages(kept(BASE, (d) => insertSteps(d, [fresh('x')], after(d, 's8'))))).toEqual([
+      's0:3 s1 s2',
+      's3:4 s4 s5 s6',
+      's7 s8 x s9',
+      's10 s11',
+    ]);
   });
 
   it('leaves the document as it is through an edit that moves no step: a text, a page break, a count, a setup', () => {
@@ -263,7 +329,9 @@ describe('retainPageCounts', () => {
   });
 
   it('never edits a newer build’s step: a count it starts a page with stays as it came', () => {
-    const steps = stepsOf(BASE).map((step) => (step.id === 's3' ? { ...step, unknown: { id: 's3', pageSteps: 4 } } : step));
+    const steps = stepsOf(BASE).map((step) =>
+      step.id === 's3' ? { ...step, unknown: { id: 's3', pageSteps: 4 } } : step
+    );
     const locked = { ...BASE, steps };
     const next = kept(locked, (d) => insertSteps(d, [fresh('x')], after(d, 's4')));
     expect(counts(next)).toEqual({ s0: 3, s3: 4 });
@@ -275,33 +343,70 @@ describe('setPageSteps', () => {
   const plain = diagram(14);
 
   it('gives an automatic page its count, and every earlier automatic page its present size as its own', () => {
-    expect(pages(setPageSteps(plain, 2, 3))).toEqual(['s0:4 s1 s2 s3', 's4:4 s5 s6 s7', 's8:3 s9 s10', 's11 s12 s13']);
+    expect(pages(setPageSteps(plain, 2, 3))).toEqual([
+      's0:4 s1 s2 s3',
+      's4:4 s5 s6 s7',
+      's8:3 s9 s10',
+      's11 s12 s13',
+    ]);
     // Page 1 holds no earlier page.
-    expect(pages(setPageSteps(plain, 0, 2))).toEqual(['s0:2 s1', 's2 s3 s4 s5', 's6 s7 s8 s9', 's10 s11 s12 s13']);
+    expect(pages(setPageSteps(plain, 0, 2))).toEqual([
+      's0:2 s1',
+      's2 s3 s4 s5',
+      's6 s7 s8 s9',
+      's10 s11 s12 s13',
+    ]);
   });
 
   it('grows into an automatic next page, which refills', () => {
-    expect(pages(setPageSteps(plain, 1, 6))).toEqual(['s0:4 s1 s2 s3', 's4:6 s5 s6 s7 s8 s9', 's10 s11 s12 s13']);
+    expect(pages(setPageSteps(plain, 1, 6))).toEqual([
+      's0:4 s1 s2 s3',
+      's4:6 s5 s6 s7 s8 s9',
+      's10 s11 s12 s13',
+    ]);
   });
 
   it('grows into a next page with its own count, which keeps it and starts later: the page the shift empties at the end is gone', () => {
     const counted = diagram(14, { 4: 4, 8: 4 });
-    expect(pages(setPageSteps(counted, 1, 6))).toEqual(['s0:4 s1 s2 s3', 's4:6 s5 s6 s7 s8 s9', 's10:4 s11 s12 s13']);
+    expect(pages(setPageSteps(counted, 1, 6))).toEqual([
+      's0:4 s1 s2 s3',
+      's4:6 s5 s6 s7 s8 s9',
+      's10:4 s11 s12 s13',
+    ]);
   });
 
   it('shifts every later page with its own count on, each keeping it; one pushed past the last step is gone', () => {
     const counted = diagram(14, { 4: 4, 8: 2, 10: 3 });
-    expect(pages(counted)).toEqual(['s0 s1 s2 s3', 's4:4 s5 s6 s7', 's8:2 s9', 's10:3 s11 s12', 's13']);
-    expect(pages(setPageSteps(counted, 1, 7))).toEqual(['s0:4 s1 s2 s3', 's4:7 s5 s6 s7 s8 s9 s10', 's11:2 s12', 's13:3']);
-    expect(pages(setPageSteps(counted, 1, 9))).toEqual(['s0:4 s1 s2 s3', 's4:9 s5 s6 s7 s8 s9 s10 s11 s12', 's13:2']);
+    expect(pages(counted)).toEqual([
+      's0 s1 s2 s3',
+      's4:4 s5 s6 s7',
+      's8:2 s9',
+      's10:3 s11 s12',
+      's13',
+    ]);
+    expect(pages(setPageSteps(counted, 1, 7))).toEqual([
+      's0:4 s1 s2 s3',
+      's4:7 s5 s6 s7 s8 s9 s10',
+      's11:2 s12',
+      's13:3',
+    ]);
+    expect(pages(setPageSteps(counted, 1, 9))).toEqual([
+      's0:4 s1 s2 s3',
+      's4:9 s5 s6 s7 s8 s9 s10 s11 s12',
+      's13:2',
+    ]);
     // As far as the last step: every page after is gone, and the count is the steps it holds.
-    expect(pages(setPageSteps(counted, 1, 30))).toEqual(['s0:4 s1 s2 s3', 's4:10 s5 s6 s7 s8 s9 s10 s11 s12 s13']);
+    expect(pages(setPageSteps(counted, 1, 30))).toEqual([
+      's0:4 s1 s2 s3',
+      's4:10 s5 s6 s7 s8 s9 s10 s11 s12 s13',
+    ]);
   });
 
   it('shifts the crane’s pages (Zach, 2026-10-15): its first page set to 7 holds 7 / 11 / 9 / 1, and back to 9 its pages as they were', () => {
     // 28 steps, each page with its own count, the last laid out for 9 and holding 8.
     const crane = diagram(28, { 0: 9, 9: 11, 20: 9 }, [], { stepsPerPage: 9 });
-    const sizes = (document: DiagramDocument) => pages(document).map((page) => page.split(' ').length);
+    const sizes = (document: DiagramDocument) =>
+      pages(document).map((page) => page.split(' ').length);
     expect(sizes(crane)).toEqual([9, 11, 8]);
     const seven = setPageSteps(crane, 0, 7);
     expect(sizes(seven)).toEqual([7, 11, 9, 1]);
@@ -312,10 +417,24 @@ describe('setPageSteps', () => {
   it('stops the shift at a page break: the page in front of it takes up the difference, so the break stays on its step', () => {
     // `s0:4 … | s4:4 … | s8:4 … | |s12 s13 s14 s15`: a break before s12, a page with its own count in front of it.
     const broken = diagram(16, { 0: 4, 4: 4, 8: 4 }, [12]);
-    expect(pages(setPageSteps(broken, 0, 2))).toEqual(['s0:2 s1', 's2:4 s3 s4 s5', 's6:6 s7 s8 s9 s10 s11', 's12 s13 s14 s15']);
-    expect(pages(setPageSteps(broken, 0, 6))).toEqual(['s0:6 s1 s2 s3 s4 s5', 's6:4 s7 s8 s9', 's10:2 s11', 's12 s13 s14 s15']);
+    expect(pages(setPageSteps(broken, 0, 2))).toEqual([
+      's0:2 s1',
+      's2:4 s3 s4 s5',
+      's6:6 s7 s8 s9 s10 s11',
+      's12 s13 s14 s15',
+    ]);
+    expect(pages(setPageSteps(broken, 0, 6))).toEqual([
+      's0:6 s1 s2 s3 s4 s5',
+      's6:4 s7 s8 s9',
+      's10:2 s11',
+      's12 s13 s14 s15',
+    ]);
     // Pushed up to the break, the page in front of it is gone, and the one the shift brings there ends at it.
-    expect(pages(setPageSteps(broken, 0, 9))).toEqual(['s0:9 s1 s2 s3 s4 s5 s6 s7 s8', 's9:3 s10 s11', 's12 s13 s14 s15']);
+    expect(pages(setPageSteps(broken, 0, 9))).toEqual([
+      's0:9 s1 s2 s3 s4 s5 s6 s7 s8',
+      's9:3 s10 s11',
+      's12 s13 s14 s15',
+    ]);
     for (const count of [2, 6, 9]) expect(breaks(setPageSteps(broken, 0, count))).toEqual(['s12']);
     // Grown past the break, the page it starts takes up the rest, its break moving on, as before.
     const past = setPageSteps(broken, 0, 13);
@@ -323,7 +442,13 @@ describe('setPageSteps', () => {
     expect(breaks(past)).toEqual(['s13']);
     // A page in front of the break with no count of its own refills, the steps it cannot hold on a page of their own.
     const automatic = diagram(16, { 0: 4, 4: 4 }, [12]);
-    expect(pages(setPageSteps(automatic, 0, 2))).toEqual(['s0:2 s1', 's2:4 s3 s4 s5', 's6 s7 s8 s9', 's10 s11', 's12 s13 s14 s15']);
+    expect(pages(setPageSteps(automatic, 0, 2))).toEqual([
+      's0:2 s1',
+      's2:4 s3 s4 s5',
+      's6 s7 s8 s9',
+      's10 s11',
+      's12 s13 s14 s15',
+    ]);
   });
 
   it('shrinks no further than leaves the page in front of a break 30 at most', () => {
@@ -341,7 +466,12 @@ describe('setPageSteps', () => {
     const broken = diagram(14, { 12: 2 }, [8]);
     const grown = setPageSteps(broken, 1, 30);
     // The page in front of s12's holds its size, which it gives up as the break moves on.
-    expect(pages(grown)).toEqual(['s0:4 s1 s2 s3', 's4:7 s5 s6 s7 s8 s9 s10', 's11:1', 's12:2 s13']);
+    expect(pages(grown)).toEqual([
+      's0:4 s1 s2 s3',
+      's4:7 s5 s6 s7 s8 s9 s10',
+      's11:1',
+      's12:2 s13',
+    ]);
     expect(breaks(grown)).toEqual(['s11']);
     // Back to 4: the break where it was, and the count after it never touched.
     const back = setPageSteps(grown, 1, 4);
@@ -364,15 +494,36 @@ describe('setPageSteps', () => {
     // A last page of its own 2 holding 2: a count past them sizes the page for more, its steps filling it in order.
     const counted = diagram(14, { 12: 2 });
     const roomier = setPageSteps(counted, 3, 7);
-    expect(pages(roomier)).toEqual(['s0:4 s1 s2 s3', 's4:4 s5 s6 s7', 's8:4 s9 s10 s11', 's12:7 s13']);
+    expect(pages(roomier)).toEqual([
+      's0:4 s1 s2 s3',
+      's4:4 s5 s6 s7',
+      's8:4 s9 s10 s11',
+      's12:7 s13',
+    ]);
     expect(pageStepsRange(counted, 3)).toEqual({ min: 1, max: 30 });
     // An automatic last page is laid out for the default already: given it, it stays automatic.
     expect(setPageSteps(plain, 3, 4)).toBe(plain);
     // More or fewer give it a count of its own, which it is laid out for.
-    expect(pages(setPageSteps(plain, 3, 12))).toEqual(['s0:4 s1 s2 s3', 's4:4 s5 s6 s7', 's8:4 s9 s10 s11', 's12:12 s13']);
-    expect(pages(setPageSteps(plain, 3, 3))).toEqual(['s0:4 s1 s2 s3', 's4:4 s5 s6 s7', 's8:4 s9 s10 s11', 's12:3 s13']);
+    expect(pages(setPageSteps(plain, 3, 12))).toEqual([
+      's0:4 s1 s2 s3',
+      's4:4 s5 s6 s7',
+      's8:4 s9 s10 s11',
+      's12:12 s13',
+    ]);
+    expect(pages(setPageSteps(plain, 3, 3))).toEqual([
+      's0:4 s1 s2 s3',
+      's4:4 s5 s6 s7',
+      's8:4 s9 s10 s11',
+      's12:3 s13',
+    ]);
     // Fewer than it holds: the rest start an automatic page after it.
-    expect(pages(setPageSteps(plain, 3, 1))).toEqual(['s0:4 s1 s2 s3', 's4:4 s5 s6 s7', 's8:4 s9 s10 s11', 's12:1', 's13']);
+    expect(pages(setPageSteps(plain, 3, 1))).toEqual([
+      's0:4 s1 s2 s3',
+      's4:4 s5 s6 s7',
+      's8:4 s9 s10 s11',
+      's12:1',
+      's13',
+    ]);
     expect(pageStepsRange(plain, 3)).toEqual({ min: 1, max: 30 });
     expect(pageStepsRange(plain, 9)).toBeNull();
   });
@@ -381,22 +532,41 @@ describe('setPageSteps', () => {
     const broken = diagram(14, {}, [8]);
     const next = setPageSteps(broken, 1, 5);
     expect(pages(next)).toEqual(['s0:4 s1 s2 s3', 's4:5 s5 s6 s7 s8', 's9 s10 s11 s12', 's13']);
-    expect(stepsOf(next).filter((step) => step.breakBefore).map((step) => step.id)).toEqual(['s9']);
+    expect(
+      stepsOf(next)
+        .filter((step) => step.breakBefore)
+        .map((step) => step.id)
+    ).toEqual(['s9']);
   });
 
   it('shrinks back from a next page with its own count, which keeps it and starts earlier, the pages after refilling', () => {
     const counted = diagram(14, { 4: 4, 8: 4 });
-    expect(pages(setPageSteps(counted, 1, 2))).toEqual(['s0:4 s1 s2 s3', 's4:2 s5', 's6:4 s7 s8 s9', 's10 s11 s12 s13']);
+    expect(pages(setPageSteps(counted, 1, 2))).toEqual([
+      's0:4 s1 s2 s3',
+      's4:2 s5',
+      's6:4 s7 s8 s9',
+      's10 s11 s12 s13',
+    ]);
   });
 
   it('shrinks back from an automatic next page, which refills with the steps it gave up', () => {
-    expect(pages(setPageSteps(plain, 1, 2))).toEqual(['s0:4 s1 s2 s3', 's4:2 s5', 's6 s7 s8 s9', 's10 s11 s12 s13']);
+    expect(pages(setPageSteps(plain, 1, 2))).toEqual([
+      's0:4 s1 s2 s3',
+      's4:2 s5',
+      's6 s7 s8 s9',
+      's10 s11 s12 s13',
+    ]);
   });
 
   it('takes a count away, the page filling with the default again', () => {
     const counted = diagram(14, { 4: 2 });
     expect(pages(counted)).toEqual(['s0 s1 s2 s3', 's4:2 s5', 's6 s7 s8 s9', 's10 s11 s12 s13']);
-    expect(pages(setPageSteps(counted, 1, null))).toEqual(['s0 s1 s2 s3', 's4 s5 s6 s7', 's8 s9 s10 s11', 's12 s13']);
+    expect(pages(setPageSteps(counted, 1, null))).toEqual([
+      's0 s1 s2 s3',
+      's4 s5 s6 s7',
+      's8 s9 s10 s11',
+      's12 s13',
+    ]);
   });
 
   it('keeps the count of a page in front of a page with one: an added step grows it, never a page of one between', () => {
@@ -414,7 +584,12 @@ describe('setPageSteps', () => {
     expect(countHoldsLaterPages(counted, 1)).toBe(false);
     const back = setPageSteps(counted, 1, null);
     expect(countHoldsLaterPages(back, 0)).toBe(false);
-    expect(pages(setPageSteps(back, 0, null))).toEqual(['s0 s1 s2 s3', 's4 s5 s6 s7', 's8 s9 s10 s11', 's12 s13']);
+    expect(pages(setPageSteps(back, 0, null))).toEqual([
+      's0 s1 s2 s3',
+      's4 s5 s6 s7',
+      's8 s9 s10 s11',
+      's12 s13',
+    ]);
     // A page without a count holds nothing.
     expect(countHoldsLaterPages(plain, 0)).toBe(false);
   });
@@ -422,7 +597,12 @@ describe('setPageSteps', () => {
   it('gives a page between this one and a later one with a count its size, which it keeps as the pages shift', () => {
     // `s0 s1 s2 s3 | s4 s5 s6 s7 | s8:4 …`: page 2 holds its four, and every page after page 1 starts two earlier.
     const counted = diagram(12, { 8: 4 });
-    expect(pages(setPageSteps(counted, 0, 2))).toEqual(['s0:2 s1', 's2:4 s3 s4 s5', 's6:4 s7 s8 s9', 's10 s11']);
+    expect(pages(setPageSteps(counted, 0, 2))).toEqual([
+      's0:2 s1',
+      's2:4 s3 s4 s5',
+      's6:4 s7 s8 s9',
+      's10 s11',
+    ]);
     expect(pageStepsRange(counted, 0)).toEqual({ min: 1, max: 12 });
   });
 
@@ -448,7 +628,9 @@ describe('setPageSteps', () => {
   });
 
   it('changes nothing where it would have to edit a newer build’s step', () => {
-    const steps = stepsOf(plain).map((step) => (step.id === 's4' ? { ...step, unknown: { id: 's4' } } : step));
+    const steps = stepsOf(plain).map((step) =>
+      step.id === 's4' ? { ...step, unknown: { id: 's4' } } : step
+    );
     const locked = { ...plain, steps };
     expect(setPageSteps(locked, 1, 3)).toBe(locked);
     // A page whose boundary is clear of it is set.
@@ -458,7 +640,10 @@ describe('setPageSteps', () => {
   it('stops the shift at a page a newer build’s step starts by its own count, offering only what reaches it', () => {
     // The crane’s shape, its third page started by a newer build’s step with its own 9.
     const crane = diagram(28, { 0: 9, 9: 11, 20: 9 }, [], { stepsPerPage: 9 });
-    const lock = (id: string) => ({ ...crane, steps: stepsOf(crane).map((step) => (step.id === id ? { ...step, unknown: { id } } : step)) });
+    const lock = (id: string) => ({
+      ...crane,
+      steps: stepsOf(crane).map((step) => (step.id === id ? { ...step, unknown: { id } } : step)),
+    });
     const later = lock('s20');
     // The page in front of it takes up the difference, as in front of a page break; nothing grows past it.
     expect(pageStepsRange(later, 0)).toEqual({ min: 1, max: 20 });
@@ -486,14 +671,24 @@ describe('the first page with the title block (diagram-title-block.md)', () => {
     expect(pages(blocked)).toEqual(['s0 s1 s2', 's3 s4 s5 s6', 's7 s8 s9 s10', 's11']);
     expect(joined(cellSlots(blocked).pages)).toEqual(pages(blocked));
     // A count given a later page holds the first at the three it holds, as it holds every page in front.
-    expect(pages(setPageSteps(blocked, 1, 5))).toEqual(['s0:3 s1 s2', 's3:5 s4 s5 s6 s7', 's8 s9 s10 s11']);
+    expect(pages(setPageSteps(blocked, 1, 5))).toEqual([
+      's0:3 s1 s2',
+      's3:5 s4 s5 s6 s7',
+      's8 s9 s10 s11',
+    ]);
     expect(counts(setPageSteps(blocked, 2, 3))).toEqual({ s0: 3, s3: 4, s7: 3 });
   });
 
   it('leaves a lone first page automatic only when given what it is laid out for: its own default, not the steps per page', () => {
     // Five steps on one page, laid out for the seven the first page holds under the block, not the nine of every other.
-    const lone = diagram(5, {}, [], { stepsPerPage: 9, titleBlock: { enabled: true, heightShare: 0.27 } });
-    expect(paginate(stepsOf(lone), lone.page)[0]).toMatchObject({ layoutCount: 7, ownCount: false });
+    const lone = diagram(5, {}, [], {
+      stepsPerPage: 9,
+      titleBlock: { enabled: true, heightShare: 0.27 },
+    });
+    expect(paginate(stepsOf(lone), lone.page)[0]).toMatchObject({
+      layoutCount: 7,
+      ownCount: false,
+    });
     expect(setPageSteps(lone, 0, 7)).toBe(lone);
     expect(counts(setPageSteps(lone, 0, 9))).toEqual({ s0: 9 });
   });
@@ -501,8 +696,10 @@ describe('the first page with the title block (diagram-title-block.md)', () => {
   describe('rule 7: the block coming or going moves the first page’s count by what it takes, and the pages after shift (Zach, 2026-10-15)', () => {
     const ON = { titleBlock: { enabled: true, heightShare: 0.27 } };
     const OFF = { titleBlock: PAGE_SETTINGS.titleBlock.legacy };
-    const toggled = (document: DiagramDocument, page: Partial<DiagramPageSetup>) => kept(document, (d) => setPageSetup(d, page));
-    const sizes = (document: DiagramDocument) => pages(document).map((page) => page.split(' ').length);
+    const toggled = (document: DiagramDocument, page: Partial<DiagramPageSetup>) =>
+      kept(document, (d) => setPageSetup(d, page));
+    const sizes = (document: DiagramDocument) =>
+      pages(document).map((page) => page.split(' ').length);
 
     it('moves the crane’s own counts: 9 / 11 / 9 holding 8 becomes 7 / 11 / 9 / 1, and off again the pages as they were', () => {
       const crane = diagram(28, { 0: 9, 9: 11, 20: 9 }, [], { stepsPerPage: 9 });
@@ -546,7 +743,12 @@ describe('the first page with the title block (diagram-title-block.md)', () => {
 
     it('stops at a page break as Set Steps on Page does', () => {
       const broken = diagram(16, { 0: 4, 4: 4, 8: 4 }, [12]);
-      expect(pages(toggled(broken, ON))).toEqual(['s0:3 s1 s2', 's3:4 s4 s5 s6', 's7:5 s8 s9 s10 s11', 's12 s13 s14 s15']);
+      expect(pages(toggled(broken, ON))).toEqual([
+        's0:3 s1 s2',
+        's3:4 s4 s5 s6',
+        's7:5 s8 s9 s10 s11',
+        's12 s13 s14 s15',
+      ]);
     });
 
     it('never moves a page break directly after the first page: the steps it gives up refill a page in front of the break, and come back', () => {
@@ -568,9 +770,17 @@ describe('the first page with the title block (diagram-title-block.md)', () => {
         's18 s19 s20 s21 s22 s23 s24 s25 s26',
         's27 s28 s29',
       ]);
-      expect(pages(toggled(counted, ON))).toEqual(['s0:7 s1 s2 s3 s4 s5 s6', ...pages(automaticOn).slice(1)]);
+      expect(pages(toggled(counted, ON))).toEqual([
+        's0:7 s1 s2 s3 s4 s5 s6',
+        ...pages(automaticOn).slice(1),
+      ]);
       const cutOn = toggled(cut, ON);
-      expect(pages(cutOn)).toEqual(['s0:4 s1 s2 s3', 's4', 's5 s6 s7 s8 s9 s10 s11 s12 s13', 's14 s15 s16 s17 s18 s19']);
+      expect(pages(cutOn)).toEqual([
+        's0:4 s1 s2 s3',
+        's4',
+        's5 s6 s7 s8 s9 s10 s11 s12 s13',
+        's14 s15 s16 s17 s18 s19',
+      ]);
       for (const [document, on] of [
         [automatic, automaticOn],
         [counted, toggled(counted, ON)],
@@ -592,17 +802,29 @@ describe('the first page with the title block (diagram-title-block.md)', () => {
         for (let own = 1; own <= 30; own += 1) {
           for (const size of [own - 2, own - 1, own, own + 1, own + 9]) {
             if (size < 1) continue;
-            cases.push({ name: `own ${own} of ${size}`, document: diagram(size, { 0: own }, [], setup) });
+            cases.push({
+              name: `own ${own} of ${size}`,
+              document: diagram(size, { 0: own }, [], setup),
+            });
           }
           // Cut short by a later page with its own count, or by a break.
           for (let at = 1; at <= own; at += 1) {
-            cases.push({ name: `own ${own} cut at ${at} by a count`, document: diagram(own + 12, { 0: own, [at]: 5 }, [], setup) });
-            cases.push({ name: `own ${own} cut at ${at} by a break`, document: diagram(own + 12, { 0: own }, [at], setup) });
+            cases.push({
+              name: `own ${own} cut at ${at} by a count`,
+              document: diagram(own + 12, { 0: own, [at]: 5 }, [], setup),
+            });
+            cases.push({
+              name: `own ${own} cut at ${at} by a break`,
+              document: diagram(own + 12, { 0: own }, [at], setup),
+            });
           }
         }
         // An automatic page 1, cut short by a later page’s count.
         for (let at = 1; at <= perPage; at += 1) {
-          cases.push({ name: `automatic cut at ${at}`, document: diagram(perPage + 12, { [at]: 5 }, [], setup) });
+          cases.push({
+            name: `automatic cut at ${at}`,
+            document: diagram(perPage + 12, { [at]: 5 }, [], setup),
+          });
         }
         for (const { name, document } of cases.splice(0)) {
           // A count the block would take below 1, or a first page it would cut to nothing, is held: those cannot come back.
@@ -630,7 +852,12 @@ describe('the first page with the title block (diagram-title-block.md)', () => {
     });
 
     it('moves the flow’s counts on a grid too, which ignores them', () => {
-      const grid = diagram(28, { 0: 9, 9: 11, 20: 9 }, [], { stepsPerPage: 9, layout: 'grid', columns: 3, rows: 3 });
+      const grid = diagram(28, { 0: 9, 9: 11, 20: 9 }, [], {
+        stepsPerPage: 9,
+        layout: 'grid',
+        columns: 3,
+        rows: 3,
+      });
       expect(counts(toggled(grid, ON))).toEqual({ s0: 7, s7: 11, s18: 9 });
     });
 
@@ -641,7 +868,9 @@ describe('the first page with the title block (diagram-title-block.md)', () => {
       const share = setPageSetup(on, { titleBlock: { enabled: true, heightShare: 0.25 } });
       expect(retainPageCounts(on, share)).toBe(share);
       // A newer build's step the shift would start a page on: page 2's start moving onto s7.
-      const steps = stepsOf(crane).map((step) => (step.id === 's7' ? { ...step, unknown: { id: 's7' } } : step));
+      const steps = stepsOf(crane).map((step) =>
+        step.id === 's7' ? { ...step, unknown: { id: 's7' } } : step
+      );
       const locked = { ...crane, steps };
       const lockedOn = setPageSetup(locked, ON);
       expect(retainPageCounts(locked, lockedOn)).toBe(lockedOn);
@@ -649,7 +878,10 @@ describe('the first page with the title block (diagram-title-block.md)', () => {
 
     it('stops at a page a newer build’s step starts by its own count, as at a page break', () => {
       const crane = diagram(28, { 0: 9, 9: 11, 20: 9 }, [], { stepsPerPage: 9 });
-      const lock = (id: string) => ({ ...crane, steps: stepsOf(crane).map((step) => (step.id === id ? { ...step, unknown: { id } } : step)) });
+      const lock = (id: string) => ({
+        ...crane,
+        steps: stepsOf(crane).map((step) => (step.id === id ? { ...step, unknown: { id } } : step)),
+      });
       // Directly after page 1: the two steps it gives up refill a page in front of it.
       const next = lock('s9');
       const nextOn = toggled(next, ON);
@@ -672,10 +904,8 @@ describe('the first page with the title block (diagram-title-block.md)', () => {
   it('keeps a first page’s own count through an edit on it, as without the block', () => {
     const counted = setPageSteps(blocked, 0, 5);
     expect(pages(counted)).toEqual(['s0:5 s1 s2 s3 s4', 's5 s6 s7 s8', 's9 s10 s11']);
-    expect(pages(kept(counted, (document) => insertSteps(document, [fresh('n')], after(document, 's1'))))).toEqual([
-      's0:6 s1 n s2 s3 s4',
-      's5 s6 s7 s8',
-      's9 s10 s11',
-    ]);
+    expect(
+      pages(kept(counted, (document) => insertSteps(document, [fresh('n')], after(document, 's1'))))
+    ).toEqual(['s0:6 s1 n s2 s3 s4', 's5 s6 s7 s8', 's9 s10 s11']);
   });
 });

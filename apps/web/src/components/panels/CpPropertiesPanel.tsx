@@ -31,7 +31,10 @@ export function CpPropertiesPanel() {
           <SheetHost key={`${target.kind}:${target.id}`} target={target} />
         ) : (
           <span className="empty-note">
-            {t('panels:cpProperties.empty', 'Select an object on the canvas to edit its properties.')}
+            {t(
+              'panels:cpProperties.empty',
+              'Select an object on the canvas to edit its properties.'
+            )}
           </span>
         )}
       </div>

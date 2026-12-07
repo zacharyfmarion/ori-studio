@@ -45,7 +45,11 @@ describe('the camera’s sequence', () => {
     expect(blank).toMatch(/^blank:/);
     // A commit on a blank sheet: the slice gives the project its sequence, a new id, in the same load.
     const loadId = useWorkspaceStore.getState().foldLoadId;
-    act(() => useWorkspaceStore.setState({ foldSequences: [{ document: createFoldSequence(), readOnlyRaw: null }] }));
+    act(() =>
+      useWorkspaceStore.setState({
+        foldSequences: [{ document: createFoldSequence(), readOnlyRaw: null }],
+      })
+    );
     expect(useWorkspaceStore.getState().foldLoadId).toBe(loadId);
     expect(seen.current).toBe(blank);
     act(() => useWorkspaceStore.setState({ foldSequences: [] }));
@@ -56,7 +60,14 @@ describe('the camera’s sequence', () => {
     act(() => root.render(<Probe />));
     const blank = seen.current;
     const document = createFoldSequence({ shape: { kind: 'square' }, startSide: 'front' });
-    act(() => useWorkspaceStore.getState().installFoldSequences([{ document, readOnlyRaw: null }], initialFoldReaderState(document.id)));
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .installFoldSequences(
+          [{ document, readOnlyRaw: null }],
+          initialFoldReaderState(document.id)
+        )
+    );
     expect(seen.current).toBe(document.id);
     expect(seen.current).not.toBe(blank);
   });

@@ -96,7 +96,8 @@ export function insideConvexBounds(polygon: readonly Point[], epsilon = 0): Poly
     const a = polygon[i]!;
     const b = polygon[(i + 1) % polygon.length]!;
     // Every corner is some edge's first.
-    if (!(Math.abs(a.x) < INSIDE_CONVEX_BOUNDED && Math.abs(a.y) < INSIDE_CONVEX_BOUNDED)) return null;
+    if (!(Math.abs(a.x) < INSIDE_CONVEX_BOUNDED && Math.abs(a.y) < INSIDE_CONVEX_BOUNDED))
+      return null;
     const ax = a.x - origin.x;
     const ay = a.y - origin.y;
     const bx = b.x - origin.x;
@@ -113,7 +114,8 @@ export function insideConvexBounds(polygon: readonly Point[], epsilon = 0): Poly
     perimeter += length;
   }
   if (edges.length === 0) return null;
-  if (!(Math.abs(twiceArea) > reach * perimeter * (1 + BOUND_ROUNDING) + BOUND_AREA * cancelling)) return null;
+  if (!(Math.abs(twiceArea) > reach * perimeter * (1 + BOUND_ROUNDING) + BOUND_AREA * cancelling))
+    return null;
   // Each edge's slab, as the least and greatest of n·p, its normal turned to the area's side.
   const side = Math.sign(twiceArea);
   const slabs = edges.map(({ nx, ny, offset, length }) => ({
@@ -147,7 +149,11 @@ export function insideConvexBounds(polygon: readonly Point[], epsilon = 0): Poly
           y1 = Math.max(y1, y);
         }
       }
-      const pad = BOUND_ROUNDING * ((Math.abs(s.least) + Math.abs(s.most) + Math.abs(t.least) + Math.abs(t.most)) / Math.abs(det) + span);
+      const pad =
+        BOUND_ROUNDING *
+        ((Math.abs(s.least) + Math.abs(s.most) + Math.abs(t.least) + Math.abs(t.most)) /
+          Math.abs(det) +
+          span);
       // A parallelogram too long to hold in a double bounds nothing.
       if (!Number.isFinite(x0 + y0 + x1 + y1 + pad)) continue;
       minX = Math.max(minX, x0 - pad);
@@ -159,7 +165,12 @@ export function insideConvexBounds(polygon: readonly Point[], epsilon = 0): Poly
   // No two edges at an angle: nothing bounds the slabs.
   if (minX === -Infinity) return null;
   const pad = BOUND_ROUNDING * (Math.abs(origin.x) + Math.abs(origin.y) + span);
-  return { minX: origin.x + minX - pad, minY: origin.y + minY - pad, maxX: origin.x + maxX + pad, maxY: origin.y + maxY + pad };
+  return {
+    minX: origin.x + minX - pad,
+    minY: origin.y + minY - pad,
+    maxX: origin.x + maxX + pad,
+    maxY: origin.y + maxY + pad,
+  };
 }
 
 /**
@@ -173,7 +184,8 @@ export function insideEvenOdd(polygon: readonly Point[], p: Point, epsilon = 0):
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
     const a = polygon[i]!;
     const b = polygon[j]!;
-    if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) inside = !inside;
+    if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y))
+      inside = !inside;
   }
   if (inside) return true;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {

@@ -10,14 +10,23 @@
 // included (default: this checkout); `--modules` a checkout whose
 // `node_modules` resolve its packages (default: this checkout). Writes
 // `artifacts/perf/<label>/diagram-build/{app.mjs, fold-wasm/, spread-wasm/, build.json}`.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { options, perfDir, REPO_ROOT } from './lib.mjs';
 
 const opt = options();
 const label = opt.get('label');
-if (!label || label === true) throw new Error('usage: node setup.mjs --label <name> [--src <tree>] [--modules <checkout>]');
+if (!label || label === true)
+  throw new Error('usage: node setup.mjs --label <name> [--src <tree>] [--modules <checkout>]');
 const src = resolve(opt.get('src') ?? REPO_ROOT);
 const modules = resolve(opt.get('modules') ?? REPO_ROOT);
 const out = perfDir(label, 'diagram-build');
@@ -45,7 +54,10 @@ const has = (file, text) => readFileSync(join(web, file), 'utf8').includes(text)
 // workers' answer as one function (`answerSolve`), which the bench's stand-in
 // workers answer with. A tree without it answers as the workers did before:
 // every failure `unavailable`, and nothing kept.
-const sharedMesh = has('cp-workspace/folded/folded3dStoredScene.ts', 'export function folded3dSceneMesh');
+const sharedMesh = has(
+  'cp-workspace/folded/folded3dStoredScene.ts',
+  'export function folded3dSceneMesh'
+);
 const answerSolve = has('layer-spread/protocol.ts', 'export async function answerSolve');
 
 const entry = `
@@ -81,7 +93,9 @@ await build({
   outfile: join(out, 'app.mjs'),
   logLevel: 'error',
   // CommonJS dependencies (react-dom's server build) require Node's built-ins.
-  banner: { js: "import { createRequire as __benchRequire } from 'node:module'; const require = __benchRequire(import.meta.url);" },
+  banner: {
+    js: "import { createRequire as __benchRequire } from 'node:module'; const require = __benchRequire(import.meta.url);",
+  },
   nodePaths: [join(modules, 'apps/web/node_modules'), join(modules, 'node_modules')],
   loader: { '.css': 'empty', '.svg': 'text', '.png': 'empty', '.woff2': 'empty' },
   define: {

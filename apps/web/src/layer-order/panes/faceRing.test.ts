@@ -25,7 +25,9 @@ function random(seed: number): () => number {
 
 /** How far `p` lies inside `ring`: its distance to the nearest side, negative outside. */
 function depthIn(ring: readonly Point[], p: Point): number {
-  const nearest = Math.min(...ring.map((a, i) => distanceToSegment(p.x, p.y, a, ring[(i + 1) % ring.length]!)));
+  const nearest = Math.min(
+    ...ring.map((a, i) => distanceToSegment(p.x, p.y, a, ring[(i + 1) % ring.length]!))
+  );
   return insideEvenOdd(ring, p) ? nearest : -nearest;
 }
 
@@ -83,22 +85,43 @@ describe('a face’s ring, inside it', () => {
       { x: 100, y: 1 },
     ];
     expect(insetRing(sliver, 1)).toBeNull();
-    expect(insetRing([{ x: 0, y: 0 }, { x: 1, y: 1 }], 0.1)).toBeNull();
-    expect(insetRing([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }], 0.1)).toBeNull();
+    expect(
+      insetRing(
+        [
+          { x: 0, y: 0 },
+          { x: 1, y: 1 },
+        ],
+        0.1
+      )
+    ).toBeNull();
+    expect(
+      insetRing(
+        [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 2, y: 0 },
+        ],
+        0.1
+      )
+    ).toBeNull();
   });
 
   it('never leaves its face: every corner lies the inset inside every side', () => {
     const next = random(7);
     let rings = 0;
     for (let trial = 0; trial < 400; trial += 1) {
-      const points = Array.from({ length: 3 + Math.floor(next() * 8) }, () => ({ x: next() * 100, y: next() * 60 }));
+      const points = Array.from({ length: 3 + Math.floor(next() * 8) }, () => ({
+        x: next() * 100,
+        y: next() * 60,
+      }));
       const face = convexHull(points);
       if (face.length < 3) continue;
       const inset = next() * 12;
       const ring = insetRing(face, inset);
       if (!ring) continue;
       rings += 1;
-      for (const corner of ring) expect(depthIn(face, corner)).toBeGreaterThanOrEqual(inset * (1 - 1e-6));
+      for (const corner of ring)
+        expect(depthIn(face, corner)).toBeGreaterThanOrEqual(inset * (1 - 1e-6));
       expect(Math.abs(signedArea(ring))).toBeLessThan(Math.abs(signedArea(face)));
     }
     // Most of them hold a ring: the test says something.

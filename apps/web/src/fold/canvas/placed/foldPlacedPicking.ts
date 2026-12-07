@@ -84,18 +84,33 @@ export interface FoldPlacedPicking {
  * frame, and a point off the paper where the line of sight there meets the
  * plane.
  */
-export function foldPlacedPlaneMap(map: FoldPlacedMap, plane: number, frame: FoldPlaneFrame, scene: FoldScene): FoldPaneSpreadMap {
+export function foldPlacedPlaneMap(
+  map: FoldPlacedMap,
+  plane: number,
+  frame: FoldPlaneFrame,
+  scene: FoldScene
+): FoldPaneSpreadMap {
   const sheet = (point: SheetPoint) => map.sheetIn(plane, point) ?? map.sheet(point);
   const fromScene = (point: Point) => map.fromPlane(frame, point);
   return {
     sheet,
     // An end on no paper of the plane is drawn where the plane's frame has it (behind the eye, as it is: the pane cannot draw it).
-    segment: (ends, [a, b]) => [sheet(ends[0]) ?? fromScene(a) ?? a, sheet(ends[1]) ?? fromScene(b) ?? b],
+    segment: (ends, [a, b]) => [
+      sheet(ends[0]) ?? fromScene(a) ?? a,
+      sheet(ends[1]) ?? fromScene(b) ?? b,
+    ],
     fromScene,
     under: (drawn) => {
       const paper = map.paperAt(drawn);
-      const transform = paper && paper.plane === plane ? scene.face_transforms[paper.face] : undefined;
-      return paper && transform ? { face: paper.face, scene: applyIsometry(transform, toPoint(paper.sheet)), sheet: paper.sheet } : null;
+      const transform =
+        paper && paper.plane === plane ? scene.face_transforms[paper.face] : undefined;
+      return paper && transform
+        ? {
+            face: paper.face,
+            scene: applyIsometry(transform, toPoint(paper.sheet)),
+            sheet: paper.sheet,
+          }
+        : null;
     },
     planeOf: (face) => map.planeOf(face),
     visible: (point) => map.visibleIn(plane, point),
@@ -105,7 +120,10 @@ export function foldPlacedPlaneMap(map: FoldPlacedMap, plane: number, frame: Fol
 }
 
 /** A point of the sheet segment `a → b` at `t`. */
-const along = ([a, b]: readonly [SheetPoint, SheetPoint], t: number): SheetPoint => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const along = ([a, b]: readonly [SheetPoint, SheetPoint], t: number): SheetPoint => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+];
 
 /**
  * The stretches of a line the eye sees, as fractions along it as the pane
@@ -118,7 +136,9 @@ function seenStretches(
   visible: readonly (readonly [number, number])[]
 ): [number, number][] {
   const seen = (t: number) => map.visible(along(ends, t));
-  const runs = visible.flatMap(([from, to]) => (to - from > 1e-9 ? foldSeenRuns(seen, from, to) : []));
+  const runs = visible.flatMap(([from, to]) =>
+    to - from > 1e-9 ? foldSeenRuns(seen, from, to) : []
+  );
   // Fractions along the line become fractions along its drawn image: perspective does not keep them.
   const [p, q] = [map.sheet(ends[0]), map.sheet(ends[1])];
   if (!p || !q) return runs;
@@ -139,7 +159,9 @@ function seenStretches(
 export function foldSeenLandmarks(landmarks: FoldLandmarks, map: FoldPaneSpreadMap): FoldLandmarks {
   const points = landmarks.points.map((point) => {
     if (!point.visible) return point;
-    const sources = point.sources.map((source) => (source.visible && !map.visible(source.sheet) ? { ...source, visible: false } : source));
+    const sources = point.sources.map((source) =>
+      source.visible && !map.visible(source.sheet) ? { ...source, visible: false } : source
+    );
     return { ...point, sources, visible: sources.some((source) => source.visible) };
   });
   const segments = landmarks.segments.map((segment) => ({
@@ -175,13 +197,21 @@ export function foldPlacedPlaneIndex(
   const creasePattern = panePickData(index.creasePattern);
   return {
     ...index,
-    creasePattern: hydratePanePick({ ...creasePattern, points: creasePattern.points.filter((point) => sheetToScene(planeScene, point.sheet) !== null) }),
+    creasePattern: hydratePanePick({
+      ...creasePattern,
+      points: creasePattern.points.filter(
+        (point) => sheetToScene(planeScene, point.sheet) !== null
+      ),
+    }),
     placed: { plane, frame, toPane: (point: Point) => map.fromPlane(frame, point) },
   };
 }
 
 /** The directions a point off the paper looks for paper in, within its reach: eight round it. */
-const AROUND = Array.from({ length: 8 }, (_, k) => ({ x: Math.cos((k * Math.PI) / 4), y: Math.sin((k * Math.PI) / 4) }));
+const AROUND = Array.from({ length: 8 }, (_, k) => ({
+  x: Math.cos((k * Math.PI) / 4),
+  y: Math.sin((k * Math.PI) / 4),
+}));
 
 /**
  * The plane a click at `at` on `pane` picks on: the first pick's, or that of
@@ -190,7 +220,13 @@ const AROUND = Array.from({ length: 8 }, (_, k) => ({ x: Math.cos((k * Math.PI) 
  * paper within `reach` (the pane's frame), so a target on the paper's outline
  * snaps from all round it, as a flat state's does.
  */
-export function foldPlacedPlaneAt(map: FoldPlacedMap, pane: FoldPaneId, at: Point, picks: readonly FoldPick[], reach = 0): number | null {
+export function foldPlacedPlaneAt(
+  map: FoldPlacedMap,
+  pane: FoldPaneId,
+  at: Point,
+  picks: readonly FoldPick[],
+  reach = 0
+): number | null {
   const fixed = picks[0]?.placed?.plane;
   if (fixed !== undefined) return fixed;
   const planeAt = (point: Point): number | null => {
@@ -202,7 +238,10 @@ export function foldPlacedPlaneAt(map: FoldPlacedMap, pane: FoldPaneId, at: Poin
   if (under !== null || !(reach > 0)) return under;
   for (const share of [0.5, 1]) {
     for (const direction of AROUND) {
-      const plane = planeAt({ x: at.x + direction.x * reach * share, y: at.y + direction.y * reach * share });
+      const plane = planeAt({
+        x: at.x + direction.x * reach * share,
+        y: at.y + direction.y * reach * share,
+      });
       if (plane !== null) return plane;
     }
   }
@@ -211,7 +250,8 @@ export function foldPlacedPlaneAt(map: FoldPlacedMap, pane: FoldPaneId, at: Poin
 
 /** A sheet point a pick names: its point, a line's middle, a free point's paper. */
 function pickSheet(pick: FoldPick): SheetPoint | null {
-  if (pick.kind === 'segment') return [(pick.sheet[0][0] + pick.sheet[1][0]) / 2, (pick.sheet[0][1] + pick.sheet[1][1]) / 2];
+  if (pick.kind === 'segment')
+    return [(pick.sheet[0][0] + pick.sheet[1][0]) / 2, (pick.sheet[0][1] + pick.sheet[1][1]) / 2];
   return pick.sheet;
 }
 
@@ -223,7 +263,13 @@ function pickSheet(pick: FoldPick): SheetPoint | null {
  * inside it, and the side of it the eye saw. Null when no face of the plane
  * is there.
  */
-export function foldPlacedPickStamp(map: FoldPlacedMap, pane: FoldPaneId, at: Point, pick: FoldPick, plane: number): FoldPickPlaced | null {
+export function foldPlacedPickStamp(
+  map: FoldPlacedMap,
+  pane: FoldPaneId,
+  at: Point,
+  pick: FoldPick,
+  plane: number
+): FoldPickPlaced | null {
   // Which side of each plane the eye saw, for D5's `up` (`tools/needsUpRetry`).
   const stamp = (face: number, near: SheetPoint, seen: FoldPaperSide): FoldPickPlaced => ({
     plane,
@@ -246,7 +292,13 @@ export function foldPlacedPickStamp(map: FoldPlacedMap, pane: FoldPaneId, at: Po
 }
 
 /** A pick with where it was made on a 3D state, or as it is when that cannot be said. */
-export function foldPlacedStamped<P extends FoldPick>(map: FoldPlacedMap, pane: FoldPaneId, at: Point, pick: P, plane: number): P {
+export function foldPlacedStamped<P extends FoldPick>(
+  map: FoldPlacedMap,
+  pane: FoldPaneId,
+  at: Point,
+  pick: P,
+  plane: number
+): P {
   const placed = foldPlacedPickStamp(map, pane, at, pick, plane);
   return placed ? { ...pick, placed } : pick;
 }
@@ -297,9 +349,20 @@ export interface FoldPlacedOpenPlane {
  * A pick made on `paper`, a face of `plane`, instead: strictly inside that
  * face, and the side of it the eye saw then (`seesUp`, kept from the pick).
  */
-function stampedOn(map: FoldPlacedMap, placed: FoldPickPlaced, plane: number, paper: FoldPaperAt): FoldPickPlaced {
+function stampedOn(
+  map: FoldPlacedMap,
+  placed: FoldPickPlaced,
+  plane: number,
+  paper: FoldPaperAt
+): FoldPickPlaced {
   const up = placed.seesUp?.[plane] ?? map.seesUp(plane);
-  return { ...placed, plane, on: map.inside(paper.face, paper.sheet), seen: map.facesUp(paper.face) === up ? 'front' : 'back', face: paper.face };
+  return {
+    ...placed,
+    plane,
+    on: map.inside(paper.face, paper.sheet),
+    seen: map.facesUp(paper.face) === up ? 'front' : 'back',
+    face: paper.face,
+  };
 }
 
 /**
@@ -312,7 +375,10 @@ function stampedOn(map: FoldPlacedMap, placed: FoldPickPlaced, plane: number, pa
  * made on the first pick's plane: a line picked lies in its own plane, and so
  * does a free line's end.
  */
-export function foldPlacedOpenPlanes(map: FoldPlacedMap, picks: readonly FoldPick[]): FoldPlacedOpenPlane[] | null {
+export function foldPlacedOpenPlanes(
+  map: FoldPlacedMap,
+  picks: readonly FoldPick[]
+): FoldPlacedOpenPlane[] | null {
   const first = picks[0]?.placed;
   if (!first) return null;
   // Each pick's paper, by plane: every face of the plane at the pick's place, with its own sheet point there.
@@ -336,7 +402,9 @@ export function foldPlacedOpenPlanes(map: FoldPlacedMap, picks: readonly FoldPic
     ...others.map((plane) => {
       const here = touching.map(({ sheet, planes }) => ({ sheet, papers: planes.get(plane)! }));
       // On each plane, the pick's own sheet point where that plane's paper is joined there, else the first face's.
-      const papers = here.map(({ sheet, papers: at }) => at.find((paper) => sameSheet(paper.sheet, sheet)) ?? at[0]!);
+      const papers = here.map(
+        ({ sheet, papers: at }) => at.find((paper) => sameSheet(paper.sheet, sheet)) ?? at[0]!
+      );
       const places = here.map(({ papers: at }) => at.map((paper) => paper.sheet));
       return { plane, from: stampedOn(map, first, plane, papers[0]!), papers, places };
     }),
@@ -348,7 +416,12 @@ export function foldPlacedOpenPlanes(map: FoldPlacedMap, picks: readonly FoldPic
  * its index: each the same place, on that plane's paper (its sheet point
  * there; a Divide-line mark only where that is the mark's own point).
  */
-function picksOn(map: FoldPlacedMap, open: FoldPlacedOpenPlane, index: FoldPickIndex, picks: readonly FoldPick[]): FoldPick[] {
+function picksOn(
+  map: FoldPlacedMap,
+  open: FoldPlacedOpenPlane,
+  index: FoldPickIndex,
+  picks: readonly FoldPick[]
+): FoldPick[] {
   return picks.map((pick, k) => {
     const paper = open.papers?.[k];
     if (!paper || pick.kind !== 'point' || !pick.placed) return pick;
@@ -374,7 +447,9 @@ function targetDistance(index: FoldPickIndex, pane: FoldPaneId, at: Point, pick:
     const drawn = folded ? (index.spread?.sheet(pick.sheet) ?? pick.scene) : toPoint(pick.sheet);
     return drawn ? Math.hypot(drawn.x - at.x, drawn.y - at.y) : Infinity;
   }
-  const [a, b] = folded ? (index.spread?.segment(pick.sheet, pick.scene) ?? pick.scene) : [toPoint(pick.sheet[0]), toPoint(pick.sheet[1])];
+  const [a, b] = folded
+    ? (index.spread?.segment(pick.sheet, pick.scene) ?? pick.scene)
+    : [toPoint(pick.sheet[0]), toPoint(pick.sheet[1])];
   return distanceToSegment(at.x, at.y, a, b);
 }
 
@@ -394,7 +469,12 @@ function openPlanesHit(
   open: readonly FoldPlacedOpenPlane[],
   resolve: (index: FoldPickIndex) => FoldHit | null
 ): FoldHit | null {
-  let best: { hit: FoldHit; index: FoldPickIndex; open: FoldPlacedOpenPlane; distance: number } | null = null;
+  let best: {
+    hit: FoldHit;
+    index: FoldPickIndex;
+    open: FoldPlacedOpenPlane;
+    distance: number;
+  } | null = null;
   let own: { hit: FoldHit; index: FoldPickIndex; open: FoldPlacedOpenPlane } | null = null;
   for (const each of open) {
     const index = picking.index(each.plane, each.from);
@@ -402,17 +482,31 @@ function openPlanesHit(
     if (!index || !hit) continue;
     if (each.papers === null) own = { hit, index, open: each };
     const pick = hit.pick;
-    if (!pick || (pick.kind === 'segment' && picking.refuses?.(each.plane, pick) === true)) continue;
-    if (pick.kind === 'point' && each.places?.some((sheets) => sheets.some((sheet) => sameSheet(sheet, pick.sheet)))) continue;
+    if (!pick || (pick.kind === 'segment' && picking.refuses?.(each.plane, pick) === true))
+      continue;
+    if (
+      pick.kind === 'point' &&
+      each.places?.some((sheets) => sheets.some((sheet) => sameSheet(sheet, pick.sheet)))
+    )
+      continue;
     const distance = targetDistance(index, pane, at, pick);
-    if (!best || distance < best.distance - SAME_DISTANCE) best = { hit, index, open: each, distance };
+    if (!best || distance < best.distance - SAME_DISTANCE)
+      best = { hit, index, open: each, distance };
   }
   const chosen = best ?? own;
   if (!chosen) return null;
   const { hit, index, open: on } = chosen;
   const refused = hit.pick?.kind === 'segment' && picking.refuses?.(on.plane, hit.pick) === true;
-  const placed = foldPlacedHit(picking.map, index, on.plane, refused ? { ...hit, pick: null } : hit, at);
-  return on.papers && placed.pick ? { ...placed, retaken: picksOn(picking.map, on, index, picks) } : placed;
+  const placed = foldPlacedHit(
+    picking.map,
+    index,
+    on.plane,
+    refused ? { ...hit, pick: null } : hit,
+    at
+  );
+  return on.papers && placed.pick
+    ? { ...placed, retaken: picksOn(picking.map, on, index, picks) }
+    : placed;
 }
 
 /**
@@ -432,15 +526,27 @@ export function foldPlacedHitTest(
   resolve: (index: FoldPickIndex) => FoldHit | null,
   opens = false
 ): FoldHit | null {
-  const open = !opens ? null : picking.openPlanes ? picking.openPlanes(picks) : foldPlacedOpenPlanes(picking.map, picks);
+  const open = !opens
+    ? null
+    : picking.openPlanes
+      ? picking.openPlanes(picks)
+      : foldPlacedOpenPlanes(picking.map, picks);
   if (open && open.length > 1) return openPlanesHit(picking, pane, at, picks, open, resolve);
   const found = foldPlacedHitIndex(picking, pane, at, picks, reach);
   const hit = found ? resolve(found.index) : null;
   if (!found || !hit) return null;
   const refused = hit.pick?.kind === 'segment' && picking.refuses?.(found.plane, hit.pick) === true;
-  const placed = foldPlacedHit(picking.map, found.index, found.plane, refused ? { ...hit, pick: null } : hit, at);
+  const placed = foldPlacedHit(
+    picking.map,
+    found.index,
+    found.plane,
+    refused ? { ...hit, pick: null } : hit,
+    at
+  );
   // The first pick names the fold's plane and reads its letter: one that cannot say where it was made (a free end off the paper) takes nothing.
-  return picks.length === 0 && placed.pick && !placed.pick.placed ? { ...placed, pick: null } : placed;
+  return picks.length === 0 && placed.pick && !placed.pick.placed
+    ? { ...placed, pick: null }
+    : placed;
 }
 
 /**
@@ -449,7 +555,13 @@ export function foldPlacedHitTest(
  * index's scene frame — the paper under it, or where the line of sight there
  * meets the plane — as a flat state's hit is read in its scene frame.
  */
-export function foldPlacedHit(map: FoldPlacedMap, index: FoldPickIndex, plane: number, hit: FoldHit, at: Point): FoldHit {
+export function foldPlacedHit(
+  map: FoldPlacedMap,
+  index: FoldPickIndex,
+  plane: number,
+  hit: FoldHit,
+  at: Point
+): FoldHit {
   const pick = hit.pick ? foldPlacedStamped(map, hit.pane, at, hit.pick, plane) : null;
   if (hit.pane !== 'folded') return { ...hit, pick };
   const scene = index.spread?.under(at)?.scene ?? index.spread?.offPaper?.(at) ?? at;

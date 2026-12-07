@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { face, line, sceneOf, SQUARE } from '../../lib/paper/paperScene.fixtures';
 import type { ScenePoint } from '../../lib/paper/paperScene';
-import { createStep, type DiagramCpRender, type DiagramScenePicture } from '../document/diagramDocument';
+import {
+  createStep,
+  type DiagramCpRender,
+  type DiagramScenePicture,
+} from '../document/diagramDocument';
 import { storedSceneJson } from '../document/diagramFile';
 import { cpStep, scenePicture } from '../document/diagramSteps.fixtures';
 import { storedPaperFaces } from '../document/paperFacesFile';
 import { storedSceneStep } from './captureGeometry';
-import { foldTurnMeasure, rotationStops, stopsNeedHeldFold, strongestDirections } from './rotationStops';
+import {
+  foldTurnMeasure,
+  rotationStops,
+  stopsNeedHeldFold,
+  strongestDirections,
+} from './rotationStops';
 
 /** A point turned clockwise on screen (y down) by `degrees` about the origin, as a pose turns its picture. */
 function turned([x, y]: ScenePoint, degrees: number): ScenePoint {
@@ -60,14 +69,19 @@ function keptFlatStep(ring: ScenePoint[], rotationDeg: number) {
 
 /** A step whose stored scene is `items`, posed as `render` says. */
 function sceneStep(render: DiagramCpRender, items: Parameters<typeof sceneOf>[0]) {
-  const picture: DiagramScenePicture = { ...scenePicture(), sceneJson: storedSceneJson(sceneOf(items))! };
+  const picture: DiagramScenePicture = {
+    ...scenePicture(),
+    sceneJson: storedSceneJson(sceneOf(items))!,
+  };
   return cpStep('scene', render, picture);
 }
 
 describe('rotationStops', () => {
   it('stands each of a flat fold’s edge directions straight, measured on its faces as posed', () => {
     // Posed at 30°: the legs stand straight at 0° and every quarter turn on, the long side 45° from them.
-    expect(rotationStops(flatStep(TRIANGLE, 30)).straight).toEqual([0, 45, 90, 135, 180, 225, 270, 315]);
+    expect(rotationStops(flatStep(TRIANGLE, 30)).straight).toEqual([
+      0, 45, 90, 135, 180, 225, 270, 315,
+    ]);
   });
 
   it('stands a symmetric fold upright on its mirror axis, either way up, as Upright does', () => {
@@ -98,7 +112,9 @@ describe('rotationStops', () => {
       // A whole turn is 0°, never a few thousandths either side of it.
       expect(stops.upright[0]).toBe(0);
       expect(stops.upright[1]).toBeCloseTo(180, 2);
-      expect(stops.straight.every((stop) => stop === 0 || (stop > 0.05 && stop < 359.95))).toBe(true);
+      expect(stops.straight.every((stop) => stop === 0 || (stop > 0.05 && stop < 359.95))).toBe(
+        true
+      );
     }
     // A fold with no symmetry still stands nowhere upright.
     const lopsided: ScenePoint[] = [
@@ -126,7 +142,9 @@ describe('rotationStops', () => {
     });
     // A picture that is the fold says for itself.
     expect(stopsNeedHeldFold(flatStep(TRIANGLE, 30))).toBe(false);
-    expect(rotationStops(flatStep(TRIANGLE, 30), { directions: [7], axes: [] }).upright).toEqual([45, 225]);
+    expect(rotationStops(flatStep(TRIANGLE, 30), { directions: [7], axes: [] }).upright).toEqual([
+      45, 225,
+    ]);
   });
 
   it('measures a held fold on its faces as the kernel read them, before any turn', () => {
@@ -135,7 +153,9 @@ describe('rotationStops', () => {
       scene: { faces: [{ outline: TRIANGLE.map(([x, y]) => ({ x, y })) }] },
     } as unknown as Parameters<typeof foldTurnMeasure>[0];
     const measured = foldTurnMeasure(read);
-    expect(measured.directions.map((direction) => Math.round(direction * 1000) / 1000)).toEqual([0, 45]);
+    expect(measured.directions.map((direction) => Math.round(direction * 1000) / 1000)).toEqual([
+      0, 45,
+    ]);
     expect(measured.axes).toEqual([45]);
     // Read once per figure read.
     expect(foldTurnMeasure(read)).toBe(measured);

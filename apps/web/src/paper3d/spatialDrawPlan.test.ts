@@ -18,15 +18,12 @@ const plane = (faces: number[], orders: [number, number][]): SpatialPlane => ({
 });
 const order = (planes: SpatialPlane[]): SpatialMeshOrder => ({
   planes,
-  ranges: Array.from(
-    { length: planes.reduce((n, p) => n + p.faces.length, 0) },
-    (_, f) => ({
-      faceIndexStart: f * 3,
-      faceIndexCount: 3,
-      edgeStart: 0,
-      edgeCount: 0,
-    })
-  ),
+  ranges: Array.from({ length: planes.reduce((n, p) => n + p.faces.length, 0) }, (_, f) => ({
+    faceIndexStart: f * 3,
+    faceIndexCount: 3,
+    edgeStart: 0,
+    edgeCount: 0,
+  })),
   triangleFaces: [],
   edgeFaces: [],
 });
@@ -65,23 +62,17 @@ it('matches CPU direct blockers on either side of independently oriented planes'
     [3, 0, 0],
   ] as Point3[]) {
     const expected = spatialVisibility(model.ranges.length, model.planes, eye);
-    const actual = Array.from(
-      { length: model.ranges.length },
-      () => [] as readonly number[]
-    );
+    const actual = Array.from({ length: model.ranges.length }, () => [] as readonly number[]);
     for (const p of plan) {
       const groups = p[spatialPlaneSide(p.plane, eye)];
       expect(groups.flatMap((g) => g.faces)).toEqual(p.plane.faces);
-      for (const group of groups)
-        for (const f of group.faces) actual[f] = group.blockers;
+      for (const group of groups) for (const f of group.faces) actual[f] = group.blockers;
     }
     expect(actual).toEqual(expected.above);
   }
   expect(plan.map((p) => p.cyclic)).toEqual([false, true]);
   // No transitive 0 -> 3 relation through the possibly absent face 2.
-  expect(plan[0]!.front.find((g) => g.faces.includes(0))!.blockers).toEqual([
-    2,
-  ]);
+  expect(plan[0]!.front.find((g) => g.faces.includes(0))!.blockers).toEqual([2]);
 });
 
 it('draws a plane’s faces in its own order of them, not by number', () => {
@@ -159,7 +150,13 @@ function randomOrder(seed: number): SpatialMeshOrder {
     groups: [],
     orders: [],
     witnesses: [],
-    normal: ([[0, 0, 1], [1, 0, 0], [0, 0.6, 0.8]] as Point3[])[p]!,
+    normal: (
+      [
+        [0, 0, 1],
+        [1, 0, 0],
+        [0, 0.6, 0.8],
+      ] as Point3[]
+    )[p]!,
     origin: [p, -p, 2 * p],
   }));
   for (let f = 0; f < faceCount; f++) {
@@ -197,8 +194,7 @@ function expansion(p: SpatialPlane) {
   return {
     front: sorted(front),
     back: sorted(back),
-    unrelated: (a: number, b: number) =>
-      !related.has(`${layer.get(a)}:${layer.get(b)}`),
+    unrelated: (a: number, b: number) => !related.has(`${layer.get(a)}:${layer.get(b)}`),
   };
 }
 
@@ -227,9 +223,10 @@ it('masks each face with its blockers, and draws it ahead of related faces only'
         ['back', back],
       ] as const) {
         const drawn = p[side].flatMap((g) => g.faces);
-        expect([...drawn].sort((a, b) => a - b), `seed ${seed}`).toEqual(
-          [...p.plane.faces].sort((a, b) => a - b)
-        );
+        expect(
+          [...drawn].sort((a, b) => a - b),
+          `seed ${seed}`
+        ).toEqual([...p.plane.faces].sort((a, b) => a - b));
         for (const g of p[side])
           for (const f of g.faces) expect(g.blockers, `seed ${seed}`).toEqual(blockers.get(f));
         // Two faces an order does not relate, or of one layer, keep their face order.
@@ -300,9 +297,5 @@ it('detects cycles after display-layer expansion and ignores same-layer witnesse
     },
     plane([6], []),
   ]);
-  expect(prepareSpatialDrawPlan(model).map((p) => p.cyclic)).toEqual([
-    false,
-    true,
-    false,
-  ]);
+  expect(prepareSpatialDrawPlan(model).map((p) => p.cyclic)).toEqual([false, true, false]);
 });

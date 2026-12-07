@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DASH_KINDS,
-  EDGE_FRAG,
-  EDGE_VERT,
-  MAX_DASH_RUNS,
-} from '../src/webgl/meshRenderer.js';
+import { DASH_KINDS, EDGE_FRAG, EDGE_VERT, MAX_DASH_RUNS } from '../src/webgl/meshRenderer.js';
 import { EDGE_CODE } from '../src/edgeCodes.js';
 
 /**

@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { foldStepKey } from './foldDigest';
-import { isFoldTurn3dAngle, isLockedStep, type FoldLockedStep, type FoldOp, type FoldStep } from './foldSequenceDocument';
+import {
+  isFoldTurn3dAngle,
+  isLockedStep,
+  type FoldLockedStep,
+  type FoldOp,
+  type FoldStep,
+} from './foldSequenceDocument';
 import { appendFoldStep } from './foldSequenceEdits';
-import { readBackFoldStep, readFoldSequence, writeFoldOp, writeFoldSequence, type HeldFoldSequence } from './foldSequenceFile';
+import {
+  readBackFoldStep,
+  readFoldSequence,
+  writeFoldOp,
+  writeFoldSequence,
+  type HeldFoldSequence,
+} from './foldSequenceFile';
 import { sequenceOf } from './foldSequence.fixtures';
 import { foldStepTree, lockedIds } from './foldStepTree';
 
@@ -24,7 +36,13 @@ const TURN = { kind: 'rotate-3d', turn: { frontBack: 20, leftRight: -35.5, spin:
 /** A fold on flat paper, as every build writes it. */
 const FLAT = {
   kind: 'valley',
-  line: { via: 'free', through: [[0, 0.5], [1, 0.5]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.5],
+      [1, 0.5],
+    ],
+  },
   moving: [0.5, 0.75],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
@@ -113,19 +131,23 @@ describe('a 3D turn in the file', () => {
       { kind: 'rotate-3d' },
       // A key the op does not take.
       { ...TURN, axis: 'vertical' },
-      { ...TURN, rotate: { amount: 'quarter', direction: 'cw' } },
+      { ...TURN, rotate: { amount: 'quarter', direction: 'cw' } }
     );
     for (const op of malformed) {
       const entry = node('a', null, op);
       const held = readSteps([entry, node('b', 'a', FLAT)]);
       expect(isLockedStep(held.document.steps[0]!), JSON.stringify(op)).toBe(true);
-      expect([...lockedIds(foldStepTree(held.document.steps))].sort(), JSON.stringify(op)).toEqual(['a', 'b']);
+      expect([...lockedIds(foldStepTree(held.document.steps))].sort(), JSON.stringify(op)).toEqual([
+        'a',
+        'b',
+      ]);
       expect((writeFoldSequence(held).steps as unknown[])[0], JSON.stringify(op)).toBe(entry);
     }
   });
 
   it('keeps a turn through a commit only as the file spells it', () => {
-    const commit = (op: Record<string, unknown>) => appendFoldStep(sequenceOf([]), { parent: null, op: op as unknown as FoldOp });
+    const commit = (op: Record<string, unknown>) =>
+      appendFoldStep(sequenceOf([]), { parent: null, op: op as unknown as FoldOp });
     expect(commit(TURN)?.document.steps.at(-1)).toMatchObject({ parent: null, op: TURN });
     const unkept = [
       turnBy({ ...TURN.turn, spin: -180 }),
@@ -140,8 +162,18 @@ describe('a 3D turn in the file', () => {
   });
 
   it('names an angle a file keeps: finite, more than −180, at most 180, to a millionth', () => {
-    for (const angle of [0, 180, -179.999999, 0.000001, 90, -33.5]) expect(isFoldTurn3dAngle(angle), String(angle)).toBe(true);
-    for (const angle of [-180, 180.000001, 1e-7, Number.NaN, Number.NEGATIVE_INFINITY, '0', null, undefined]) {
+    for (const angle of [0, 180, -179.999999, 0.000001, 90, -33.5])
+      expect(isFoldTurn3dAngle(angle), String(angle)).toBe(true);
+    for (const angle of [
+      -180,
+      180.000001,
+      1e-7,
+      Number.NaN,
+      Number.NEGATIVE_INFINITY,
+      '0',
+      null,
+      undefined,
+    ]) {
       expect(isFoldTurn3dAngle(angle), String(angle)).toBe(false);
     }
   });
@@ -150,7 +182,10 @@ describe('a 3D turn in the file', () => {
 describe('a 3D turn in a build from before it', () => {
   it('spells fh1 as a build that locks the step does, so a link to a turned step holds in either build', () => {
     // A build that does not know the kind locks the step and spells it from the raw node, as it came.
-    for (const op of [TURN, turnBy({ frontBack: -179.999999, leftRight: 0.000001, spin: 33.333333 })]) {
+    for (const op of [
+      TURN,
+      turnBy({ frontBack: -179.999999, leftRight: 0.000001, spin: 33.333333 }),
+    ]) {
       const raw = node('a', null, op);
       const locked: FoldLockedStep = { id: 'a', parent: null, unknown: raw };
       expect(foldStepKey(locked), JSON.stringify(op)).toBe(foldStepKey(readOne(op)));

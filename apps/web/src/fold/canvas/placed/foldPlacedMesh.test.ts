@@ -20,10 +20,19 @@ vi.mock('../../../paper3d/folded3dMaterial', async (importOriginal) => ({
   },
 }));
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'paper3d', '__fixtures__');
+const FIXTURES = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  '..',
+  'paper3d',
+  '__fixtures__'
+);
 
 function scene(name: string): FoldSpatialScene {
-  const render = JSON.parse(readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')) as OristudioCpFolded3dRenderModel;
+  const render = JSON.parse(
+    readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')
+  ) as OristudioCpFolded3dRenderModel;
   return {
     render,
     aux_lines: null,

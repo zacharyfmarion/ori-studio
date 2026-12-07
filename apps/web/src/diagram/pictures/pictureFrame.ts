@@ -26,7 +26,10 @@ import { storedScene } from './storedScene';
  * Whether a step can be annotated: made by this build, with a picture this
  * build draws — what Annotate draws on. The detail shows Pose for any other.
  */
-export function stepCanBeAnnotated(step: DiagramStep, assets: Readonly<Record<string, DiagramAsset>>): boolean {
+export function stepCanBeAnnotated(
+  step: DiagramStep,
+  assets: Readonly<Record<string, DiagramAsset>>
+): boolean {
   return !isLockedStep(step) && stepPictureSource(step, assets) !== null;
 }
 
@@ -72,7 +75,11 @@ export function paintedFrameLongerPx(source: StepPictureSource): number | null {
       const scene = storedScene(source.picture);
       if (!scene) return null;
       const { minX, minY, maxX, maxY } = scene.bounds;
-      const ptPerPx = pagePtPerPx(scene, stepScenePage(STEP_CARD_PADDING_MM), sceneMeasure(source.pattern));
+      const ptPerPx = pagePtPerPx(
+        scene,
+        stepScenePage(STEP_CARD_PADDING_MM),
+        sceneMeasure(source.pattern)
+      );
       return (Math.max(maxX - minX, maxY - minY) * ptPerPx) / PT_PER_CSS_PX;
     }
     case 'step-diagram':

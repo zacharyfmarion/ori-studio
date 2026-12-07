@@ -8,18 +8,27 @@ import type { KnownDiagramAnnotation } from '../document/diagramDocument';
  * picture; and one whose area holds other marks — a valley line, a circle and
  * a fold arrow — drawn larger inside it.
  */
-export const CLOSE_UP_CASES: readonly { id: string; annotations: readonly KnownDiagramAnnotation[] }[] = [
+export const CLOSE_UP_CASES: readonly {
+  id: string;
+  annotations: readonly KnownDiagramAnnotation[];
+}[] = [
   {
     id: 'beside',
-    annotations: [{ id: 'zoom', kind: 'close-up', from: [0.5, 0.5], to: [1.35, 0.5], radius: 0.1, scale: 2 }],
+    annotations: [
+      { id: 'zoom', kind: 'close-up', from: [0.5, 0.5], to: [1.35, 0.5], radius: 0.1, scale: 2 },
+    ],
   },
   {
     id: 'touching',
-    annotations: [{ id: 'zoom', kind: 'close-up', from: [0.3, 0.5], to: [0.55, 0.5], radius: 0.1, scale: 1.5 }],
+    annotations: [
+      { id: 'zoom', kind: 'close-up', from: [0.3, 0.5], to: [0.55, 0.5], radius: 0.1, scale: 1.5 },
+    ],
   },
   {
     id: 'four-times',
-    annotations: [{ id: 'zoom', kind: 'close-up', from: [0.85, 0.5], to: [0.85, -0.3], radius: 0.05, scale: 4 }],
+    annotations: [
+      { id: 'zoom', kind: 'close-up', from: [0.85, 0.5], to: [0.85, -0.3], radius: 0.05, scale: 4 },
+    ],
   },
   {
     id: 'with-marks',

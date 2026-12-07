@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { OristudioCpDocumentSnapshot, OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpDocumentSnapshot,
+  OristudioCpFoldedFigureEntry,
+} from '../../engine/oristudioCpTypes';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { isFolded3dFigure } from '../folded/foldedFigureCapabilities';
 import { ensureCpSheetIndex, peekCpSheetIndex } from '../sheets/cpSheetIndex';
@@ -28,17 +31,31 @@ export interface HeldFaceRowState {
 export function useHeldFaceRow(figure: OristudioCpFoldedFigureEntry): HeldFaceRowState {
   const document = useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
   const spots = useWorkspaceStore((state) => state.oristudioCpHeldSpots);
-  const picking = useWorkspaceStore((state) => state.oristudioCpHeldFacePick?.figureId === figure.id);
+  const picking = useWorkspaceStore(
+    (state) => state.oristudioCpHeldFacePick?.figureId === figure.id
+  );
   const flat = !isFolded3dFigure(figure);
   const indexed = useSheetIndexLanded(flat ? document : null);
   const { sourceBounds, sourceLineIds, heldAt, status, snapshot, layerOrder } = figure;
   const row = useMemo(
-    () => (flat && document ? heldFaceRowOf(document, peekCpSheetIndex(document), spots, figure) : null),
+    () =>
+      flat && document ? heldFaceRowOf(document, peekCpSheetIndex(document), spots, figure) : null,
     // Keyed on what the row reads of the figure, not the entry, which a drag
     // replaces on every frame; and on `indexed`, which says the index came
     // in, as `peekCpSheetIndex` reads it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [flat, document, spots, sourceBounds, sourceLineIds, heldAt, status, snapshot, layerOrder, indexed]
+    [
+      flat,
+      document,
+      spots,
+      sourceBounds,
+      sourceLineIds,
+      heldAt,
+      status,
+      snapshot,
+      layerOrder,
+      indexed,
+    ]
   );
   return useMemo(() => ({ row, picking }), [row, picking]);
 }
@@ -47,7 +64,9 @@ export function useHeldFaceRow(figure: OristudioCpFoldedFigureEntry): HeldFaceRo
  * Build `document`'s sheet index if it is not built, and answer the document
  * it last landed for, so a reader of `peekCpSheetIndex` renders again then.
  */
-function useSheetIndexLanded(document: OristudioCpDocumentSnapshot | null): OristudioCpDocumentSnapshot | null {
+function useSheetIndexLanded(
+  document: OristudioCpDocumentSnapshot | null
+): OristudioCpDocumentSnapshot | null {
   const [landed, setLanded] = useState<OristudioCpDocumentSnapshot | null>(null);
   useEffect(() => {
     if (!document || peekCpSheetIndex(document)) return;

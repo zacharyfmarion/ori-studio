@@ -118,7 +118,8 @@ function legacyMask(
   // copied from one step to another. Fold joined the Diagram's arm with undo
   // and redo alone: it authors its own sequence, so they are live there.
   if (context === 'diagram' || context === 'fold') {
-    const visibleEdit = context === 'diagram' ? LEGACY_DIAGRAM_VISIBLE_EDIT : LEGACY_FOLD_VISIBLE_EDIT;
+    const visibleEdit =
+      context === 'diagram' ? LEGACY_DIAGRAM_VISIBLE_EDIT : LEGACY_FOLD_VISIBLE_EDIT;
     for (const id of ids) {
       const foreign =
         id.startsWith('cp.') ||

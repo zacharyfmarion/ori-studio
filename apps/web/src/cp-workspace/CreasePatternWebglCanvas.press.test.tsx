@@ -332,9 +332,7 @@ describe('the canvas press pipeline the overlay hands presses back to', () => {
     );
     // Empty space: the press belongs to the object, so the canvas offers nothing
     // and the object keeps its own move cursor.
-    expect(
-      surface.hoverCursor({ button: 0, metaKey: false, ...clientOf(100, 180) })
-    ).toBeNull();
+    expect(surface.hoverCursor({ button: 0, metaKey: false, ...clientOf(100, 180) })).toBeNull();
   });
 
   it('offers its pan cursor over an image, where a modifier still pans', () => {
@@ -479,7 +477,6 @@ describe('pan against a focused folded figure', () => {
   });
 });
 
-
 /**
  * Move Vertex, at the wiring level. Its three rules all live in the pointer
  * effect and none of them are reachable from a unit test of `dragVertexTool`,
@@ -534,7 +531,12 @@ describe('the Move Vertex tool', () => {
     act(() => {
       canvas.dispatchEvent(
         new PointerEvent('pointerdown', {
-          pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1, ...from,
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 0,
+          buttons: 1,
+          ...from,
         })
       );
       canvas.dispatchEvent(
@@ -542,7 +544,12 @@ describe('the Move Vertex tool', () => {
       );
       canvas.dispatchEvent(
         new PointerEvent(end, {
-          pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 0, ...to,
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 0,
+          buttons: 0,
+          ...to,
         })
       );
     });
@@ -635,13 +642,20 @@ describe('the Move Vertex tool', () => {
     act(() => {
       canvas.dispatchEvent(
         new PointerEvent('pointerdown', {
-          pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1,
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 0,
+          buttons: 1,
           ...clientOf(100, 100),
         })
       );
       canvas.dispatchEvent(
         new PointerEvent('pointermove', {
-          pointerId: 1, pointerType: 'mouse', buttons: 1, ...clientOf(140, 130),
+          pointerId: 1,
+          pointerType: 'mouse',
+          buttons: 1,
+          ...clientOf(140, 130),
         })
       );
     });
@@ -733,13 +747,25 @@ describe('the Hold still pick', () => {
     act(() => {
       canvas.dispatchEvent(
         new PointerEvent('pointerdown', {
-          pointerId: 1, pointerType: 'mouse', isPrimary: true, button, buttons: button === 2 ? 2 : 1, ...from,
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button,
+          buttons: button === 2 ? 2 : 1,
+          ...from,
         })
       );
-      canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 1, ...to }));
+      canvas.dispatchEvent(
+        new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 1, ...to })
+      );
       canvas.dispatchEvent(
         new PointerEvent('pointerup', {
-          pointerId: 1, pointerType: 'mouse', isPrimary: true, button, buttons: 0, ...to,
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button,
+          buttons: 0,
+          ...to,
         })
       );
     });
@@ -763,7 +789,9 @@ describe('the Hold still pick', () => {
   it('asks for the face under the pointer as it moves', () => {
     const { canvas } = mountRecording();
     act(() => {
-      canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', ...clientOf(30, 20) }));
+      canvas.dispatchEvent(
+        new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', ...clientOf(30, 20) })
+      );
     });
     expect(facePick.hover).toHaveBeenLastCalledWith({ x: 30, y: 20 });
   });
@@ -784,7 +812,9 @@ describe('the Hold still pick', () => {
     const surface = cpSurfacePress()!;
     // Empty space, which an image beneath would otherwise keep.
     expect(surface.pressClaim(pressAt(clientOf(100, 180)))).toBe('crease');
-    expect(surface.hoverCursor({ button: 0, metaKey: false, ...clientOf(100, 180) })).toBe('pointer');
+    expect(surface.hoverCursor({ button: 0, metaKey: false, ...clientOf(100, 180) })).toBe(
+      'pointer'
+    );
     // Pan still outranks it.
     expect(surface.pressClaim({ ...pressAt(clientOf(100, 180)), metaKey: true })).toBe('pan');
     // Off its figure's paper the layer keeps its press.

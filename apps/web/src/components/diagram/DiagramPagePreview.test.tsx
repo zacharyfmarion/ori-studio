@@ -7,17 +7,26 @@ import { DiagramPagePreview } from './DiagramPagePreview';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
 let host: HTMLDivElement;
-let pending: { src: string; resolve: (canvas: HTMLCanvasElement) => void; reject: (error: Error) => void }[];
+let pending: {
+  src: string;
+  resolve: (canvas: HTMLCanvasElement) => void;
+  reject: (error: Error) => void;
+}[];
 const drawImage = vi.fn();
 
 beforeEach(() => {
   vi.useFakeTimers();
   pending = [];
   drawImage.mockClear();
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
-  vi.spyOn(picturePreviewCache, 'get').mockImplementation((src) => new Promise((resolve, reject) => {
-    pending.push({ src, resolve, reject });
-  }));
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage,
+  } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(picturePreviewCache, 'get').mockImplementation(
+    (src) =>
+      new Promise((resolve, reject) => {
+        pending.push({ src, resolve, reject });
+      })
+  );
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -28,10 +37,12 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
-const render = (src = 'old.svg', scale = 1) => act(() => root.render(
-  <DiagramPagePreview src={src} width={800} height={1100} scale={scale} />
-));
-const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(150); });
+const render = (src = 'old.svg', scale = 1) =>
+  act(() => root.render(<DiagramPagePreview src={src} width={800} height={1100} scale={scale} />));
+const settle = () =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(150);
+  });
 async function finish(index: number, width = 1600, height = 2200) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -84,16 +95,21 @@ describe('DiagramPagePreview', () => {
     await settle();
     await finish(0);
     // New paper: the portrait bitmap would be stretched into a landscape box.
-    act(() => root.render(<DiagramPagePreview src="landscape.svg" width={1100} height={800} scale={1} />));
+    act(() =>
+      root.render(<DiagramPagePreview src="landscape.svg" width={1100} height={800} scale={1} />)
+    );
     expect(host.querySelector('canvas')!.hidden).toBe(true);
     expect(host.querySelector('img')!.getAttribute('src')).toBe('landscape.svg');
   });
 
   it('reports each source once its own pixels are on screen', async () => {
     const onPaint = vi.fn();
-    const show = (src: string) => act(() => root.render(
-      <DiagramPagePreview src={src} width={800} height={1100} scale={1} onPaint={onPaint} />
-    ));
+    const show = (src: string) =>
+      act(() =>
+        root.render(
+          <DiagramPagePreview src={src} width={800} height={1100} scale={1} onPaint={onPaint} />
+        )
+      );
     show('old.svg');
     await settle();
     await finish(0);
@@ -132,7 +148,9 @@ describe('DiagramPagePreview', () => {
     await finish(0);
     render('old.svg', 3);
     await settle();
-    drawImage.mockImplementationOnce(() => { throw new Error('canvas exhausted'); });
+    drawImage.mockImplementationOnce(() => {
+      throw new Error('canvas exhausted');
+    });
     await finish(1);
     expect(host.querySelector('canvas')!.hidden).toBe(true);
     expect(host.querySelector('img')!.getAttribute('src')).toBe('old.svg');
@@ -140,35 +158,67 @@ describe('DiagramPagePreview', () => {
 });
 
 it('reuses an already rasterized step on remount without waiting for the zoom delay', () => {
-  const cached = document.createElement('canvas'); cached.width = 256; cached.height = 256;
+  const cached = document.createElement('canvas');
+  cached.width = 256;
+  cached.height = 256;
   vi.spyOn(picturePreviewCache, 'ready').mockReturnValue(cached);
-  act(() => root.render(<DiagramPagePreview src="cached.svg" width={256} height={256} scale={1} settleMs={0} />));
+  act(() =>
+    root.render(
+      <DiagramPagePreview src="cached.svg" width={256} height={256} scale={1} settleMs={0} />
+    )
+  );
   expect(drawImage).toHaveBeenLastCalledWith(cached, 0, 0);
   expect(host.querySelector('img')).toBeNull();
   expect(host.querySelector('canvas')!.hidden).toBe(false);
 });
 it('retains the vector if copying a cached bitmap cannot allocate a canvas', () => {
   vi.spyOn(picturePreviewCache, 'ready').mockReturnValue(document.createElement('canvas'));
-  drawImage.mockImplementationOnce(() => { throw new Error('no canvas'); });
+  drawImage.mockImplementationOnce(() => {
+    throw new Error('no canvas');
+  });
   render();
   expect(host.querySelector('canvas')!.hidden).toBe(true);
   expect(host.querySelector('img')!.getAttribute('src')).toBe('old.svg');
 });
 
 it('rasterizes new page and card sources before the zoom delay without an extra SVG paint, and keeps failure fallback', async () => {
-  act(() => root.render(<DiagramPagePreview src="step.svg" width={256} height={256} scale={1} vectorWhileLoading={false} />));
+  act(() =>
+    root.render(
+      <DiagramPagePreview
+        src="step.svg"
+        width={256}
+        height={256}
+        scale={1}
+        vectorWhileLoading={false}
+      />
+    )
+  );
   expect(host.querySelector('img')).toBeNull();
-  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
   expect(pending).toHaveLength(1);
   await finish(0, 256, 256);
   expect(host.querySelector('canvas')!.hidden).toBe(false);
   expect(host.querySelector('img')).toBeNull();
-  act(() => root.render(<DiagramPagePreview src="changed.svg" width={256} height={256} scale={1} vectorWhileLoading={false} />));
+  act(() =>
+    root.render(
+      <DiagramPagePreview
+        src="changed.svg"
+        width={256}
+        height={256}
+        scale={1}
+        vectorWhileLoading={false}
+      />
+    )
+  );
   // The previous bitmap stays until the change is drawn: no spinner, no extra SVG paint.
   expect(host.querySelector('canvas')!.hidden).toBe(false);
   expect(host.querySelector('img')).toBeNull();
   expect(host.querySelector('svg')).toBeNull();
-  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
   await act(async () => pending[1]!.reject(new Error('unavailable')));
   expect(host.querySelector('canvas')!.hidden).toBe(true);
   expect(host.querySelector('img')!.getAttribute('src')).toBe('changed.svg');
@@ -176,20 +226,46 @@ it('rasterizes new page and card sources before the zoom delay without an extra 
 
 it('waits for a square card measurement before rasterizing, rather than painting a guessed resolution first', async () => {
   let measure!: (entries: { contentRect: { width: number } }[]) => void;
-  vi.stubGlobal('ResizeObserver', class {
-    constructor(callback: typeof measure) { measure = callback; }
-    observe() {}
-    disconnect() {}
-  });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: typeof measure) {
+        measure = callback;
+      }
+      observe() {}
+      disconnect() {}
+    }
+  );
   try {
-    act(() => root.render(<DiagramPagePreview src="measured.svg" width={256} height={256} scale={1} autoSize settleMs={0} vectorWhileLoading={false} />));
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    act(() =>
+      root.render(
+        <DiagramPagePreview
+          src="measured.svg"
+          width={256}
+          height={256}
+          scale={1}
+          autoSize
+          settleMs={0}
+          vectorWhileLoading={false}
+        />
+      )
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(pending).toHaveLength(0);
     act(() => measure([{ contentRect: { width: 410 } }]));
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    expect(picturePreviewCache.get).toHaveBeenCalledWith('measured.svg', { width: 448, height: 448 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(picturePreviewCache.get).toHaveBeenCalledWith('measured.svg', {
+      width: 448,
+      height: 448,
+    });
     expect(pending).toHaveLength(1);
-  } finally { vi.unstubAllGlobals(); }
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it('copies a cached bitmap only once when its cache promise also resolves', async () => {

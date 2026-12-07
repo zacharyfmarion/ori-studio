@@ -3,7 +3,12 @@ import { useKeptAtCommit } from '../../../hooks/useKeptAtCommit';
 import type { FoldPaperSide } from '../../document/foldSequenceDocument';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
 import type { FoldPickIndex } from '../foldPicking';
-import { foldPlacedPlaneArrow, foldPosedPlace, type FoldPlacedArrowPicture, type FoldShownAction } from './foldPlacedArrow';
+import {
+  foldPlacedPlaneArrow,
+  foldPosedPlace,
+  type FoldPlacedArrowPicture,
+  type FoldShownAction,
+} from './foldPlacedArrow';
 import { foldPlacedModelProjector } from './foldPlacedMap';
 import type { FoldPosedPicture } from './useFoldPosedPreview';
 import type { FoldPlacedSettled } from './useFoldPlacedPane';
@@ -45,21 +50,28 @@ export function useFoldPlacedArrow(input: {
   seen: FoldPaperSide | null;
 }): FoldPlacedArrowPicture | null | undefined {
   const { placed, posed, action, index, settled, seen } = input;
-  const posedScene = posed.posed ? posed.view.placedScene ?? null : null;
+  const posedScene = posed.posed ? (posed.view.placedScene ?? null) : null;
   const arrow = useMemo(() => {
     if (!placed) return undefined;
     if (!action || !index) return null;
     if (!posed.posed) return foldPlacedPlaneArrow(action, index, seen);
     if (!settled || !posedScene || settled.scene !== posedScene) return null;
-    return foldPlacedPlaneArrow(action, index, seen, foldPosedPlace(action, index, foldPlacedModelProjector(settled, settled.built)));
+    return foldPlacedPlaneArrow(
+      action,
+      index,
+      seen,
+      foldPosedPlace(action, index, foldPlacedModelProjector(settled, settled.built))
+    );
   }, [placed, posed.posed, action, index, seen, settled, posedScene]);
 
-  const answer = posedScene ? posed.anchor ?? posedScene : null;
+  const answer = posedScene ? (posed.anchor ?? posedScene) : null;
   const kept = useKeptAtCommit<KeptArrow>((last) => {
-    if (answer && action && index && arrow) return last?.arrow !== arrow ? { answer, action, index, seen, arrow } : last;
+    if (answer && action && index && arrow)
+      return last?.arrow !== arrow ? { answer, action, index, seen, arrow } : last;
     return answer ? last : null;
   });
   if (arrow !== null || !kept) return arrow;
-  const same = kept.answer === answer && kept.action === action && kept.index === index && kept.seen === seen;
+  const same =
+    kept.answer === answer && kept.action === action && kept.index === index && kept.seen === seen;
   return same ? kept.arrow : null;
 }

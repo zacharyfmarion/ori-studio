@@ -81,9 +81,22 @@ export function DiagramPoseSimulatedView({
 
   const { size, atStored } = pose;
   const ghost = useMemo(() => {
-    if (!annotations || !size || !atStored || (annotations.annotations.length === 0 && !annotations.zoom)) return null;
-    const frame = simulatedCaptureFrame(annotations.bounds, SIMULATED_FRAME_PX, size.width, size.height);
-    const markup = frame ? poseGhostMarkup(annotations.annotations, frame, style, annotations.zoom) : null;
+    if (
+      !annotations ||
+      !size ||
+      !atStored ||
+      (annotations.annotations.length === 0 && !annotations.zoom)
+    )
+      return null;
+    const frame = simulatedCaptureFrame(
+      annotations.bounds,
+      SIMULATED_FRAME_PX,
+      size.width,
+      size.height
+    );
+    const markup = frame
+      ? poseGhostMarkup(annotations.annotations, frame, style, annotations.zoom)
+      : null;
     return markup ? { markup, ...size } : null;
   }, [annotations, size, atStored, style]);
 
@@ -92,7 +105,10 @@ export function DiagramPoseSimulatedView({
   const ready = pose.status === 'ready';
   const { viewportRef } = pose;
   useEffect(
-    () => (ready && registerLiveView ? registerLiveView({ setUpright: () => viewportRef.current?.setUpright() }) : undefined),
+    () =>
+      ready && registerLiveView
+        ? registerLiveView({ setUpright: () => viewportRef.current?.setUpright() })
+        : undefined,
     [ready, registerLiveView, viewportRef]
   );
   const note = useMemo(() => {
@@ -103,7 +119,10 @@ export function DiagramPoseSimulatedView({
           'Folding it here needs WebGL2. Its picture stays as it is.'
         );
       case 'no-pattern':
-        return t('panels:diagram.pose.simulatedNoPattern', 'Open its crease pattern in Edit to fold it here.');
+        return t(
+          'panels:diagram.pose.simulatedNoPattern',
+          'Open its crease pattern in Edit to fold it here.'
+        );
       case 'missing':
         return t(
           'panels:diagram.pose.simulatedMissing',
@@ -131,33 +150,36 @@ export function DiagramPoseSimulatedView({
         >
           {(canvasClassName) => (
             <>
-            <SimulatorViewport
-              ref={pose.viewportRef}
-              canvasKey="diagram-pose-simulated"
-              onCanvasChange={ignoreCanvas}
-              interactive={pose.status === 'ready'}
-              gpuActive={pose.runtime.gpuActive}
-              bitmapPresent
-              transparentBackground
-              // Its lines grow with the stage as the step's picture does when Pose shows it there.
-              creaseWidthReferenceEdge={poseCreaseReferenceEdge(simulatorDevicePixelRatio())}
-              creaseWidthShrinkExponent={1}
-              creaseWidthGrows
-              viewSettings={DEFAULT_SIMULATOR_SETTINGS}
-              paperStyle={paperStyle}
-              viewCube
-              initialView={opening}
-              pushCamera={pose.pushCamera}
-              pushRenderSettings={pose.runtime.setRenderSettings}
-              className={canvasClassName}
-              ariaLabel={t('panels:diagram.pose.viewSimulated', 'Simulated model: drag to turn it')}
-              perfSurface="diagram-pose-simulated"
-            />
-            {pose.held && (
-              <div className={styles.resume}>
-                <DiagramPoseResumeButton onResume={pose.resume} />
-              </div>
-            )}
+              <SimulatorViewport
+                ref={pose.viewportRef}
+                canvasKey="diagram-pose-simulated"
+                onCanvasChange={ignoreCanvas}
+                interactive={pose.status === 'ready'}
+                gpuActive={pose.runtime.gpuActive}
+                bitmapPresent
+                transparentBackground
+                // Its lines grow with the stage as the step's picture does when Pose shows it there.
+                creaseWidthReferenceEdge={poseCreaseReferenceEdge(simulatorDevicePixelRatio())}
+                creaseWidthShrinkExponent={1}
+                creaseWidthGrows
+                viewSettings={DEFAULT_SIMULATOR_SETTINGS}
+                paperStyle={paperStyle}
+                viewCube
+                initialView={opening}
+                pushCamera={pose.pushCamera}
+                pushRenderSettings={pose.runtime.setRenderSettings}
+                className={canvasClassName}
+                ariaLabel={t(
+                  'panels:diagram.pose.viewSimulated',
+                  'Simulated model: drag to turn it'
+                )}
+                perfSurface="diagram-pose-simulated"
+              />
+              {pose.held && (
+                <div className={styles.resume}>
+                  <DiagramPoseResumeButton onResume={pose.resume} />
+                </div>
+              )}
             </>
           )}
         </DiagramPoseStage>
@@ -194,7 +216,13 @@ function DiagramSimulatedTransport({ pose }: { pose: DiagramSimulatedPose }) {
       >
         <RotateCcw size={15} />
       </IconButton>
-      <IconButton size="sm" title={`${play} (Space)`} aria-label={play} disabled={disabled} onClick={pose.togglePlay}>
+      <IconButton
+        size="sm"
+        title={`${play} (Space)`}
+        aria-label={play}
+        disabled={disabled}
+        onClick={pose.togglePlay}
+      >
         {pose.playing ? <Pause size={15} /> : <Play size={15} />}
       </IconButton>
       <IconButton
@@ -217,7 +245,9 @@ function DiagramSimulatedTransport({ pose }: { pose: DiagramSimulatedPose }) {
         aria-valuetext={t('panels:diagram.pose.percent', '{{value}}%', { value: percent })}
         onChange={pose.scrub}
       />
-      <output className={styles.percent}>{t('panels:diagram.pose.percent', '{{value}}%', { value: percent })}</output>
+      <output className={styles.percent}>
+        {t('panels:diagram.pose.percent', '{{value}}%', { value: percent })}
+      </output>
     </>
   );
 }

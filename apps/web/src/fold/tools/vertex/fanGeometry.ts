@@ -58,7 +58,11 @@ const sector = (from: number, to: number): number => {
  * The fan from `center` toward each of `toward`, counter-clockwise; null when
  * a point is the center or two rays point the same way.
  */
-export function fanToward(center: Point, toward: readonly Point[], stopAtPoints = false): FoldFanGiven | null {
+export function fanToward(
+  center: Point,
+  toward: readonly Point[],
+  stopAtPoints = false
+): FoldFanGiven | null {
   const rays: { angle: number; ray: Point; length: number }[] = [];
   for (const q of toward) {
     const dx = q.x - center.x;
@@ -74,7 +78,11 @@ export function fanToward(center: Point, toward: readonly Point[], stopAtPoints 
   for (let k = 0; k < n; k += 1) {
     if (sector(rays[k]!.angle, rays[(k + 1) % n]!.angle) <= SAME_RAY) return null;
   }
-  return { center, rays: rays.map((each) => each.ray), ...(stopAtPoints ? { limits: rays.map(each => each.length) } : {}) };
+  return {
+    center,
+    rays: rays.map((each) => each.ray),
+    ...(stopAtPoints ? { limits: rays.map((each) => each.length) } : {}),
+  };
 }
 
 /** The region a scene point lies in; null at the center itself. */
@@ -96,10 +104,12 @@ export function fanHingeRay(fan: FoldFanGiven, k: number): Point | null {
   const angles = fan.rays.map(angleOf);
   const lo = angles[k]!;
   const hi = k < 2 ? angles[k + 1]! : angles[0]! + 2 * Math.PI;
-  const sign = (slot: number) => slot % 2 === 0 ? -1 : 1;
+  const sign = (slot: number) => (slot % 2 === 0 ? -1 : 1);
   const others = angles.reduce((sum, angle, i) => sum + sign(i <= k ? i : i + 1) * angle, 0);
   const angle = (Math.PI - others) / sign(k + 1);
-  return angle > lo + SAME_RAY && angle < hi - SAME_RAY ? { x: Math.cos(angle), y: Math.sin(angle) } : null;
+  return angle > lo + SAME_RAY && angle < hi - SAME_RAY
+    ? { x: Math.cos(angle), y: Math.sin(angle) }
+    : null;
 }
 
 /** The direction halfway round region `k`, unit, in the scene frame. */
@@ -132,7 +142,10 @@ export function fanRegionWedges(fan: FoldFanGiven, k: number): FoldModelLine[][]
 }
 
 /** The parts of a convex polygon inside a region's wedges (`fanRegionWedges`), the empty ones dropped. */
-export function clipToWedges(polygon: readonly Point[], wedges: readonly (readonly FoldModelLine[])[]): Point[][] {
+export function clipToWedges(
+  polygon: readonly Point[],
+  wedges: readonly (readonly FoldModelLine[])[]
+): Point[][] {
   const parts: Point[][] = [];
   for (const lines of wedges) {
     let piece: Point[] = [...polygon];
@@ -172,7 +185,11 @@ function cellToward(index: FoldPickIndex, center: Point, direction: Point) {
  * first in the stack: every layer, or the first `layers` from the side the
  * direction names. Empty off the paper.
  */
-function cutLayers(stack: readonly number[], direction: FoldDirection, layers: number | null): number[] {
+function cutLayers(
+  stack: readonly number[],
+  direction: FoldDirection,
+  layers: number | null
+): number[] {
   const count = layers === null ? stack.length : Math.min(stack.length, Math.max(1, layers));
   return direction === 'valley' ? stack.slice(0, count) : stack.slice(stack.length - count);
 }
@@ -196,13 +213,17 @@ export function fanStayer(
   for (const offset of [0, 0.07, -0.07, 0.17, -0.17]) {
     const a = angleOf(middle) + offset;
     const toward = { x: Math.cos(a), y: Math.sin(a) };
-    if (fanRegionAt(fan, { x: fan.center.x + toward.x, y: fan.center.y + toward.y }) !== k) continue;
+    if (fanRegionAt(fan, { x: fan.center.x + toward.x, y: fan.center.y + toward.y }) !== k)
+      continue;
     const cell = cellToward(index, fan.center, toward);
     const ray = rayLine(fan.center, toward);
     if (!cell || !ray) continue;
     const reach = reachIn(cell.polygon, ray);
     if (!(reach > 0)) continue;
-    const at = { x: fan.center.x + toward.x * reach / 2, y: fan.center.y + toward.y * reach / 2 };
+    const at = {
+      x: fan.center.x + (toward.x * reach) / 2,
+      y: fan.center.y + (toward.y * reach) / 2,
+    };
     if (!strictlyInside(cell.polygon, at)) continue;
     const cut = cutLayers(cell.stack, direction, layers);
     const far = direction === 'valley' ? cut[cut.length - 1] : cut[0];
@@ -214,16 +235,30 @@ export function fanStayer(
 
 /** An interior point may name material; a point on a subdivision cannot. */
 function strictlyInside(polygon: readonly Point[], p: Point): boolean {
-  return insideConvex(polygon, p) && polygon.every((a, i) => {
-    const b = polygon[(i + 1) % polygon.length]!;
-    return Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) > 1e-9 * Math.hypot(b.x - a.x, b.y - a.y);
-  });
+  return (
+    insideConvex(polygon, p) &&
+    polygon.every((a, i) => {
+      const b = polygon[(i + 1) % polygon.length]!;
+      return (
+        Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) >
+        1e-9 * Math.hypot(b.x - a.x, b.y - a.y)
+      );
+    })
+  );
 }
 
 /** Read the stack beside a precrease junction using an interior witness. */
 export function fanLayerProbe(index: FoldPickIndex, center: Point): Point {
-  const points = [center, ...Array.from({ length: 24 }, (_, k) => ({ x: center.x + 8e-6 * Math.cos(0.137 + k * 2.399963229728653), y: center.y + 8e-6 * Math.sin(0.137 + k * 2.399963229728653) }))];
-  return points.find(p => index.subfaces.some(cell => strictlyInside(cell.polygon, p))) ?? center;
+  const points = [
+    center,
+    ...Array.from({ length: 24 }, (_, k) => ({
+      x: center.x + 8e-6 * Math.cos(0.137 + k * 2.399963229728653),
+      y: center.y + 8e-6 * Math.sin(0.137 + k * 2.399963229728653),
+    })),
+  ];
+  return (
+    points.find((p) => index.subfaces.some((cell) => strictlyInside(cell.polygon, p))) ?? center
+  );
 }
 
 /** One given crease on one layer: where it runs on the folded pane and on the sheet, and its letter from the front. */
@@ -236,7 +271,8 @@ export interface FoldFanCreasePiece {
 }
 
 /** The other letter. */
-const otherLetter = (letter: FoldLetter): FoldLetter => (letter === 'valley' ? 'mountain' : 'valley');
+const otherLetter = (letter: FoldLetter): FoldLetter =>
+  letter === 'valley' ? 'mountain' : 'valley';
 
 /**
  * The given creases the fan makes: on every layer it cuts at the center, each
@@ -265,11 +301,16 @@ export function fanGivenCreases(
       if (fan.limits) {
         // Flat precreases subdivide one layer into several faces. Walk their
         // contiguous ray intervals with the same sheet-to-scene transform.
-        const intervals = scene.faces.flatMap((piece, f) => {
-          if (!scene.face_transforms[f]?.every((value, i) => Math.abs(value - transform[i]!) < 1e-9)) return [];
-          const chord = chordOfConvex(piece.outline, ray.line);
-          return chord ? [[chord[0] - ray.from, chord[1] - ray.from] as const] : [];
-        }).sort((a, b) => a[0] - b[0]);
+        const intervals = scene.faces
+          .flatMap((piece, f) => {
+            if (
+              !scene.face_transforms[f]?.every((value, i) => Math.abs(value - transform[i]!) < 1e-9)
+            )
+              return [];
+            const chord = chordOfConvex(piece.outline, ray.line);
+            return chord ? [[chord[0] - ray.from, chord[1] - ray.from] as const] : [];
+          })
+          .sort((a, b) => a[0] - b[0]);
         for (const [lo, hi] of intervals) {
           if (lo <= reach + 1e-9 && hi > reach) reach = hi;
         }
@@ -295,7 +336,9 @@ export function fanGivenCreases(
  * The given creases as the folded pane shows them: per ray, from the center
  * as far as any layer it cuts reaches — the layers lie over one another there.
  */
-export function fanGivenOnFolded(pieces: readonly FoldFanCreasePiece[]): (readonly [Point, Point])[] {
+export function fanGivenOnFolded(
+  pieces: readonly FoldFanCreasePiece[]
+): (readonly [Point, Point])[] {
   const longest = new Map<number, readonly [Point, Point]>();
   const length = ([a, b]: readonly [Point, Point]) => Math.hypot(b.x - a.x, b.y - a.y);
   for (const piece of pieces) {

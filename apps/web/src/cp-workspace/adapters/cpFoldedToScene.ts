@@ -8,10 +8,7 @@ import type {
   PaperScene,
   ScenePoint,
 } from '@treemaker/origami-simulator';
-import {
-  CP_PAPER_RECT,
-  cpModelToSvg,
-} from '../../lib/creasePatternViewport';
+import { CP_PAPER_RECT, cpModelToSvg } from '../../lib/creasePatternViewport';
 import {
   DEFAULT_PAPER_STYLE,
   PT_TO_CSS_PX,
@@ -317,7 +314,8 @@ function onRing(ring: readonly Point[], point: Point, tolerance: number): boolea
     const length2 = dx * dx + dy * dy;
     const t = length2 > 0 ? ((point.x - a.x) * dx + (point.y - a.y) * dy) / length2 : 0;
     const clamped = Math.min(1, Math.max(0, t));
-    if (Math.hypot(point.x - (a.x + dx * clamped), point.y - (a.y + dy * clamped)) <= tolerance) return true;
+    if (Math.hypot(point.x - (a.x + dx * clamped), point.y - (a.y + dy * clamped)) <= tolerance)
+      return true;
   }
   return false;
 }
@@ -328,7 +326,10 @@ function pointInRing(ring: readonly Point[], point: Point): boolean {
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const a = ring[i]!;
     const b = ring[j]!;
-    if (a.y > point.y !== b.y > point.y && point.x < a.x + ((point.y - a.y) / (b.y - a.y)) * (b.x - a.x)) {
+    if (
+      a.y > point.y !== b.y > point.y &&
+      point.x < a.x + ((point.y - a.y) / (b.y - a.y)) * (b.x - a.x)
+    ) {
       inside = !inside;
     }
   }
@@ -466,7 +467,12 @@ class FoldedBuilder {
    * that come within reach of it. A polygon nothing reaches draws nothing, and
    * that is most of a large region: the shadow only ever hugs its boundary.
    */
-  addShadowRing(ring: Point[], edges: readonly ShadowEdge[], width: number, strength: number): void {
+  addShadowRing(
+    ring: Point[],
+    edges: readonly ShadowEdge[],
+    width: number,
+    strength: number
+  ): void {
     const near = occluderEdgesNear(ring, edges, width);
     if (near.length === 0) return;
     const start = this.shadowEdges.length / 4;
@@ -785,7 +791,10 @@ export interface FoldedFaceInk {
 }
 
 /** The override one piece of a face is filled by: its face's, with the clip's tint where the piece is clipped. */
-export function pieceInk(faces: ReadonlyMap<number, FoldedFaceInk> | undefined, piece: PaperFaceItem): FoldedFaceInk | undefined {
+export function pieceInk(
+  faces: ReadonlyMap<number, FoldedFaceInk> | undefined,
+  piece: PaperFaceItem
+): FoldedFaceInk | undefined {
   const ink = faces?.get(piece.face);
   return piece.clipped && ink?.clipTint ? { ...ink, tint: ink.clipTint } : ink;
 }
@@ -873,7 +882,10 @@ export function foldedSceneLocalGeometry(
     builder.depth = (index + 1) / steps;
     if (item.kind === 'face') {
       lastFill = index;
-      builder.addFillRegion(item.rings.map((ring) => ring.map(scenePoint)), fill(item));
+      builder.addFillRegion(
+        item.rings.map((ring) => ring.map(scenePoint)),
+        fill(item)
+      );
       // At the face's own depth, which the depth test passes over its fill.
       faceOutlineLines(item).forEach(stroke);
     } else if (item.kind === 'line') {
@@ -901,12 +913,19 @@ export function paperSceneToFoldedGeometry(
   effective: PaperStyle,
   ink: FoldedSceneInk = {}
 ): FoldedGeometry {
-  if (hasConnectedDrawing(scene)) return {
-    fills: { position: new Float32Array(), color: new Float32Array(), count: 0 },
-    strokes: { a: new Float32Array(), b: new Float32Array(), color: new Float32Array(), widthMul: new Float32Array(), count: 0 },
-    // The pane's one picture: the whole depth range, in the pane's user space.
-    spreads: [{ key: 'scene', geometry: spreadGeometry(scene, effective, ink) }],
-  };
+  if (hasConnectedDrawing(scene))
+    return {
+      fills: { position: new Float32Array(), color: new Float32Array(), count: 0 },
+      strokes: {
+        a: new Float32Array(),
+        b: new Float32Array(),
+        color: new Float32Array(),
+        widthMul: new Float32Array(),
+        count: 0,
+      },
+      // The pane's one picture: the whole depth range, in the pane's user space.
+      spreads: [{ key: 'scene', geometry: spreadGeometry(scene, effective, ink) }],
+    };
   const local = foldedSceneLocalGeometry(scene, effective, ink);
   return {
     fills: {
@@ -995,7 +1014,10 @@ function someFaceSeeThrough(faces: FoldedSceneInk['faces']): boolean {
 function faceInkKey(faces: ReadonlyMap<number, FoldedFaceInk>): string {
   return [...faces]
     .sort(([l], [r]) => l - r)
-    .map(([face, { tint, clipTint, alpha }]) => `${face}:${tint ? tint.join(',') : ''}:${clipTint ? clipTint.join(',') : ''}:${alpha ?? ''}`)
+    .map(
+      ([face, { tint, clipTint, alpha }]) =>
+        `${face}:${tint ? tint.join(',') : ''}:${clipTint ? clipTint.join(',') : ''}:${alpha ?? ''}`
+    )
     .join(';');
 }
 
@@ -1028,7 +1050,9 @@ const sceneGeometryCache = new WeakMap<
 function sceneInkKey(style: PaperStyle): string {
   const pens = PAPER_LINE_ROLES.map((role) => {
     const pen = penForRole(style, role);
-    return pen ? `${role}${pen.color}${pen.width}${pen.dash ? `/${pen.dash.join(',')}` : ''}` : role;
+    return pen
+      ? `${role}${pen.color}${pen.width}${pen.dash ? `/${pen.dash.join(',')}` : ''}`
+      : role;
   });
   return `${style.paper.front}${style.paper.back}|${style.erode}|${pens.join('|')}`;
 }
@@ -1518,7 +1542,12 @@ export function cpContradictionFaceFills(
     for (const p of ring) flat.push(p.x, p.y);
     for (const i of earcut(flat)) {
       position.push(flat[i * 2], flat[i * 2 + 1]);
-      color.push(CONTRADICTION_FILL[0], CONTRADICTION_FILL[1], CONTRADICTION_FILL[2], CONTRADICTION_FILL[3]);
+      color.push(
+        CONTRADICTION_FILL[0],
+        CONTRADICTION_FILL[1],
+        CONTRADICTION_FILL[2],
+        CONTRADICTION_FILL[3]
+      );
     }
   };
   for (const figure of figures) {

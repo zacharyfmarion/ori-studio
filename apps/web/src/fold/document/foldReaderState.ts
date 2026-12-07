@@ -79,11 +79,19 @@ export function readFoldReaderState(value: unknown): FoldReaderState | null {
 
 /** The reader state as written. */
 export function writeFoldReaderState(state: FoldReaderState): Record<string, unknown> {
-  return { v: state.v, sequenceId: state.sequenceId, cursor: state.cursor, activeChild: { ...state.activeChild } };
+  return {
+    v: state.v,
+    sequenceId: state.sequenceId,
+    cursor: state.cursor,
+    activeChild: { ...state.activeChild },
+  };
 }
 
 /** The active path the reader follows in `document`. */
-export function foldReaderActivePath(document: FoldSequenceDocument, state: FoldReaderState): FoldStepNode[] {
+export function foldReaderActivePath(
+  document: FoldSequenceDocument,
+  state: FoldReaderState
+): FoldStepNode[] {
   return activePath(foldStepTree(document.steps), state.activeChild);
 }
 
@@ -94,7 +102,10 @@ export function foldReaderActivePath(document: FoldSequenceDocument, state: Fold
  * a file, and for anything that replaces the document with no `before` to
  * find a cursor's ancestors in.
  */
-export function settleFoldReaderState(state: FoldReaderState, document: FoldSequenceDocument): FoldReaderState {
+export function settleFoldReaderState(
+  state: FoldReaderState,
+  document: FoldSequenceDocument
+): FoldReaderState {
   if (state.sequenceId !== document.id) return initialFoldReaderState(document.id);
   const tree = foldStepTree(document.steps);
   const cursor = state.cursor !== null && tree.byId.has(state.cursor) ? state.cursor : null;
@@ -157,7 +168,9 @@ export function reconcileFoldReaderState(
   const reconciled = withState(state, cursor, survivingChildren(afterTree, state.activeChild));
   if (cause !== 'redo') return reconciled;
   const restored = after.steps.filter((node) => !beforeTree.byId.has(node.id));
-  const topmost = restored.filter((node) => node.parent === null || beforeTree.byId.has(node.parent));
+  const topmost = restored.filter(
+    (node) => node.parent === null || beforeTree.byId.has(node.parent)
+  );
   const target = topmost[topmost.length - 1];
   return target ? withFoldCursor(reconciled, after, target.id) : reconciled;
 }
@@ -173,7 +186,10 @@ function survivingAncestor(before: FoldStepTree, after: FoldStepTree, id: string
 }
 
 /** The active children that are still children of their step. */
-function survivingChildren(tree: FoldStepTree, activeChild: FoldActiveChildren): FoldActiveChildren {
+function survivingChildren(
+  tree: FoldStepTree,
+  activeChild: FoldActiveChildren
+): FoldActiveChildren {
   const kept = Object.entries(activeChild).filter(([key, id]) => {
     const child = tree.byId.get(id);
     return child !== undefined && parentKey(child) === key;

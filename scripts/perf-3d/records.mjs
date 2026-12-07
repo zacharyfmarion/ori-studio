@@ -36,13 +36,24 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CAMERA_ORBITS, checkoutInfo, launchBrowser, load, machine, options, perfDir, stats } from './lib.mjs';
+import {
+  CAMERA_ORBITS,
+  checkoutInfo,
+  launchBrowser,
+  load,
+  machine,
+  options,
+  perfDir,
+  stats,
+} from './lib.mjs';
 import { decodePng } from './png.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const opt = options();
 if (!opt.get('repo') || !opt.get('records')) {
-  throw new Error('usage: node scripts/perf-3d/records.mjs --repo <checkout> --records <file> --engine chromium|webkit [--name facecap] [--label <label>] [--run 1]');
+  throw new Error(
+    'usage: node scripts/perf-3d/records.mjs --repo <checkout> --records <file> --engine chromium|webkit [--name facecap] [--label <label>] [--run 1]'
+  );
 }
 const repo = resolve(opt.get('repo'));
 const engine = opt.get('engine', 'chromium');
@@ -64,13 +75,18 @@ function readRecords(path) {
     .split('\n')
     .flatMap((line) => {
       const at = line.indexOf('MEASURE {');
-      const json = at >= 0 ? line.slice(at + 'MEASURE '.length) : line.startsWith('{') ? line : null;
+      const json =
+        at >= 0 ? line.slice(at + 'MEASURE '.length) : line.startsWith('{') ? line : null;
       return json ? [JSON.parse(json)] : [];
     });
 }
 const records = readRecords(resolve(opt.get('records')));
 if (!records.length) throw new Error(`no record in ${opt.get('records')}`);
-const slug = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const slug = (text) =>
+  String(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 
 // ---- The checkout's modules for the browser ----------------------------------
 const bundle = perfDir(label, 'records-build', 'app.js');
@@ -103,18 +119,32 @@ await build({
 // ---- The page ---------------------------------------------------------------------
 const ORIGIN = 'http://perf3d.test';
 const files = {
-  '/': { type: 'text/html', body: '<!doctype html><meta charset="utf-8"><title>records</title><script src="/gl-shim.js"></script><script type="module" src="/records-page.js"></script>' },
-  '/gl-shim.js': { type: 'text/javascript', body: readFileSync(join(here, 'browser', 'gl-shim.js'), 'utf8') },
-  '/records-page.js': { type: 'text/javascript', body: readFileSync(join(here, 'browser', 'records-page.js'), 'utf8') },
+  '/': {
+    type: 'text/html',
+    body: '<!doctype html><meta charset="utf-8"><title>records</title><script src="/gl-shim.js"></script><script type="module" src="/records-page.js"></script>',
+  },
+  '/gl-shim.js': {
+    type: 'text/javascript',
+    body: readFileSync(join(here, 'browser', 'gl-shim.js'), 'utf8'),
+  },
+  '/records-page.js': {
+    type: 'text/javascript',
+    body: readFileSync(join(here, 'browser', 'records-page.js'), 'utf8'),
+  },
   '/app.js': { type: 'text/javascript', body: readFileSync(bundle, 'utf8') },
   '/records.json': { type: 'application/json', body: JSON.stringify(records) },
 };
 const headed = opt.has('headed');
 const browser = await launchBrowser(engine, { headed });
-const context = await browser.newContext({ viewport: { width: 800, height: 600 }, serviceWorkers: 'block' });
+const context = await browser.newContext({
+  viewport: { width: 800, height: 600 },
+  serviceWorkers: 'block',
+});
 await context.route(`${ORIGIN}/**`, (route) => {
   const file = files[new URL(route.request().url()).pathname];
-  return file ? route.fulfill({ status: 200, contentType: file.type, body: file.body }) : route.fulfill({ status: 404, body: '' });
+  return file
+    ? route.fulfill({ status: 200, contentType: file.type, body: file.body })
+    : route.fulfill({ status: 404, body: '' });
 });
 const page = await context.newPage();
 const pageErrors = [];
@@ -128,7 +158,8 @@ await page.waitForFunction(() => window.__recordsReady === true, null, { timeout
 const maxLoad = opt.has('max-load') ? Number(opt.get('max-load')) : null;
 const loadWait = async () => {
   const started = Date.now();
-  while (maxLoad !== null && load()[0] > maxLoad && Date.now() - started < 20 * 60_000) await page.waitForTimeout(5000);
+  while (maxLoad !== null && load()[0] > maxLoad && Date.now() - started < 20 * 60_000)
+    await page.waitForTimeout(5000);
   return Math.round((Date.now() - started) / 1000);
 };
 const summary = (xs) => {
@@ -151,17 +182,41 @@ const results = {
   load: { start: load() },
   rows: [],
 };
-const save = () => writeFileSync(join(out, 'results.json'), JSON.stringify(results, null, 1) + '\n');
-const shim = (value) => page.evaluate((v) => window.__records.setShim({ all: false, byName: false, timer: false, skip: false, sync: false, controlGroup: -1, skipDraw: -1, ...v }), value);
+const save = () =>
+  writeFileSync(join(out, 'results.json'), JSON.stringify(results, null, 1) + '\n');
+const shim = (value) =>
+  page.evaluate(
+    (v) =>
+      window.__records.setShim({
+        all: false,
+        byName: false,
+        timer: false,
+        skip: false,
+        sync: false,
+        controlGroup: -1,
+        skipDraw: -1,
+        ...v,
+      }),
+    value
+  );
 
-log(`${engine} ${results.browserVersion}${headed ? ' headed' : ' headless'}, ${label}, ${records.length} records, out ${out}`);
+log(
+  `${engine} ${results.browserVersion}${headed ? ' headed' : ' headless'}, ${label}, ${records.length} records, out ${out}`
+);
 for (const [index, record] of records.entries()) {
   const waitedForLoadS = await loadWait();
-  const row = { index, label: record.label, load: load(), ...(maxLoad !== null ? { waitedForLoadS } : {}) };
+  const row = {
+    index,
+    label: record.label,
+    load: load(),
+    ...(maxLoad !== null ? { waitedForLoadS } : {}),
+  };
   results.rows.push(row);
   try {
     Object.assign(row, await page.evaluate((i) => window.__records.load(i), index));
-    log(`record ${index} (${record.label}): load ${row.load.join(' ')}, mesh loaded in ${row.loadMs.toFixed(1)} ms`);
+    log(
+      `record ${index} (${record.label}): load ${row.load.join(' ')}, mesh loaded in ${row.loadMs.toFixed(1)} ms`
+    );
     // Pixels, under the control when one is asked for.
     await shim(controlled ? { controlGroup: control, skipDraw: controlDraw } : {});
     row.pixels = [];
@@ -180,11 +235,17 @@ for (const [index, record] of records.entries()) {
     if (blank) log(`  ${blank} of ${row.pixels.length} captures drew nothing`);
     if (!controlled) {
       await shim({ all: true });
-      const calls = await page.evaluate((orbits) => window.__records.time(orbits, { count: 1, warm: 0 }), CAMERA_ORBITS);
+      const calls = await page.evaluate(
+        (orbits) => window.__records.time(orbits, { count: 1, warm: 0 }),
+        CAMERA_ORBITS
+      );
       row.callsPerFrame = calls.map((c) => c.calls[0]);
       if (engine === 'chromium') {
         await shim({ timer: true });
-        const gpu = await page.evaluate(([orbits, n]) => window.__records.time(orbits, { count: n, warm: 1 }), [[CAMERA_ORBITS[0], CAMERA_ORBITS[8]], count]);
+        const gpu = await page.evaluate(
+          ([orbits, n]) => window.__records.time(orbits, { count: n, warm: 1 }),
+          [[CAMERA_ORBITS[0], CAMERA_ORBITS[8]], count]
+        );
         row.gpuMs = summary(gpu.flatMap((c) => c.gpuMs));
       }
       // Each timed frame waits for the GPU (a 1 px readback before its
@@ -193,12 +254,21 @@ for (const [index, record] of records.entries()) {
       // worker's share of it.
       await shim({ sync: true });
       row.loadAtFrames = load();
-      const timed = await page.evaluate(([orbits, n]) => window.__records.time(orbits, { count: n, warm: 2 }), [CAMERA_ORBITS, count]);
+      const timed = await page.evaluate(
+        ([orbits, n]) => window.__records.time(orbits, { count: n, warm: 2 }),
+        [CAMERA_ORBITS, count]
+      );
       await shim({});
       row.frameMs = summary(timed.flatMap((c) => c.frameMs));
       row.issueMs = summary(timed.flatMap((c) => c.issueMs));
       row.syncMs = summary(timed.flatMap((c) => c.syncMs));
-      row.cameras = timed.map((c) => ({ frameMs: stats(c.frameMs).median, issueMs: stats(c.issueMs).median, draws: c.draws[0], clears: c.clears[0], tris: c.tris[0] }));
+      row.cameras = timed.map((c) => ({
+        frameMs: stats(c.frameMs).median,
+        issueMs: stats(c.issueMs).median,
+        draws: c.draws[0],
+        clears: c.clears[0],
+        tris: c.tris[0],
+      }));
       log(
         `  frame ${row.frameMs.median} ms (p95 ${row.frameMs.p95}), render call ${row.issueMs.median} ms, readback wait ${row.syncMs.median} ms, ` +
           `WebGL calls ${Math.min(...row.callsPerFrame)}-${Math.max(...row.callsPerFrame)}${row.gpuMs ? `, GPU timer ${row.gpuMs.median} ms` : ''}`

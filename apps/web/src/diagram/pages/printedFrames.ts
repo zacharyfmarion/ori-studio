@@ -27,11 +27,15 @@ const NO_ZOOMS: PrintedZooms = new Map();
 let current: PrintedFrames = NONE;
 let currentZooms: PrintedZooms = NO_ZOOMS;
 const NO_LAYOUT = { pages: null, document: null };
-let currentLayout: { pages: PreparedDiagramPages | null; document: DiagramDocument | null } = NO_LAYOUT;
+let currentLayout: { pages: PreparedDiagramPages | null; document: DiagramDocument | null } =
+  NO_LAYOUT;
 const listeners = new Set<() => void>();
 
 /** Each step's printed frame size in a layout of `document`'s pages. */
-export function printedFrames(pages: PreparedDiagramPages | null, document: DiagramDocument | null): PrintedFrames {
+export function printedFrames(
+  pages: PreparedDiagramPages | null,
+  document: DiagramDocument | null
+): PrintedFrames {
   if (!pages || !document) return NONE;
   const steps = new Map(stepsOf(document).map((step) => [step.id, step]));
   const sizes = new Map<string, number>();
@@ -49,12 +53,24 @@ export function printedFrames(pages: PreparedDiagramPages | null, document: Diag
 export function printedZooms(pages: PreparedDiagramPages | null): PrintedZooms {
   if (!pages) return NO_ZOOMS;
   const zooms = new Map<string, PrintedZoom>();
-  for (const page of pages.layout.pages) for (const cell of page.cells) if (cell.zoom) zooms.set(cell.stepId, cell.zoom);
+  for (const page of pages.layout.pages)
+    for (const cell of page.cells) if (cell.zoom) zooms.set(cell.stepId, cell.zoom);
   return zooms.size > 0 ? zooms : NO_ZOOMS;
 }
 
-function publish(next: PrintedFrames, nextZooms: PrintedZooms = NO_ZOOMS, pages: PreparedDiagramPages | null = null, document: DiagramDocument | null = null): void {
-  if (next === current && nextZooms === currentZooms && pages === currentLayout.pages && document === currentLayout.document) return;
+function publish(
+  next: PrintedFrames,
+  nextZooms: PrintedZooms = NO_ZOOMS,
+  pages: PreparedDiagramPages | null = null,
+  document: DiagramDocument | null = null
+): void {
+  if (
+    next === current &&
+    nextZooms === currentZooms &&
+    pages === currentLayout.pages &&
+    document === currentLayout.document
+  )
+    return;
   currentLayout = pages ? { pages, document } : NO_LAYOUT;
   current = next;
   currentZooms = nextZooms;
@@ -73,10 +89,18 @@ const readZooms = () => currentZooms;
  * Publish the printed frames of `pages`, laid out from `document`, while the
  * caller is mounted: the Diagram panel, which lays the pages out.
  */
-export function usePublishPrintedFrames(pages: PreparedDiagramPages | null, document: DiagramDocument | null): void {
+export function usePublishPrintedFrames(
+  pages: PreparedDiagramPages | null,
+  document: DiagramDocument | null
+): void {
   useEffect(() => {
     // Laid out from the document it is: a layout of an earlier one says nothing of it.
-    publish(printedFrames(pages, document), pages && document ? printedZooms(pages) : NO_ZOOMS, pages, document);
+    publish(
+      printedFrames(pages, document),
+      pages && document ? printedZooms(pages) : NO_ZOOMS,
+      pages,
+      document
+    );
   }, [pages, document]);
   useEffect(() => () => publish(NONE), []);
 }

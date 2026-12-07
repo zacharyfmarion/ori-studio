@@ -31,7 +31,10 @@ import { createPoseController, type PoseControllerListener } from './poseControl
 import type { DiagramLinkedPose } from './useDiagramLinkedPose';
 
 /** A crease pattern's paper verbs: the side whose colour it is on, and its paper turned over on its back. */
-export type CreasePatternPaperRequest = Extract<LinkedPoseRequest, { verb: 'paper-side' | 'flip-creases' }>;
+export type CreasePatternPaperRequest = Extract<
+  LinkedPoseRequest,
+  { verb: 'paper-side' | 'flip-creases' }
+>;
 
 /** A controller's listener for a verb no view watches: a crease pattern folds nothing to show. */
 const UNWATCHED: PoseControllerListener = {
@@ -56,7 +59,10 @@ function shownRender(stepId: string): DiagramCreasePatternRender | null {
  * step, and for Flip creases on a step not on its back, which has no such
  * field.
  */
-export function creasePatternPaperShows(stepId: string, request: CreasePatternPaperRequest): boolean | null {
+export function creasePatternPaperShows(
+  stepId: string,
+  request: CreasePatternPaperRequest
+): boolean | null {
   const render = shownRender(stepId);
   if (!render) return null;
   if (request.verb === 'paper-side') return creasePatternSide(render) === request.side;

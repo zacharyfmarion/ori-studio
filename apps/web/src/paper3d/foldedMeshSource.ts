@@ -117,10 +117,7 @@ export class FoldedMeshSource {
     private readonly maskRuns?: SpatialMaskCopy['runs']
   ) {}
 
-  static create(
-    canvas: OffscreenCanvas,
-    payload: Folded3dMeshPayload
-  ): FoldedMeshSource | null {
+  static create(canvas: OffscreenCanvas, payload: Folded3dMeshPayload): FoldedMeshSource | null {
     const core = GlCore.create(canvas);
     if (!core) return null;
     const dim = payload.textureDim;
@@ -139,7 +136,12 @@ export class FoldedMeshSource {
       const spatialPlan = spatial ? prepareSpatialDrawPlan(spatial, spatialSchedule) : undefined;
       const spatialInk =
         spatial && spatialPlan
-          ? prepareSpatialInkPlan(spatial, spatialPlan, new Uint32Array(payload.edgeIndices), spatialSchedule)
+          ? prepareSpatialInkPlan(
+              spatial,
+              spatialPlan,
+              new Uint32Array(payload.edgeIndices),
+              spatialSchedule
+            )
           : undefined;
       // Each mask the plans would write in more than one call, copied into one
       // run of a second index buffer the mesh holds beside its own, and freed
@@ -152,7 +154,8 @@ export class FoldedMeshSource {
         core.gl.bindFramebuffer(core.gl.FRAMEBUFFER, null);
         // Three coverage bits and the ink's rank field in bits 3–7: the eight
         // a WebGL context asked for a stencil buffer always has.
-        if (Number(core.gl.getParameter(core.gl.STENCIL_BITS)) < 8) throw new Error('Spatial visibility needs stencil coverage');
+        if (Number(core.gl.getParameter(core.gl.STENCIL_BITS)) < 8)
+          throw new Error('Spatial visibility needs stencil coverage');
       }
       // `u_originalPosition` holds absolute rest positions and `u_lastPosition`
       // a displacement from them — the shader adds the two — so a static figure
@@ -169,7 +172,11 @@ export class FoldedMeshSource {
         height: dim,
         data: new Float32Array(payload.positions),
       });
-      core.createTexture('u_lastPosition', { width: dim, height: dim, data: payload.displacement ? new Float32Array(payload.displacement) : null });
+      core.createTexture('u_lastPosition', {
+        width: dim,
+        height: dim,
+        data: payload.displacement ? new Float32Array(payload.displacement) : null,
+      });
       core.createTexture('u_lastVelocity', { width: dim, height: dim, data: null });
       const mesh = new MeshRenderer(
         core,
@@ -197,7 +204,10 @@ export class FoldedMeshSource {
         maskCopy?.runs
       );
       if (!spatial && payload.faceRuns) {
-        source.faceRuns = { start: new Uint32Array(payload.faceRuns.start), face: new Int32Array(payload.faceRuns.face) };
+        source.faceRuns = {
+          start: new Uint32Array(payload.faceRuns.start),
+          face: new Int32Array(payload.faceRuns.face),
+        };
       }
       return source;
     } catch {
@@ -245,8 +255,16 @@ export class FoldedMeshSource {
   ): void {
     if (this.spatial) {
       renderSpatialMesh(
-        this.mesh, this.spatial, this.spatialPlan!, this.spatialInk!,
-        camera, settings, target, this.faceTints, this.faceClips, this.maskRuns ?? null
+        this.mesh,
+        this.spatial,
+        this.spatialPlan!,
+        this.spatialInk!,
+        camera,
+        settings,
+        target,
+        this.faceTints,
+        this.faceClips,
+        this.maskRuns ?? null
       );
       return;
     }
@@ -390,8 +408,7 @@ export function folded3dDrawPasses(
       .filter((skin) => skinFacesEye(skin, camera))
       .map((skin) => ({
         skin,
-        depth:
-          skin.centroid[0] * axis[0] + skin.centroid[1] * axis[1] + skin.centroid[2] * axis[2],
+        depth: skin.centroid[0] * axis[0] + skin.centroid[1] * axis[1] + skin.centroid[2] * axis[2],
       }))
       .sort((l, r) => l.depth - r.depth)
       .map((entry) => entry.skin);

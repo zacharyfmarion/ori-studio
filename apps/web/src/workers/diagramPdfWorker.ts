@@ -10,7 +10,11 @@ import type { PdfWriterOptions } from '../diagram/export/diagramPdf';
 let ready: Promise<void> | null = null;
 
 const api = {
-  async pagesToPdf(pages: string[], fonts: Uint8Array[], options: PdfWriterOptions): Promise<Uint8Array> {
+  async pagesToPdf(
+    pages: string[],
+    fonts: Uint8Array[],
+    options: PdfWriterOptions
+  ): Promise<Uint8Array> {
     ready ??= init().then(() => undefined);
     await ready;
     const bytes = pages_to_pdf(pages, fonts, options);

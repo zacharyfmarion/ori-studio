@@ -41,7 +41,12 @@ export function SimulatorToolWindow({
       {model.needsPins && (
         <div className={styles.section}>
           <p className={styles.notice}>{model.needsPins.text}</p>
-          <Button size="sm" variant="secondary" className={styles.action} onClick={model.needsPins.pin}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className={styles.action}
+            onClick={model.needsPins.pin}
+          >
             {model.needsPins.pinLabel}
           </Button>
         </div>
@@ -71,14 +76,24 @@ export function SimulatorToolWindow({
       )}
       {model.pins && (
         <div className={styles.section}>
-          <Button size="sm" variant="secondary" className={styles.action} onClick={model.pins.clear}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className={styles.action}
+            onClick={model.pins.clear}
+          >
             {model.pins.clearLabel}
           </Button>
         </div>
       )}
       {model.pose && (
         <div className={styles.section}>
-          <Button size="sm" variant="secondary" className={styles.action} onClick={model.pose.springBack}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className={styles.action}
+            onClick={model.pose.springBack}
+          >
             {model.pose.springBackLabel}
           </Button>
         </div>

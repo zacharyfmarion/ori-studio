@@ -31,7 +31,10 @@ const ONE_PLACE = 1e-9;
  * holds one.
  */
 function samplesOver(from: number, to: number, inside: readonly number[]): number[] {
-  const even = Array.from({ length: FOLD_SEEN_SAMPLES + 1 }, (_, k) => from + ((to - from) * k) / FOLD_SEEN_SAMPLES);
+  const even = Array.from(
+    { length: FOLD_SEEN_SAMPLES + 1 },
+    (_, k) => from + ((to - from) * k) / FOLD_SEEN_SAMPLES
+  );
   if (inside.length === 0) return even;
   const near = Math.abs(to - from) * ONE_PLACE;
   const ts: number[] = [];
@@ -50,7 +53,12 @@ function samplesOver(from: number, to: number, inside: readonly number[]): numbe
  * between every two `breaks` (see the module notes), each change narrowed
  * down by {@link FOLD_SEEN_HALVINGS} halvings, to the break it holds if any.
  */
-export function foldSeenRuns(seen: (t: number) => boolean, from: number, to: number, breaks: readonly number[] = []): [number, number][] {
+export function foldSeenRuns(
+  seen: (t: number) => boolean,
+  from: number,
+  to: number,
+  breaks: readonly number[] = []
+): [number, number][] {
   const runs: [number, number][] = [];
   const inside = breaks.filter((t) => t > from && t < to).sort((a, b) => a - b);
   const ts = samplesOver(from, to, inside);

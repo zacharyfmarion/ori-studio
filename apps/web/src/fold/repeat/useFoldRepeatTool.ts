@@ -38,8 +38,18 @@ import { flatSceneOf, isPlacedFoldState } from '../engine/foldEngineWire';
 import { repeatPaper } from './repeatPaper';
 import type { RepeatPrepared, RepeatRequest, RepeatSourceStep } from './repeatPreparation';
 import { repeatRange, sameRepeatLine } from './repeatRange';
-import { axisState, axisStateView, createRepeatPreparedStore, type RepeatAxisState, type RepeatPreparedStore } from './repeatPrepared';
-import type { FoldRepeatPhase, FoldRepeatWindowVerbs, FoldRepeatWindowView } from './repeatToolWindow';
+import {
+  axisState,
+  axisStateView,
+  createRepeatPreparedStore,
+  type RepeatAxisState,
+  type RepeatPreparedStore,
+} from './repeatPrepared';
+import type {
+  FoldRepeatPhase,
+  FoldRepeatWindowVerbs,
+  FoldRepeatWindowView,
+} from './repeatToolWindow';
 import type { RepeatStop } from './repeatWords';
 
 /** The source changed, or the worker failed: not a refusal, and not counted as one. */
@@ -70,7 +80,13 @@ export interface FoldRepeatTool {
    * none), and a drawn line that is no verified axis, while its refusal is
    * shown. Null while there are no axes.
    */
-  marks: { axes: readonly RepeatSymmetry['sheet'][]; taken: number; hovered: number; refused: readonly number[]; drawn: RepeatDrawnLine | null } | null;
+  marks: {
+    axes: readonly RepeatSymmetry['sheet'][];
+    taken: number;
+    hovered: number;
+    refused: readonly number[];
+    drawn: RepeatDrawnLine | null;
+  } | null;
   /**
    * The verified axis drawn under a point of a pane, within `radius`
    * (`repeatAxisAt`, `repeatAxisAtPlaced`); -1 for none, and while none may be
@@ -168,7 +184,9 @@ export function useFoldRepeatTool(
   const active = tools.tool === 'repeat';
   const { entries, cursor, cursorId } = useFoldPath(active);
   const loadId = useFoldSessionState((snapshot) => (active ? snapshot.loadId : 0));
-  const sequenceId = useFoldSessionState((snapshot) => (active ? (snapshot.sequence?.id ?? null) : null));
+  const sequenceId = useFoldSessionState((snapshot) =>
+    active ? (snapshot.sequence?.id ?? null) : null
+  );
   const readOnly = session.readOnly || session.cursor.status === 'locked';
   const range = useMemo(
     () => (active ? repeatRange(entries, cursor, tools.repeatFirst, tools.repeatLast) : null),
@@ -191,7 +209,10 @@ export function useFoldRepeatTool(
   }, [active, rebuild, cursorId]);
 
   // --- The verified axes of the range's starting state: once per state.
-  const [found, setFound] = useState<{ key: string; axes: readonly RepeatSymmetry[] | null } | null>(null);
+  const [found, setFound] = useState<{
+    key: string;
+    axes: readonly RepeatSymmetry[] | null;
+  } | null>(null);
   const { withState } = session;
   useEffect(() => {
     if (!active || !base || baseKey === null) return undefined;
@@ -220,28 +241,57 @@ export function useFoldRepeatTool(
   // --- Every listed axis prepared up front (`repeatPrepared`): which land, and which are refused.
   const rangeKey =
     active && range && parent
-      ? [loadId, sequenceId, cursorId, parent.path, range.first.id, range.last.id, baseKey, rebuilding ? rebuild!.id : ''].join('|')
+      ? [
+          loadId,
+          sequenceId,
+          cursorId,
+          parent.path,
+          range.first.id,
+          range.last.id,
+          baseKey,
+          rebuilding ? rebuild!.id : '',
+        ].join('|')
       : null;
-  const contextOf = (line: FoldModelLine | null | undefined) => (rangeKey === null ? null : `${rangeKey}|${line ? canonicalJson(line) : ''}`);
+  const contextOf = (line: FoldModelLine | null | undefined) =>
+    rangeKey === null ? null : `${rangeKey}|${line ? canonicalJson(line) : ''}`;
   const [store] = useState<RepeatPreparedStore>(createRepeatPreparedStore);
   /** Bumped as each preparation settles: what it says of its axis is read again. */
   const [, setSettled] = useState(0);
-  const states: RepeatAxisState[] = (axes ?? []).map((each) => axisState(store, contextOf(each.sheet)));
+  const states: RepeatAxisState[] = (axes ?? []).map((each) =>
+    axisState(store, contextOf(each.sheet))
+  );
   // The one remembered first, then the list's order.
-  const remembered = axes && tools.repeatAxis ? axes.findIndex((each) => sameRepeatLine(each.sheet, tools.repeatAxis!)) : -1;
-  const order = axes ? [...(remembered >= 0 ? [remembered] : []), ...axes.keys()].filter((k, at, all) => all.indexOf(k) === at) : [];
+  const remembered =
+    axes && tools.repeatAxis
+      ? axes.findIndex((each) => sameRepeatLine(each.sheet, tools.repeatAxis!))
+      : -1;
+  const order = axes
+    ? [...(remembered >= 0 ? [remembered] : []), ...axes.keys()].filter(
+        (k, at, all) => all.indexOf(k) === at
+      )
+    : [];
   // The axis taken: the remembered one while its repeat lands, else the first that lands — one still being
   // prepared until it is known — and with none landing, the first, its refusal said.
   const axis = order.find((k) => states[k]!.kind !== 'refused') ?? order[0] ?? -1;
   // The axis under the pointer, previewed in the taken one's place while it is there: one that is not refused.
   const [hover, setHover] = useState<{ key: string | null; axis: number } | null>(null);
-  const hovered = hover && hover.key === baseKey && axes && hover.axis < axes.length && states[hover.axis]!.kind !== 'refused' ? hover.axis : -1;
+  const hovered =
+    hover &&
+    hover.key === baseKey &&
+    axes &&
+    hover.axis < axes.length &&
+    states[hover.axis]!.kind !== 'refused'
+      ? hover.axis
+      : -1;
   const shown = hovered >= 0 ? hovered : axis;
   const axisLine = axes && shown >= 0 ? axes[shown]!.sheet : null;
 
   // --- A line drawn with the line modes: taken when it is an axis, shown refused when not.
   const { lineMode, picks } = tools;
-  const axiomLine = useMemo(() => (active ? axiomLineOfPicks(lineMode, picks) : null), [active, lineMode, picks]);
+  const axiomLine = useMemo(
+    () => (active ? axiomLineOfPicks(lineMode, picks) : null),
+    [active, lineMode, picks]
+  );
   const onCreasePattern = drawnOnCreasePattern(picks);
   // An axiom's roots: on the crease pattern, the flat sheet's; on the folded pane, the step on screen's. On a 3D
   // picture, those of the plane of the first pick's face (`on`), in the state the picture shows, where the picks
@@ -253,7 +303,9 @@ export function useFoldRepeatTool(
       ? (placed?.state ?? session.cursor.state ?? null)
       : (session.cursor.state ?? null);
   const rootsKey =
-    axiomLine && rootsFrom ? `${rootsFrom.generation}:${rootsFrom.id}|${onCreasePattern}|${on ? on.join(',') : ''}|${canonicalJson(axiomLine)}` : null;
+    axiomLine && rootsFrom
+      ? `${rootsFrom.generation}:${rootsFrom.id}|${onCreasePattern}|${on ? on.join(',') : ''}|${canonicalJson(axiomLine)}`
+      : null;
   const [asked, setAsked] = useState<{ key: string; roots: RepeatAxiomRoots } | null>(null);
   useEffect(() => {
     if (!axiomLine || !rootsFrom || rootsKey === null || asked?.key === rootsKey) return undefined;
@@ -262,18 +314,31 @@ export function useFoldRepeatTool(
     void withState(rootsFrom, async (engine, state) => {
       if (on) {
         const { candidates } = await engine.axiomRoots(state, axiomLine, null, on);
-        return { lines: candidates.status === 'ok' ? candidates.candidates.map((candidate) => candidate.line) : [], sheetOfModel: null };
+        return {
+          lines:
+            candidates.status === 'ok'
+              ? candidates.candidates.map((candidate) => candidate.line)
+              : [],
+          sheetOfModel: null,
+        };
       }
-      const [candidates, scene] = await Promise.all([engine.axiomCandidates(state, axiomLine), flat ? engine.scene(state) : null]);
+      const [candidates, scene] = await Promise.all([
+        engine.axiomCandidates(state, axiomLine),
+        flat ? engine.scene(state) : null,
+      ]);
       // Repeat reads flat paper only (plan D6): a 3D state's scene maps no sheet.
       const flatScene = flatSceneOf(scene);
       return {
-        lines: candidates.status === 'ok' ? candidates.candidates.map((candidate) => candidate.line) : [],
+        lines:
+          candidates.status === 'ok'
+            ? candidates.candidates.map((candidate) => candidate.line)
+            : [],
         sheetOfModel: flatScene ? sheetOfFlatModel(flatScene) : null,
       };
     }).then(
       (answer) => {
-        if (current && answer.status === 'answered') setAsked({ key: rootsKey, roots: answer.value });
+        if (current && answer.status === 'answered')
+          setAsked({ key: rootsKey, roots: answer.value });
       },
       () => {}
     );
@@ -377,14 +442,20 @@ export function useFoldRepeatTool(
   };
 
   /** A source operation's matching layer order `index`, previewed after the operations before it. */
-  const showCandidate = async (prepared: Extract<RepeatPrepared, { status: 'choice' }>, index: number) => {
+  const showCandidate = async (
+    prepared: Extract<RepeatPrepared, { status: 'choice' }>,
+    index: number
+  ) => {
     const run = ++ticket.current;
     setBusy(true);
     setError(null);
     const selected = (index + prepared.candidates.length) % prepared.candidates.length;
     setChoice(selected);
     try {
-      await show({ ...prepared.prefix, steps: [...prepared.prefix.steps, prepared.candidates[selected]!] }, run);
+      await show(
+        { ...prepared.prefix, steps: [...prepared.prefix.steps, prepared.candidates[selected]!] },
+        run
+      );
     } catch {
       if (ticket.current === run) setError(UNAVAILABLE);
     } finally {
@@ -401,7 +472,15 @@ export function useFoldRepeatTool(
       const entry = entries[at]!;
       const before = entries[at - 1]?.session.state;
       const after = entry.session.state;
-      if (!entry.id || !entry.node?.op || !after || !before || before.generation !== generation || after.generation !== generation) return null;
+      if (
+        !entry.id ||
+        !entry.node?.op ||
+        !after ||
+        !before ||
+        before.generation !== generation ||
+        after.generation !== generation
+      )
+        return null;
       steps.push({
         id: entry.id,
         op: entry.node.op,
@@ -440,18 +519,29 @@ export function useFoldRepeatTool(
     };
     const state = parent.state;
     const ask = (ticket: FoldSearchTicket) =>
-      withState(state, (engine, at) => engine.prepareRepeat({ ...request, parent: at }, ticket)).then((answer) =>
-        answer.status === 'answered' ? answer.value : undefined
-      );
+      withState(state, (engine, at) =>
+        engine.prepareRepeat({ ...request, parent: at }, ticket)
+      ).then((answer) => (answer.status === 'answered' ? answer.value : undefined));
     const ctx = Object.keys(accepted).length === 0 ? contextOf(line) : null;
     if (ctx === null) {
       const ticket = foldSearchTicket();
-      return { ticket, answer: ask(ticket).then((value) => value ?? null, () => null) };
+      return {
+        ticket,
+        answer: ask(ticket).then(
+          (value) => value ?? null,
+          () => null
+        ),
+      };
     }
     const joined = store.running(ctx);
     if (joined) return joined;
     const ticket = foldSearchTicket();
-    return store.start(ctx, ticket, () => ask(ticket), () => setSettled((n) => n + 1));
+    return store.start(
+      ctx,
+      ticket,
+      () => ask(ticket),
+      () => setSettled((n) => n + 1)
+    );
   };
 
   /** What a repeat prepared shows: the repeat, its first layer order, or the operations before the one it stopped at. */
@@ -464,7 +554,8 @@ export function useFoldRepeatTool(
   };
 
   const prepare = async (accepted = selections) => {
-    if (!range || !parent?.state || !parent.path || !cursorId || !axes || shown < 0 || readOnly) return;
+    if (!range || !parent?.state || !parent.path || !cursorId || !axes || shown < 0 || readOnly)
+      return;
     letGo();
     const run = ticket.current;
     setBusy(true);
@@ -473,7 +564,8 @@ export function useFoldRepeatTool(
     setChoice(null);
     setPreviewed(null);
     // Prepared before for this very range and axis — up front, or an axis hovered then left — and nothing chosen since: shown again.
-    const preparedBefore = context !== null && Object.keys(accepted).length === 0 ? store.get(context) : undefined;
+    const preparedBefore =
+      context !== null && Object.keys(accepted).length === 0 ? store.get(context) : undefined;
     if (preparedBefore) {
       setResult(preparedBefore);
       try {
@@ -525,7 +617,12 @@ export function useFoldRepeatTool(
     store.stopOthers((each) => rangeKey !== null && each.startsWith(`${rangeKey}|`), cancelSearch);
   }, [store, rangeKey, cancelSearch]);
   const probeable = active && !readOnly && !stopped && rangeKey !== null && (axes?.length ?? 0) > 0;
-  const nextProbe = probeable && !store.busy() ? order.find((k) => states[k]!.kind === 'unknown' && !store.failed(contextOf(axes![k]!.sheet)!)) : undefined;
+  const nextProbe =
+    probeable && !store.busy()
+      ? order.find(
+          (k) => states[k]!.kind === 'unknown' && !store.failed(contextOf(axes![k]!.sheet)!)
+        )
+      : undefined;
   const probeLine = nextProbe === undefined ? null : axes![nextProbe]!.sheet;
   const probeKey = contextOf(probeLine);
   const probeNow = useRef<(line: FoldModelLine) => void>(() => {});
@@ -566,18 +663,27 @@ export function useFoldRepeatTool(
     const op = result.op;
     if (op.source.first !== range.first.id || op.source.last !== range.last.id) return;
     const now = foldSession().store.getState();
-    if (now.cursor !== cursorId || now.loadId !== loadId || now.nodes.get(cursorId)?.path !== parent.path) return;
+    if (
+      now.cursor !== cursorId ||
+      now.loadId !== loadId ||
+      now.nodes.get(cursorId)?.path !== parent.path
+    )
+      return;
     const pending = now.pending;
-    if (pending.status !== 'landed' || canonicalJson(pending.request.op) !== canonicalJson(op)) return;
+    if (pending.status !== 'landed' || canonicalJson(pending.request.op) !== canonicalJson(op))
+      return;
     const individual = tools.repeatIndividual;
     // An axis under the pointer is the one previewed, and so the one added: taken, as a click takes it.
-    const source: RepeatAxisSource = hovered >= 0 && hovered !== axis ? 'listed' : tools.repeatAxisSource;
+    const source: RepeatAxisSource =
+      hovered >= 0 && hovered !== axis ? 'listed' : tools.repeatAxisSource;
     const side: RepeatSide = op.side === 'behind' ? 'behind' : 'same';
     if (hovered >= 0 && axes?.[hovered]) foldTools().setRepeatAxis(axes[hovered]!.sheet, source);
     setBusy(true);
     let done: boolean;
     if (rebuilding && rebuild) {
-      done = useWorkspaceStore.getState().updateFoldRepeat(rebuild.id, rebuild.expected, op, op.steps.at(-1)!.expect, loadId);
+      done = useWorkspaceStore
+        .getState()
+        .updateFoldRepeat(rebuild.id, rebuild.expected, op, op.steps.at(-1)!.expect, loadId);
     } else if (individual) {
       done = useWorkspaceStore.getState().commitFoldSteps(cursorId, op.steps, loadId) !== null;
     } else {
@@ -606,7 +712,8 @@ export function useFoldRepeatTool(
 
   // --- Prepared as soon as the range and the axis settle, as every tool previews from its first choice.
   const settled = active && range !== null && (axes?.length ?? 0) > 0 && shown >= 0 && !readOnly;
-  const due = settled && result === null && error === null && !stopped && searching === null && !busy;
+  const due =
+    settled && result === null && error === null && !stopped && searching === null && !busy;
   const prepareNow = useRef(prepare);
   useEffect(() => {
     prepareNow.current = prepare;
@@ -614,7 +721,10 @@ export function useFoldRepeatTool(
   useEffect(() => {
     if (!due || context === null) return undefined;
     // One prepared before shows at once; a new one waits for the range and axis to settle.
-    const timer = setTimeout(() => void prepareNow.current(), store.get(context) || store.running(context) ? 0 : REPEAT_PREPARE_DELAY_MS);
+    const timer = setTimeout(
+      () => void prepareNow.current(),
+      store.get(context) || store.running(context) ? 0 : REPEAT_PREPARE_DELAY_MS
+    );
     return () => clearTimeout(timer);
   }, [store, due, context]);
 
@@ -633,14 +743,23 @@ export function useFoldRepeatTool(
   else if (axes.length === 0) phase = { kind: 'failed', stop: NO_AXIS };
   else if (searching || due) phase = { kind: 'preparing' };
   else if (result?.status === 'choice') {
-    phase = { kind: 'choosing', step: result.step, count: result.candidates.length, index: choice, waiting: busy, failed: error !== null };
+    phase = {
+      kind: 'choosing',
+      step: result.step,
+      count: result.candidates.length,
+      index: choice,
+      waiting: busy,
+      failed: error !== null,
+    };
   } else if (error) phase = { kind: 'failed', stop: error };
-  else if (result?.status === 'blocked') phase = { kind: 'blocked', step: result.step, stop: result };
+  else if (result?.status === 'blocked')
+    phase = { kind: 'blocked', step: result.step, stop: result };
   else if (result?.status === 'ready') phase = { kind: 'ready', busy };
   else if (stopped) phase = { kind: 'stopped' };
   else phase = { kind: 'preparing' };
   // A line may be drawn on whatever the canvas shows, but not while an order is chosen or a repeat is added.
-  const drawing = !readOnly && (axes?.length ?? 0) > 0 && !choosing && !(phase.kind === 'ready' && phase.busy);
+  const drawing =
+    !readOnly && (axes?.length ?? 0) > 0 && !choosing && !(phase.kind === 'ready' && phase.busy);
 
   const stepChoice = (delta: number): boolean => {
     if (result?.status !== 'choice' || choice === null) return false;
@@ -666,17 +785,27 @@ export function useFoldRepeatTool(
   };
   const sheetOutline = range?.baseline.session.summary?.sheet ?? null;
   // The picture the folded pane shows is 3D, or the step on screen is: its preview may land flat.
-  const placedOnScreen = placed !== null || (parent?.summary ? isPlacedFoldState(parent.summary) : false);
+  const placedOnScreen =
+    placed !== null || (parent?.summary ? isPlacedFoldState(parent.summary) : false);
   const axisLines = (axes ?? []).map((each) => each.sheet);
   const refusedAxes = (axes ?? []).flatMap((_, k) => (isRefused(k) ? [k] : []));
   const axisViews = states.map(axisStateView);
   // The axis nearest a refused line, when one is near and is a choice.
-  const nearest = refused ? nearestRepeatAxis(axes ?? [], refused, spanOf(sheetOutline ?? undefined)) : -1;
+  const nearest = refused
+    ? nearestRepeatAxis(axes ?? [], refused, spanOf(sheetOutline ?? undefined))
+    : -1;
 
   return {
     view: {
       range: range
-        ? { entries, starts: range.starts, first: range.first.id!, ends: range.ends, last: range.last.id!, count: range.count }
+        ? {
+            entries,
+            starts: range.starts,
+            first: range.first.id!,
+            ends: range.ends,
+            last: range.last.id!,
+            count: range.count,
+          }
         : null,
       axes: axes === undefined ? null : (axes ?? []),
       // The axes are named as the folded pane shows them: the step on screen, in its view.
@@ -708,7 +837,16 @@ export function useFoldRepeatTool(
       backFromOrder,
     },
     step,
-    marks: axes && axes.length > 0 ? { axes: axisLines, taken: axis, hovered, refused: refusedAxes, drawn: refused?.[0] ?? null } : null,
+    marks:
+      axes && axes.length > 0
+        ? {
+            axes: axisLines,
+            taken: axis,
+            hovered,
+            refused: refusedAxes,
+            drawn: refused?.[0] ?? null,
+          }
+        : null,
     // The refused axes are drawn, dimmer, but never under the pointer. On the crease pattern, the sheet's: no index
     // is needed while a 3D state is on screen. On a 3D picture, the axis drawn nearest the pointer on its paper, in
     // the pane's frame. Where the folded pane's picture is not read yet — the hovered axis's own preview just put in
@@ -717,9 +855,12 @@ export function useFoldRepeatTool(
       if (!drawing || !sheetOutline) return -1;
       const offered = (k: number) => !isRefused(k);
       if (pane === 'crease-pattern') {
-        return index || placedOnScreen ? repeatAxisAt(index, sheetOutline, axisLines, pane, at, radius, offered) : -1;
+        return index || placedOnScreen
+          ? repeatAxisAt(index, sheetOutline, axisLines, pane, at, radius, offered)
+          : -1;
       }
-      if (placed) return placed.map ? repeatAxisAtPlaced(placed.map, axisLines, at, radius, offered) : null;
+      if (placed)
+        return placed.map ? repeatAxisAtPlaced(placed.map, axisLines, at, radius, offered) : null;
       if (index) return repeatAxisAt(index, sheetOutline, axisLines, pane, at, radius, offered);
       return placedOnScreen ? null : -1;
     },

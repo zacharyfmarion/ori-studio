@@ -120,7 +120,9 @@ export const SIMULATOR_MATERIAL_KEYS = [
   'damping',
 ] as const satisfies readonly SimulatorNumericSettingKey[];
 
-export function isSimulatorNumericSetting(key: SimulatorSettingKey): key is SimulatorNumericSettingKey {
+export function isSimulatorNumericSetting(
+  key: SimulatorSettingKey
+): key is SimulatorNumericSettingKey {
   return key in SIMULATOR_SETTING_RANGES;
 }
 

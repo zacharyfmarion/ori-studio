@@ -32,7 +32,11 @@ describe('paperSlotPreset', () => {
   });
 
   it('with nothing recorded, names the preset the style is, field for field', () => {
-    const slot = paperSlotPreset({ display: DEFAULT_PAPER_STYLE, export: null, appliedPreset: none }, 'display', ROWS);
+    const slot = paperSlotPreset(
+      { display: DEFAULT_PAPER_STYLE, export: null, appliedPreset: none },
+      'display',
+      ROWS
+    );
     expect(slot.applied?.builtIn).toBe('default');
     expect(slot.modified).toBe(false);
   });
@@ -47,9 +51,17 @@ describe('paperSlotPreset', () => {
   });
 
   it('speaks for display on the export slot while it follows, and for its own once set apart', () => {
-    const following = { display: DIAGRAM, export: null, appliedPreset: { ...none, display: 'builtin:diagram' } };
+    const following = {
+      display: DIAGRAM,
+      export: null,
+      appliedPreset: { ...none, display: 'builtin:diagram' },
+    };
     expect(paperSlotPreset(following, 'export', ROWS).applied?.builtIn).toBe('diagram');
-    const apart = { ...following, export: MINE.style, appliedPreset: { display: 'builtin:diagram', export: 'user:Mine' } };
+    const apart = {
+      ...following,
+      export: MINE.style,
+      appliedPreset: { display: 'builtin:diagram', export: 'user:Mine' },
+    };
     expect(paperSlotPreset(apart, 'export', ROWS).applied?.key).toBe('user:Mine');
   });
 });

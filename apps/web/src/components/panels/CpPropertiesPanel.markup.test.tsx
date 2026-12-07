@@ -91,10 +91,14 @@ function sheetStructure(): string {
     const attributes = [...node.attributes]
       .filter(({ name }) => name.startsWith('data-') || name.startsWith('aria-') || name === 'role')
       .map(({ name, value }) =>
-        ID_REFERENCES.has(name) ? `${name}="${value.split(/\s+/u).map(idOf).join(' ')}"` : `${name}="${value}"`
+        ID_REFERENCES.has(name)
+          ? `${name}="${value.split(/\s+/u).map(idOf).join(' ')}"`
+          : `${name}="${value}"`
       )
       .sort();
-    lines.push(`${indent}<${node.tagName.toLowerCase()}${attributes.map((a) => ` ${a}`).join('')}>`);
+    lines.push(
+      `${indent}<${node.tagName.toLowerCase()}${attributes.map((a) => ` ${a}`).join('')}>`
+    );
     // An icon is the icon set's drawing, not the sheet's structure.
     if (node.tagName.toLowerCase() === 'svg') return;
     for (const child of node.childNodes) walk(child, depth + 1);

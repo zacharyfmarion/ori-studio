@@ -41,22 +41,27 @@ export function DiagramStepPlacement({ step }: { step: DiagramStep }) {
     text: t('panels:diagram.placement.text', 'Text'),
   };
   const offset = place.offset(part);
-  const placed = step.place?.[part] !== undefined || (part === 'text' && step.place?.textWidth !== undefined);
-  const auto = (mm: number) => t('panels:diagram.placement.autoSize', 'Auto: {{mm}} mm', { mm: mm.toFixed(1) });
+  const placed =
+    step.place?.[part] !== undefined || (part === 'text' && step.place?.textWidth !== undefined);
+  const auto = (mm: number) =>
+    t('panels:diagram.placement.autoSize', 'Auto: {{mm}} mm', { mm: mm.toFixed(1) });
   const mmField = { suffix: 'mm', steppers: coarse, disabled: place.disabled } as const;
   // Said under the Size row, and under the Width row: why a size is kept, and what Auto would give.
   const sizeNotes = [
     ...(place.cell?.placed?.pin === 'kind'
-      ? ['mmPerUnit' in (step.place?.scale ?? {})
-          ? t('panels:diagram.placement.keptPattern', 'Size kept for a crease pattern')
-          : t('panels:diagram.placement.keptFitted', 'Size kept for a fitted picture')]
+      ? [
+          'mmPerUnit' in (step.place?.scale ?? {})
+            ? t('panels:diagram.placement.keptPattern', 'Size kept for a crease pattern')
+            : t('panels:diagram.placement.keptFitted', 'Size kept for a fitted picture'),
+        ]
       : []),
     ...(place.autoSize !== null ? [auto(place.autoSize)] : []),
   ];
   const widthNotes = place.autoTextWidth !== null ? [auto(place.autoTextWidth)] : [];
   const sizeLabel = t('panels:diagram.placement.sizeLabel', 'Size');
   const widthLabel = t('panels:diagram.placement.widthLabel', 'Width');
-  const resetNamed = (label: string) => t('common:colorField.resetNamed', 'Reset {{label}} to default', { label });
+  const resetNamed = (label: string) =>
+    t('common:colorField.resetNamed', 'Reset {{label}} to default', { label });
   return (
     <>
       {place.cell?.outsideMargin && (
@@ -74,12 +79,18 @@ export function DiagramStepPlacement({ step }: { step: DiagramStep }) {
         </div>
       ) : (
         <CollapsibleSection title={t('panels:diagram.placement.section', 'Placement')}>
-          <FieldRow label={t('panels:diagram.placement.position', 'Position')} kind="input" disabled={place.disabled}>
+          <FieldRow
+            label={t('panels:diagram.placement.position', 'Position')}
+            kind="input"
+            disabled={place.disabled}
+          >
             <PlacementFields
               reset={
                 placed && !place.disabled
                   ? {
-                      label: t('panels:diagram.placement.resetPart', 'Reset {{part}}', { part: labels[part] }),
+                      label: t('panels:diagram.placement.resetPart', 'Reset {{part}}', {
+                        part: labels[part],
+                      }),
                       run: () => place.reset(part),
                     }
                   : null
@@ -144,7 +155,12 @@ export function DiagramStepPlacement({ step }: { step: DiagramStep }) {
             ))}
           {part === 'text' && place.textWidth !== null && (
             <>
-              <FieldRow label={widthLabel} kind="input" disabled={place.disabled} divider={widthNotes.length === 0}>
+              <FieldRow
+                label={widthLabel}
+                kind="input"
+                disabled={place.disabled}
+                divider={widthNotes.length === 0}
+              >
                 <PlacementFields
                   reset={
                     step.place?.textWidth !== undefined && !place.disabled
@@ -157,7 +173,11 @@ export function DiagramStepPlacement({ step }: { step: DiagramStep }) {
                       className={styles.axis}
                       label={t('panels:diagram.placement.textWidth', 'Text width (mm)')}
                       value={Math.round(place.textWidth * 10) / 10}
-                      min={place.textWidthRange ? Math.ceil(place.textWidthRange.least * 10) / 10 : undefined}
+                      min={
+                        place.textWidthRange
+                          ? Math.ceil(place.textWidthRange.least * 10) / 10
+                          : undefined
+                      }
                       max={place.textWidthRange?.most}
                       step={0.5}
                       onCommit={place.setTextWidth}
@@ -187,7 +207,15 @@ interface PlacementReset {
  * comes and goes — and the next field under the first only when the pane is
  * too narrow for both. A small icon button, as the inspector's header's are.
  */
-function PlacementFields({ reset, first, rest = null }: { reset: PlacementReset | null; first: ReactNode; rest?: ReactNode }) {
+function PlacementFields({
+  reset,
+  first,
+  rest = null,
+}: {
+  reset: PlacementReset | null;
+  first: ReactNode;
+  rest?: ReactNode;
+}) {
   return (
     <span className={styles.fields}>
       <span className={styles.lead}>

@@ -1,6 +1,19 @@
 import type { Point, Point3, ProjectedSpread } from './types.js';
 import { createWinner, type WinnerQuery } from './visibility.js';
-import { bounds, clean, clip, coincident, depthPlane, difference, edges, overlap, partition, value, type Box, type Plane } from './polygons.js';
+import {
+  bounds,
+  clean,
+  clip,
+  coincident,
+  depthPlane,
+  difference,
+  edges,
+  overlap,
+  partition,
+  value,
+  type Box,
+  type Plane,
+} from './polygons.js';
 
 export { bounds };
 
@@ -40,7 +53,9 @@ function candidates(mesh: ProjectedSpread): number[][] {
  * arrangement avoids unbounded allocations on pathological projected meshes.
  */
 export function visibleFragments(mesh: ProjectedSpread, budget = 2_000_000): VisibleFragment[] {
-  const polygons = mesh.triangles.map((ids) => clean(ids.map((v) => mesh.positions[v].slice(0, 2) as Point)));
+  const polygons = mesh.triangles.map((ids) =>
+    clean(ids.map((v) => mesh.positions[v].slice(0, 2) as Point))
+  );
   const planes = mesh.triangles.map((ids) => depthPlane(ids.map((v) => mesh.positions[v])));
   const neighbors = candidates(mesh),
     out: VisibleFragment[] = [];
@@ -104,10 +119,12 @@ function maskedFragments(
   polygons: Point[][],
   planes: (Plane | null)[],
   neighbors: number[][],
-  charge: () => void,
+  charge: () => void
 ): VisibleFragment[] {
   const original: Piece[] = polygons.flatMap((polygon, triangle) =>
-    planes[triangle] && polygon.length ? [{ triangle, face: mesh.triangleFaces[triangle], polygon, box: bounds(polygon) }] : [],
+    planes[triangle] && polygon.length
+      ? [{ triangle, face: mesh.triangleFaces[triangle], polygon, box: bounds(polygon) }]
+      : []
   );
   const boxes = polygons.map(bounds);
   const subtract = (pieces: Point[][], mask: Point[], box: Box): Point[][] =>
@@ -137,7 +154,11 @@ function maskedFragments(
     if (planeOf && planeCyclic && planeCyclic[planeOf[own.face]] === false) continue;
     let pieces = [own.polygon];
     for (const other of survivors) {
-      if (mesh.visibility.planeOf && mesh.visibility.planeOf[own.face] !== mesh.visibility.planeOf[other.face]) continue;
+      if (
+        mesh.visibility.planeOf &&
+        mesh.visibility.planeOf[own.face] !== mesh.visibility.planeOf[other.face]
+      )
+        continue;
       if (!overlap(own.box, other.box)) continue;
       pieces = subtract(pieces, other.polygon, other.box);
       if (!pieces.length) break;
@@ -166,12 +187,16 @@ function maskedFragments(
     }
     return out;
   };
-  return mesh.visibility.planeOf ? physical([...fallback, ...survivors]) : [...physical(fallback), ...physical(survivors)];
+  return mesh.visibility.planeOf
+    ? physical([...fallback, ...survivors])
+    : [...physical(fallback), ...physical(survivors)];
 }
 
 /** Prepare once for all the ink in one immutable posed mesh. This is scoped to
  * the capture, not a persistent cache: camera/pose changes get fresh planes. */
-export function createLineClipper(mesh: ProjectedSpread): (face: number, a: Point3, b: Point3) => [number, number][] {
+export function createLineClipper(
+  mesh: ProjectedSpread
+): (face: number, a: Point3, b: Point3) => [number, number][] {
   const winner = createWinner(mesh.visibility);
   const direct = sharedSets(mesh.visibility.above);
   const owners = new Map<number, number>();
@@ -179,14 +204,27 @@ export function createLineClipper(mesh: ProjectedSpread): (face: number, a: Poin
     owners.set(mesh.triangleFaces[triangle], triangle);
     const points = ids.map((v) => mesh.positions[v]);
     const [a, b, c] = points;
-    const x = b[0] - a[0], y = b[1] - a[1], u = c[0] - a[0], v = c[1] - a[1];
+    const x = b[0] - a[0],
+      y = b[1] - a[1],
+      u = c[0] - a[0],
+      v = c[1] - a[1];
     return {
-      box: bounds(points), edges: edges(points.map((p) => [p[0], p[1]])), plane: depthPlane(points),
-      triangle, face: mesh.triangleFaces[triangle], points, x, y, u, v, determinant: x * v - y * u,
+      box: bounds(points),
+      edges: edges(points.map((p) => [p[0], p[1]])),
+      plane: depthPlane(points),
+      triangle,
+      face: mesh.triangleFaces[triangle],
+      points,
+      x,
+      y,
+      u,
+      v,
+      determinant: x * v - y * u,
     };
   });
   const near = boxIndex(geometry.map((g) => g.box));
-  return (face, a, b) => lineIntervals(mesh, face, a, b, geometry, owners.get(face) ?? -1, winner, direct[face], near);
+  return (face, a, b) =>
+    lineIntervals(mesh, face, a, b, geometry, owners.get(face) ?? -1, winner, direct[face], near);
 }
 
 /**
@@ -203,11 +241,17 @@ export function createLineClipper(mesh: ProjectedSpread): (face: number, a: Poin
 function boxIndex(boxes: readonly Box[]): (box: Box) => number[] {
   const every = boxes.map((_, i) => i);
   const [x0, y0, x1, y1] = boxes.reduce<Box>(
-    (all, b) => [Math.min(all[0], b[0]), Math.min(all[1], b[1]), Math.max(all[2], b[2]), Math.max(all[3], b[3])],
-    [Infinity, Infinity, -Infinity, -Infinity],
+    (all, b) => [
+      Math.min(all[0], b[0]),
+      Math.min(all[1], b[1]),
+      Math.max(all[2], b[2]),
+      Math.max(all[3], b[3]),
+    ],
+    [Infinity, Infinity, -Infinity, -Infinity]
   );
   const n = Math.max(1, Math.ceil(Math.sqrt(boxes.length)));
-  const w = (x1 - x0) / n, h = (y1 - y0) / n;
+  const w = (x1 - x0) / n,
+    h = (y1 - y0) / n;
   if (!(w > 0 && h > 0) || !Number.isFinite(w + h)) return () => every;
   const column = (x: number) => Math.min(n - 1, Math.max(0, Math.floor((x - x0) / w)));
   const row = (y: number) => Math.min(n - 1, Math.max(0, Math.floor((y - y0) / h)));
@@ -222,7 +266,10 @@ function boxIndex(boxes: readonly Box[]): (box: Box) => number[] {
   const seen = new Uint32Array(boxes.length);
   let stamp = 0;
   return (box) => {
-    if (++stamp === 0xffffffff) { seen.fill(0); stamp = 1; }
+    if (++stamp === 0xffffffff) {
+      seen.fill(0);
+      stamp = 1;
+    }
     const found: number[] = [];
     for (let r = row(box[1]); r <= row(box[3]); r++)
       for (let c = column(box[0]); c <= column(box[2]); c++)
@@ -263,18 +310,32 @@ function lineCandidate(triangle: LineTriangle, a: Point3, b: Point3): LineCandid
   const { x, y, u, v, determinant, points } = triangle;
   if (Math.abs(determinant) < 1e-16) return null;
   const weights = (p: Point3) => {
-    const qx = p[0] - points[0][0], qy = p[1] - points[0][1];
+    const qx = p[0] - points[0][0],
+      qy = p[1] - points[0][1];
     const wb = (qx * v - qy * u) / determinant;
     const wc = (x * qy - y * qx) / determinant;
     return [1 - wb - wc, wb, wc];
   };
-  const magnitude = Math.max(1, Math.abs(a[0]), Math.abs(a[1]), Math.abs(b[0]), Math.abs(b[1]),
-    Math.abs(points[0][0]), Math.abs(points[0][1]));
-  const tolerance = 1e-9 + 128 * Number.EPSILON * magnitude * (Math.abs(x) + Math.abs(y) + Math.abs(u) + Math.abs(v)) / Math.abs(determinant);
-  const wa = weights(a), wb = weights(b);
-  let lo = 0, hi = 1;
+  const magnitude = Math.max(
+    1,
+    Math.abs(a[0]),
+    Math.abs(a[1]),
+    Math.abs(b[0]),
+    Math.abs(b[1]),
+    Math.abs(points[0][0]),
+    Math.abs(points[0][1])
+  );
+  const tolerance =
+    1e-9 +
+    (128 * Number.EPSILON * magnitude * (Math.abs(x) + Math.abs(y) + Math.abs(u) + Math.abs(v))) /
+      Math.abs(determinant);
+  const wa = weights(a),
+    wb = weights(b);
+  let lo = 0,
+    hi = 1;
   for (let i = 0; i < 3; i++) {
-    const va = wa[i] + tolerance, vb = wb[i] + tolerance;
+    const va = wa[i] + tolerance,
+      vb = wb[i] + tolerance;
     if (va < 0 && vb < 0) return null;
     if (va < 0) lo = Math.max(lo, va / (va - vb));
     else if (vb < 0) hi = Math.min(hi, va / (va - vb));
@@ -288,9 +349,11 @@ function sweepCandidates(candidates: LineCandidate[]): (t: number) => LineTriang
   const starts = [...candidates].sort((a, b) => a.lo - b.lo);
   const ends = [...candidates].sort((a, b) => a.hi - b.hi);
   const active: LineTriangle[] = [];
-  let start = 0, end = 0;
+  let start = 0,
+    end = 0;
   const index = (triangle: LineTriangle) => {
-    let lo = 0, hi = active.length;
+    let lo = 0,
+      hi = active.length;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
       if (active[mid].triangle < triangle.triangle) lo = mid + 1;
@@ -298,7 +361,7 @@ function sweepCandidates(candidates: LineCandidate[]): (t: number) => LineTriang
     }
     return lo;
   };
-  return t => {
+  return (t) => {
     while (start < starts.length && starts[start].lo <= t) {
       const triangle = starts[start++].triangle;
       active.splice(index(triangle), 0, triangle);
@@ -315,7 +378,8 @@ function sweepCandidates(candidates: LineCandidate[]): (t: number) => LineTriang
  * rebuilding corners and allocating weights for every interval/triangle pair. */
 function coveredDepth(t: LineTriangle, px: number, py: number, depth = true): number | null {
   if (Math.abs(t.determinant) < 1e-16) return null;
-  const qx = px - t.points[0][0], qy = py - t.points[0][1];
+  const qx = px - t.points[0][0],
+    qy = py - t.points[0][1];
   const wb = (qx * t.v - qy * t.u) / t.determinant;
   const wc = (t.x * qy - t.y * qx) / t.determinant;
   const wa = 1 - wb - wc;
@@ -324,7 +388,12 @@ function coveredDepth(t: LineTriangle, px: number, py: number, depth = true): nu
 }
 
 /** Visibility intervals of original, material-owned ink. */
-export function visibleLine(mesh: ProjectedSpread, face: number, a: Point3, b: Point3): [number, number][] {
+export function visibleLine(
+  mesh: ProjectedSpread,
+  face: number,
+  a: Point3,
+  b: Point3
+): [number, number][] {
   return createLineClipper(mesh)(face, a, b);
 }
 
@@ -337,11 +406,12 @@ function lineIntervals(
   owner: number,
   winner: WinnerQuery,
   blockers: ReadonlySet<number>,
-  near: (box: Box) => number[],
+  near: (box: Box) => number[]
 ): [number, number][] {
   const box = bounds([a, b]);
   const cuts = [0, 1];
-  const higher: LineCandidate[] = [], peers: LineCandidate[] = [];
+  const higher: LineCandidate[] = [],
+    peers: LineCandidate[] = [];
   const ranks = mesh.visibility.ranks;
   const dx = b[0] - a[0],
     dy = b[1] - a[1];
@@ -351,10 +421,15 @@ function lineIntervals(
     // Convex coverage at both endpoints proves the whole segment is hidden.
     // Only acyclic pairwise order permits this shortcut: a projected cycle
     // can mask every participant and require the physical fallback.
-    const orderedBlocker = ranks ? ranks[triangle.face] > ranks[face]
+    const orderedBlocker = ranks
+      ? ranks[triangle.face] > ranks[face]
       : mesh.visibility.cyclic === false && blockers.has(triangle.face);
-    if (orderedBlocker && coveredDepth(triangle, a[0], a[1], false) !== null
-      && coveredDepth(triangle, b[0], b[1], false) !== null) return [];
+    if (
+      orderedBlocker &&
+      coveredDepth(triangle, a[0], a[1], false) !== null &&
+      coveredDepth(triangle, b[0], b[1], false) !== null
+    )
+      return [];
     const candidate = lineCandidate(triangle, a, b);
     if (candidate) {
       if (!ranks || ranks[triangle.face] === ranks[face]) peers.push(candidate);
@@ -388,25 +463,23 @@ function lineIntervals(
       hi = cuts[i];
     if (hi - lo < 1e-9) continue;
     const u = (lo + hi) / 2;
-    const px = a[0] + u * dx, py = a[1] + u * dy;
+    const px = a[0] + u * dx,
+      py = a[1] + u * dy;
     // A direct blocker (or an equivalent higher band) settles this interval.
     // Keep all cuts above, so the remaining interval endpoints are unchanged.
-    if (activeHigher(u).some(triangle => coveredDepth(triangle, px, py, false) !== null)) continue;
+    if (activeHigher(u).some((triangle) => coveredDepth(triangle, px, py, false) !== null))
+      continue;
     const covering: { face: number; triangle: number; depth: number }[] = [];
     for (const triangle of activePeers(u)) {
       const depth = coveredDepth(triangle, px, py);
-      if (depth !== null) covering.push({ face: triangle.face, triangle: triangle.triangle, depth });
+      if (depth !== null)
+        covering.push({ face: triangle.face, triangle: triangle.triangle, depth });
     }
     // Ink already carries its material owner and interpolated depth. At an
     // outline, roundoff can place its midpoint just outside the owner's fill;
     // do not rediscover that ownership with a point-in-triangle test. Other
     // covering faces still occlude it through the same rank/cycle/depth rule.
-    const pick = winner(
-      [
-        ...covering,
-        { face, triangle: owner, depth: a[2] + u * (b[2] - a[2]) },
-      ],
-    );
+    const pick = winner([...covering, { face, triangle: owner, depth: a[2] + u * (b[2] - a[2]) }]);
     if (pick?.face !== face) continue;
     const last = out[out.length - 1];
     if (last && Math.abs(last[1] - lo) < 1e-9) last[1] = hi;

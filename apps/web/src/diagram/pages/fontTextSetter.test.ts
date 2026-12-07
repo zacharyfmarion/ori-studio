@@ -37,10 +37,11 @@ function widthOf(text: string, face: string, sizeMm: number): number {
   return (units * sizeMm) / metrics.unitsPerEm;
 }
 
-const covers = (fonts: FontLookup, weight: DiagramFontWeight) => (key: DiagramFontKey, grapheme: string) => {
-  const metrics = fonts(key, weight);
-  return !!metrics && [...grapheme].every((character) => metrics.has(character.codePointAt(0)!));
-};
+const covers =
+  (fonts: FontLookup, weight: DiagramFontWeight) => (key: DiagramFontKey, grapheme: string) => {
+    const metrics = fonts(key, weight);
+    return !!metrics && [...grapheme].every((character) => metrics.has(character.codePointAt(0)!));
+  };
 
 describe('assignFonts', () => {
   it('sets letters in Noto Sans, CJK in the text’s CJK font, and the rest with the run before it', () => {
@@ -81,7 +82,10 @@ describe('fontTextSetter', () => {
     ]);
     expect(line.runs[0]!.widthMm).toBeCloseTo(widthOf('Crane · ', 'latin-700', 3.8), 9);
     expect(line.runs[1]!.xMm).toBeCloseTo(line.runs[0]!.widthMm, 9);
-    expect(line.widthMm).toBeCloseTo(widthOf('Crane · ', 'latin-700', 3.8) + widthOf('千纸鹤', 'sc-700', 3.8), 9);
+    expect(line.widthMm).toBeCloseTo(
+      widthOf('Crane · ', 'latin-700', 3.8) + widthOf('千纸鹤', 'sc-700', 3.8),
+      9
+    );
   });
 
   it('breaks Chinese between characters but never before closing punctuation', () => {
@@ -110,11 +114,11 @@ describe('fontTextSetter', () => {
   });
 
   it('keeps the instruction’s own line breaks', () => {
-    expect(setter().paragraph('Fold.\n\nUnfold.', 60, 3.2, 9).lines.map((line) => line.text)).toEqual([
-      'Fold.',
-      '',
-      'Unfold.',
-    ]);
+    expect(
+      setter()
+        .paragraph('Fold.\n\nUnfold.', 60, 3.2, 9)
+        .lines.map((line) => line.text)
+    ).toEqual(['Fold.', '', 'Unfold.']);
   });
 
   it('cuts text past its lines with "…" that fits, in the font before it', () => {
@@ -150,14 +154,19 @@ describe('fontTextSetter', () => {
 describe('fontTextSetter, its spaces kept (pre-wrap)', () => {
   const S = 3.2;
   const space = widthOf(' ', 'latin-400', S);
-  const kept = (text: string, widthMm = 200, maxLines = 99) => fontTextSetter(lookup, 'sc').paragraph(text, widthMm, S, maxLines, 400, 'pre-wrap');
-  const runs = (line: { runs: { text: string; xMm: number }[] }) => line.runs.map(({ text, xMm }) => [text, Number(xMm.toFixed(6))]);
+  const kept = (text: string, widthMm = 200, maxLines = 99) =>
+    fontTextSetter(lookup, 'sc').paragraph(text, widthMm, S, maxLines, 400, 'pre-wrap');
+  const runs = (line: { runs: { text: string; xMm: number }[] }) =>
+    line.runs.map(({ text, xMm }) => [text, Number(xMm.toFixed(6))]);
 
   it('keeps a paragraph’s indent, as room before its first letter', () => {
     const [line] = kept('    Fold the corner up.').lines;
     expect(line!.text).toBe('    Fold the corner up.');
     expect(runs(line!)).toEqual([['Fold the corner up.', Number((4 * space).toFixed(6))]]);
-    expect(line!.widthMm).toBeCloseTo(4 * space + widthOf('Fold the corner up.', 'latin-400', S), 9);
+    expect(line!.widthMm).toBeCloseTo(
+      4 * space + widthOf('Fold the corner up.', 'latin-400', S),
+      9
+    );
   });
 
   it('keeps a run of spaces, a single space set as before', () => {
@@ -174,7 +183,12 @@ describe('fontTextSetter, its spaces kept (pre-wrap)', () => {
   });
 
   it('keeps every blank line between paragraphs, and none at either end', () => {
-    expect(kept('\n\nFirst.\n\n\nSecond.\n\n').lines.map((line) => line.text)).toEqual(['First.', '', '', 'Second.']);
+    expect(kept('\n\nFirst.\n\n\nSecond.\n\n').lines.map((line) => line.text)).toEqual([
+      'First.',
+      '',
+      '',
+      'Second.',
+    ]);
   });
 
   it('continues a wrapped line of an indented paragraph at the margin', () => {
@@ -186,7 +200,11 @@ describe('fontTextSetter, its spaces kept (pre-wrap)', () => {
   });
 
   it('cuts with "…" at its last line, blank lines and indents counted', () => {
-    const set = kept('  First.\n\n  Second, which is long enough to wrap onto a line of its own.\n\nThird.', 40, 4);
+    const set = kept(
+      '  First.\n\n  Second, which is long enough to wrap onto a line of its own.\n\nThird.',
+      40,
+      4
+    );
     expect(set.lines).toHaveLength(4);
     expect(set.linesNeeded).toBeGreaterThan(4);
     expect(set.lines[1]!.text).toBe('');
@@ -196,6 +214,10 @@ describe('fontTextSetter, its spaces kept (pre-wrap)', () => {
   });
 
   it('leaves every other text as it was: runs of spaces one space, no indent', () => {
-    expect(fontTextSetter(lookup, 'sc').paragraph('    Fold   it.', 200, S, 99).lines.map((line) => line.text)).toEqual(['Fold it.']);
+    expect(
+      fontTextSetter(lookup, 'sc')
+        .paragraph('    Fold   it.', 200, S, 99)
+        .lines.map((line) => line.text)
+    ).toEqual(['Fold it.']);
   });
 });

@@ -16,12 +16,24 @@ const FACES: DiagramPaperFaces = {
 
 describe('a capture’s faces in the file: their aux creases (Revision 3, R3-16b B)', () => {
   it('reads them back as they were written, none or many', () => {
-    for (const creases of [[], [[0, 1, 2, 3, 4, 0], [1, 0.5, 0.25, 8, 9.75, 3]]] as DiagramPaperFaces['creases'][]) {
+    for (const creases of [
+      [],
+      [
+        [0, 1, 2, 3, 4, 0],
+        [1, 0.5, 0.25, 8, 9.75, 3],
+      ],
+    ] as DiagramPaperFaces['creases'][]) {
       const faces = { ...FACES, creases };
-      expect(readPaperFaces(storedPaperFaces(faces))).toEqual({ faces, json: JSON.stringify(faces) });
+      expect(readPaperFaces(storedPaperFaces(faces))).toEqual({
+        faces,
+        json: JSON.stringify(faces),
+      });
     }
     // A capture made before they were kept has none, and reads as it always did.
-    expect(readPaperFaces(JSON.stringify(FACES))).toEqual({ faces: FACES, json: JSON.stringify(FACES) });
+    expect(readPaperFaces(JSON.stringify(FACES))).toEqual({
+      faces: FACES,
+      json: JSON.stringify(FACES),
+    });
   });
 
   it('drops faces whose creases are damage: a face past the rings, a count, a point or an end that is not one', () => {
@@ -36,7 +48,10 @@ describe('a capture’s faces in the file: their aux creases (Revision 3, R3-16b
       [0, 0, 0, 1, 1, 4],
       [0, 0, 0, 1, 1, 1.5],
     ]) {
-      expect(readPaperFaces(JSON.stringify({ ...FACES, creases: [crease] })), JSON.stringify(crease)).toBeNull();
+      expect(
+        readPaperFaces(JSON.stringify({ ...FACES, creases: [crease] })),
+        JSON.stringify(crease)
+      ).toBeNull();
     }
     expect(readPaperFaces(JSON.stringify({ ...FACES, creases: {} }))).toBeNull();
   });

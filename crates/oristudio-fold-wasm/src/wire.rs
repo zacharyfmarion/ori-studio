@@ -71,6 +71,14 @@ impl PaperShape {
     }
 }
 
+/// The material face and its visible side when the first pick fixed a plane.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkingPlane {
+    pub on: Point,
+    pub seen: PaperSide,
+}
+
 /// One step (`FoldOp`). Valley, mountain, unfold and refold are all the
 /// engine's plain fold; a precrease folds and unfolds; turn, rotate and
 /// rotate-3d change only the view. A valley or mountain can also stop part
@@ -157,6 +165,24 @@ impl Op {
             Op::OpenSink(_) => "open-sink",
             Op::ClosedSink(_) => "closed-sink",
             Op::Unsink(_) => "unsink",
+        }
+    }
+
+    /// Material reference and viewing side captured when authoring on a standing step.
+    pub fn working_plane(&self) -> Option<WorkingPlane> {
+        use crate::ops_squash_family::SwivelOp;
+        match self {
+            Op::InsideReverse(op) | Op::OutsideReverse(op) => op.plane,
+            Op::OpenSink(op) | Op::ClosedSink(op) | Op::Unsink(op) => op.plane,
+            Op::Crimp(op) => op.plane,
+            Op::Tuck(op) => op.plane,
+            Op::Squash(op) => op.plane,
+            Op::Petal(op) => op.plane,
+            Op::RabbitEar(op) => op.plane,
+            Op::Swivel(SwivelOp::Edge(op)) => op.plane,
+            Op::Swivel(SwivelOp::Rays(op)) => op.plane,
+            Op::Swivel(SwivelOp::ValleyMountain(op)) => op.plane,
+            _ => None,
         }
     }
 
@@ -1112,6 +1138,8 @@ pub struct Acted {
 /// nothing, or for the sheet.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct StepActed {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spatial: Option<PlaneSeen>,
     pub action: Option<FoldActionGeometry>,
 }
 

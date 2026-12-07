@@ -98,7 +98,10 @@ export interface CpFoldRuntime extends CreaseExportFoldRuntime {
    * Null when they trace no faces. Optional, as `source` is: only a runtime
    * over the CP kernel has one.
    */
-  holdSourceAt?: (source: OristudioCpFoldSource, spot: Point | null) => Promise<OristudioCpHeldSource | null>;
+  holdSourceAt?: (
+    source: OristudioCpFoldSource,
+    spot: Point | null
+  ) => Promise<OristudioCpHeldSource | null>;
 }
 
 /**
@@ -179,8 +182,11 @@ export interface FoldedPicture {
 
 /** A requested Order5 can stop at an earlier stage without throwing. */
 export function hasFoldedLayerOrder(state: Omit<FoldedFigureState, 'handle'>): boolean {
-  return state.displayStyle === 'Paper5' && state.discoveredCases > 0 &&
-    (state.outcome === undefined || state.outcome === 'Solved');
+  return (
+    state.displayStyle === 'Paper5' &&
+    state.discoveredCases > 0 &&
+    (state.outcome === undefined || state.outcome === 'Solved')
+  );
 }
 
 /**

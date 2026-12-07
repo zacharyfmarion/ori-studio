@@ -15,7 +15,13 @@ let list: readonly string[] = [];
 let recorded: string[] = [];
 let bracket: GestureBracket;
 
-function Probe({ bracket, onRender }: { bracket: GestureBracket; onRender: (gesture: PaneGesture) => void }) {
+function Probe({
+  bracket,
+  onRender,
+}: {
+  bracket: GestureBracket;
+  onRender: (gesture: PaneGesture) => void;
+}) {
   const gesture = usePaneGesture(bracket);
   useEffect(() => {
     onRender(gesture);

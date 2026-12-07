@@ -95,7 +95,11 @@ function NoticeChip({ action }: { action: FoldedFigureNoteAction }) {
   );
   if (!action.run) {
     return (
-      <span className="cp-folded-figure-toolbar__notice" data-tone={notice.tone} title={notice.detail}>
+      <span
+        className="cp-folded-figure-toolbar__notice"
+        data-tone={notice.tone}
+        title={notice.detail}
+      >
         {content}
       </span>
     );
@@ -141,13 +145,7 @@ function ToolbarMenu({
   return (
     <DropdownMenu.Root modal={false}>
       <MenuIconButton label={label} icon={icon} disabled={disabled} />
-      <MenuContent
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        collisionPadding={8}
-        loop
-      >
+      <MenuContent side="bottom" align="start" sideOffset={6} collisionPadding={8} loop>
         <ContextMenuItems items={items} />
       </MenuContent>
     </DropdownMenu.Root>
@@ -189,7 +187,10 @@ export function CpFoldedFigureToolbar({
   const anchorRect = useCanvasObjectAnchor(box, 'user', container);
   // A constrained figure's Another solution waits at its last solution, which
   // its solutions cursor learns without the figure changing.
-  const cursorVersion = useSyncExternalStore(subscribeFoldedSolutionCursor, foldedSolutionCursorVersion);
+  const cursorVersion = useSyncExternalStore(
+    subscribeFoldedSolutionCursor,
+    foldedSolutionCursorVersion
+  );
   // Hold still waits on the figure's sheet and is pressed while its pick is
   // armed, both of which move without the figure changing.
   const held = useHeldFaceRow(figure);

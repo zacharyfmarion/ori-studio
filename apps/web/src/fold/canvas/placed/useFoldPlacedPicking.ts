@@ -9,7 +9,11 @@ import type { FoldPaneSpreadMap } from '../foldPaneSpreadMap';
 import type { FoldPick, FoldPickIndex, FoldPickPlaced } from '../foldPicking';
 import type { FoldStateView } from '../useFoldStateView';
 import { foldPlacedMap, type FoldPlacedMap } from './foldPlacedMap';
-import { foldPlacedOpenPlanes, foldPlacedPlaneIndex, type FoldPlacedPicking } from './foldPlacedPicking';
+import {
+  foldPlacedOpenPlanes,
+  foldPlacedPlaneIndex,
+  type FoldPlacedPicking,
+} from './foldPlacedPicking';
 import type { FoldPlacedSettled } from './useFoldPlacedPane';
 import { useFoldPlacedRefusedLines, type FoldPlacedLineJudge } from './useFoldPlacedRefusedLines';
 
@@ -35,7 +39,13 @@ export interface FoldPlacedPicks {
   retakePlanes: readonly number[] | null;
 }
 
-const NONE: FoldPlacedPicks = { picking: null, index: null, map: null, planes: null, retakePlanes: null };
+const NONE: FoldPlacedPicks = {
+  picking: null,
+  index: null,
+  map: null,
+  planes: null,
+  retakePlanes: null,
+};
 
 /**
  * What a plane's landmarks are asked from: a point inside one of its faces,
@@ -54,9 +64,16 @@ interface PlaneAsk {
 const askKey = ({ plane, up }: Pick<PlaneAsk, 'plane' | 'up'>) => `${plane}|${up ? 'up' : 'down'}`;
 
 /** The ask a face of `plane` at `on`, seen from its `seen` side, makes; null where no face of the plane holds `on`. */
-function askFrom(map: FoldPlacedMap, plane: number, on: SheetPoint, seen: FoldPaperSide): PlaneAsk | null {
+function askFrom(
+  map: FoldPlacedMap,
+  plane: number,
+  on: SheetPoint,
+  seen: FoldPaperSide
+): PlaneAsk | null {
   const face = map.facesAt(on).find((each) => map.planeOf(each) === plane);
-  return face === undefined ? null : { plane, on, seen, up: map.facesUp(face) === (seen === 'front') };
+  return face === undefined
+    ? null
+    : { plane, on, seen, up: map.facesUp(face) === (seen === 'front') };
 }
 
 /** Each plane's ask from the side the eye sees it, by a face of it. */
@@ -68,7 +85,12 @@ function planeAsks(map: FoldPlacedMap): PlaneAsk[] {
     const corner = face === undefined ? undefined : map.faceRing(face)[0];
     if (face === undefined || !corner) continue;
     const seen = map.seen(face);
-    asks.push({ plane, on: map.inside(face, corner), seen, up: map.facesUp(face) === (seen === 'front') });
+    asks.push({
+      plane,
+      on: map.inside(face, corner),
+      seen,
+      up: map.facesUp(face) === (seen === 'front'),
+    });
   }
   return asks;
 }
@@ -108,20 +130,48 @@ export function useFoldPlacedPicking(input: {
   // The answers are the state's with these marks: a mark made or cleared asks again, as a flat state's landmarks do.
   const answersKey = state ? `${state.generation}:${state.id}|${canonicalJson(markSheets)}` : null;
   // The picture on screen is the state on screen's own, at a settled frame.
-  const scene = view.placedShown && settled && view.placedScene === settled.scene ? settled.scene : null;
-  const map = useMemo(() => (scene && settled ? foldPlacedMap(scene.spatial, settled.built, settled) : null), [scene, settled]);
+  const scene =
+    view.placedShown && settled && view.placedScene === settled.scene ? settled.scene : null;
+  const map = useMemo(
+    () => (scene && settled ? foldPlacedMap(scene.spatial, settled.built, settled) : null),
+    [scene, settled]
+  );
   const fixed: FoldPickPlaced | null = picks[0]?.placed ?? null;
   // The planes the next pick may be made on, while the line is located from points: each plane they all touch.
-  const opened = useMemo(() => (map && opens ? { picks, planes: foldPlacedOpenPlanes(map, picks) } : null), [map, opens, picks]);
+  const opened = useMemo(
+    () => (map && opens ? { picks, planes: foldPlacedOpenPlanes(map, picks) } : null),
+    [map, opens, picks]
+  );
   const open = opened?.planes ?? null;
-  const planesKey = open && open.length > 1 ? open.map(({ plane }) => plane).join(',') : fixed ? `${fixed.plane}` : null;
-  const planes = useMemo(() => (planesKey === null ? null : planesKey.split(',').map(Number)), [planesKey]);
+  const planesKey =
+    open && open.length > 1
+      ? open.map(({ plane }) => plane).join(',')
+      : fixed
+        ? `${fixed.plane}`
+        : null;
+  const planes = useMemo(
+    () => (planesKey === null ? null : planesKey.split(',').map(Number)),
+    [planesKey]
+  );
   // Once it is located, the planes its last pick could have been made on: each plane the picks before it all touch.
   const kept = useMemo(() => picks.slice(0, -1), [picks]);
-  const reopened = useMemo(() => (map && retakes ? { picks: kept, planes: foldPlacedOpenPlanes(map, kept) } : null), [map, retakes, kept]);
+  const reopened = useMemo(
+    () => (map && retakes ? { picks: kept, planes: foldPlacedOpenPlanes(map, kept) } : null),
+    [map, retakes, kept]
+  );
   const reopen = reopened?.planes ?? null;
-  const reopenKey = picks.length < 2 ? null : reopen && reopen.length > 1 ? reopen.map(({ plane }) => plane).join(',') : fixed ? `${fixed.plane}` : null;
-  const reopenPlanes = useMemo(() => (reopenKey === null ? null : reopenKey.split(',').map(Number)), [reopenKey]);
+  const reopenKey =
+    picks.length < 2
+      ? null
+      : reopen && reopen.length > 1
+        ? reopen.map(({ plane }) => plane).join(',')
+        : fixed
+          ? `${fixed.plane}`
+          : null;
+  const reopenPlanes = useMemo(
+    () => (reopenKey === null ? null : reopenKey.split(',').map(Number)),
+    [reopenKey]
+  );
   const retakePlanes = retakes ? reopenPlanes : planes;
 
   // Every plane from the side the eye sees it, and each plane a pick may be made on from the side the first pick saw it.
@@ -130,11 +180,16 @@ export function useFoldPlacedPicking(input: {
     if (!map || !fixed) return [];
     // The first pick's plane, and each other one a pick may be made on — or made on again — each asked once.
     const others = [...(open ?? []), ...(reopen ?? [])].filter(({ papers }) => papers !== null);
-    const asks = [{ plane: fixed.plane, from: fixed }, ...others].flatMap(({ plane, from }) => askFrom(map, plane, from.on, from.seen) ?? []);
+    const asks = [{ plane: fixed.plane, from: fixed }, ...others].flatMap(
+      ({ plane, from }) => askFrom(map, plane, from.on, from.seen) ?? []
+    );
     return asks.filter((ask, at) => asks.findIndex((each) => askKey(each) === askKey(ask)) === at);
   }, [map, fixed, open, reopen]);
   const asks = useMemo(() => [...own, ...fixedAsks], [own, fixedAsks]);
-  const [answers, setAnswers] = useState<{ key: string; landmarks: ReadonlyMap<string, FoldPlaneLandmarks> } | null>(null);
+  const [answers, setAnswers] = useState<{
+    key: string;
+    landmarks: ReadonlyMap<string, FoldPlaneLandmarks>;
+  } | null>(null);
   const known = answers && answers.key === answersKey ? answers.landmarks : null;
   useEffect(() => {
     if (!state || answersKey === null) return undefined;
@@ -145,7 +200,8 @@ export function useFoldPlacedPicking(input: {
       const call = foldPlaneLandmarksQuery(ask.on, ask.seen, markSheets);
       const put = (landmarks: FoldPlaneLandmarks) =>
         setAnswers((was) => {
-          const base = was && was.key === answersKey ? was.landmarks : new Map<string, FoldPlaneLandmarks>();
+          const base =
+            was && was.key === answersKey ? was.landmarks : new Map<string, FoldPlaneLandmarks>();
           if (base.get(key) === landmarks) return was;
           return { key: answersKey, landmarks: new Map(base).set(key, landmarks) };
         });
@@ -196,10 +252,18 @@ export function useFoldPlacedPicking(input: {
     const index = fixed ? picking.index(fixed.plane, fixed) : null;
     // A hit test asks for the planes open after the picks in hand, or those before the last: worked out once above.
     const openPlanes = (asked: readonly FoldPick[]) => {
-      const known = [opened, reopened].find((each) => each !== null && samePicks(each.picks, asked));
+      const known = [opened, reopened].find(
+        (each) => each !== null && samePicks(each.picks, asked)
+      );
       return known ? known.planes : foldPlacedOpenPlanes(picking.map, asked);
     };
-    return { picking: { ...picking, ...(refuses ? { refuses } : {}), openPlanes }, index, map: index?.spread ?? picking.map, planes, retakePlanes };
+    return {
+      picking: { ...picking, ...(refuses ? { refuses } : {}), openPlanes },
+      index,
+      map: index?.spread ?? picking.map,
+      planes,
+      retakePlanes,
+    };
   }, [picking, fixed, refuses, planes, retakePlanes, opened, reopened]);
 }
 

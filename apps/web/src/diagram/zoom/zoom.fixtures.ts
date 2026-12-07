@@ -86,7 +86,8 @@ export function imprintCase(label: string): ImprintCase {
 
 /** A capture turned by `degrees` about the scene's origin, as a pose turns it: its scene and its unspread places. */
 export function turnedCapture(step: DiagramStep, degrees: number): DiagramStep {
-  if (step.picture?.kind !== 'scene' || step.source?.kind !== 'cp') throw new Error('a linked scene');
+  if (step.picture?.kind !== 'scene' || step.source?.kind !== 'cp')
+    throw new Error('a linked scene');
   const turn = turnClockwise(degrees);
   const at = ([x, y]: ScenePoint): ScenePoint => {
     const p = turn({ x, y });
@@ -96,18 +97,40 @@ export function turnedCapture(step: DiagramStep, degrees: number): DiagramStep {
   const items = scene.items.map((item): PaperItem => {
     if (item.kind === 'face') return { ...item, rings: item.rings.map((ring) => ring.map(at)) };
     if (item.kind === 'line') {
-      return { ...item, a: at(item.a), b: at(item.b), ...(item.whole ? { whole: { ...item.whole, a: at(item.whole.a), b: at(item.whole.b) } } : {}) };
+      return {
+        ...item,
+        a: at(item.a),
+        b: at(item.b),
+        ...(item.whole
+          ? { whole: { ...item.whole, a: at(item.whole.a), b: at(item.whole.b) } }
+          : {}),
+      };
     }
     return item;
   });
   const turned: PaperScene = { ...scene, items, bounds: sceneBoundsOf(items) };
-  const faces = step.picture.paperFaces ? (JSON.parse(step.picture.paperFaces) as DiagramPaperFaces) : null;
-  const paperFaces = faces && JSON.stringify({ ...faces, points: faces.points.map(([px, py, u, v]) => [px, py, ...at([u, v])]) });
-  const render = step.source.render.mode === 'folded-flat' ? { ...step.source.render, rotationDeg: (step.source.render.rotationDeg + degrees) % 360 } : step.source.render;
+  const faces = step.picture.paperFaces
+    ? (JSON.parse(step.picture.paperFaces) as DiagramPaperFaces)
+    : null;
+  const paperFaces =
+    faces &&
+    JSON.stringify({
+      ...faces,
+      points: faces.points.map(([px, py, u, v]) => [px, py, ...at([u, v])]),
+    });
+  const render =
+    step.source.render.mode === 'folded-flat'
+      ? { ...step.source.render, rotationDeg: (step.source.render.rotationDeg + degrees) % 360 }
+      : step.source.render;
   return {
     ...step,
     source: { ...step.source, render },
-    picture: { ...step.picture, sceneJson: storedSceneJson(turned)!, key: `${step.picture.key}-turned`, ...(paperFaces ? { paperFaces } : {}) },
+    picture: {
+      ...step.picture,
+      sceneJson: storedSceneJson(turned)!,
+      key: `${step.picture.key}-turned`,
+      ...(paperFaces ? { paperFaces } : {}),
+    },
   };
 }
 
@@ -171,7 +194,9 @@ export function defaultSpreadStep({
     side: 'front',
     rotationDeg: 0,
     foldCase: 1,
-    ...(spread ? { spread: { kind: 'connected', version: 1, amount: 0.14, reveal: [0.8, 0.6] } } : {}),
+    ...(spread
+      ? { spread: { kind: 'connected', version: 1, amount: 0.14, reveal: [0.8, 0.6] } }
+      : {}),
   };
   return cpStep(`step-${key}`, render, {
     kind: 'scene',

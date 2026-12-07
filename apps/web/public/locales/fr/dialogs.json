@@ -384,6 +384,9 @@
         "text": "Impossible d’appliquer cet ordre des couches. Rien n’a été importé.",
         "title": "Impossible d’appliquer cet ordre des couches"
       },
+      "needsUp": {
+        "text": "Ce motif s’appuie sur un pan de papier relevé. Choisissez la face de ce pan qui doit être tournée vers le haut."
+      },
       "noFigure": {
         "text": "Pliez d’abord le patron à plat dans Édition, puis partez de son modèle plié.",
         "title": "Aucun modèle plié dans Édition"

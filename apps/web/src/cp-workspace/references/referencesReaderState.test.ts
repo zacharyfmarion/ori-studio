@@ -35,7 +35,11 @@ const VIEW: ReferencesView = {
   planWays: {},
 };
 
-function record(sequence: PrecreaseSequence, revision = '4:abc', component = 2): ReferencesPlanRecord {
+function record(
+  sequence: PrecreaseSequence,
+  revision = '4:abc',
+  component = 2
+): ReferencesPlanRecord {
   const variant = { sequence, model: {} as ReferencesPlanModel };
   return {
     revision,
@@ -96,7 +100,10 @@ describe('the card locator', () => {
     expect(cardLocatorAt(strip.variants, strip.viewSteps, fold)?.line).toEqual(
       plannerSequenceFixture().steps[0].line
     );
-    expect(cardLocatorAt(strip.variants, strip.viewSteps, done)).toEqual({ index: done, line: null });
+    expect(cardLocatorAt(strip.variants, strip.viewSteps, done)).toEqual({
+      index: done,
+      line: null,
+    });
   });
 
   // A replan may put the same fold elsewhere: the line finds it.
@@ -104,7 +111,10 @@ describe('the card locator', () => {
     const sequence = plannerSequenceFixture();
     const last = sequence.steps.length - 1;
     const locator = cardLocatorAt(strip.variants, strip.viewSteps, last);
-    const reordered = { ...sequence, steps: [sequence.steps[last], ...sequence.steps.slice(0, last)] };
+    const reordered = {
+      ...sequence,
+      steps: [sequence.steps[last], ...sequence.steps.slice(0, last)],
+    };
     const other = planStrip(record(reordered), VIEW);
     const found = locateCard(other.variants, other.viewSteps, locator!);
     const view = other.viewSteps[found];
@@ -121,9 +131,7 @@ describe('the card locator', () => {
       steps: sequence.steps.map((step, index) => (index === 3 ? { ...step, line } : step)),
     };
     const other = planStrip(record(twice), VIEW);
-    const at = other.viewSteps.findIndex(
-      (view) => view.kind === 'fold' && view.step === 3
-    );
+    const at = other.viewSteps.findIndex((view) => view.kind === 'fold' && view.step === 3);
     expect(locateCard(other.variants, other.viewSteps, { index: at, line })).toBe(at);
     expect(locateCard(other.variants, other.viewSteps, { index: 0, line })).not.toBe(at);
   });
@@ -135,7 +143,10 @@ describe('the card locator', () => {
     const locator = cardLocatorAt(strip.variants, strip.viewSteps, fold)!;
     const flipped = {
       index: locator.index,
-      line: { n: [-locator.line!.n[0], -locator.line!.n[1]] as [number, number], d: -locator.line!.d },
+      line: {
+        n: [-locator.line!.n[0], -locator.line!.n[1]] as [number, number],
+        d: -locator.line!.d,
+      },
     };
     expect(locateCard(strip.variants, strip.viewSteps, flipped)).toBe(fold);
   });
@@ -160,7 +171,11 @@ describe('a diagram step’s card', () => {
   const turned = {
     ...sequence,
     steps: sequence.steps.map((step, index) =>
-      index === 0 ? { ...step, side: 'back' as const } : index === 3 ? { ...step, line: shared } : step
+      index === 0
+        ? { ...step, side: 'back' as const }
+        : index === 3
+          ? { ...step, line: shared }
+          : step
     ),
   };
   const strip = planStrip(record(turned), VIEW);
@@ -170,20 +185,35 @@ describe('a diagram step’s card', () => {
   it('finds the card with its number among the cards on its line', () => {
     // Card 4 is the strip's sixth: the place its number would hint at holds card 2.
     expect(placeOf(3)).toBe(5);
-    expect(locateCard(strip.variants, strip.viewSteps, { index: 3, line: shared })).toBe(placeOf(1));
-    expect(locateStepCard(strip.variants, strip.viewSteps, { number: 4, line: shared })).toBe(placeOf(3));
-    expect(locateStepCard(strip.variants, strip.viewSteps, { number: 2, line: shared })).toBe(placeOf(1));
+    expect(locateCard(strip.variants, strip.viewSteps, { index: 3, line: shared })).toBe(
+      placeOf(1)
+    );
+    expect(locateStepCard(strip.variants, strip.viewSteps, { number: 4, line: shared })).toBe(
+      placeOf(3)
+    );
+    expect(locateStepCard(strip.variants, strip.viewSteps, { number: 2, line: shared })).toBe(
+      placeOf(1)
+    );
   });
 
   it('opens the ending for a step that names neither', () => {
     const done = strip.viewSteps.length - 1;
     expect(strip.viewSteps[done].kind).toBe('done');
-    expect(locateStepCard(strip.variants, strip.viewSteps, { number: null, line: null })).toBe(done);
+    expect(locateStepCard(strip.variants, strip.viewSteps, { number: null, line: null })).toBe(
+      done
+    );
   });
 
   it('takes the nearest card on its line when its number is gone, and the first card when its line is', () => {
-    expect(locateStepCard(strip.variants, strip.viewSteps, { number: 9, line: sequence.steps[4].line })).toBe(placeOf(4));
-    expect(locateStepCard(strip.variants, strip.viewSteps, { number: 4, line: { n: [0.6, 0.8], d: 0.123 } })).toBe(0);
+    expect(
+      locateStepCard(strip.variants, strip.viewSteps, { number: 9, line: sequence.steps[4].line })
+    ).toBe(placeOf(4));
+    expect(
+      locateStepCard(strip.variants, strip.viewSteps, {
+        number: 4,
+        line: { n: [0.6, 0.8], d: 0.123 },
+      })
+    ).toBe(0);
   });
 });
 
@@ -195,13 +225,27 @@ describe('locateSheet', () => {
 
   // Read back by a build whose analysis finds the corners a hair differently.
   it('finds it when its corners moved by less than the planner’s snap radius', () => {
-    expect(locateSheet(FRAMES, { bounds: { minX: 0.01, minY: 0, maxX: 10, maxY: 10.005 } })).toBe(2);
+    expect(locateSheet(FRAMES, { bounds: { minX: 0.01, minY: 0, maxX: 10, maxY: 10.005 } })).toBe(
+      2
+    );
   });
 
   // A square and the diamond on its edge midpoints share a box.
   it('tells apart two sheets with one box by the frame it was saved with', () => {
-    const square = { origin: [0, 10] as [number, number], x_axis: [1, 0] as [number, number], y_axis: [0, -1] as [number, number], width: 10, height: 10 };
-    const diamond = { origin: [5, 10] as [number, number], x_axis: [0.6, -0.8] as [number, number], y_axis: [-0.8, -0.6] as [number, number], width: 7, height: 7 };
+    const square = {
+      origin: [0, 10] as [number, number],
+      x_axis: [1, 0] as [number, number],
+      y_axis: [0, -1] as [number, number],
+      width: 10,
+      height: 10,
+    };
+    const diamond = {
+      origin: [5, 10] as [number, number],
+      x_axis: [0.6, -0.8] as [number, number],
+      y_axis: [-0.8, -0.6] as [number, number],
+      width: 7,
+      height: 7,
+    };
     const outline: [number, number][] = [
       [0, 0],
       [10, 0],
@@ -240,7 +284,8 @@ describe('referencesReaderStateFor', () => {
   it('says nothing for a workspace as any document opens it', () => {
     expect(referencesReaderStateFor(source())).toBeNull();
     expect(
-      referencesReaderStateFor(source({ settings: { ...SETTINGS, precreaseGrid: false } }))?.settings
+      referencesReaderStateFor(source({ settings: { ...SETTINGS, precreaseGrid: false } }))
+        ?.settings
     ).toEqual({ ...SETTINGS, precreaseGrid: false });
   });
 
@@ -317,7 +362,9 @@ describe('referencesReaderStateFor', () => {
       sheet: { bounds: { minX: 20, minY: 0, maxX: 30, maxY: 10 } },
       card: { index: 7, line: { n: [1, 0] as [number, number], d: 0.25 } },
     };
-    const state = referencesReaderStateFor(source({ view: { ...VIEW, mode: 'sequence' }, restore }));
+    const state = referencesReaderStateFor(
+      source({ view: { ...VIEW, mode: 'sequence' }, restore })
+    );
     expect(state?.sheet).toEqual(restore.sheet);
     expect(state?.activeCard).toEqual(restore.card);
     // Another document's restore says nothing about this one.

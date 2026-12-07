@@ -113,7 +113,9 @@ describe('reference-finder query guard', () => {
     const client = runtime.getReferenceFinderClient('window');
     const lost = vi.fn();
     runtime.onReferenceFinderClientLost(lost);
-    const pending = client.solveLine(0, 0.25, 1, 0.25, DEFAULT_QUERY_SETTINGS).catch((e: unknown) => e);
+    const pending = client
+      .solveLine(0, 0.25, 1, 0.25, DEFAULT_QUERY_SETTINGS)
+      .catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(runtime.REFERENCE_FINDER_QUERY_TIMEOUT_MS);
 
     await expect(pending).resolves.toMatchObject({ code: 'reference_finder_timeout' });
@@ -225,6 +227,9 @@ describe('reference-finder query guard', () => {
       code: 'reference_finder',
       message: 'boom',
     });
-    expect(runtime.referenceFinderError({ code: 'x', message: 'y' })).toEqual({ code: 'x', message: 'y' });
+    expect(runtime.referenceFinderError({ code: 'x', message: 'y' })).toEqual({
+      code: 'x',
+      message: 'y',
+    });
   });
 });

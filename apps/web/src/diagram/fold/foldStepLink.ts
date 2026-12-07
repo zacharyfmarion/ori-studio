@@ -89,7 +89,10 @@ export function shownFoldNode(
 function linkedFoldNode(
   source: DiagramFoldStepSource,
   sequences: FoldLinkContext['sequences']
-): { document: FoldSequenceDocument; first: FoldStepNode; last: FoldStepNode } | 'missing' | 'unknown' {
+):
+  | { document: FoldSequenceDocument; first: FoldStepNode; last: FoldStepNode }
+  | 'missing'
+  | 'unknown' {
   const document = linkedFoldSequence(source, sequences);
   if (!document) return 'missing';
   const tree = foldStepTree(document.steps);
@@ -107,13 +110,19 @@ function linkedFoldNode(
  * the session replays. Every other link is told without the replay, so a
  * diagram holding only those has no reason to start the engine.
  */
-export function foldLinkNeedsReplay(source: DiagramFoldStepSource, sequences: FoldLinkContext['sequences']): boolean {
+export function foldLinkNeedsReplay(
+  source: DiagramFoldStepSource,
+  sequences: FoldLinkContext['sequences']
+): boolean {
   const linked = linkedFoldNode(source, sequences);
   return typeof linked !== 'string' && linked.document.id === sequences[0]?.document.id;
 }
 
 /** How a Fold step's link stands; see the module's comment for each word. */
-export function foldStepLinkStatus(source: DiagramFoldStepSource, context: FoldLinkContext): DiagramLinkStatus {
+export function foldStepLinkStatus(
+  source: DiagramFoldStepSource,
+  context: FoldLinkContext
+): DiagramLinkStatus {
   const linked = linkedFoldNode(source, context.sequences);
   if (typeof linked === 'string') return linked;
   const { document, first, last } = linked;

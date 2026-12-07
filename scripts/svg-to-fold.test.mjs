@@ -61,9 +61,7 @@ test('every stroke colour maps to its FOLD assignment', () => {
 });
 
 test('straight path commands, absolute and relative', () => {
-  const { fold } = svgToFold(
-    wrap('<path stroke="#000000" d="M0,0 H10 V10 h-10 Z"/>')
-  );
+  const { fold } = svgToFold(wrap('<path stroke="#000000" d="M0,0 H10 V10 h-10 Z"/>'));
   assert.equal(fold.vertices_coords.length, 4);
   assert.equal(fold.edges_vertices.length, 4);
 });
@@ -127,7 +125,9 @@ test('a crease crossing another is split into a shared vertex', () => {
     `)
   );
   assert.equal(fold.edges_vertices.length, 4, 'both segments split at the crossing');
-  const centre = fold.vertices_coords.findIndex(([x, y]) => Math.abs(x) < 1e-9 && Math.abs(y) < 1e-9);
+  const centre = fold.vertices_coords.findIndex(
+    ([x, y]) => Math.abs(x) < 1e-9 && Math.abs(y) < 1e-9
+  );
   assert.ok(centre >= 0, 'the crossing became a vertex');
   const touching = fold.edges_vertices.filter(([a, b]) => a === centre || b === centre);
   assert.equal(touching.length, 4, 'all four arms meet at it');
@@ -213,7 +213,9 @@ test('endpoints either side of a grid cell boundary still weld', () => {
      </svg>`,
     { planar: false }
   );
-  const at500 = fold.vertices_coords.filter(([x, y]) => Math.abs(x - 500) < 1e-3 && Math.abs(y) < 1e-3);
+  const at500 = fold.vertices_coords.filter(
+    ([x, y]) => Math.abs(x - 500) < 1e-3 && Math.abs(y) < 1e-3
+  );
   assert.equal(at500.length, 1, `expected one vertex near (500, 0), found ${at500.length}`);
 });
 
@@ -230,6 +232,8 @@ test('a genuinely distinct nearby vertex is not swallowed', () => {
      </svg>`,
     { planar: false }
   );
-  const near500 = fold.vertices_coords.filter(([x, y]) => Math.abs(x - 500) < 1 && Math.abs(y) < 1e-3);
+  const near500 = fold.vertices_coords.filter(
+    ([x, y]) => Math.abs(x - 500) < 1 && Math.abs(y) < 1e-3
+  );
   assert.equal(near500.length, 2, 'two vertices 0.01 apart must stay distinct');
 });

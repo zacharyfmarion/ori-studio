@@ -188,9 +188,7 @@ describe('a stored value that cannot be trusted', () => {
    */
   it('hides an unknown id from the rendered list but keeps it stored', () => {
     seedRaw('{"version":1,"ids":["cp.action.crease-select","cp.action.gone"]}');
-    expect(cpFavoriteToolActions().map((action) => action.id)).toEqual([
-      'cp.action.crease-select',
-    ]);
+    expect(cpFavoriteToolActions().map((action) => action.id)).toEqual(['cp.action.crease-select']);
     expect(cpToolFavoriteIds()).toContain('cp.action.gone');
   });
 });

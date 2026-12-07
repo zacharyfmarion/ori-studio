@@ -16,6 +16,12 @@ export const HELD_FACE_DOT_PX = 4;
  */
 export function HeldFaceDot({ at, face }: { at: { x: number; y: number }; face?: number }) {
   return (
-    <circle className={styles.dot} data-held-face-dot={face ?? ''} cx={at.x} cy={at.y} r={HELD_FACE_DOT_PX} />
+    <circle
+      className={styles.dot}
+      data-held-face-dot={face ?? ''}
+      cx={at.x}
+      cy={at.y}
+      r={HELD_FACE_DOT_PX}
+    />
   );
 }

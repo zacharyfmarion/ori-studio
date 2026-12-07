@@ -17,7 +17,8 @@ import { join, resolve } from 'node:path';
 import { checkoutInfo, options, perfDir } from './lib.mjs';
 
 const opt = options();
-if (!opt.get('repo')) throw new Error('usage: node scripts/perf-3d/setup.mjs --repo <checkout> [--label <name>]');
+if (!opt.get('repo'))
+  throw new Error('usage: node scripts/perf-3d/setup.mjs --repo <checkout> [--label <name>]');
 const repo = resolve(opt.get('repo'));
 const info = checkoutInfo(repo);
 const label = opt.get('label') ?? info.short;
@@ -108,6 +109,14 @@ await build({
   loader: { '.css': 'empty' },
 });
 
-const record = { label, ...info, bundledAt: new Date().toISOString(), bundleMs: Date.now() - started, node: process.version };
+const record = {
+  label,
+  ...info,
+  bundledAt: new Date().toISOString(),
+  bundleMs: Date.now() - started,
+  node: process.version,
+};
 writeFileSync(join(out, 'build.json'), JSON.stringify(record, null, 1) + '\n');
-console.log(`bundled ${repo} (${info.short}, app sources dirty: ${info.appSourcesDirty}) in ${record.bundleMs} ms -> ${out}`);
+console.log(
+  `bundled ${repo} (${info.short}, app sources dirty: ${info.appSourcesDirty}) in ${record.bundleMs} ms -> ${out}`
+);

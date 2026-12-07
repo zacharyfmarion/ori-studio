@@ -28,10 +28,21 @@ const kernel = vi.hoisted(() => {
       handle: 11,
       snapshot: { ...snapshot, discovered_fold_cases: 1, find_another_overlap_valid: false },
     })),
-    getOristudioCpStartingFaceAt: vi.fn(async () => ({ starting_face_id: 4, point: { x: 1, y: 2 }, found: 'spot', ring: [] })),
+    getOristudioCpStartingFaceAt: vi.fn(async () => ({
+      starting_face_id: 4,
+      point: { x: 1, y: 2 },
+      found: 'spot',
+      ring: [],
+    })),
     holdOristudioCpFoldSourceAt: vi.fn(async () => null),
-    fold3dOristudioCpDocument: vi.fn(async () => ({ status: 'refused', refusal: { code: 'self_intersection' } })),
-    fold3dWithOrderOristudioCpDocument: vi.fn(async () => ({ status: 'refused', refusal: { code: 'self_intersection' } })),
+    fold3dOristudioCpDocument: vi.fn(async () => ({
+      status: 'refused',
+      refusal: { code: 'self_intersection' },
+    })),
+    fold3dWithOrderOristudioCpDocument: vi.fn(async () => ({
+      status: 'refused',
+      refusal: { code: 'self_intersection' },
+    })),
     fold3dOristudioCpFigureAnother: vi.fn(),
     getOristudioCpFolded3dAuxLines: vi.fn(),
   };
@@ -40,16 +51,28 @@ vi.mock('./oristudioCpRuntime', () => kernel);
 
 import type { OristudioCpFold3dGivenOrder } from '../../engine/oristudioCpTypes';
 import type { CpClient } from '../../engines/cpTaskSession';
-import { createBoundCpCaptureRuntime, createCpCaptureRuntime, createCpFoldRuntime } from './cpFoldRuntimeBindings';
+import {
+  createBoundCpCaptureRuntime,
+  createCpCaptureRuntime,
+  createCpFoldRuntime,
+} from './cpFoldRuntimeBindings';
 
 /** An order Fold sent with the creases (a 3D Send to Edit). */
-const SENT_ORDER: OristudioCpFold3dGivenOrder = { faces: [[1, 2], [3, 4]], orders: [[0, 1, 1]] };
+const SENT_ORDER: OristudioCpFold3dGivenOrder = {
+  faces: [
+    [1, 2],
+    [3, 4],
+  ],
+  orders: [[0, 1, 1]],
+};
 
 // `implementation-plans/hold-still-face.md`, build decision 10: every fold names the face it holds.
 describe('the face a fold holds still, through the runtimes', () => {
   it('asks the loaded document which face, and holds a source by another, as Edit asks them', async () => {
     const runtime = createCpFoldRuntime(42);
-    expect(await runtime.startingFaceAt([3, 4], { x: 1, y: 2 })).toMatchObject({ starting_face_id: 4 });
+    expect(await runtime.startingFaceAt([3, 4], { x: 1, y: 2 })).toMatchObject({
+      starting_face_id: 4,
+    });
     expect(kernel.getOristudioCpStartingFaceAt).toHaveBeenCalledWith([3, 4], { x: 1, y: 2 });
     await runtime.holdSourceAt?.(source, null);
     expect(kernel.holdOristudioCpFoldSourceAt).toHaveBeenCalledWith(source, null);
@@ -62,7 +85,13 @@ describe('the face a fold holds still, through the runtimes', () => {
 
   it('folds a capture’s 3D figure in the order Fold sent from the face it is given too', async () => {
     await createCpCaptureRuntime(42, null).fold3dWithOrder?.([3, 4], SENT_ORDER, undefined, 7);
-    expect(kernel.fold3dWithOrderOristudioCpDocument).toHaveBeenCalledWith([3, 4], 7, SENT_ORDER, undefined, 42);
+    expect(kernel.fold3dWithOrderOristudioCpDocument).toHaveBeenCalledWith(
+      [3, 4],
+      7,
+      SENT_ORDER,
+      undefined,
+      42
+    );
   });
 
   it('asks a document of its own, by its handle, in a bound runtime', async () => {
@@ -116,7 +145,10 @@ describe('createCpFoldRuntime', () => {
       display_style: 'Paper5',
       find_another_overlap_valid: false,
     } as never);
-    expect(await createCpFoldRuntime(0).foldAnother(9)).toMatchObject({ currentCase: 3, hasNext: false });
+    expect(await createCpFoldRuntime(0).foldAnother(9)).toMatchObject({
+      currentCase: 3,
+      hasNext: false,
+    });
   });
 
   it('folds a given layer order into a new handle on the same run, and reads the source it folds', async () => {
@@ -140,7 +172,9 @@ describe('createCpFoldRuntime', () => {
   it('passes a refusal through, with no handle', async () => {
     const refusal = { code: 'against_letters', upper_face: 2, lower_face: 5 };
     kernel.foldOristudioCpWithOrder.mockResolvedValueOnce({ status: 'refused', refusal } as never);
-    expect(await createCpFoldRuntime(0).foldWithOrder?.(source, Uint32Array.of(2, 5), undefined)).toEqual({
+    expect(
+      await createCpFoldRuntime(0).foldWithOrder?.(source, Uint32Array.of(2, 5), undefined)
+    ).toEqual({
       status: 'refused',
       refusal,
     });

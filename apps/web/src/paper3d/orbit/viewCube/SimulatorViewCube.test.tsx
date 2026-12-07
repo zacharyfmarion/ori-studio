@@ -371,7 +371,9 @@ describe('SimulatorViewCube', () => {
     const target = faceButton('Front');
     const send = (type: string, x: number) =>
       act(() => {
-        target.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: x, clientY: 100, bubbles: true }));
+        target.dispatchEvent(
+          new PointerEvent(type, { pointerId: 7, clientX: x, clientY: 100, bubbles: true })
+        );
       });
     send('pointerdown', 100);
     send('pointermove', 140);
@@ -509,7 +511,9 @@ describe('SimulatorViewCube', () => {
     const hit = ringHit();
     const send = (type: string) =>
       act(() => {
-        hit.dispatchEvent(new PointerEvent(type, { pointerId: 6, clientX: 10, clientY: 0, bubbles: true }));
+        hit.dispatchEvent(
+          new PointerEvent(type, { pointerId: 6, clientX: 10, clientY: 0, bubbles: true })
+        );
       });
     send('pointerdown');
     send('lostpointercapture');
@@ -526,9 +530,7 @@ describe('SimulatorViewCube', () => {
     act(() => handle?.setView({ ...OPENING, roll: 0.5 }));
 
     act(() => {
-      ringHit().dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
-      );
+      ringHit().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     });
 
     expect(onRoll).toHaveBeenCalledWith(0.5 + Math.PI / 12);
@@ -563,7 +565,13 @@ describe('SimulatorViewCube', () => {
 
     act(() => {
       faceButton('Front').dispatchEvent(
-        new PointerEvent('pointerdown', { pointerId: 4, clientX: 100, clientY: 100, shiftKey: true, bubbles: true })
+        new PointerEvent('pointerdown', {
+          pointerId: 4,
+          clientX: 100,
+          clientY: 100,
+          shiftKey: true,
+          bubbles: true,
+        })
       );
     });
     expect(orbit.begin).toHaveBeenCalledWith({ x: 100, y: 100 }, 'orbit');

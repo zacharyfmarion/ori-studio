@@ -58,7 +58,7 @@ pub struct Bridge {
 
 /// A held state and the step that landed it.
 #[derive(Debug)]
-enum Held {
+pub(crate) enum Held {
     /// A flat sheet.
     Sheet(State),
     /// A turn or a rotation of `parent`, flat or 3D: the same paper seen
@@ -75,6 +75,11 @@ enum Held {
     /// flat again when no crease is left open.
     Spatial {
         folded: Box<SpatialFolded>,
+        parent: u32,
+    },
+    /// A compound fold worked on one plane, with its diagram in that plane's frame.
+    PlacedCompound {
+        folded: Box<crate::spatial::compound::LandedCompound>,
         parent: u32,
     },
     /// An imported crease pattern (a `cp-jump`, plan D16), landed after a
@@ -119,6 +124,7 @@ impl Held {
     fn state(&self) -> StateRef<'_> {
         match self {
             Held::Sheet(state) => StateRef::Flat(state),
+            Held::PlacedCompound { folded, .. } => StateRef::Spatial(&folded.state),
             Held::View { state, .. } | Held::Returned { state, .. } | Held::Jump { state, .. } => {
                 shape(state)
             }
@@ -468,9 +474,20 @@ impl Bridge {
         self.hold_step(Held::Compound { landed, parent })
     }
 
+    pub(crate) fn hold_placed_compound(
+        &mut self,
+        parent: u32,
+        folded: crate::spatial::compound::LandedCompound,
+    ) -> Applied {
+        self.hold_step(Held::PlacedCompound {
+            folded: Box::new(folded),
+            parent,
+        })
+    }
+
     /// Hold a landed step: its handle, what it did and its state at a
     /// glance, as `apply` returns them.
-    fn hold_step(&mut self, held: Held) -> Applied {
+    pub(crate) fn hold_step(&mut self, held: Held) -> Applied {
         let summary = summary(held.state());
         let (report, compound, spatial, rebase) = match &held {
             Held::Fold { folded, .. } => (Some(folded.report.clone()), None, None, None),
@@ -483,6 +500,7 @@ impl Bridge {
                 (None, None, Some(folded.report.clone()), rebase)
             }
             Held::Jump { rebase, .. } => (None, None, None, *rebase),
+            Held::PlacedCompound { folded, .. } => (None, Some(folded.report.clone()), None, None),
             Held::Sheet(_) | Held::View { .. } | Held::Returned { .. } => (None, None, None, None),
         };
         Applied {
@@ -509,6 +527,11 @@ impl Bridge {
     pub fn step_summary(&self, state: u32) -> Result<Outcome<Summarised>, BridgeError> {
         let summary = match self.held(state)? {
             Held::Sheet(_) => Ok(None),
+            Held::PlacedCompound { folded, parent } => Ok(Some(StepSummary::between(
+                self.parent(state, *parent)?,
+                StateRef::Spatial(&folded.state),
+                None,
+            ))),
             Held::View {
                 state: child,
                 parent,
@@ -555,6 +578,9 @@ impl Bridge {
     /// "Downstream"); one of a 3D parent has no flat picture (none).
     pub fn step_action(&self, state: u32) -> Result<Outcome<StepActed>, BridgeError> {
         let action = match self.held(state)? {
+            Held::PlacedCompound { folded, .. } => {
+                return Ok(Outcome::Ok(folded.picture.clone()));
+            }
             Held::Sheet(_) | Held::View { .. } | Held::Jump { .. } | Held::Returned { .. } => {
                 Ok(None)
             }
@@ -577,7 +603,12 @@ impl Bridge {
                 .action(self.flat_parent_of(state, *parent))?
                 .transpose(),
         };
-        Ok(action.map(|action| StepActed { action }).into())
+        Ok(action
+            .map(|action| StepActed {
+                action,
+                spatial: None,
+            })
+            .into())
     }
 
     /// The state's scene (plan D12): a flat state's, or a 3D state's with its
@@ -866,8 +897,9 @@ fn land_flat(
 
 /// One step from the 3D `parent`, held at `handle` (`crate::spatial`): a
 /// valley or mountain folds in 3D; a precrease creases the plane of its
-/// reference face; Turn over and Rotate turn the home camera, and a 3D turn
-/// tilts it; Import CP lands after it; every other op needs flat paper (D6).
+/// reference face; a compound fold lands through its placed seam; Turn over
+/// and Rotate turn the home camera, and a 3D turn tilts it; Import CP lands
+/// after it; Unfold to, Refold, Adjust order and Collapse need flat paper (D6).
 fn apply_placed(
     parent: &SpatialState,
     handle: u32,
@@ -905,6 +937,24 @@ fn apply_placed(
                 }
             })
         }
+        Op::InsideReverse(_)
+        | Op::OutsideReverse(_)
+        | Op::Crimp(_)
+        | Op::Tuck(_)
+        | Op::Petal(_)
+        | Op::RabbitEar(_)
+        | Op::Swivel(_)
+        | Op::OpenSink(_)
+        | Op::ClosedSink(_)
+        | Op::Unsink(_)
+        | Op::Squash(_) => settle(
+            crate::spatial::compound::PlacedCompound::new(parent, op, choices)
+                .and_then(|s| s.land()),
+        )?
+        .map(|folded| Held::PlacedCompound {
+            folded: Box::new(folded),
+            parent: handle,
+        }),
         Op::Turn { axis } => view(parent.turn_over_about(*axis)),
         Op::Rotate { rotate } => view(parent.rotate(rotate.angle()?)),
         Op::Rotate3d { turn } => match parent.turned_3d(turn.turn()?) {
@@ -912,21 +962,9 @@ fn apply_placed(
             Err(refusal) => Err(refusal.into()),
         },
         Op::CpJump(jump) => land_jump(StateRef::Spatial(parent), jump),
-        Op::Unfold(_)
-        | Op::Refold(_)
-        | Op::AdjustOrder(_)
-        | Op::Collapse(_)
-        | Op::InsideReverse(_)
-        | Op::OutsideReverse(_)
-        | Op::Crimp(_)
-        | Op::Tuck(_)
-        | Op::Squash(_)
-        | Op::Petal(_)
-        | Op::RabbitEar(_)
-        | Op::Swivel(_)
-        | Op::OpenSink(_)
-        | Op::ClosedSink(_)
-        | Op::Unsink(_) => Err(placed_parent(op)),
+        Op::Unfold(_) | Op::Refold(_) | Op::AdjustOrder(_) | Op::Collapse(_) => {
+            Err(placed_parent(op))
+        }
     })
 }
 

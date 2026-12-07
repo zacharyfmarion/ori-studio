@@ -50,15 +50,15 @@ describe('referencesSidebarWarnings', () => {
     // `Warning::UnassignedSegments` — creases dropped from every component
     // before planning. Silent until it is read here: the consumer matches on
     // `kind`, so an unlisted variant is simply never seen.
-    expect(referencesSidebarWarnings(t, analysis([{ kind: 'unassigned_segments', count: 7 }]))).toEqual([
-      '7 crease(s) fall outside every sheet and are left out.',
-    ]);
+    expect(
+      referencesSidebarWarnings(t, analysis([{ kind: 'unassigned_segments', count: 7 }]))
+    ).toEqual(['7 crease(s) fall outside every sheet and are left out.']);
   });
 
   it('says how many creases were left out for having no position', () => {
-    expect(referencesSidebarWarnings(t, analysis([{ kind: 'non_finite_segments', count: 2 }]))).toEqual([
-      '2 crease(s) have invalid coordinates and are left out.',
-    ]);
+    expect(
+      referencesSidebarWarnings(t, analysis([{ kind: 'non_finite_segments', count: 2 }]))
+    ).toEqual(['2 crease(s) have invalid coordinates and are left out.']);
   });
 
   it('surfaces every warning the planner can emit', () => {
@@ -82,7 +82,10 @@ describe('referencesSidebarWarnings', () => {
       t,
       analysis(
         [{ kind: 'unassigned_segments', count: 1 }],
-        [component(), component({ id: 1, frame: null, refused: { kind: 'open_outline', vertices: [] } })]
+        [
+          component(),
+          component({ id: 1, frame: null, refused: { kind: 'open_outline', vertices: [] } }),
+        ]
       )
     );
     expect(warnings).toEqual([

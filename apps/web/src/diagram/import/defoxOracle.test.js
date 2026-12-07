@@ -66,7 +66,7 @@ const shape = (node) => ({
     [...node.attributes]
       .filter((a) => a.name !== 'xmlns')
       .map((a) => [a.name, a.value])
-      .sort(),
+      .sort()
   ),
   text: node.children.length ? '' : node.textContent,
   children: [...node.children].map(shape),
@@ -89,9 +89,12 @@ function compare(entry) {
   const root = globalThis.document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   root.setAttribute('id', 'defox-0');
   PAGE.draw_step(root, native, 0, false, true);
-  const imported = new globalThis.DOMParser().parseFromString(result.svg, 'image/svg+xml').documentElement;
+  const imported = new globalThis.DOMParser().parseFromString(
+    result.svg,
+    'image/svg+xml'
+  ).documentElement;
   expect([...imported.children].filter((n) => n.tagName !== 'defs').map(shape)).toEqual(
-    [...root.children].map(shape),
+    [...root.children].map(shape)
   );
   expect(result.cp).toBe(Y.FOLD_2_CP(native.fold_cp));
 }
@@ -99,15 +102,20 @@ function compare(entry) {
 it("keeps a standard CP's mountain and valley codes through DEFOX's conversion", () => {
   // A pleat in a standard .cp (2 = mountain, 3 = valley), read the way DEFOX
   // reads a pattern, then exported again by the adapter.
-  const doc = ['1 0 0 3 0', '1 3 0 3 3', '1 3 3 0 3', '1 0 3 0 0', '2 1 0 1 3', '3 2 0 2 3'].join('\n');
+  const doc = ['1 0 0 3 0', '1 3 0 3 3', '1 3 3 0 3', '1 0 3 0 0', '2 1 0 1 3', '3 2 0 2 3'].join(
+    '\n'
+  );
   const fold = Y.CP_2_FOLD(doc);
   const faces = fold.FV.map((_, i) => i);
   const entry = { ...fixture(), fold_cp: fold, fold, lin: { S: faces, cycle: faces.map(() => 0) } };
-  vi.stubGlobal('OffscreenCanvas', class {
-    getContext() {
-      return { font: '', measureText: (text) => ({ width: text.length * 60 }) };
+  vi.stubGlobal(
+    'OffscreenCanvas',
+    class {
+      getContext() {
+        return { font: '', measureText: (text) => ({ width: text.length * 60 }) };
+      }
     }
-  });
+  );
   const result = renderDefox(JSON.stringify([entry]))[0];
   expect(result.ok, result.error).toBe(true);
   const creases = result.cp
@@ -134,7 +142,7 @@ it.each(Array.from({ length: 16 }, (_, i) => i))(
         getContext() {
           return context;
         }
-      },
+      }
     );
     const entry = fixture();
     entry.symbols = [
@@ -158,7 +166,7 @@ it.each(Array.from({ length: 16 }, (_, i) => i))(
       },
     ];
     compare(entry);
-  },
+  }
 );
 
 it('matches the saved-cell branch without searching for a different order', () => {

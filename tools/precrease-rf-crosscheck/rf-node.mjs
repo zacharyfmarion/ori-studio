@@ -127,11 +127,24 @@ export async function createFinder(libDir, db) {
   // ranks and limits, seven axiom slots, division grid, filters, then seed marks
   // and lines (none).
   send([
-    0, 0, db.width, db.height, db.rank, db.maxLines, db.maxMarks,
+    0,
+    0,
+    db.width,
+    db.height,
+    db.rank,
+    db.maxLines,
+    db.maxMarks,
     ...db.axiomPriority,
-    db.useDivision, db.numX, db.numY, db.numA, db.numD,
-    db.minAspectRatio, db.minAngleSine, db.visibility,
-    0, 0,
+    db.useDivision,
+    db.numX,
+    db.numY,
+    db.numA,
+    db.numD,
+    db.minAspectRatio,
+    db.minAngleSine,
+    db.visibility,
+    0,
+    0,
   ]);
   const progress = await readyPromise;
   const buildMs = performance.now() - started;

@@ -67,7 +67,8 @@ const analytics = vi.hoisted(() => ({ track: vi.fn(), held: vi.fn() }));
 const DIGEST = '0123456789abcdef';
 
 vi.mock('../../store/workspaceStore/oristudioCpRuntime', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../store/workspaceStore/oristudioCpRuntime')>();
+  const actual =
+    await importOriginal<typeof import('../../store/workspaceStore/oristudioCpRuntime')>();
   return {
     ...actual,
     freeOristudioCpFoldedFigure: async (handle: number) => {
@@ -87,7 +88,12 @@ vi.mock('../../store/workspaceStore/oristudioCpRuntime', async (importOriginal) 
       kernel.heldBy.push(spot ?? null);
       return {
         source: { ...from, starting_face_id: HELD_FACE, digest: DIGEST },
-        held: { starting_face_id: HELD_FACE, point: spot ?? { x: 50, y: 50 }, found: 'spot', ring: [] },
+        held: {
+          starting_face_id: HELD_FACE,
+          point: spot ?? { x: 50, y: 50 },
+          found: 'spot',
+          ring: [],
+        },
         other_side: true,
       };
     },
@@ -108,7 +114,10 @@ vi.mock('../../store/workspaceStore/oristudioCpRuntime', async (importOriginal) 
       return {
         status: 'folded',
         handle,
-        snapshot: snapshot({ outcome: how === 'unsolved' ? 'Contradiction' : 'Solved', given: relations.length > 0 }),
+        snapshot: snapshot({
+          outcome: how === 'unsolved' ? 'Contradiction' : 'Solved',
+          given: relations.length > 0,
+        }),
       };
     },
     getOristudioCpFoldedFigureDigest: async (handle: number) => {
@@ -134,14 +143,20 @@ vi.mock('../../store/workspaceStore/oristudioCpRuntime', async (importOriginal) 
     },
     runOristudioCpCheckCommand: async () => {
       kernel.checks += 1;
-      return { operation: 'CheckCamv', status: 'OracleTested', diagnostics: [], diagnostic_entries: [] };
+      return {
+        operation: 'CheckCamv',
+        status: 'OracleTested',
+        diagnostics: [],
+        diagnostic_entries: [],
+      };
     },
     isCurrentOristudioCpDocumentState: () => true,
   };
 });
 
 vi.mock('../../layer-order/dialog/layerOrderDialogGateway', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../layer-order/dialog/layerOrderDialogGateway')>();
+  const actual =
+    await importOriginal<typeof import('../../layer-order/dialog/layerOrderDialogGateway')>();
   return {
     ...actual,
     prefetchLayerOrderDialog: () => {},
@@ -157,7 +172,9 @@ const toasts = vi.hoisted(() => ({ message: vi.fn(), error: vi.fn(), success: vi
 vi.mock('sonner', () => ({ toast: toasts }));
 
 /** The canvas's sheet index, as each test sets it: none unless it says. */
-const sheets = vi.hoisted(() => ({ index: null as import('../../engine/oristudioCpSheetIndex').CpSheetIndex | null }));
+const sheets = vi.hoisted(() => ({
+  index: null as import('../../engine/oristudioCpSheetIndex').CpSheetIndex | null,
+}));
 vi.mock('../sheets/cpSheetIndex', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../sheets/cpSheetIndex')>()),
   peekCpSheetIndex: () => sheets.index,
@@ -197,11 +214,26 @@ const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction
 
 const SCENE = { faces: [] } as unknown as OristudioCpFoldedPaperScene;
 
-function line(a: { x: number; y: number }, b: { x: number; y: number }, color: 'Red1' | 'Blue2'): OristudioCpLineSegment {
-  return { a, b, color, active: 'Inactive0', selected: 0, customized: 0, customized_color: { red: 0, green: 0, blue: 0 } };
+function line(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  color: 'Red1' | 'Blue2'
+): OristudioCpLineSegment {
+  return {
+    a,
+    b,
+    color,
+    active: 'Inactive0',
+    selected: 0,
+    customized: 0,
+    customized_color: { red: 0, green: 0, blue: 0 },
+  };
 }
 
-const LINES = [line({ x: 0, y: 0 }, { x: 1, y: 1 }, 'Red1'), line({ x: 1, y: 0 }, { x: 0, y: 1 }, 'Blue2')];
+const LINES = [
+  line({ x: 0, y: 0 }, { x: 1, y: 1 }, 'Red1'),
+  line({ x: 1, y: 0 }, { x: 0, y: 1 }, 'Blue2'),
+];
 const SELECTION = [1, 2];
 
 function source(): OristudioCpFoldSource {
@@ -258,7 +290,10 @@ function snapshot({
 }
 
 /** A crease pattern of `lines`, as load `loadSerial` opened it. */
-function cpState(lines: OristudioCpLineSegment[] = LINES, loadSerial = 1): OristudioCpDocumentState {
+function cpState(
+  lines: OristudioCpLineSegment[] = LINES,
+  loadSerial = 1
+): OristudioCpDocumentState {
   const document = createStarterOristudioCpDocument();
   return {
     handle: 4,
@@ -294,7 +329,8 @@ function expectEachFoldHeldOnce() {
   const references = new Map<number, number>();
   for (const list of lists) {
     for (const figure of list) {
-      if (figure.handle != null) references.set(figure.handle, (references.get(figure.handle) ?? 0) + 1);
+      if (figure.handle != null)
+        references.set(figure.handle, (references.get(figure.handle) ?? 0) + 1);
     }
   }
   for (const [handle, count] of references) {
@@ -308,14 +344,20 @@ function expectEachFoldHeldOnce() {
 
 /** The fold events, as the dashboards read them. */
 function foldEvents(name: 'fold attempted' | 'fold completed') {
-  return analytics.track.mock.calls.filter(([event]) => event === name).map(([, properties]) => properties);
+  return analytics.track.mock.calls
+    .filter(([event]) => event === name)
+    .map(([, properties]) => properties);
 }
 
 /** Apply, with the order on screen: the record and the relations the dialog saved. */
 function applies(relations = [0, 1]) {
   dialog.answer = async (request) => ({
     kind: 'applied',
-    applied: { record: twoConstraintRecord(), relations: new Uint32Array(relations), source: request.source },
+    applied: {
+      record: twoConstraintRecord(),
+      relations: new Uint32Array(relations),
+      source: request.source,
+    },
   });
 }
 
@@ -460,29 +502,36 @@ describe('Fold with layer order…', () => {
   it.each([
     ['an Apply', 'applied'],
     ['an Apply that only turned it', 'unchanged'],
-  ] as const)('the new figure starts at the turn the dialog’s Rotate left, in the fold’s one entry: %s', async (_what, kind) => {
-    const plain = { kind: 'unchanged' } as const;
-    // Where a fold with no turn places it, upright on the canvas.
-    dialog.answer = async () => plain;
-    await foldSelectionWithLayerOrder(SELECTION, t);
-    const upright = figures()[0]!.placement.rotation;
-    await state().undo();
+  ] as const)(
+    'the new figure starts at the turn the dialog’s Rotate left, in the fold’s one entry: %s',
+    async (_what, kind) => {
+      const plain = { kind: 'unchanged' } as const;
+      // Where a fold with no turn places it, upright on the canvas.
+      dialog.answer = async () => plain;
+      await foldSelectionWithLayerOrder(SELECTION, t);
+      const upright = figures()[0]!.placement.rotation;
+      await state().undo();
 
-    dialog.answer = async (request) =>
-      kind === 'applied'
-        ? {
-            kind,
-            applied: { record: twoConstraintRecord(), relations: new Uint32Array([0, 1]), source: request.source },
-            turnDeg: 30,
-          }
-        : { kind, turnDeg: 30 };
-    await expect(foldSelectionWithLayerOrder(SELECTION, t)).resolves.toBe(kind);
-    const [figure] = figures();
-    expect(figure!.placement.rotation).toBeCloseTo(upright + Math.PI / 6, 12);
-    expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual(['Fold model']);
-    await state().undo();
-    expect(figures()).toEqual([]);
-  });
+      dialog.answer = async (request) =>
+        kind === 'applied'
+          ? {
+              kind,
+              applied: {
+                record: twoConstraintRecord(),
+                relations: new Uint32Array([0, 1]),
+                source: request.source,
+              },
+              turnDeg: 30,
+            }
+          : { kind, turnDeg: 30 };
+      await expect(foldSelectionWithLayerOrder(SELECTION, t)).resolves.toBe(kind);
+      const [figure] = figures();
+      expect(figure!.placement.rotation).toBeCloseTo(upright + Math.PI / 6, 12);
+      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual(['Fold model']);
+      await state().undo();
+      expect(figures()).toEqual([]);
+    }
+  );
 
   it.each([
     ['refused', 'refuse'],
@@ -559,7 +608,9 @@ describe('Fold with layer order…', () => {
 
   it('creases that fold in 3D are refused before anything folds, as a message', async () => {
     useWorkspaceStore.setState({
-      oristudioCpDocument: cpState(LINES.map((segment) => ({ ...segment, fold_magnitude: FOLD_MAGNITUDE_FULL / 2 }))),
+      oristudioCpDocument: cpState(
+        LINES.map((segment) => ({ ...segment, fold_magnitude: FOLD_MAGNITUDE_FULL / 2 }))
+      ),
     });
 
     await expect(foldSelectionWithLayerOrder(SELECTION, t)).resolves.toBe('not-opened');
@@ -597,7 +648,9 @@ describe('Fold with layer order…', () => {
 
   it('leaves a plain fold untagged', async () => {
     await state().foldOristudioCpDocument({ lineIds: SELECTION });
-    expect(foldEvents('fold attempted')).toEqual([expect.not.objectContaining({ via: expect.anything() })]);
+    expect(foldEvents('fold attempted')).toEqual([
+      expect.not.objectContaining({ via: expect.anything() }),
+    ]);
   });
 
   it('opens the dialog in the colours the figure Apply makes will have, pins and all', async () => {
@@ -608,7 +661,10 @@ describe('Fold with layer order…', () => {
         ...opened,
         document: {
           ...opened.document,
-          metadata: { ...opened.document.metadata, 'oriedita:ori:foldedFigureModel': { frontColor: 'ffff0000', backColor: 'ff0000ff' } },
+          metadata: {
+            ...opened.document.metadata,
+            'oriedita:ori:foldedFigureModel': { frontColor: 'ffff0000', backColor: 'ff0000ff' },
+          },
         },
       },
     });
@@ -660,7 +716,8 @@ describe('what a Layer order press found open', () => {
     line({ x: 5, y: 7 }, { x: 9, y: 7 }, 'Red1'),
   ];
   /** As a crease edit commits: the document's edit count moves on. */
-  const editACrease = () => useWorkspaceStore.setState({ oristudioCpRevision: state().oristudioCpRevision + 1 });
+  const editACrease = () =>
+    useWorkspaceStore.setState({ oristudioCpRevision: state().oristudioCpRevision + 1 });
   /** As File ▸ Open or New: every handle torn down, another crease pattern in, its history empty. */
   async function openAnotherDocument(figuresThere: OristudioCpFoldedFigureEntry[] = []) {
     await resetFoldedFigureHandles();
@@ -695,7 +752,14 @@ describe('what a Layer order press found open', () => {
   it('a crease edited while the dialog is open: Apply folds nothing and writes nothing', async () => {
     dialog.answer = async (request) => {
       editACrease();
-      return { kind: 'applied', applied: { record: twoConstraintRecord(), relations: new Uint32Array([0, 1]), source: request.source } };
+      return {
+        kind: 'applied',
+        applied: {
+          record: twoConstraintRecord(),
+          relations: new Uint32Array([0, 1]),
+          source: request.source,
+        },
+      };
     };
 
     await expect(foldSelectionWithLayerOrder(SELECTION, t)).resolves.toBe('applied');
@@ -711,7 +775,14 @@ describe('what a Layer order press found open', () => {
   it('another document opened while the dialog is open: Apply lands nothing in it', async () => {
     dialog.answer = async (request) => {
       await openAnotherDocument();
-      return { kind: 'applied', applied: { record: twoConstraintRecord(), relations: new Uint32Array([0, 1]), source: request.source } };
+      return {
+        kind: 'applied',
+        applied: {
+          record: twoConstraintRecord(),
+          relations: new Uint32Array([0, 1]),
+          source: request.source,
+        },
+      };
     };
 
     await expect(foldSelectionWithLayerOrder(SELECTION, t)).resolves.toBe('applied');
@@ -726,7 +797,9 @@ describe('what a Layer order press found open', () => {
     // An undo restores the crease pattern without moving its edit count, so
     // the press goes ahead; the figure is still the press's creases'.
     dialog.answer = async () => {
-      useWorkspaceStore.setState({ oristudioCpDocument: cpState([...LINES, line({ x: 0, y: 0.5 }, { x: 1, y: 0.5 }, 'Red1')]) });
+      useWorkspaceStore.setState({
+        oristudioCpDocument: cpState([...LINES, line({ x: 0, y: 0.5 }, { x: 1, y: 0.5 }, 'Red1')]),
+      });
       return { kind: 'unchanged' };
     };
 
@@ -768,7 +841,14 @@ describe('what a Layer order press found open', () => {
       dialog.answer = async (request) => {
         await openAnotherDocument();
         there = seedFigure(figure.id);
-        return { kind: 'applied', applied: { record: twoConstraintRecord(), relations: new Uint32Array([0, 1]), source: request.source } };
+        return {
+          kind: 'applied',
+          applied: {
+            record: twoConstraintRecord(),
+            relations: new Uint32Array([0, 1]),
+            source: request.source,
+          },
+        };
       };
 
       await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('applied');
@@ -782,7 +862,14 @@ describe('what a Layer order press found open', () => {
       const figure = seedFigure();
       dialog.answer = async (request) => {
         editACrease();
-        return { kind: 'applied', applied: { record: twoConstraintRecord(), relations: new Uint32Array([0, 1]), source: request.source } };
+        return {
+          kind: 'applied',
+          applied: {
+            record: twoConstraintRecord(),
+            relations: new Uint32Array([0, 1]),
+            source: request.source,
+          },
+        };
       };
 
       await openFoldedFigureLayerOrder(figure.id, t);
@@ -799,7 +886,9 @@ describe('what a Layer order press found open', () => {
       await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('applied');
       expect(kernel.folds).toEqual([[0, 1]]);
       expect(figures()[0]).toMatchObject({ id: figure.id, layerOrder: { kind: 'record' } });
-      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual(['Set layer order']);
+      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual([
+        'Set layer order',
+      ]);
     });
   });
 });
@@ -807,7 +896,17 @@ describe('what a Layer order press found open', () => {
 describe('the crease pattern the dialog shows, on a canvas of two', () => {
   // Two squares side by side, each its own sheet; the left one holds an aux line (10).
   const twoSquares = () => cpDocument().crease_pattern.line_segments;
-  const LEFT = { paper: [[{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }]], auxSegments: [twoSquares()[9]] };
+  const LEFT = {
+    paper: [
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 100 },
+        { x: 0, y: 100 },
+      ],
+    ],
+    auxSegments: [twoSquares()[9]],
+  };
 
   beforeEach(() => {
     useWorkspaceStore.setState({ oristudioCpDocument: cpState(twoSquares()) });
@@ -882,20 +981,41 @@ describe('the Hold still pin, on a canvas of two', () => {
   const document = () => state().oristudioCpDocument!.document;
   const leftSquare = () => foldedSheetCreases(document(), sheets.index, LEFT_LINE_IDS)!;
   /** The spot the left square holds, as the store keeps it now. */
-  const leftSpot = () => heldPointOfSheet(document(), sheets.index!, leftSquare().sheet.id, state().oristudioCpHeldSpots);
+  const leftSpot = () =>
+    heldPointOfSheet(
+      document(),
+      sheets.index!,
+      leftSquare().sheet.id,
+      state().oristudioCpHeldSpots
+    );
   /** The left square holds `spot`, as a pick in Edit leaves it. */
   const pickOnLeft = (spot: Point) =>
     useWorkspaceStore.setState({
-      oristudioCpHeldSpots: withHeldSpot(document(), sheets.index!, [], leftSquare().sheet.id, heldSpotFor(leftSquare(), spot)),
+      oristudioCpHeldSpots: withHeldSpot(
+        document(),
+        sheets.index!,
+        [],
+        leftSquare().sheet.id,
+        heldSpotFor(leftSquare(), spot)
+      ),
     });
 
   /** Apply after the pin moved the hold to the face under `SPOT`, across the paper, and Rotate turned it right once since. */
   function appliesHeldThenTurned() {
     dialog.answer = async (request) => ({
       kind: 'applied',
-      applied: { record: twoConstraintRecord(), relations: Uint32Array.of(0, 1), source: request.source },
+      applied: {
+        record: twoConstraintRecord(),
+        relations: Uint32Array.of(0, 1),
+        source: request.source,
+      },
       turnDeg: request.held!.restTurnDeg + 15,
-      held: { spot: SPOT, startingFaceId: HELD_FACE, sideChanged: true, relations: Uint32Array.of(0, 1) },
+      held: {
+        spot: SPOT,
+        startingFaceId: HELD_FACE,
+        sideChanged: true,
+        relations: Uint32Array.of(0, 1),
+      },
     });
   }
 
@@ -925,12 +1045,18 @@ describe('the Hold still pin, on a canvas of two', () => {
       expect(kernel.heldBy).toEqual([SPOT]);
       expect(kernel.folds).toEqual([[], [1, 0]]);
       const [made] = figures();
-      expect(made).toMatchObject({ startingFaceId: HELD_FACE, heldAt: SPOT, layerOrder: { kind: 'record' } });
+      expect(made).toMatchObject({
+        startingFaceId: HELD_FACE,
+        heldAt: SPOT,
+        layerOrder: { kind: 'record' },
+      });
       // Its pose started over at Rotation 0°, then a step clockwise, as Rotate turned it.
       expect(made!.placement.rotation).toBeCloseTo(Math.PI / 12, 12);
       expect(leftSpot()).toEqual(SPOT);
       expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual(['Fold model']);
-      expect(analytics.held.mock.calls).toEqual([[{ via: 'dialog_edit_pattern', side_changed: true }]]);
+      expect(analytics.held.mock.calls).toEqual([
+        [{ via: 'dialog_edit_pattern', side_changed: true }],
+      ]);
       expectEachFoldHeldOnce();
 
       // One undo takes the figure and the spot away together.
@@ -988,16 +1114,29 @@ describe('the Hold still pin, on a canvas of two', () => {
       expect(kernel.heldBy).toEqual([SPOT]);
       expect(kernel.folds).toEqual([[1, 0]]);
       const [landed] = figures();
-      expect(landed).toMatchObject({ id: figure.id, startingFaceId: HELD_FACE, heldAt: SPOT, layerOrder: { kind: 'record' } });
+      expect(landed).toMatchObject({
+        id: figure.id,
+        startingFaceId: HELD_FACE,
+        heldAt: SPOT,
+        layerOrder: { kind: 'record' },
+      });
       // From a radian before, its pose started over at Rotation 0°, then a step clockwise.
       expect(landed!.placement.rotation).toBeCloseTo(Math.PI / 12, 12);
       expect(leftSpot()).toEqual(SPOT);
-      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual(['Set layer order']);
-      expect(analytics.held.mock.calls).toEqual([[{ via: 'dialog_edit_figure', side_changed: true }]]);
+      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual([
+        'Set layer order',
+      ]);
+      expect(analytics.held.mock.calls).toEqual([
+        [{ via: 'dialog_edit_figure', side_changed: true }],
+      ]);
       expectEachFoldHeldOnce();
 
       await state().undo();
-      expect(figures()[0]).toMatchObject({ handle: figure.handle, startingFaceId: 1, placement: { rotation: 1 } });
+      expect(figures()[0]).toMatchObject({
+        handle: figure.handle,
+        startingFaceId: 1,
+        placement: { rotation: 1 },
+      });
       expect(leftSpot()).toBeNull();
     });
   });

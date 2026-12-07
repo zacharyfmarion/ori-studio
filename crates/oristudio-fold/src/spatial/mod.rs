@@ -108,6 +108,8 @@
 //! back to the nearest face-on view ([`SpatialParts::face_on_view`]).
 
 mod angle;
+mod carried_clearance;
+mod compound;
 mod contact;
 mod edit;
 mod flat;
@@ -120,6 +122,7 @@ mod refusal;
 mod scene;
 mod search;
 mod sides;
+pub use compound::CompoundPlane;
 mod view;
 
 use std::collections::BTreeMap;

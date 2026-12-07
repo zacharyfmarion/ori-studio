@@ -23,9 +23,15 @@ export interface PngCanvasLimit {
   maxArea: number;
 }
 
-export const DESKTOP_PNG_CANVAS_LIMIT: PngCanvasLimit = { maxSide: 16_384, maxArea: 16_384 * 16_384 };
+export const DESKTOP_PNG_CANVAS_LIMIT: PngCanvasLimit = {
+  maxSide: 16_384,
+  maxArea: 16_384 * 16_384,
+};
 
-export const APPLE_MOBILE_PNG_CANVAS_LIMIT: PngCanvasLimit = { maxSide: 16_384, maxArea: 4_096 * 4_096 };
+export const APPLE_MOBILE_PNG_CANVAS_LIMIT: PngCanvasLimit = {
+  maxSide: 16_384,
+  maxArea: 4_096 * 4_096,
+};
 
 /** Whether a page of this pixel size fits the canvas the engine will give us. */
 export function pngFitsCanvas(

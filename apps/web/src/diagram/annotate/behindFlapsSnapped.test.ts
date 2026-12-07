@@ -40,7 +40,10 @@ function onRim({ ring }: PictureCover, [x, y]: PicturePoint): boolean {
   return ring.some(([ax, ay], index) => {
     const [bx, by] = ring[(index + 1) % ring.length]!;
     const length2 = (bx - ax) ** 2 + (by - ay) ** 2;
-    const t = length2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length2)) : 0;
+    const t =
+      length2 > 0
+        ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length2))
+        : 0;
     return Math.hypot(x - (ax + t * (bx - ax)), y - (ay + t * (by - ay))) <= RIM;
   });
 }
@@ -69,7 +72,8 @@ describe('a line snapped onto a point of the example crane’s folds', () => {
           const inside: PicturePoint = [at[0] + way[0] * IN, at[1] + way[1] * IN];
           if (!facesAt(layers, inside).some((face) => over.includes(face))) continue;
           lines += 1;
-          if (hiddenStretches([at, to], { from: 1 }, layers).length === 0) plain.push(`step ${index + 1}, from ${at.join(', ')}`);
+          if (hiddenStretches([at, to], { from: 1 }, layers).length === 0)
+            plain.push(`step ${index + 1}, from ${at.join(', ')}`);
         }
       }
     }

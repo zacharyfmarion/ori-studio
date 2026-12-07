@@ -45,7 +45,10 @@ function wrapDegrees(degrees: number): number {
  * whose model turns the paper (`model.rotation`) poses as its fold from the
  * picked face would draw it.
  */
-export function layerHoldPoses(scenes: LayerHoldScenes, startingFace: LayerFace): LayerHoldPoses | null {
+export function layerHoldPoses(
+  scenes: LayerHoldScenes,
+  startingFace: LayerFace
+): LayerHoldPoses | null {
   const { front, back } = scenes;
   if (!front) return null;
   const base = faceSheetTurn(front, startingFace);

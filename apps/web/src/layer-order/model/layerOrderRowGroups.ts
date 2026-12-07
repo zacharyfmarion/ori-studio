@@ -39,7 +39,11 @@ export interface LayerRowGroup {
 }
 
 /** A row's subject, object and sign, whichever kind it is; a face that no longer exists is null. */
-export function rowParts(row: LayerRow): { subject: LayerFace | null; object: LayerFace | null; sign: 1 | -1 } {
+export function rowParts(row: LayerRow): {
+  subject: LayerFace | null;
+  object: LayerFace | null;
+  sign: 1 | -1;
+} {
   if (row.kind === 'committed') {
     const [subject, object, sign] = row.constraint;
     return { subject, object, sign };
@@ -71,13 +75,18 @@ function carriedKey(row: LayerCarriedRow, figure: LayerFigure | null): LayerRowK
 }
 
 /** The key of the committed row `constraint` would show in: its subject and its verb as read. */
-export function constraintRowKey(constraint: LayerConstraint, figure: LayerFigure | null): LayerRowKey {
+export function constraintRowKey(
+  constraint: LayerConstraint,
+  figure: LayerFigure | null
+): LayerRowKey {
   return `committed:${constraint[0]}:${verbAsRead(constraint, figure)}`;
 }
 
 /** The key of the row a stored constraint shows in. */
 export function rowKeyOf(row: LayerRow, figure: LayerFigure | null): LayerRowKey {
-  return row.kind === 'carried' ? carriedKey(row, figure) : constraintRowKey(row.constraint, figure);
+  return row.kind === 'carried'
+    ? carriedKey(row, figure)
+    : constraintRowKey(row.constraint, figure);
 }
 
 /** The list's rows, in its order: the committed ones, then the carried ones, each at its earliest constraint's place. */
@@ -107,13 +116,20 @@ export function rowGroupsOf(rows: LayerRows, figure: LayerFigure | null): LayerR
 }
 
 /** The row with `key`, or null. */
-export function rowGroupByKey(groups: readonly LayerRowGroup[], key: LayerRowKey | null): LayerRowGroup | null {
+export function rowGroupByKey(
+  groups: readonly LayerRowGroup[],
+  key: LayerRowKey | null
+): LayerRowGroup | null {
   if (key === null) return null;
   return groups.find((group) => group.key === key) ?? null;
 }
 
 /** The rows without the list row `key`: every stored constraint it shows goes, and the other rows keep their places. */
-export function withoutRow(rows: LayerRows, key: LayerRowKey, figure: LayerFigure | null): LayerRows {
+export function withoutRow(
+  rows: LayerRows,
+  key: LayerRowKey,
+  figure: LayerFigure | null
+): LayerRows {
   const stays = <T extends LayerRow>(row: T) => rowKeyOf(row, figure) !== key;
   return { committed: rows.committed.filter(stays), carried: rows.carried.filter(stays) };
 }

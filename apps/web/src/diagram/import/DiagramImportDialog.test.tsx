@@ -5,7 +5,12 @@ import { TooltipProvider } from '../../components/ui/Tooltip';
 import { DiagramImportDialogHost } from './DiagramImportDialog';
 import { useImportDialogStore } from './importDialogStore';
 
-const mocks = vi.hoisted(() => ({ folder: vi.fn(), files: vi.fn(), ensure: vi.fn(), run: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  folder: vi.fn(),
+  files: vi.fn(),
+  ensure: vi.fn(),
+  run: vi.fn(),
+}));
 vi.mock('../../platform/fileService', async (original) => ({
   ...(await original<typeof import('../../platform/fileService')>()),
   getFileService: () => ({ openBinaryFiles: mocks.files }),

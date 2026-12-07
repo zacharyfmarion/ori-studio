@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { SimulatorGestureOutput, SimulatorPointerInput } from '../types';
-import { boxGestureEngine, SIMULATOR_CLICK_MOVE_THRESHOLD, type BoxGestureState } from './boxGesture';
+import {
+  boxGestureEngine,
+  SIMULATOR_CLICK_MOVE_THRESHOLD,
+  type BoxGestureState,
+} from './boxGesture';
 
 function sample(
   kind: SimulatorPointerInput['kind'],
@@ -24,10 +28,19 @@ function run(inputs: SimulatorPointerInput[]): SimulatorGestureOutput<BoxGesture
 describe('boxGestureEngine', () => {
   it('reads a release inside the threshold as a click where the press landed', () => {
     const near = SIMULATOR_CLICK_MOVE_THRESHOLD;
-    const outs = run([sample('down', 10, 20), sample('move', 10 + near, 20 - near), sample('up', 10 + near, 20)]);
+    const outs = run([
+      sample('down', 10, 20),
+      sample('move', 10 + near, 20 - near),
+      sample('up', 10 + near, 20),
+    ]);
 
     expect(outs[1].preview).toBeNull();
-    expect(outs[2].gesture).toEqual({ kind: 'click', point: { x: 10, y: 20 }, shift: false, touch: false });
+    expect(outs[2].gesture).toEqual({
+      kind: 'click',
+      point: { x: 10, y: 20 },
+      shift: false,
+      touch: false,
+    });
   });
 
   it('draws a normalised marquee once the drag leaves the threshold, and ends in a box', () => {
@@ -45,7 +58,12 @@ describe('boxGestureEngine', () => {
 
   it('stays a box when the drag comes back to where it started', () => {
     // A marquee on screen must not turn into a click under the hand.
-    const outs = run([sample('down', 0, 0), sample('move', 30, 30), sample('move', 1, 1), sample('up', 1, 1)]);
+    const outs = run([
+      sample('down', 0, 0),
+      sample('move', 30, 30),
+      sample('move', 1, 1),
+      sample('up', 1, 1),
+    ]);
 
     expect(outs[2].preview).toEqual({ marquee: { left: 0, top: 0, right: 1, bottom: 1 } });
     expect(outs[3].gesture?.kind).toBe('box');
@@ -69,7 +87,11 @@ describe('boxGestureEngine', () => {
 
   it('ends with nothing on cancel, and ignores samples with no press behind them', () => {
     const cancelled = run([sample('down', 0, 0), sample('move', 40, 40), sample('cancel', 40, 40)]);
-    expect(cancelled[2]).toEqual({ state: boxGestureEngine.initialState, preview: null, gesture: null });
+    expect(cancelled[2]).toEqual({
+      state: boxGestureEngine.initialState,
+      preview: null,
+      gesture: null,
+    });
 
     const stray = run([sample('move', 10, 10), sample('up', 10, 10)]);
     expect(stray.every((out) => out.gesture === null && out.preview === null)).toBe(true);

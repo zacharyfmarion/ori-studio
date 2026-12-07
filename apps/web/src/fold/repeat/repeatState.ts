@@ -27,7 +27,14 @@ import type { Point } from '../../lib/geometry';
 import { invertIsometry } from '../canvas/foldCanvasGeometry';
 import type { FoldPlaneFrame, FoldStatePoses } from '../engine/foldEngineSpatialWire';
 import type { FoldIsometry, FoldScene, FoldView } from '../engine/foldEngineWire';
-import { compose, composePose, embedPose, invertPose, poseOfMotion, type RepeatPose } from './repeatPose';
+import {
+  compose,
+  composePose,
+  embedPose,
+  invertPose,
+  poseOfMotion,
+  type RepeatPose,
+} from './repeatPose';
 
 /** A face's paper, as a flat scene gives it: a convex ring on the sheet. */
 export function sheetRing(scene: FoldScene, face: number): Point[] {
@@ -136,7 +143,9 @@ export interface RepeatState {
 }
 
 /** Flat paper's planes: the table alone, the model frame's own x, y and +z (the engine's `PlaneFrame::TABLE`). */
-const TABLE_ONLY: readonly FoldPlaneFrame[] = [{ origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], up: [0, 0, 1] }];
+const TABLE_ONLY: readonly FoldPlaneFrame[] = [
+  { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], up: [0, 0, 1] },
+];
 
 /** A flat state, read from its scene as Repeat always has: each face's pose its model map embedded, every face on the table. */
 export function flatRepeatState(scene: FoldScene): RepeatState {
@@ -145,7 +154,13 @@ export function flatRepeatState(scene: FoldScene): RepeatState {
     reader: 'scene',
     faces: scene.faces.map((_, i) => {
       const inPlane = modelMap(scene, i);
-      return { id: scene.lineage[i]!.id, ring: sheetRing(scene, i), pose: embedPose(inPlane), plane: 0, inPlane };
+      return {
+        id: scene.lineage[i]!.id,
+        ring: sheetRing(scene, i),
+        pose: embedPose(inPlane),
+        plane: 0,
+        inPlane,
+      };
     }),
     planes: TABLE_ONLY,
     order: () => (order ??= { by: 'seen', pairs: orderPairs(scene) }),
@@ -163,11 +178,25 @@ function flatCreases(scene: FoldScene): RepeatCrease[] {
       a: c.from,
       b: c.to,
       value: `${c.kind}:${c.letter}`,
-      units: c.kind === 'border' ? null : c.kind === 'flat' ? 0 : c.letter === 'mountain' ? -FOLD_MAGNITUDE_FULL : FOLD_MAGNITUDE_FULL,
+      units:
+        c.kind === 'border'
+          ? null
+          : c.kind === 'flat'
+            ? 0
+            : c.letter === 'mountain'
+              ? -FOLD_MAGNITUDE_FULL
+              : FOLD_MAGNITUDE_FULL,
       madeAt: c.made_at,
       border: c.kind === 'border',
     })),
-    ...(scene.crease_marks ?? []).map((c) => ({ a: c.from, b: c.to, value: `flat:${c.letter}`, units: 0, madeAt: c.made_at, border: false })),
+    ...(scene.crease_marks ?? []).map((c) => ({
+      a: c.from,
+      b: c.to,
+      value: `flat:${c.letter}`,
+      units: 0,
+      madeAt: c.made_at,
+      border: false,
+    })),
   ];
 }
 
@@ -212,7 +241,14 @@ export function posesRepeatState(poses: FoldStatePoses): RepeatState {
         madeAt: c.made_at,
         border: c.kind === 'border',
       })),
-      ...poses.marks.map((c) => ({ a: c.from, b: c.to, value: `flat:${c.letter}`, units: 0, madeAt: c.made_at, border: false })),
+      ...poses.marks.map((c) => ({
+        a: c.from,
+        b: c.to,
+        value: `flat:${c.letter}`,
+        units: 0,
+        madeAt: c.made_at,
+        border: false,
+      })),
     ],
     root: index.get(poses.root) ?? null,
     view: poses.view,
@@ -231,12 +267,18 @@ export function posesRepeatState(poses: FoldStatePoses): RepeatState {
  */
 export function movedState(state: RepeatState, g: RepeatPose): RepeatState {
   if (state.reader === 'poses')
-    return { ...state, faces: state.faces.map((face) => ({ ...face, pose: composePose(g, face.pose) })) };
+    return {
+      ...state,
+      faces: state.faces.map((face) => ({ ...face, pose: composePose(g, face.pose) })),
+    };
   const view = embedPose(state.viewTransform);
   const unview = invertPose(view);
   return {
     ...state,
-    faces: state.faces.map((face) => ({ ...face, pose: composePose(unview, composePose(view, composePose(g, face.pose))) })),
+    faces: state.faces.map((face) => ({
+      ...face,
+      pose: composePose(unview, composePose(view, composePose(g, face.pose))),
+    })),
   };
 }
 

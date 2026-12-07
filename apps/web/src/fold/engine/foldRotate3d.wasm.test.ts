@@ -2,13 +2,27 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { multiplyMat3, type Mat3 } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
-import { foldHomeRotation, foldUntiltedHomeRotation, rotationAbout } from '../canvas/placed/foldPlacedCamera';
+import {
+  foldHomeRotation,
+  foldUntiltedHomeRotation,
+  rotationAbout,
+} from '../canvas/placed/foldPlacedCamera';
 import { createFoldReplayer, type FoldNodeReplay } from '../document/foldReplay';
-import type { FoldOp, FoldPaper, FoldPlainOp, FoldSequenceDocument, FoldTurn3d } from '../document/foldSequenceDocument';
+import type {
+  FoldOp,
+  FoldPaper,
+  FoldPlainOp,
+  FoldSequenceDocument,
+  FoldTurn3d,
+} from '../document/foldSequenceDocument';
 import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
-import { createFoldEnginePort, type FoldEngineSource, type FoldEngineStateHandle } from './foldEnginePort';
+import {
+  createFoldEnginePort,
+  type FoldEngineSource,
+  type FoldEngineStateHandle,
+} from './foldEnginePort';
 import {
   isPlacedFoldScene,
   isPlacedFoldState,
@@ -40,7 +54,13 @@ const SQUARE: FoldPaper = { shape: { kind: 'square' }, startSide: 'front' };
 /** The book fold: x = 0.5, the right half over the left. */
 const BOOK: FoldPlainOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
@@ -110,13 +130,17 @@ function stored(document: FoldSequenceDocument): FoldSequenceDocument {
 }
 
 async function replay(calls: FoldEngineCalls, version: number, document: FoldSequenceDocument) {
-  const done = await createFoldReplayer(createFoldEnginePort(sourceOf(calls), version)).run({ loadId: 1, sequence: document });
+  const done = await createFoldReplayer(createFoldEnginePort(sourceOf(calls), version)).run({
+    loadId: 1,
+    sequence: document,
+  });
   if (!done) throw new Error('replay did not finish');
   return done.steps;
 }
 
 function stateOf(node: FoldNodeReplay<FoldEngineStateHandle> | undefined): number {
-  if (node?.status !== 'ok' || !node.state) throw new Error(`not landed: ${JSON.stringify(node?.refusal)}`);
+  if (node?.status !== 'ok' || !node.state)
+    throw new Error(`not landed: ${JSON.stringify(node?.refusal)}`);
   return node.state.id;
 }
 
@@ -125,7 +149,10 @@ function turnRotation({ frontBack, leftRight, spin }: FoldTurn3d): Mat3 {
   const radians = (degrees: number) => (degrees * Math.PI) / 180;
   return multiplyMat3(
     rotationAbout([0, 1, 0], radians(spin)),
-    multiplyMat3(rotationAbout([0, 0, 1], -radians(leftRight)), rotationAbout([1, 0, 0], radians(frontBack)))
+    multiplyMat3(
+      rotationAbout([0, 0, 1], -radians(leftRight)),
+      rotationAbout([1, 0, 0], radians(frontBack))
+    )
   );
 }
 
@@ -140,14 +167,18 @@ function viewKey(keys: readonly string[]): Mat3 {
 
 function expectClose(actual: Mat3, expected: Mat3, tolerance: number, label: string) {
   for (let k = 0; k < 9; k += 1) {
-    expect(Math.abs(actual[k]! - expected[k]!), `${label}: entry ${k}`).toBeLessThanOrEqual(tolerance);
+    expect(Math.abs(actual[k]! - expected[k]!), `${label}: entry ${k}`).toBeLessThanOrEqual(
+      tolerance
+    );
   }
 }
 
 describe.skipIf(!available)('a 3D turn replayed over the real bridge', () => {
   it('replays a turn from a file: the scene and summary carry its tilt, and nothing else changes', async () => {
     const { calls, version } = await engine();
-    const document = stored(sequenceOf([step('fstep-1', null, RAISE), step('fstep-2', 'fstep-1', turnBy(FIRST))]));
+    const document = stored(
+      sequenceOf([step('fstep-1', null, RAISE), step('fstep-2', 'fstep-1', turnBy(FIRST))])
+    );
     expect(document.steps[1]?.op).toEqual({ kind: 'rotate-3d', turn: FIRST });
 
     const steps = await replay(calls, version, document);
@@ -180,7 +211,10 @@ describe.skipIf(!available)('a 3D turn replayed over the real bridge', () => {
     const document = stored(
       sequenceOf([
         step('fstep-1', null, RAISE),
-        step('fstep-2', 'fstep-1', { kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } }),
+        step('fstep-2', 'fstep-1', {
+          kind: 'rotate',
+          rotate: { amount: 'quarter', direction: 'ccw' },
+        }),
         step('fstep-3', 'fstep-2', turnBy(FIRST)),
         step('fstep-4', 'fstep-3', { kind: 'turn', axis: 'vertical' }),
         step('fstep-5', 'fstep-4', turnBy(SECOND)),
@@ -196,12 +230,27 @@ describe.skipIf(!available)('a 3D turn replayed over the real bridge', () => {
     const pose = viewKey(keys(state('fstep-1')));
     for (const id of ['fstep-1', 'fstep-2', 'fstep-3', 'fstep-4', 'fstep-5']) {
       // No pose moves, so each `v:` is the client's home camera after that pose, to the key's 1e-9.
-      expectClose(viewKey(keys(state(id))), multiplyMat3(foldHomeRotation(view(id)), pose), 2e-9, id);
+      expectClose(
+        viewKey(keys(state(id))),
+        multiplyMat3(foldHomeRotation(view(id)), pose),
+        2e-9,
+        id
+      );
     }
     // A turn is G after the parent's home; the untilted home is the parent's view's alone.
-    expectClose(foldHomeRotation(view('fstep-3')), multiplyMat3(turnRotation(FIRST), foldHomeRotation(view('fstep-2'))), 1e-12, 'G₁');
+    expectClose(
+      foldHomeRotation(view('fstep-3')),
+      multiplyMat3(turnRotation(FIRST), foldHomeRotation(view('fstep-2'))),
+      1e-12,
+      'G₁'
+    );
     expect(foldUntiltedHomeRotation(view('fstep-3'))).toEqual(foldHomeRotation(view('fstep-2')));
-    expectClose(foldHomeRotation(view('fstep-5')), multiplyMat3(turnRotation(SECOND), foldHomeRotation(view('fstep-4'))), 1e-12, 'G₂');
+    expectClose(
+      foldHomeRotation(view('fstep-5')),
+      multiplyMat3(turnRotation(SECOND), foldHomeRotation(view('fstep-4'))),
+      1e-12,
+      'G₂'
+    );
     // Turn over after a tilt keeps it, and turns the view the tilt is seen from.
     expect(view('fstep-4').tilt).toEqual(view('fstep-3').tilt);
     expect(view('fstep-4').flipped).toBe(!view('fstep-3').flipped);
@@ -234,7 +283,10 @@ describe.skipIf(!available)('a 3D turn replayed over the real bridge', () => {
     const book = landed(calls.step(sheet, BOOK)).state;
     expect(refused(calls.step(book, turnBy(FIRST))).refusal.code).toBe('flat_parent');
     const steps = await replay(calls, version, sequenceOf([step('fstep-1', null, turnBy(FIRST))]));
-    expect(steps.get('fstep-1')).toMatchObject({ status: 'broken', refusal: { at: 'fstep-1', code: 'flat_parent' } });
+    expect(steps.get('fstep-1')).toMatchObject({
+      status: 'broken',
+      refusal: { at: 'fstep-1', code: 'flat_parent' },
+    });
 
     // An angle out of range, or a key the turn or the op does not take, is the caller's mistake.
     const raised = landed(calls.step(sheet, RAISE)).state;
@@ -245,8 +297,14 @@ describe.skipIf(!available)('a 3D turn replayed over the real bridge', () => {
       { kind: 'rotate-3d', turn: { frontBack: 20, leftRight: -35.5 } },
       { kind: 'rotate-3d', turn: FIRST, axis: 'vertical' },
     ] as unknown as FoldEngineOp[];
-    for (const op of wrong) expect(thrown(() => calls.step(raised, op)), JSON.stringify(op)).toMatchObject({ code: 'invalid_input' });
+    for (const op of wrong)
+      expect(
+        thrown(() => calls.step(raised, op)),
+        JSON.stringify(op)
+      ).toMatchObject({ code: 'invalid_input' });
     // Flat paper's own check comes after the angles': a bad angle is the caller's mistake there too.
-    expect(thrown(() => calls.step(sheet, turnBy({ ...FIRST, spin: -180 })))).toMatchObject({ code: 'invalid_input' });
+    expect(thrown(() => calls.step(sheet, turnBy({ ...FIRST, spin: -180 })))).toMatchObject({
+      code: 'invalid_input',
+    });
   });
 });

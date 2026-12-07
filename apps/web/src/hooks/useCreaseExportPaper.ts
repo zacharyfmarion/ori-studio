@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
-import type { CreaseExportFoldedFigureSettings, CreaseExportPaperOptions } from '../lib/creaseExport';
+import type {
+  CreaseExportFoldedFigureSettings,
+  CreaseExportPaperOptions,
+} from '../lib/creaseExport';
 import type { PaperStyle } from '../lib/paper/paperStyle';
 import { PAPER_EXPORT_STYLE_SLOT, type PaperExportStyleChoice } from '../lib/paperExportSettings';
 import { paperPresetRows } from '../lib/paperPresetRows';
@@ -19,7 +22,8 @@ export function creaseExportFigureStyle(
 ): PaperStyle {
   const rows = paperPresetRows(settings.presets);
   const resolved = resolvePaperExportStyleChoice(choice, rows);
-  const row = resolved === PAPER_EXPORT_STYLE_SLOT ? null : rows.find((entry) => entry.key === resolved);
+  const row =
+    resolved === PAPER_EXPORT_STYLE_SLOT ? null : rows.find((entry) => entry.key === resolved);
   return row ? row.preset.style : exportPaperStyle(settings);
 }
 
@@ -45,7 +49,8 @@ export function openingCreaseExportFigure(): {
   colours: Pick<CreaseExportFoldedFigureSettings, 'frontColor' | 'backColor'>;
   spread: LayerSpreadOptions | null;
 } {
-  const { paperStyle, creasePatternFoldedFigureStyle, creasePatternFoldedFigureSpread } = useSettingsStore.getState();
+  const { paperStyle, creasePatternFoldedFigureStyle, creasePatternFoldedFigureSpread } =
+    useSettingsStore.getState();
   const style = resolvePaperExportStyleChoice(
     creasePatternFoldedFigureStyle,
     paperPresetRows(paperStyle.presets)
@@ -65,5 +70,8 @@ export function openingCreaseExportFigure(): {
  */
 export function useCreaseExportPaper(choice: PaperExportStyleChoice): CreaseExportPaperOptions {
   const paperStyle = useSettingsStore((state) => state.paperStyle);
-  return useMemo(() => ({ style: creaseExportFigureStyle(paperStyle, choice) }), [paperStyle, choice]);
+  return useMemo(
+    () => ({ style: creaseExportFigureStyle(paperStyle, choice) }),
+    [paperStyle, choice]
+  );
 }

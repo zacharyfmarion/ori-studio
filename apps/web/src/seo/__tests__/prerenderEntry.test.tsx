@@ -11,7 +11,12 @@ import {
   SITE_PAGES,
 } from '../../site/sitePages';
 import { escapeForScriptTag, landingJsonLd, landingJsonLdScript, pageJsonLd } from '../jsonLd';
-import { DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, PRESET_THEMES, themeCssVariables } from '../../themes';
+import {
+  DEFAULT_DARK_THEME,
+  DEFAULT_LIGHT_THEME,
+  PRESET_THEMES,
+  themeCssVariables,
+} from '../../themes';
 import {
   loadLocaleResources,
   pageMeta,
@@ -152,7 +157,8 @@ describe('each content page says what it is for', () => {
 
   it('the FAQ is a list of questions, each an h2, each a real question', () => {
     const markup = renderPageMarkup(page('faq'));
-    const questions = markup.match(/<h2[^>]*class="[^"]*site-faq__question[^"]*"[^>]*>([^<]*)<\/h2>/g) ?? [];
+    const questions =
+      markup.match(/<h2[^>]*class="[^"]*site-faq__question[^"]*"[^>]*>([^<]*)<\/h2>/g) ?? [];
     expect(questions.length).toBeGreaterThanOrEqual(8);
     for (const question of questions) expect(question).toMatch(/\?<\/h2>$/);
   });
@@ -164,7 +170,10 @@ describe('each content page says what it is for', () => {
       const markup = renderPageMarkup(current);
       const body = markup.slice(0, markup.indexOf('<footer'));
       const others = CONTENT_PAGES.filter((other) => other !== current);
-      expect(others.some((other) => body.includes(`href="${other.path}"`)), current.id).toBe(true);
+      expect(
+        others.some((other) => body.includes(`href="${other.path}"`)),
+        current.id
+      ).toBe(true);
     }
   });
 });
@@ -230,12 +239,15 @@ describe('prerenderSite', () => {
 
   it('leaves the landing’s head as index.html wrote it', () => {
     const { html } = fileFor('/');
-    expect(html).toContain('<html lang="en">');
-    expect(html).toContain(`<link rel="canonical" href="${SITE_ORIGIN}/" />`);
-    expect(html).toContain(`<title>${SITE_TITLE}</title>`);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.documentElement.lang).toBe('en');
+    expect(doc.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      `${SITE_ORIGIN}/`
+    );
+    expect(doc.title).toBe(SITE_TITLE);
     // The card says more than the title on purpose; the template's is the right one.
-    expect(html).toContain(
-      '<meta property="og:title" content="Ori Studio — origami crease pattern editor and folding simulator" />'
+    expect(doc.head.querySelector('meta[property="og:title"]')?.getAttribute('content')).toBe(
+      'Ori Studio — origami crease pattern editor and folding simulator'
     );
   });
 
@@ -255,8 +267,12 @@ describe('prerenderSite', () => {
   it('puts every page’s copy before #root with the script that removes it', () => {
     for (const { html } of files) {
       expect(html).toContain(`<div id="${SEO_CONTENT_ID}">`);
-      expect(html).toContain(`<script>document.getElementById("${SEO_CONTENT_ID}").remove()</script>`);
-      expect(html.indexOf(`id="${SEO_CONTENT_ID}"`)).toBeLessThan(html.indexOf('<div id="root"></div>'));
+      expect(html).toContain(
+        `<script>document.getElementById("${SEO_CONTENT_ID}").remove()</script>`
+      );
+      expect(html.indexOf(`id="${SEO_CONTENT_ID}"`)).toBeLessThan(
+        html.indexOf('<div id="root"></div>')
+      );
     }
   });
 
@@ -267,7 +283,9 @@ describe('prerenderSite', () => {
    * eight of nine and is ignored as malformed, an English title over Chinese copy.
    */
   describe.each(SITE_LOCALES)('in %s', (locale) => {
-    const resources = loadLocaleResources(locale)[locale] as { landing: { what: { title: string } } };
+    const resources = loadLocaleResources(locale)[locale] as {
+      landing: { what: { title: string } };
+    };
     const localizedHeading = resources.landing.what.title;
 
     it.each(SITE_PAGES)('marks $path with its own language', (page) => {
@@ -294,7 +312,9 @@ describe('prerenderSite', () => {
           `<link rel="alternate" hreflang="${other}" href="${siteUrl(pagePath(page, other))}" />`
         );
       }
-      expect(html).toContain(`<link rel="alternate" hreflang="x-default" href="${siteUrl(page.path)}" />`);
+      expect(html).toContain(
+        `<link rel="alternate" hreflang="x-default" href="${siteUrl(page.path)}" />`
+      );
       expect(html.match(/rel="alternate" hreflang=/g)).toHaveLength(PAGE_LOCALES.length + 1);
     });
 
@@ -328,7 +348,9 @@ describe('prerenderSite', () => {
   it('gives the English page the same hreflang set, so the nine agree', () => {
     const { html } = fileFor('/');
     expect(html.match(/rel="alternate" hreflang=/g)).toHaveLength(PAGE_LOCALES.length + 1);
-    expect(html).toContain(`<link rel="alternate" hreflang="zh-CN" href="${SITE_ORIGIN}/zh-CN/" />`);
+    expect(html).toContain(
+      `<link rel="alternate" hreflang="zh-CN" href="${SITE_ORIGIN}/zh-CN/" />`
+    );
     expect(html).toContain('<meta property="og:locale" content="en_US" />');
     expect(fileFor('/', 'zh-CN').html).toContain('<meta property="og:locale" content="zh_CN" />');
   });
@@ -364,14 +386,17 @@ describe('the painted landing', () => {
     for (const { file, html } of files) {
       const expected = file === 'index.html' || file === 'welcome/index.html';
       expect(painted(html), file).toBe(expected);
-      expect(html.includes(`<script>document.getElementById("${SEO_CONTENT_ID}").remove()</script>`), file).toBe(
-        !expected
-      );
+      expect(
+        html.includes(`<script>document.getElementById("${SEO_CONTENT_ID}").remove()</script>`),
+        file
+      ).toBe(!expected);
     }
   });
 
   it('preloads the entry for the body script to start, rather than running it', () => {
-    expect(landing).toContain(`<link rel="modulepreload" crossorigin fetchpriority="low" href="${ENTRY}">`);
+    expect(landing).toContain(
+      `<link rel="modulepreload" crossorigin fetchpriority="low" href="${ENTRY}">`
+    );
     expect(landing).not.toContain(`<script type="module" crossorigin src="${ENTRY}">`);
     // A page that is not painted runs its entry as Vite wrote it.
     const download = files.find(({ file }) => file === 'download/index.html')!.html;
@@ -383,7 +408,9 @@ describe('the painted landing', () => {
     expect(decide).toBeGreaterThan(landing.indexOf('name="viewport"'));
     expect(decide).toBeLessThan(landing.indexOf('rel="stylesheet"'));
     expect(landing.indexOf('<style id="static-paint">')).toBeLessThan(decide);
-    expect(landing).toContain('var HEAD_BUNDLE;\n__oriStaticPaint.decideStaticPaint({"paths":["/","/welcome"]');
+    expect(landing).toContain(
+      'var HEAD_BUNDLE;\n__oriStaticPaint.decideStaticPaint({"paths":["/","/welcome"]'
+    );
   });
 
   it('finishes after the copy and its phone variant, and before #root', () => {
@@ -429,15 +456,27 @@ describe('the painted landing', () => {
   });
 
   it('refuses a bundle that would end its own script tag', () => {
-    expect(() => prerenderSite(built, { ...scripts, body: 'var s = "</script>";' })).toThrow('</script>');
+    expect(() => prerenderSite(built, { ...scripts, body: 'var s = "</script>";' })).toThrow(
+      '</script>'
+    );
   });
 
   /** The desktop shell's CSP, and which directives Tauri may add the bundled HTML's nonces and hashes to. */
   const desktopSecurity = () =>
     (
       JSON.parse(
-        readFileSync(join(dirname(new URL(import.meta.url).pathname), '../../../../tauri/src-tauri/tauri.conf.json'), 'utf8')
-      ) as { app: { security: { csp: string; dangerousDisableAssetCspModification?: boolean | string[] } } }
+        readFileSync(
+          join(
+            dirname(new URL(import.meta.url).pathname),
+            '../../../../tauri/src-tauri/tauri.conf.json'
+          ),
+          'utf8'
+        )
+      ) as {
+        app: {
+          security: { csp: string; dangerousDisableAssetCspModification?: boolean | string[] };
+        };
+      }
     ).app.security;
 
   it('can start in the desktop app, whose CSP allows an inline script only by its hash', () => {
@@ -449,7 +488,9 @@ describe('the painted landing', () => {
     // Measured under that CSP in WebKit: with the hashes it boots; without them, it does not.
     const { csp, dangerousDisableAssetCspModification: disabled } = desktopSecurity();
     const hashesInlineScripts =
-      disabled === undefined || disabled === false || (Array.isArray(disabled) && !disabled.includes('script-src'));
+      disabled === undefined ||
+      disabled === false ||
+      (Array.isArray(disabled) && !disabled.includes('script-src'));
     expect(hashesInlineScripts || /script-src[^;]*'unsafe-inline'/.test(csp)).toBe(true);
   });
 
@@ -463,7 +504,9 @@ describe('the painted landing', () => {
     const { csp, dangerousDisableAssetCspModification: disabled } = desktopSecurity();
     expect(csp).toMatch(/style-src [^;]*'unsafe-inline'/);
     const addsStyleNonces =
-      disabled === undefined || disabled === false || (Array.isArray(disabled) && !disabled.includes('style-src'));
+      disabled === undefined ||
+      disabled === false ||
+      (Array.isArray(disabled) && !disabled.includes('style-src'));
     expect(addsStyleNonces).toBe(false);
   });
 
@@ -481,7 +524,10 @@ describe('staticPaintConfig', () => {
   });
 
   it('carries both default themes as the app applies them, and knows every preset', () => {
-    expect(head.defaultThemes).toEqual({ dark: DEFAULT_DARK_THEME.name, light: DEFAULT_LIGHT_THEME.name });
+    expect(head.defaultThemes).toEqual({
+      dark: DEFAULT_DARK_THEME.name,
+      light: DEFAULT_LIGHT_THEME.name,
+    });
     expect(head.themes[DEFAULT_DARK_THEME.name]).toEqual({
       type: 'dark',
       variables: themeCssVariables(DEFAULT_DARK_THEME),
@@ -506,7 +552,10 @@ describe('staticPaintConfig', () => {
 
 /** `apps/web/index.html` — Vite's entry, read before any of our code runs. */
 function indexHtml(): string {
-  return readFileSync(join(dirname(new URL(import.meta.url).pathname), '../../../index.html'), 'utf8');
+  return readFileSync(
+    join(dirname(new URL(import.meta.url).pathname), '../../../index.html'),
+    'utf8'
+  );
 }
 
 describe('site metadata', () => {
@@ -585,9 +634,7 @@ describe('landing JSON-LD', () => {
   it('links the entity to the repository and chat', () => {
     // `sameAs` is what ties this page to the GitHub project Google already indexes —
     // the strongest available disambiguation from the two design studios of the same name.
-    expect(app.sameAs).toEqual(
-      expect.arrayContaining([expect.stringContaining('github.com')])
-    );
+    expect(app.sameAs).toEqual(expect.arrayContaining([expect.stringContaining('github.com')]));
   });
 
   it('describes a content page as a WebPage of the site, in its language', () => {

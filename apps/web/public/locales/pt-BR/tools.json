@@ -843,6 +843,14 @@
         "text": "Um ponto das camadas que se movem cairia por um fio dentro da borda de outra camada.",
         "title": "Um ponto cai logo dentro de uma borda"
       },
+      "squashClearance": {
+        "text": "Ao abrir ou fechar, a aba atravessaria o papel marcado. Afaste esse papel do caminho da aba.",
+        "title": "A aba precisa de mais espaço"
+      },
+      "squashPlane": {
+        "text": "Use uma aba com uma dobra que sirva de dobradiça em um painel deitado ou erguido.",
+        "title": "Escolha uma aba de duas camadas"
+      },
       "stackedTooDeep": {
         "fold": "Esta dobra empilharia as camadas demais para que a ordem delas seja determinada: até {{deepest, number}} umas sobre as outras. Dobre menos camadas.",
         "pattern": "Este padrão de vincos empilha suas camadas demais para que a ordem delas seja determinada: até {{deepest, number}} umas sobre as outras. Importe um padrão mais simples.",

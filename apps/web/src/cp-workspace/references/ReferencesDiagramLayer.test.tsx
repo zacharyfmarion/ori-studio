@@ -8,7 +8,10 @@ import {
 } from '../../lib/stepDiagram/diagramInk';
 import type { FoldScene } from './fold/foldScene';
 import type { StepDiagramModel } from '../../lib/stepDiagram/stepDiagramModel';
-import { ReferencesDiagramLayer, type ReferencesDiagramLayerHandle } from './ReferencesDiagramLayer';
+import {
+  ReferencesDiagramLayer,
+  type ReferencesDiagramLayerHandle,
+} from './ReferencesDiagramLayer';
 import type { ReferencesDiagramView } from './ReferencesCpView';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

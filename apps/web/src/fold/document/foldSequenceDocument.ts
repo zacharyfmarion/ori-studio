@@ -34,14 +34,22 @@
 import type { RegionReference } from '../../cp-workspace/regions/regionReference';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { randomId, type IdFactory } from '../../lib/documentFile';
-import { DEFAULT_DOCUMENT_PAPER_STYLE, type ResolvedDocumentPaperStyle } from '../../lib/paper/documentPaperStyle';
+import {
+  DEFAULT_DOCUMENT_PAPER_STYLE,
+  type ResolvedDocumentPaperStyle,
+} from '../../lib/paper/documentPaperStyle';
 import { degreesToFoldMagnitude, foldMagnitudeToDegrees } from '../../lib/foldAngle';
 import type { FoldAxiom, ReferenceKind } from '../../lib/foldSentences';
 import {
   evaluateOrieditaRatioExpression,
   type OristudioCpRatioExpression,
 } from '../../lib/oristudioCpToolSettings';
-import { isTurnDegreesPrecise, type TurnKind, type TurnOverAxis, type TurnRotation } from '../../lib/steps/turn';
+import {
+  isTurnDegreesPrecise,
+  type TurnKind,
+  type TurnOverAxis,
+  type TurnRotation,
+} from '../../lib/steps/turn';
 
 /** This build's `formatVersion`: one per sequence, so a newer sequence opens read-only on its own. */
 export const FOLD_SEQUENCE_FORMAT_VERSION = 2;
@@ -94,7 +102,11 @@ export type FoldPaperShape =
 
 export type FoldPaperShapeKind = FoldPaperShape['kind'];
 
-export const FOLD_PAPER_SHAPE_KINDS: readonly FoldPaperShapeKind[] = ['square', 'rectangle', 'polygon'];
+export const FOLD_PAPER_SHAPE_KINDS: readonly FoldPaperShapeKind[] = [
+  'square',
+  'rectangle',
+  'polygon',
+];
 
 /** The fewest and most sides a polygon sheet has (plan D7). */
 export const FOLD_POLYGON_MIN_SIDES = 3;
@@ -102,6 +114,17 @@ export const FOLD_POLYGON_MAX_SIDES = 8;
 
 /** A side of the paper: its front, the side the crease pattern is read from, or its back. */
 export type FoldPaperSide = 'front' | 'back';
+
+/** A compound fold's working plane and its viewing side, fixed by the first pick. */
+export interface FoldWorkingPlane {
+  on: SheetPoint;
+  seen: FoldPaperSide;
+}
+
+/** Persist only the material witness and its side from a canvas pick. */
+export function workingPlaneFields(placed?: FoldWorkingPlane): { plane?: FoldWorkingPlane } {
+  return placed ? { plane: { on: placed.on, seen: placed.seen } } : {};
+}
 
 export const FOLD_PAPER_SIDES: readonly FoldPaperSide[] = ['front', 'back'];
 
@@ -134,7 +157,8 @@ export function rectangleShape(width: number, height: number): FoldPaperShape | 
  * `Sheet::regular`, stored as points. Null outside 3 to 8 sides.
  */
 export function regularPolygonShape(sides: number): FoldPaperShape | null {
-  if (!Number.isInteger(sides) || sides < FOLD_POLYGON_MIN_SIDES || sides > FOLD_POLYGON_MAX_SIDES) return null;
+  if (!Number.isInteger(sides) || sides < FOLD_POLYGON_MIN_SIDES || sides > FOLD_POLYGON_MAX_SIDES)
+    return null;
   const ring = Array.from({ length: sides }, (_, k): [number, number] => {
     const t = -Math.PI / 2 + (2 * Math.PI * k) / sides;
     return [Math.cos(t), Math.sin(t)];
@@ -143,7 +167,10 @@ export function regularPolygonShape(sides: number): FoldPaperShape | null {
   const ys = ring.map(([, y]) => y);
   const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
   const scale = 1 / Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0);
-  return { kind: 'polygon', points: ring.map(([x, y]): SheetPoint => [(x - x0) * scale, (y - y0) * scale]) };
+  return {
+    kind: 'polygon',
+    points: ring.map(([x, y]): SheetPoint => [(x - x0) * scale, (y - y0) * scale]),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -414,14 +441,27 @@ export interface FoldRotate3dOp {
  */
 export function isFoldTurn3dAngle(value: unknown): value is number {
   return (
-    typeof value === 'number' && Number.isFinite(value) && value > -180 && value <= 180 && isTurnDegreesPrecise(value)
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value > -180 &&
+    value <= 180 &&
+    isTurnDegreesPrecise(value)
   );
 }
 
 /** Where an imported crease pattern came from: a closed enum, never a file name (plan D16, D18). */
-export type FoldCpOrigin = 'cp' | 'fold' | 'ori' | 'orh' | 'sample' | 'edit_folded_figure' | 'project_cp';
+export type FoldCpOrigin =
+  'cp' | 'fold' | 'ori' | 'orh' | 'sample' | 'edit_folded_figure' | 'project_cp';
 
-export const FOLD_CP_ORIGINS: readonly FoldCpOrigin[] = ['cp', 'fold', 'ori', 'orh', 'sample', 'edit_folded_figure', 'project_cp'];
+export const FOLD_CP_ORIGINS: readonly FoldCpOrigin[] = [
+  'cp',
+  'fold',
+  'ori',
+  'orh',
+  'sample',
+  'edit_folded_figure',
+  'project_cp',
+];
 
 /**
  * Import CP: an authoritative snapshot, optionally linked to a project CP. The crease pattern and its
@@ -540,6 +580,7 @@ export interface FoldCollapseOp {
  * either, are its {@link FoldChoices}.
  */
 export interface FoldReverseOp extends FoldAlongLine {
+  plane?: FoldWorkingPlane;
   kind: 'inside-reverse' | 'outside-reverse';
 }
 
@@ -563,6 +604,7 @@ export const FOLD_CRIMP_KINDS: readonly FoldCrimpKind[] = ['inside', 'outside'];
  * an axiom. Its choices are the flaps' openings and the completion's.
  */
 export interface FoldCrimpOp extends FoldAlongLine {
+  plane?: FoldWorkingPlane;
   kind: 'crimp';
   second: FoldLineInput;
   crimp: FoldCrimpKind;
@@ -574,6 +616,7 @@ export interface FoldCrimpOp extends FoldAlongLine {
  * Its choice is the completion's.
  */
 export interface FoldTuckOp extends FoldAlongLine {
+  plane?: FoldWorkingPlane;
   kind: 'tuck';
   direction: FoldDirection;
   target: SheetPoint;
@@ -614,6 +657,7 @@ export type FoldModelDirection = readonly [number, number];
  */
 export interface FoldSquashOp {
   kind: 'squash';
+  plane?: FoldWorkingPlane;
   flap: SheetPoint;
   target?: FoldModelDirection;
   direction: FoldDirection;
@@ -643,6 +687,7 @@ export interface FoldSquashOp {
 export type FoldPetalOp = FoldPetalCreaseOp | FoldPetalEndsOp;
 
 interface FoldPetalFields {
+  plane?: FoldWorkingPlane;
   kind: 'petal';
   petal: SheetPoint;
   direction: FoldDirection;
@@ -660,18 +705,23 @@ export interface FoldPetalEndsOp extends FoldPetalFields {
 
 /** A petal fold's H as one shape: an existing crease at a sheet point, or the line through two sheet points. */
 export type FoldPetalHinge =
-  | { kind: 'crease'; at: SheetPoint }
-  | { kind: 'points'; from: SheetPoint; to: SheetPoint };
+  { kind: 'crease'; at: SheetPoint } | { kind: 'points'; from: SheetPoint; to: SheetPoint };
 
 export type FoldPetalHingeKind = FoldPetalHinge['kind'];
 
 /** H as the op names it. */
 export function petalHinge(op: FoldPetalOp): FoldPetalHinge {
-  return 'ends' in op ? { kind: 'points', from: op.ends[0], to: op.ends[1] } : { kind: 'crease', at: op.crease };
+  return 'ends' in op
+    ? { kind: 'points', from: op.ends[0], to: op.ends[1] }
+    : { kind: 'crease', at: op.crease };
 }
 
 /** The petal op that names H as `hinge` does. */
-export function petalOp(hinge: FoldPetalHinge, petal: SheetPoint, direction: FoldDirection): FoldPetalOp {
+export function petalOp(
+  hinge: FoldPetalHinge,
+  petal: SheetPoint,
+  direction: FoldDirection
+): FoldPetalOp {
   return hinge.kind === 'crease'
     ? { kind: 'petal', crease: hinge.at, petal, direction }
     : { kind: 'petal', ends: [hinge.from, hinge.to], petal, direction };
@@ -684,6 +734,7 @@ export function petalOp(hinge: FoldPetalHinge, petal: SheetPoint, direction: Fol
  * says and its fourth the other way, as the ridge the ear rises along.
  */
 export interface FoldRabbitEarOp {
+  plane?: FoldWorkingPlane;
   kind: 'rabbit-ear';
   corners: readonly [SheetPoint, SheetPoint, SheetPoint];
   emergent: FoldModelDirection;
@@ -707,6 +758,7 @@ export interface FoldRabbitEarOp {
  * is {@link FoldSwivelEdgeOp}, which alone has `via` ({@link isSwivelEdgeOp}).
  */
 export interface FoldSwivelOp {
+  plane?: FoldWorkingPlane;
   kind: 'swivel';
   vertex: SheetPoint;
   toward: readonly [SheetPoint, SheetPoint, SheetPoint];
@@ -738,6 +790,7 @@ export type FoldSwivelEdgeOp = FoldSwivelFreeOp | FoldSwivelOnFoldOp;
  * nearer), stored only when the folder took it.
  */
 export interface FoldSwivelFreeOp {
+  plane?: FoldWorkingPlane;
   kind: 'swivel';
   via: 'edge';
   pivot: SheetPoint;
@@ -765,6 +818,7 @@ export interface FoldSwivelFreeOp {
  * than fold it open.
  */
 export interface FoldSwivelOnFoldOp {
+  plane?: FoldWorkingPlane;
   kind: 'swivel';
   via: 'edge';
   fold: SheetPoint;
@@ -798,6 +852,7 @@ export interface FoldLocatedLine {
  * step rather than fold one swivel of the two.
  */
 export interface FoldSwivelValleyMountainOp {
+  plane?: FoldWorkingPlane;
   kind: 'swivel';
   via: 'valley-mountain';
   valley: FoldLocatedLine;
@@ -819,12 +874,17 @@ export type FoldSwivelKind = 'open' | 'inside';
 export const FOLD_SWIVEL_KINDS: readonly FoldSwivelKind[] = ['open', 'inside'];
 
 /** A swivel op's kind: inside only on a folded edge that says so. */
-export function swivelKindOf(op: FoldSwivelOp | FoldSwivelEdgeOp | FoldSwivelValleyMountainOp): FoldSwivelKind {
+export function swivelKindOf(
+  op: FoldSwivelOp | FoldSwivelEdgeOp | FoldSwivelValleyMountainOp
+): FoldSwivelKind {
   return 'swivel' in op && op.swivel === 'inside' ? 'inside' : 'open';
 }
 
 /** A swivel on a folded edge of the kind given: `swivel` spelled only when inside. */
-export function withSwivelKind<T extends FoldSwivelOnFoldOp | FoldSwivelValleyMountainOp>(op: T, kind: FoldSwivelKind): T {
+export function withSwivelKind<T extends FoldSwivelOnFoldOp | FoldSwivelValleyMountainOp>(
+  op: T,
+  kind: FoldSwivelKind
+): T {
   const { swivel: _spelled, ...open } = op;
   return (kind === 'inside' ? { ...open, swivel: 'inside' } : open) as T;
 }
@@ -845,7 +905,9 @@ export function isSwivelValleyMountainOp(op: FoldOp): op is FoldSwivelValleyMoun
 }
 
 /** Whether a swivel op's creases meet on a folded edge: by its edge there, or by its valley and mountain. */
-export function isFoldedSwivelOp(op: FoldOp): op is FoldSwivelOnFoldOp | FoldSwivelValleyMountainOp {
+export function isFoldedSwivelOp(
+  op: FoldOp
+): op is FoldSwivelOnFoldOp | FoldSwivelValleyMountainOp {
   return isSwivelOnFoldOp(op) || isSwivelValleyMountainOp(op);
 }
 
@@ -868,7 +930,12 @@ export function vertexDirectionOf(op: FoldVertexOp): FoldDirection {
 
 export type FoldVertexOpKind = FoldVertexOp['kind'];
 
-export const FOLD_VERTEX_OP_KINDS: readonly FoldVertexOpKind[] = ['squash', 'petal', 'rabbit-ear', 'swivel'];
+export const FOLD_VERTEX_OP_KINDS: readonly FoldVertexOpKind[] = [
+  'squash',
+  'petal',
+  'rabbit-ear',
+  'swivel',
+];
 
 export function isVertexOp(op: FoldOp): op is FoldVertexOp {
   return (FOLD_VERTEX_OP_KINDS as readonly string[]).includes(op.kind);
@@ -883,6 +950,7 @@ export function isVertexOp(op: FoldOp): op is FoldVertexOp {
  * its seed and `moving` name the tip and the side it lies on now.
  */
 export interface FoldSinkOp extends FoldAlongLine {
+  plane?: FoldWorkingPlane;
   kind: 'open-sink' | 'closed-sink' | 'unsink';
 }
 
@@ -956,6 +1024,7 @@ export interface FoldPleatPlacement {
  */
 export interface FoldPleatOp {
   kind: 'pleat';
+  plane?: FoldWorkingPlane;
   line: FoldLineInput;
   second: FoldLineInput;
   /** The valley construction's chosen root in the starting model frame. */
@@ -1016,7 +1085,9 @@ export const FOLD_OP_KINDS: readonly FoldOpKind[] = [
 
 /** The turn a turn or rotate step makes, as the Diagram's turn entries spell it (`lib/steps/turn`). */
 export function turnKindOf(op: FoldTurnOp | FoldRotateOp): TurnKind {
-  return op.kind === 'turn' ? { kind: 'turn-over', axis: op.axis } : { kind: 'rotate', rotate: op.rotate };
+  return op.kind === 'turn'
+    ? { kind: 'turn-over', axis: op.axis }
+    : { kind: 'rotate', rotate: op.rotate };
 }
 
 // ---------------------------------------------------------------------------
@@ -1081,8 +1152,7 @@ export const FOLD_MARK_MAX_PARTS = 32;
  * Edit's exact ratio `s : t`, `s` the part next to `from`.
  */
 export type FoldDivide =
-  | { mode: 'count'; parts: number }
-  | { mode: 'ratio'; ratio: OristudioCpRatioExpression };
+  { mode: 'count'; parts: number } | { mode: 'ratio'; ratio: OristudioCpRatioExpression };
 
 /**
  * A Divide-line mark (plan D6): a reference annotation, made on a node — or

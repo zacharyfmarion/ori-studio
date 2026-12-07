@@ -120,8 +120,7 @@ function figure(
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
-let reader: ((figure: OristudioCpFoldedFigureEntry) => FoldedFigureAuxStrokes | null) | null =
-  null;
+let reader: ((figure: OristudioCpFoldedFigureEntry) => FoldedFigureAuxStrokes | null) | null = null;
 
 function Probe({
   figures,
@@ -310,7 +309,9 @@ describe('useFoldedFlatAux', () => {
   it('keeps no scene while the handle shows another layer order than the figure, and asks once', async () => {
     // Another solution, then Undo: the entry is put back on solution 1, the
     // handle stays on solution 2, and its scene is solution 2's.
-    const entry = figure('a', { snapshot: { ...snapshot(), discovered_fold_cases: 2, current_fold_case: 1 } });
+    const entry = figure('a', {
+      snapshot: { ...snapshot(), discovered_fold_cases: 2, current_fold_case: 1 },
+    });
     fetches.shows = { ...snapshot(), discovered_fold_cases: 2, current_fold_case: 2 };
     showAux(true);
     mount([entry]);
@@ -347,7 +348,10 @@ describe('useFoldedFlatAux', () => {
     await settle();
     expect(fetches.calls).toEqual([7]);
 
-    const drawn = { ...SCENE, aux_lines: [{ from: { x: 50, y: 0 }, to: { x: 50, y: 100 }, face: 0 }] };
+    const drawn = {
+      ...SCENE,
+      aux_lines: [{ from: { x: 50, y: 0 }, to: { x: 50, y: 100 }, face: 0 }],
+    };
     fetches.answer = drawn;
     mount([entry], { documentHandle: 4, auxKey: 'two' });
     // A fetch behind, the scene it has still draws.

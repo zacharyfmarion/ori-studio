@@ -72,10 +72,7 @@ export function combineFolds(documents, { cell = 400 } = {}) {
 
     const offset = vertices.length;
     for (const [x, y] of fold.vertices_coords) {
-      vertices.push([
-        originX + (x - bounds.minX) * scale,
-        originY + (y - bounds.minY) * scale,
-      ]);
+      vertices.push([originX + (x - bounds.minX) * scale, originY + (y - bounds.minY) * scale]);
     }
     fold.edges_vertices.forEach(([a, b], edgeIndex) => {
       edges.push([a + offset, b + offset]);
@@ -85,9 +82,7 @@ export function combineFolds(documents, { cell = 400 } = {}) {
     layout.push({ name, row, column, edges: fold.edges_vertices.length });
   });
 
-  const description = layout
-    .map(({ name, row, column }) => `r${row}c${column} ${name}`)
-    .join('; ');
+  const description = layout.map(({ name, row, column }) => `r${row}c${column} ${name}`).join('; ');
 
   return {
     fold: {

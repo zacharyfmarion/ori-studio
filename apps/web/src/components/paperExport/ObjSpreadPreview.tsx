@@ -79,14 +79,25 @@ function ViewState({ status }: { status: 'preparing' | 'error' }) {
     <ObjPreviewState
       failed={
         status === 'error'
-          ? t('dialogs:paperExport.objPreviewFailed', 'This model couldn’t be drawn in 3D. Its OBJ can still be exported.')
+          ? t(
+              'dialogs:paperExport.objPreviewFailed',
+              'This model couldn’t be drawn in 3D. Its OBJ can still be exported.'
+            )
           : null
       }
     />
   );
 }
 
-function ConnectedObjView({ view, spread, style }: { view: ConnectedSpreadView; spread: PaperObjSpread; style: PaperStyle }) {
+function ConnectedObjView({
+  view,
+  spread,
+  style,
+}: {
+  view: ConnectedSpreadView;
+  spread: PaperObjSpread;
+  style: PaperStyle;
+}) {
   const { t } = useTranslation();
   const viewport = useRef<SimulatorViewportHandle | null>(null);
   const [size, setSize] = useState({ width: 1, height: 1 });
@@ -102,7 +113,12 @@ function ConnectedObjView({ view, spread, style }: { view: ConnectedSpreadView; 
   useEffect(() => {
     request({
       // No reveal: the camera shows the depth. The amount is the stored one; Perspective 3D lifts it.
-      spread: { kind: 'connected', version: 1, amount: spread.on ? spread.amount : 0, reveal: [0, 0] },
+      spread: {
+        kind: 'connected',
+        version: 1,
+        amount: spread.on ? spread.amount : 0,
+        reveal: [0, 0],
+      },
       presentation: { kind: 'perspective', camera: withRollAbsorbed(orbit), orderSide },
       rotationDeg: 0,
       width: size.width,
@@ -165,10 +181,17 @@ function SpatialObjView({
   const { mesh: spatial } = usePreparedSpatialMesh(model, null, true);
   const mesh = spreads ? spatial : folded;
   const present = useCallback((bitmap: ImageBitmap) => viewport.current?.presentBitmap(bitmap), []);
-  const { status, setCamera, setRenderSettings } = useFolded3dMeshRuntime({ mesh, onFrame: present });
+  const { status, setCamera, setRenderSettings } = useFolded3dMeshRuntime({
+    mesh,
+    onFrame: present,
+  });
   const settings = useMemo(
     () => ({
-      ...folded3dWindowRenderSettings({ style, displayStyle: 'Paper5', devicePixelRatio: simulatorDevicePixelRatio() }),
+      ...folded3dWindowRenderSettings({
+        style,
+        displayStyle: 'Paper5',
+        devicePixelRatio: simulatorDevicePixelRatio(),
+      }),
       // The spread is a uniform on the solved displacement, as the window lifts it.
       displacementScale: spreads ? spread.amount : 0,
     }),
@@ -178,7 +201,11 @@ function SpatialObjView({
   const pushCamera = useCallback(
     (orbit: OrbitView, width: number, height: number) =>
       // Framed on the model's bounding sphere, as the figure's window frames it.
-      setCamera({ ...orbit, zoom: orbit.zoom * folded3dFrameFillZoom(width, height) }, width, height),
+      setCamera(
+        { ...orbit, zoom: orbit.zoom * folded3dFrameFillZoom(width, height) },
+        width,
+        height
+      ),
     [setCamera]
   );
   const shown = mesh !== null && status === 'ready';

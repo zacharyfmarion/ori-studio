@@ -18,7 +18,11 @@ export type FontUsage = ReadonlyMap<string, string>;
  * The page's `@font-face` rules, one per face it uses, in a stable order. A
  * face that is not loaded is left out: its characters were set in another.
  */
-export function embeddedFontFaces(usage: FontUsage, fonts: DiagramFonts, subsetter: FontSubsetter): string {
+export function embeddedFontFaces(
+  usage: FontUsage,
+  fonts: DiagramFonts,
+  subsetter: FontSubsetter
+): string {
   const rules: string[] = [];
   for (const id of [...usage.keys()].sort()) {
     const face = parseFontFaceId(id);

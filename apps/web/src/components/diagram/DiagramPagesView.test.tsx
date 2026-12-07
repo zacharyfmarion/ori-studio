@@ -18,7 +18,11 @@ import {
   type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
 import { cpStep, stepsIn } from '../../diagram/document/diagramSteps.fixtures';
-import { DIAGRAM_FONT_FAMILY, type DiagramFontKey, type DiagramFontWeight } from '../../diagram/fonts/diagramFontFaces';
+import {
+  DIAGRAM_FONT_FAMILY,
+  type DiagramFontKey,
+  type DiagramFontWeight,
+} from '../../diagram/fonts/diagramFontFaces';
 import type { DiagramFonts } from '../../diagram/fonts/diagramFonts';
 import { readFontMetrics } from '../../diagram/fonts/fontMetrics';
 import { createFontSubsetter, type FontSubsetter } from '../../diagram/fonts/fontSubset';
@@ -39,7 +43,9 @@ import { DiagramPagesView } from './DiagramPagesView';
 
 // The view tests composition and interaction; bitmap lifecycle has its own browser-independent tests.
 vi.mock('./DiagramPagePreview', () => ({
-  DiagramPagePreview: ({ src, className }: { src: string; className?: string }) => <img src={src} className={className} alt="" />,
+  DiagramPagePreview: ({ src, className }: { src: string; className?: string }) => (
+    <img src={src} className={className} alt="" />
+  ),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,8 +54,17 @@ const FONT_DIR = resolve(process.cwd(), 'src/diagram/fonts');
 const FONTS: DiagramFonts = {
   font(key: DiagramFontKey, weight: DiagramFontWeight) {
     if (key !== 'latin') return null;
-    const bytes = new Uint8Array(readFileSync(resolve(FONT_DIR, weight === 700 ? 'NotoSans-Bold.ttf' : 'NotoSans-Regular.ttf')));
-    return { key, weight, family: DIAGRAM_FONT_FAMILY.latin, tier: 'bundled', bytes, metrics: readFontMetrics(bytes) };
+    const bytes = new Uint8Array(
+      readFileSync(resolve(FONT_DIR, weight === 700 ? 'NotoSans-Bold.ttf' : 'NotoSans-Regular.ttf'))
+    );
+    return {
+      key,
+      weight,
+      family: DIAGRAM_FONT_FAMILY.latin,
+      tier: 'bundled',
+      bytes,
+      metrics: readFontMetrics(bytes),
+    };
   },
   unavailable: [],
 };
@@ -57,7 +72,9 @@ const FONTS: DiagramFonts = {
 let subsetter: FontSubsetter;
 beforeAll(async () => {
   const require = createRequire(import.meta.url);
-  subsetter = await createFontSubsetter(readFileSync(require.resolve('harfbuzzjs/dist/harfbuzz-subset.wasm')));
+  subsetter = await createFontSubsetter(
+    readFileSync(require.resolve('harfbuzzjs/dist/harfbuzz-subset.wasm'))
+  );
 });
 
 const LONG = 'Fold the corner up and crease it firmly. '.repeat(12);
@@ -65,7 +82,11 @@ const LONG = 'Fold the corner up and crease it firmly. '.repeat(12);
 function diagram(): DiagramDocument {
   return insertSteps(
     createDiagram({ title: 'Crane' }),
-    [cpStep('step-a'), { ...createStep(() => 'step-empty'), text: 'Nothing yet.' }, { ...cpStep('step-long'), text: LONG }],
+    [
+      cpStep('step-a'),
+      { ...createStep(() => 'step-empty'), text: 'Nothing yet.' },
+      { ...cpStep('step-long'), text: LONG },
+    ],
     0
   );
 }
@@ -90,7 +111,11 @@ beforeEach(() => {
       disconnect() {}
     }
   );
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -129,7 +154,8 @@ function render(
 
 const cells = () => [...host.querySelectorAll<HTMLElement>('[role="option"][data-step-id]')];
 /** The SVG an image shows, from its `data:` URL. */
-const svgOf = (image: HTMLImageElement) => Buffer.from(image.src.split(',')[1]!, 'base64').toString('utf8');
+const svgOf = (image: HTMLImageElement) =>
+  Buffer.from(image.src.split(',')[1]!, 'base64').toString('utf8');
 
 describe('DiagramPagesView', () => {
   it('shows each page as its composed image, named and captioned, and says which page is in view', () => {
@@ -139,7 +165,8 @@ describe('DiagramPagesView', () => {
     expect(page.querySelector('img')?.src.startsWith('data:image/svg+xml;base64,')).toBe(true);
     expect(host.textContent).toContain('Page 1 of 1');
     // The pager: one page, so neither way goes anywhere.
-    const turn = (name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+    const turn = (name: string) =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
     expect(turn('Previous Page')?.disabled).toBe(true);
     expect(turn('Next Page')?.disabled).toBe(true);
   });
@@ -161,7 +188,10 @@ describe('DiagramPagesView', () => {
     expect(band.getAttribute('d')).toBe(bandPath(lane));
     expect(band.getAttribute('stroke')).toBe('#ecece8');
     // Under the image, as the file draws it first.
-    expect(page.querySelector('[data-page-band]')!.compareDocumentPosition(image) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      page.querySelector('[data-page-band]')!.compareDocumentPosition(image) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     const composed = compose.mock.calls.length;
     const src = image.src;
     for (const color of ['#d0e0f0', '#c0d8f0', '#b0d0f0']) {
@@ -182,7 +212,11 @@ describe('DiagramPagesView', () => {
     render(preparedPages(onGrid(diagram()), FONTS, subsetter));
     expect(host.querySelector('[role="listbox"]')?.hasAttribute('data-diagram-steps')).toBe(true);
     expect(
-      cells().map((cell) => [cell.getAttribute('aria-label'), cell.getAttribute('aria-selected'), cell.tabIndex])
+      cells().map((cell) => [
+        cell.getAttribute('aria-label'),
+        cell.getAttribute('aria-selected'),
+        cell.tabIndex,
+      ])
     ).toEqual([
       ['Step 1', 'true', 0],
       ['Step 2', 'false', -1],
@@ -192,8 +226,17 @@ describe('DiagramPagesView', () => {
 
   it('lists a turn where it reads, named by what it is and where, its target the glyph’s own box (D22)', () => {
     const turned = insertSteps(
-      insertSteps(diagram(), [createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn-a')], 1),
-      [createTurn({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } }, () => 'turn-z')],
+      insertSteps(
+        diagram(),
+        [createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn-a')],
+        1
+      ),
+      [
+        createTurn(
+          { kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } },
+          () => 'turn-z'
+        ),
+      ],
       4
     );
     render(preparedPages(turned, FONTS, subsetter));
@@ -220,12 +263,19 @@ describe('DiagramPagesView', () => {
 
   it('names a page by its place when the pages print no numbers', () => {
     const document = diagram();
-    const unnumbered = { ...document, page: { ...document.page, pageNumbers: { enabled: false, first: 12 } } };
+    const unnumbered = {
+      ...document,
+      page: { ...document.page, pageNumbers: { enabled: false, first: 12 } },
+    };
     const pages = preparedPages(unnumbered, FONTS, subsetter);
     render(pages);
     expect(host.querySelector('[data-page="0"]')?.getAttribute('aria-label')).toBe('Page 1');
     // And by the number it prints when it prints one.
-    const numbered = preparedPages({ ...unnumbered, page: { ...unnumbered.page, pageNumbers: { enabled: true, first: 12 } } }, FONTS, subsetter);
+    const numbered = preparedPages(
+      { ...unnumbered, page: { ...unnumbered.page, pageNumbers: { enabled: true, first: 12 } } },
+      FONTS,
+      subsetter
+    );
     render(numbered);
     expect(host.querySelector('[data-page="0"]')?.getAttribute('aria-label')).toBe('Page 12');
     expect(host.textContent).toContain('Page 1 of 1');
@@ -251,9 +301,19 @@ describe('DiagramPagesView', () => {
     // No title block, so the four share page 1.
     const grid = (document: DiagramDocument) => ({
       ...document,
-      page: { ...document.page, layout: 'grid' as const, columns: 2, rows: 2, titleBlock: PAGE_SETTINGS.titleBlock.legacy },
+      page: {
+        ...document.page,
+        layout: 'grid' as const,
+        columns: 2,
+        rows: 2,
+        titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+      },
     });
-    const plain = preparedPages(grid(insertSteps(createDiagram({ title: 'Crane' }), steps, 0)), FONTS, subsetter).layout;
+    const plain = preparedPages(
+      grid(insertSteps(createDiagram({ title: 'Crane' }), steps, 0)),
+      FONTS,
+      subsetter
+    ).layout;
     const [first, second, , fourth] = plain.pages[0]!.cells;
     const { widthMm, marginMm } = plain.paper;
     const fourthFrame = partBox(fourth!, 'frame');
@@ -265,10 +325,16 @@ describe('DiagramPagesView', () => {
           // Off the paper, past its foot.
           { ...steps[0]!, place: { picture: [0, 400] as [number, number] } },
           // Laid over step 1: an overlap the page shows as it prints.
-          { ...steps[1]!, place: { frame: [first!.cellMm.x - second!.cellMm.x, 0] as [number, number] } },
+          {
+            ...steps[1]!,
+            place: { frame: [first!.cellMm.x - second!.cellMm.x, 0] as [number, number] },
+          },
           steps[2]!,
           // Past the right margin, still on the paper.
-          { ...steps[3]!, place: { frame: [widthMm - marginMm - fourthRight + 2, 0] as [number, number] } },
+          {
+            ...steps[3]!,
+            place: { frame: [widthMm - marginMm - fourthRight + 2, 0] as [number, number] },
+          },
         ],
         0
       )
@@ -301,12 +367,21 @@ describe('DiagramPagesView', () => {
   });
 
   it('puts a target over an enlarge arrow where the page prints it: a press selects the enlarged step, a double press stays on the page', () => {
-    const area: KnownDiagramAnnotation = { id: 'area-1', kind: 'zoom', from: [0.5, 0.4], to: [0.5, 0.4], radius: 0.2 };
+    const area: KnownDiagramAnnotation = {
+      id: 'area-1',
+      kind: 'zoom',
+      from: [0.5, 0.4],
+      to: [0.5, 0.4],
+      radius: 0.2,
+    };
     const document = insertSteps(
       createDiagram({ title: 'Crane' }),
       [
         { ...cpStep('step-area'), annotations: [area] },
-        { ...cpStep('step-enlarged'), zoom: { from: 'area-1', shape: 'circle', frame: { centre: [0.5, 0.4], radius: 0.2 } } },
+        {
+          ...cpStep('step-enlarged'),
+          zoom: { from: 'area-1', shape: 'circle', frame: { centre: [0.5, 0.4], radius: 0.2 } },
+        },
       ],
       0
     );
@@ -319,7 +394,10 @@ describe('DiagramPagesView', () => {
     const [arrow] = pages.zoomArrows(0);
     // Over the arrow where it prints, lifted to the area: its own box and the pad round it.
     const mm = 96 / 25.4;
-    expect(parseFloat(target.style.top)).toBeCloseTo((arrow!.at.y - arrow!.box.h / 2 - 0.75) * mm, 3);
+    expect(parseFloat(target.style.top)).toBeCloseTo(
+      (arrow!.at.y - arrow!.box.h / 2 - 0.75) * mm,
+      3
+    );
     expect(parseFloat(target.style.width)).toBeCloseTo((arrow!.box.w + 1.5) * mm, 3);
     act(() => target.click());
     expect(props.onSelect).toHaveBeenCalledWith('step-enlarged');
@@ -336,7 +414,10 @@ describe('DiagramPagesView', () => {
       page: { ...document.page, titleBlock: { enabled: true, heightShare: 0.27 } },
     });
     const missing = () =>
-      [...host.querySelectorAll<HTMLElement>('[data-title-block-missing]')].map((box) => [box.dataset.titleBlockMissing, box.textContent]);
+      [...host.querySelectorAll<HTMLElement>('[data-title-block-missing]')].map((box) => [
+        box.dataset.titleBlockMissing,
+        box.textContent,
+      ]);
     // Every part shown: the outline alone, where the block is.
     const shown = preparedPages(withBlock(diagram()), FONTS, subsetter);
     render(shown, {}, shown.layout.bandInk, withBlock(diagram()));
@@ -345,14 +426,27 @@ describe('DiagramPagesView', () => {
     const { widthMm, heightMm } = shown.layout.paper;
     // Inset into the page as the margin guide is, its foot alone drawn: its top and sides are the margin's, and a line
     // there would run over the subtitle and its rule (Zach, 2026-10-15).
-    expect([outline.style.left, outline.style.top, outline.style.right, outline.style.bottom]).toEqual(
-      [block.x, block.y, widthMm - block.x - block.w, heightMm - block.y - block.h].map((mm) => `${mm * PX_PER_MM}px`)
+    expect([
+      outline.style.left,
+      outline.style.top,
+      outline.style.right,
+      outline.style.bottom,
+    ]).toEqual(
+      [block.x, block.y, widthMm - block.x - block.w, heightMm - block.y - block.h].map(
+        (mm) => `${mm * PX_PER_MM}px`
+      )
     );
     expect(outline.dataset.edges).toBe('foot');
     expect(missing()).toEqual([]);
     // No linked step, no picture: each part of the art says why, in the room it would print in — the pattern and
     // the model, which would stand in the pattern's square, in one box there.
-    const bare = withBlock(insertSteps(createDiagram({ title: '' }), [{ ...createStep(() => 'step-empty'), text: 'Nothing yet.' }], 0));
+    const bare = withBlock(
+      insertSteps(
+        createDiagram({ title: '' }),
+        [{ ...createStep(() => 'step-empty'), text: 'Nothing yet.' }],
+        0
+      )
+    );
     const empty = preparedPages(bare, FONTS, subsetter);
     render(empty, {}, empty.layout.bandInk, bare);
     expect(missing()).toEqual([
@@ -360,19 +454,32 @@ describe('DiagramPagesView', () => {
       ['model', 'No step has a picture yet'],
     ]);
     const rooms = [...host.querySelectorAll<HTMLElement>('[data-title-block-room]')];
-    expect(rooms.map((room) => [room.dataset.titleBlockRoom, [...room.querySelectorAll<HTMLElement>('[data-title-block-missing]')].map((part) => part.dataset.titleBlockMissing)])).toEqual([
-      ['square', ['pattern', 'model']],
-    ]);
+    expect(
+      rooms.map((room) => [
+        room.dataset.titleBlockRoom,
+        [...room.querySelectorAll<HTMLElement>('[data-title-block-missing]')].map(
+          (part) => part.dataset.titleBlockMissing
+        ),
+      ])
+    ).toEqual([['square', ['pattern', 'model']]]);
     const { pattern } = empty.layout.pages[0]!.titleBlock!.geometry;
-    expect([rooms[0]!.style.left, rooms[0]!.style.width]).toEqual([pattern.x, pattern.w].map((mm) => `${mm * PX_PER_MM}px`));
+    expect([rooms[0]!.style.left, rooms[0]!.style.width]).toEqual(
+      [pattern.x, pattern.w].map((mm) => `${mm * PX_PER_MM}px`)
+    );
     const svg = empty.compose(0).svg;
     for (const [, words] of missing()) expect(svg).not.toContain(words);
     // No title: nothing in the band, on screen or in print — no box, no words; the page's image is the page as
     // filed, its flow band aside (Zach, 2026-10-15).
-    expect(svgOf(host.querySelector<HTMLImageElement>('[data-page="0"] img')!)).toBe(empty.compose(0, { band: false }).svg);
-    expect(svgOf(host.querySelector<HTMLImageElement>('[data-page="0"] img')!)).not.toContain('Add a title');
+    expect(svgOf(host.querySelector<HTMLImageElement>('[data-page="0"] img')!)).toBe(
+      empty.compose(0, { band: false }).svg
+    );
+    expect(svgOf(host.querySelector<HTMLImageElement>('[data-page="0"] img')!)).not.toContain(
+      'Add a title'
+    );
     // A step chosen for the model that has no picture is named by its number.
-    const chosen = setTitleBlockContent(withBlock(diagram()), { model: { kind: 'step', stepId: 'step-empty' } });
+    const chosen = setTitleBlockContent(withBlock(diagram()), {
+      model: { kind: 'step', stepId: 'step-empty' },
+    });
     const chosenPages = preparedPages(chosen, FONTS, subsetter);
     render(chosenPages, {}, chosenPages.layout.bandInk, chosen);
     expect(missing()).toEqual([['model', 'Step 2 has no picture yet']]);
@@ -385,15 +492,28 @@ describe('DiagramPagesView', () => {
 
   it('marks credits left out, never in the page, and no credit with an empty value, nor an empty note or one cut with “…” (Zach, 2026-10-15)', () => {
     const header = (credits: { label: string; value: string }[], note = '') => {
-      const made = insertSteps(createDiagram({ title: 'Crane' }), [cpStep('step-1'), cpStep('step-2')], 0);
-      const blocked = { ...made, page: { ...made.page, titleBlock: { enabled: true, heightShare: 0.23 } } };
+      const made = insertSteps(
+        createDiagram({ title: 'Crane' }),
+        [cpStep('step-1'), cpStep('step-2')],
+        0
+      );
+      const blocked = {
+        ...made,
+        page: { ...made.page, titleBlock: { enabled: true, heightShare: 0.23 } },
+      };
       const noted = setTitleBlockContent(blocked, { subtitle: 'Origami diagram', note });
-      return credits.reduce((done, credit) => setTitleBlockContent(done, { credits: { op: 'add', credit } }), noted);
+      return credits.reduce(
+        (done, credit) => setTitleBlockContent(done, { credits: { op: 'add', credit } }),
+        noted
+      );
     };
     const rooms = () =>
       [...host.querySelectorAll<HTMLElement>('[data-title-block-room]')].map((room) => [
         room.dataset.titleBlockRoom,
-        [...room.querySelectorAll<HTMLElement>('[data-title-block-missing]')].map((part) => [part.dataset.titleBlockMissing, part.textContent]),
+        [...room.querySelectorAll<HTMLElement>('[data-title-block-missing]')].map((part) => [
+          part.dataset.titleBlockMissing,
+          part.textContent,
+        ]),
       ]);
     const document = header([
       { label: 'Author', value: '' },
@@ -408,14 +528,30 @@ describe('DiagramPagesView', () => {
     expect(pages.compose(0).svg).toContain('STEPS');
     // A note longer than the block has room for, cut with "…": no tag (Zach, 2026-10-15: the block grows for it after
     // an edit of it, and past half the page the end is simply not printed).
-    const long = header([{ label: 'Steps', value: '2' }], Array.from({ length: 40 }, (_, index) => `Line ${index + 1}`).join('\n'));
+    const long = header(
+      [{ label: 'Steps', value: '2' }],
+      Array.from({ length: 40 }, (_, index) => `Line ${index + 1}`).join('\n')
+    );
     const longPages = preparedPages(long, FONTS, subsetter);
     render(longPages, {}, longPages.layout.bandInk, long);
     expect(longPages.layout.pages[0]!.titleBlock!.note!.cut).toBe(true);
     expect(rooms()).toEqual([]);
     // Credits left out for want of room, on a short block: marked by a tag under the block.
-    const many = header(Array.from({ length: 12 }, (_, index) => ({ label: `Credit ${index + 1}`, value: 'Traditional design' })));
-    const short = { ...many, page: { ...many.page, size: 'a5' as const, orientation: 'landscape' as const, titleBlock: { enabled: true, heightShare: 0.15 } } };
+    const many = header(
+      Array.from({ length: 12 }, (_, index) => ({
+        label: `Credit ${index + 1}`,
+        value: 'Traditional design',
+      }))
+    );
+    const short = {
+      ...many,
+      page: {
+        ...many.page,
+        size: 'a5' as const,
+        orientation: 'landscape' as const,
+        titleBlock: { enabled: true, heightShare: 0.15 },
+      },
+    };
     const shortPages = preparedPages(short, FONTS, subsetter);
     render(shortPages, {}, shortPages.layout.bandInk, short);
     expect(rooms()).toEqual([['cut', [['credits', 'Some credits don’t fit']]]]);
@@ -426,16 +562,36 @@ describe('DiagramPagesView', () => {
   });
 
   it('sets the words for a missing pattern over a portrait model standing at its own size in its place, not on it', () => {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400" viewBox="0 0 300 400"><rect width="300" height="400" fill="#c48"/></svg>';
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400" viewBox="0 0 300 400"><rect width="300" height="400" fill="#c48"/></svg>';
     const photo = {
       ...createStep(() => 'step-photo'),
-      source: { kind: 'upload' as const, assetId: 'asset-tall', rotationQuarterTurns: 0 as const, mirrored: false },
-      picture: { kind: 'asset' as const, assetId: 'asset-tall', paperScale: 1, key: 'upload-asset-tall' },
+      source: {
+        kind: 'upload' as const,
+        assetId: 'asset-tall',
+        rotationQuarterTurns: 0 as const,
+        mirrored: false,
+      },
+      picture: {
+        kind: 'asset' as const,
+        assetId: 'asset-tall',
+        paperScale: 1,
+        key: 'upload-asset-tall',
+      },
     };
     const made = insertSteps(createDiagram({ title: 'Standing figure' }), [photo], 0);
     const document: DiagramDocument = {
       ...made,
-      assets: { 'asset-tall': { id: 'asset-tall', kind: 'svg', svg, widthPx: 300, heightPx: 400, bytes: svg.length } },
+      assets: {
+        'asset-tall': {
+          id: 'asset-tall',
+          kind: 'svg',
+          svg,
+          widthPx: 300,
+          heightPx: 400,
+          bytes: svg.length,
+        },
+      },
       page: { ...made.page, titleBlock: { enabled: true, heightShare: 0.27 } },
     };
     const pages = preparedPages(document, FONTS, subsetter);
@@ -443,7 +599,9 @@ describe('DiagramPagesView', () => {
     const { pattern, block, model: box } = pages.layout.pages[0]!.titleBlock!.geometry;
     // Three quarters as wide as tall, the model is its box's height, on the band's foot at its right.
     const model = pages.titleBlockModel()!;
-    expect([model.h, model.y + model.h, model.x + model.w]).toEqual([box.h, block.y + block.h, block.x + block.w].map((mm) => expect.closeTo(mm, 6)));
+    expect([model.h, model.y + model.h, model.x + model.w]).toEqual(
+      [box.h, block.y + block.h, block.x + block.w].map((mm) => expect.closeTo(mm, 6))
+    );
     // The square's words in the strip the model leaves over itself.
     const room = host.querySelector<HTMLElement>('[data-title-block-room="square"]')!;
     expect(room.textContent).toBe('No step is linked to a crease pattern');
@@ -503,7 +661,6 @@ describe('DiagramPagesView', () => {
   });
 });
 
-
 function Keys() {
   useDiagramShortcuts({ openStepMenu: () => false });
   return null;
@@ -531,7 +688,13 @@ it('focuses the step a press lands on, so the arrows nudge its frame and Enter o
   act(() => tab.focus());
   const cell = cells()[0]!;
   const pointer = (type: string) =>
-    new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: 'mouse' });
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
   const down = pointer('pointerdown');
   act(() => {
     cell.dispatchEvent(down);
@@ -541,13 +704,19 @@ it('focuses the step a press lands on, so the arrows nudge its frame and Enter o
   // The press stays the browser's (it is no drag), and focus is on the step.
   expect(down.defaultPrevented).toBe(false);
   expect(document.activeElement).toBe(cell);
-  expect(useWorkspaceStore.getState()).toMatchObject({ diagramSelectedStepId: 'step-a', diagramPagesPart: 'frame' });
+  expect(useWorkspaceStore.getState()).toMatchObject({
+    diagramSelectedStepId: 'step-a',
+    diagramPagesPart: 'frame',
+  });
   const press = (key: string) => {
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
     Object.defineProperty(event, 'target', { value: document.activeElement });
     let claimed = false;
     act(() => {
-      claimed = handleShortcutRuntimeKeyDown(event, { context: { activeEditingContext: 'diagram' }, menu: () => undefined });
+      claimed = handleShortcutRuntimeKeyDown(event, {
+        context: { activeEditingContext: 'diagram' },
+        menu: () => undefined,
+      });
     });
     return claimed;
   };
@@ -559,8 +728,13 @@ it('focuses the step a press lands on, so the arrows nudge its frame and Enter o
   expect(useWorkspaceStore.getState().diagram?.steps[0]).not.toHaveProperty('place');
   // Enter opens the step, after the nudge it showed has gone into the diagram.
   expect(press('Enter')).toBe(true);
-  expect(useWorkspaceStore.getState()).toMatchObject({ diagramDetail: 'pose', diagramSelectedStepId: 'step-a' });
-  expect(useWorkspaceStore.getState().diagram?.steps[0]).toMatchObject({ place: { frame: [0.5, 0] } });
+  expect(useWorkspaceStore.getState()).toMatchObject({
+    diagramDetail: 'pose',
+    diagramSelectedStepId: 'step-a',
+  });
+  expect(useWorkspaceStore.getState().diagram?.steps[0]).toMatchObject({
+    place: { frame: [0.5, 0] },
+  });
 });
 
 it('lets a press on the paper go of a resized picture, so the next drag on its step moves the whole frame', () => {
@@ -603,11 +777,21 @@ it('lets a press on the paper go of a resized picture, so the next drag on its s
   const page = host.querySelector<HTMLElement>('[data-page="0"]')!;
   // A pixel a millimetre: the page as wide on screen as its paper.
   const paper = preparedPages(doc, FONTS, subsetter).layout.paper;
-  page.getBoundingClientRect = () => ({ left: 0, top: 0, width: paper.widthMm, height: paper.heightMm }) as DOMRect;
+  page.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, width: paper.widthMm, height: paper.heightMm }) as DOMRect;
   const pointer = (element: Element, type: string, x: number, y: number) =>
     act(() => {
       element.dispatchEvent(
-        new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y, altKey: true })
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: x,
+          clientY: y,
+          altKey: true,
+        })
       );
     });
   const drag = (element: Element, x: number, y: number, dx: number) => {
@@ -620,16 +804,26 @@ it('lets a press on the paper go of a resized picture, so the next drag on its s
   const grip = host.querySelector<HTMLElement>('[data-place-scale="right"]')!;
   drag(grip, parseFloat(grip.style.left) / PX_PER_MM, parseFloat(grip.style.top) / PX_PER_MM, 10);
   expect(place()).toMatchObject({ place: { scale: expect.anything() } });
-  expect(useWorkspaceStore.getState()).toMatchObject({ diagramSelectedStepId: 'step-a', diagramPagesPart: 'picture' });
+  expect(useWorkspaceStore.getState()).toMatchObject({
+    diagramSelectedStepId: 'step-a',
+    diagramPagesPart: 'picture',
+  });
   // The paper round it: nothing selected, so no part lies over the step.
   act(() => page.click());
-  expect(useWorkspaceStore.getState()).toMatchObject({ diagramSelectedStepId: null, diagramPagesPart: null });
+  expect(useWorkspaceStore.getState()).toMatchObject({
+    diagramSelectedStepId: null,
+    diagramPagesPart: null,
+  });
   expect(host.querySelector('[data-place-part]')).toBeNull();
   // A drag from the middle of its picture, on what lies there: the whole frame moves.
   const picture = host.querySelector<HTMLElement>('[data-place-part="picture"]') ?? cells()[0]!;
-  const { pictureMm } = preparedPages(useWorkspaceStore.getState().diagram!, FONTS, subsetter).layout.pages[0]!.cells[0]!;
+  const { pictureMm } = preparedPages(useWorkspaceStore.getState().diagram!, FONTS, subsetter)
+    .layout.pages[0]!.cells[0]!;
   drag(picture, pictureMm.x + pictureMm.size / 2, pictureMm.y + pictureMm.size / 2, 8);
-  expect(useWorkspaceStore.getState()).toMatchObject({ diagramSelectedStepId: 'step-a', diagramPagesPart: 'frame' });
+  expect(useWorkspaceStore.getState()).toMatchObject({
+    diagramSelectedStepId: 'step-a',
+    diagramPagesPart: 'frame',
+  });
   expect(place()).toMatchObject({ place: { frame: expect.anything(), scale: expect.anything() } });
   expect(place()).not.toMatchObject({ place: { picture: expect.anything() } });
 });
@@ -672,38 +866,71 @@ it('resizes a selected caption by its grips, its lines rewrapping as the grip mo
   );
   const page = host.querySelector<HTMLElement>('[data-page="0"]')!;
   const paper = preparedPages(doc, FONTS, subsetter).layout.paper;
-  page.getBoundingClientRect = () => ({ left: 0, top: 0, width: paper.widthMm, height: paper.heightMm }) as DOMRect;
+  page.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, width: paper.widthMm, height: paper.heightMm }) as DOMRect;
   const pointer = (element: Element, type: string, x: number, y: number) =>
     act(() => {
       element.dispatchEvent(
-        new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y, altKey: true })
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: x,
+          clientY: y,
+          altKey: true,
+        })
       );
     });
   // Its sides set its width, its foot its lines; the picture's size grips are not there.
-  expect([...host.querySelectorAll<HTMLElement>('[data-place-caption]')].map((grip) => grip.dataset.placeCaption)).toEqual(['left', 'right', 'bottom']);
+  expect(
+    [...host.querySelectorAll<HTMLElement>('[data-place-caption]')].map(
+      (grip) => grip.dataset.placeCaption
+    )
+  ).toEqual(['left', 'right', 'bottom']);
   expect(host.querySelector('[data-place-scale]')).toBeNull();
   const right = host.querySelector<HTMLElement>('[data-place-caption="right"]')!;
-  const [x, y] = [parseFloat(right.style.left) / PX_PER_MM, parseFloat(right.style.top) / PX_PER_MM];
+  const [x, y] = [
+    parseFloat(right.style.left) / PX_PER_MM,
+    parseFloat(right.style.top) / PX_PER_MM,
+  ];
   const before = useWorkspaceStore.getState().diagram;
   pointer(right, 'pointerdown', x, y);
   pointer(right, 'pointermove', x + 40, y);
   // Live: the caption lifted, set at the wider measure, the width and Auto said; nothing committed.
   expect(useWorkspaceStore.getState().diagram).toBe(before);
   expect(host.textContent).toMatch(/\d+\.\d mm · auto \d+\.\d mm/);
-  const lifted = [...host.querySelectorAll<HTMLImageElement>('img')].map(svgOf).filter((svg) => svg.includes('Fold the corner'));
+  const lifted = [...host.querySelectorAll<HTMLImageElement>('img')]
+    .map(svgOf)
+    .filter((svg) => svg.includes('Fold the corner'));
   expect(lifted.length).toBeGreaterThan(0);
   pointer(right, 'pointerup', x + 40, y);
   const step = useWorkspaceStore.getState().diagram!.steps[2]!;
   expect(step).toMatchObject({ place: { textWidth: expect.any(Number) } });
   expect(useWorkspaceStore.getState().diagramHistory.past).toHaveLength(1);
-  expect(useWorkspaceStore.getState()).toMatchObject({ diagramSelectedStepId: 'step-long', diagramPagesPart: 'text' });
+  expect(useWorkspaceStore.getState()).toMatchObject({
+    diagramSelectedStepId: 'step-long',
+    diagramPagesPart: 'text',
+  });
 });
 
 describe('an enlarged step’s grip on a held flow page (Zach, 2026-10-12)', () => {
-  const AREA: KnownDiagramAnnotation = { id: 'area-1', kind: 'zoom', from: [0.5, 0.4], to: [0.5, 0.4], radius: 0.2 };
+  const AREA: KnownDiagramAnnotation = {
+    id: 'area-1',
+    kind: 'zoom',
+    from: [0.5, 0.4],
+    to: [0.5, 0.4],
+    radius: 0.2,
+  };
   const enlarged = (scale?: number) => ({
     ...cpStep('step-enlarged'),
-    zoom: { from: 'area-1', shape: 'circle' as const, frame: { centre: [0.5, 0.4] as [number, number], radius: 0.2 }, ...(scale ? { scale } : {}) },
+    zoom: {
+      from: 'area-1',
+      shape: 'circle' as const,
+      frame: { centre: [0.5, 0.4] as [number, number], radius: 0.2 },
+      ...(scale ? { scale } : {}),
+    },
   });
 
   /**
@@ -713,7 +940,10 @@ describe('an enlarged step’s grip on a held flow page (Zach, 2026-10-12)', () 
    * the store once the drop has landed.
    */
   function dragGrip(fresh: DiagramDocument, dx: number) {
-    const doc = adoptPageArrangements(fresh, preparedPages(fresh, FONTS, subsetter).layout.packed ?? {});
+    const doc = adoptPageArrangements(
+      fresh,
+      preparedPages(fresh, FONTS, subsetter).layout.packed ?? {}
+    );
     expect(doc.page.layout).toBe('flow');
     useWorkspaceStore.getState().installDiagram({ document: doc, readOnly: false, raw: {} });
     useWorkspaceStore.getState().setDiagramView('pages');
@@ -750,13 +980,25 @@ describe('an enlarged step’s grip on a held flow page (Zach, 2026-10-12)', () 
       )
     );
     const layout = preparedPages(doc, FONTS, subsetter).layout;
-    const index = layout.pages.findIndex((each) => each.cells.some((cell) => cell.stepId === 'step-enlarged'));
+    const index = layout.pages.findIndex((each) =>
+      each.cells.some((cell) => cell.stepId === 'step-enlarged')
+    );
     const page = host.querySelector<HTMLElement>(`[data-page="${index}"]`)!;
-    page.getBoundingClientRect = () => ({ left: 0, top: 0, width: layout.paper.widthMm, height: layout.paper.heightMm }) as DOMRect;
+    page.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: layout.paper.widthMm, height: layout.paper.heightMm }) as DOMRect;
     const pointer = (element: Element, type: string, x: number, y: number) =>
       act(() => {
         element.dispatchEvent(
-          new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y, altKey: true })
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+            pointerId: 1,
+            pointerType: 'mouse',
+            clientX: x,
+            clientY: y,
+            altKey: true,
+          })
         );
       });
     /** The selected picture's box on screen, px. */
@@ -764,11 +1006,15 @@ describe('an enlarged step’s grip on a held flow page (Zach, 2026-10-12)', () 
       const { style } = page.querySelector<HTMLElement>('[data-place-selection="picture"]')!;
       return { w: parseFloat(style.width), h: parseFloat(style.height) };
     };
-    const cellsOf = (document: DiagramDocument) => preparedPages(document, FONTS, subsetter).layout.pages[index]!.cells;
+    const cellsOf = (document: DiagramDocument) =>
+      preparedPages(document, FONTS, subsetter).layout.pages[index]!.cells;
     const before = cellsOf(doc);
     const was = shown();
     const grip = page.querySelector<HTMLElement>('[data-place-scale="right"]')!;
-    const [x, y] = [parseFloat(grip.style.left) / PX_PER_MM, parseFloat(grip.style.top) / PX_PER_MM];
+    const [x, y] = [
+      parseFloat(grip.style.left) / PX_PER_MM,
+      parseFloat(grip.style.top) / PX_PER_MM,
+    ];
     pointer(grip, 'pointerdown', x, y);
     pointer(grip, 'pointermove', x + dx, y);
     const during = shown();
@@ -791,7 +1037,9 @@ describe('an enlarged step’s grip on a held flow page (Zach, 2026-10-12)', () 
     expect(after.w / during.w).toBeCloseTo(1, 2);
     expect(after.h / during.h).toBeCloseTo(1, 2);
     expect(pastItsBox(cells.find((cell) => cell.stepId === 'step-enlarged')!)).toBe('picture');
-    for (const cell of cells) if (cell.stepId !== 'step-enlarged') expect(cell, cell.stepId).toEqual(before.find((each) => each.stepId === cell.stepId));
+    for (const cell of cells)
+      if (cell.stepId !== 'step-enlarged')
+        expect(cell, cell.stepId).toEqual(before.find((each) => each.stepId === cell.stepId));
   });
 
   it('draws what the drag showed where it prints at another multiple of its area than its Size: its area on the page before', () => {
@@ -800,15 +1048,25 @@ describe('an enlarged step’s grip on a held flow page (Zach, 2026-10-12)', () 
     // page resizes it from the Size it was packed at.
     const fresh = insertSteps(
       createDiagram({ title: 'Crane' }),
-      [cpStep('step-a'), { ...cpStep('step-area'), annotations: [AREA] }, enlarged(6), cpStep('step-after')],
+      [
+        cpStep('step-a'),
+        { ...cpStep('step-area'), annotations: [AREA] },
+        enlarged(6),
+        cpStep('step-after'),
+      ],
       0
     );
     // No title block, so page 1 holds two and ends with the area.
-    const twoAPage = { ...fresh, page: { ...fresh.page, stepsPerPage: 2, titleBlock: PAGE_SETTINGS.titleBlock.legacy } };
+    const twoAPage = {
+      ...fresh,
+      page: { ...fresh.page, stepsPerPage: 2, titleBlock: PAGE_SETTINGS.titleBlock.legacy },
+    };
     const { before, was, during, after, state } = dragGrip(twoAPage, -15);
     expect(before.find((cell) => cell.stepId === 'step-enlarged')!.zoom!.printed).toBeLessThan(5.9);
     expect(during.w).toBeLessThan(was.w * 0.9);
-    expect(state.diagram!.steps.find((entry) => entry.id === 'step-enlarged')).toMatchObject({ zoom: { scale: expect.closeTo((6 * during.w) / was.w, 2) } });
+    expect(state.diagram!.steps.find((entry) => entry.id === 'step-enlarged')).toMatchObject({
+      zoom: { scale: expect.closeTo((6 * during.w) / was.w, 2) },
+    });
     expect(after.w / during.w).toBeCloseTo(1, 2);
     expect(after.h / during.h).toBeCloseTo(1, 2);
   });
@@ -817,7 +1075,7 @@ describe('an enlarged step’s grip on a held flow page (Zach, 2026-10-12)', () 
 it('lets the selected frame own its picture hit area until a part is chosen', () => {
   const doc = diagram();
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
-  useWorkspaceStore.getState().installDiagram({document: doc, readOnly: false, raw: {}});
+  useWorkspaceStore.getState().installDiagram({ document: doc, readOnly: false, raw: {} });
   useWorkspaceStore.getState().setDiagramView('pages');
   useWorkspaceStore.getState().selectDiagramStep('step-a');
   useWorkspaceStore.getState().selectDiagramPagesPart('frame');
@@ -836,11 +1094,17 @@ it('lets the selected frame own its picture hit area until a part is chosen', ()
  */
 function framesByHand(): () => void {
   const sizes = { clientWidth: 900, clientHeight: 700 } as const;
-  const saved = Object.keys(sizes).map((key) => [key, Object.getOwnPropertyDescriptor(HTMLElement.prototype, key)] as const);
-  for (const [key, value] of Object.entries(sizes)) Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => value });
+  const saved = Object.keys(sizes).map(
+    (key) => [key, Object.getOwnPropertyDescriptor(HTMLElement.prototype, key)] as const
+  );
+  for (const [key, value] of Object.entries(sizes))
+    Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => value });
   let frames = new Map<number, FrameRequestCallback>();
   let next = 0;
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => (frames.set((next += 1), callback), next));
+  vi.stubGlobal(
+    'requestAnimationFrame',
+    (callback: FrameRequestCallback) => (frames.set((next += 1), callback), next)
+  );
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
   onTestFinished(() => {
     for (const [key, descriptor] of saved)
@@ -857,7 +1121,11 @@ function framesByHand(): () => void {
 
 it('still brings the selected step into view when new pages land before its frame runs, as they do coming back from Pose', () => {
   const runFrames = framesByHand();
-  const doc = insertSteps(createDiagram({ title: 'Crane' }), Array.from({ length: 20 }, (_, index) => cpStep(`s${index}`)), 0);
+  const doc = insertSteps(
+    createDiagram({ title: 'Crane' }),
+    Array.from({ length: 20 }, (_, index) => cpStep(`s${index}`)),
+    0
+  );
   useWorkspaceStore.getState().installDiagram({ document: doc, readOnly: false, raw: {} });
   render(preparedPages(doc, FONTS, subsetter), {}, undefined, doc, 's15');
   // A relayout lands — new pages, the same diagram — before the frame that shows the step runs.
@@ -868,15 +1136,24 @@ it('still brings the selected step into view when new pages land before its fram
 
 it('comes back where the reader left it — from Pose or Annotate, which unmount it — not framed on page 1 (Zach, 2026-10-12)', () => {
   const runFrames = framesByHand();
-  const show = (pages: PreparedDiagramPages, doc: DiagramDocument, selected: string | null = null) => {
+  const show = (
+    pages: PreparedDiagramPages,
+    doc: DiagramDocument,
+    selected: string | null = null
+  ) => {
     render(pages, {}, pages.layout.bandInk, doc, selected);
     runFrames();
   };
-  const doc = insertSteps(createDiagram({ title: 'Crane' }), Array.from({ length: 20 }, (_, index) => cpStep(`s${index}`)), 0);
+  const doc = insertSteps(
+    createDiagram({ title: 'Crane' }),
+    Array.from({ length: 20 }, (_, index) => cpStep(`s${index}`)),
+    0
+  );
   useWorkspaceStore.getState().installDiagram({ document: doc, readOnly: false, raw: {} });
   const pages = preparedPages(doc, FONTS, subsetter);
   expect(pages.layout.pages.length).toBeGreaterThan(2);
-  const transform = () => host.querySelector<HTMLElement>('.react-transform-component')!.style.transform;
+  const transform = () =>
+    host.querySelector<HTMLElement>('.react-transform-component')!.style.transform;
   const kept = () => useWorkspaceStore.getState().diagramPagesCamera;
 
   // Nothing kept: framed on page 1, and that is what leaving keeps.
@@ -903,7 +1180,9 @@ it('comes back where the reader left it — from Pose or Annotate, which unmount
   expect(host.textContent).toContain('Page 3 of');
   runFrames();
   expect(transform()).not.toBe(framed);
-  expect(transform()).toBe(`translate(${onPage3.positionX}px, ${onPage3.positionY}px) scale(${onPage3.scale})`);
+  expect(transform()).toBe(
+    `translate(${onPage3.positionX}px, ${onPage3.positionY}px) scale(${onPage3.scale})`
+  );
   expect(host.textContent).toContain('Page 3 of');
   // The step it showed, still selected, is given the focus back, so Enter opens it again.
   expect(document.activeElement?.getAttribute('data-step-id')).toBe('s19');
@@ -911,7 +1190,9 @@ it('comes back where the reader left it — from Pose or Annotate, which unmount
   expect(kept()).toMatchObject({ ...onPage3, onScreen: { middle: 2 } });
 
   // Kept for other pages — another diagram, or other paper — it frames page 1 as ever.
-  act(() => useWorkspaceStore.getState().keepDiagramPagesCamera({ ...onPage3, key: 'other:laid-out' }));
+  act(() =>
+    useWorkspaceStore.getState().keepDiagramPagesCamera({ ...onPage3, key: 'other:laid-out' })
+  );
   root = createRoot(host);
   show(pages, doc);
   expect(transform()).toBe(framed);
@@ -920,7 +1201,11 @@ it('comes back where the reader left it — from Pose or Annotate, which unmount
 /** Twenty steps over several pages, framed as the view opens: what the frames left to run would run. */
 function manyPages() {
   const runFrames = framesByHand();
-  const doc = insertSteps(createDiagram({ title: 'Crane' }), Array.from({ length: 20 }, (_, index) => cpStep(`s${index}`)), 0);
+  const doc = insertSteps(
+    createDiagram({ title: 'Crane' }),
+    Array.from({ length: 20 }, (_, index) => cpStep(`s${index}`)),
+    0
+  );
   useWorkspaceStore.getState().installDiagram({ document: doc, readOnly: false, raw: {} });
   const pages = preparedPages(doc, FONTS, subsetter);
   expect(pages.layout.pages.length).toBeGreaterThan(2);
@@ -938,7 +1223,13 @@ function camera() {
 
 /** A wheel over page 1, at (300, 200) in the view. */
 function wheelOverPage(init: WheelEventInit): WheelEvent {
-  const event = new WheelEvent('wheel', { clientX: 300, clientY: 200, bubbles: true, cancelable: true, ...init });
+  const event = new WheelEvent('wheel', {
+    clientX: 300,
+    clientY: 200,
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
   act(() => {
     host.querySelector('[role="group"][data-page="0"]')!.dispatchEvent(event);
   });
@@ -1005,7 +1296,8 @@ it('fits the page the pager is on, by the bar’s Fit and by Mod+0, where the vi
     y: expect.closeTo(expected.y, 6),
     scale: expect.closeTo(expected.scale, 9),
   });
-  const button = (name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+  const button = (name: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
   const wander = () => {
     wheelOverPage({ deltaY: -100, ctrlKey: true });
     wheelOverPage({ deltaX: 20, deltaY: 30 });
@@ -1040,7 +1332,10 @@ it('fits the page the pager is on, by the bar’s Fit and by Mod+0, where the vi
   Object.defineProperty(event, 'target', { value: document.body });
   let claimed = false;
   act(() => {
-    claimed = handleShortcutRuntimeKeyDown(event, { context: { activeEditingContext: 'diagram' }, menu: () => undefined });
+    claimed = handleShortcutRuntimeKeyDown(event, {
+      context: { activeEditingContext: 'diagram' },
+      menu: () => undefined,
+    });
   });
   expect(claimed).toBe(true);
   settle();
@@ -1049,12 +1344,23 @@ it('fits the page the pager is on, by the bar’s Fit and by Mod+0, where the vi
 
 it('mounts nearby page targets, retaining an offscreen selection for keyboard reveal', () => {
   let notify: IntersectionObserverCallback;
-  vi.stubGlobal('IntersectionObserver', class {
-    constructor(callback: IntersectionObserverCallback) { notify = callback; }
-    observe() {}
-    disconnect() {}
-  });
-  const doc = onGrid(insertSteps(createDiagram(), Array.from({ length: 40 }, (_, i) => cpStep(`virtual-${i}`)), 0));
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        notify = callback;
+      }
+      observe() {}
+      disconnect() {}
+    }
+  );
+  const doc = onGrid(
+    insertSteps(
+      createDiagram(),
+      Array.from({ length: 40 }, (_, i) => cpStep(`virtual-${i}`)),
+      0
+    )
+  );
   const pages = preparedPages(doc, FONTS, subsetter);
   const compose = vi.spyOn(pages, 'compose');
   render(pages, {}, pages.layout.bandInk, doc, null);
@@ -1066,7 +1372,10 @@ it('mounts nearby page targets, retaining an offscreen selection for keyboard re
   expect(first.getAttribute('aria-posinset')).toBe('1');
   expect(first.getAttribute('aria-setsize')).toBe('40');
   const entry = (index: number, isIntersecting: boolean): IntersectionObserverEntry => ({
-    target: page(index), isIntersecting, time: 0, rootBounds: null,
+    target: page(index),
+    isIntersecting,
+    time: 0,
+    rootBounds: null,
     intersectionRatio: isIntersecting ? 1 : 0,
     boundingClientRect: page(index).getBoundingClientRect(),
     intersectionRect: page(index).getBoundingClientRect(),
@@ -1080,7 +1389,9 @@ it('mounts nearby page targets, retaining an offscreen selection for keyboard re
   const last = pages.layout.pages.length - 1;
   const selected = pages.layout.pages[last]!.cells[0]!.stepId;
   render(pages, {}, pages.layout.bandInk, doc, selected);
-  expect(page(last).querySelector('[aria-selected="true"]')?.getAttribute('data-step-id')).toBe(selected);
+  expect(page(last).querySelector('[aria-selected="true"]')?.getAttribute('data-step-id')).toBe(
+    selected
+  );
   expect(page(last).querySelector('img')).toBeNull();
   expect(compose.mock.calls.every(([index]) => index === 0 || index === 2)).toBe(true);
 });

@@ -29,21 +29,34 @@ export interface XRaySnap {
   edges: readonly IndexedSegment[];
 }
 
-type Shown = { corners: readonly PicturePoint[]; edges: readonly (readonly [PicturePoint, PicturePoint])[] };
+type Shown = {
+  corners: readonly PicturePoint[];
+  edges: readonly (readonly [PicturePoint, PicturePoint])[];
+};
 
-const memo = new WeakMap<KnownDiagramAnnotation, { faces: XRayFaces; window: string; shown: Shown }>();
+const memo = new WeakMap<
+  KnownDiagramAnnotation,
+  { faces: XRayFaces; window: string; shown: Shown }
+>();
 
 /** Whether a point lies inside any of the windows. */
 export function insideXRay(snap: XRaySnap, [x, y]: PicturePoint): boolean {
-  return snap.windows.some(({ centre, radius }) => Math.hypot(x - centre[0], y - centre[1]) < radius);
+  return snap.windows.some(
+    ({ centre, radius }) => Math.hypot(x - centre[0], y - centre[1]) < radius
+  );
 }
 
 /**
  * The windows `annotations` cut into the step's picture and the corners they
  * show; null when there are none, or the picture has no layers to x-ray.
  */
-export function xraySnap(step: DiagramStep, annotations: readonly KnownDiagramAnnotation[]): XRaySnap | null {
-  const marks = annotations.filter((annotation) => annotation.kind === 'x-ray' && annotation.radius !== undefined);
+export function xraySnap(
+  step: DiagramStep,
+  annotations: readonly KnownDiagramAnnotation[]
+): XRaySnap | null {
+  const marks = annotations.filter(
+    (annotation) => annotation.kind === 'x-ray' && annotation.radius !== undefined
+  );
   if (marks.length === 0) return null;
   const faces = xrayFacesOf(step);
   if (!faces) return null;
@@ -62,13 +75,22 @@ export function xraySnap(step: DiagramStep, annotations: readonly KnownDiagramAn
     let shown = cached && cached.faces === faces && cached.window === key ? cached.shown : null;
     if (!shown) {
       const centre = window ? fromBox(window, mark.from) : mark.from;
-      const inside = xrayInside(faces, { centre, radius: radius * unit, depth: xrayDepthOf(mark), anchor: mark.anchor });
+      const inside = xrayInside(faces, {
+        centre,
+        radius: radius * unit,
+        depth: xrayDepthOf(mark),
+        anchor: mark.anchor,
+      });
       const inMarks = ([x, y]: readonly [number, number]): PicturePoint => {
         const picture: PicturePoint = [(x - minX) / sceneUnit, (y - minY) / sceneUnit];
         return window ? intoBox(window, picture) : picture;
       };
-      const seen: { corners: PicturePoint[]; edges: (readonly [PicturePoint, PicturePoint])[] } = { corners: [], edges: [] };
-      const inCircle = (at: PicturePoint) => Math.hypot(at[0] - mark.from[0], at[1] - mark.from[1]) < radius;
+      const seen: { corners: PicturePoint[]; edges: (readonly [PicturePoint, PicturePoint])[] } = {
+        corners: [],
+        edges: [],
+      };
+      const inCircle = (at: PicturePoint) =>
+        Math.hypot(at[0] - mark.from[0], at[1] - mark.from[1]) < radius;
       for (const item of inside.scene.items) {
         if (item.kind === 'line') {
           // A crease: its own ends, not where a Default spread's bend joins one piece to the next.
@@ -93,13 +115,19 @@ export function xraySnap(step: DiagramStep, annotations: readonly KnownDiagramAn
       memo.set(mark, { faces, window: key, shown });
     }
     corners.push(...shown.corners);
-    for (const [a, b] of shown.edges) edges.push({ id: edges.length, a: { x: a[0], y: a[1] }, b: { x: b[0], y: b[1] } });
+    for (const [a, b] of shown.edges)
+      edges.push({ id: edges.length, a: { x: a[0], y: a[1] }, b: { x: b[0], y: b[1] } });
   }
   return { windows, corners, edges };
 }
 
 /** The part of the segment from `a` to `b` inside the circle round `centre`; null where none of it is. */
-export function withinCircle(a: PicturePoint, b: PicturePoint, centre: PicturePoint, radius: number): readonly [PicturePoint, PicturePoint] | null {
+export function withinCircle(
+  a: PicturePoint,
+  b: PicturePoint,
+  centre: PicturePoint,
+  radius: number
+): readonly [PicturePoint, PicturePoint] | null {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
   const [fx, fy] = [a[0] - centre[0], a[1] - centre[1]];
   const qa = dx * dx + dy * dy;

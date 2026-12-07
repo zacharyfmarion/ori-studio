@@ -17,7 +17,12 @@ describe('paper shapes', () => {
   it('normalises a rectangle to longer side 1, either way up', () => {
     expect(rectangleShape(2, 1)).toEqual({ kind: 'rectangle', aspect: [1, 0.5] });
     expect(rectangleShape(3, 4)).toEqual({ kind: 'rectangle', aspect: [0.75, 1] });
-    for (const [w, h] of [[0, 1], [1, -1], [Number.NaN, 1], [1, Number.POSITIVE_INFINITY]]) {
+    for (const [w, h] of [
+      [0, 1],
+      [1, -1],
+      [Number.NaN, 1],
+      [1, Number.POSITIVE_INFINITY],
+    ]) {
       expect(rectangleShape(w, h), `${w}:${h}`).toBeNull();
     }
   });
@@ -65,7 +70,9 @@ describe('markPoints', () => {
   it('places the point at an exact ratio from `from`', () => {
     // 1 : √2 from the left end.
     const ratio = { a: 1, b: 0, c: 0, d: 0, e: 1, f: 2 };
-    near(markPoints({ id: 'm', from: [0, 0], to: [1, 0], divide: { mode: 'ratio', ratio } }), [[1 / (1 + Math.SQRT2), 0]]);
+    near(markPoints({ id: 'm', from: [0, 0], to: [1, 0], divide: { mode: 'ratio', ratio } }), [
+      [1 / (1 + Math.SQRT2), 0],
+    ]);
   });
 });
 
@@ -86,8 +93,18 @@ describe('canonicalFoldAngle', () => {
   });
 
   it('is its own spelling: an angle read back from its units comes back as it was', () => {
-    const units = [0, 1, 7, 333_333_333, 899_999_999, 1_234_567_891, FOLD_MAGNITUDE_FULL - 1, FOLD_MAGNITUDE_FULL];
-    for (let k = 0; k < 2000; k += 1) units.push(Math.floor((k * 0.618_033_988_75 % 1) * FOLD_MAGNITUDE_FULL));
+    const units = [
+      0,
+      1,
+      7,
+      333_333_333,
+      899_999_999,
+      1_234_567_891,
+      FOLD_MAGNITUDE_FULL - 1,
+      FOLD_MAGNITUDE_FULL,
+    ];
+    for (let k = 0; k < 2000; k += 1)
+      units.push(Math.floor(((k * 0.618_033_988_75) % 1) * FOLD_MAGNITUDE_FULL));
     for (const unit of units) {
       const degrees = canonicalFoldAngle(unit / FOLD_MAGNITUDE_UNITS_PER_DEGREE);
       expect(degrees, String(unit)).toBe(unit / FOLD_MAGNITUDE_UNITS_PER_DEGREE);
@@ -96,7 +113,15 @@ describe('canonicalFoldAngle', () => {
   });
 
   it('is no angle past either end, or not a number', () => {
-    for (const degrees of [-1e-7, -90, 180.0000001, 270, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    for (const degrees of [
+      -1e-7,
+      -90,
+      180.0000001,
+      270,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ]) {
       expect(canonicalFoldAngle(degrees), String(degrees)).toBeNull();
     }
   });
@@ -104,7 +129,10 @@ describe('canonicalFoldAngle', () => {
 
 describe('the rest of the vocabulary', () => {
   it('spells turns as the Diagram’s turn entries do', () => {
-    expect(turnKindOf({ kind: 'turn', axis: 'horizontal' })).toEqual({ kind: 'turn-over', axis: 'horizontal' });
+    expect(turnKindOf({ kind: 'turn', axis: 'horizontal' })).toEqual({
+      kind: 'turn-over',
+      axis: 'horizontal',
+    });
     expect(turnKindOf({ kind: 'rotate', rotate: { amount: 'eighth', direction: 'cw' } })).toEqual({
       kind: 'rotate',
       rotate: { amount: 'eighth', direction: 'cw' },

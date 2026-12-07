@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { FoldCrossSection, FoldCrossSectionRow, FoldLayerGroup, FoldLayerJoin } from '../../engine/foldEngineWire';
+import type {
+  FoldCrossSection,
+  FoldCrossSectionRow,
+  FoldLayerGroup,
+  FoldLayerJoin,
+} from '../../engine/foldEngineWire';
 import { FOLD_TOP_FLAP, type FoldToolSeed } from '../foldToolState';
 import {
   choosesLayers,
@@ -14,7 +19,12 @@ import {
   toggledRows,
 } from './precreaseLayers';
 
-const row = (faces: number[], spans: [number, number][], flap: number, crossed = true): FoldCrossSectionRow => ({
+const row = (
+  faces: number[],
+  spans: [number, number][],
+  flap: number,
+  crossed = true
+): FoldCrossSectionRow => ({
   faces,
   spans,
   flap,
@@ -30,13 +40,24 @@ const row = (faces: number[], spans: [number, number][], flap: number, crossed =
 const section: Pick<FoldCrossSection, 'rows' | 'from' | 'to'> = {
   from: { x: 0, y: 0 },
   to: { x: 1, y: 0 },
-  rows: [row([1], [[0, 1]], 0), row([2], [[0, 1]], 0), row([3], [[0.5, 1]], 1), row([4, 5], [[0, 1]], 1, false)],
+  rows: [
+    row([1], [[0, 1]], 0),
+    row([2], [[0, 1]], 0),
+    row([3], [[0.5, 1]], 1),
+    row([4, 5], [[0, 1]], 1, false),
+  ],
 };
 
-const layers = (...rows: number[]): FoldToolSeed => ({ scope: 'layers', layers: rows.map((r) => layerOfRow(section.rows[r]!)) });
+const layers = (...rows: number[]): FoldToolSeed => ({
+  scope: 'layers',
+  layers: rows.map((r) => layerOfRow(section.rows[r]!)),
+});
 
 const first = { kind: 'free', pane: 'folded', scene: { x: 0, y: 0 }, sheet: [0.5, 0.5] } as const;
-const placed = { ...first, placed: { plane: 1, on: [0.75, 0.5] as [number, number], seen: 'front' as const } };
+const placed = {
+  ...first,
+  placed: { plane: 1, on: [0.75, 0.5] as [number, number], seen: 'front' as const },
+};
 const flat = { tool: 'precrease', picks: [first] } as const;
 
 describe('a precrease through chosen layers', () => {
@@ -65,7 +86,11 @@ describe('a precrease through chosen layers', () => {
     expect(pinch).toEqual([0.2, 0.3]);
     expect(offeredRows(section, pinch)).toEqual([true, true, false, false]);
     // A segment that only touches it at its start does not cross it either.
-    const segment = extentStretch(section, { kind: 'segment', from: { x: 0.5, y: 0 }, to: { x: 0.1, y: 0 } });
+    const segment = extentStretch(section, {
+      kind: 'segment',
+      from: { x: 0.5, y: 0 },
+      to: { x: 0.1, y: 0 },
+    });
     expect(segment).toEqual([0.1, 0.5]);
     expect(offeredRows(section, segment)).toEqual([true, true, false, false]);
   });
@@ -93,7 +118,15 @@ describe('a precrease through chosen layers', () => {
   });
 
   it('picks the layers a fold the line crosses joins as one, and lights only what that pick creases', () => {
-    const bend: FoldLayerJoin = { edge: 7, from: { x: 0.5, y: 0 }, to: { x: 0.5, y: 1 }, sheet: [[0.5, 0], [0.5, 1]] };
+    const bend: FoldLayerJoin = {
+      edge: 7,
+      from: { x: 0.5, y: 0 },
+      to: { x: 0.5, y: 1 },
+      sheet: [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+    };
     // Rows 0 and 2 are one piece folded where the line crosses; row 1 is on its own.
     const groups: FoldLayerGroup[] = [
       { faces: [1, 3], joins: [bend] },
@@ -109,7 +142,11 @@ describe('a precrease through chosen layers', () => {
     // Flap 0's chip brings flap 1's layer joined to it.
     expect(flapLayerRows(section, 0, picks)).toEqual([0, 1, 2]);
     // The row under the pointer lights its group's faces, not its whole flap; a chip lights its rows' groups.
-    expect(hoveredLayerPick(section, picks, { row: 1, flap: null })).toEqual({ rows: [1], faces: [2], joins: [] });
+    expect(hoveredLayerPick(section, picks, { row: 1, flap: null })).toEqual({
+      rows: [1],
+      faces: [2],
+      joins: [],
+    });
     expect(hoveredLayerPick(section, picks, { row: null, flap: 0 })).toEqual({
       rows: [0, 1, 2],
       faces: [1, 3, 2],
@@ -124,7 +161,12 @@ describe('a precrease through chosen layers', () => {
     // Before the engine answers, the chosen rows read as creased.
     expect(chosenRows(section, layers(2), null)).toEqual({ chosen: [2], creased: [2] });
     // A depth names no rows of its own: what it creases reads as chosen.
-    const depth: FoldToolSeed = { scope: 'depth', at: [0.1, 0.5], scene: { x: 0.1, y: 0.5 }, choice: 1 };
+    const depth: FoldToolSeed = {
+      scope: 'depth',
+      at: [0.1, 0.5],
+      scene: { x: 0.1, y: 0.5 },
+      choice: 1,
+    };
     expect(chosenRows(section, depth, [1, 2])).toEqual({ chosen: [0, 1], creased: [0, 1] });
     expect(chosenRows(section, FOLD_TOP_FLAP, [1, 2])).toEqual({ chosen: [], creased: [0, 1] });
   });

@@ -10,11 +10,20 @@ import type { TFunction } from 'i18next';
 export const NAMED_STEPS = 8;
 
 /** "4, 5 and 9", or "4, 5, 6, … and 12 more": the steps a Notice sentence is about. */
-export function formatStepNumbers(numbers: readonly number[], language: string, t: TFunction): string {
+export function formatStepNumbers(
+  numbers: readonly number[],
+  language: string,
+  t: TFunction
+): string {
   const named = numbers.slice(0, NAMED_STEPS).map(String);
   const more = numbers.length - named.length;
   if (more > 0) {
-    named.push(t('dialogs:diagramExport.moreSteps', '{{count}} more', { count: more, defaultValue_one: '{{count}} more' }));
+    named.push(
+      t('dialogs:diagramExport.moreSteps', '{{count}} more', {
+        count: more,
+        defaultValue_one: '{{count}} more',
+      })
+    );
   }
   return new Intl.ListFormat(language, { type: 'conjunction' }).format(named);
 }

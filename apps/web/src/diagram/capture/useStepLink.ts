@@ -65,8 +65,13 @@ export function useDiagramStepLink(step: DiagramStep | null): DiagramStepLink {
   if (empty && capturing && linking !== stepId) setLinking(stepId);
   if (!capturing && linking !== null) setLinking(null);
   const standing =
-    step !== null && !readOnly && !isLockedStep(step) && (empty || (capturing && linking === stepId));
-  const opened = useWorkspaceStore((state) => stepId !== null && state.diagramPatternPicker === stepId);
+    step !== null &&
+    !readOnly &&
+    !isLockedStep(step) &&
+    (empty || (capturing && linking === stepId));
+  const opened = useWorkspaceStore(
+    (state) => stepId !== null && state.diagramPatternPicker === stepId
+  );
   const pickerOpen = opened || standing;
   const sheets = useDiagramPatternSheets(pickerOpen);
 
@@ -99,7 +104,7 @@ export function useDiagramStepLink(step: DiagramStep | null): DiagramStepLink {
     useWorkspaceStore.getState().closeDiagramPatternPicker();
   }, []);
 
-  const cpDocument =useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
+  const cpDocument = useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
   const selectedId = useMemo(
     () =>
       step && sheets.status === 'ready'
@@ -112,7 +117,15 @@ export function useDiagramStepLink(step: DiagramStep | null): DiagramStepLink {
     patternOpen,
     capture: capturing ? { stop: stoppable ? stop : null } : null,
     picker: pickerOpen
-      ? { sheets, selectedId, busy: capturing, showAs, setShowAs, pick, cancel: standing ? null : cancel }
+      ? {
+          sheets,
+          selectedId,
+          busy: capturing,
+          showAs,
+          setShowAs,
+          pick,
+          cancel: standing ? null : cancel,
+        }
       : null,
   };
 }

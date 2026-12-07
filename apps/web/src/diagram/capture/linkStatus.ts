@@ -58,7 +58,9 @@ export type DiagramLinkedSource = DiagramCpSource | DiagramReferencesSource | Di
 export function linkedSourceOf(step: DiagramStep): DiagramLinkedSource | null {
   if (isLockedStep(step)) return null;
   const { source } = step;
-  return source?.kind === 'cp' || source?.kind === 'references-step' || source?.kind === 'fold-step' ? source : null;
+  return source?.kind === 'cp' || source?.kind === 'references-step' || source?.kind === 'fold-step'
+    ? source
+    : null;
 }
 
 /** The links of Edit's crease pattern, which `linkStatus` tells: a linked pattern, or a References step. */
@@ -87,16 +89,24 @@ export interface DiagramLinkContext {
  * alone. Refresh is offered on it all the same, and its capture writes the
  * field; its status, its chip and Refresh all are unchanged.
  */
-export function drawnLinesUntracked(step: DiagramStep, document: OristudioCpDocumentSnapshot | null): boolean {
+export function drawnLinesUntracked(
+  step: DiagramStep,
+  document: OristudioCpDocumentSnapshot | null
+): boolean {
   const source = step.source;
-  if (!document || step.unknown || source?.kind !== 'cp' || source.drawnFingerprint !== undefined) return false;
+  if (!document || step.unknown || source?.kind !== 'cp' || source.drawnFingerprint !== undefined)
+    return false;
   const { mode } = source.render;
   return mode !== 'crease-pattern' && mode !== 'defox' && documentHasAuxLines(document);
 }
 
 /** Saved external views and partially simulated steps can only be replaced in Pose. */
 export function needsPose(step: DiagramStep): boolean {
-  return step.source?.kind === 'cp' && (step.source.render.mode === 'defox' || (step.source.render.mode === 'simulated' && step.source.render.foldPercent > 0));
+  return (
+    step.source?.kind === 'cp' &&
+    (step.source.render.mode === 'defox' ||
+      (step.source.render.mode === 'simulated' && step.source.render.foldPercent > 0))
+  );
 }
 
 /**
@@ -145,10 +155,13 @@ export function linkStatus(
   // Sent while its sheet matched no region: there were no creases to keep,
   // so nothing to say it changed from.
   if (known.fingerprint === null) return 'unknown';
-  if (!creasesMatch(choice.creases, known) || !drawnLinesMatch(choice.creases, source)) return 'stale';
+  if (!creasesMatch(choice.creases, known) || !drawnLinesMatch(choice.creases, source))
+    return 'stale';
   // A References card is a snapshot of its sheet (D6), and only a fold holds a face.
   if (source.kind === 'references-step' || !foldsHeld(source.render) || !sheets) return 'current';
-  return heldCurrent(source.held, sheetHoldOf(document, sheets, choice.creases, heldSpots)) ? 'current' : 'stale';
+  return heldCurrent(source.held, sheetHoldOf(document, sheets, choice.creases, heldSpots))
+    ? 'current'
+    : 'stale';
 }
 
 /**

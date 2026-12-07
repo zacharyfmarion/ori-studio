@@ -14,9 +14,17 @@ import {
 } from './stackHitIndex.fixtures';
 
 const FIXTURES: { name: string; cells: StackCell[]; convex: boolean }[] = [
-  { name: 'a square cut by 40 lines (convex, tiling)', cells: convexPartition(1, 40), convex: true },
+  {
+    name: 'a square cut by 40 lines (convex, tiling)',
+    cells: convexPartition(1, 40),
+    convex: true,
+  },
   { name: '200 convex hulls (overlapping)', cells: scatteredHulls(4, 200), convex: true },
-  { name: 'a 20 × 20 tromino tiling (non-convex, tiling)', cells: trominoPartition(2, 20), convex: false },
+  {
+    name: 'a 20 × 20 tromino tiling (non-convex, tiling)',
+    cells: trominoPartition(2, 20),
+    convex: false,
+  },
   { name: '200 stars (non-convex, overlapping)', cells: scatteredStars(3, 200), convex: false },
 ];
 
@@ -31,29 +39,34 @@ describe.each(FIXTURES)('the stack hit index over $name', ({ cells, convex }) =>
     else expect(nonConvex).toBeGreaterThan(cells.length / 4);
   });
 
-  it.each([true, false])('finds the cell a brute force finds, first in order (grid: %s)', (grid) => {
-    const index = new StackHitIndex(cells, { grid });
-    let onOutline = 0;
-    let hits = 0;
-    for (const p of samplePoints(cells, 5000, 11)) {
-      const expected = bruteForceCell(cells, p);
-      const hit = index.stackAt(p);
-      const actual = hit?.cell ?? -1;
-      if (actual !== expected) {
-        // Only where rounding on an outline decides.
-        expect(onAnOutline(cells, [expected, actual], p, ON_OUTLINE), `at ${p.x}, ${p.y}`).toBe(true);
-        onOutline += 1;
-        continue;
+  it.each([true, false])(
+    'finds the cell a brute force finds, first in order (grid: %s)',
+    (grid) => {
+      const index = new StackHitIndex(cells, { grid });
+      let onOutline = 0;
+      let hits = 0;
+      for (const p of samplePoints(cells, 5000, 11)) {
+        const expected = bruteForceCell(cells, p);
+        const hit = index.stackAt(p);
+        const actual = hit?.cell ?? -1;
+        if (actual !== expected) {
+          // Only where rounding on an outline decides.
+          expect(onAnOutline(cells, [expected, actual], p, ON_OUTLINE), `at ${p.x}, ${p.y}`).toBe(
+            true
+          );
+          onOutline += 1;
+          continue;
+        }
+        if (hit) {
+          hits += 1;
+          // The scene's own stack, as given.
+          expect(hit.faces).toBe(cells[hit.cell]!.faces_top_to_bottom);
+        }
       }
-      if (hit) {
-        hits += 1;
-        // The scene's own stack, as given.
-        expect(hit.faces).toBe(cells[hit.cell]!.faces_top_to_bottom);
-      }
+      expect(hits).toBeGreaterThan(1000);
+      expect(onOutline).toBe(0);
     }
-    expect(hits).toBeGreaterThan(1000);
-    expect(onOutline).toBe(0);
-  });
+  );
 
   it('lists every cell round a point, in order, as a brute force does', () => {
     const index = new StackHitIndex(cells);
@@ -61,7 +74,10 @@ describe.each(FIXTURES)('the stack hit index over $name', ({ cells, convex }) =>
       const expected = bruteForceCells(cells, p);
       const actual = index.cellsAt(p);
       if (actual.join() !== expected.join()) {
-        expect(onAnOutline(cells, [...expected, ...actual], p, ON_OUTLINE), `at ${p.x}, ${p.y}`).toBe(true);
+        expect(
+          onAnOutline(cells, [...expected, ...actual], p, ON_OUTLINE),
+          `at ${p.x}, ${p.y}`
+        ).toBe(true);
       }
     }
   });
@@ -78,23 +94,29 @@ function outlinePoints(cells: readonly StackCell[]): Point[] {
 }
 
 describe('the grid', () => {
-  it.each(FIXTURES)('answers as the linear scan does, on outlines and within epsilon too: $name', ({ cells }) => {
-    const grid = new StackHitIndex(cells, { grid: true });
-    const linear = new StackHitIndex(cells, { grid: false });
-    const points = [...samplePoints(cells, 2000, 13), ...outlinePoints(cells)];
-    for (const epsilon of [0, 1e-9, 1e-3]) {
-      for (const p of points) {
-        expect(grid.stackAt(p, epsilon)?.cell, `at ${p.x}, ${p.y} ± ${epsilon}`).toBe(linear.stackAt(p, epsilon)?.cell);
-        expect(grid.cellsAt(p, epsilon)).toEqual(linear.cellsAt(p, epsilon));
+  it.each(FIXTURES)(
+    'answers as the linear scan does, on outlines and within epsilon too: $name',
+    ({ cells }) => {
+      const grid = new StackHitIndex(cells, { grid: true });
+      const linear = new StackHitIndex(cells, { grid: false });
+      const points = [...samplePoints(cells, 2000, 13), ...outlinePoints(cells)];
+      for (const epsilon of [0, 1e-9, 1e-3]) {
+        for (const p of points) {
+          expect(grid.stackAt(p, epsilon)?.cell, `at ${p.x}, ${p.y} ± ${epsilon}`).toBe(
+            linear.stackAt(p, epsilon)?.cell
+          );
+          expect(grid.cellsAt(p, epsilon)).toEqual(linear.cellsAt(p, epsilon));
+        }
       }
     }
-  });
+  );
 
   it(`is built from ${GRID_MIN_CELLS} cells up, and its answers are the same either way`, () => {
     const few = convexPartition(5, 3);
     expect(few.length).toBeLessThan(GRID_MIN_CELLS);
     const index = new StackHitIndex(few);
-    for (const p of samplePoints(few, 200, 14)) expect(index.stackAt(p)?.cell ?? -1).toBe(bruteForceCell(few, p));
+    for (const p of samplePoints(few, 200, 14))
+      expect(index.stackAt(p)?.cell ?? -1).toBe(bruteForceCell(few, p));
   });
 });
 

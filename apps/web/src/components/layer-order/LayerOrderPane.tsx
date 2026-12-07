@@ -2,10 +2,17 @@ import { useCallback, type ReactNode, type Ref } from 'react';
 import { cpCreaseStrokeWidthPx } from '../../cp-workspace/cpSizingScales';
 import { useEventCallback } from '../../hooks/useEventCallback';
 import { PaperPane } from '../../cp-workspace/surface/PaperPane';
-import type { CpSurfaceControls, CpSurfaceFrameScales } from '../../cp-workspace/surface/useCpSurface';
+import type {
+  CpSurfaceControls,
+  CpSurfaceFrameScales,
+} from '../../cp-workspace/surface/useCpSurface';
 import type { WheelGesturePreference } from '../../lib/wheelGesture';
 import type { LayerFace } from '../../layer-order/engine/faceIndex';
-import { sameLayerPaneHit, type LayerPaneHit, type LayerPanesEvents } from '../../layer-order/panes/layerPaneInput';
+import {
+  sameLayerPaneHit,
+  type LayerPaneHit,
+  type LayerPanesEvents,
+} from '../../layer-order/panes/layerPaneInput';
 import type { LayerPaneChannels } from '../../layer-order/panes/useLayerOrderPanes';
 import { useLayerPanePointer } from '../../layer-order/panes/useLayerPanePointer';
 import { LayerOrderPaneMarks } from './LayerOrderPaneMarks';
@@ -34,7 +41,9 @@ export interface LayerOrderPaneProps {
 /** A crease is as wide as Edit draws it at this zoom; the folded paper's pens are its own (pt). */
 function strokeWidthPx(channels: LayerPaneChannels) {
   return (frame: CpSurfaceFrameScales) =>
-    channels.creases ? cpCreaseStrokeWidthPx(channels.creases.lineWidth, frame) : frame.ratio * frame.widthBoost;
+    channels.creases
+      ? cpCreaseStrokeWidthPx(channels.creases.lineWidth, frame)
+      : frame.ratio * frame.widthBoost;
 }
 
 /**
@@ -63,7 +72,12 @@ export function LayerOrderPane({
   const isTarget = useCallback((hit: LayerPaneHit) => pickable.has(hit.face), [pickable]);
   const told = useEventCallback((faces: readonly LayerFace[]) => events.onUnlettered?.(id, faces));
   return (
-    <section className={styles.pane} aria-label={label} data-layer-order-pane={channels.id} {...pointer.capture}>
+    <section
+      className={styles.pane}
+      aria-label={label}
+      data-layer-order-pane={channels.id}
+      {...pointer.capture}
+    >
       <PaperPane<LayerPaneHit>
         ref={ref}
         scene={channels.scene}

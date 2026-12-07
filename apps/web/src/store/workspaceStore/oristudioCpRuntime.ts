@@ -354,7 +354,8 @@ export async function restoreOristudioCpDocumentInPlace(
   const api = await getOristudioCpClient();
   countDocumentChange();
   await api.restoreDocument(handle, document);
-  const nextSource = source ?? currentSource ?? { format: 'cp', filename: 'Untitled.cp', path: null };
+  const nextSource = source ??
+    currentSource ?? { format: 'cp', filename: 'Untitled.cp', path: null };
   const nextState = await buildDocumentState(api, handle, nextSource, lastCommandResult);
   currentSource = nextState.source;
   return nextState;
@@ -387,7 +388,8 @@ export async function restoreOristudioCpGeometryInPlace(
   const api = await getOristudioCpClient();
   countDocumentChange();
   await api.restoreFromCompact(handle, geometry);
-  const nextSource = source ?? currentSource ?? { format: 'cp', filename: 'Untitled.cp', path: null };
+  const nextSource = source ??
+    currentSource ?? { format: 'cp', filename: 'Untitled.cp', path: null };
   const nextState = await buildDocumentState(api, handle, nextSource, lastCommandResult);
   currentSource = nextState.source;
   return nextState;
@@ -700,7 +702,8 @@ async function finishAddedLines(
   let state = placed;
   if (wanted.mergeExtraVertices) {
     const lineIds = extraVertexCleanupLineIds(
-      state.document.crease_pattern.line_segments, addedLineIds(state, existingCount)
+      state.document.crease_pattern.line_segments,
+      addedLineIds(state, existingCount)
     );
     if (lineIds.length > 0) {
       state = await runOnAddedLines(api, targetHandle, 'DeleteExtraVerticesAmong', {
@@ -781,9 +784,7 @@ async function readImportAddTarget(
 
 const STARTER_BORDER_SEGMENT_COUNT = 4;
 
-function clearedCreasePattern(
-  document: OristudioCpDocumentSnapshot
-): OristudioCpDocumentSnapshot {
+function clearedCreasePattern(document: OristudioCpDocumentSnapshot): OristudioCpDocumentSnapshot {
   return {
     ...document,
     crease_pattern: { ...document.crease_pattern, line_segments: [] },

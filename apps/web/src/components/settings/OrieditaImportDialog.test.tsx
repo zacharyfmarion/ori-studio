@@ -311,9 +311,7 @@ describe('OrieditaImportDialog', () => {
 
     await click(offer as HTMLButtonElement);
 
-    expect(rowsUnder('Will change')).toEqual([
-      'Mountain | crease-pattern — Replaces A | Shift+A',
-    ]);
+    expect(rowsUnder('Will change')).toEqual(['Mountain | crease-pattern — Replaces A | Shift+A']);
     expect(rowsUnder('Will be unbound')).toEqual([
       'Set Crease Angle | Gives up this key to Mountain, and is left unassigned. | Shift+A',
     ]);
@@ -349,9 +347,7 @@ describe('OrieditaImportDialog', () => {
     await openSample();
     await click(useAnywayOn('Mountain') as HTMLButtonElement);
 
-    expect(
-      rowsUnder('Skipped').filter((row) => row.includes('Use anyway')).length
-    ).toBeLessThan(2);
+    expect(rowsUnder('Skipped').filter((row) => row.includes('Use anyway')).length).toBeLessThan(2);
     expect(
       Array.from(container?.querySelectorAll('button') ?? []).some(
         (element) => element.textContent === 'Override all'
@@ -447,9 +443,7 @@ describe('OrieditaImportDialog', () => {
     render();
     await clickAndSettle(button('Choose Settings Export'));
 
-    expect(container?.querySelector('[role="alert"]')?.textContent).toContain(
-      'could not be read'
-    );
+    expect(container?.querySelector('[role="alert"]')?.textContent).toContain('could not be read');
   });
 
   it('returns to the start when the picker is dismissed', async () => {

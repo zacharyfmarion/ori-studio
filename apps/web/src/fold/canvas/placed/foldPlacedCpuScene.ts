@@ -22,7 +22,10 @@
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import type { FoldedFaceInk } from '../../../cp-workspace/adapters/cpFoldedToScene';
 import type { ViewTransform } from '../../../cp-workspace/renderer/types';
-import type { OristudioCpFold3dTolerances, OristudioCpFolded3dRenderModel } from '../../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFold3dTolerances,
+  OristudioCpFolded3dRenderModel,
+} from '../../../engine/oristudioCpTypes';
 import type { PaperItem, PaperScene, ScenePoint } from '../../../lib/paper/paperScene';
 import type { PaperStyle } from '../../../lib/paper/paperStyle';
 import { folded3dPaperScene } from '../../../paper3d/folded3dScene';
@@ -69,7 +72,9 @@ function mapItem(item: PaperItem, back: (p: readonly [number, number]) => SceneP
         ...item,
         a: back(item.a),
         b: back(item.b),
-        ...(item.whole ? { whole: { ...item.whole, a: back(item.whole.a), b: back(item.whole.b) } } : {}),
+        ...(item.whole
+          ? { whole: { ...item.whole, a: back(item.whole.a), b: back(item.whole.b) } }
+          : {}),
       };
     case 'markup':
       return item;
@@ -109,7 +114,12 @@ export function foldPlacedCpuScene(
   const xs = corners.map((p) => p[0]);
   const ys = corners.map((p) => p[1]);
   return {
-    bounds: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },
+    bounds: {
+      minX: Math.min(...xs),
+      minY: Math.min(...ys),
+      maxX: Math.max(...xs),
+      maxY: Math.max(...ys),
+    },
     sheet: scene.sheet / scale,
     items: scene.items.map((item) => mapItem(item, back)),
   };
@@ -143,12 +153,16 @@ function sameCuts(a: FoldPlacedCpuInputs['cuts'], b: FoldPlacedCpuInputs['cuts']
   const left = a ?? [];
   const right = b ?? [];
   const length = Math.max(left.length, right.length);
-  for (let face = 0; face < length; face += 1) if (!samePlane(left[face], right[face])) return false;
+  for (let face = 0; face < length; face += 1)
+    if (!samePlane(left[face], right[face])) return false;
   return true;
 }
 
 /** Whether two pictures' inputs draw the same picture in user space. */
-export function sameFoldPlacedCpuPicture(a: FoldPlacedCpuInputs | null, b: FoldPlacedCpuInputs): boolean {
+export function sameFoldPlacedCpuPicture(
+  a: FoldPlacedCpuInputs | null,
+  b: FoldPlacedCpuInputs
+): boolean {
   return (
     a !== null &&
     a.mesh === b.mesh &&
@@ -158,13 +172,18 @@ export function sameFoldPlacedCpuPicture(a: FoldPlacedCpuInputs | null, b: FoldP
     a.orbit.pitch === b.orbit.pitch &&
     (a.orbit.roll ?? 0) === (b.orbit.roll ?? 0) &&
     a.orbit.orient === b.orbit.orient &&
-    (a.pivotAt === b.pivotAt || (a.pivotAt !== null && b.pivotAt !== null && a.pivotAt[0] === b.pivotAt[0] && a.pivotAt[1] === b.pivotAt[1])) &&
+    (a.pivotAt === b.pivotAt ||
+      (a.pivotAt !== null &&
+        b.pivotAt !== null &&
+        a.pivotAt[0] === b.pivotAt[0] &&
+        a.pivotAt[1] === b.pivotAt[1])) &&
     sameCuts(a.cuts, b.cuts)
   );
 }
 
 /** How many faces the fills name faces of: the material mesh's ranges, or the kernel faces a skins mesh draws. */
-const faceCountOf = (mesh: Folded3dMesh) => (mesh.spatial ? mesh.spatial.ranges.length : skinsFaceCount(mesh.slots.face));
+const faceCountOf = (mesh: Folded3dMesh) =>
+  mesh.spatial ? mesh.spatial.ranges.length : skinsFaceCount(mesh.slots.face);
 
 /**
  * The 3D layer's face fills (`setFaceFills` on the GPU path: the tool's tint,
@@ -214,6 +233,9 @@ export function foldPlacedCpuCuts(
 }
 
 /** A device px of the frame `userView` draws, in the pane's user space. */
-export function foldUserPointOf(userView: ViewTransform, device: readonly [number, number]): ScenePoint {
+export function foldUserPointOf(
+  userView: ViewTransform,
+  device: readonly [number, number]
+): ScenePoint {
   return inverse(userView)(device);
 }

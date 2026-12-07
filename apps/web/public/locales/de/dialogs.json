@@ -375,6 +375,9 @@
         "text": "Diese Lagenfolge ließ sich nicht übernehmen. Es wurde nichts importiert.",
         "title": "Diese Lagenfolge ließ sich nicht übernehmen"
       },
+      "needsUp": {
+        "text": "Ein aufgerichteter Teil des Papiers dient beim Import als Auflage. Wähle, welche Seite dieses Teils nach oben zeigen soll."
+      },
       "noFigure": {
         "text": "Falte das Faltmuster zuerst in Bearbeiten flach und gehe dann von seinem gefalteten Modell aus.",
         "title": "Kein gefaltetes Modell in Bearbeiten"

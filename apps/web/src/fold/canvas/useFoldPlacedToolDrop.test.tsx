@@ -68,22 +68,24 @@ afterEach(() => {
 describe('useFoldPlacedToolDrop', () => {
   it('puts down a tool that needs flat paper once the step on screen lands 3D, saying which and why', () => {
     const tools = createFoldTools();
-    tools.selectTool('squash');
+    tools.selectTool('collapse');
     act(() => root.render(<Probe tools={tools} />));
-    // Flat: the squash stays in hand.
-    expect(tools.store.getState().tool).toBe('squash');
+    // Flat: Collapse stays in hand.
+    expect(tools.store.getState().tool).toBe('collapse');
     // A strip card to a 3D step: still landing, its path not known 3D yet, nothing changes.
     act(() => session.setState(snapshot(FOLD_PENDING_NODE, 'b')));
-    expect(tools.store.getState().tool).toBe('squash');
-    // Landed 3D: the squash goes down, Valley in hand, and a toast says why.
+    expect(tools.store.getState().tool).toBe('collapse');
+    // Landed 3D: Collapse goes down, Valley in hand, and a toast says why.
     act(() => session.setState(snapshot(landed(true), 'b')));
     expect(tools.store.getState().tool).toBe('valley');
-    expect(toasts.info).toHaveBeenCalledExactlyOnceWith('Squash fold needs flat paper, so it was put down.');
+    expect(toasts.info).toHaveBeenCalledExactlyOnceWith(
+      'Collapse needs flat paper, so it was put down.'
+    );
     // Flat again: nothing more is put down or said, and the rail takes it back.
     act(() => session.setState(snapshot(landed(false))));
-    tools.selectTool('squash');
+    tools.selectTool('collapse');
     act(() => session.setState(snapshot(landed(false), 'b')));
-    expect(tools.store.getState().tool).toBe('squash');
+    expect(tools.store.getState().tool).toBe('collapse');
     expect(toasts.info).toHaveBeenCalledTimes(1);
   });
 
@@ -94,7 +96,9 @@ describe('useFoldPlacedToolDrop', () => {
     expect(toasts.info).not.toHaveBeenCalled();
     act(() => tools.selectTool('adjust-order'));
     expect(tools.store.getState().tool).toBe('valley');
-    expect(toasts.info).toHaveBeenCalledExactlyOnceWith('Adjust order needs flat paper, so it was put down.');
+    expect(toasts.info).toHaveBeenCalledExactlyOnceWith(
+      'Adjust order needs flat paper, so it was put down.'
+    );
   });
 
   it('keeps a tool that works on a 3D state, and keeps every tool on flat paper and the sheet', () => {
@@ -104,7 +108,14 @@ describe('useFoldPlacedToolDrop', () => {
     act(() => root.render(<Probe tools={tools} />));
     expect(tools.store.getState().tool).toBe('mountain');
     // Repeat among them (fold-3d-repeat R1).
-    for (const tool of ['precrease', 'divide-line', 'rotate', 'repeat'] as const) {
+    for (const tool of [
+      'precrease',
+      'pleat',
+      'squash',
+      'divide-line',
+      'rotate',
+      'repeat',
+    ] as const) {
       act(() => tools.selectTool(tool));
       expect(tools.store.getState().tool).toBe(tool);
     }
@@ -118,12 +129,12 @@ describe('useFoldPlacedToolDrop', () => {
 describe('foldPlacedToolDrop', () => {
   it('gives back the tool a one-step tool was taken up from when it works on a 3D state, else Valley', () => {
     expect(foldPlacedToolDrop({ tool: 'adjust-order', resume: 'mountain' }, true)).toBe('mountain');
-    expect(foldPlacedToolDrop({ tool: 'adjust-order', resume: 'squash' }, true)).toBe('valley');
+    expect(foldPlacedToolDrop({ tool: 'adjust-order', resume: 'petal' }, true)).toBe('petal');
     expect(foldPlacedToolDrop({ tool: 'collapse', resume: 'rotate' }, true)).toBe('valley');
-    expect(foldPlacedToolDrop({ tool: 'crimp', resume: 'mountain' }, true)).toBe('valley');
+    expect(foldPlacedToolDrop({ tool: 'crimp', resume: 'mountain' }, true)).toBeNull();
     expect(foldPlacedToolDrop({ tool: 'precrease', resume: 'valley' }, true)).toBeNull();
-    expect(foldPlacedToolDrop({ tool: 'squash', resume: 'valley' }, false)).toBeNull();
+    expect(foldPlacedToolDrop({ tool: 'petal', resume: 'valley' }, false)).toBeNull();
     // Repeat works on a 3D state, so it stays in hand (fold-3d-repeat R1).
-    expect(foldPlacedToolDrop({ tool: 'repeat', resume: 'squash' }, true)).toBeNull();
+    expect(foldPlacedToolDrop({ tool: 'repeat', resume: 'petal' }, true)).toBeNull();
   });
 });

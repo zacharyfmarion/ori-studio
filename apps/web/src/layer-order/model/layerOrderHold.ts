@@ -73,7 +73,10 @@ export function sameHeld(a: LayerHeld, b: LayerHeld): boolean {
 export type LayerHoldReads = Pick<LayerOrderDialogState, 'hold' | 'view' | 'hostTurn' | 'figure'>;
 
 /** Face `face`'s pose held still, when the session's scenes gave one; null for none, or no face. */
-export function holdPoseOf(state: Pick<LayerOrderDialogState, 'figure'>, face: LayerFace | null): LayerHoldPose | null {
+export function holdPoseOf(
+  state: Pick<LayerOrderDialogState, 'figure'>,
+  face: LayerFace | null
+): LayerHoldPose | null {
   if (face === null) return null;
   return state.figure?.holds?.[face] ?? null;
 }
@@ -120,7 +123,9 @@ export function heldTurnDeg(state: LayerOrderDialogState): number | null {
   const { hold } = state;
   const pose = heldPose(state);
   if (!hold || !pose) return null;
-  const fromFront = wrapTurn(turnSeenFrom(state.view.turnDeg, state.hostTurn.side, pose.side) - pose.paneTurnDeg);
+  const fromFront = wrapTurn(
+    turnSeenFrom(state.view.turnDeg, state.hostTurn.side, pose.side) - pose.paneTurnDeg
+  );
   return turnSeenFrom(fromFront, 'front', hold.restSide);
 }
 
@@ -133,7 +138,9 @@ export function heldTurnedOver(state: Pick<LayerOrderDialogState, 'hold' | 'figu
  * The side the Side control and the panes' words read: the view's, as seen
  * from the held face's front. Right after a pick, the host's rest side.
  */
-export function seenSide(state: Pick<LayerOrderDialogState, 'hold' | 'figure' | 'view'>): LayerSide {
+export function seenSide(
+  state: Pick<LayerOrderDialogState, 'hold' | 'figure' | 'view'>
+): LayerSide {
   return heldTurnedOver(state) ? otherSide(state.view.side) : state.view.side;
 }
 
@@ -146,7 +153,11 @@ export function holdView(state: LayerHoldReads): LayerView & { readonly turnedOv
   const { hold, view } = state;
   const preview = hold?.armed ? holdPoseOf(state, hold.preview) : null;
   if (hold && preview) {
-    return { ...view, ...heldViewOf(preview, state.hostTurn.side, hold), turnedOver: preview.side === 'back' };
+    return {
+      ...view,
+      ...heldViewOf(preview, state.hostTurn.side, hold),
+      turnedOver: preview.side === 'back',
+    };
   }
   return { ...view, turnedOver: heldTurnedOver(state) };
 }
@@ -167,7 +178,9 @@ export function holdControls(state: LayerOrderDialogState): LayerHoldControls | 
 
 /** The pin can be pressed: the session open, with poses for its faces. */
 export function holdOffered(state: LayerOrderDialogState): boolean {
-  return state.hold !== null && state.phase.kind === 'open' && (state.figure?.holds ?? null) !== null;
+  return (
+    state.hold !== null && state.phase.kind === 'open' && (state.figure?.holds ?? null) !== null
+  );
 }
 
 /** The faces a pick takes while the pin is armed: every face with a pose. */
@@ -221,7 +234,10 @@ export function heldPutBack(state: LayerOrderDialogState): LayerOrderDialogState
  * A crease pattern face pointed at while the pin is armed: the folded pane
  * previews the figure held by it, when it has a pose (D3). None else.
  */
-export function previewedHold(state: LayerOrderDialogState, face: LayerFace | null): LayerOrderDialogState {
+export function previewedHold(
+  state: LayerOrderDialogState,
+  face: LayerFace | null
+): LayerOrderDialogState {
   const { hold } = state;
   if (!hold?.armed) return state;
   const preview = holdPoseOf(state, face) ? face : null;

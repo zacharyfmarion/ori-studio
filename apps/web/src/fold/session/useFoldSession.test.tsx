@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import { createFoldSession, type FoldSession, type FoldStateCall } from './foldSession';
-import { fakeFoldEngine, inProcessFoldRuntime, memoryFoldDocument, settle } from './foldSession.fixtures';
+import {
+  fakeFoldEngine,
+  inProcessFoldRuntime,
+  memoryFoldDocument,
+  settle,
+} from './foldSession.fixtures';
 import type { FoldStateSummary } from '../engine/foldEngineWire';
 import {
   useFoldActivePath,

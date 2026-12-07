@@ -14,7 +14,10 @@ import { untouchedApplyWrites } from '../model/layerOrderDecisions';
 import type { LayerOrderDialogInit } from '../model/layerOrderState';
 
 /** The init fields a request decides; the host's surface and the hook's clock are the caller's. */
-export type LayerOrderRequestInit = Pick<LayerOrderDialogInit, 'hasRecord' | 'recordNeedsAttention' | 'review' | 'xray' | 'hold'>;
+export type LayerOrderRequestInit = Pick<
+  LayerOrderDialogInit,
+  'hasRecord' | 'recordNeedsAttention' | 'review' | 'xray' | 'hold'
+>;
 
 /**
  * The face the request's fold holds still, when the host offers the Hold

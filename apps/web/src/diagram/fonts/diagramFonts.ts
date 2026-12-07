@@ -100,9 +100,13 @@ export async function loadDiagramFonts(
   const loaded = new Map<string, LoadedDiagramFont>();
   const latin = await Promise.all(([400, 700] as const).map((weight) => loader.latin(weight)));
   for (const font of latin) loaded.set(fontFaceId(font), font);
-  const latinAt = (weight: DiagramFontWeight) => latin.find((font) => font.weight === weight)!.metrics;
+  const latinAt = (weight: DiagramFontWeight) =>
+    latin.find((font) => font.weight === weight)!.metrics;
 
-  const needs = new Map<string, { face: DiagramFontFace & { key: CjkFontKey }; codePoints: Set<number> }>();
+  const needs = new Map<
+    string,
+    { face: DiagramFontFace & { key: CjkFontKey }; codePoints: Set<number> }
+  >();
   for (const { text, weight, cjk } of texts) {
     const lacking = codePointsLacking(text, latinAt(weight));
     if (lacking.length === 0) continue;
@@ -206,9 +210,17 @@ function createLoader(source: DiagramFontSource) {
 
   return {
     /** Whether the full file has any of `codePoints`; a manifest that does not say is taken to. */
-    fullCovers: async (key: CjkFontKey, weight: DiagramFontWeight, codePoints: readonly number[]) => {
+    fullCovers: async (
+      key: CjkFontKey,
+      weight: DiagramFontWeight,
+      codePoints: readonly number[]
+    ) => {
       const manifest = await read();
-      if (!manifest.files.some((file) => file.script === key && file.weight === weight && file.tier === 'full')) {
+      if (
+        !manifest.files.some(
+          (file) => file.script === key && file.weight === weight && file.tier === 'full'
+        )
+      ) {
         return false;
       }
       const ranges = manifest.coverage[key];
@@ -217,19 +229,34 @@ function createLoader(source: DiagramFontSource) {
     latin: (weight: DiagramFontWeight) =>
       once(`latin-${weight}-bundled`, async () => {
         const bytes = new Uint8Array(await source.latin(weight));
-        return { key: 'latin', weight, family: DIAGRAM_FONT_FAMILY.latin, tier: 'bundled', bytes, metrics: readFontMetrics(bytes) };
+        return {
+          key: 'latin',
+          weight,
+          family: DIAGRAM_FONT_FAMILY.latin,
+          tier: 'bundled',
+          bytes,
+          metrics: readFontMetrics(bytes),
+        };
       }),
     cjk: (key: CjkFontKey, weight: DiagramFontWeight, tier: 'common' | 'full') =>
       once(`${key}-${weight}-${tier}`, async () => {
         const entry = (await read()).files.find(
           (file) => file.script === key && file.weight === weight && file.tier === tier
         );
-        if (!entry) throw new DiagramFontError(`No ${tier} ${key} font at ${weight} in the manifest`);
+        if (!entry)
+          throw new DiagramFontError(`No ${tier} ${key} font at ${weight} in the manifest`);
         const bytes = new Uint8Array(await source.file(entry.file));
         if (bytes.length !== entry.bytes || (await sha256Hex(bytes)) !== entry.sha256) {
           throw new DiagramFontError(`${entry.file} is not the file the manifest names`);
         }
-        return { key, weight, family: DIAGRAM_FONT_FAMILY[key], tier, bytes, metrics: readFontMetrics(bytes) };
+        return {
+          key,
+          weight,
+          family: DIAGRAM_FONT_FAMILY[key],
+          tier,
+          bytes,
+          metrics: readFontMetrics(bytes),
+        };
       }),
   };
 }

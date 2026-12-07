@@ -137,7 +137,19 @@ describe('ring matching', () => {
       [10, 10],
       [1, 10],
     ]);
-    expect(boundariesMatch([UNIT_SQUARE, ring([[1, 1], [2, 1], [2, 2]])], [other])).toBe(false);
+    expect(
+      boundariesMatch(
+        [
+          UNIT_SQUARE,
+          ring([
+            [1, 1],
+            [2, 1],
+            [2, 2],
+          ]),
+        ],
+        [other]
+      )
+    ).toBe(false);
   });
 
   it('picks the enclosing ring regardless of tracing order', () => {
@@ -364,15 +376,43 @@ describe('reducing a ring to its corners', () => {
 describe('resolveRegion', () => {
   it('finds a region again by its rim after ids renumber, and never a neighbour in its place', () => {
     const reference = regionReferenceFor(segment(2, [UNIT_SQUARE]));
-    const renumbered = [segment(0, [ring([[0, -20], [5, -20], [5, -15]])]), segment(1, [UNIT_SQUARE])];
+    const renumbered = [
+      segment(0, [
+        ring([
+          [0, -20],
+          [5, -20],
+          [5, -15],
+        ]),
+      ]),
+      segment(1, [UNIT_SQUARE]),
+    ];
     expect(resolveRegion(reference, renumbered)?.id).toBe(1);
-    const elsewhere = [segment(0, [ring([[50, 50], [60, 50], [60, 60], [50, 60]])])];
+    const elsewhere = [
+      segment(0, [
+        ring([
+          [50, 50],
+          [60, 50],
+          [60, 60],
+          [50, 60],
+        ]),
+      ]),
+    ];
     expect(resolveRegion(reference, elsewhere)).toBeNull();
   });
 
   it('does not trust a hint whose rim no longer matches', () => {
     const reference = { ...regionReferenceFor(segment(0, [UNIT_SQUARE])), segmentIdHint: 0 };
-    const moved = [segment(0, [ring([[1, 0], [11, 0], [11, 10], [1, 10]])]), segment(1, [UNIT_SQUARE])];
+    const moved = [
+      segment(0, [
+        ring([
+          [1, 0],
+          [11, 0],
+          [11, 10],
+          [1, 10],
+        ]),
+      ]),
+      segment(1, [UNIT_SQUARE]),
+    ];
     expect(resolveRegion(reference, moved)?.id).toBe(1);
   });
 });
@@ -384,6 +424,9 @@ describe('readRegionReference', () => {
     expect(readRegionReference({ ...reference, boundary: [] })).toBeNull();
     expect(readRegionReference({ ...reference, bounds: null })).toBeNull();
     expect(readRegionReference({ ...reference, boundary: [[{ x: 0, y: 'a' }]] })).toBeNull();
-    expect(readRegionReference({ ...reference, segmentIdHint: 'x' })).toEqual({ ...reference, segmentIdHint: null });
+    expect(readRegionReference({ ...reference, segmentIdHint: 'x' })).toEqual({
+      ...reference,
+      segmentIdHint: null,
+    });
   });
 });

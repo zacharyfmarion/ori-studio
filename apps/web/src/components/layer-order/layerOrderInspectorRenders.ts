@@ -8,7 +8,10 @@ import type { LayerOrderDialogState } from '../../layer-order/model/layerOrderSt
  * (U10's review). The model is immutable, so a field's identity says whether
  * it changed.
  */
-export function samePastPaneHover<P extends { readonly state: LayerOrderDialogState }>(a: Readonly<P>, b: Readonly<P>): boolean {
+export function samePastPaneHover<P extends { readonly state: LayerOrderDialogState }>(
+  a: Readonly<P>,
+  b: Readonly<P>
+): boolean {
   for (const key of Object.keys(a) as (keyof P)[]) {
     if (key !== 'state' && a[key] !== b[key]) return false;
   }

@@ -98,7 +98,11 @@ const FIGURE: readonly FigureFace[] = [
 ];
 
 /** The creases of the square: `[from, to]` in unit coordinates, by the pen that draws them. */
-const CREASES: readonly { pen: 'mountainFolds' | 'valleyFolds'; from: [number, number]; to: [number, number] }[] = [
+const CREASES: readonly {
+  pen: 'mountainFolds' | 'valleyFolds';
+  from: [number, number];
+  to: [number, number];
+}[] = [
   { pen: 'mountainFolds', from: [0, 0], to: [1, 1] },
   { pen: 'mountainFolds', from: [1, 0], to: [0, 1] },
   { pen: 'valleyFolds', from: [0.5, 0], to: [0.5, 1] },
