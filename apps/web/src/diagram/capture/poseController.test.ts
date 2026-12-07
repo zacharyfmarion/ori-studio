@@ -247,6 +247,57 @@ describe('the Pose controller', () => {
     controller.dispose();
   });
 
+  // implementation-plans/drawing-fingerprint.md: a turn is not a new picture,
+  // so a step linked before the drawing's fingerprint keeps its own while it
+  // still matches, and its annotations carry; once it does not, the pose
+  // writes the drawing's, as any capture does.
+  it('keeps a fingerprint kept piece by piece (`rc1:`) through a turn while it matches', async () => {
+    const stepId = await linkedStep();
+    const choice = chooseStepCreases(
+      document,
+      { kind: 'segment', region: regionReferenceFor(left!) },
+      sheets
+    );
+    if (choice.status !== 'found') throw new Error('found');
+    const old = choice.creases.pieces.drawnFingerprint;
+    useWorkspaceStore.setState({
+      diagram: {
+        ...state().diagram!,
+        steps: stepsIn(state().diagram!).map((step) =>
+          step.id === stepId && step.source?.kind === 'cp'
+            ? { ...step, source: { ...step.source, fingerprint: old } }
+            : step
+        ),
+      },
+    });
+    const controller = createPoseController(stepId, listener());
+    await controller.run({ verb: 'rotate-right' });
+    expect(render(stepId)).toMatchObject({ render: { rotationDeg: 15 }, fingerprint: old });
+    // Its diagonal cut in two since: its pieces no longer match, the drawing still does.
+    const cut = TWO_SQUARES.flatMap((line, i): (typeof TWO_SQUARES)[number][] =>
+      i === 7
+        ? [
+            [0, 0, 50, 50, 'Red1'],
+            [50, 50, 100, 100, 'Red1'],
+          ]
+        : [line]
+    );
+    pattern.moved = twoSquaresIndex({ lines: cut });
+    useWorkspaceStore.setState({
+      oristudioCpDocument: {
+        handle: 1,
+        document: cpDocument(cut),
+        geometry: null,
+      } as unknown as OristudioCpDocumentState,
+    });
+    await controller.run({ verb: 'rotate-right' });
+    expect(render(stepId)).toMatchObject({
+      render: { rotationDeg: 30 },
+      fingerprint: choice.creases.drawnFingerprint,
+    });
+    controller.dispose();
+  });
+
   // A Relink or an undo moves the step to other creases while its detail is
   // open; what was learnt from the old fold must not be shown for the new one.
   it('says which creases each fact is of, so a view drops them when the step moves to others', async () => {

@@ -15,7 +15,7 @@ const SPOT = {
     bounds: { minX: 0, minY: 0, maxX: 4, maxY: 4 },
     segmentIdHint: 0,
   },
-  fingerprint: 'rc1:0123456789abcdef',
+  fingerprint: 'rc2:0123456789abcdef',
   at: { x: 1.5, y: 2.25 },
 };
 
@@ -49,7 +49,9 @@ describe('the held spots in the extensions bag', () => {
   it('drops damage and carries a newer build’s entries as they came', () => {
     const newerKey = { ...SPOT, depth: 2 };
     const newerRegion = { ...SPOT, region: { ...SPOT.region, rotation: 90 } };
-    const newerFingerprint = { ...SPOT, fingerprint: 'rc2:feed' };
+    const newerFingerprint = { ...SPOT, fingerprint: 'rc3:feed' };
+    // A build before the drawing's fingerprint keyed it piece by piece: this build's to read.
+    const piecesSpot = { ...SPOT, fingerprint: 'rc1:0123456789abcdef' };
     const file = {
       [HELD_FACES_KEY]: {
         sheets: [
@@ -60,6 +62,7 @@ describe('the held spots in the extensions bag', () => {
           newerKey,
           newerRegion,
           newerFingerprint,
+          piecesSpot,
           SPOT,
         ],
         future: { kept: true },
@@ -70,12 +73,13 @@ describe('the held spots in the extensions bag', () => {
       { kind: 'newer', saved: newerKey },
       { kind: 'newer', saved: newerRegion },
       { kind: 'newer', saved: newerFingerprint },
+      { kind: 'spot', spot: piecesSpot },
       ENTRY,
     ]);
     expect(linked.extensions).toEqual({ [HELD_FACES_KEY]: { future: { kept: true } } });
     expect(withHeldSpots(linked.extensions, linked.heldSpots)).toEqual({
       [HELD_FACES_KEY]: {
-        sheets: [newerKey, newerRegion, newerFingerprint, SPOT],
+        sheets: [newerKey, newerRegion, newerFingerprint, piecesSpot, SPOT],
         future: { kept: true },
       },
     });
