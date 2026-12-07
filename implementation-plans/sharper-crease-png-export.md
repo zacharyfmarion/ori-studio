@@ -12,7 +12,8 @@ half today's pen) and rejected: today's weight looked better on every pattern.
 So the scale stays as it is, and the field gains values under it.
 
 A first cut saved every PNG at 4× (4096 px). That was judged too much for a
-default: the PNG now saves at today's size unless a larger one is picked.
+default, and the menu shipped with today's size, 1×, as its default. A
+follow-up moved the default to 2× (2048 px), with 1× still in the menu.
 
 ## Approach
 
@@ -24,8 +25,9 @@ That control is a Resolution menu in the PNG dialog's Appearance section,
 offering 1× to 4×, each labelled only with the pixel size of the whole image it
 makes, as the page stands (`1024 × 1024 px` … `4096 × 4096 px`; a scale prefix
 was dropped as unhelpful): the labels follow a caption or a folded figure as
-they grow the page. 1× is the default, so an export nobody touches is the file
-it always was. The menu offers only the sizes the platform's canvas holds,
+they grow the page. 2× is the default, 2048 px for a plain pattern (it
+shipped at 1×, the file the export always made, and moved to 2× in a
+follow-up); 1× stays in the menu. The menu offers only the sizes the platform's canvas holds,
 through the same `pngFitsCanvas` check and platform split the diagram export
 uses (`pngCanvasLimitForPlatform`, shared now): on an iPhone or iPad, whose
 canvas holds 4096² px, a captioned page goes to 3×. A size picked before the
@@ -81,6 +83,7 @@ to `4x`), so we can see whether the larger sizes are.
 ## Checklist
 
 - [x] `pngScale` option, 1× by default; sizes 1×–4× the platform's canvas holds
+- [x] Follow-up: 2× (2048 px) by default, tests and analytics docs
 - [x] `pngCanvasLimitForPlatform` shared with the diagram export
 - [x] Resolution menu in the PNG dialog, labelled with the page's pixel size
 - [x] Line width and point size step by quarters, with tests
