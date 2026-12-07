@@ -915,6 +915,27 @@ describe('CollapsibleSection', () => {
     expect(view.querySelector('.collapsible-section')?.getAttribute('data-open')).toBe('true');
   });
 
+  it('follows an open state held outside, and asks to change it', () => {
+    const onOpenChange = vi.fn();
+    const view = render(
+      <CollapsibleSection title="Paper" collapsible open={false} onOpenChange={onOpenChange}>
+        <div data-testid="body" />
+      </CollapsibleSection>
+    );
+    const toggle = view.querySelector<HTMLButtonElement>('.collapsible-section__toggle');
+    act(() => toggle?.click());
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+    // Held closed from outside: the click asked, and nothing opened.
+    expect(view.querySelector('[data-testid="body"]')).toBeNull();
+    rerender(
+      <CollapsibleSection title="Paper" collapsible open onOpenChange={onOpenChange}>
+        <div data-testid="body" />
+      </CollapsibleSection>
+    );
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(view.querySelector('[data-testid="body"]')).not.toBeNull();
+  });
+
   it('is always open, with no toggle, when not collapsible', () => {
     const view = render(
       <CollapsibleSection title="Render">
