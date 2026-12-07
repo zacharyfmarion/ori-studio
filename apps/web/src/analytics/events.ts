@@ -1036,6 +1036,13 @@ export type CreasePatternFoldedFigureSpread = 'none' | 'connected' | 'affine' | 
 /** How a spread figure was written: as vector, or — a Default spread too complex to clip — a 300 dpi bitmap. */
 export type CreasePatternSpreadRender = 'vector' | 'raster';
 
+/**
+ * The line width a crease pattern was saved at, bucketed: under the canvas's
+ * thinnest (`<1`, the quarters only the export offers), the canvas's thinnest
+ * (`1`), or heavier (`>1`). Never the width itself.
+ */
+export type CreasePatternLineWidth = '<1' | '1' | '>1';
+
 /** Which of a surface's pages an export wrote: the one on show, or every one as a ZIP. */
 export type PaperExportScope = 'this' | 'all';
 

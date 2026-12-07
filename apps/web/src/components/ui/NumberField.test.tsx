@@ -306,6 +306,90 @@ describe('NumberField', () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
+  describe('on a ladder of steps', () => {
+    // The export's line width: quarters to 1, whole numbers from it.
+    const LADDER = [0.25, 0.5, 0.75, 1, 2, 3, 4, 5, 6, 7, 8] as const;
+    const quarters = (next: number) => Math.min(8, Math.max(0.25, Math.round(next * 4) / 4));
+    const ladder = { min: 0.25, step: 0.25, steps: LADDER, normalize: quarters };
+
+    it('steps down from 1 by quarters, and stops at the bottom', () => {
+      const onCommit = vi.fn();
+      const view = render(<Harness initial={1} {...ladder} onCommit={onCommit} />);
+      const { input, down } = field(view);
+      const shown: string[] = [];
+      for (let press = 0; press < 3; press += 1) {
+        act(() => down?.click());
+        shown.push(input.value);
+      }
+      expect(shown).toEqual(['0.75', '0.5', '0.25']);
+      expect(onCommit.mock.calls.map(([value]) => value)).toEqual([0.75, 0.5, 0.25]);
+      expect(down?.disabled).toBe(true);
+    });
+
+    it('steps up through the quarters to the whole numbers, and stops at the top', () => {
+      const view = render(<Harness initial={0.75} {...ladder} />);
+      const { input, up } = field(view);
+      act(() => up?.click());
+      expect(input.value).toBe('1');
+      act(() => up?.click());
+      expect(input.value).toBe('2');
+      act(() => root?.unmount());
+      container?.remove();
+      const top = render(<Harness initial={8} {...ladder} />);
+      expect(field(top).up?.disabled).toBe(true);
+    });
+
+    it('moves a typed value between two steps to the next one either way', () => {
+      const view = render(<Harness initial={1} {...ladder} />);
+      const { input, up, down } = field(view);
+      type(input, '1.5');
+      act(() => down?.click());
+      expect(input.value).toBe('1');
+      type(input, '1.5');
+      act(() => up?.click());
+      expect(input.value).toBe('2');
+      // A typed value keeps its quarter: the ladder is what the buttons press to.
+      type(input, '2.3');
+      act(() => input.blur());
+      expect(input.value).toBe('2.25');
+    });
+
+    it('takes the keys and a scrub along it too', () => {
+      const onCommit = vi.fn();
+      const view = render(<Harness initial={1} {...ladder} prefix="W" onCommit={onCommit} />);
+      const { input } = field(view);
+      press(input, 'ArrowDown');
+      expect(input.value).toBe('0.75');
+      press(input, 'ArrowUp');
+      press(input, 'ArrowUp');
+      expect(input.value).toBe('2');
+      const handle = view.querySelector('[data-number-scrub]')!;
+      pointer(handle, 'pointerdown', { clientX: 100, button: 0 });
+      pointer(handle, 'pointermove', { clientX: 100 - 3 * SCRUB_PX });
+      expect(input.value).toBe('0.5');
+      pointer(handle, 'pointerup', { clientX: 100 - 3 * SCRUB_PX });
+      expect(onCommit).toHaveBeenLastCalledWith(0.5);
+    });
+
+    it('makes room for its longest step in digits, so the buttons stay put as it steps', () => {
+      const view = render(<Harness initial={1} {...ladder} />);
+      const { input, down, up } = field(view);
+      const sizer = () => input.parentElement?.querySelector('[aria-hidden="true"]')?.textContent;
+      const rooms = [sizer()];
+      act(() => down?.click());
+      rooms.push(sizer());
+      act(() => up?.click());
+      act(() => up?.click());
+      rooms.push(sizer());
+      // "1", "0.75" and "2" all sit in four digits' room: a point is narrower
+      // than a digit, so "0000" holds the widest of them.
+      expect(rooms).toEqual(['0000', '0000', '0000']);
+      // A typed number longer than any step still widens it.
+      type(input, '1.125');
+      expect(sizer()).toBe('1.125');
+    });
+  });
+
   it('labels the input with the region the unit is in, so a click on the unit lands in it', () => {
     const view = render(<Harness initial={10} suffix="mm" />);
     const { input } = field(view);

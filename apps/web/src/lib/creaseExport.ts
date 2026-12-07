@@ -3,6 +3,11 @@ import { wrapEstimatedText } from './paper/textWrap';
 import { buildSegmentFold, flatPlaneReader, type CpSegment } from './creasePatternSegmentation';
 import { escapeXml } from './xmlEscape';
 import { drawSvgPage, svgToPng } from './svgToPng';
+import {
+  pngCanvasLimitForPlatform,
+  pngFitsCanvas,
+  type PngCanvasLimit,
+} from './paper/pngCanvasLimits';
 import { foldedFigureSvgBody, projectedFoldedFigureBounds } from './foldedFigureSvg';
 import {
   applyCpModelToFold,
@@ -43,6 +48,8 @@ import {
   DEFAULT_ORISTUDIO_CP_LINE_STYLE,
   DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
   expandedModelBoundsFromPoints,
+  ORISTUDIO_CP_MAX_LINE_WIDTH,
+  ORISTUDIO_CP_MIN_LINE_WIDTH,
   orieditaGridLinesForModelBounds,
   visibleOrieditaGridMetadata,
   type OristudioCpFoldAngleDisplay,
@@ -199,6 +206,39 @@ export interface CreaseExportOptions {
    */
   foldedFigureStyle: PaperExportStyleChoice;
   caption: CreaseExportCaption;
+}
+
+/**
+ * The thinnest line an export draws: a quarter of the canvas's thinnest. The
+ * View panel stops at 1, where a crease reads at any zoom on screen; a print, or
+ * a PNG looked at up close, wants less. A quarter is as thin as it goes because
+ * the stroke has a floor of half a unit (`buildCreaseExportArtwork`), and 0.25
+ * is the last quarter above it: 0.53 units.
+ */
+export const CREASE_EXPORT_MIN_LINE_WIDTH = 0.25;
+
+/**
+ * What the export's − and + step through: quarters up to 1, then the View
+ * panel's whole widths. A typed width between two of them stays (see
+ * {@link clampCreaseExportLineWidth}).
+ */
+export const CREASE_EXPORT_LINE_WIDTH_STEPS: readonly number[] = [
+  0.25,
+  0.5,
+  0.75,
+  ...Array.from(
+    { length: ORISTUDIO_CP_MAX_LINE_WIDTH - ORISTUDIO_CP_MIN_LINE_WIDTH + 1 },
+    (_, index) => ORISTUDIO_CP_MIN_LINE_WIDTH + index
+  ),
+];
+
+/** An export line width: the nearest quarter, from {@link CREASE_EXPORT_MIN_LINE_WIDTH} to the View panel's widest. */
+export function clampCreaseExportLineWidth(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_ORISTUDIO_CP_LINE_WIDTH;
+  return Math.min(
+    ORISTUDIO_CP_MAX_LINE_WIDTH,
+    Math.max(CREASE_EXPORT_MIN_LINE_WIDTH, Math.round(value * 4) / 4)
+  );
 }
 
 export const EMPTY_CREASE_EXPORT_CAPTION: CreaseExportCaption = {
@@ -1407,17 +1447,49 @@ export function composeCreaseExportSvg(
  */
 export { svgToPng };
 
+/**
+ * PNG pixels per page unit. The page is 1024 units across, which at 1 px a
+ * unit (as it was until 2026-12) left a dense pattern's creases soft as soon as
+ * anyone zoomed in. Four makes a plain pattern 4096 px: measured on a
+ * 9,396-edge pattern, about 200 ms to rasterise and 1.2 MB, against 307 KB.
+ */
+export const CREASE_EXPORT_PNG_SCALE = 4;
+
+/**
+ * The pixel size a page rasterises to: {@link CREASE_EXPORT_PNG_SCALE} times
+ * the page, or the largest whole scale under it that `limit` holds — a
+ * captioned page on an iPhone or iPad, whose canvas holds 4096² px, takes 3×.
+ * One page unit a pixel at the least, which every page fits.
+ */
+export function creaseExportPngSize(
+  page: { width: number; height: number },
+  limit: PngCanvasLimit
+): { width: number; height: number; scale: number } {
+  const at = (scale: number) => ({
+    width: Math.max(1, Math.round(page.width * scale)),
+    height: Math.max(1, Math.round(page.height * scale)),
+    scale,
+  });
+  for (let scale = CREASE_EXPORT_PNG_SCALE; scale > 1; scale -= 1) {
+    const size = at(scale);
+    if (pngFitsCanvas(size, limit)) return size;
+  }
+  return at(1);
+}
+
 export function renderCreasePatternPng(
   fold: FoldDocument,
   segments: CpSegment[],
   options: CreaseExportOptions = DEFAULT_CREASE_EXPORT_OPTIONS,
-  content: CreaseExportContent = EMPTY_CREASE_EXPORT_CONTENT
+  content: CreaseExportContent = EMPTY_CREASE_EXPORT_CONTENT,
+  limit: PngCanvasLimit = pngCanvasLimitForPlatform()
 ): Promise<Uint8Array> {
   const page = composeCreaseExportSvg(
     buildCreaseExportArtwork(fold, segments, options, content),
     options.caption
   );
-  return svgToPng(page.svg, page.width, page.height);
+  const { width, height } = creaseExportPngSize(page, limit);
+  return svgToPng(page.svg, width, height);
 }
 
 /**

@@ -47,6 +47,7 @@ export function NumberField({
   min,
   max,
   step = 1,
+  steps,
   suffix,
   prefix,
   steppers = true,
@@ -66,6 +67,16 @@ export function NumberField({
   min?: number;
   max?: number;
   step?: number;
+  /**
+   * The values − and + move between, ascending, for a field whose steps are
+   * not even: the export's line width goes by quarters under 1 and by whole
+   * numbers from it. A press goes to the next value past the one shown, so a
+   * typed value between two of them moves to the nearer one that way; the
+   * arrow keys and a scrub go the same way. `step` is then only the input's
+   * own granularity. The field makes room for the longest of them, so its
+   * buttons stay put as it steps from 1 to 0.75.
+   */
+  steps?: readonly number[];
   /** The unit, read-only inside the field after the number, and read after the value. */
   suffix?: string;
   /** Inside the frame, before the number — an axis's letter, a glyph — and the handle a drag scrubs the value by. Decorative: the field's `label` names it. */
@@ -118,7 +129,19 @@ export function NumberField({
   // Fractional steps accumulate float noise (0.1 + 0.2), and a settings field is
   // not the place to show it.
   const stepped = (from: number, direction: 1 | -1): number =>
-    clamp(Number((from + direction * step).toFixed(6)));
+    clamp(
+      steps ? ladderStep(steps, from, direction) : Number((from + direction * step).toFixed(6))
+    );
+
+  /** `count` steps from `from`, either way: a scrub's distance. */
+  const steppedBy = (from: number, count: number): number => {
+    if (!steps) return clamp(Number((from + count * step).toFixed(6)));
+    let next = from;
+    for (let taken = 0; taken < Math.abs(count); taken += 1) {
+      next = stepped(next, count > 0 ? 1 : -1);
+    }
+    return next;
+  };
 
   const shown = numberIn(draft);
 
@@ -184,8 +207,8 @@ export function NumberField({
     onPointerMove(event: ReactPointerEvent<HTMLSpanElement>) {
       const current = scrub.current;
       if (!current || current.pointerId !== event.pointerId) return;
-      const steps = Math.trunc((event.clientX - current.x) / SCRUB_PX) * (event.shiftKey ? 10 : 1);
-      current.to = clamp(Number((current.from + steps * step).toFixed(6)));
+      const count = Math.trunc((event.clientX - current.x) / SCRUB_PX) * (event.shiftKey ? 10 : 1);
+      current.to = steppedBy(current.from, count);
       setDraft(formatNumber(current.to));
     },
     onPointerUp(event: ReactPointerEvent<HTMLSpanElement>) {
@@ -202,6 +225,10 @@ export function NumberField({
   };
 
   const bare = !steppers && !suffix && prefix === undefined;
+  // Room for a ladder's longest value, in digits: a point is narrower than a
+  // digit, so "0000" holds "0.25", and the number keeps one width whatever it
+  // shows. A caller lines another field up with it through `minChars`.
+  const room = steps ? '0'.repeat(longestLabel(steps).length) : '';
 
   const input = (
     <input
@@ -267,7 +294,7 @@ export function NumberField({
         <span className={styles.number}>
           {/* Sets the number's width: see `.number` in the module. */}
           <span className={styles.sizer} aria-hidden="true">
-            {draft.padStart(minChars, '0')}
+            {(draft.length > room.length ? draft : room).padStart(minChars, '0')}
           </span>
           {input}
         </span>
@@ -284,6 +311,30 @@ export function NumberField({
 
 /** How far a scrub of the prefix moves for one step. */
 export const SCRUB_PX = 2;
+
+/** Room for float noise when comparing a shown value with a ladder's (0.75 against 0.7500000001). */
+const LADDER_EPSILON = 1e-9;
+
+/**
+ * The value one step past `from` on an ascending ladder, or `from` itself past
+ * either end — which the caller reads as a step that goes nowhere.
+ */
+function ladderStep(steps: readonly number[], from: number, direction: 1 | -1): number {
+  if (direction === 1) {
+    for (const value of steps) if (value > from + LADDER_EPSILON) return value;
+    return from;
+  }
+  for (let index = steps.length - 1; index >= 0; index -= 1) {
+    if (steps[index] < from - LADDER_EPSILON) return steps[index];
+  }
+  return from;
+}
+
+function longestLabel(steps: readonly number[]): string {
+  return steps
+    .map(formatNumber)
+    .reduce((longest, label) => (label.length > longest.length ? label : longest), '');
+}
 
 function formatNumber(value: number | null): string {
   if (value === null) return '';

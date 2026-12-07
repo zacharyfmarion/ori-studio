@@ -14,6 +14,7 @@ export function NumberRow({
   min,
   max,
   step,
+  steps,
   suffix,
   disabled,
   title,
@@ -32,6 +33,8 @@ export function NumberRow({
   min?: number;
   max?: number;
   step?: number;
+  /** The values − and + move between, for a field whose steps are not even (`NumberField.steps`). */
+  steps?: readonly number[];
   suffix?: string;
   disabled?: boolean;
   title?: string;
@@ -64,6 +67,7 @@ export function NumberRow({
         min={min}
         max={max}
         step={step}
+        steps={steps}
         suffix={suffix}
         disabled={disabled}
         normalize={normalize}

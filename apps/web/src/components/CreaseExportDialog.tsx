@@ -9,7 +9,10 @@ import {
 } from '../store/commandDialogStore';
 import {
   buildCreaseExportArtwork,
+  clampCreaseExportLineWidth,
   composeCreaseExportSvg,
+  CREASE_EXPORT_LINE_WIDTH_STEPS,
+  CREASE_EXPORT_MIN_LINE_WIDTH,
   creaseExportFigureHeight,
   creaseExportPalette,
   creaseExportPaperStyle,
@@ -28,9 +31,9 @@ import {
 import { parseCssColor } from '../cp-workspace/renderer/cssColor';
 import { hasNonClassicCreases, isFlatFoldableFold } from '../lib/creaseExportFold';
 import {
+  clampOristudioCpPointSize,
   ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS,
   ORISTUDIO_CP_LINE_STYLES,
-  ORISTUDIO_CP_MIN_LINE_WIDTH,
   ORISTUDIO_CP_MAX_LINE_WIDTH,
   ORISTUDIO_CP_MIN_POINT_SIZE,
   ORISTUDIO_CP_MAX_POINT_SIZE,
@@ -63,9 +66,8 @@ import { FOLDED_FIGURE_SIDES, type FoldedFigureSide } from '../lib/foldedFigureS
 import { cpFoldAngleDisplayLabel, cpLineStyleLabel } from '../i18n/enumLabels';
 import { Button } from './ui/Button';
 import { IconButton } from './ui/IconButton';
-import { ColorRow, SegmentedRow } from './ui/fieldRows';
+import { ColorRow, NumberRow, SegmentedRow } from './ui/fieldRows';
 import { SegmentedControl } from './ui/SegmentedControl';
-import { Slider } from './ui/Slider';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/Select';
 import { Toggle } from './ui/Toggle';
 import styles from './CreaseExportDialog.module.css';
@@ -568,37 +570,32 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
                   </Select>
                 </div>
               )}
-              <div className="export-modal__control-group">
-                <label className="export-modal__label" htmlFor="export-line-width">
-                  {t('dialogs:export.lineWidth', 'Line width')}
-                </label>
-                <div className="export-modal__slider-row">
-                  <Slider
-                    id="export-line-width"
-                    aria-label={t('dialogs:export.lineWidth', 'Line width')}
-                    min={ORISTUDIO_CP_MIN_LINE_WIDTH}
-                    max={ORISTUDIO_CP_MAX_LINE_WIDTH}
-                    value={lineWidth}
-                    onChange={(next) => patch({ lineWidth: next })}
-                  />
-                  <output>{lineWidth}</output>
-                </div>
-              </div>
-              <div className="export-modal__control-group">
-                <label className="export-modal__label" htmlFor="export-point-size">
-                  {t('dialogs:export.pointSize', 'Point size')}
-                </label>
-                <div className="export-modal__slider-row">
-                  <Slider
-                    id="export-point-size"
-                    aria-label={t('dialogs:export.pointSize', 'Point size')}
-                    min={ORISTUDIO_CP_MIN_POINT_SIZE}
-                    max={ORISTUDIO_CP_MAX_POINT_SIZE}
-                    value={pointSize}
-                    onChange={(next) => patch({ pointSize: next })}
-                  />
-                  <output>{pointSize}</output>
-                </div>
+              {/* The View panel's steppers, with the export's own floor: a line
+                  can go to a quarter here, for a print or a PNG looked at up
+                  close, where the canvas stops at 1. */}
+              <div className={styles.rows}>
+                <NumberRow
+                  label={t('dialogs:export.lineWidth', 'Line width')}
+                  value={lineWidth}
+                  min={CREASE_EXPORT_MIN_LINE_WIDTH}
+                  max={ORISTUDIO_CP_MAX_LINE_WIDTH}
+                  step={0.25}
+                  steps={CREASE_EXPORT_LINE_WIDTH_STEPS}
+                  normalize={clampCreaseExportLineWidth}
+                  onCommit={(next) => patch({ lineWidth: next })}
+                />
+                {/* Four digits wide, as Line width's quarters make that field, so
+                    the two steppers line up as the View panel's do. */}
+                <NumberRow
+                  label={t('dialogs:export.pointSize', 'Point size')}
+                  value={pointSize}
+                  min={ORISTUDIO_CP_MIN_POINT_SIZE}
+                  max={ORISTUDIO_CP_MAX_POINT_SIZE}
+                  step={1}
+                  minChars={4}
+                  normalize={clampOristudioCpPointSize}
+                  onCommit={(next) => patch({ pointSize: next })}
+                />
               </div>
               <div className="export-modal__toggle-row">
                 <div className="export-modal__toggle-copy">
@@ -695,7 +692,7 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
                 {/* Rows as the Diagram export's and the sidebars' are: the figure's
                     style, the side it shows, its colours, its layer order, then
                     its layers spread, head-on (no Presentation row). */}
-                <div className={styles.foldedRows}>
+                <div className={styles.rows}>
                   <PaperStyleRow value={options.foldedFigureStyle} onChange={pickFoldedStyle} />
                   <SegmentedRow
                     label={t('dialogs:export.foldedSide', 'Side')}

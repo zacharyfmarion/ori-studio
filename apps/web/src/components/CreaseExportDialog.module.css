@@ -10,7 +10,8 @@
   opacity: 0.55;
 }
 
-/* The Folded figure section's rows: FieldRows, stacked as a pane's are. */
-.foldedRows {
+/* FieldRows, stacked as a pane's are: the Appearance section's steppers and the
+   Folded figure section's rows. */
+.rows {
   display: grid;
 }

@@ -349,6 +349,7 @@ function recordCreasePatternImageExport(
   const drawn = style !== null && content.foldedFigure !== null;
   trackCreasePatternExported({
     format,
+    lineWidth: options.lineWidth,
     foldedFigure: creasePatternFoldedFigureName(style),
     layerOrder: foldedFigureLayerOrderName(drawn, content.foldedFigureLayerOrder),
     // What the file has, not what was asked: a spread that could not be made is none.

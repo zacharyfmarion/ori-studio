@@ -26,14 +26,9 @@ import { trackDiagramExported } from '../../analytics';
 import { reportError } from '../../monitoring';
 import { paperPngSize } from '../../lib/paper/paperPng';
 import { PT_PER_MM, type PaperSvgResult } from '../../lib/paper/paperSvg';
-import {
-  APPLE_MOBILE_PNG_CANVAS_LIMIT,
-  DESKTOP_PNG_CANVAS_LIMIT,
-  pngFitsCanvas,
-} from '../../lib/paper/pngCanvasLimits';
+import { pngCanvasLimitForPlatform, pngFitsCanvas } from '../../lib/paper/pngCanvasLimits';
 import { exportFilename } from '../../platform/exportFilename';
 import { getFileService, type FileService } from '../../platform/fileService';
-import { isAppleMobilePlatform } from '../../platform/runtime';
 import { savePaperExportZip } from '../../paperExport/savePaperExport';
 import { useSettingsStore } from '../../store/settingsStore';
 import type { DiagramDocument } from '../document/diagramDocument';
@@ -298,7 +293,7 @@ export function useDiagramExport(
   const enlargeArrows = useMemo(() => enlargeArrowCount(document), [document]);
 
   const png = !printed && draft.format === 'png';
-  const limit = isAppleMobilePlatform() ? APPLE_MOBILE_PNG_CANVAS_LIMIT : DESKTOP_PNG_CANVAS_LIMIT;
+  const limit = pngCanvasLimitForPlatform();
   const pngSize = png && preview ? paperPngSize(preview.page, draft.dpi) : null;
   const pngTooLarge = pngSize !== null && !pngFitsCanvas(pngSize, limit);
 

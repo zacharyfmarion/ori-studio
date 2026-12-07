@@ -474,6 +474,53 @@ describe('CommandDialogModal', () => {
     });
   });
 
+  it('steps the line width from 1 down by quarters to 0.25, and exports the width it shows', async () => {
+    const rendered = renderModalHost();
+    const fold = exportFold();
+    let result = Promise.resolve<CreaseExportDialogResult | null>(null);
+
+    act(() => {
+      result = requestCreasePatternExportOptions({
+        title: 'Export PNG',
+        format: 'png',
+        fold,
+        segments: segmentFoldDocument(fold),
+        initialOptions: { ...DEFAULT_CREASE_EXPORT_OPTIONS },
+        grid: null,
+        foldSegment: null,
+        confirmLabel: 'Export PNG',
+      });
+    });
+    act(() => openSection(rendered, 'Appearance'));
+
+    const field = rendered.querySelector('input[aria-label="Line width"]') as HTMLInputElement;
+    const down = rendered.querySelector(
+      'button[aria-label="Decrease Line width"]'
+    ) as HTMLButtonElement;
+    expect(field.value).toBe('1');
+    const shown: string[] = [];
+    for (let press = 0; press < 3; press += 1) {
+      act(() => down.click());
+      shown.push(field.value);
+    }
+    expect(shown).toEqual(['0.75', '0.5', '0.25']);
+    expect(down.disabled).toBe(true);
+    // Back up, the quarters lead to the View panel's whole widths.
+    const up = rendered.querySelector(
+      'button[aria-label="Increase Line width"]'
+    ) as HTMLButtonElement;
+    for (let press = 0; press < 4; press += 1) act(() => up.click());
+    expect(field.value).toBe('2');
+    for (let press = 0; press < 4; press += 1) act(() => down.click());
+    expect(field.value).toBe('0.25');
+
+    await act(async () => {
+      findButton('Export PNG').click();
+      await result;
+    });
+    await expect(result).resolves.toMatchObject({ options: { lineWidth: 0.25 } });
+  });
+
   it('folds the selected pattern and resolves the previewed figure', async () => {
     const rendered = renderModalHost();
     const fold = exportFold();

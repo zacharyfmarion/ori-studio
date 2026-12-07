@@ -26,6 +26,7 @@ export type {
   CpFavoriteSurface,
   CreasePatternFoldedFigure,
   CreasePatternFoldedFigureSpread,
+  CreasePatternLineWidth,
   CreasePatternSpreadRender,
   DesignMethod,
   DesignTabSource,
@@ -204,6 +205,7 @@ export {
 } from './trackLayerOrder';
 export { trackHeldFaceChanged } from './trackHeldFace';
 export {
+  creasePatternLineWidthBucket,
   creasePatternSpreadProperties,
   trackCreasePatternExported,
   type CreasePatternSpreadDrawn,
