@@ -211,8 +211,13 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
             run: () => undefined,
           }
         : action.id === 'view-top'
-          ? // A Fold state's held face stands facing you, so its view from above is Fold's front view (L15).
-            { ...action, label: t('panels:diagram.pose.frontView', 'Front View') }
+          ? // A Fold state's held face stands facing you, so its view from above is Fold's front view (L15),
+            // by that name and with that mark.
+            {
+              ...action,
+              label: t('panels:diagram.pose.frontView', 'Front View'),
+              icon: 'front-view',
+            }
           : action
     );
   }, [id, render, blocked, busy, view, t, queue, held]);

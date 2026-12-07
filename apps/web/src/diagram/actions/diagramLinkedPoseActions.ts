@@ -70,9 +70,18 @@ export type DiagramLinkedPoseActionId =
 /** The verbs a pose of the step runs (`linkedPose.ts`): every action but Set Upright, which the live view runs. */
 export type DiagramLinkedPoseVerb = Exclude<DiagramLinkedPoseActionId, 'set-upright'>;
 
+/**
+ * A mark a surface draws for a verb in place of its id's own, where it names
+ * the verb as another concept: Front view's, which a Fold step's View From
+ * Above is (`useFoldStep3dPose`).
+ */
+export type DiagramLinkedPoseIcon = 'front-view';
+
 export interface DiagramLinkedPoseAction {
   id: DiagramLinkedPoseActionId;
   label: string;
+  /** Its mark, when not its id's own; analytics and the verb it runs still go by its id. */
+  icon?: DiagramLinkedPoseIcon;
   disabled: boolean;
   /**
    * A capture of the step is running: the verb does nothing until it lands,
