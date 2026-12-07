@@ -915,62 +915,62 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 
 #### Branch C — Rotate on 3D and Set upright (≈4.5 agent-days)
 
-- [ ] Check: the paper layers under `FoldPlacedPaper.tsx` clear transparent.
-- [ ] Check: the mesh positions and topology, with the drawn camera, are on the main thread for `frontmostFaceAt`. One call on the 956-face model must cost under 0.5 ms in Chrome and under 1 ms in WebKit; if not, cache a coarse coverage grid per settled camera.
-- [ ] Check: how the placed overlays stay in step with the worker's frames; the rings use the same route.
-- [ ] Check: whether Fold's pane turns its 2D camera.
-- [ ] Check: what `viewport.cancel` does for Rotate today.
-- [ ] `foldTurnGimbal.ts`.
-  - [ ] `foldTurnMatrix`.
-  - [ ] `foldTurnOf`: at gimbal lock, frontBack is 0.
-  - [ ] Ring frames.
-  - [ ] Snap: whole degrees, or 15° with Shift.
-  - [ ] Wrap into (−180, 180].
-- [ ] `foldRotateRings.ts`.
-  - [ ] Screen polylines.
-  - [ ] Hit test at 6 px and 22 px.
-  - [ ] Far halves score +3 px.
-  - [ ] The coverage callback.
-  - [ ] Tangent mode.
-- [ ] `useFoldRotateRings.ts`: gestures, `pointerType`, Shift, the pending turn T, drag start and drag cancel.
-- [ ] `FoldRotateRings.tsx` and its module: the under and over canvases and a DOM pill, mounted in `FoldPlacedPaper.tsx`. Far halves are never dashed.
-- [ ] 3D window.
-  - [ ] `rotate3dToolWindow.ts`: the fields, the five lines, and Set upright, Cancel and Apply.
-  - [ ] `FoldRotate3dFields.tsx` and its module.
-  - [ ] `FoldToolWindow.tsx` renders it on a 3D state.
-  - [ ] `NumberField` gets `bigStep`; the flat Rotate window's degrees field steps by 1°, and 15° with Shift (L18).
-- [ ] Pane.
-  - [ ] The home is `foldHomeRotation` of the whole `summary.view`, and `homeKey` includes the tilt; both read only `flipped` and `rotation` today (`useFoldPlacedPane.ts:305-308`).
-  - [ ] Frame key in `foldNextFrame`.
-  - [ ] Pivot from E.
-  - [ ] T composed on both the GPU path and the CPU path.
-  - [ ] The landing hand-off (`shownOrbit`).
-  - [ ] The switch drops a `turnFrom` within 1e-9 of its target.
-- [ ] `foldTurnCommit.ts`: one `rotate-3d` step for T·P, as one undo entry, with analytics.
-- [ ] Set upright (section 6).
-  - [ ] `foldUpright.ts`: P from the orbit, T and P.
-  - [ ] The window's button with the Axis3d icon, and `fold.setUpright`.
-  - [ ] A press resets the fields and brings the orbit to the front view in the same frame.
-  - [ ] `announceUprightSet` on every press.
-  - [ ] The eye memo in `foldOrbitStore.ts`, used by Cancel, Esc and Undo, and cleared by the user's next eye move.
-- [ ] Reset view goes to the front view on a `rotate-3d` state and while a turn is pending (L28).
-- [ ] Analytics: `fold model turned`; `rotate_3d` added to the op kind; `docs/analytics.md`.
-- [ ] i18n in 9 locales.
-- [ ] Tests.
-  - [ ] Gimbal round trips, and the gimbal-lock case.
-  - [ ] Signs: top toward the eye, top to the right, counterclockwise from above.
-  - [ ] Snap and wrap.
-  - [ ] Hit-test boundaries.
-  - [ ] A covered far half does not grab.
-  - [ ] A tie goes to the near half.
-  - [ ] Tangent mode.
-  - [ ] Preview equals landing: for random T, P and orbits, the composed camera equals the landed state's camera to 1e-12.
-  - [ ] A press holds the picture to 1e-12, resets the fields, and composes again on a second press.
-  - [ ] Apply after a press and a ring tweak adds one step; nothing is recorded below 1e-7.
-  - [ ] Cancel, Esc, and Undo after the Apply put the eye back; an eye move after the press clears the memo.
-  - [ ] Reset view: the front view on a `rotate-3d` state and while a turn is pending; L9's view elsewhere.
-  - [ ] Esc and Enter route through the registry with focus in a field, on a button, and in a portalled menu.
-- [ ] Validation: lint, typecheck, vitest, `npm run i18n:check`, `build:wasm`, and one screenshot per behaviour.
+- [x] Check: the paper layers under `FoldPlacedPaper.tsx` clear transparent. The worker's frames do; the bitmap's canvas carried the ground, so while the rings are up the under canvas carries it and the bitmap's is off.
+- [x] Check: the mesh positions and topology, with the drawn camera, are on the main thread for `frontmostFaceAt`. One call on the 956-face model must cost under 0.5 ms in Chrome and under 1 ms in WebKit; if not, cache a coarse coverage grid per settled camera. Median 0.13 ms in Chromium and 0.08 ms in WebKit on a larger model (1543 triangles), 3600 calls each: no grid.
+- [x] Check: how the placed overlays stay in step with the worker's frames; the rings use the same route. The pane's `paint`; the rings through `foldRingsSource`, matched to the camera asked for.
+- [x] Check: whether Fold's pane turns its 2D camera. It does not.
+- [x] Check: what `viewport.cancel` does for Rotate today. It puts Rotate down and cancels the session's preview.
+- [x] `foldTurnGimbal.ts`.
+  - [x] `foldTurnMatrix`.
+  - [x] `foldTurnOf`: at gimbal lock, frontBack is 0.
+  - [x] Ring frames.
+  - [x] Snap: whole degrees, or 15° with Shift.
+  - [x] Wrap into (−180, 180].
+- [x] `foldRotateRings.ts`.
+  - [x] Screen polylines.
+  - [x] Hit test at 6 px and 22 px.
+  - [x] Far halves score +3 px.
+  - [x] The coverage callback.
+  - [x] Tangent mode.
+- [x] `useFoldRotateRings.ts`: gestures, `pointerType`, Shift, the pending turn T, drag start and drag cancel.
+- [x] `FoldRotateRings.tsx` and its module: the under and over canvases and a DOM pill, mounted in `FoldPlacedPaper.tsx`. Far halves are never dashed. The under canvas is in `FoldPlacedPaper.tsx`; the over canvas and the pill sit in `FoldPane.tsx`'s status slot, above the overlays.
+- [x] 3D window.
+  - [x] `rotate3dToolWindow.ts`: the fields, the five lines, and Set upright, Cancel and Apply.
+  - [x] `FoldRotate3dFields.tsx` and its module.
+  - [x] `FoldToolWindow.tsx` renders it on a 3D state.
+  - [x] `NumberField` gets `bigStep`; the flat Rotate window's degrees field steps by 1°, and 15° with Shift (L18).
+- [x] Pane.
+  - [x] The home is `foldHomeRotation` of the whole `summary.view`, and `homeKey` includes the tilt; both read only `flipped` and `rotation` today (`useFoldPlacedPane.ts:305-308`).
+  - [x] Frame key in `foldNextFrame`.
+  - [x] Pivot from E.
+  - [x] T composed on both the GPU path and the CPU path.
+  - [x] The landing hand-off (`shownOrbit`).
+  - [x] The switch drops a `turnFrom` within 1e-9 of its target. As `isFoldOrbitStill`: no turn left over past 1e-6 rad, the threshold the turn's own axis is read to.
+- [x] `foldTurnCommit.ts`: one `rotate-3d` step for T·P, as one undo entry, with analytics.
+- [x] Set upright (section 6).
+  - [x] `foldUpright.ts`: P from the orbit, T and P.
+  - [x] The window's button with the Axis3d icon, and `fold.setUpright`.
+  - [x] A press resets the fields and brings the orbit to the front view in the same frame.
+  - [x] `announceUprightSet` on every press.
+  - [x] The eye memo in `foldOrbitStore.ts`, used by Cancel, Esc and Undo, and cleared by the user's next eye move.
+- [x] Reset view goes to the front view on a `rotate-3d` state and while a turn is pending (L28).
+- [x] Analytics: `fold model turned`; `rotate_3d` added to the op kind; `docs/analytics.md`.
+- [x] i18n in 9 locales.
+- [x] Tests.
+  - [x] Gimbal round trips, and the gimbal-lock case.
+  - [x] Signs: top toward the eye, top to the right, counterclockwise from above.
+  - [x] Snap and wrap.
+  - [x] Hit-test boundaries.
+  - [x] A covered far half does not grab.
+  - [x] A tie goes to the near half.
+  - [x] Tangent mode.
+  - [x] Preview equals landing: for random T, P and orbits, the composed camera equals the landed state's camera to 1e-12. To 1e-12 for the fields' turn (6.7e-16 measured); after a press, to 3e-8 (1.3e-8 measured), since the step keeps its angles to a millionth of a degree.
+  - [x] A press holds the picture to 1e-12, resets the fields, and composes again on a second press.
+  - [x] Apply after a press and a ring tweak adds one step; nothing is recorded below 1e-7.
+  - [x] Cancel, Esc, and Undo after the Apply put the eye back; an eye move after the press clears the memo.
+  - [x] Reset view: the front view on a `rotate-3d` state and while a turn is pending; L9's view elsewhere.
+  - [x] Esc and Enter route through the registry with focus in a field, on a button, and in a portalled menu.
+- [x] Validation: lint, typecheck, vitest, `npm run i18n:check`, `build:wasm`, and one screenshot per behaviour. `build:wasm` was not needed: no crate changed, and the fold, CP and layer-spread bridges hash the same as the base's. Bench pixels against the base: 0 of 12 cameras differ on two models. The flat Rotate window matches the base in 112 views but for its step.
 - [ ] One review, one fix; branch pushed.
 
 #### Branch D — downstream (≈2.5 agent-days)
