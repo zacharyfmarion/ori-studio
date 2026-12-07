@@ -100,10 +100,12 @@ export function buildPleatStep(intent: FoldPleatIntent, index: FoldPickIndex): F
   if (!mountain) return { status: 'unlocated' };
   const { line, choices, acrossLayers } = mountain;
   const { along, sceneLine, movingSign } = first;
+  const placed = intent.picks[0]?.placed;
   const op: FoldPleatOp = {
     kind: 'pleat',
     line,
     second: second.line,
+    ...(placed ? { plane: { on: placed.on, seen: placed.seen } } : {}),
     ...(second.choices?.root ? { secondRoot: second.choices.root } : {}),
     ...(first.mountainEnd ? { end: 'mountain' as const } : {}),
     ...along,

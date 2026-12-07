@@ -202,6 +202,9 @@ pub(crate) fn placed_analysis(
     op: &Op,
     choices: &Choices,
 ) -> Result<Analysed, Rejection> {
+    if op.is_compound() {
+        return super::compound::PlacedCompound::new(parent, op, choices)?.analysis();
+    }
     let asked = Asked::of(parent, op, choices)?;
     let refused = |refused: oristudio_fold::SpatialRefused| Rejection::Refused(refused.into());
     let tucked = asked.tucked()?;
@@ -243,6 +246,9 @@ pub(crate) fn placed_action(
     choices: &Choices,
     seen: PaperSide,
 ) -> Result<Acted, Rejection> {
+    if op.is_compound() {
+        return super::compound::PlacedCompound::new(parent, op, choices)?.action();
+    }
     let asked = Asked::of(parent, op, choices)?;
     let refused = |refused: oristudio_fold::SpatialRefused| Rejection::Refused(refused.into());
     let drawn = match asked.tucked()? {
@@ -273,6 +279,9 @@ pub(crate) fn placed_depth_choices(
     choices: &Choices,
     at: Point,
 ) -> Result<DepthChosen, Rejection> {
+    if op.is_compound() {
+        return super::compound::PlacedCompound::new(parent, op, choices)?.depth_choices(at);
+    }
     finite_point("at", at)?;
     let asked = Asked::of(parent, op, choices)?;
     parent

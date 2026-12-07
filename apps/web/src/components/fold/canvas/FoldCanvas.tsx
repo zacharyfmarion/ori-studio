@@ -46,7 +46,7 @@ import { useFoldFanMarks } from '../../../fold/canvas/vertex/useFoldFanMarks';
 import { useFoldPetalMarks } from '../../../fold/canvas/vertex/useFoldPetalMarks';
 import { useFoldSquashMarks } from '../../../fold/canvas/vertex/useFoldSquashMarks';
 import { useFoldSwivelMarks } from '../../../fold/canvas/vertex/useFoldSwivelMarks';
-import { useFoldVertexMarks } from '../../../fold/canvas/vertex/useFoldVertexMarks';
+import { useFoldVertexGuides } from '../../../fold/canvas/vertex/useFoldVertexGuides';
 import { swivelMeetingMarks } from '../../../fold/canvas/vertex/swivelMeeting';
 import {
   foldHoverEcho,
@@ -269,7 +269,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     [view.index, toolState, preview.locatedLine]
   );
   // A squash's flap under the pointer, before it is clicked.
-  const squashMarks = useFoldSquashMarks(session, view.index, toolState);
+  const squashMarks = useFoldSquashMarks(session, view.index, toolState, placedTools.picking);
   // Collapse's creases set on both panes, and a point they do not fold at.
   const collapseMarks = useFoldCreaseCollapseMarks(preview.creaseCollapse, view.scene, inks);
   const pending =
@@ -305,6 +305,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     scene: view.placedScene ?? null,
     picks: placedPicks,
     preview,
+    squashWalls: squashMarks.placedWalls,
     hoveredFlap: toolState.hoveredFlap,
     inks,
   });
@@ -395,11 +396,12 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     () => foldLocatedLines(toolState.tool, preview.action !== null, crimpLines),
     [toolState.tool, preview.action, crimpLines]
   );
-  const previewMarks = useFoldVertexMarks(
-    view.index,
+  const vertexGuides = useFoldVertexGuides(
+    toolView.index,
     preview.vertex,
     toolState.compound.squashTarget,
-    inks?.overlay ?? null
+    inks?.overlay ?? null,
+    toolView.placedMap ?? null
   );
   // Repeat's axes on both panes, the one under the pointer previewed, and a line drawn that is none. On a 3D
   // picture, on its paper through the settled frame's map, a drawn line on the plane its first pick fixed.
@@ -417,7 +419,11 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     [paneSpread.index, toolState, inks]
   );
   const vertexMarks =
-    collapseMarks.folded ?? drawnMarks?.folded ?? previewMarks ?? swivelMarks.marks ?? meetingMarks;
+    collapseMarks.folded ??
+    drawnMarks?.folded ??
+    vertexGuides.marks ??
+    swivelMarks.marks ??
+    meetingMarks;
   const creasePatternMarks = collapseMarks.creasePattern ?? drawnMarks?.creasePattern ?? null;
   const swivelOffered = swivelMarks.offered;
   // A partial precrease's line on each pane, and its points along it.
@@ -666,6 +672,9 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
                             action={resolvingOrder ? null : preview.action}
                             // On a 3D picture, the arrow as the picture draws it; the letters are the state the tools pick on's.
                             placed={placedArrow}
+                            creases={
+                              resolvingOrder || posed.posed ? undefined : vertexGuides.placedCreases
+                            }
                             letters={posed.posed ? undefined : letters}
                             view={camera}
                             style={style}

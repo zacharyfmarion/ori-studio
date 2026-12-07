@@ -15,10 +15,11 @@ import type {
   FoldImportHeldMove,
   FoldImportLayerOpening,
   FoldImportOpened,
+  FoldImportRefusalCode,
   FoldImportSource,
   FoldImportTarget,
 } from '../engine/foldEngineIoWire';
-import type { FoldEngineOutcome, FoldScene } from '../engine/foldEngineWire';
+import type { FoldEngineOutcome, FoldEngineRefused, FoldScene } from '../engine/foldEngineWire';
 import { FOLD_MAX_FACES } from '../foldFaceCap';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
 import {
@@ -56,7 +57,7 @@ interface FakeIo {
 interface FakeIoOptions {
   orders?: number[];
   truncated?: boolean;
-  refuse?: string;
+  refuse?: FoldImportRefusalCode;
   /** The sheet an empty target adopts. */
   paper?: FoldImportOpened['paper'];
   /** The engine can't open an import onto the Layer order dialog's faces. */
@@ -135,6 +136,11 @@ function fakeIo({
           ).state;
     /** Whether `state` is a flat sheet, the one state of step 0: an import after it lands on it. */
     const onSheet = (state: number) => base.trail(state)?.length === 1;
+    const refusalAt = (target: FoldImportTarget): FoldEngineRefused | null => {
+      if (!refuse || (refuse === 'import_needs_up' && target.kind === 'after' && target.up))
+        return null;
+      return { status: 'refused', refusal: { code: refuse }, fixes: [], faces: [], vertices: [] };
+    };
     const engine = Object.assign(base, {
       importCp(
         source: FoldImportSource,
@@ -142,14 +148,8 @@ function fakeIo({
       ): FoldEngineOutcome<FoldImportOpened> {
         calls.push(`importCp:${target.kind}`);
         targets.push(target);
-        if (refuse)
-          return {
-            status: 'refused',
-            refusal: { code: refuse },
-            fixes: [],
-            faces: [],
-            vertices: [],
-          } as never;
+        const refused = refusalAt(target);
+        if (refused) return refused;
         const handle = (next += 1);
         held.add(handle);
         opened.set(handle, {
@@ -233,7 +233,9 @@ function fakeIo({
       importEditFoldedFigure(_scene: OristudioCpFoldedPaperScene, target: FoldImportTarget) {
         calls.push(`importEditFoldedFigure:${target.kind}`);
         targets.push(target);
-        return land(parentOf(target), jump('edit_folded_figure', '[]', target.held));
+        return (
+          refusalAt(target) ?? land(parentOf(target), jump('edit_folded_figure', '[]', target.held))
+        );
       },
       releaseImports(handles: readonly number[]) {
         calls.push(`releaseImports:${handles.join(',')}`);
@@ -565,6 +567,57 @@ describe('Import CP’s flow', () => {
     expect(flow.store.getState()).toMatchObject({ phase: 'done', origin: 'edit_folded_figure' });
     expect(source.commits).toHaveLength(1);
     expect(imported).toHaveBeenCalledWith('edit_folded_figure', 'insert', { state: 'flat' });
+  });
+
+  it('keeps the selected Edit figure while the folder chooses its face-up side', async () => {
+    const scene = { faces: [] } as unknown as OristudioCpFoldedPaperScene;
+    const read = vi
+      .fn<() => Promise<FoldEditFigureImport | null>>()
+      .mockResolvedValueOnce({ scene })
+      .mockResolvedValue(null);
+    const { flow, io, source } = setup(
+      sequenceOf([step('a', null)]),
+      'a',
+      { refuse: 'import_needs_up' },
+      read
+    );
+    await flow.open({ kind: 'edit-folded-figure' });
+    expect(flow.store.getState()).toMatchObject({
+      phase: 'refused',
+      refusal: { refused: { refusal: { code: 'import_needs_up' } } },
+    });
+    await flow.chooseUp('front');
+    expect(flow.store.getState()).toMatchObject({ phase: 'done' });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(io().targets).toHaveLength(2);
+    expect(io().targets[1]).toEqual({ ...io().targets[0], up: 'front' });
+    expect(source.commits).toHaveLength(1);
+  });
+
+  it('cancels a raised import if its destination changed while choosing the side', async () => {
+    let current = true;
+    const read = vi.fn(async (): Promise<FoldProjectCpImport> => ({
+      source: { format: 'cp', text: '' },
+      link: { documentId: 'cp', revision: 'selected' },
+      current: () => current,
+    }));
+    const { flow, io, source } = setup(
+      sequenceOf([step('a', null)]),
+      'a',
+      { refuse: 'import_needs_up' },
+      undefined,
+      read
+    );
+    await flow.open({ kind: 'project-cp' });
+    current = false;
+    await flow.chooseUp('back');
+    expect(flow.store.getState()).toMatchObject({
+      phase: 'refused',
+      refusal: { kind: 'local', code: 'changed' },
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(io().targets).toHaveLength(1);
+    expect(source.commits).toHaveLength(0);
   });
 
   it('refuses Edit’s folded figure over the face cap before the engine is asked, as the engine would', async () => {

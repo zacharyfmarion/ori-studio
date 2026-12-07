@@ -28,6 +28,7 @@ import {
   type Vec3,
 } from './placed/foldPlacedCamera';
 import { foldMeshPivot, foldPlacedMesh } from './placed/foldPlacedMesh';
+import { foldPlacedPlaneArrow } from './placed/foldPlacedArrow';
 import { FRAME, lookingFrom } from './placed/foldPlacedPicks.fixtures';
 import {
   clickPane,
@@ -36,6 +37,7 @@ import {
   FOLD_FLOW_RADII,
   foldFlowBridge,
   FoldFlowPlacedCanvas,
+  exampleStep,
   openedExample,
   untilFlow,
   type FoldFlowPlacedSeenRef,
@@ -159,9 +161,10 @@ async function mount(flow: Flow): Promise<FoldPlacedScene> {
 /** The fixture opened at one of its steps, the tools fresh in Existing crease mode. */
 async function openedAt(
   step: number,
-  eye: Vec3 = EYE
+  eye: Vec3 = EYE,
+  example = 'raise-flap-3d.osf'
 ): Promise<Flow & { document: FoldSequenceDocument }> {
-  const document = openedExample('raise-flap-3d.osf');
+  const document = openedExample(example);
   const id = document.steps[step - 1]?.id ?? null;
   useWorkspaceStore
     .getState()
@@ -169,10 +172,12 @@ async function openedAt(
       [{ document, readOnlyRaw: null }],
       withFoldCursor(initialFoldReaderState(document.id), document, id)
     );
-  await untilFlow(
-    () => snapshot().cursor === id && cursor().status === 'ok' && cursor().summary,
-    `step ${step}`
-  );
+  await untilFlow(() => {
+    const node = cursor();
+    if (node.status === 'broken' || node.status === 'changed')
+      throw new Error(`step ${step} ${node.status}: ${JSON.stringify(node)}`);
+    return snapshot().cursor === id && node.status === 'ok' && node.summary;
+  }, `step ${step}`);
   const tools = createFoldTools();
   tools.selectTool('valley');
   tools.selectLineMode('crease');
@@ -252,6 +257,33 @@ function onFoldedPane(flow: Flow, at: SheetPoint) {
   return drawn;
 }
 
+/** Read the crease the folded pane will draw back in the engine's working plane. */
+async function expectSquashGuides(flow: Flow) {
+  const guides = await untilFlow(() => {
+    const value = flow.seen.current?.vertexGuides;
+    return value && value.placedCreases.length > 0 && value;
+  }, 'the visible squash crease');
+  const { preview, placed } = flow.seen.current!;
+  const analysis = preview.vertex?.answer?.analysis ?? preview.vertex?.base?.analysis;
+  if (analysis?.kind !== 'squash') throw new Error('expected the squash analysis');
+  const { frame } = placed.toolView.index!.placed!;
+  const map = placed.picking!.map;
+  expect(guides.marks?.dots).toHaveLength(1);
+  expect(guides.marks?.strokes.length).toBeGreaterThan(0);
+  for (const {
+    line: [a, b],
+    letter,
+  } of guides.placedCreases) {
+    expect(letter).toBe('valley');
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1e-7);
+    for (const end of [a, b]) {
+      const point = map.toPlane(frame, end)!;
+      const { n, d } = analysis.lower_crease;
+      expect(point.x * n[0] + point.y * n[1]).toBeCloseTo(d, 5);
+    }
+  }
+}
+
 /** The step on screen's op, as the document stores it. */
 function committedOp(): FoldOp {
   const document = useWorkspaceStore.getState().foldSequences[0]?.document;
@@ -278,6 +310,200 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     act(() => root.unmount());
     host.remove();
     session.dispose();
+  });
+
+  it('authors a pleat beside a standing strip through four crease-pattern picks and one commit', async () => {
+    const flow = await openedAt(1, EYE, 'pleat-on-standing-paper.osf');
+    act(() => {
+      flow.tools.selectTool('pleat');
+      flow.tools.selectLineMode('free');
+      flow.tools.setFreeLineSnap(false);
+    });
+    for (const point of [
+      [0.2, 0.65],
+      [0.8, 0.65],
+    ] as const) {
+      expect((await clickSheet(flow, point))?.pick?.placed).toBeDefined();
+    }
+    const first = await untilFlow(
+      () => flow.seen.current?.located,
+      'the mountain line on the table'
+    );
+    for (const point of [
+      [0.2, 0.85],
+      [0.8, 0.85],
+    ] as const) {
+      expect((await clickSheet(flow, point))?.pick?.placed).toBeDefined();
+    }
+    expect(flow.seen.current?.located?.length).toBeGreaterThan(first.length);
+    await untilFlow(() => flow.seen.current?.preview.landedPlaced, 'the pleat landing');
+    const action = await untilFlow(() => flow.seen.current?.preview.action, 'the pleat arrow');
+    const index = flow.seen.current!.placed.toolView.index!;
+    expect(foldPlacedPlaneArrow(action, index, 'front')?.pleat?.kinks).toBe(1);
+    const before = snapshot().cursor;
+    const step = await commitPreviewed(session, flow.seen);
+    expect(step.op).toMatchObject({ kind: 'pleat', plane: { seen: 'front' }, resolved: [{}, {}] });
+    expect(step.fingerprint).toBe(exampleStep(flow.document, 1).expect);
+    act(() => {
+      expect(useWorkspaceStore.getState().undoFold()).toBe(true);
+    });
+    await untilFlow(
+      () => snapshot().cursor === before && cursor().status === 'ok',
+      'undo of both legs'
+    );
+    act(() => {
+      expect(useWorkspaceStore.getState().redoFold()).toBe(true);
+    });
+    await untilFlow(() => cursor().fingerprint === step.fingerprint, 'redo of both legs');
+  });
+
+  it('inside-reverses just the visible two-layer flap and lets the layer picker include either flap', async () => {
+    const flow = await openedAt(3, EYE, 'stacked-reverse-on-standing-paper.osf');
+    const { seen, tools } = flow;
+    act(() => {
+      tools.selectTool('inside-reverse');
+      tools.selectLineMode('axiom-2');
+      tools.setReverseKind('inside');
+    });
+    for (const point of [
+      [1, 0],
+      [0.5, 0.5],
+    ] as const) {
+      const drawn = onFoldedPane(flow, point);
+      await untilFlow(
+        () => seen.current?.verbs.hitTest('folded', drawn, FOLD_FLOW_RADII)?.pick,
+        'a point on the stack'
+      );
+      expect((await clickPane(seen, drawn, 'folded'))?.pick?.placed).toBeDefined();
+    }
+    const ready = () =>
+      untilFlow(() => {
+        const p = seen.current?.preview;
+        return p?.landedPlaced && !p.landing && !p.orderResolution?.waiting && p;
+      }, 'the landed reverse fold');
+    const first = await ready();
+    expect(first.section?.rows).toHaveLength(4);
+    const section = first.section!;
+    expect(section.flaps).toHaveLength(2);
+    const upper = section.rows[0]!.flap;
+    const lower = section.rows[3]!.flap;
+    expect(upper).not.toBe(lower);
+    expect(first.seed).toEqual({ scope: 'flaps', flaps: [section.flaps[upper]] });
+    expect(first.reverse?.asked?.analysis.tip).toEqual(section.flaps[upper]!.faces);
+    await act(async () => {
+      seen.current!.verbs.toggleFlap(lower);
+      await settle();
+    });
+    expect((await ready()).seed).toEqual({ scope: 'all' });
+    await act(async () => {
+      seen.current!.verbs.toggleFlap(upper);
+      await settle();
+    });
+    expect((await ready()).reverse?.asked?.analysis.tip).toEqual(section.flaps[lower]!.faces);
+    await act(async () => {
+      tools.setSeed({ scope: 'top' });
+      await settle();
+    });
+    await ready();
+    const parent = await session.withCursor((engine, at) => engine.poses(at));
+    const committed = await commitPreviewed(session, seen);
+    expect(committed.op).toMatchObject({
+      kind: 'inside-reverse',
+      seed: { scope: 'flaps', at: [section.flaps[upper]!.witness] },
+    });
+    const after = await session.withCursor((engine, at) => engine.poses(at));
+    if (parent.status !== 'answered' || after.status !== 'answered')
+      throw new Error('missing flap poses');
+    for (const id of section.flaps[lower]!.faces) {
+      const before = parent.value.faces.find((f) => f.id === id)!;
+      const still = after.value.faces.find((f) => f.id === id)!;
+      expect(still.ring).toEqual(before.ring);
+      for (const [k, row] of before.pose.r.entries()) {
+        row.forEach((value, j) => expect(still.pose.r[k]![j]).toBeCloseTo(value, 9));
+        expect(still.pose.t[k]).toBeCloseTo(before.pose.t[k]!, 9);
+      }
+    }
+    act(() => {
+      expect(useWorkspaceStore.getState().undoFold()).toBe(true);
+    });
+    await untilFlow(
+      () => snapshot().cursor === flow.document.steps[2]!.id,
+      'undo to the stacked tips'
+    );
+    act(() => {
+      expect(useWorkspaceStore.getState().redoFold()).toBe(true);
+    });
+    await untilFlow(
+      () => cursor().fingerprint === committed.fingerprint,
+      'replay of the selected flap'
+    );
+  });
+
+  it('locates both lines of a crimp beside a standing corner and commits the preview', async () => {
+    const flow = await openedAt(16, EYE, 'compound-folds-on-standing-paper.osf');
+    const expected = exampleStep(flow.document, 16);
+    const op = expected.op;
+    if (op.kind !== 'crimp' || op.line.via !== 'free' || op.second.via !== 'free')
+      throw new Error('expected two crimp lines');
+    act(() => {
+      flow.tools.selectTool('crimp');
+      flow.tools.selectLineMode('free');
+      flow.tools.setFreeLineSnap(false);
+    });
+    for (const p of [...op.line.through, ...op.second.through]) {
+      expect((await clickSheet(flow, p))?.pick?.placed).toBeDefined();
+    }
+    await untilFlow(() => flow.seen.current?.preview.landedPlaced, 'the crimp landing');
+    const step = await commitPreviewed(session, flow.seen);
+    expect(step.op).toMatchObject({
+      kind: 'crimp',
+      crimp: 'inside',
+      plane: { on: expect.any(Array) },
+    });
+    expect(step.fingerprint).toBe(expected.expect);
+  });
+
+  it('authors the squash by picking the flap on the upright panel', async () => {
+    const flow = await openedAt(7, BEHIND, 'squash-on-standing-paper.osf');
+    act(() => flow.tools.selectTool('squash'));
+    const at = onFoldedPane(flow, [0.1, 0.9]);
+    const hover = flow.seen.current!.verbs.hitTest('folded', at, FOLD_FLOW_RADII);
+    act(() => flow.seen.current!.squash.onHover(hover));
+    const walls = await untilFlow(
+      () => flow.seen.current?.squash.placedWalls,
+      'both walls under the pointer'
+    );
+    expect(walls).toHaveLength(2);
+    const hit = await clickPane(flow.seen, at);
+    expect(hit?.pick?.placed?.seen).toBe('back');
+    await untilFlow(() => flow.seen.current?.preview.landedPlaced, 'the squash landing');
+    await expectSquashGuides(flow);
+    const action = await untilFlow(() => flow.seen.current?.preview.action, 'the squash arrows');
+    const index = flow.seen.current!.placed.toolView.index!;
+    const push = action.push!;
+    const project = (p: { x: number; y: number }) =>
+      index.placed!.toPane({ x: action.spatial?.flipped ? -p.x : p.x, y: p.y });
+    expect(foldPlacedPlaneArrow(action, index, 'back')?.push).toEqual({
+      at: project(push.at),
+      toward: project(push.toward),
+    });
+    const step = await commitPreviewed(session, flow.seen);
+    expect(step.op).toMatchObject({ kind: 'squash', plane: { seen: 'back' } });
+    expect(step.fingerprint).toBe(exampleStep(flow.document, 7).expect);
+  });
+
+  it('squashes the small flat pocket from the folded pane while the opposite corner stands', async () => {
+    const flow = await openedAt(4, EYE, 'squash-beside-raised-corner.osf');
+    act(() => flow.tools.selectTool('squash'));
+    const hit = await clickPane(flow.seen, onFoldedPane(flow, [0.925, 0.833]));
+    expect(hit?.pick?.placed?.seen).toBe('back');
+    await untilFlow(
+      () => flow.seen.current?.preview.landedPlaced,
+      'the pocket beside the raised corner'
+    );
+    await expectSquashGuides(flow);
+    const step = await commitPreviewed(session, flow.seen);
+    expect(step.fingerprint).toBe(exampleStep(flow.document, 6).expect);
   });
 
   it('starts at the crease’s angle with nothing to commit, commits 45°, then 180° lays the half flat', async () => {

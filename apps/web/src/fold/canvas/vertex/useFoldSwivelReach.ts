@@ -42,7 +42,10 @@ export function useFoldSwivelReach(
         : null,
     [enabled, index, tool, swivelTarget, meet, vertexDirection]
   );
-  const key = ask && stateKey ? `${stateKey}|${canonicalJson(ask.at)}|${ask.direction}` : null;
+  const key =
+    ask && stateKey
+      ? `${stateKey}|${canonicalJson([ask.at, ask.plane ?? null])}|${ask.direction}`
+      : null;
   const [answer, setAnswer] = useState<{ key: string; reach: FoldSwivelReach } | null>(null);
   useEffect(() => {
     if (key === null || !ask || answer?.key === key) return undefined;

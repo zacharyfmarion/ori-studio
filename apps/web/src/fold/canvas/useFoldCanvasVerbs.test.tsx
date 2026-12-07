@@ -584,7 +584,7 @@ describe('the canvas’s selectTool on a 3D state (fold-3d-folds D6)', () => {
       )
     );
     // A key reaches the tools through the canvas's verbs (`useFoldCanvasShortcuts`), not the rail.
-    act(() => bound!.verbs.selectTool('squash'));
+    act(() => bound!.verbs.selectTool('collapse'));
     expect(tools.store.getState().tool).toBe('valley');
     expect(info).toHaveBeenCalledExactlyOnceWith(
       'Needs flat paper. Fold or unfold every flap until the model lies flat.'

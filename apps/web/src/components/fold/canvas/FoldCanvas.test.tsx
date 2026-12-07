@@ -474,16 +474,16 @@ describe('the Fold canvas on a 3D state', () => {
   });
 
   it('puts down a tool that needs flat paper once the step on screen has landed 3D, and keeps one that works there (D6)', () => {
-    foldTools().selectTool('squash');
+    foldTools().selectTool('collapse');
     mount();
-    expect(foldTools().store.getState().tool).toBe('squash');
+    expect(foldTools().store.getState().tool).toBe('collapse');
     act(() => root?.unmount());
     host?.remove();
     landed3d.placed = true;
     mount();
     expect(foldTools().store.getState().tool).toBe('valley');
-    act(() => foldTools().selectTool('mountain'));
-    expect(foldTools().store.getState().tool).toBe('mountain');
+    act(() => foldTools().selectTool('petal'));
+    expect(foldTools().store.getState().tool).toBe('petal');
   });
 
   it('says a 3D state cannot spread when the skins fallback draws it (D17)', () => {

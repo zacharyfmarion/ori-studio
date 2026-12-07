@@ -533,7 +533,7 @@ describe('a pleat whose mountain end moves', () => {
 });
 
 describe('Pleat from paper that stands out of flat', () => {
-  it('is refused, its orders and its step, as every compound fold on a 3D state', async () => {
+  it('refuses a pleat that has no material plane when replayed on a 3D parent', async () => {
     const e = await engine();
     const s = e.sheet({ shape: { kind: 'square' }, startSide: 'front' });
     if (s.status !== 'ok') throw Error('sheet');

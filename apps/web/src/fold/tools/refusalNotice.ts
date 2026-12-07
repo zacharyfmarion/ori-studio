@@ -223,6 +223,7 @@ function words(
       };
     // A 3D fold's pick on paper outside the plane it folds in: the plane of
     // the paper its line was picked on (plan, "Folding a 3D model").
+    case 'compound_working_plane':
     case 'not_in_plane':
       return {
         title: t('tools:fold.refusal.pickAgain.title', 'Pick again'),
@@ -696,6 +697,22 @@ function words(
       };
     // A fold that stops short of flat, or of paper standing out of flat
     // (plan, "Folding a 3D model").
+    case 'squash_working_plane':
+      return {
+        title: t('tools:fold.refusal.squashPlane.title', 'Pick a two-layer flap'),
+        text: t(
+          'tools:fold.refusal.squashPlane.text',
+          'Use a flap with a folded hinge on one flat or raised panel.'
+        ),
+      };
+    case 'squash_clearance':
+      return {
+        title: t('tools:fold.refusal.squashClearance.title', 'The flap needs more room'),
+        text: t(
+          'tools:fold.refusal.squashClearance.text',
+          'The flap would cross the marked paper as it opens or closes. Move that paper out of its path.'
+        ),
+      };
     case 'fold_paper_held':
       return {
         title: t('tools:fold.refusal.paperHeld.title', 'This part is still joined'),
@@ -704,6 +721,7 @@ function words(
           'This part is still joined along the marked crease, so it can’t fold on this line.'
         ),
       };
+    case 'compound_clearance':
     case 'fold_sweeps_through_paper':
     case 'standing_paper_pierces':
     case 'edge_on_contact':

@@ -22,6 +22,7 @@
  *
  * Pure: no React, no store, no engine.
  */
+import { workingPlaneFields } from '../../document/foldSequenceDocument';
 import type {
   FoldChoices,
   FoldCompletionChoice,
@@ -62,6 +63,7 @@ export function buildReverseStep(intent: FoldReverseIntent, index: FoldPickIndex
   if ('status' in located) return located;
   const { line, choices: rooted, along, sceneLine, movingSign, acrossLayers } = located;
   const op: FoldReverseOp = {
+    ...workingPlaneFields(intent.picks[0]?.placed),
     kind: intent.kind === 'inside' ? 'inside-reverse' : 'outside-reverse',
     line,
     ...along,

@@ -32,6 +32,7 @@ import {
   foldKernelFrame,
   kernelDirectionToModel,
   kernelToModel,
+  type Vec3,
 } from '../canvas/placed/foldPlacedCamera';
 import { foldEyeDirection, foldStateDefaultView } from '../canvas/placed/foldPlacedViews';
 import { ringContains, type FoldStateFrame } from './foldStateFrame';
@@ -46,6 +47,12 @@ export interface FoldPlacedSides {
 
 /** Below this the eye looks along the face: neither side is shown. */
 const EDGE_ON = 1e-6;
+
+/** The paper side facing the eye, or null when the face is edge on. */
+export function foldFacingSide(normal: Vec3, eye: Vec3): FoldPaperSide | null {
+  const facing = dot(normal, eye);
+  return facing > EDGE_ON ? 'front' : facing < -EDGE_ON ? 'back' : null;
+}
 
 /** The side of the face at `on` a flat state's picture shows: its front where the face's map to the screen keeps the sheet's turn. */
 export function flatSeenSide(frame: FoldStateFrame, on: SheetPoint): FoldPaperSide | null {
@@ -82,10 +89,7 @@ export function foldPlacedSides(scene: FoldPlacedScene): FoldPlacedSides | null 
         render.face_normals[face * 3 + 2] ?? 0,
       ])
     );
-    const facing = dot(normal, eye);
-    const seen: FoldPaperSide | null =
-      facing > EDGE_ON ? 'front' : facing < -EDGE_ON ? 'back' : null;
-    return { sheet, seen };
+    return { sheet, seen: foldFacingSide(normal, eye) };
   });
   return { faces };
 }

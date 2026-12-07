@@ -17,6 +17,7 @@
  *
  * Pure: no React, no store, no engine.
  */
+import { workingPlaneFields } from '../../document/foldSequenceDocument';
 import type {
   FoldChoices,
   FoldCompletionChoice,
@@ -54,6 +55,7 @@ export function buildTuckStep(intent: FoldTuckIntent, index: FoldPickIndex): Fol
   if ('status' in located) return located;
   const { line, choices: rooted, along, sceneLine, movingSign, acrossLayers } = located;
   const op: FoldTuckOp = {
+    ...workingPlaneFields(intent.picks[0]?.placed),
     kind: 'tuck',
     line,
     direction: intent.direction,

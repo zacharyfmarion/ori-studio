@@ -384,6 +384,9 @@
         "text": "Não foi possível aplicar esta ordem de camadas. Nada foi importado.",
         "title": "Não foi possível aplicar esta ordem de camadas"
       },
+      "needsUp": {
+        "text": "Um painel levantado serve de apoio para esta importação. Escolha qual lado desse painel deve ficar virado para cima."
+      },
       "noFigure": {
         "text": "Dobre primeiro o padrão na Edição até ficar plano e depois comece a partir do modelo dobrado.",
         "title": "Nenhum modelo dobrado na Edição"

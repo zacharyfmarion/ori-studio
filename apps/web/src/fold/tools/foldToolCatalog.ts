@@ -330,25 +330,12 @@ export function foldReadOnlyReason(t: TFunction, reason: FoldReadOnlyReason): st
 }
 
 /**
- * The tools that work on a 3D state (`implementation-plans/fold-3d-folds.md`,
- * D6): Valley, Mountain, Precrease, the Divide line, Rotate, Unfold to step,
- * and Repeat, which mirrors a range wherever Valley and Mountain fold
- * (`implementation-plans/fold-3d-repeat.md`, R1). Every other tool needs flat
- * paper for now: the compound folds, Adjust order and Collapse. The line
- * modes and Turn over are not tools, and work on a 3D state too.
+ * The engine resolves the compound tools on standing paper. They work
+ * in the plane fixed by the first material pick. The line modes and Turn
+ * over also work there through their own controls.
  */
-const FOLD_PLACED_TOOLS: ReadonlySet<FoldToolId> = new Set<FoldToolId>([
-  'valley',
-  'mountain',
-  'precrease',
-  'divide-line',
-  'rotate',
-  'unfold-to',
-  'repeat',
-]);
-
 export function worksOnPlacedState(id: FoldToolId): boolean {
-  return FOLD_PLACED_TOOLS.has(id);
+  return id !== 'adjust-order' && id !== 'collapse';
 }
 
 /** Why a tool cannot be used on a 3D state: the words the rail and a key say it in. */

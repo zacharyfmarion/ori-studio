@@ -19,6 +19,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { applyIsometry, invertIsometry } from '../canvas/foldCanvasGeometry';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
+import { isFoldCompoundOp } from '../engine/foldEngineCompoundWire';
 import {
   createFoldEngineCompoundCalls,
   type FoldEngineCompoundCalls,
@@ -34,8 +35,13 @@ import {
   SQUARE_PAPER,
   type FoldChoices,
   type FoldDirection,
+  type FoldWorkingPlane,
+  isLockedStep,
   type FoldOp,
+  type FoldPaper,
   type FoldPlainOp,
+  type FoldPleatOp,
+  type FoldSquashOp,
   type FoldPrecreaseOp,
   type FoldReverseOp,
   type FoldSeed,
@@ -43,7 +49,7 @@ import {
   type FoldStep,
   type SheetPoint,
 } from './foldSequenceDocument';
-import { writeFoldSequences } from './foldSequenceFile';
+import { readFoldSequence, writeFoldSequences } from './foldSequenceFile';
 
 const ROOT = process.cwd();
 const WASM = resolve(ROOT, 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
@@ -116,9 +122,10 @@ class Sequence {
 
   constructor(
     readonly e: Engine,
-    readonly slug: string
+    readonly slug: string,
+    paper: FoldPaper
   ) {
-    this.sheet = landed(e.calls.sheet(SQUARE_PAPER), 'sheet').state;
+    this.sheet = landed(e.calls.sheet(paper), 'sheet').state;
   }
 
   /** The state a step landed, or the sheet for null. */
@@ -173,6 +180,7 @@ interface Fixture {
   folder: 'fold-examples';
   slug: string;
   title: string;
+  paper?: FoldPaper;
   build(sequence: Sequence): void;
 }
 
@@ -402,7 +410,703 @@ function inside(ring: readonly Point[], [x, y]: Point): boolean {
   return within;
 }
 
+/** A saved partial turn names the material face its letter is read on.
+ * Convert the worked example's viewer-relative letter to that face's front. */
+function stand(seq: Sequence, parent: string | null, op: FoldPlainOp): FoldPlainOp {
+  const poses = seq.e.calls.poses(seq.state(parent));
+  const face = poses.faces[0]!;
+  const on: [number, number] = [0, 0];
+  for (const v of face.ring) {
+    const point = poses.sheet_points[v]!;
+    on[0] += point.x / face.ring.length;
+    on[1] += point.y / face.ring.length;
+  }
+  const frontSeen = face.pose.r[2][2] > 0 !== poses.view.flipped;
+  const kind = frontSeen ? op.kind : op.kind === 'valley' ? 'mountain' : 'valley';
+  return { ...op, kind, angle: 90, on };
+}
+
+/** Exercise the same saved technique in both orientations, starting from the
+ * worked example's actual layer choices. The two wall seeds raise opposite
+ * sides of its short corner crease. All references are material points. */
+interface StandingExample {
+  example: string;
+  step: number;
+  letter: FoldDirection;
+  edge: [Point, Point];
+  corner: Point;
+  panel: Point;
+  on: Point;
+  seen: FoldWorkingPlane['seen'];
+}
+
+const STANDING_EXAMPLES: StandingExample[] = [
+  {
+    example: 'inside-reverse-nested-pairs',
+    step: 3,
+    letter: 'valley',
+    edge: [
+      [1, 0.56],
+      [0.946, 0.5],
+    ],
+    corner: [0.982, 0.52],
+    panel: [0.775, 0.75],
+    on: [0.8092, 0.712],
+    seen: 'front',
+  },
+  {
+    example: 'kite-outside-reverse',
+    step: 5,
+    letter: 'valley',
+    edge: [
+      [1, 0.049705627485],
+      [0.88, 0],
+    ],
+    corner: [0.96, 0.016568542495],
+    panel: [0.666666666667, 0.138071187458],
+    on: [0.72, 0.115979797464],
+    seen: 'front',
+  },
+  {
+    example: 'crimp',
+    step: 2,
+    letter: 'valley',
+    edge: [
+      [0, 0.94],
+      [0.12, 1],
+    ],
+    corner: [0.04, 0.98],
+    panel: [0.5, 0.75],
+    on: [0.424, 0.788],
+    seen: 'front',
+  },
+  {
+    example: 'crimp',
+    step: 3,
+    letter: 'valley',
+    edge: [
+      [0, 0.94],
+      [0.12, 1],
+    ],
+    corner: [0.04, 0.98],
+    panel: [0.5, 0.75],
+    on: [0.424, 0.788],
+    seen: 'front',
+  },
+  {
+    example: 'petal-fold',
+    step: 12,
+    letter: 'mountain',
+    edge: [
+      [0, 0.94],
+      [0.024852813742, 0.94],
+    ],
+    corner: [0.008284271247, 0.96],
+    panel: [0.069035593729, 0.666666666667],
+    on: [0.069035593729, 0.333333333333],
+    seen: 'front',
+  },
+  {
+    example: 'rabbit-ear-precreased',
+    step: 6,
+    letter: 'valley',
+    edge: [
+      [0, 0.950294372515],
+      [0.049705627485, 1],
+    ],
+    corner: [0.016568542495, 0.983431457505],
+    panel: [0.176776695297, 0.823223304703],
+    on: [0.823223304703, 0.176776695297],
+    seen: 'front',
+  },
+  {
+    example: 'swivel-fold',
+    step: 2,
+    letter: 'valley',
+    edge: [
+      [0, 0.88],
+      [0.12, 1],
+    ],
+    corner: [0.04, 0.96],
+    panel: [0.333333333333, 0.666666666667],
+    on: [0.666666666667, 0.333333333333],
+    seen: 'front',
+  },
+  {
+    example: 'swivel-on-edge',
+    step: 7,
+    letter: 'valley',
+    edge: [
+      [0.56, 0],
+      [0.5, 0.06],
+    ],
+    corner: [0.52, 0.02],
+    panel: [0.666666666667, 0.166666666667],
+    on: [0.333333333333, 0.833333333333],
+    seen: 'front',
+  },
+  {
+    example: 'swivel-inside',
+    step: 7,
+    letter: 'valley',
+    edge: [
+      [0.56, 0],
+      [0.5, 0.06],
+    ],
+    corner: [0.52, 0.02],
+    panel: [0.666666666667, 0.166666666667],
+    on: [0.333333333333, 0.833333333333],
+    seen: 'front',
+  },
+];
+
+function standingExamples(seq: Sequence): void {
+  const copied = new Map<string, string>();
+  for (const sample of STANDING_EXAMPLES) {
+    const file = JSON.parse(
+      readFileSync(resolve(FIXTURES, 'fold-examples', sample.example + '.osf'), 'utf8')
+    );
+    const steps = readFoldSequence(file.workspace.foldSequences[0])!.document.steps;
+    const source = steps[sample.step - 1]!;
+    if (isLockedStep(source)) throw new Error('locked technique');
+    const copy = (id: string | null): string | null => {
+      if (!id) return null;
+      const key = sample.example + id;
+      const known = copied.get(key);
+      if (known) return known;
+      const step = steps.find((s) => s.id === id)!;
+      if (isLockedStep(step)) throw new Error('locked preparation');
+      const made = seq.add(step.note ?? 'Prepare the paper.', step.op, {
+        parent: copy(step.parent),
+        choices: step.choices,
+      });
+      copied.set(key, made);
+      return made;
+    };
+    const parent = copy(source.parent);
+    if (!isFoldCompoundOp(source.op)) throw new Error('expected a compound tool');
+    for (const [index, moving] of [sample.corner, sample.panel].entries()) {
+      const where = index === 0 ? 'beside the standing corner' : 'on the upright panel';
+      const raised = seq.add(
+        index === 0 ? 'Raise the small corner to 90°.' : 'Raise the working panel to 90°.',
+        stand(seq, parent, plain(sample.letter, ...sample.edge, moving)),
+        { parent }
+      );
+      const op = { ...source.op, plane: { on: sample.on, seen: sample.seen } };
+      seq.add(`Make the ${source.op.kind} fold ${where}.`, op, {
+        parent: raised,
+        choices: source.choices,
+      });
+    }
+  }
+}
+
+/** The traditional square base has a closed point and two different
+ * pockets. Sink and unsink the same material with its remote layers raised. */
+function standingSinks(seq: Sequence): void {
+  const text = readFileSync(resolve(FIXTURES, 'fold-samples/preliminary-base.fold'), 'utf8');
+  const opened = landed(
+    seq.e.io.importCp(
+      { format: 'fold', text, sample: true },
+      { kind: 'empty', startSide: 'front' }
+    ),
+    'square base'
+  );
+  const base = seq.add(
+    'Import the traditional square base.',
+    landed(seq.e.io.importPick(opened.import, []), 'square base order').op
+  );
+  const plane = { on: [0.28, 0.14], seen: 'front' } as const;
+  const line = free([0.35, 0.35], [0.2, 0.5]);
+  const seed = { scope: 'flaps', at: [[0.35, 0.45]] } as const;
+  for (const moving of [
+    [0.04, 0.02],
+    [1 / 3, 1 / 6],
+  ] as const) {
+    const raised = seq.add(
+      'Fold the corner or the working panel to 90°.',
+      stand(seq, base, plain('valley', [0.06, 0], [0.06, 0.06], moving)),
+      { parent: base }
+    );
+    const op = { kind: 'open-sink', plane, line, seed } as const;
+    const sunk = seq.add('Open-sink the point while its base is standing.', op, { parent: raised });
+    seq.add(
+      'Pull the same tip back out along its folded ring.',
+      {
+        kind: 'unsink',
+        plane,
+        line: { via: 'crease', at: [0.275, 0.425] },
+        seed,
+      },
+      { parent: sunk }
+    );
+    const closed = { ...op, kind: 'closed-sink' } as const;
+    const asked = landed(
+      seq.e.compound.compoundAnalysis(seq.state(raised), closed),
+      'closed sink pockets'
+    );
+    if (asked.family !== 'sink') throw new Error('expected a sink');
+    expect(asked.analysis.pockets).toHaveLength(2);
+    for (const pocket of asked.analysis.pockets) {
+      seq.add('Closed-sink the point into the marked pocket.', closed, {
+        parent: raised,
+        choices: { pocket: [pocket.stored.above, pocket.stored.below] },
+      });
+    }
+  }
+}
+
+/** Drawn and multi-ply squash hinges, a two-ended swivel and a tuck
+ * under two separate flaps, each on the same sheet as a standing corner. */
+function standingPockets(seq: Sequence): void {
+  const raise = (parent: string, a: Point, b: Point, moving: Point) =>
+    seq.add('Raise the small corner to 90°.', stand(seq, parent, plain('valley', a, b, moving)), {
+      parent,
+    });
+  const diag = seq.add(
+    'Valley fold the square across its diagonal.',
+    plain('valley', [0, 0], [1, 1], [0, 1])
+  );
+  const corner = seq.add(
+    'Fold the tip over to form a flap.',
+    plain('valley', [0.75, 0.75], [0.875, 0], [1, 0]),
+    { parent: diag }
+  );
+  const drawn = raise(corner, [0.09, 0.86], [0, 0.89], [0.03, 0.875]);
+  seq.add(
+    'Squash the end of the flap along a drawn hinge.',
+    {
+      kind: 'squash',
+      plane: { on: [0.368, 0.9], seen: 'front' },
+      flap: [0.05, 0.1],
+      direction: 'valley',
+      hinge: { line: free([0.55, 0.05], [0.32, 0.28]) },
+    },
+    { parent: drawn }
+  );
+
+  const first = seq.add(
+    'Fold the bottom left half across the other diagonal.',
+    plain('valley', [1, 0], [0, 1], [0.2, 0.2]),
+    { parent: null }
+  );
+  const across = (a: Point, b: Point, moving: Point, parent: string) =>
+    plain(
+      'valley',
+      seq.seen(a, seq.state(parent)),
+      seq.seen(b, seq.state(parent)),
+      seq.seen(moving, seq.state(parent))
+    );
+  const second = seq.add(
+    'Fold the upper left layers to the right along the diagonal.',
+    across([0.56, 0.56], [0.9, 0.9], [0.6, 0.9], first),
+    { parent: first }
+  );
+  const plies = seq.add(
+    'Fold the stacked tip to make a four-ply flap.',
+    across([0.85, 0.7], [0.94, 0.52], [0.97, 0.94], second),
+    { parent: second }
+  );
+  const layered = raise(plies, [0, 0.952], [0.06, 0.94], [0.02, 0.964]);
+  seq.add(
+    'Squash the four-ply flap at its first opening from the back.',
+    {
+      kind: 'squash',
+      plane: { on: [1 / 15, 4 / 15], seen: 'back' },
+      flap: [0.89, 0.67],
+      direction: 'valley',
+      opening: 1,
+    },
+    { parent: layered }
+  );
+
+  const left = seq.add(
+    'Fold the left quarter toward the middle.',
+    plain('valley', [0.25, 0], [0.25, 1], [0.1, 0.5]),
+    { parent: null }
+  );
+  const right = seq.add(
+    'Fold the right quarter toward the middle.',
+    plain('valley', [0.75, 0], [0.75, 1], [0.9, 0.5]),
+    { parent: left }
+  );
+  const pair = raise(right, [0.22, 1], [0.25, 0.88], [0.24, 0.96]);
+  const end = (x: number, sign: number) => ({
+    valley: { line: free([x, 0.25], [x + sign * 0.1, 0.35]) },
+    mountain: { line: free([x, 0.25], [x + sign * 0.1, 0.15]) },
+  });
+  const swivel = {
+    kind: 'swivel',
+    via: 'valley-mountain',
+    plane: { on: [0.875, 0.5], seen: 'back' },
+    ...end(0.25, -1),
+  } as const;
+  seq.add('Swivel the left flap along the drawn valley and mountain.', swivel, { parent: pair });
+  seq.add(
+    'Swivel both ends together along their two crease pairs.',
+    { ...swivel, otherEnd: end(0.75, 1) },
+    { parent: pair }
+  );
+
+  const flap = seq.add(
+    'Fold in the bottom left corner.',
+    plain('valley', [0, 0.2], [0.5, 0], [0.02, 0.02]),
+    { parent: null }
+  );
+  const flaps = seq.add(
+    'Fold in the bottom right corner.',
+    plain('valley', [1, 0.2], [0.5, 0], [0.98, 0.02]),
+    { parent: flap }
+  );
+  const tuck = raise(flaps, [0, 0.176], [0.06, 0.176], [0.02, 0.184]);
+  seq.add(
+    'Tuck the top flap under both lower flaps.',
+    {
+      kind: 'tuck',
+      plane: { on: [5 / 6, 1 / 15], seen: 'front' },
+      line: free([0, 0.64], [1, 0.64]),
+      seed: { scope: 'depth', at: [0.5, 0.95], layers: 1 },
+      direction: 'valley',
+      target: [0.05, 0.05],
+      additionalTargets: [[0.95, 0.05]],
+    },
+    { parent: tuck }
+  );
+}
+
+/** The longer brim of an offset paper hat leaves room to stand one of
+ * its corners. The closed pocket still has several independent layer orders. */
+function standingHat(seq: Sequence): void {
+  const width = 0.625;
+  const middle = width / 2;
+  const top = 0.55;
+  const brim = top - middle;
+  const fold = (
+    note: string,
+    kind: FoldDirection,
+    a: Point,
+    b: Point,
+    at: Point,
+    oneLayer = false
+  ) => {
+    const along = (t: number): Point =>
+      seq.seen([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+    const moving = seq.seen(at);
+    const seed = oneLayer ? { scope: 'depth' as const, at: moving, layers: 1 } : ALL;
+    return seq.add(note, plain(kind, along(0.3), along(0.7), moving, seed));
+  };
+  seq.add('Precrease the centre of the hat.', precrease([middle, 0], [middle, 1], [0.05, 0.5]));
+  fold(
+    'Fold the top down, leaving a longer front brim.',
+    'valley',
+    [0, top],
+    [width, top],
+    [0.3, 0.95]
+  );
+  fold('Fold the upper left corner down.', 'valley', [middle, top], [0, brim], [0.02, top - 0.02]);
+  fold(
+    'Fold the upper right corner down.',
+    'valley',
+    [middle, top],
+    [width, brim],
+    [width - 0.02, top - 0.02]
+  );
+  fold('Fold the front brim up.', 'valley', [0, brim], [width, brim], [0.2, brim / 2], true);
+  const hat = fold(
+    'Fold the back brim up behind the hat.',
+    'mountain',
+    [0, brim],
+    [width, brim],
+    [0.2, brim / 2]
+  );
+  const corner: Point = [0.035 / 3, 0.01155 / 3];
+  const raised = seq.add(
+    'Raise the free corner of the long brim to 90°.',
+    stand(
+      seq,
+      hat,
+      plain('mountain', [0.035, 0], [0, 0.01155], corner, { scope: 'flaps', at: [corner] })
+    )
+  );
+  const op: FoldSquashOp = {
+    kind: 'squash',
+    flap: [0.3925, 0.5225],
+    direction: 'valley',
+    opening: 3,
+    plane: { on: [0.1, 0.1], seen: 'back' },
+  };
+  const asked = landed(seq.e.compound.compoundAnalysis(seq.state(raised), op), 'hat pocket');
+  expect(asked).toMatchObject({ family: 'vertex', analysis: { closed: true, opening: 3 } });
+  const order = (index: number) =>
+    landed(seq.e.compound.orderSelection(seq.state(raised), op, undefined, { index }), 'hat order');
+  const count = order(0).count.orders;
+  expect(count).toBeGreaterThan(1);
+  for (let index = 0; index < count; index++) {
+    const completion = order(index).completion;
+    if (!completion) throw new Error('closed pocket has no stored order');
+    seq.add(`Squash the pocket between its walls and take brim order ${index + 1}.`, op, {
+      parent: raised,
+      choices: { completion },
+    });
+  }
+}
+
 const FIXTURES_BUILT: readonly Fixture[] = [
+  {
+    folder: 'fold-examples',
+    slug: 'stacked-reverse-on-standing-paper',
+    title: 'Reverse one of two stacked flaps',
+    build(seq) {
+      seq.add(
+        'Fold the square in half along its diagonal.',
+        plain('valley', [1, 0], [0, 1], [0, 0])
+      );
+      seq.add(
+        'Fold the triangle in half to stack its two tips.',
+        plain('valley', [0.5, 0.5], [1, 1], [0.4, 0.9])
+      );
+      const corner: Point = [1 / 32, 3 / 32];
+      const raised = seq.add('Stand the opposite corner at 90°.', {
+        ...plain('mountain', [0, 0.25], [0.125, 0.125], corner),
+        angle: 90,
+        on: corner,
+      });
+      const line = {
+        via: 'axiom',
+        axiom: 2,
+        inputs: [
+          { kind: 'point', at: [1, 0] },
+          { kind: 'point', at: [0.5, 0.5] },
+        ],
+      } as const;
+      const plane: FoldWorkingPlane = { on: [0.75, 0.19], seen: 'front' };
+      const choices: FoldChoices = {
+        root: { n: [Math.SQRT1_2, -Math.SQRT1_2], d: Math.SQRT1_2 / 2 },
+      };
+      const reverse = (note: string, seed: FoldSeed) =>
+        seq.add(note, { kind: 'inside-reverse', line, plane, seed }, { parent: raised, choices });
+      reverse('Inside-reverse the lower flap, leaving the top tip in place.', {
+        scope: 'flaps',
+        at: [[1 / 12, 0.75]],
+      });
+      reverse('Inside-reverse both stacked flaps together.', ALL);
+      reverse('Inside-reverse the top flap, leaving the lower tip in place.', {
+        scope: 'flaps',
+        at: [[0.75, 1 / 12]],
+      });
+    },
+  },
+  {
+    folder: 'fold-examples',
+    slug: 'compound-folds-on-standing-paper',
+    title: 'Compound folds on standing paper',
+    build: standingExamples,
+  },
+  {
+    folder: 'fold-examples',
+    slug: 'closed-squash-on-standing-paper',
+    title: 'A closed pocket with a standing brim corner',
+    paper: { shape: { kind: 'rectangle', aspect: [5 / 8, 1] }, startSide: 'front' },
+    build: standingHat,
+  },
+  {
+    folder: 'fold-examples',
+    slug: 'pockets-on-standing-paper',
+    title: 'Pocket folds on standing paper',
+    build: standingPockets,
+  },
+  {
+    folder: 'fold-examples',
+    slug: 'sinks-on-standing-paper',
+    title: 'Sinks on standing paper',
+    build: standingSinks,
+  },
+  {
+    folder: 'fold-examples',
+    slug: 'pleat-on-standing-paper',
+    title: 'Pleat on the table and on a raised panel',
+    build(seq) {
+      for (const raised of [false, true]) {
+        const moving: Point = [0.5, raised ? 0.4 : 0.1];
+        seq.add(
+          raised
+            ? 'Stand the upper three quarters upright. Work on the raised panel.'
+            : 'Stand the bottom quarter upright. Work on the paper on the table.',
+          { ...plain('valley', [0, 0.25], [1, 0.25], moving), angle: 90, on: moving },
+          { parent: null }
+        );
+        const pleat: FoldPleatOp = {
+          kind: 'pleat',
+          line: free([0, 0.65], [1, 0.65]),
+          second: free([0, 0.85], [1, 0.85]),
+          moving: [0.5, 0.75],
+          seed: ALL,
+          plane: { on: [0.5, 0.7], seen: 'front' },
+        };
+        const order = landed(
+          seq.e.compound.orderSelection(seq.state(), pleat, undefined, { index: 0 }),
+          'pleat placements'
+        );
+        expect(order.pleat).toHaveLength(2);
+        seq.add(
+          'Make a mountain at y = 0.65 and a valley at y = 0.85. Both folds belong to this one Pleat step.',
+          { ...pleat, resolved: order.pleat }
+        );
+      }
+    },
+  },
+  {
+    folder: 'fold-examples',
+    slug: 'squash-on-standing-paper',
+    title: 'Squash a two-layer flap beside standing paper',
+    build(seq) {
+      seq.add(
+        'Valley-fold the left strip onto the sheet along x = 0.2.',
+        plain('valley', [0.2, 0], [0.2, 1], [0.1, 0.8])
+      );
+      const pocket = seq.add(
+        'Mountain-fold the lower half behind the upper half to make the pocket.',
+        plain('mountain', [0.21, 0.5], [0.99, 0.5], [0.5, 0.1])
+      );
+      const squash: FoldSquashOp = {
+        kind: 'squash',
+        flap: [0.1, 0.9],
+        direction: 'valley',
+        plane: { on: [0.1, 0.9], seen: 'back' },
+      };
+      for (const [x, lift, angle, reason, note] of [
+        [
+          0.65,
+          true,
+          90,
+          'fold_paper_held',
+          'Held flap. Try Squash near the upper left of the folded pocket. The narrow base still holds its moving wall.',
+        ],
+        [
+          0.71,
+          true,
+          105,
+          'squash_clearance',
+          'Obstructed opening. At 105°, the base leans into the flap’s path. Try the same Squash.',
+        ],
+        [
+          0.96,
+          false,
+          90,
+          null,
+          'Raise the far right strip. The pocket stays on the table with room to open.',
+        ],
+        [
+          0.96,
+          true,
+          90,
+          null,
+          'Stand the pocket upright. Squash the exposed flap on its back near sheet point (0.1, 0.9).',
+        ],
+      ] as const) {
+        seq.add(
+          note,
+          {
+            ...plain('valley', [x, 0.6], [x, 0.9], [lift ? 0.43 : (1 + x) / 2, 0.77]),
+            angle,
+            on: [0.43, 0.77],
+          },
+          { parent: pocket }
+        );
+        if (reason) {
+          expect(seq.e.calls.step(seq.state(), squash)).toMatchObject({
+            status: 'refused',
+            refusal: { code: reason },
+          });
+        } else {
+          seq.add(
+            'Squash the two walls flat in their plane. The adjacent base keeps its position and its right angle.',
+            squash
+          );
+        }
+      }
+    },
+  },
+  {
+    folder: 'fold-examples',
+    slug: 'squash-beside-raised-corner',
+    title: 'Squash a flap while the opposite corner stands',
+    build(seq) {
+      const bisect = (a: Point, b: Point) => ({
+        via: 'axiom' as const,
+        axiom: 2 as const,
+        inputs: [
+          { kind: 'point', at: a },
+          { kind: 'point', at: b },
+        ] as const,
+      });
+      const fold = (kind: 'valley' | 'mountain', a: Point, b: Point): FoldPlainOp => ({
+        kind,
+        line: bisect(a, b),
+        seed: ALL,
+        landing: { kind: 'outer' },
+      });
+      const add = (note: string, op: FoldPlainOp | FoldPrecreaseOp, parent?: string) => {
+        if (op.line.via !== 'axiom') throw new Error('expected an axiom');
+        const roots = landed(seq.e.calls.axiomCandidates(seq.state(parent), op.line), note);
+        return seq.add(note, op, { parent, choices: { root: roots.candidates[0]!.line } });
+      };
+      add('Valley-fold the square in half along its diagonal.', fold('valley', [0, 1], [1, 0]));
+      add('Precrease both halves at the midpoint.', {
+        kind: 'precrease',
+        line: bisect([1, 1], [0, 1]),
+        direction: 'valley',
+        seed: ALL,
+      });
+      const pocket = add(
+        'Fold the upper tip down to form a two-layer pocket.',
+        fold('valley', [1, 1], [0.5, 1])
+      );
+      const raise = { ...fold('mountain', [0, 0], [0, 1]), angle: 90, on: [1 / 6, 1 / 3] as const };
+      const corner = add(
+        'Raise the opposite corner to 90°. The upper-right pocket stays flat.',
+        raise
+      );
+      const on: Point = [0.925, 0.833];
+      const squash: FoldSquashOp = { kind: 'squash', flap: on, direction: 'valley' };
+      const control = seq.add(
+        'Squash the upper-right pocket before raising the opposite corner.',
+        squash,
+        { parent: pocket }
+      );
+      const squashFirst = add(
+        'Raise the opposite corner after squashing the pocket.',
+        raise,
+        control
+      );
+      const result = seq.add(
+        'Squash the same upper-right pocket with the opposite corner still standing.',
+        { ...squash, plane: { on, seen: 'back' } },
+        { parent: corner }
+      );
+      // Compare every material face and its world pose in both orders. Either
+      // fold can allocate the first new face ID or start a ring at another corner.
+      const facesAt = (id: string) => {
+        const { faces, sheet_points } = seq.e.calls.poses(seq.state(id));
+        const quantize = (n: number) => Math.round(n * 1e8);
+        return faces
+          .map(({ ring, pose }) => {
+            const corners = ring
+              .map((v) => {
+                const { x, y } = sheet_points[v]!;
+                return [quantize(x), quantize(y)].join(',');
+              })
+              .sort();
+            return JSON.stringify([corners, [...pose.r.flat(), ...pose.t].map(quantize)]);
+          })
+          .sort();
+      };
+      expect(facesAt(result)).toEqual(facesAt(squashFirst));
+      expect(seq.e.calls.summary(seq.state(result)).open).toEqual(
+        seq.e.calls.summary(seq.state(corner)).open
+      );
+    },
+  },
   {
     folder: 'fold-examples',
     slug: 'rabbit-ear-precreased',
@@ -673,13 +1377,14 @@ const FIXTURES_BUILT: readonly Fixture[] = [
 ];
 
 async function built(fixture: Fixture): Promise<string> {
-  const seq = new Sequence(await engine(), fixture.slug);
+  const paper = fixture.paper ?? SQUARE_PAPER;
+  const seq = new Sequence(await engine(), fixture.slug, paper);
   fixture.build(seq);
   const document: FoldSequenceDocument = {
     formatVersion: FOLD_SEQUENCE_FORMAT_VERSION,
     id: `fold-${fixture.slug}`,
     title: fixture.title,
-    paper: SQUARE_PAPER,
+    paper,
     style: FOLD_DEFAULT_PAPER_STYLE,
     steps: seq.steps,
   };

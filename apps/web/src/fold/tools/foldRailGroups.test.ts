@@ -324,10 +324,14 @@ describe('foldRailGroups', () => {
 
 describe('the rail on a 3D state (fold-3d-folds D6)', () => {
   const needsFlat = 'Needs flat paper. Fold or unfold every flap until the model lies flat.';
-  const flatOnly = [
+  const flatOnly = ['adjust-order', 'collapse'];
+  const working = [
+    'valley',
+    'mountain',
+    'precrease',
+    'pleat',
     'inside-reverse',
     'crimp',
-    'pleat',
     'squash',
     'petal',
     'rabbit-ear',
@@ -335,21 +339,13 @@ describe('the rail on a 3D state (fold-3d-folds D6)', () => {
     'open-sink',
     'closed-sink',
     'unsink',
-    'adjust-order',
-    'collapse',
-  ];
-  // Repeat among them since it mirrors a range wherever Valley and Mountain fold (fold-3d-repeat R1).
-  const working = [
-    'valley',
-    'mountain',
-    'precrease',
     'divide-line',
     'rotate',
     'unfold-to',
     'repeat',
   ];
 
-  it('greys out the compound tools, Adjust order and Collapse, saying why, and keeps the rest, Repeat among them', () => {
+  it('offers each compound tool on a standing step and explains the two unavailable actions', () => {
     const groups = foldRailGroups(t, view({ placed: true }), verbs());
     for (const id of flatOnly) {
       expect(item(groups, id)).toMatchObject({ available: false, reason: needsFlat });
@@ -367,7 +363,8 @@ describe('the rail on a 3D state (fold-3d-folds D6)', () => {
     for (const id of ['axiom-1', 'axiom-7', 'free', 'crease'])
       expect(item(groups, id).available).toBe(true);
     // The tooltip says why in place of what it does, with no tool name but its own.
-    expect(foldRailTooltip(item(groups, 'squash'), 'Q')).toBe(`Squash fold (Q) - ${needsFlat}`);
+    expect(foldRailTooltip(item(groups, 'collapse'), undefined)).toContain(needsFlat);
+    expect(foldRailTooltip(item(groups, 'squash'), 'Q')).not.toContain(needsFlat);
   });
 
   it('brings every tool back once the step on screen is flat, and a flat-only rail is unchanged', () => {

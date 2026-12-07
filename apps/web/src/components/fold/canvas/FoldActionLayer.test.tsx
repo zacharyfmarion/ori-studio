@@ -107,6 +107,57 @@ describe('FoldActionLayer', () => {
     expect(withPush - host.querySelectorAll('path').length).toBeGreaterThanOrEqual(2);
   });
 
+  it('draws each visible crease in its diagram pen, including while the action arrows are pending', () => {
+    const line = [
+      { x: 0.25, y: 0.5 },
+      { x: 0.75, y: 0.75 },
+    ] as const;
+    const style = {
+      ...DEFAULT_PAPER_STYLE,
+      valleyDiagramCreases: {
+        ...DEFAULT_PAPER_STYLE.valleyDiagramCreases,
+        color: '#345678',
+        width: 1.5,
+        dash: [3, 2],
+      },
+      mountainDiagramCreases: {
+        ...DEFAULT_PAPER_STYLE.mountainDiagramCreases,
+        color: '#654321',
+        width: 3,
+        dash: null,
+      },
+    };
+    act(() =>
+      root.render(
+        <FoldActionLayer
+          action={null}
+          placed={null}
+          creases={[
+            { line, letter: 'valley' },
+            { line, letter: 'mountain' },
+          ]}
+          view={VIEW as never}
+          style={style}
+          outline={[]}
+          ground="#ffffff"
+        />
+      )
+    );
+    const valley = host.querySelector('[data-fold-preview-crease="valley"]')!;
+    expect(valley.getAttribute('stroke')).toBe('#345678');
+    expect(valley.getAttribute('stroke-dasharray')).toBe('6 4');
+    expect(['x1', 'y1', 'x2', 'y2'].map((a) => valley.getAttribute(a))).toEqual([
+      '200',
+      '300',
+      '400',
+      '200',
+    ]);
+    const mountain = host.querySelector('[data-fold-preview-crease="mountain"]')!;
+    expect(mountain.getAttribute('stroke')).toBe('#654321');
+    expect(mountain.getAttribute('stroke-width')).toBe('4');
+    expect(mountain.hasAttribute('stroke-dasharray')).toBe(false);
+  });
+
   it('on a 3D picture draws the picture’s arrow, never the flat frame’s, its head as the eye reads it; none for null', () => {
     const action: FoldActionGeometry = {
       kind: 'fold',

@@ -1165,3 +1165,205 @@ fn a_malformed_angle_is_the_callers_and_an_angle_of_0_on_a_line_is_no_fold() {
     let still = refused(&mut bridge, flat_crease, stands("valley", [0.75, 0.5], 0.0));
     assert_eq!(still["refusal"]["code"], json!("invalid_turn"), "{still}");
 }
+
+/// A rectangular pocket at the left of a square. The width left between
+/// the pocket and the standing boundary controls attachment and clearance.
+fn squash_setup(bridge: &mut Bridge, boundary: f64, lift_pocket: bool, angle: u32) -> u32 {
+    let root = square(bridge);
+    let prep = |kind: &str, a: [f64; 2], b: [f64; 2], moving: [f64; 2]| {
+        json!({
+            "kind":kind, "line":{"via":"free","through":[a,b]}, "moving":moving, "seed":{"scope":"all"}
+        })
+    };
+    let pocket = land(
+        bridge,
+        root,
+        prep("valley", [0.2, 0.0], [0.2, 1.0], [0.1, 0.8]),
+    );
+    let pocket = land(
+        bridge,
+        pocket,
+        prep("mountain", [0.21, 0.5], [0.99, 0.5], [0.5, 0.1]),
+    );
+    let moving = [
+        if lift_pocket {
+            0.43
+        } else {
+            (1.0 + boundary) / 2.0
+        },
+        0.77,
+    ];
+    let mut wall = prep("valley", [boundary, 0.6], [boundary, 0.9], moving);
+    wall["angle"] = json!(angle);
+    wall["on"] = json!([0.43, 0.77]);
+    land(bridge, pocket, wall)
+}
+
+#[test]
+fn a_squash_on_a_standing_plane_keeps_the_base_and_replays() {
+    for lift in [true, false] {
+        let mut b = Bridge::new();
+        let p = squash_setup(&mut b, 0.96, lift, 90);
+        let s = json!({"kind":"squash","flap":[0.1,0.9],"direction":"valley","plane":{"on":[0.1,0.9],"seen":"back"}});
+        let result = applied(&mut b, p, s.clone());
+        assert!(result.summary.spatial);
+        assert_eq!(result.summary.open, b.summary(p).unwrap().open);
+        let parent = b.poses(p).unwrap();
+        let child = b.poses(result.state).unwrap();
+        let Some(oristudio_fold_wasm::compound::CompoundStepReport::Vertex(report)) =
+            &result.compound
+        else {
+            panic!("expected a squash report");
+        };
+        for id in report.fold.blocks.iter().flatten().chain(
+            report
+                .motion
+                .legs
+                .iter()
+                .flat_map(|leg| &leg.groups)
+                .flat_map(|group| &group.faces),
+        ) {
+            assert!(child.faces.iter().any(|face| face.id == *id));
+        }
+        for edge in &report.fold.created {
+            assert!(child.creases.iter().any(|crease| crease.id == *edge));
+        }
+        for wall in parent.faces.iter().filter(|f| {
+            f.ring
+                .iter()
+                .all(|v| parent.sheet_points[v.0 as usize].x >= 0.96 - 1e-8)
+        }) {
+            let after = child.faces.iter().find(|f| f.id == wall.id).unwrap();
+            assert!(
+                wall.pose.distance_on(
+                    &after.pose,
+                    wall.ring.iter().map(|v| {
+                        let p = parent.sheet_points[v.0 as usize];
+                        [p.x, p.y]
+                    })
+                ) < 1e-9
+            );
+        }
+        let tried = oristudio_fold_wasm::ops_squash_family::Pending::new()
+            .try_fold(&mut b, p, &op(s.clone()), &Choices::default())
+            .unwrap();
+        let Outcome::Ok(oristudio_fold_wasm::ops_squash_family::VertexTried::Landed(tried)) = tried
+        else {
+            panic!("expected the family call to land");
+        };
+        let replay = applied(&mut b, p, s);
+        assert_eq!(result.compound, tried.compound);
+        assert_eq!(keys(&b, result.state), keys(&b, tried.state));
+        assert_eq!(keys(&b, result.state), keys(&b, replay.state));
+    }
+}
+
+#[test]
+fn a_spatial_squash_identifies_the_wall_that_holds_or_obstructs_it() {
+    for (boundary, angle, code) in [
+        (0.65, 90, "fold_paper_held"),
+        (0.71, 105, "squash_clearance"),
+    ] {
+        let mut b = Bridge::new();
+        let p = squash_setup(&mut b, boundary, true, angle);
+        let s = json!({"kind":"squash","flap":[0.1,0.9],"direction":"valley","plane":{"on":[0.1,0.9],"seen":"back"}});
+        let reached = refused(&mut b, p, s.clone());
+        assert_eq!(reached["refusal"]["code"], code, "{boundary}: {reached}");
+        assert_eq!(reached["faces"].as_array().unwrap().len(), 2);
+        let ask = serde_json::to_value(
+            b.compound_analysis(p, &op(s.clone()), &Choices::default())
+                .unwrap(),
+        )
+        .unwrap();
+        let order = serde_json::to_value(
+            b.order_selection(p, &op(s), &Choices::default(), &OrderQuery::default())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(ask["refusal"], reached["refusal"]);
+        assert_eq!(order["refusal"], reached["refusal"]);
+    }
+}
+
+/// Check the blocked fixture independently of the motion solver's clearance test.
+/// A moving wall crosses the interior of the base in the flat solver's closing
+/// motion even though the starting and final panels fit beside the base.
+#[test]
+fn the_obstructed_squash_crosses_standing_paper_during_its_close() {
+    use oristudio_fold::{
+        Direction, Squash, VertexChoices, VertexOutcome, reversal::StateRef, spatial::UpSide,
+    };
+    use oristudio_geometry::convex;
+
+    let mut bridge = Bridge::new();
+    let handle = squash_setup(&mut bridge, 0.71, true, 105);
+    let StateRef::Spatial(parent) = bridge.state(handle).unwrap() else {
+        panic!("expected a standing model")
+    };
+    let at = [0.1, 0.9];
+    let patch = parent.compound_plane(at, UpSide::Back).unwrap();
+    let op = Squash {
+        flap: at,
+        target: None,
+        direction: Direction::Valley,
+        hinge: None,
+        opening: None,
+    };
+    let VertexOutcome::Landed(folded) =
+        patch.flat().squash(&op, &VertexChoices::default()).unwrap()
+    else {
+        panic!("the unobstructed patch must have one landing")
+    };
+    let frame = parent
+        .plane_view_of(parent.face_at(at).unwrap())
+        .unwrap()
+        .frame();
+    let close = folded.report.motion.legs.last().unwrap();
+    let crosses = |share: f64| {
+        for (i, wall) in parent
+            .parts()
+            .faces
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| patch.flat().face(f.id).is_none())
+        {
+            let boundary: Vec<_> = wall
+                .ring
+                .iter()
+                .map(|v| parent.parts().vertices[v.0 as usize])
+                .collect();
+            let local = parent.poses()[i].inverse();
+            for group in &close.groups {
+                for id in &group.faces {
+                    let face = folded.state.face(*id).unwrap();
+                    let iso = folded.state.isometry(*id).unwrap();
+                    let corners: Vec<_> = face
+                        .ring
+                        .iter()
+                        .map(|v| {
+                            let xy = iso.apply(folded.state.vertices()[v.0 as usize]);
+                            let [u, v, h] = group.pose(xy, share);
+                            let base = frame.to_3d([u, v]);
+                            local.apply(std::array::from_fn(|k| base[k] + h * frame.up[k]))
+                        })
+                        .collect();
+                    for (j, a) in corners.iter().enumerate() {
+                        let b = corners[(j + 1) % corners.len()];
+                        if a[2] * b[2] >= -1e-10 {
+                            continue;
+                        }
+                        let t = a[2] / (a[2] - b[2]);
+                        let hit = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+                        if convex::contains_point(&boundary, hit, 1e-6) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    };
+    assert!(!crosses(0.0));
+    assert!(crosses(0.625));
+    assert!(!crosses(1.0));
+}

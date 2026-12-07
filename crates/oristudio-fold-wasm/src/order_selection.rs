@@ -14,7 +14,7 @@ use crate::resolve::{Resolved, check_choices, resolve};
 use crate::wire::{BridgeError, Choices, Op, Outcome, Refusal};
 use crate::{FoldEngine, bridge_error, parse, parse_choices, parse_op, to_js_value};
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrderQuery {
     #[serde(default)]
@@ -407,7 +407,15 @@ impl Bridge {
             return self.placement_selection(state, op, choices, query);
         }
         self.placements = None;
-        // A compound fold needs flat paper (plan D6).
+        if op.is_compound()
+            && let oristudio_fold::reversal::StateRef::Spatial(parent) = self.state(state)?
+        {
+            return Ok(settle(
+                crate::spatial::compound::PlacedCompound::new(parent, op, choices)
+                    .and_then(|s| s.selection(query)),
+            )?
+            .into());
+        }
         let parent = match self.flat_parent(state, op.kind())? {
             Ok(parent) => parent,
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
