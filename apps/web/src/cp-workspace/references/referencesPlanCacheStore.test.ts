@@ -131,10 +131,14 @@ describe('the plan cache side table', () => {
   // web app is reading — and the replan that follows takes the slot anyway.
   it('says why an entry is not the plan wanted, and leaves it for the build that made it', async () => {
     installReferencesPlanCache({ v: 1, entries: [entry(leftKey, 'a')] }, 1);
-    const wanted = referencesPlanCacheKey(input, { bounds: LEFT, frame: frameAt(0) }, {
-      ...SETTINGS,
-      precreaseGrid: false,
-    });
+    const wanted = referencesPlanCacheKey(
+      input,
+      { bounds: LEFT, frame: frameAt(0) },
+      {
+        ...SETTINGS,
+        precreaseGrid: false,
+      }
+    );
     expect(lookupReferencesPlan(1, wanted)).toEqual({ outcome: 'settings_changed' });
     expect(lookupReferencesPlan(1, { ...leftKey, planner: 'another build' })).toEqual({
       outcome: 'planner_changed',
@@ -143,7 +147,10 @@ describe('the plan cache side table', () => {
   });
 
   it('gives a sheet one slot, whichever planner made it', async () => {
-    installReferencesPlanCache({ v: 1, entries: [entry({ ...leftKey, planner: 'another build' }, 'a')] }, 1);
+    installReferencesPlanCache(
+      { v: 1, entries: [entry({ ...leftKey, planner: 'another build' }, 'a')] },
+      1
+    );
     rememberReferencesPlan(1, leftKey, plan());
     const saved = await referencesPlanCacheForSave(1, geometry);
     expect(saved?.entries.map((saved) => saved.key.planner)).toEqual([leftKey.planner]);
@@ -160,7 +167,10 @@ describe('the plan cache side table', () => {
       },
       SETTINGS
     );
-    installReferencesPlanCache({ v: 1, entries: [entry(leftKey, 'square'), entry(diamond, 'diamond')] }, 1);
+    installReferencesPlanCache(
+      { v: 1, entries: [entry(leftKey, 'square'), entry(diamond, 'diamond')] },
+      1
+    );
     expect(lookupReferencesPlan(1, diamond)).toMatchObject({ outcome: 'hit', payload: 'diamond' });
     expect(lookupReferencesPlan(1, leftKey)).toMatchObject({ outcome: 'hit', payload: 'square' });
   });
@@ -192,7 +202,10 @@ describe('the plan cache side table', () => {
     (theirs.key.settings as unknown as Record<string, unknown>).fifthSetting = true;
     installReferencesPlanCache({ v: 1, entries: [theirs] }, 1);
     const saved = await referencesPlanCacheForSave(1, geometry);
-    expect(saved?.entries[0]).toMatchObject({ note: 'kept', key: { settings: { fifthSetting: true } } });
+    expect(saved?.entries[0]).toMatchObject({
+      note: 'kept',
+      key: { settings: { fifthSetting: true } },
+    });
   });
 
   // A late answer about the last document must not start this one's afresh.
@@ -258,14 +271,26 @@ describe('referencesPlanCacheForSave', () => {
         entries: [
           entry(leftKey, 'a'),
           entry(rightKey, 'b'),
-          entry({ ...leftKey, planner: 'another build', sheet: { ...leftKey.sheet, frame: frameAt(1) } }, 'c'),
-          entry({ ...rightKey, sheet: { ...rightKey.sheet, frame: frameAt(21), fingerprint: 'xx9:0' } }, 'd'),
+          entry(
+            {
+              ...leftKey,
+              planner: 'another build',
+              sheet: { ...leftKey.sheet, frame: frameAt(1) },
+            },
+            'c'
+          ),
+          entry(
+            { ...rightKey, sheet: { ...rightKey.sheet, frame: frameAt(21), fingerprint: 'xx9:0' } },
+            'd'
+          ),
         ],
       },
       1
     );
     // The right sheet's diagonal recoloured since its plan was made.
-    const edited = transportOf(SEGMENTS.map((segment, index) => (index === 1 ? [20, 0, 30, 10, 1] : segment)));
+    const edited = transportOf(
+      SEGMENTS.map((segment, index) => (index === 1 ? [20, 0, 30, 10, 1] : segment))
+    );
     const saved = await referencesPlanCacheForSave(1, edited);
     // 'b' is stale; 'c' is another build's plan for unchanged creases; 'd' was
     // fingerprinted by an algorithm this build does not know, so it is that
@@ -284,7 +309,9 @@ describe('referencesPlanCacheForSave', () => {
       { v: 1, entries: [entry(leftKey, half), entry(rightKey, half), entry(leftAgain, small)] },
       1
     );
-    expect((await referencesPlanCacheForSave(1, geometry))?.entries.map((e) => e.payload)).toEqual([half]);
+    expect((await referencesPlanCacheForSave(1, geometry))?.entries.map((e) => e.payload)).toEqual([
+      half,
+    ]);
     installReferencesPlanCache(
       { v: 1, entries: [entry(leftKey, third), entry(rightKey, third), entry(leftAgain, small)] },
       1
@@ -292,8 +319,13 @@ describe('referencesPlanCacheForSave', () => {
     expect((await referencesPlanCacheForSave(1, geometry))?.entries).toHaveLength(3);
     // One too large ever to fit is passed over, not the end of the list.
     const huge = 'w'.repeat(REFERENCES_PLAN_CACHE_MAX_CHARS + 1);
-    installReferencesPlanCache({ v: 1, entries: [entry(leftKey, huge), entry(rightKey, small)] }, 1);
-    expect((await referencesPlanCacheForSave(1, geometry))?.entries.map((e) => e.payload)).toEqual([small]);
+    installReferencesPlanCache(
+      { v: 1, entries: [entry(leftKey, huge), entry(rightKey, small)] },
+      1
+    );
+    expect((await referencesPlanCacheForSave(1, geometry))?.entries.map((e) => e.payload)).toEqual([
+      small,
+    ]);
   });
 
   it('writes nothing without creases to check against', async () => {

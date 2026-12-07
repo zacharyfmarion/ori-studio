@@ -74,11 +74,9 @@ describe('precrease client lifetime', () => {
     runtime.retainPrecreaseClient();
     runtime.retainPrecreaseClient();
     let settled: unknown = 'pending';
-    void runtime
-      .whilePrecreaseClientAlive(new Promise<string>(() => {}))
-      .catch((e: unknown) => {
-        settled = e;
-      });
+    void runtime.whilePrecreaseClientAlive(new Promise<string>(() => {})).catch((e: unknown) => {
+      settled = e;
+    });
 
     runtime.releasePrecreaseClient();
     await Promise.resolve();

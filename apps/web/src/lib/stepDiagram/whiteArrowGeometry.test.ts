@@ -51,30 +51,46 @@ function arc(centre: Vec2, radius: number, from: number, to: number): Cubic[] {
     const a = from + ((to - from) * i) / n;
     const b = from + ((to - from) * (i + 1)) / n;
     const k = (4 / 3) * Math.tan((b - a) / 4) * radius;
-    const at = (t: number): Vec2 => [centre[0] + radius * Math.cos(t), centre[1] + radius * Math.sin(t)];
+    const at = (t: number): Vec2 => [
+      centre[0] + radius * Math.cos(t),
+      centre[1] + radius * Math.sin(t),
+    ];
     const pa = at(a);
     const pb = at(b);
-    return [pa, [pa[0] - Math.sin(a) * k, pa[1] + Math.cos(a) * k], [pb[0] + Math.sin(b) * k, pb[1] - Math.cos(b) * k], pb];
+    return [
+      pa,
+      [pa[0] - Math.sin(a) * k, pa[1] + Math.cos(a) * k],
+      [pb[0] + Math.sin(b) * k, pb[1] - Math.cos(b) * k],
+      pb,
+    ];
   });
 }
 
 /** Whether two edges of a closed polygon cross, anywhere but where neighbours meet. */
 function selfCrossings(ring: readonly Vec2[]): number {
   let crossings = 0;
-  const cross = (o: Vec2, a: Vec2, b: Vec2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const cross = (o: Vec2, a: Vec2, b: Vec2) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const n = ring.length;
   for (let i = 0; i < n; i += 1) {
     for (let j = i + 2; j < n; j += 1) {
       if (i === 0 && j === n - 1) continue;
       const [a, b, c, d] = [ring[i]!, ring[(i + 1) % n]!, ring[j]!, ring[(j + 1) % n]!];
-      if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0) crossings += 1;
+      if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0)
+        crossings += 1;
     }
   }
   return crossings;
 }
 
 const area = (ring: readonly Vec2[]) =>
-  Math.abs(ring.reduce((sum, a, i) => sum + a[0] * ring[(i + 1) % ring.length]![1] - ring[(i + 1) % ring.length]![0] * a[1], 0)) / 2;
+  Math.abs(
+    ring.reduce(
+      (sum, a, i) =>
+        sum + a[0] * ring[(i + 1) % ring.length]![1] - ring[(i + 1) % ring.length]![0] * a[1],
+      0
+    )
+  ) / 2;
 
 /** How far a point is from the path's centreline. */
 const offPath = (path: readonly Cubic[], point: Vec2) => nearestOnPath(path, point)!.distance;
@@ -101,7 +117,8 @@ describe('white arrow widths', () => {
       headWidth: 2 * DIAGRAM_PUSH_INK.headHalf,
     });
     expect(mm(narrow.neck)).toBeCloseTo(2.117, 3);
-    for (const key of ['neck', 'headLength', 'headWidth'] as const) expect(wide[key]).toBeCloseTo(1.4 * regular[key], 9);
+    for (const key of ['neck', 'headLength', 'headWidth'] as const)
+      expect(wide[key]).toBeCloseTo(1.4 * regular[key], 9);
     expect(mm(wide.neck)).toBeCloseTo(5.0, 2);
   });
 });
@@ -146,7 +163,9 @@ describe('a straight white arrow', () => {
       expect(Math.abs(Math.abs(y) - (neck / 2) * (1 - Math.pow(1 - u, 1.2)))).toBeLessThan(1e-9);
     }
     // Halfway, it is 0.565 of the neck: the template's `path4649` is 0.571 there.
-    const middle = sides.reduce((best, p) => (Math.abs(p[0] - back / 2) < Math.abs(best[0] - back / 2) ? p : best));
+    const middle = sides.reduce((best, p) =>
+      Math.abs(p[0] - back / 2) < Math.abs(best[0] - back / 2) ? p : best
+    );
     expect((2 * Math.abs(middle[1])) / neck).toBeGreaterThan(0.54);
     expect((2 * Math.abs(middle[1])) / neck).toBeLessThan(0.59);
   });
@@ -163,17 +182,25 @@ describe('a curved white arrow', () => {
     const joint = pathPointAt(measure, neckAt);
     const [ax, ay] = pathTangentAt(measure, neckAt)!;
     const across = (w: number): Vec2 => [joint[0] - ay * w, joint[1] + ax * w];
-    expect(distance(outline[0]!, [joint[0] + ax * REGULAR.headLength, joint[1] + ay * REGULAR.headLength])).toBeLessThan(1e-9);
+    expect(
+      distance(outline[0]!, [
+        joint[0] + ax * REGULAR.headLength,
+        joint[1] + ay * REGULAR.headLength,
+      ])
+    ).toBeLessThan(1e-9);
     expect(distance(outline[1]!, across(REGULAR.headWidth / 2))).toBeLessThan(1e-9);
     expect(distance(outline[2]!, across(HALF))).toBeLessThan(1e-9);
     expect(distance(outline[outline.length - 2]!, across(-HALF))).toBeLessThan(1e-9);
-    expect(distance(outline[outline.length - 1]!, across(-REGULAR.headWidth / 2))).toBeLessThan(1e-9);
+    expect(distance(outline[outline.length - 1]!, across(-REGULAR.headWidth / 2))).toBeLessThan(
+      1e-9
+    );
   });
 
   it('offsets each side half the neck off the curve, and covers its area', () => {
     const outline = outlineOf(gentle);
     expect(selfCrossings(outline)).toBe(0);
-    for (const p of shaftOf(outline)) expect(Math.abs(offPath(gentle, p) - HALF)).toBeLessThan(TOLERANCE);
+    for (const p of shaftOf(outline))
+      expect(Math.abs(offPath(gentle, p) - HALF)).toBeLessThan(TOLERANCE);
     // A band of constant width has its width times its length for area.
     const shaft = measurePath(gentle).length - REGULAR.headLength;
     const expected = REGULAR.neck * shaft + (REGULAR.headWidth * REGULAR.headLength) / 2;
@@ -182,8 +209,18 @@ describe('a curved white arrow', () => {
 
   it('keeps each side on its own side through an S’s inflection', () => {
     const s: Cubic[] = [
-      [[0, 60], [40, -40], [70, -30], [80, 30]],
-      [[80, 30], [90, 90], [120, 100], [160, 0]],
+      [
+        [0, 60],
+        [40, -40],
+        [70, -30],
+        [80, 30],
+      ],
+      [
+        [80, 30],
+        [90, 90],
+        [120, 100],
+        [160, 0],
+      ],
     ];
     for (const tail of ['square', 'cleft', 'pointed'] as const) {
       const outline = outlineOf(s, tail);
@@ -199,7 +236,8 @@ describe('a curved white arrow', () => {
     });
     const changes = sides.filter((sign, i) => i > 0 && sign !== sides[i - 1]).length;
     expect(changes).toBe(1);
-    for (const p of shaftOf(outline)) expect(Math.abs(offPath(s, p) - HALF)).toBeLessThan(TOLERANCE);
+    for (const p of shaftOf(outline))
+      expect(Math.abs(offPath(s, p) - HALF)).toBeLessThan(TOLERANCE);
     const shaft = measurePath(s).length - REGULAR.headLength;
     const expected = REGULAR.neck * shaft + (REGULAR.headWidth * REGULAR.headLength) / 2;
     expect(Math.abs(area(outline) / expected - 1)).toBeLessThan(5e-3);
@@ -215,9 +253,13 @@ describe('a curved white arrow', () => {
     const leg = 120;
     const start = bend[0]![0];
     const end = bend[bend.length - 1]![3];
-    const down = (p: Vec2, sign: number): Vec2 => [p[0] + sign * Math.sin(part) * leg, p[1] - Math.cos(part) * leg];
+    const down = (p: Vec2, sign: number): Vec2 => [
+      p[0] + sign * Math.sin(part) * leg,
+      p[1] - Math.cos(part) * leg,
+    ];
     const hairpin = [line(down(start, 1), start), ...bend, line(end, down(end, -1))];
-    for (const tail of ['square', 'cleft', 'pointed'] as const) expect(selfCrossings(outlineOf(hairpin, tail))).toBe(0);
+    for (const tail of ['square', 'cleft', 'pointed'] as const)
+      expect(selfCrossings(outlineOf(hairpin, tail))).toBe(0);
     const outline = outlineOf(hairpin);
     // No point of the outline is nearer the centreline than half the neck: the
     // swallowtail's points all were.
@@ -250,7 +292,9 @@ describe('a white arrow round a corner node', () => {
   /** How far the outline stands off the node on the outside of the turn. */
   const farthest = (outline: readonly Vec2[], turn: number) => {
     const out: Vec2 = [Math.sin(turn), -1 - Math.cos(turn)];
-    const outside = shaftOf(outline).filter((p) => (p[0] - 80) * out[0] + p[1] * out[1] > 0 && distance(p, [80, 0]) < 3 * HALF);
+    const outside = shaftOf(outline).filter(
+      (p) => (p[0] - 80) * out[0] + p[1] * out[1] > 0 && distance(p, [80, 0]) < 3 * HALF
+    );
     return Math.max(...outside.map((p) => distance(p, [80, 0])));
   };
 
@@ -270,7 +314,9 @@ describe('a white arrow round a corner node', () => {
       expect(selfCrossings(outline)).toBe(0);
       expect(farthest(outline, turn)).toBeCloseTo(HALF, 9);
       // The bevel's two corners, each half the neck off the node.
-      expect(shaftOf(outline).filter((p) => Math.abs(distance(p, [80, 0]) - HALF) < 1e-9)).toHaveLength(2);
+      expect(
+        shaftOf(outline).filter((p) => Math.abs(distance(p, [80, 0]) - HALF) < 1e-9)
+      ).toHaveLength(2);
     }
     expect(farthest(outlineOf(corner(limit - 1e-3)), limit)).toBeGreaterThan(1.49 * HALF);
     expect(farthest(outlineOf(corner(limit + 1e-3)), limit)).toBeCloseTo(HALF, 9);
@@ -279,10 +325,15 @@ describe('a white arrow round a corner node', () => {
   it('rounds the outside of the same turn made smoothly, as the curve’s own offset is', () => {
     // The 120° turn as a bend of radius 2, a third of the half-width.
     const leave: Vec2 = [80 + Math.sqrt(3), 3];
-    const smooth = [line([0, 0], [80, 0]), ...arc([80, 2], 2, -Math.PI / 2, Math.PI / 6), line(leave, [leave[0] - 40, leave[1] + 40 * Math.sqrt(3)])];
+    const smooth = [
+      line([0, 0], [80, 0]),
+      ...arc([80, 2], 2, -Math.PI / 2, Math.PI / 6),
+      line(leave, [leave[0] - 40, leave[1] + 40 * Math.sqrt(3)]),
+    ];
     const outline = outlineOf(smooth);
     expect(selfCrossings(outline)).toBe(0);
-    for (const p of shaftOf(outline)) expect(Math.abs(offPath(smooth, p) - HALF)).toBeLessThan(TOLERANCE);
+    for (const p of shaftOf(outline))
+      expect(Math.abs(offPath(smooth, p) - HALF)).toBeLessThan(TOLERANCE);
   });
 });
 
@@ -293,7 +344,9 @@ describe('a short or broken white arrow', () => {
       const whole = outlineOf([line([0, 0], [least, 0])], tail);
       const half = outlineOf([line([0, 0], [least / 2, 0])], tail);
       expect(half).toHaveLength(whole.length);
-      half.forEach((p, i) => expect(distance(p, [whole[i]![0] / 2, whole[i]![1] / 2])).toBeLessThan(1e-9));
+      half.forEach((p, i) =>
+        expect(distance(p, [whole[i]![0] / 2, whole[i]![1] / 2])).toBeLessThan(1e-9)
+      );
     }
     // A hair long is still an arrow, of a hair.
     const hair = outlineOf([line([5, 5], [5 + 1e-6, 5])]);
@@ -301,17 +354,39 @@ describe('a short or broken white arrow', () => {
   });
 
   it('is null for a path of no length, a broken point or a size of nothing', () => {
-    const point: Cubic = [[3, 4], [3, 4], [3, 4], [3, 4]];
+    const point: Cubic = [
+      [3, 4],
+      [3, 4],
+      [3, 4],
+      [3, 4],
+    ];
     expect(whiteArrowOutline([point, point], REGULAR, 'square', TOLERANCE)).toBeNull();
     expect(whiteArrowOutline([], REGULAR, 'square', TOLERANCE)).toBeNull();
-    expect(whiteArrowOutline([line([0, 0], [Number.NaN, 0])], REGULAR, 'square', TOLERANCE)).toBeNull();
-    expect(whiteArrowOutline([line([0, 0], [Infinity, 0])], REGULAR, 'square', TOLERANCE)).toBeNull();
-    expect(whiteArrowOutline([line([0, 0], [100, 0])], { ...REGULAR, neck: 0 }, 'square', TOLERANCE)).toBeNull();
-    expect(whiteArrowOutline([line([0, 0], [100, 0])], { ...REGULAR, headWidth: Number.NaN }, 'square', TOLERANCE)).toBeNull();
+    expect(
+      whiteArrowOutline([line([0, 0], [Number.NaN, 0])], REGULAR, 'square', TOLERANCE)
+    ).toBeNull();
+    expect(
+      whiteArrowOutline([line([0, 0], [Infinity, 0])], REGULAR, 'square', TOLERANCE)
+    ).toBeNull();
+    expect(
+      whiteArrowOutline([line([0, 0], [100, 0])], { ...REGULAR, neck: 0 }, 'square', TOLERANCE)
+    ).toBeNull();
+    expect(
+      whiteArrowOutline(
+        [line([0, 0], [100, 0])],
+        { ...REGULAR, headWidth: Number.NaN },
+        'square',
+        TOLERANCE
+      )
+    ).toBeNull();
   });
 
   it('passes over nodes stacked on each other and handles drawn onto their nodes, as pathTangentAt does', () => {
-    const [a, b, c]: Vec2[] = [[0, 0], [60, 10], [90, 70]];
+    const [a, b, c]: Vec2[] = [
+      [0, 0],
+      [60, 10],
+      [90, 70],
+    ];
     const plain = outlineOf([line(a, b), line(b, c)]);
     const stacked: Cubic = [b, b, b, b];
     const stackedVariants: Cubic[][] = [
@@ -326,7 +401,10 @@ describe('a short or broken white arrow', () => {
     }
     // Handles on their nodes run the same lines at another pace: the same
     // outline, to within how finely a path is measured along its length.
-    const onto = outlineOf([[a, a, b, b], [b, b, c, c]]);
+    const onto = outlineOf([
+      [a, a, b, b],
+      [b, b, c, c],
+    ]);
     expect(onto).toHaveLength(plain.length);
     onto.forEach((p, i) => expect(distance(p, plain[i]!)).toBeLessThan(0.01));
   });
@@ -341,7 +419,8 @@ describe('a short or broken white arrow', () => {
     for (let k = 0; k < 150; k += 1) {
       // Some nodes stacked on the one before, some handles drawn onto their nodes.
       const nodes: Vec2[] = [point()];
-      for (let n = 1 + Math.floor(random() * 4); n > 0; n -= 1) nodes.push(random() < 0.15 ? nodes[nodes.length - 1]! : point());
+      for (let n = 1 + Math.floor(random() * 4); n > 0; n -= 1)
+        nodes.push(random() < 0.15 ? nodes[nodes.length - 1]! : point());
       const path = nodes.slice(1).map((end, i): Cubic => {
         const start = nodes[i]!;
         const onto = random() < 0.2;
@@ -363,10 +442,19 @@ describe('a short or broken white arrow', () => {
    * Every centreline point up to the head inside the outline, from `from` on
    * and past a cleft's notch: no part of the shaft lost.
    */
-  const coversShaft = (path: readonly Cubic[], outline: readonly Vec2[], tail: WhiteArrowTail, from = 0.5, size = REGULAR) => {
+  const coversShaft = (
+    path: readonly Cubic[],
+    outline: readonly Vec2[],
+    tail: WhiteArrowTail,
+    from = 0.5,
+    size = REGULAR
+  ) => {
     const measure = measurePath(path);
     const neckAt = measure.length - size.headLength;
-    const notch = tail === 'cleft' ? (DIAGRAM_PUSH_INK.cleft / (2 * DIAGRAM_PUSH_INK.shaftHalf)) * size.neck : 0;
+    const notch =
+      tail === 'cleft'
+        ? (DIAGRAM_PUSH_INK.cleft / (2 * DIAGRAM_PUSH_INK.shaftHalf)) * size.neck
+        : 0;
     for (let s = Math.max(from, notch + 0.5); s < neckAt; s += 0.5) {
       expect(outlineDistance(outline, pathPointAt(measure, s)), `at ${s.toFixed(1)}`).toBe(0);
     }
@@ -394,7 +482,15 @@ describe('a short or broken white arrow', () => {
   it('keeps a short leg whole when a tiny hook at its corner curls across it', () => {
     for (const tail of ['square', 'cleft', 'pointed'] as const) {
       for (const leg of [27, 40.5, 47]) {
-        const path: Cubic[] = [line([0, 0], [0, -leg]), [[0, -leg], [1.2, -leg + 6], [-40, -leg - 50], [-80, -leg - 50]]];
+        const path: Cubic[] = [
+          line([0, 0], [0, -leg]),
+          [
+            [0, -leg],
+            [1.2, -leg + 6],
+            [-40, -leg - 50],
+            [-80, -leg - 50],
+          ],
+        ];
         coversShaft(path, outlineOf(path, tail), tail);
       }
     }
@@ -404,11 +500,22 @@ describe('a short or broken white arrow', () => {
     for (const tail of ['square', 'cleft', 'pointed'] as const) {
       for (const necks of [3, 4]) {
         const leg = necks * narrow.neck;
-        const curl: Cubic[] = [line([0, 0], [0, -leg]), [[0, -leg], [2.4, -leg + 12], [-40, -leg - 50], [-80, -leg - 50]]];
+        const curl: Cubic[] = [
+          line([0, 0], [0, -leg]),
+          [
+            [0, -leg],
+            [2.4, -leg + 12],
+            [-40, -leg - 50],
+            [-80, -leg - 50],
+          ],
+        ];
         const outline = outlineOf(curl, tail, narrow);
         const measure = measurePath(curl);
         for (let s = narrow.neck; s < leg - narrow.neck; s += 0.5) {
-          expect(outlineDistance(outline, pathPointAt(measure, s)), `${tail}, ${necks} necks, at ${s.toFixed(1)}`).toBe(0);
+          expect(
+            outlineDistance(outline, pathPointAt(measure, s)),
+            `${tail}, ${necks} necks, at ${s.toFixed(1)}`
+          ).toBe(0);
         }
       }
     }
@@ -416,17 +523,39 @@ describe('a short or broken white arrow', () => {
 
   it('cuts a knot its sides tie by a pointed tail, where the path doubles back within the arrow’s width (review)', () => {
     // One cubic whose first handle points back, on a wide arrow.
-    const back: Cubic[] = [[[0, 0], [-40, 20], [70, -20], [30, 0]]];
+    const back: Cubic[] = [
+      [
+        [0, 0],
+        [-40, 20],
+        [70, -20],
+        [30, 0],
+      ],
+    ];
     expect(selfCrossings(outlineOf(back, 'pointed', sized('wide')))).toBe(0);
     // Half a neck of leg, then a curl whose first handle points back, on a narrow one.
     const narrow = sized('narrow');
     const leg = narrow.neck / 2;
-    const curl: Cubic[] = [line([0, 0], [0, -leg]), [[0, -leg], [5, -leg + 20], [-40, -leg - 50], [-80, -leg - 50]]];
+    const curl: Cubic[] = [
+      line([0, 0], [0, -leg]),
+      [
+        [0, -leg],
+        [5, -leg + 20],
+        [-40, -leg - 50],
+        [-80, -leg - 50],
+      ],
+    ];
     expect(selfCrossings(outlineOf(curl, 'pointed', narrow))).toBe(0);
   });
 
   it('draws a path that crosses itself as offset, overlapping itself (not supported in v1)', () => {
-    const crossing: Cubic[] = [[[0, 120], [220, 0], [-60, 0], [160, 120]]];
+    const crossing: Cubic[] = [
+      [
+        [0, 120],
+        [220, 0],
+        [-60, 0],
+        [160, 120],
+      ],
+    ];
     const outline = outlineOf(crossing);
     expect(outline.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
     expect(selfCrossings(outline)).toBeGreaterThan(0);
@@ -460,7 +589,11 @@ describe('a press on a white arrow', () => {
     const cleft = outlineOf(gentle, 'cleft');
     expect(outlineDistance(cleft, at(0.1, 0))).toBeGreaterThan(0);
     expect(outlineDistance(cleft, at(REGULAR.neck, 0))).toBe(0);
-    const hairpin = [line([0, 0], [0, 100]), ...arc([30, 100], 30, Math.PI, 0), line([60, 100], [60, 0])];
+    const hairpin = [
+      line([0, 0], [0, 100]),
+      ...arc([30, 100], 30, Math.PI, 0),
+      line([60, 100], [60, 0]),
+    ];
     expect(outlineDistance(outlineOf(hairpin), [30, 50])).toBeGreaterThan(10);
     expect(outlineDistance([], [0, 0])).toBe(Infinity);
   });
@@ -482,12 +615,33 @@ describe('a white arrow as a picture draws it', () => {
     for (const width of ['narrow', 'regular', 'wide'] as const) {
       for (const tail of ['pointed', 'square', 'cleft'] as const) {
         const drawn = whiteArrowDrawn(sheet, width, tail, project)!;
-        const projected = sheet.map((cubic) => cubic.map(([x, y]) => [x * 400, 400 - y * 400] as Vec2) as unknown as Cubic);
-        const outline = whiteArrowOutline(projected, sized(width), tail, WHITE_ARROW_FLATTEN_INK * INK)!;
+        const projected = sheet.map(
+          (cubic) => cubic.map(([x, y]) => [x * 400, 400 - y * 400] as Vec2) as unknown as Cubic
+        );
+        const outline = whiteArrowOutline(
+          projected,
+          sized(width),
+          tail,
+          WHITE_ARROW_FLATTEN_INK * INK
+        )!;
         expect(drawn.map(({ x, y }) => [x, y])).toEqual(outline);
       }
     }
-    expect(whiteArrowDrawn([[[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]]], 'regular', 'pointed', project)).toBeNull();
+    expect(
+      whiteArrowDrawn(
+        [
+          [
+            [0.5, 0.5],
+            [0.5, 0.5],
+            [0.5, 0.5],
+            [0.5, 0.5],
+          ],
+        ],
+        'regular',
+        'pointed',
+        project
+      )
+    ).toBeNull();
   });
 
   it('turns its sides by under 2° a corner along a curve, so they read as curves at the canvas’s deepest zoom', () => {
@@ -504,12 +658,17 @@ describe('a white arrow as a picture draws it', () => {
     for (const width of ['narrow', 'regular', 'wide'] as const) {
       const outline = whiteArrowDrawn(bowed, width, 'square', card)!;
       // The two sides: everything but the head's five corners and the tail's two.
-      const sides = [outline.slice(3, outline.length / 2 - 1), outline.slice(outline.length / 2 + 1, -3)];
+      const sides = [
+        outline.slice(3, outline.length / 2 - 1),
+        outline.slice(outline.length / 2 + 1, -3),
+      ];
       let worst = 0;
       for (const side of sides) {
         for (let i = 1; i + 1 < side.length; i += 1) {
           const [a, b, c] = [side[i - 1]!, side[i]!, side[i + 1]!];
-          const turn = Math.abs(Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x));
+          const turn = Math.abs(
+            Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x)
+          );
           worst = Math.max(worst, Math.min(turn, 2 * Math.PI - turn));
         }
       }

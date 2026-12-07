@@ -11,12 +11,17 @@
  */
 import type { TFunction } from 'i18next';
 import type { NoticeAction } from '../../../components/ui/Notice';
-import { FOLD_PARTIAL_PRECREASE_REFUSAL_CODES, type FoldRefusalCode } from '../../engine/foldEngineWire';
+import {
+  FOLD_PARTIAL_PRECREASE_REFUSAL_CODES,
+  type FoldRefusalCode,
+} from '../../engine/foldEngineWire';
 import type { FoldExtentMode } from './precreaseExtent';
 
 export type FoldPartialPrecreaseRefusalCode = (typeof FOLD_PARTIAL_PRECREASE_REFUSAL_CODES)[number];
 
-export function isPartialPrecreaseRefusalCode(code: FoldRefusalCode): code is FoldPartialPrecreaseRefusalCode {
+export function isPartialPrecreaseRefusalCode(
+  code: FoldRefusalCode
+): code is FoldPartialPrecreaseRefusalCode {
   return (FOLD_PARTIAL_PRECREASE_REFUSAL_CODES as readonly string[]).includes(code);
 }
 
@@ -131,12 +136,20 @@ export function extentExtraActions(
   if (!isPartialPrecreaseRefusalCode(code) || context.mode === 'whole') return [];
   const action = (id: string, label: string, run: (() => void) | undefined): NoticeAction[] =>
     run ? [{ id, label, run, disabled }] : [];
-  const wholeLine = action('extent-whole-line', t('tools:fold.fix.useWholeLine', 'Use the whole line'), verbs.useWholeLine);
+  const wholeLine = action(
+    'extent-whole-line',
+    t('tools:fold.fix.useWholeLine', 'Use the whole line'),
+    verbs.useWholeLine
+  );
   switch (code) {
     case 'extent_too_short':
       return [
         ...(context.mode === 'segment'
-          ? action('extent-pinch', t('tools:fold.fix.pinchInstead', 'Pinch there instead'), verbs.pinchInstead)
+          ? action(
+              'extent-pinch',
+              t('tools:fold.fix.pinchInstead', 'Pinch there instead'),
+              verbs.pinchInstead
+            )
           : []),
         ...wholeLine,
       ];
@@ -144,7 +157,11 @@ export function extentExtraActions(
       return [
         ...(context.allLayers
           ? []
-          : action('extent-all-layers', t('tools:fold.fix.throughAllLayers', 'Crease through all layers'), verbs.throughAllLayers)),
+          : action(
+              'extent-all-layers',
+              t('tools:fold.fix.throughAllLayers', 'Crease through all layers'),
+              verbs.throughAllLayers
+            )),
         ...wholeLine,
       ];
     // Along a crease already there, the whole line creases nothing new either.

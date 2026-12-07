@@ -24,9 +24,15 @@ describe('the pose verbs', () => {
     const { setPose, run } = build();
     // Each verb hands on the pose it makes, and its own name (for analytics).
     run('rotate-left');
-    expect(setPose).toHaveBeenLastCalledWith({ rotationQuarterTurns: 0, mirrored: false }, 'rotate-left');
+    expect(setPose).toHaveBeenLastCalledWith(
+      { rotationQuarterTurns: 0, mirrored: false },
+      'rotate-left'
+    );
     run('rotate-right');
-    expect(setPose).toHaveBeenLastCalledWith({ rotationQuarterTurns: 2, mirrored: false }, 'rotate-right');
+    expect(setPose).toHaveBeenLastCalledWith(
+      { rotationQuarterTurns: 2, mirrored: false },
+      'rotate-right'
+    );
     // Flipping a quarter-turned picture reverses its turn: the stored pose mirrors first.
     run('flip');
     expect(setPose).toHaveBeenLastCalledWith({ rotationQuarterTurns: 3, mirrored: true }, 'flip');

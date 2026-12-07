@@ -41,7 +41,12 @@ import { browserFontSource } from '../fonts/browserFontSource';
 import { browserFontSubsetter } from '../fonts/browserFontSubsetter';
 import { loadDiagramFonts, type DiagramFonts } from '../fonts/diagramFonts';
 import type { FontSubsetter } from '../fonts/fontSubset';
-import { diagramFontTexts, enlargeArrowCount, preparedPages, type PreparedDiagramPages } from '../pages/diagramPages';
+import {
+  diagramFontTexts,
+  enlargeArrowCount,
+  preparedPages,
+  type PreparedDiagramPages,
+} from '../pages/diagramPages';
 import { unfitPages } from '../pages/pageOverflow';
 import { hasTitleBlock } from '../pages/pagePlan';
 import { outsideMarginSteps } from '../pages/pagePlacement';
@@ -156,7 +161,10 @@ function fileStemOf(document: DiagramDocument): string {
   return document.title.trim() || 'Diagram';
 }
 
-const stepFileUrls = new WeakMap<PreparedStepFiles, Map<number, { url: string; page: PaperSvgResult }>>();
+const stepFileUrls = new WeakMap<
+  PreparedStepFiles,
+  Map<number, { url: string; page: PaperSvgResult }>
+>();
 
 /** Step file `index`, composed and as a `data:` URL, once per preparation. */
 function stepFilePreview(files: PreparedStepFiles, index: number) {
@@ -250,7 +258,9 @@ export function useDiagramExport(
       widthMm: sheetLayout.widthMm,
       heightMm: sheetLayout.heightMm,
       spreads: sheetLayout.spreads.length,
-      spread: spread.slice(0, sheetLayout.across).map((at) => (at === null ? null : composedPageUrl(pages, at))),
+      spread: spread
+        .slice(0, sheetLayout.across)
+        .map((at) => (at === null ? null : composedPageUrl(pages, at))),
       pageMm: sheetLayout.pageMm,
     };
   }, [pages, sheetLayout, index]);
@@ -258,7 +268,10 @@ export function useDiagramExport(
     if (sheetLayout) return null;
     if (pages) {
       const { paper } = pages.layout;
-      return { url: composedPageUrl(pages, index), page: { widthPt: paper.widthMm * PT_PER_MM, heightPt: paper.heightMm * PT_PER_MM } };
+      return {
+        url: composedPageUrl(pages, index),
+        page: { widthPt: paper.widthMm * PT_PER_MM, heightPt: paper.heightMm * PT_PER_MM },
+      };
     }
     if (files && files.files.length > 0) return stepFilePreview(files, index);
     return null;
@@ -266,13 +279,17 @@ export function useDiagramExport(
 
   const empty = useMemo(
     () =>
-      stepsOf(document).flatMap((step, at) => (stepPictureSource(step, document.assets) ? [] : [at + 1])),
+      stepsOf(document).flatMap((step, at) =>
+        stepPictureSource(step, document.assets) ? [] : [at + 1]
+      ),
     [document]
   );
   const cut = useMemo(
     () =>
       pages
-        ? pages.layout.pages.flatMap((page) => page.cells.filter((cell) => cell.textOverflow).map((cell) => cell.number))
+        ? pages.layout.pages.flatMap((page) =>
+            page.cells.filter((cell) => cell.textOverflow).map((cell) => cell.number)
+          )
         : (files?.cut ?? []),
     [pages, files]
   );
@@ -337,11 +354,16 @@ export function useDiagramExport(
         });
         name = saved?.name ?? null;
       } else if (files) {
-        const written = files.files.map((file, at) => ({ page: files.compose(at), fileStem: file.fileStem }));
+        const written = files.files.map((file, at) => ({
+          page: files.compose(at),
+          fileStem: file.fileStem,
+        }));
         if (png) {
           // A cropped file can be larger than the one on show. A refusal the
           // reader can act on, not a failure: nothing is reported.
-          const at = written.findIndex(({ page }) => !pngFitsCanvas(paperPngSize(page, draft.dpi), limit));
+          const at = written.findIndex(
+            ({ page }) => !pngFitsCanvas(paperPngSize(page, draft.dpi), limit)
+          );
           if (at >= 0) {
             const size = paperPngSize(written[at]!.page, draft.dpi);
             setSaveError(
@@ -407,7 +429,24 @@ export function useDiagramExport(
         setProgress(null);
       }
     }
-  }, [canExport, ready, document, pdf, svg, pages, draft, files, png, limit, remember, count, empty, t, close, dependencies]);
+  }, [
+    canExport,
+    ready,
+    document,
+    pdf,
+    svg,
+    pages,
+    draft,
+    files,
+    png,
+    limit,
+    remember,
+    count,
+    empty,
+    t,
+    close,
+    dependencies,
+  ]);
 
   return {
     draft,
@@ -455,10 +494,16 @@ export function useDiagramExport(
 }
 
 /** A spread in the pager: "Pages 2–3", or "Page 1" alone. */
-function spreadLabel(spread: readonly (number | null)[], t: ReturnType<typeof useTranslation>['t']): string {
+function spreadLabel(
+  spread: readonly (number | null)[],
+  t: ReturnType<typeof useTranslation>['t']
+): string {
   const numbers = spread.filter((at): at is number => at !== null).map((at) => at + 1);
   return numbers.length > 1
-    ? t('dialogs:diagramExport.spreadLabel', 'Pages {{first}}–{{last}}', { first: numbers[0], last: numbers.at(-1) })
+    ? t('dialogs:diagramExport.spreadLabel', 'Pages {{first}}–{{last}}', {
+        first: numbers[0],
+        last: numbers.at(-1),
+      })
     : t('dialogs:diagramExport.pageLabel', 'Page {{number}}', { number: numbers[0] ?? 1 });
 }
 
@@ -467,7 +512,9 @@ function saveErrorMessage(cause: unknown, t: ReturnType<typeof useTranslation>['
   if (cause instanceof DiagramPdfError) {
     return cause.code === 'text'
       ? t('dialogs:diagramExport.pdfText', 'Some text can’t be printed in the diagram’s fonts.')
-      : t('dialogs:diagramExport.pdfFailed', 'The PDF couldn’t be written: {{message}}', { message: cause.message });
+      : t('dialogs:diagramExport.pdfFailed', 'The PDF couldn’t be written: {{message}}', {
+          message: cause.message,
+        });
   }
   return cause instanceof Error ? cause.message : String(cause);
 }

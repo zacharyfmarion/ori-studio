@@ -238,7 +238,9 @@ function serviceWorkerManifest(
   // which asserts every asset the page loads ends up in the cache.
   const warmable = (name: string) => !UNWARMED_PATTERNS.some((pattern) => pattern.test(name));
   const workers = assets
-    .filter((name) => name.endsWith('.js') && bundleOutput[name]?.type === 'asset' && warmable(name))
+    .filter(
+      (name) => name.endsWith('.js') && bundleOutput[name]?.type === 'asset' && warmable(name)
+    )
     .map((name) => `/${name}`)
     .filter((path) => !uncacheable.includes(path));
 

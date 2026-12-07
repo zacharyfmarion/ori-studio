@@ -32,7 +32,12 @@ import type { FoldCanvasInks } from '../useFoldCanvasInks';
 import type { FoldStateView } from '../useFoldStateView';
 import type { FoldToolPreview } from '../useFoldToolPreview';
 import type { FoldPaperAt } from './foldPlacedMap';
-import { foldPlacedHitTest, foldPlacedOpenPlanes, foldPlacedPickStamp, foldPlacedStamped } from './foldPlacedPicking';
+import {
+  foldPlacedHitTest,
+  foldPlacedOpenPlanes,
+  foldPlacedPickStamp,
+  foldPlacedStamped,
+} from './foldPlacedPicking';
 import {
   PRECREASE_ACROSS,
   RADII,
@@ -47,7 +52,11 @@ import {
   type Raised,
 } from './foldPlacedPicks.fixtures';
 import { kernelToModel, type FoldOrbitAngles } from './foldPlacedCamera';
-import { foldPlacedDimFills, foldPlacedLocatedLine, foldPlacedLocatedLines } from './foldPlacedOverlays';
+import {
+  foldPlacedDimFills,
+  foldPlacedLocatedLine,
+  foldPlacedLocatedLines,
+} from './foldPlacedOverlays';
 import { inPlaneFrame } from './foldPlaneScene';
 import type { Point } from '../../../lib/geometry';
 import { useFoldPlacedOverlays, type FoldPlacedOverlays } from './useFoldPlacedOverlays';
@@ -66,12 +75,29 @@ import { useFoldPlacedTools, type FoldPlacedTools } from './useFoldPlacedTools';
 /** The bottom half folded flat onto the top, then the right half of both layers raised: the standing plane holds two layers. */
 const FOLD_UP: FoldPlainOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0, 0.5], [1, 0.5]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.5],
+      [1, 0.5],
+    ],
+  },
   moving: [0.5, 0.25],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
 };
-const RAISE_STACK: FoldPlainOp = { ...RAISE, line: { via: 'free', through: [[0.5, 0.5], [0.5, 1]] }, moving: [0.75, 0.75], on: [0.75, 0.75] };
+const RAISE_STACK: FoldPlainOp = {
+  ...RAISE,
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0.5],
+      [0.5, 1],
+    ],
+  },
+  moving: [0.75, 0.75],
+  on: [0.75, 0.75],
+};
 /**
  * The right quarter folded flat onto the next, then the right half raised:
  * the quarter's corner (1, 0) stands where the hinge meets the edge, at the
@@ -79,7 +105,13 @@ const RAISE_STACK: FoldPlainOp = { ...RAISE, line: { via: 'free', through: [[0.5
  */
 const FOLD_QUARTER: FoldPlainOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.75, 0], [0.75, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.75, 0],
+      [0.75, 1],
+    ],
+  },
   moving: [0.875, 0.5],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
@@ -108,20 +140,39 @@ function sessionOver(r: Raised, asked: Asked): FoldSessionSurface {
   };
   return {
     cursor: { state: { generation: 1, id: r.state } },
-    query: async <T,>(state: { id: number }, call: FoldStateCall<T>) => ({ status: 'answered' as const, value: await call(recording, state.id) }),
+    query: async <T,>(state: { id: number }, call: FoldStateCall<T>) => ({
+      status: 'answered' as const,
+      value: await call(recording, state.id),
+    }),
     peek: () => null,
   } as unknown as FoldSessionSurface;
 }
 
-function viewOf(r: Raised, markPoints: readonly FoldMarkPoint[] = [], placed = true): FoldStateView {
-  return { placed, placedShown: placed, placedScene: r.scene, index: null, markPoints, marks: [] } as unknown as FoldStateView;
+function viewOf(
+  r: Raised,
+  markPoints: readonly FoldMarkPoint[] = [],
+  placed = true
+): FoldStateView {
+  return {
+    placed,
+    placedShown: placed,
+    placedScene: r.scene,
+    index: null,
+    markPoints,
+    marks: [],
+  } as unknown as FoldStateView;
 }
 
 const INKS: FoldCanvasInks = {
   accent: [0, 0, 1, 1],
   danger: [1, 0, 0, 1],
   ground: '#000000',
-  overlay: { accent: [0, 0, 1, 1], mark: [0, 1, 0, 1], outline: [1, 1, 1, 1], selection: [1, 1, 0, 1] },
+  overlay: {
+    accent: [0, 0, 1, 1],
+    mark: [0, 1, 0, 1],
+    outline: [1, 1, 1, 1],
+    selection: [1, 1, 0, 1],
+  },
 };
 
 interface Mounted {
@@ -141,13 +192,25 @@ interface HarnessInput {
 }
 
 /** The hooks as `FoldCanvas` mounts them, what they answer handed out after each render. */
-function Harness({ input, outRef }: { input: HarnessInput; outRef: MutableRefObject<Mounted | null> }) {
+function Harness({
+  input,
+  outRef,
+}: {
+  input: HarnessInput;
+  outRef: MutableRefObject<Mounted | null>;
+}) {
   const tools = useFoldPlacedTools(input);
   const overlays = useFoldPlacedOverlays({
     placed: input.view.placed === true,
     scene: input.view.placedScene ?? null,
     picks: tools.picks,
-    preview: { build: input.build ?? { status: 'unlocated' }, refused: input.refused ?? null, analysis: input.analysis ?? null, section: null, tuck: null },
+    preview: {
+      build: input.build ?? { status: 'unlocated' },
+      refused: input.refused ?? null,
+      analysis: input.analysis ?? null,
+      section: null,
+      tuck: null,
+    },
     hoveredFlap: null,
     inks: INKS,
   });
@@ -195,7 +258,10 @@ async function until<T>(ready: () => T | null | undefined | false, what: string)
   throw new Error(`timed out waiting for ${what}`);
 }
 
-const tools = (picks: readonly FoldPick[] = [], over: Partial<FoldToolState> = {}): FoldToolState => ({
+const tools = (
+  picks: readonly FoldPick[] = [],
+  over: Partial<FoldToolState> = {}
+): FoldToolState => ({
   ...FOLD_TOOL_INITIAL,
   tool: 'valley',
   lineMode: 'free',
@@ -204,25 +270,57 @@ const tools = (picks: readonly FoldPick[] = [], over: Partial<FoldToolState> = {
 });
 
 /** A click on the folded pane at a sheet point's place, as the canvas's hit test takes it. */
-function clickOn(sheet: SheetPoint, picks: readonly FoldPick[] = [], rule: Parameters<typeof resolveFoldPick>[4] = { snap: 'free', edges: false, free: false }): FoldPick {
+function clickOn(
+  sheet: SheetPoint,
+  picks: readonly FoldPick[] = [],
+  rule: Parameters<typeof resolveFoldPick>[4] = { snap: 'free', edges: false, free: false }
+): FoldPick {
   const picking = out.current!.tools.picking!;
   const at = picking.map.sheet(sheet)!;
-  const hit = foldPlacedHitTest(picking, 'folded', at, picks, RADII.point, (index) => ({ pane: 'folded', at, pick: resolveFoldPick(index, 'folded', at, RADII, rule) }));
+  const hit = foldPlacedHitTest(picking, 'folded', at, picks, RADII.point, (index) => ({
+    pane: 'folded',
+    at,
+    pick: resolveFoldPick(index, 'folded', at, RADII, rule),
+  }));
   if (!hit?.pick) throw new Error(`nothing taken at ${sheet}`);
   return hit.pick;
 }
 
 /** A click on `pane` at `at` (its own frame) as the canvas's hit test takes it, with the tools' picks so far. */
-function hitOn(pane: FoldPaneId, at: Point, toolState: FoldToolState, rule: Parameters<typeof resolveFoldPick>[4] = POINTS): FoldHit | null {
+function hitOn(
+  pane: FoldPaneId,
+  at: Point,
+  toolState: FoldToolState,
+  rule: Parameters<typeof resolveFoldPick>[4] = POINTS
+): FoldHit | null {
   const picking = out.current!.tools.picking!;
-  const resolve = (index: FoldPickIndex): FoldHit => ({ pane, at, pick: resolveFoldPick(index, pane, at, RADII, rule) });
-  return foldPlacedHitTest(picking, pane, at, toolState.picks, RADII.point, resolve, locatesLineAfterFirst(toolState));
+  const resolve = (index: FoldPickIndex): FoldHit => ({
+    pane,
+    at,
+    pick: resolveFoldPick(index, pane, at, RADII, rule),
+  });
+  return foldPlacedHitTest(
+    picking,
+    pane,
+    at,
+    toolState.picks,
+    RADII.point,
+    resolve,
+    locatesLineAfterFirst(toolState)
+  );
 }
 
-const stacks = (index: FoldPickIndex) => index.scene.subfaces.map((cell) => cell.faces_top_to_bottom.join(','));
+const stacks = (index: FoldPickIndex) =>
+  index.scene.subfaces.map((cell) => cell.faces_top_to_bottom.join(','));
 
 /** A fold the engine refuses as holding paper, as the panes and the verbs read it. */
-const HELD_PAPER = { status: 'refused', refusal: { code: 'fold_paper_held' }, fixes: [], faces: [], vertices: [] } as unknown as FoldEngineRefused;
+const HELD_PAPER = {
+  status: 'refused',
+  refusal: { code: 'fold_paper_held' },
+  fixes: [],
+  faces: [],
+  vertices: [],
+} as unknown as FoldEngineRefused;
 
 interface VerbsMounted {
   placed: FoldPlacedTools;
@@ -245,7 +343,14 @@ function VerbsHarness({
 }) {
   const toolState = useStore(foldTools.store);
   const placed = useFoldPlacedTools({ session, view, toolState });
-  const { verbs } = useFoldCanvasVerbs(session, foldTools, placed.toolView, preview, null, placed.picking);
+  const { verbs } = useFoldCanvasVerbs(
+    session,
+    foldTools,
+    placed.toolView,
+    preview,
+    null,
+    placed.picking
+  );
   useLayoutEffect(() => {
     outRef.current = { placed, verbs };
   });
@@ -286,7 +391,10 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     settle(r, r.defaultView);
     const picking = await until(() => out.current!.tools.picking, 'the picking');
     const standing = planeOfPoint(picking.map, STANDING_POINT);
-    await until(() => picking.index(standing) ?? out.current!.tools.picking?.index(standing), 'the standing plane’s landmarks');
+    await until(
+      () => picking.index(standing) ?? out.current!.tools.picking?.index(standing),
+      'the standing plane’s landmarks'
+    );
     // Before a pick the tools read no plane; the first pick fixes it, and the tools read its index.
     expect(out.current!.tools.toolView.index).toBeNull();
     const first = clickOn([0.75, 0.3]);
@@ -314,11 +422,18 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
         return ask(state, call);
       },
     } as unknown as FoldSessionSurface;
-    render({ session, view: { ...viewOf(r), shownState: shown } as FoldStateView, toolState: tools() });
+    render({
+      session,
+      view: { ...viewOf(r), shownState: shown } as FoldStateView,
+      toolState: tools(),
+    });
     settle(r, r.defaultView);
     const picking = await until(() => out.current!.tools.picking, 'the picking');
     const standing = planeOfPoint(picking.map, STANDING_POINT);
-    await until(() => out.current!.tools.picking?.index(standing), 'the standing plane’s landmarks');
+    await until(
+      () => out.current!.tools.picking?.index(standing),
+      'the standing plane’s landmarks'
+    );
     expect(asked.marks.length).toBeGreaterThan(0);
     expect(states.length).toBeGreaterThan(0);
     expect(states.every((state) => state === shown)).toBe(true);
@@ -336,13 +451,27 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     expect(asked.marks.every((marks) => marks.length === 0)).toBe(true);
     const mark: FoldMarkPoint = { at: [0.875, 1], mark: 'm1' } as FoldMarkPoint;
     render({ session, view: viewOf(r, [mark]), toolState: tools() });
-    const marked = await until(() => out.current!.tools.picking?.index(standing), 'the landmarks with the mark');
-    expect(asked.marks.some((marks) => marks.length === 1 && marks[0]![0] === 0.875 && marks[0]![1] === 1)).toBe(true);
-    expect(marked.folded.points.some((point) => point.provenance === 'mark' && point.sheet[0] === 0.875 && point.sheet[1] === 1)).toBe(true);
+    const marked = await until(
+      () => out.current!.tools.picking?.index(standing),
+      'the landmarks with the mark'
+    );
+    expect(
+      asked.marks.some(
+        (marks) => marks.length === 1 && marks[0]![0] === 0.875 && marks[0]![1] === 1
+      )
+    ).toBe(true);
+    expect(
+      marked.folded.points.some(
+        (point) => point.provenance === 'mark' && point.sheet[0] === 0.875 && point.sheet[1] === 1
+      )
+    ).toBe(true);
     // Cleared: asked again without it, and it is no target.
     const before = asked.marks.length;
     render({ session, view: viewOf(r, []), toolState: tools() });
-    const cleared = await until(() => out.current!.tools.picking?.index(standing), 'the landmarks without the mark');
+    const cleared = await until(
+      () => out.current!.tools.picking?.index(standing),
+      'the landmarks without the mark'
+    );
     expect(asked.marks.length).toBeGreaterThan(before);
     expect(cleared.folded.points.some((point) => point.provenance === 'mark')).toBe(false);
   });
@@ -355,7 +484,10 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     settle(r, r.defaultView);
     const map = (await until(() => out.current!.tools.picking, 'the picking')).map;
     const standing = planeOfPoint(map, [0.75, 0.75]);
-    const seenFirst = await until(() => out.current!.tools.picking?.index(standing), 'the standing plane');
+    const seenFirst = await until(
+      () => out.current!.tools.picking?.index(standing),
+      'the standing plane'
+    );
     const first = clickOn([0.75, 0.8]);
     expect(first.placed?.plane).toBe(standing);
     // The first pick's plane and side were asked already: its index is there at once.
@@ -376,7 +508,11 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
   });
 
   it('judges Existing crease mode’s lines: one the engine refuses both ways is not offered, the hinge is, and no other mode judges', async () => {
-    const r = await raised([PRECREASE_ACROSS] as FoldOp[], { ...RAISE, moving: [0.75, 0.6], on: [0.75, 0.6] });
+    const r = await raised([PRECREASE_ACROSS] as FoldOp[], {
+      ...RAISE,
+      moving: [0.75, 0.6],
+      on: [0.75, 0.6],
+    });
     const asked: Asked = { marks: [], analyses: 0 };
     const session = sessionOver(r, asked);
     render({ session, view: viewOf(r), toolState: tools([], { lineMode: 'free' }) });
@@ -389,9 +525,15 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     expect(asked.analyses).toBe(0);
     render({ session, view: viewOf(r), toolState: tools([], { lineMode: 'crease' }) });
     const index = out.current!.tools.picking!.index(standing)!;
-    const across = index.folded.segments.find(({ sheet: [a, b] }) => Math.abs(a[1] - 0.5) < 1e-9 && Math.abs(b[1] - 0.5) < 1e-9)!;
-    const hinge = index.folded.segments.find(({ sheet: [a, b], segment }) => segment !== 'raw_edge' && Math.abs(a[0] - 0.5) < 1e-9 && Math.abs(b[0] - 0.5) < 1e-9)!;
-    const refuses = (line: FoldSegmentPick) => out.current!.tools.picking!.refuses?.(standing, line) === true;
+    const across = index.folded.segments.find(
+      ({ sheet: [a, b] }) => Math.abs(a[1] - 0.5) < 1e-9 && Math.abs(b[1] - 0.5) < 1e-9
+    )!;
+    const hinge = index.folded.segments.find(
+      ({ sheet: [a, b], segment }) =>
+        segment !== 'raw_edge' && Math.abs(a[0] - 0.5) < 1e-9 && Math.abs(b[0] - 0.5) < 1e-9
+    )!;
+    const refuses = (line: FoldSegmentPick) =>
+      out.current!.tools.picking!.refuses?.(standing, line) === true;
     await until(() => refuses(across), 'the refused line judged');
     expect(asked.analyses).toBeGreaterThan(0);
     // Once the engine has answered every line asked, the hinge is still offered: it folds one way or the other.
@@ -408,7 +550,11 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     const hit = foldPlacedHitTest(picking, 'folded', at, [], RADII.point, (each) => ({
       pane: 'folded',
       at,
-      pick: resolveFoldPick(each, 'folded', at, RADII, { snap: 'crease-required', edges: false, free: false }),
+      pick: resolveFoldPick(each, 'folded', at, RADII, {
+        snap: 'crease-required',
+        edges: false,
+        free: false,
+      }),
     }));
     expect(hit?.pick ?? null).toBeNull();
   });
@@ -424,26 +570,54 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     const table = planeOfPoint(map, TABLE_POINT);
     await until(() => out.current!.tools.picking?.index(standing), 'the landmarks');
     // The crease pattern's hover, echoed on the picture.
-    const echo: FoldPick = { kind: 'point', provenance: 'vertex', sheet: [1, 1], mark: null, scene: null };
-    act(() => out.current!.overlays.onCreaseHover({ pane: 'crease-pattern', at: { x: 1, y: 1 }, pick: echo }));
+    const echo: FoldPick = {
+      kind: 'point',
+      provenance: 'vertex',
+      sheet: [1, 1],
+      mark: null,
+      scene: null,
+    };
+    act(() =>
+      out.current!.overlays.onCreaseHover({
+        pane: 'crease-pattern',
+        at: { x: 1, y: 1 },
+        pick: echo,
+      })
+    );
     expect(out.current!.overlays.echo).toEqual(echo);
     // Nothing dimmed before a pick; after it, the table's faces.
     expect(out.current!.overlays.faceFills).toBeNull();
     const first = clickOn([0.75, 0.3]);
     render({ session, view: viewOf(r), toolState: tools([first]) });
     const render3d = r.scene.spatial.render;
-    const onTable = Array.from({ length: render3d.face_count }, (_, face) => face).filter((face) => map.planeOf(face) === table);
+    const onTable = Array.from({ length: render3d.face_count }, (_, face) => face).filter(
+      (face) => map.planeOf(face) === table
+    );
     expect(out.current!.overlays.faceFills).toEqual([expect.objectContaining({ faces: onTable })]);
     // A refused fold: the line in refused ink, the hinge marked on both panes, its faces inked over the dimming.
-    const hingeId = r.scene.creases.find((crease) => crease.from.x === 0.5 && crease.to.x === 0.5)!.id;
+    const hingeId = r.scene.creases.find(
+      (crease) => crease.from.x === 0.5 && crease.to.x === 0.5
+    )!.id;
     const standingIds = Array.from({ length: render3d.face_count }, (_, face) => face)
       .filter((face) => map.planeOf(face) === standing)
       .map((face) => r.scene.spatial.face_ids[face]!);
-    const refused = { status: 'refused', refusal: { code: 'fold_paper_held' }, fixes: [], faces: standingIds, vertices: [], edges: [hingeId] } as unknown as FoldEngineRefused;
+    const refused = {
+      status: 'refused',
+      refusal: { code: 'fold_paper_held' },
+      fixes: [],
+      faces: standingIds,
+      vertices: [],
+      edges: [hingeId],
+    } as unknown as FoldEngineRefused;
     render({ session, view: viewOf(r), toolState: tools([first]), refused });
     const overlays = out.current!.overlays;
     expect(overlays.locatedInk).toEqual(INKS.danger);
-    expect(overlays.held?.['crease-pattern'].lines).toEqual([[{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }]]);
+    expect(overlays.held?.['crease-pattern'].lines).toEqual([
+      [
+        { x: 0.5, y: 0 },
+        { x: 0.5, y: 1 },
+      ],
+    ]);
     expect(overlays.held?.folded.lines).toHaveLength(1);
     expect(overlays.held?.folded.ink).toEqual(INKS.danger);
     expect(overlays.faceFills).toHaveLength(2);
@@ -458,7 +632,8 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     const r = await raised([FOLD_QUARTER], RAISE_FOLDED);
     const asked: Asked = { marks: [], analyses: 0 };
     const session = sessionOver(r, asked);
-    const axiom = (picks: readonly FoldPick[] = []) => tools(picks, { tool: 'precrease', lineMode: 'axiom-1' });
+    const axiom = (picks: readonly FoldPick[] = []) =>
+      tools(picks, { tool: 'precrease', lineMode: 'axiom-1' });
     render({ session, view: viewOf(r), toolState: axiom() });
     settle(r, r.defaultView);
     const map = (await until(() => out.current!.tools.picking, 'the picking')).map;
@@ -475,11 +650,18 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     expect(out.current!.overlays.faceFills).toBeNull();
     // The table's far corner: offered once the table's landmarks are in, as the first pick saw the table.
     const tableCorner = map.sheet([0, 1])!;
-    const hit = await until(() => (hitOn('folded', tableCorner, one)?.pick ? hitOn('folded', tableCorner, one) : null), 'the table’s corner offered');
+    const hit = await until(
+      () => (hitOn('folded', tableCorner, one)?.pick ? hitOn('folded', tableCorner, one) : null),
+      'the table’s corner offered'
+    );
     expect(hit.pick).toMatchObject({ kind: 'point', sheet: [0, 1], placed: { plane: table } });
     // Taken there, the first pick is that same place on the table's paper: its corner (½, 0).
     expect(hit.retaken).toHaveLength(1);
-    expect(hit.retaken![0]).toMatchObject({ kind: 'point', sheet: [0.5, 0], placed: { plane: table } });
+    expect(hit.retaken![0]).toMatchObject({
+      kind: 'point',
+      sheet: [0.5, 0],
+      placed: { plane: table },
+    });
     expect(map.planeOf(map.facesAt(hit.retaken![0]!.placed!.on)[0]!)).toBe(table);
     // The standing plane's own targets are offered as before, the first pick as it is.
     const standingHit = hitOn('folded', map.sheet([0.75, 1])!, one);
@@ -497,21 +679,48 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     const dimmedBut = (lit: readonly number[]) => foldPlacedDimFills(r.scene, lit, INKS.ground);
     expect(out.current!.tools.picks.retakePlanes).toEqual([table, standing]);
     expect(out.current!.overlays.faceFills).toEqual(dimmedBut([table]));
-    const heldPaper = { status: 'refused', refusal: { code: 'fold_paper_held' }, fixes: [], faces: [], vertices: [] } as unknown as FoldEngineRefused;
+    const heldPaper = {
+      status: 'refused',
+      refusal: { code: 'fold_paper_held' },
+      fixes: [],
+      faces: [],
+      vertices: [],
+    } as unknown as FoldEngineRefused;
     render({ session, view: viewOf(r), toolState: axiom(picks), refused: heldPaper });
     expect(out.current!.overlays.faceFills).toEqual(dimmedBut([table, standing]));
     render({ session, view: viewOf(r), toolState: axiom(picks) });
     const calls = { ...r.e.calls, ...r.e.plane };
-    const roots = axiomRootsWithSections(calls, r.state, axiomLineOfPicks('axiom-1', picks)!, null, picks[0]!.placed!.on);
-    if (roots.candidates.status !== 'ok') throw new Error(`refused: ${JSON.stringify(roots.candidates)}`);
+    const roots = axiomRootsWithSections(
+      calls,
+      r.state,
+      axiomLineOfPicks('axiom-1', picks)!,
+      null,
+      picks[0]!.placed!.on
+    );
+    if (roots.candidates.status !== 'ok')
+      throw new Error(`refused: ${JSON.stringify(roots.candidates)}`);
     const built = buildFoldStep(
-      { kind: 'precrease', precreaseDirection: 'mountain', lineMode: 'axiom-1', picks, candidate: roots.candidates.candidates[0]!, swapped: false, seed: FOLD_EVERY_LAYER },
+      {
+        kind: 'precrease',
+        precreaseDirection: 'mountain',
+        lineMode: 'axiom-1',
+        picks,
+        candidate: roots.candidates.candidates[0]!,
+        swapped: false,
+        seed: FOLD_EVERY_LAYER,
+      },
       index
     );
     if (built.status !== 'built') throw new Error(built.status);
     expect(r.e.calls.step(r.state, built.op, built.choices).status).toBe('ok');
     // Not taken again, the corner (1, 0) is no point of the table's paper: the line would be refused.
-    const asPicked = axiomRootsWithSections(calls, r.state, axiomLineOfPicks('axiom-1', [first, hit.pick!])!, null, picks[0]!.placed!.on);
+    const asPicked = axiomRootsWithSections(
+      calls,
+      r.state,
+      axiomLineOfPicks('axiom-1', [first, hit.pick!])!,
+      null,
+      picks[0]!.placed!.on
+    );
     expect(asPicked.candidates.status).not.toBe('ok');
     // Where the hinge meets the edge, the sheet's own point is both planes' paper: kept as it is on each.
     const hingeEnd = hitOn('crease-pattern', { x: 0.5, y: 1 }, axiom())!.pick!;
@@ -520,18 +729,39 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     expect(open[1]!.papers?.[0]?.sheet).toEqual([0.5, 1]);
     // Picked there on the table, the standing half's paper at that place is the hinge's end and, folded onto
     // it, the quarter's corner (1, 1): neither is offered, as each would be the first pick again.
-    const onTable: FoldPick = { ...hingeEnd, placed: foldPlacedPickStamp(map, 'crease-pattern', { x: 0.5, y: 1 }, hingeEnd, table)! };
-    const standingPlaces = foldPlacedOpenPlanes(map, [onTable])!.find(({ plane }) => plane === standing)!.places![0]!;
+    const onTable: FoldPick = {
+      ...hingeEnd,
+      placed: foldPlacedPickStamp(map, 'crease-pattern', { x: 0.5, y: 1 }, hingeEnd, table)!,
+    };
+    const standingPlaces = foldPlacedOpenPlanes(map, [onTable])!.find(
+      ({ plane }) => plane === standing
+    )!.places![0]!;
     expect(standingPlaces.some(([x, y]) => Math.hypot(x - 1, y - 1) < 1e-9)).toBe(true);
     const fromTable = axiom([onTable]);
     render({ session, view: viewOf(r), toolState: fromTable });
     const foldEnd = { x: 0.75, y: 1 };
-    const along = await until(() => (hitOn('crease-pattern', foldEnd, fromTable)?.pick ? hitOn('crease-pattern', foldEnd, fromTable) : null), 'the standing half offered');
+    const along = await until(
+      () =>
+        hitOn('crease-pattern', foldEnd, fromTable)?.pick
+          ? hitOn('crease-pattern', foldEnd, fromTable)
+          : null,
+      'the standing half offered'
+    );
     expect(along.pick).toMatchObject({ sheet: [0.75, 1], placed: { plane: standing } });
     expect(along.retaken?.[0]).toMatchObject({ sheet: [0.5, 1], placed: { plane: standing } });
     expect(hitOn('crease-pattern', { x: 1, y: 1 }, fromTable)?.pick ?? null).toBeNull();
     // A line, or a free line's end, is in its own plane: nothing opens.
-    expect(foldPlacedOpenPlanes(map, [{ kind: 'free', pane: 'folded', scene: { x: 0, y: 0 }, sheet: [1, 0], placed: first.placed! }])).toBeNull();
+    expect(
+      foldPlacedOpenPlanes(map, [
+        {
+          kind: 'free',
+          pane: 'folded',
+          scene: { x: 0, y: 0 },
+          sheet: [1, 0],
+          placed: first.placed!,
+        },
+      ])
+    ).toBeNull();
   });
 
   it('says which paper touches a point where it lies: joined there, or only in contact, and none off the face', async () => {
@@ -539,8 +769,10 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     const map = r.mapAt(r.defaultView);
     const standing = planeOfPoint(map, [0.625, 0.5]);
     const table = planeOfPoint(map, TABLE_POINT);
-    const faceOn = (sheet: SheetPoint, plane: number) => map.facesAt(sheet).find((face) => map.planeOf(face) === plane)!;
-    const onTable = (papers: readonly FoldPaperAt[]) => papers.filter(({ face }) => map.planeOf(face) === table);
+    const faceOn = (sheet: SheetPoint, plane: number) =>
+      map.facesAt(sheet).find((face) => map.planeOf(face) === plane)!;
+    const onTable = (papers: readonly FoldPaperAt[]) =>
+      papers.filter(({ face }) => map.planeOf(face) === table);
     // The hinge's end: the table's paper holds the same sheet point, joined to the standing half there.
     const joined = onTable(map.touching(faceOn([0.5, 1], standing), [0.5, 1]));
     expect(joined.length).toBeGreaterThan(0);
@@ -557,7 +789,8 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
   it('keeps a target two open planes offer at one place on the first pick’s plane, and opens Axiom 5’s line on another plane the points touch', async () => {
     const r = await raised([FOLD_QUARTER], RAISE_FOLDED);
     const session = sessionOver(r, { marks: [], analyses: 0 });
-    const axiom5 = (picks: readonly FoldPick[] = []) => tools(picks, { tool: 'precrease', lineMode: 'axiom-5' });
+    const axiom5 = (picks: readonly FoldPick[] = []) =>
+      tools(picks, { tool: 'precrease', lineMode: 'axiom-5' });
     render({ session, view: viewOf(r), toolState: axiom5() });
     settle(r, r.defaultView);
     const map = (await until(() => out.current!.tools.picking, 'the picking')).map;
@@ -572,12 +805,21 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     expect(out.current!.tools.picks.planes).toEqual([standing, table]);
     // The hinge's end is both planes' paper, drawn at one place on the crease pattern: each plane offers it, the
     // first pick's keeps it, and the first pick stays as it is.
-    const tableFrom = foldPlacedOpenPlanes(map, [first])!.find(({ plane }) => plane === table)!.from;
-    const tableIndex = await until(() => out.current!.tools.picking?.index(table, tableFrom), 'the table as the first pick saw it');
+    const tableFrom = foldPlacedOpenPlanes(map, [first])!.find(
+      ({ plane }) => plane === table
+    )!.from;
+    const tableIndex = await until(
+      () => out.current!.tools.picking?.index(table, tableFrom),
+      'the table as the first pick saw it'
+    );
     const standingIndex = out.current!.tools.picking!.index(standing, first.placed)!;
     const hingeEnd = { x: 0.5, y: 1 };
-    expect(resolveFoldPick(tableIndex, 'crease-pattern', hingeEnd, RADII, POINTS)).toMatchObject({ sheet: [0.5, 1] });
-    expect(resolveFoldPick(standingIndex, 'crease-pattern', hingeEnd, RADII, POINTS)).toMatchObject({ sheet: [0.5, 1] });
+    expect(resolveFoldPick(tableIndex, 'crease-pattern', hingeEnd, RADII, POINTS)).toMatchObject({
+      sheet: [0.5, 1],
+    });
+    expect(resolveFoldPick(standingIndex, 'crease-pattern', hingeEnd, RADII, POINTS)).toMatchObject(
+      { sheet: [0.5, 1] }
+    );
     const tie = hitOn('crease-pattern', hingeEnd, one)!;
     expect(tie.pick).toMatchObject({ kind: 'point', sheet: [0.5, 1], placed: { plane: standing } });
     expect(tie.retaken).toBeUndefined();
@@ -590,8 +832,16 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     const edge = hitOn('crease-pattern', { x: 0, y: 0.5 }, two, LINES)!;
     expect(edge.pick).toMatchObject({ kind: 'segment', placed: { plane: table } });
     expect(edge.retaken).toHaveLength(2);
-    expect(edge.retaken![0]).toMatchObject({ kind: 'point', sheet: [0.5, 0], placed: { plane: table } });
-    expect(edge.retaken![1]).toMatchObject({ kind: 'point', sheet: [0.5, 1], placed: { plane: table } });
+    expect(edge.retaken![0]).toMatchObject({
+      kind: 'point',
+      sheet: [0.5, 0],
+      placed: { plane: table },
+    });
+    expect(edge.retaken![1]).toMatchObject({
+      kind: 'point',
+      sheet: [0.5, 1],
+      placed: { plane: table },
+    });
   });
 
   it('picks the layers under a click on a refused crease’s flap in Existing crease mode, never a crease in its place', async () => {
@@ -608,17 +858,42 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     const view = viewOf(r);
     const shown: MutableRefObject<VerbsMounted | null> = { current: null };
     const mount = (preview: FoldToolPreview) =>
-      act(() => root?.render(<VerbsHarness session={session} view={view} tools={foldTools} preview={preview} outRef={shown} />));
+      act(() =>
+        root?.render(
+          <VerbsHarness
+            session={session}
+            view={view}
+            tools={foldTools}
+            preview={preview}
+            outRef={shown}
+          />
+        )
+      );
     mount(located(null));
-    act(() => shown.current?.placed.onSettled({ ...r.drawnAt(r.defaultView), scene: r.scene, built: r.built }));
+    act(() =>
+      shown.current?.placed.onSettled({
+        ...r.drawnAt(r.defaultView),
+        scene: r.scene,
+        built: r.built,
+      })
+    );
     const picking = await until(() => shown.current?.placed.picking, 'the picking');
     const standing = planeOfPoint(picking.map, [0.625, 0.5]);
-    const index = await until(() => shown.current?.placed.picking?.index(standing), 'the standing plane');
+    const index = await until(
+      () => shown.current?.placed.picking?.index(standing),
+      'the standing plane'
+    );
     // The quarter's crease, folded flat on the standing half, picked on the crease pattern: located, and refused.
     const at = { x: 0.75, y: 0.5 };
-    const crease = resolveFoldPick(index, 'crease-pattern', at, RADII, { snap: 'crease-required', edges: false, free: false });
+    const crease = resolveFoldPick(index, 'crease-pattern', at, RADII, {
+      snap: 'crease-required',
+      edges: false,
+      free: false,
+    });
     if (crease?.kind !== 'segment') throw new Error('no crease');
-    act(() => foldTools.pick(foldPlacedStamped(picking.map, 'crease-pattern', at, crease, standing)));
+    act(() =>
+      foldTools.pick(foldPlacedStamped(picking.map, 'crease-pattern', at, crease, standing))
+    );
     const picks = foldTools.store.getState().picks;
     expect(picks).toHaveLength(1);
     mount(located(HELD_PAPER));
@@ -626,7 +901,13 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     // The quarter, the paper that crease moves, off every crease. A first click there takes the hinge the half
     // it lies on stands on (`foldFlapHinge`), another crease than the refused one — never in the refused one's place.
     const quarter = { x: 0.875, y: 0.5 };
-    expect(foldFlapHinge(r.scene, index, 'crease-pattern', quarter)).toMatchObject({ kind: 'segment', sheet: [[0.5, 0], [0.5, 1]] });
+    expect(foldFlapHinge(r.scene, index, 'crease-pattern', quarter)).toMatchObject({
+      kind: 'segment',
+      sheet: [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+    });
     expect(shown.current!.verbs.hitTest('crease-pattern', quarter, RADII)?.pick ?? null).toBeNull();
     // On the folded pane, a click on the quarter picks the layers there.
     const flap = shown.current!.placed.picking!.map.sheet([0.875, 0.5])!;
@@ -651,7 +932,13 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     // A valley along x = 0.8 across the standing flap, its far part moving: the engine's own analysis on the 3D state.
     const op: FoldPlainOp = {
       kind: 'valley',
-      line: { via: 'free', through: [[0.8, 0.5], [0.8, 1]] },
+      line: {
+        via: 'free',
+        through: [
+          [0.8, 0.5],
+          [0.8, 1],
+        ],
+      },
       moving: [0.9, 0.75],
       seed: { scope: 'all' },
       landing: { kind: 'outer' },
@@ -669,7 +956,9 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     const movingFaces = analysed.analysis.moving.map((id) => r.scene.spatial.face_ids.indexOf(id));
     const clipped = fills.find((fill) => fill.clip);
     expect(clipped).toBeDefined();
-    expect(new Set(clipped!.faces)).toEqual(new Set(movingFaces.filter((face) => map.planeOf(face) === standing)));
+    expect(new Set(clipped!.faces)).toEqual(
+      new Set(movingFaces.filter((face) => map.planeOf(face) === standing))
+    );
     // At rest, every corner of the plane's faces lies on the clip's side the line puts it on, read in the plane's frame.
     const [nx, ny, nz, w] = clipped!.clip!;
     const { line, side } = analysed.analysis;
@@ -681,7 +970,11 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     for (const face of map.planeFaces(standing)) {
       for (const v of material.faces[face]!) {
         const at = [positions[v * 3]!, positions[v * 3 + 1]!, positions[v * 3 + 2]!] as const;
-        const model = kernelToModel(r.built.kernel, [at[0] + r.built.centroid[0], -at[2] + r.built.centroid[1], at[1] + r.built.centroid[2]]);
+        const model = kernelToModel(r.built.kernel, [
+          at[0] + r.built.centroid[0],
+          -at[2] + r.built.centroid[1],
+          at[1] + r.built.centroid[2],
+        ]);
         const planar = inPlaneFrame(frame, model);
         const flat = sign * (line.n[0] * planar.x + line.n[1] * planar.y - line.d);
         const cut = nx * at[0] + ny * at[1] + nz * at[2] + w;
@@ -694,7 +987,10 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     expect(checked).toBeGreaterThan(4);
     // Turned to another view: the picks' map is rebuilt there, the fills on the mesh are the same.
     settle(r, lookingFrom([1, 0.4, 0.6]));
-    await until(() => out.current!.tools.picking?.map !== map && out.current!.tools.picking, 'the turned frame');
+    await until(
+      () => out.current!.tools.picking?.map !== map && out.current!.tools.picking,
+      'the turned frame'
+    );
     expect(out.current!.overlays.faceFills).toEqual(fills);
   });
 
@@ -708,21 +1004,45 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     const standing = planeOfPoint(restMap, [0.75, 0.75]);
     const material = r.scene.spatial.render.material!;
     const rest = r.built.mesh.positions;
-    const [p, q, s] = material.faces[restMap.planeFaces(standing)[0]!]!.slice(0, 3).map((v) => [rest[3 * v]!, rest[3 * v + 1]!, rest[3 * v + 2]!]);
+    const [p, q, s] = material.faces[restMap.planeFaces(standing)[0]!]!.slice(0, 3).map((v) => [
+      rest[3 * v]!,
+      rest[3 * v + 1]!,
+      rest[3 * v + 2]!,
+    ]);
     const u = [q![0]! - p![0]!, q![1]! - p![1]!, q![2]! - p![2]!];
     const v = [s![0]! - p![0]!, s![1]! - p![1]!, s![2]! - p![2]!];
-    const normal = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    const normal = [
+      u[1]! * v[2]! - u[2]! * v[1]!,
+      u[2]! * v[0]! - u[0]! * v[2]!,
+      u[0]! * v[1]! - u[1]! * v[0]!,
+    ];
     const length = Math.hypot(...normal);
     const shift = normal.map((n) => (0.12 * r.built.mesh.radius * n) / length);
-    const spread = { ...r.built.mesh, positions: Float32Array.from(rest, (value, i) => value + shift[i % 3]!) };
-    act(() => out.current?.tools.onSettled({ ...r.drawnAt(r.defaultView), mesh: spread, scene: r.scene, built: r.built }));
+    const spread = {
+      ...r.built.mesh,
+      positions: Float32Array.from(rest, (value, i) => value + shift[i % 3]!),
+    };
+    act(() =>
+      out.current?.tools.onSettled({
+        ...r.drawnAt(r.defaultView),
+        mesh: spread,
+        scene: r.scene,
+        built: r.built,
+      })
+    );
     const map = (await until(() => out.current!.tools.picking, 'the picking')).map;
     await until(() => out.current!.tools.picking?.index(standing), 'the standing plane');
     const first = clickOn([0.9, 0.8]);
     // A valley along x = 0.8 across the standing flap's two layers, located.
     const op: FoldPlainOp = {
       kind: 'valley',
-      line: { via: 'free', through: [[0.8, 0.5], [0.8, 1]] },
+      line: {
+        via: 'free',
+        through: [
+          [0.8, 0.5],
+          [0.8, 1],
+        ],
+      },
       moving: [0.9, 0.75],
       seed: { scope: 'all' },
       landing: { kind: 'outer' },
@@ -731,15 +1051,31 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     const analysed = r.e.calls.analyse(r.state, op);
     if (analysed.status !== 'ok') throw new Error(`refused: ${JSON.stringify(analysed)}`);
     const line = analysed.analysis.line;
-    const build: FoldStepBuild = { status: 'built', op, sceneLine: line, movingSign: 1, via: 'free', scope: 'all' };
-    render({ session, view: viewOf(r), toolState: tools([first]), analysis: analysed.analysis, build });
+    const build: FoldStepBuild = {
+      status: 'built',
+      op,
+      sceneLine: line,
+      movingSign: 1,
+      via: 'free',
+      scope: 'all',
+    };
+    render({
+      session,
+      view: viewOf(r),
+      toolState: tools([first]),
+      analysis: analysed.analysis,
+      build,
+    });
     const index = out.current!.tools.toolView.index!;
     const located = out.current!.overlays.located!;
     // Face by face: a piece across each cell of the plane the line crosses, each where the frame drew its face.
     expect(located).toEqual(foldPlacedLocatedLines(index, map, line));
     expect(located.length).toBeGreaterThan(0);
     // On the paper drawn there: under each piece's middle, the standing flap's paper, at the line's place on the sheet.
-    const middle = ([a, b]: readonly [Point, Point]): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    const middle = ([a, b]: readonly [Point, Point]): Point => ({
+      x: (a.x + b.x) / 2,
+      y: (a.y + b.y) / 2,
+    });
     for (const piece of located) {
       const paper = map.paperAt(middle(piece));
       expect(paper?.plane).toBe(standing);
@@ -748,7 +1084,8 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     // Across the plane at rest, the line would stand off that paper, by what the spread moved it.
     const atRest = foldPlacedLocatedLine(index, line)!;
     const away = (point: Point, [a, b]: readonly [Point, Point]) =>
-      Math.abs((b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)) / Math.hypot(b.x - a.x, b.y - a.y);
+      Math.abs((b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)) /
+      Math.hypot(b.x - a.x, b.y - a.y);
     expect(Math.min(...located.map((piece) => away(middle(atRest), piece)))).toBeGreaterThan(0.01);
   });
 });

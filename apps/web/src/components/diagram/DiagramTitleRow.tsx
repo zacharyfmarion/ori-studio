@@ -13,7 +13,8 @@ import { TextAreaRow } from '../ui/fieldRows';
  */
 export function DiagramTitleRow() {
   const { t } = useTranslation();
-  const title = useWorkspaceStore((state) => state.diagram?.title) ?? titleBlockDefaultWords(t).title;
+  const title =
+    useWorkspaceStore((state) => state.diagram?.title) ?? titleBlockDefaultWords(t).title;
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const loadId = useWorkspaceStore((state) => state.diagramLoadId);
   return (
@@ -29,7 +30,9 @@ export function DiagramTitleRow() {
       rows={1}
       singleLine
       disabled={readOnly}
-      onCommit={(value, session) => useWorkspaceStore.getState().setDiagramTitle(value, { loadId, session })}
+      onCommit={(value, session) =>
+        useWorkspaceStore.getState().setDiagramTitle(value, { loadId, session })
+      }
     />
   );
 }

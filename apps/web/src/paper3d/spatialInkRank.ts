@@ -26,10 +26,7 @@ export interface SpatialRankTest {
  * which lays a plane's layers out whole in their `spatialLayerOrder`
  * (`spatialDrawLayout`), `position` each layer's place there: one per run
  * of layers next to each other. */
-export function spatialMaskRuns(
-  mask: readonly number[],
-  position: readonly number[]
-): number {
+export function spatialMaskRuns(mask: readonly number[], position: readonly number[]): number {
   const at = mask.map((layer) => position[layer]!).sort((a, b) => a - b);
   return at.filter((p, i) => i === 0 || p !== at[i - 1]! + 1).length;
 }
@@ -85,9 +82,7 @@ export function spatialRankFields(
       faces.reduce((n, f) => n + triangles[f]!, 0)
     );
     return sides.map((side, s) => {
-      const ordered = order.components.map((own) =>
-        s === 0 ? own : [...own].reverse()
-      );
+      const ordered = order.components.map((own) => (s === 0 ? own : [...own].reverse()));
       const rank: number[] = [];
       for (const own of ordered) own.forEach((layer, r) => (rank[layer] = r));
       const fieldOf = new Map<string, number>();
@@ -96,8 +91,7 @@ export function spatialRankFields(
         const c = order.component[mask[0]!]!;
         const own = ordered[c]!;
         const s0 = own.length - mask.length;
-        if (mask.some((l) => order.component[l] !== c || rank[l]! < s0))
-          return null;
+        if (mask.some((l) => order.component[l] !== c || rank[l]! < s0)) return null;
         const band = Math.floor((s0 - 1) / BAND);
         const foot = band * BAND;
         const key = `${c}:${band}`;
@@ -113,9 +107,7 @@ export function spatialRankFields(
           fields.push({
             plane,
             draws,
-            triangles: own
-              .slice(foot)
-              .reduce((n, layer) => n + layerTriangles[layer]!, 0),
+            triangles: own.slice(foot).reduce((n, layer) => n + layerTriangles[layer]!, 0),
           });
         }
         return { field, ref: s0 - foot };
@@ -164,10 +156,7 @@ export function spatialInkSchedule(
   fields: readonly Pick<SpatialRankField, 'triangles' | 'draws'>[],
   planeCount: number
 ): { rank: [boolean, boolean][]; work: [number, number][] } {
-  const work = Array.from(
-    { length: planeCount },
-    () => [0, 0] as [number, number]
-  );
+  const work = Array.from({ length: planeCount }, () => [0, 0] as [number, number]);
   const rank = runs.map(() => [false, false] as [boolean, boolean]);
   /** Per plane and side (`2 p + side`): the open window, its runs, what
    * their own masks draw in triangles and calls, and its last run's place
@@ -182,8 +171,7 @@ export function spatialInkSchedule(
     open.delete(key);
     const side = key & 1;
     const load = fields[window.field]!;
-    const takes =
-      load.triangles < window.masks && 1 + load.draws.length <= window.calls;
+    const takes = load.triangles < window.masks && 1 + load.draws.length <= window.calls;
     work[key >> 1]![side] += takes ? load.triangles : window.masks;
     if (takes) for (const r of window.runs) rank[r]![side] = true;
   };

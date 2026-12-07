@@ -11,6 +11,7 @@ import { foldImportFileOrder, foldImportFileRequest } from '../../../fold/io/fol
 import type { FoldImportQueueState, FoldImportVia } from '../../../fold/io/foldImportQueue';
 import { foldImportNotice, type FoldImportNoticeModel } from '../../../fold/io/foldImportRefusal';
 import { foldStepIsNumbered } from '../../../fold/io/foldStepPages';
+import type { FoldPaperSide } from '../../../fold/document/foldSequenceDocument';
 import { useFoldImportUiStore, type FoldImportOpening } from '../../../fold/io/foldImportUiStore';
 import { useFoldImportFlow } from '../../../fold/io/useFoldImport';
 import { useFoldStartingSheetFlow } from '../../../fold/io/useFoldStartingSheet';
@@ -37,7 +38,10 @@ export function FoldImportModal() {
 }
 
 /** Where the step goes, said under the choices (the design's footnote). */
-function placement(t: TFunction, snapshot: Pick<FoldSessionSnapshot, 'sequence' | 'cursor' | 'activePath'>): string {
+function placement(
+  t: TFunction,
+  snapshot: Pick<FoldSessionSnapshot, 'sequence' | 'cursor' | 'activePath'>
+): string {
   const steps = snapshot.sequence?.steps ?? [];
   if (steps.length === 0) {
     return t(
@@ -65,7 +69,9 @@ function placement(t: TFunction, snapshot: Pick<FoldSessionSnapshot, 'sequence' 
           'Adds a step after step {{number}}, its folded state computed from the creases.',
           { number: at }
         );
-  const branch = branches ? ` ${t('dialogs:foldImport.placement.branch', 'It starts a new branch.')}` : '';
+  const branch = branches
+    ? ` ${t('dialogs:foldImport.placement.branch', 'It starts a new branch.')}`
+    : '';
   return `${where}${branch} ${t(
     'dialogs:foldImport.placement.why',
     'Use it when the next state can’t be reached one fold at a time.'
@@ -76,7 +82,11 @@ function placement(t: TFunction, snapshot: Pick<FoldSessionSnapshot, 'sequence' 
  * The line under the picker: the file under way and, for several, how far
  * the batch has come; or, paused on a refusal, which file it stopped at.
  */
-function importStatus(t: TFunction, state: FoldImportFlowState, progress: FoldImportQueueState): string | null {
+function importStatus(
+  t: TFunction,
+  state: FoldImportFlowState,
+  progress: FoldImportQueueState
+): string | null {
   if (progress.status === 'running') {
     return progress.total > 1
       ? t('dialogs:foldImport.working.batch', 'Importing {{name}} ({{number}} of {{total}})…', {
@@ -88,11 +98,15 @@ function importStatus(t: TFunction, state: FoldImportFlowState, progress: FoldIm
   }
   if (state.phase === 'working') return workingLabel(t, state);
   if (progress.status === 'paused' && progress.total > 1) {
-    return t('dialogs:foldImport.batch.stopped', 'Stopped at {{name}}, file {{number}} of {{total}}.', {
-      name: progress.name,
-      number: progress.index + 1,
-      total: progress.total,
-    });
+    return t(
+      'dialogs:foldImport.batch.stopped',
+      'Stopped at {{name}}, file {{number}} of {{total}}.',
+      {
+        name: progress.name,
+        number: progress.index + 1,
+        total: progress.total,
+      }
+    );
   }
   return null;
 }
@@ -142,9 +156,13 @@ function FoldImportDialog({ opening }: { opening: FoldImportOpening }) {
   const updating = projectCp && !!request.stepId;
   const title = updating
     ? t('dialogs:foldImport.updateTitle', 'Update from CP')
-    : projectCp ? t('dialogs:foldImport.collapseTitle', 'Collapse from CP')
+    : projectCp
+      ? t('dialogs:foldImport.collapseTitle', 'Collapse from CP')
       : t('dialogs:foldImport.title', 'Import crease pattern');
-  const verbs = { searchLonger: () => void flow?.searchLonger() };
+  const verbs = {
+    searchLonger: () => void flow?.searchLonger(),
+    chooseUp: (side: FoldPaperSide) => void flow?.chooseUp(side),
+  };
   // A file under way makes the last one's refusal old news, while it is read and before the flow opens it.
   const notice =
     progress.status === 'running'
@@ -153,12 +171,17 @@ function FoldImportDialog({ opening }: { opening: FoldImportOpening }) {
         ? foldImportNotice(t, state.refusal, verbs)
         : state.phase === 'failed'
           ? // A failure is no refusal the user can act on: said plainly, reported by the flow's hook.
-            foldImportNotice(t, { kind: 'engine', refused: { refusal: { code: 'import_internal' } } }, verbs)
+            foldImportNotice(
+              t,
+              { kind: 'engine', refused: { refusal: { code: 'import_internal' } } },
+              verbs
+            )
           : null;
 
-  const searchable = notice && state.phase === 'refused' && state.searchLimited
-    ? { ...notice, actions: notice.actions.filter((action) => action.id !== 'search-longer') }
-    : notice;
+  const searchable =
+    notice && state.phase === 'refused' && state.searchLimited
+      ? { ...notice, actions: notice.actions.filter((action) => action.id !== 'search-longer') }
+      : notice;
   // Paused on a file with more after it: Skip leaves it out and goes on with them.
   const shownNotice =
     searchable && progress.status === 'paused' && progress.index < progress.total - 1
@@ -166,7 +189,11 @@ function FoldImportDialog({ opening }: { opening: FoldImportOpening }) {
           ...searchable,
           actions: [
             ...searchable.actions,
-            { id: 'skip-file', label: t('dialogs:foldImport.fix.skipFile', 'Skip this file'), run: () => queue?.skip() },
+            {
+              id: 'skip-file',
+              label: t('dialogs:foldImport.fix.skipFile', 'Skip this file'),
+              run: () => queue?.skip(),
+            },
           ],
         }
       : searchable;
@@ -187,7 +214,10 @@ function FoldImportDialog({ opening }: { opening: FoldImportOpening }) {
       notice={shownNotice}
       footer={
         state.phase !== 'idle' && state.request.kind === 'project-cp' && state.request.stepId
-          ? t('dialogs:foldImport.placement.update', 'Updates this Collapse step. Later steps and branches are kept and replayed; affected folds are marked Changed or Broken.')
+          ? t(
+              'dialogs:foldImport.placement.update',
+              'Updates this Collapse step. Later steps and branches are kept and replayed; affected folds are marked Changed or Broken.'
+            )
           : placement(t, { sequence, cursor, activePath })
       }
     />
@@ -218,7 +248,11 @@ function FoldStartingSheetDialog({ opening }: { opening: FoldImportOpening }) {
     state.phase === 'refused'
       ? foldImportNotice(t, state.refusal, verbs)
       : state.phase === 'failed'
-        ? foldImportNotice(t, { kind: 'engine', refused: { refusal: { code: 'import_internal' } } }, verbs)
+        ? foldImportNotice(
+            t,
+            { kind: 'engine', refused: { refusal: { code: 'import_internal' } } },
+            verbs
+          )
         : null;
   const outline = t(
     'dialogs:foldImport.placement.sheet',
@@ -228,8 +262,10 @@ function FoldStartingSheetDialog({ opening }: { opening: FoldImportOpening }) {
     steps > 0
       ? ` ${t('dialogs:foldImport.placement.sheetStartsOver', {
           count: steps,
-          defaultValue_one: 'The sequence starts over: its {{count}} step is cleared. Undo brings it back.',
-          defaultValue_other: 'The sequence starts over: its {{count}} steps are cleared. Undo brings them back.',
+          defaultValue_one:
+            'The sequence starts over: its {{count}} step is cleared. Undo brings it back.',
+          defaultValue_other:
+            'The sequence starts over: its {{count}} steps are cleared. Undo brings them back.',
         })}`
       : '';
 
@@ -248,7 +284,11 @@ function FoldStartingSheetDialog({ opening }: { opening: FoldImportOpening }) {
       multiple={false}
       busy={state.phase === 'working'}
       offerFigure={false}
-      status={state.phase === 'working' ? t('dialogs:foldImport.working.sheet', 'Reading the sheet…') : null}
+      status={
+        state.phase === 'working'
+          ? t('dialogs:foldImport.working.sheet', 'Reading the sheet…')
+          : null
+      }
       notice={notice}
       footer={`${outline}${startsOver}`}
     />
@@ -295,7 +335,13 @@ function ImportDialogFrame({
   // workspace, whose own target would otherwise never see the drag, and the
   // browser would open the file in place of the app.
   const onDragOver = (event: ReactDragEvent<HTMLElement>) => {
-    if (!dragCarriesFiles({ types: Array.from(event.dataTransfer.types), items: event.dataTransfer.items })) return;
+    if (
+      !dragCarriesFiles({
+        types: Array.from(event.dataTransfer.types),
+        items: event.dataTransfer.items,
+      })
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = 'copy';

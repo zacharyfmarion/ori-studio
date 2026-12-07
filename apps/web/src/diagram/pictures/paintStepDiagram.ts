@@ -37,7 +37,13 @@ import { STEP_DIAGRAM_LINE_WIDTH } from '../annotate/canvasInk';
 import type { PaperPage } from '../../lib/paper/paperPage';
 import type { PaperScene } from '../../lib/paper/paperScene';
 import { PT_TO_CSS_PX, type PaperStyle } from '../../lib/paper/paperStyle';
-import { PT_PER_CSS_PX, mmToCssPx, pageMarginPt, pagePtPerPx, paperSceneToSvg } from '../../lib/paper/paperSvg';
+import {
+  PT_PER_CSS_PX,
+  mmToCssPx,
+  pageMarginPt,
+  pagePtPerPx,
+  paperSceneToSvg,
+} from '../../lib/paper/paperSvg';
 import type { DiagramStyle } from '../document/diagramDocument';
 import { diagramPaperStyle, diagramSurfaceStyle } from './diagramPaperStyle';
 import { sceneUnderMarks, type CoveringMarks } from './sceneUnderMarks';
@@ -182,7 +188,12 @@ export function stepDiagramSceneUnderMarks(
   const box = stepDiagramSheetBox(model, mirrored, sheetMm);
   const longer = Math.max(box.width, box.height);
   if (!(longer > 0)) return scene;
-  return sceneUnderMarks(scene, covering, ([x, y]) => [box.x + x * longer, box.y + y * longer], longer);
+  return sceneUnderMarks(
+    scene,
+    covering,
+    ([x, y]) => [box.x + x * longer, box.y + y * longer],
+    longer
+  );
 }
 
 /**
@@ -196,7 +207,12 @@ export function paintStepDiagram(
   style: DiagramStyle,
   page: PaperPage,
   covering: CoveringMarks | null = null
-): { svg: string; widthPx: number; heightPx: number; frame: { x: number; y: number; width: number; height: number } } {
+): {
+  svg: string;
+  widthPx: number;
+  heightPx: number;
+  frame: { x: number; y: number; width: number; height: number };
+} {
   const scene = stepDiagramSceneUnderMarks(
     stepDiagramScene(model, mirrored, style, page.sheet.mm),
     model,

@@ -60,11 +60,13 @@ interface PaperExportedBase {
   scope: PaperExportScope;
 }
 
-export type PaperExportedEvent = PaperImageExportedEvent | (PaperExportedBase & {
-  format: 'obj';
-  /** A folded figure's OBJ, written with the dialog's spread or flat; absent for a mesh with no spread to set. */
-  objSpread?: PaperObjExportSpread;
-});
+export type PaperExportedEvent =
+  | PaperImageExportedEvent
+  | (PaperExportedBase & {
+      format: 'obj';
+      /** A folded figure's OBJ, written with the dialog's spread or flat; absent for a mesh with no spread to set. */
+      objSpread?: PaperObjExportSpread;
+    });
 
 /** Whether a folded figure's OBJ was written with its layers spread or flat. */
 export type PaperObjExportSpread = 'spread' | 'flat';
@@ -96,7 +98,10 @@ const RESOLUTION_BY_DPI: Readonly<Record<number, PaperExportResolution>> = {
 };
 
 /** The density as the picker names it: one of its presets, or `custom`; `none` for non-raster formats. */
-export function paperExportResolution(format: PaperExportFormat, pngDpi: number): PaperExportResolution {
+export function paperExportResolution(
+  format: PaperExportFormat,
+  pngDpi: number
+): PaperExportResolution {
   if (format !== 'png') return 'none';
   return RESOLUTION_BY_DPI[pngDpi] ?? 'custom';
 }
@@ -112,16 +117,20 @@ export function trackPaperExported(event: PaperExportedEvent): void {
     format: event.format,
     options_changed: event.optionsChanged ? 'yes' : 'no',
     scope: event.scope,
-    ...(event.format === 'obj' ? (event.objSpread ? { obj_spread: event.objSpread } : {}) : {
-      hidden_faces: event.hiddenFaces,
-      style: event.style,
-      background: event.background,
-      resolution: paperExportResolution(event.format, event.pngDpi),
-      ...(event.scope === 'all'
-        ? { page_count_bucket: bucketCount(event.pageCount, PAPER_EXPORT_PAGE_COUNT_BUCKETS) }
-        : {}),
-      ...(event.letters ? { letters: event.letters } : {}),
-      ...(event.highlights ? { highlights: event.highlights } : {}),
-    }),
+    ...(event.format === 'obj'
+      ? event.objSpread
+        ? { obj_spread: event.objSpread }
+        : {}
+      : {
+          hidden_faces: event.hiddenFaces,
+          style: event.style,
+          background: event.background,
+          resolution: paperExportResolution(event.format, event.pngDpi),
+          ...(event.scope === 'all'
+            ? { page_count_bucket: bucketCount(event.pageCount, PAPER_EXPORT_PAGE_COUNT_BUCKETS) }
+            : {}),
+          ...(event.letters ? { letters: event.letters } : {}),
+          ...(event.highlights ? { highlights: event.highlights } : {}),
+        }),
   });
 }

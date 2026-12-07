@@ -5,11 +5,7 @@ import {
   type SpatialDrawPlane,
   type SpatialPlaneSchedule,
 } from './spatialDrawPlan';
-import {
-  spatialInkSchedule,
-  spatialRankFields,
-  type SpatialInkOwnerWork,
-} from './spatialInkRank';
+import { spatialInkSchedule, spatialRankFields, type SpatialInkOwnerWork } from './spatialInkRank';
 import { spatialInkOwnership } from './spatialInkOwnership';
 
 type Range = { start: number; count: number };
@@ -53,10 +49,7 @@ export function prepareSpatialInkPlan(
   order: SpatialMeshOrder,
   planes: readonly SpatialDrawPlane[],
   indices: Uint32Array,
-  schedule: readonly SpatialPlaneSchedule[] = spatialDrawSchedule(
-    order.ranges.length,
-    order.planes
-  )
+  schedule: readonly SpatialPlaneSchedule[] = spatialDrawSchedule(order.ranges.length, order.planes)
 ): SpatialInkGroup[] {
   const triangles = order.ranges.map((r) => r.faceIndexCount / 3);
   const { tests, runs: maskRuns, fields } = spatialRankFields(schedule, triangles);
@@ -85,22 +78,18 @@ export function prepareSpatialInkPlan(
       side.groups.forEach(({ mask }, g) => (byMask[mask] ??= own[g]!.maskRanges));
       return byMask;
     });
-    const count = (list: readonly Range[]) =>
-      list.reduce((n, r) => n + r.count / 3, 0);
+    const count = (list: readonly Range[]) => list.reduce((n, r) => n + r.count / 3, 0);
     const coverage = sides.map((side, s) =>
       layers.cyclic
         ? side.groups.reduce(
             (n, { faces, mask }) =>
-              n +
-              count(ranges[s]![mask]!) +
-              faces.reduce((m, f) => m + triangles[f]!, 0),
+              n + count(ranges[s]![mask]!) + faces.reduce((m, f) => m + triangles[f]!, 0),
             0
           )
         : 0
     );
     const frontOf: number[] = [];
-    for (const { faces, mask } of front.groups)
-      for (const f of faces) frontOf[f] = mask;
+    for (const { faces, mask } of front.groups) for (const f of faces) frontOf[f] = mask;
     const shared = new Map<number, SpatialInkOwner>();
     for (const { faces, mask: b } of back.groups)
       for (const face of faces) {
@@ -113,10 +102,7 @@ export function prepareSpatialInkPlan(
           const test = [tests[p]![0]![f], tests[p]![1]![b]];
           works.set(owner, {
             plane: p,
-            masks: [
-              count(owner.front) + coverage[0]!,
-              count(owner.back) + coverage[1]!,
-            ],
+            masks: [count(owner.front) + coverage[0]!, count(owner.back) + coverage[1]!],
             runs: [maskRuns[p]![0]![f]!, maskRuns[p]![1]![b]!],
             fields: [test[0]?.field ?? -1, test[1]?.field ?? -1],
           });

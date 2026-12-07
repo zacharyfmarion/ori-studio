@@ -91,10 +91,7 @@ export function bpPackingSheetFrame(sheet: OristudioBpSheet): BpSheetFrame {
 
 export function bpPackingPaperRect(sheet: OristudioBpSheet): PlotRect {
   const frame = bpPackingSheetFrame(sheet);
-  const scale = Math.min(
-    BASE_SHEET_RECT.width / frame.spanX,
-    BASE_SHEET_RECT.height / frame.spanY
-  );
+  const scale = Math.min(BASE_SHEET_RECT.width / frame.spanX, BASE_SHEET_RECT.height / frame.spanY);
   const rectWidth = frame.spanX * scale;
   const rectHeight = frame.spanY * scale;
   return {
@@ -240,7 +237,6 @@ export function bpArcPathThickness(path: readonly OristudioBpArcPoint[]): number
     radius <= half ? radius : radius - Math.sqrt(radius * radius - half * half);
   return sagitta(Math.abs(first.r)) + sagitta(Math.abs(second.r));
 }
-
 
 /**
  * Renders an arc outline as an SVG path `d`, mirroring BP's canvas drawing of an
@@ -661,7 +657,8 @@ export function getBpPackingWorldRect(
     }
   }
 
-  for (const primitive of packing.graphics) includePrimitive(bounds, primitive, packing.sheet, paperRect);
+  for (const primitive of packing.graphics)
+    includePrimitive(bounds, primitive, packing.sheet, paperRect);
 
   return {
     x: bounds.minX - WORLD_PADDING,
@@ -678,11 +675,17 @@ function includePrimitive(
   paperRect: PlotRect
 ): void {
   if (primitive.kind === 'line') {
-    includePoints(bounds, primitive.points.map((point) => bpPackingPointToSvg(point, sheet, paperRect)));
+    includePoints(
+      bounds,
+      primitive.points.map((point) => bpPackingPointToSvg(point, sheet, paperRect))
+    );
     return;
   }
   if (primitive.kind === 'polyline' || primitive.kind === 'polygon') {
-    includePoints(bounds, primitive.points.map((point) => bpPackingPointToSvg(point, sheet, paperRect)));
+    includePoints(
+      bounds,
+      primitive.points.map((point) => bpPackingPointToSvg(point, sheet, paperRect))
+    );
     return;
   }
   if (primitive.kind === 'circle') {

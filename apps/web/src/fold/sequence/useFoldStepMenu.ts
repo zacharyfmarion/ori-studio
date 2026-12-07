@@ -2,7 +2,10 @@ import { useCallback, type MouseEvent as ReactMouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { handleMenuAction } from '../../commands/menuActions';
 import { runContextMenuAction } from '../../menus/context/contextMenuRun';
-import { useContextMenuController, type ContextMenuController } from '../../menus/context/useContextMenuController';
+import {
+  useContextMenuController,
+  type ContextMenuController,
+} from '../../menus/context/useContextMenuController';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { FOLD_SHEET_KEY } from '../document/foldStepTree';
 import { currentFoldActions } from './foldCommands';

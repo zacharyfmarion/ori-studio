@@ -41,17 +41,34 @@ function rows(): Record<string, string> {
 }
 
 const heading = () => host.querySelector('h3')?.textContent;
-const notices = () => [...host.querySelectorAll('[role="status"], [role="alert"]')].map((n) => n.textContent);
+const notices = () =>
+  [...host.querySelectorAll('[role="status"], [role="alert"]')].map((n) => n.textContent);
 const section = (title: string) =>
-  [...host.querySelectorAll('[role="group"]')].find((group) => group.getAttribute('aria-label') === title);
+  [...host.querySelectorAll('[role="group"]')].find(
+    (group) => group.getAttribute('aria-label') === title
+  );
 
-const DIFF: FoldCreaseDiff = { added: { mountain: 1, valley: 1, flat: 0 }, refolded: 0, reversed: 0, unfolded: 0 };
+const DIFF: FoldCreaseDiff = {
+  added: { mountain: 1, valley: 1, flat: 0 },
+  refolded: 0,
+  reversed: 0,
+  unfolded: 0,
+};
 
 const VALLEY_STEP: FoldStepPaneStep = {
   words: {
     op: 'fold',
     direction: 'valley',
-    line: { via: 'axiom', axiom: 2, inputs: [{ kind: 'corner', corner: 'sw' }, { kind: 'corner', corner: 'ne' }], moving: [1], inHalf: true },
+    line: {
+      via: 'axiom',
+      axiom: 2,
+      inputs: [
+        { kind: 'corner', corner: 'sw' },
+        { kind: 'corner', corner: 'ne' },
+      ],
+      moving: [1],
+      inHalf: true,
+    },
     scope: { kind: 'all' },
   },
   number: 2,
@@ -87,17 +104,36 @@ describe('FoldStepPane', () => {
       Flat: '1',
     });
     // The layer count explains what a layer is.
-    expect(host.querySelector('[data-field-help]')?.getAttribute('aria-label')).toContain('deepest stack');
+    expect(host.querySelector('[data-field-help]')?.getAttribute('aria-label')).toContain(
+      'deepest stack'
+    );
   });
 
   it('says how far a 3D step’s fold goes: its badge, its sentence and a Fold angle row', () => {
-    const raised: FoldStepPaneStep = { ...VALLEY_STEP, words: { ...VALLEY_STEP.words, angle: { change: 'partial', degrees: 90 } } as FoldSentenceStep };
+    const raised: FoldStepPaneStep = {
+      ...VALLEY_STEP,
+      words: {
+        ...VALLEY_STEP.words,
+        angle: { change: 'partial', degrees: 90 },
+      } as FoldSentenceStep,
+    };
     render({ step: raised, startSide: 'front' });
     expect(host.querySelector('header')?.textContent).toBe('Step 2Valley 90°');
-    expect(host.textContent).toContain('Valley fold the top-right corner towards the bottom-left corner, to 90°.');
+    expect(host.textContent).toContain(
+      'Valley fold the top-right corner towards the bottom-left corner, to 90°.'
+    );
     expect(rows()).toMatchObject({ Operation: 'Valley fold', 'Fold angle': '90°' });
     // Folded flat on 3D paper, the row still says how far: 180°.
-    render({ step: { ...raised, words: { ...VALLEY_STEP.words, angle: { change: 'none', degrees: 180 } } as FoldSentenceStep }, startSide: 'front' });
+    render({
+      step: {
+        ...raised,
+        words: {
+          ...VALLEY_STEP.words,
+          angle: { change: 'none', degrees: 180 },
+        } as FoldSentenceStep,
+      },
+      startSide: 'front',
+    });
     expect(rows()['Fold angle']).toBe('180°');
     expect(host.querySelector('header')?.textContent).toBe('Step 2Valley');
     // A flat step has no such row.
@@ -108,7 +144,12 @@ describe('FoldStepPane', () => {
   it('says a reverse fold by its kind, its opening, its layer order and its blocks', () => {
     render({
       step: {
-        words: { op: 'reverse', kind: 'inside', line: { via: 'free' }, scope: { kind: 'flaps', flaps: 1 } },
+        words: {
+          op: 'reverse',
+          kind: 'inside',
+          line: { via: 'free' },
+          scope: { kind: 'flaps', flaps: 1 },
+        },
         number: 3,
         layers: 2,
         creases: { mountain: 2, valley: 4, flat: 0 },
@@ -119,7 +160,9 @@ describe('FoldStepPane', () => {
       startSide: 'front',
     });
     expect(host.querySelector('header')?.textContent).toBe('Step 3Inside reverse');
-    expect(host.textContent).toContain('Inside reverse fold along the line drawn, reversing only the flap shown.');
+    expect(host.textContent).toContain(
+      'Inside reverse fold along the line drawn, reversing only the flap shown.'
+    );
     expect(rows()).toMatchObject({
       Operation: 'Inside reverse fold',
       Line: 'Free line',
@@ -176,7 +219,11 @@ describe('FoldStepPane', () => {
       },
       startSide: 'front',
     });
-    expect(rows()).toMatchObject({ Operation: 'Mountain fold and tuck', Line: 'Free line', Blocks: '1' });
+    expect(rows()).toMatchObject({
+      Operation: 'Mountain fold and tuck',
+      Line: 'Free line',
+      Blocks: '1',
+    });
     expect(rows()).not.toHaveProperty('Opening');
     expect(rows()).not.toHaveProperty('Second line');
   });
@@ -191,15 +238,29 @@ describe('FoldStepPane', () => {
       status: 'ok',
       compound: { blocks: 3, opening: null, orderChosen: false, blocksOf: 'vertex' },
     });
-    render({ step: vertex({ op: 'vertex', fold: 'petal', direction: 'valley', form: { hinge: 'points' } }), startSide: 'front' });
-    expect(host.textContent).toContain('Petal-fold the flap, creasing its hinge as it lifts.');
-    expect(rows()).toMatchObject({ Operation: 'Petal fold', Hinge: 'Two points, creased by the fold' });
     render({
-      step: vertex({ op: 'vertex', fold: 'swivel', direction: 'valley', form: { swivel: 'edge', target: 'crease', ridge: 'foot' } }),
+      step: vertex({ op: 'vertex', fold: 'petal', direction: 'valley', form: { hinge: 'points' } }),
+      startSide: 'front',
+    });
+    expect(host.textContent).toContain('Petal-fold the flap, creasing its hinge as it lifts.');
+    expect(rows()).toMatchObject({
+      Operation: 'Petal fold',
+      Hinge: 'Two points, creased by the fold',
+    });
+    render({
+      step: vertex({
+        op: 'vertex',
+        fold: 'swivel',
+        direction: 'valley',
+        form: { swivel: 'edge', target: 'crease', ridge: 'foot' },
+      }),
       startSide: 'front',
     });
     expect(host.textContent).toContain('Swivel the edge onto the crease, pivoting at the point.');
-    expect(rows()).toMatchObject({ 'Lands on': 'Existing crease or edge', Ridge: 'Square to the edge' });
+    expect(rows()).toMatchObject({
+      'Lands on': 'Existing crease or edge',
+      Ridge: 'Square to the edge',
+    });
     expect(rows()).not.toHaveProperty('Hinge');
   });
 
@@ -233,7 +294,10 @@ describe('FoldStepPane', () => {
           previewReveal: vi.fn(),
           disabled: false,
           kinds: [choice('affine', 'Affine', false), choice('depth', 'Depth', true)],
-          directions: [choice('down', 'Deeper layers down', true), choice('up', 'Deeper layers up', false)],
+          directions: [
+            choice('down', 'Deeper layers down', true),
+            choice('up', 'Deeper layers up', false),
+          ],
           keeps: [],
           preview: vi.fn(),
           commit: vi.fn(),
@@ -247,10 +311,14 @@ describe('FoldStepPane', () => {
     expect(host.querySelector('textarea')).toBeNull();
     expect(spread?.textContent).toContain('As an earlier step sets it.');
     expect(spread?.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
-    expect(spread?.querySelector('input[type="range"]')?.getAttribute('aria-label')).toBe('Spread amount');
+    expect(spread?.querySelector('input[type="range"]')?.getAttribute('aria-label')).toBe(
+      'Spread amount'
+    );
     act(() => (spread?.querySelector('[role="switch"]') as HTMLElement).click());
     expect(toggle).toHaveBeenCalledOnce();
-    act(() => (spread?.querySelector('button[aria-label="Deeper layers up"]') as HTMLElement).click());
+    act(() =>
+      (spread?.querySelector('button[aria-label="Deeper layers up"]') as HTMLElement).click()
+    );
     expect(choose).toHaveBeenCalledOnce();
     // The flat sheet has none to offer.
     render({ step: null, startSide: 'front', spread: null });
@@ -259,10 +327,15 @@ describe('FoldStepPane', () => {
 
   it('gives each kind of change its own line', () => {
     render({
-      step: { ...VALLEY_STEP, diff: { added: { mountain: 0, valley: 0, flat: 2 }, refolded: 1, reversed: 0, unfolded: 1 } },
+      step: {
+        ...VALLEY_STEP,
+        diff: { added: { mountain: 0, valley: 0, flat: 2 }, refolded: 1, reversed: 0, unfolded: 1 },
+      },
       startSide: 'front',
     });
-    const changes = [...host.querySelectorAll('[data-field-value] > span > span')].map((line) => line.textContent);
+    const changes = [...host.querySelectorAll('[data-field-value] > span > span')].map(
+      (line) => line.textContent
+    );
     expect(changes).toEqual(['Adds 2 precreases', 'Refolds 1 precrease', 'Unfolds 1 crease']);
   });
 
@@ -281,16 +354,25 @@ describe('FoldStepPane', () => {
       unfolded: 0,
       marks: count,
     });
-    const pinch: FoldStepPaneStep = { ...VALLEY_STEP, words: words({ kind: 'pinch', at: { kind: 'point' } }), diff: marks(2) };
+    const pinch: FoldStepPaneStep = {
+      ...VALLEY_STEP,
+      words: words({ kind: 'pinch', at: { kind: 'point' } }),
+      diff: marks(2),
+    };
     render({
       step: pinch,
       startSide: 'front',
-      pending: { words: words({ kind: 'segment', from: { kind: 'point' }, to: { kind: 'point' } }), diff: marks(1) },
+      pending: {
+        words: words({ kind: 'segment', from: { kind: 'point' }, to: { kind: 'point' } }),
+        diff: marks(1),
+      },
     });
     expect(rows()).toMatchObject({ Extent: 'Pinch', Changes: 'Adds 2 pinch marks' });
     expect(host.textContent).toContain('Crease only a short pinch at point P.');
     // The fold being made: a segment's mark.
-    expect([...host.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['Adds 1 crease mark']);
+    expect([...host.querySelectorAll('li')].map((item) => item.textContent)).toEqual([
+      'Adds 1 crease mark',
+    ]);
     // A precrease of the whole line says so; any other fold has no Extent row.
     render({ step: { ...pinch, words: words() }, startSide: 'front' });
     expect(rows()).toMatchObject({ Extent: 'Whole line' });
@@ -312,7 +394,10 @@ describe('FoldStepPane', () => {
     });
     expect(host.querySelector('header')?.textContent).toBe('Turn over');
     expect(host.textContent).toContain('Turn over, side to side.');
-    expect(rows()).toMatchObject({ Operation: 'Turn over, side to side', Changes: 'Changes no creases' });
+    expect(rows()).toMatchObject({
+      Operation: 'Turn over, side to side',
+      Changes: 'Changes no creases',
+    });
     expect(rows()).not.toHaveProperty('Line');
     expect(rows()).not.toHaveProperty('Layers');
   });
@@ -392,12 +477,19 @@ describe('FoldStepPane', () => {
 
   it('says why a step cannot be read: one before it broke, a newer build, or a changed engine', () => {
     render({ step: { ...VALLEY_STEP, status: 'brokenAbove' }, startSide: 'front' });
-    expect(notices()).toEqual(['A step before this one no longer folds, so this one cannot be shown.']);
-    render({ step: { ...VALLEY_STEP, words: { op: 'unknown' }, status: 'locked' }, startSide: 'front' });
+    expect(notices()).toEqual([
+      'A step before this one no longer folds, so this one cannot be shown.',
+    ]);
+    render({
+      step: { ...VALLEY_STEP, words: { op: 'unknown' }, status: 'locked' },
+      startSide: 'front',
+    });
     expect(notices()[0]).toContain('made with a newer Ori Studio');
     expect(host.querySelector('header')?.textContent).toBe('Step 2Newer');
     render({ step: { ...VALLEY_STEP, status: 'changed' }, startSide: 'front' });
-    expect(notices()).toEqual(['This step folds differently than when it was saved. Check its inputs and the steps above it.']);
+    expect(notices()).toEqual([
+      'This step folds differently than when it was saved. Check its inputs and the steps above it.',
+    ]);
   });
 
   it('says folding away from the tip starts a branch, at a step or at the sheet', () => {
@@ -412,12 +504,19 @@ describe('FoldStepPane', () => {
       step: null,
       startSide: 'front',
       pending: {
-        words: { op: 'fold', direction: 'mountain', line: { via: 'free' }, scope: { kind: 'depth', layers: 2 } },
+        words: {
+          op: 'fold',
+          direction: 'mountain',
+          line: { via: 'free' },
+          scope: { kind: 'depth', layers: 2 },
+        },
         diff: { added: { mountain: 2, valley: 2, flat: 0 }, refolded: 0, reversed: 0, unfolded: 0 },
       },
     });
     const pending = section('Pending fold');
-    expect(pending?.textContent).toContain('Mountain fold along the line drawn, folding only the bottom 2 layers.');
+    expect(pending?.textContent).toContain(
+      'Mountain fold along the line drawn, folding only the bottom 2 layers.'
+    );
     expect([...(pending?.querySelectorAll('li') ?? [])].map((item) => item.textContent)).toEqual([
       'Adds 4 creases (2 M, 2 V)',
     ]);
@@ -426,7 +525,12 @@ describe('FoldStepPane', () => {
   });
 
   it('says a refused fold has nothing to change until it is resolved, and a landing one nothing yet', () => {
-    const words = { op: 'fold', direction: 'valley', line: { via: 'free' }, scope: { kind: 'all' } } as const;
+    const words = {
+      op: 'fold',
+      direction: 'valley',
+      line: { via: 'free' },
+      scope: { kind: 'all' },
+    } as const;
     render({ step: null, startSide: 'front', pending: { words, diff: null, refused: true } });
     expect(section('Pending fold')?.textContent).toContain(
       'Resolve the issue in the tool window to see the creases it makes.'

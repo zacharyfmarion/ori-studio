@@ -1,7 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cameraUniforms, projectViewPoint, toViewSpace, type CameraUniforms } from '@treemaker/origami-simulator';
+import {
+  cameraUniforms,
+  projectViewPoint,
+  toViewSpace,
+  type CameraUniforms,
+} from '@treemaker/origami-simulator';
 import { shaderScreenPoint } from '@treemaker/origami-simulator/testing';
 import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES, resolvePaperStyle } from '../../../lib/paper/paperStyleResolve';
@@ -10,7 +15,11 @@ import { prepareSpatialMaterial } from '../../../paper3d/folded3dMaterial';
 import { toSimBasis } from '../../../paper3d/folded3dMesh';
 import type { FoldPaper, FoldPlainOp } from '../../document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEngineCalls';
-import { isPlacedFoldScene, type FoldEngineOutcome, type FoldPlacedScene } from '../../engine/foldEngineWire';
+import {
+  isPlacedFoldScene,
+  type FoldEngineOutcome,
+  type FoldPlacedScene,
+} from '../../engine/foldEngineWire';
 import { foldedDisplayOffset } from '../foldPaneScenes';
 import {
   FOLD_FRONT_VIEW,
@@ -48,7 +57,13 @@ const available = existsSync(WASM);
 const SQUARE: FoldPaper = { shape: { kind: 'square' }, startSide: 'front' };
 const BOOK: FoldPlainOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
@@ -57,7 +72,13 @@ const BOOK: FoldPlainOp = {
 const RAISE: FoldPlainOp = { ...BOOK, angle: 90, on: [0.75, 0.5] };
 const CORNER: FoldPlainOp = {
   ...BOOK,
-  line: { via: 'free', through: [[0, 0.25], [0.25, 0]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.25],
+      [0.25, 0],
+    ],
+  },
   moving: [0.05, 0.05],
   angle: 90,
   on: [0.05, 0.05],
@@ -67,7 +88,13 @@ const LEFT: FoldPlainOp = { ...BOOK, moving: [0.25, 0.5], angle: 90, on: [0.25, 
 /** "Fold the bottom edge up", short of flat: the bottom half raised on the horizontal midline, a flap at the front. */
 const BOTTOM_UP: FoldPlainOp = {
   ...BOOK,
-  line: { via: 'free', through: [[0, 0.5], [1, 0.5]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.5],
+      [1, 0.5],
+    ],
+  },
   moving: [0.5, 0.25],
   angle: 84,
   on: [0.5, 0.25],
@@ -77,7 +104,13 @@ const TOP_UP: FoldPlainOp = { ...BOTTOM_UP, moving: [0.5, 0.75], on: [0.5, 0.75]
 /** On the standing right half, its outer eighth folded toward the base: the mockup's edge strip. */
 const STRIP: FoldPlainOp = {
   ...BOOK,
-  line: { via: 'free', through: [[0.875, 0], [0.875, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.875, 0],
+      [0.875, 1],
+    ],
+  },
   moving: [0.95, 0.5],
   angle: 90,
   on: [0.95, 0.5],
@@ -100,7 +133,10 @@ function placedScene(calls: FoldEngineCalls, state: number): FoldPlacedScene {
   return scene;
 }
 
-const frame: FoldPaneFrame = { view: { origin: [180, 520], ex: [430, 0], ey: [0, -430] }, viewport: { width: 900, height: 640, dpr: 2 } };
+const frame: FoldPaneFrame = {
+  view: { origin: [180, 520], ex: [430, 0], ey: [0, -430] },
+  viewport: { width: 900, height: 640, dpr: 2 },
+};
 const paneDevice = (x: number, y: number): [number, number] => [
   frame.view.origin[0] + x * frame.view.ex[0] + y * frame.view.ey[0],
   frame.view.origin[1] + x * frame.view.ex[1] + y * frame.view.ey[1],
@@ -122,19 +158,43 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
       // A raised flap lifts the centroid out of the held face's plane: the zoom correction is at work.
       expect(pivot.display[2]).toBeGreaterThan(0.01);
       // The flat sheet's offset and this state's: the same view, so the same place.
-      const offset = foldedDisplayOffset(scene, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+      const offset = foldedDisplayOffset(scene, [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ]);
       expect(offset).toEqual({ x: 0, y: 0 });
-      const request = foldPlacedCamera(frame, pivot, foldOrbitView(FOLD_FRONT_VIEW, foldHomeOrient(home, built.kernel)));
-      const camera: CameraUniforms = cameraUniforms(request.view, [0, 0, 0], built.mesh.radius, request.width, request.height, request.principal);
+      const request = foldPlacedCamera(
+        frame,
+        pivot,
+        foldOrbitView(FOLD_FRONT_VIEW, foldHomeOrient(home, built.kernel))
+      );
+      const camera: CameraUniforms = cameraUniforms(
+        request.view,
+        [0, 0, 0],
+        built.mesh.radius,
+        request.width,
+        request.height,
+        request.principal
+      );
       const material = prepareSpatialMaterial(scene.spatial.render).source;
       let held = 0;
       material.positions.forEach((k, v) => {
         const model = kernelToModel(built.kernel, k as unknown as Vec3);
         if (Math.abs(model[2]) > 1e-9) return;
         held += 1;
-        const sim = toSimBasis([k[0]! - built.centroid[0], k[1]! - built.centroid[1], k[2]! - built.centroid[2]]);
+        const sim = toSimBasis([
+          k[0]! - built.centroid[0],
+          k[1]! - built.centroid[1],
+          k[2]! - built.centroid[2],
+        ]);
         // The flat sheet draws its sheet point here; the paper that stayed has not moved.
-        const sheetPoint = kernelToModel(built.kernel, [material.sheet[v]![0], material.sheet[v]![1], 0]);
+        const sheetPoint = kernelToModel(built.kernel, [
+          material.sheet[v]![0],
+          material.sheet[v]![1],
+          0,
+        ]);
         const [ex, ey] = paneDevice(sheetPoint[0], sheetPoint[1]);
         const cpu = projectViewPoint(toViewSpace(sim[0], sim[1], sim[2], camera), camera);
         expect(cpu[0]).toBeCloseTo(ex, 6);
@@ -157,7 +217,11 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
       colorMode: 'paper',
       strainClip: 0,
     });
-    const placed = folded3dWindowRenderSettings({ style: DEFAULT_PAPER_STYLE, displayStyle: 'Paper5', devicePixelRatio: 1 });
+    const placed = folded3dWindowRenderSettings({
+      style: DEFAULT_PAPER_STYLE,
+      displayStyle: 'Paper5',
+      devicePixelRatio: 1,
+    });
     expect(placed.frontColor).toEqual(flat.frontColor);
     expect(placed.backColor).toEqual(flat.backColor);
   });
@@ -187,7 +251,9 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
     expect(foldRaisedHinge(scene.spatial, home, null)).toEqual(hinge);
     // A flap raised on the left is seen from 30° to the right.
     const leftScene = placedScene(calls, landed(calls.step(sheet, LEFT)).state);
-    const left = foldDefaultView(foldRaisedHinge(leftScene.spatial, foldHomeRotation(leftScene.view), null));
+    const left = foldDefaultView(
+      foldRaisedHinge(leftScene.spatial, foldHomeRotation(leftScene.view), null)
+    );
     expect(left.yaw).toBeCloseTo((30 * Math.PI) / 180, 9);
     expect(left.pitch).toBeCloseTo((-70 * Math.PI) / 180, 9);
     // Turned over, the flap stands behind the held face, its back facing where it came from (model +x):
@@ -225,7 +291,9 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
     // The eye is above level and looks at the face the flap lifted, not at its back.
     const eye = foldEyeDirection(view);
     expect(eye[1]).toBeCloseTo(Math.sin((20 * Math.PI) / 180), 9);
-    expect(eye[0] * hinge.seen[0] + eye[1] * hinge.seen[1] + eye[2] * hinge.seen[2]).toBeGreaterThan(0.4);
+    expect(
+      eye[0] * hinge.seen[0] + eye[1] * hinge.seen[1] + eye[2] * hinge.seen[2]
+    ).toBeGreaterThan(0.4);
     // The top half raised looks down with its lifted face: seen from below level.
     const top = placedScene(calls, landed(calls.step(sheet, TOP_UP)).state);
     const topHinge = foldRaisedHinge(top.spatial, foldHomeRotation(top.view), null);
@@ -235,7 +303,9 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
     expect(below.pitch).toBeCloseTo((-110 * Math.PI) / 180, 9);
     const under = foldEyeDirection(below);
     expect(under[1]).toBeCloseTo(-Math.sin((20 * Math.PI) / 180), 9);
-    expect(under[0] * topHinge!.seen[0] + under[1] * topHinge!.seen[1] + under[2] * topHinge!.seen[2]).toBeGreaterThan(0.4);
+    expect(
+      under[0] * topHinge!.seen[0] + under[1] * topHinge!.seen[1] + under[2] * topHinge!.seen[2]
+    ).toBeGreaterThan(0.4);
   });
 
   it('sees a strip raised from a standing flap by the same rule: its lifted face’s side and height', async () => {

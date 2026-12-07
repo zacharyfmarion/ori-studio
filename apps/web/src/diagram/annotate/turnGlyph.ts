@@ -5,7 +5,11 @@
  * Pure: no DOM, no store.
  */
 import { mmToCssPx } from '../../lib/paper/paperSvg';
-import type { DiagramStyle, DiagramTurnKind, KnownDiagramAnnotation } from '../document/diagramDocument';
+import type {
+  DiagramStyle,
+  DiagramTurnKind,
+  KnownDiagramAnnotation,
+} from '../document/diagramDocument';
 import type { PictureBox } from '../pictures/paintDiagramStep';
 import { SVG_NS } from '../upload/svgSanitize';
 import { paintAnnotations, type PaintedAnnotations } from './paintAnnotations';

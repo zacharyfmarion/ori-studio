@@ -5,14 +5,32 @@ import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { loadFold } from '../../workspaces/foldGateway';
-import { buildDiagramLinkedPoseActions, type DiagramLinkedPoseAction } from '../actions/diagramLinkedPoseActions';
-import { sameCamera, type DiagramPoseSpatialView, type PoseController } from '../capture/poseController';
+import {
+  buildDiagramLinkedPoseActions,
+  type DiagramLinkedPoseAction,
+} from '../actions/diagramLinkedPoseActions';
+import {
+  sameCamera,
+  type DiagramPoseSpatialView,
+  type PoseController,
+} from '../capture/poseController';
 import { settledTask } from '../capture/settledTask';
 import { queueStepPoseEdit } from '../capture/stepPoseQueue';
-import { useSpatialSpreadAmount, type SpatialSpreadAmount } from '../capture/useSpatialSpreadAmount';
-import { stepById, type DiagramFoldStepSource, type DiagramStep } from '../document/diagramDocument';
+import {
+  useSpatialSpreadAmount,
+  type SpatialSpreadAmount,
+} from '../capture/useSpatialSpreadAmount';
+import {
+  stepById,
+  type DiagramFoldStepSource,
+  type DiagramStep,
+} from '../document/diagramDocument';
 import type { FoldStep3dView } from './foldStep3dView';
-import { orbitDiagramFoldStep, poseDiagramFoldStep3d, spreadDiagramFoldStep3d } from './foldStepActions';
+import {
+  orbitDiagramFoldStep,
+  poseDiagramFoldStep3d,
+  spreadDiagramFoldStep3d,
+} from './foldStepActions';
 
 /**
  * Pose for a Diagram step showing a Fold step's 3D state (plan "Downstream",
@@ -45,7 +63,9 @@ export interface FoldStep3dPose {
   spatialAmount: SpatialSpreadAmount | null;
 }
 
-type Spatial3dSource = DiagramFoldStepSource & { render: Extract<DiagramFoldStepSource['render'], { mode: 'folded-3d' }> };
+type Spatial3dSource = DiagramFoldStepSource & {
+  render: Extract<DiagramFoldStepSource['render'], { mode: 'folded-3d' }>;
+};
 
 function spatialSourceOf(step: DiagramStep | null): Spatial3dSource | null {
   const source = step && !step.unknown && step.source?.kind === 'fold-step' ? step.source : null;
@@ -54,7 +74,15 @@ function spatialSourceOf(step: DiagramStep | null): Spatial3dSource | null {
 
 /** Which state the live view draws: a pose leaves it as it is. */
 function viewKey(stepId: string, source: DiagramFoldStepSource): string {
-  return JSON.stringify([stepId, source.sequence, source.step, source.through ?? null, source.moment, source.path, source.state]);
+  return JSON.stringify([
+    stepId,
+    source.sequence,
+    source.step,
+    source.through ?? null,
+    source.moment,
+    source.path,
+    source.state,
+  ]);
 }
 
 export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): FoldStep3dPose | null {
@@ -62,9 +90,12 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
   const source = spatialSourceOf(step);
   const id = source ? step!.id : null;
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
-  const busy = useWorkspaceStore((state) => id !== null && Object.hasOwn(state.diagramCaptures, id));
+  const busy = useWorkspaceStore(
+    (state) => id !== null && Object.hasOwn(state.diagramCaptures, id)
+  );
   // Marks a newer build made could not turn with the paper.
-  const blocked = readOnly || !!step?.annotations.some((annotation) => annotation.unknown !== undefined);
+  const blocked =
+    readOnly || !!step?.annotations.some((annotation) => annotation.unknown !== undefined);
   const key = source && id ? viewKey(id, source) : null;
 
   const [read, setRead] = useState<{ key: string; value: FoldStep3dView | null } | null>(null);
@@ -108,7 +139,13 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
       await queueStepPoseEdit(id, 'orbit', async (queued) => {
         const state = useWorkspaceStore.getState();
         const stored = state.diagram ? stepById(state.diagram, id)?.source : null;
-        if (current() && queued() && state.diagramLoadId === loadId && stored?.kind === 'fold-step' && stored.render.mode === 'folded-3d') {
+        if (
+          current() &&
+          queued() &&
+          state.diagramLoadId === loadId &&
+          stored?.kind === 'fold-step' &&
+          stored.render.mode === 'folded-3d'
+        ) {
           await orbitDiagramFoldStep(id, camera, () => current() && queued(), signal);
         }
       });
@@ -135,7 +172,10 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
     },
     [live, blocked, stored, queue]
   );
-  const onOrbitGesture = useCallback((active: boolean) => (active ? queue.hold() : queue.release()), [queue]);
+  const onOrbitGesture = useCallback(
+    (active: boolean) => (active ? queue.hold() : queue.release()),
+    [queue]
+  );
 
   const render = source?.render ?? null;
   const actions = useMemo((): DiagramLinkedPoseAction[] => {
@@ -147,7 +187,12 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
         setUpright: () => view?.setUpright(),
         pose: (verb) => {
           queue.cancel();
-          if (verb === 'turn-over' || verb === 'view-top' || verb === 'reset' || verb === 'spread-layers') {
+          if (
+            verb === 'turn-over' ||
+            verb === 'view-top' ||
+            verb === 'reset' ||
+            verb === 'spread-layers'
+          ) {
             void poseDiagramFoldStep3d(id, verb);
           }
         },
@@ -179,7 +224,8 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
         ? {
             run: (request) =>
               queueStepPoseEdit(id, 'spread-amount', async () => {
-                if (request.verb === 'spread-amount') await spreadDiagramFoldStep3d(id, request.amount);
+                if (request.verb === 'spread-amount')
+                  await spreadDiagramFoldStep3d(id, request.amount);
               }),
           }
         : null,
@@ -190,7 +236,14 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
   return useMemo(
     () =>
       source
-        ? { spatial: held?.view ?? null, actions, onCamera, onOrbitGesture, registerLiveView, spatialAmount }
+        ? {
+            spatial: held?.view ?? null,
+            actions,
+            onCamera,
+            onOrbitGesture,
+            registerLiveView,
+            spatialAmount,
+          }
         : null,
     [source, held, actions, onCamera, onOrbitGesture, registerLiveView, spatialAmount]
   );

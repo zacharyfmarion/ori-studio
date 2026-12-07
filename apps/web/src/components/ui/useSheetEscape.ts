@@ -1,5 +1,9 @@
 import { useEffect } from 'react';
-import { isOpenLayerTarget, isShortcutEditingTarget, isTopmostDialog } from '../../keyboard/shortcutDispatcher';
+import {
+  isOpenLayerTarget,
+  isShortcutEditingTarget,
+  isTopmostDialog,
+} from '../../keyboard/shortcutDispatcher';
 import { escapeEndsArmedMode } from '../../keyboard/shortcutRuntime';
 
 /**

@@ -98,9 +98,12 @@ const state = () => useWorkspaceStore.getState();
 
 /** A step with a picture and two marks, open in Annotate. */
 function annotating() {
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
   act(() => {
-    state().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length }]);
+    state().addDiagramPictures([
+      { id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length },
+    ]);
   });
   const stepId = state().diagramSelectedStepId!;
   act(() => {
@@ -122,7 +125,14 @@ function enlarged(stepId: string) {
         ...state().diagram!,
         steps: state().diagram!.steps.map((entry) =>
           entry.id === stepId && !('kind' in entry)
-            ? { ...entry, zoom: { from: 'area', shape: 'circle' as const, frame: { centre: [0.5, 0.4] as [number, number], radius: 0.2 } } }
+            ? {
+                ...entry,
+                zoom: {
+                  from: 'area',
+                  shape: 'circle' as const,
+                  frame: { centre: [0.5, 0.4] as [number, number], radius: 0.2 },
+                },
+              }
             : entry
         ),
       },
@@ -134,7 +144,8 @@ function enlarged(stepId: string) {
 
 /** A press on the frame's Pick: a click, whose deferred work runs once the pointer is up, or a key, which defers nothing here. */
 function pressPick(by: 'click' | 'key') {
-  const press = () => act(() => host.querySelector<HTMLButtonElement>('[data-frame-pick]')!.click());
+  const press = () =>
+    act(() => host.querySelector<HTMLButtonElement>('[data-frame-pick]')!.click());
   if (by === 'key') {
     press();
     return;
@@ -248,7 +259,14 @@ describe('useDiagramPaneReveal', () => {
       'stays back for the frame the Step pane’s Pick selects, by %s: the pick is the canvas’s, and the Step pane keeps its Pick (review of #436)',
       (by) => {
         const stepId = enlarged(annotating());
-        act(() => root.render(<><Probe /><FramePick stepId={stepId} /></>));
+        act(() =>
+          root.render(
+            <>
+              <Probe />
+              <FramePick stepId={stepId} />
+            </>
+          )
+        );
         show('diagram-step');
         activatePanel.mockClear();
         pressPick(by);
@@ -265,7 +283,14 @@ describe('useDiagramPaneReveal', () => {
 
     it('gives Step back after Layers’ own Pick, as for any frame it came forward for', () => {
       const stepId = enlarged(annotating());
-      act(() => root.render(<><Probe /><FramePick stepId={stepId} /></>));
+      act(() =>
+        root.render(
+          <>
+            <Probe />
+            <FramePick stepId={stepId} />
+          </>
+        )
+      );
       show('diagram-step');
       // The frame selected on the canvas brings Layers; its row's Pick is pressed there.
       act(() => state().selectDiagramAnnotation(ZOOM_FRAME_ID));
@@ -281,10 +306,17 @@ describe('useDiagramPaneReveal', () => {
     describe('in the Pages view, where it holds the page’s steps (Zach, 2026-10-12)', () => {
       /** Three steps and a turn, on the Pages view with Page on top and nothing selected. */
       function onPages() {
-        const ids = [state().addDiagramStep()!, state().addDiagramStep()!, state().addDiagramStep()!];
+        const ids = [
+          state().addDiagramStep()!,
+          state().addDiagramStep()!,
+          state().addDiagramStep()!,
+        ];
         let turn = '';
         act(() => {
-          turn = state().insertDiagramTurn({ kind: 'turn-over', axis: 'vertical' }, { stepId: ids[0]!, where: 'after' })!;
+          turn = state().insertDiagramTurn(
+            { kind: 'turn-over', axis: 'vertical' },
+            { stepId: ids[0]!, where: 'after' }
+          )!;
           state().selectDiagramStep(null);
           state().setDiagramView('pages');
         });

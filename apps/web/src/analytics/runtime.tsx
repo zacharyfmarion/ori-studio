@@ -8,7 +8,14 @@
  * - Property hygiene is by discipline (enums + bucketed numbers), not scrubbing.
  */
 
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  type ReactNode,
+} from 'react';
 import { useLocaleStore } from '../store/localeStore';
 import { useSettingsStore } from '../store/settingsStore';
 import {
@@ -18,7 +25,11 @@ import {
   inferErrorDomain,
   type PostHogClientLike,
 } from './bootstrap';
-import { createUseCounter, type CountedUseEvent, type FlushCountedUsesOptions } from './countedUses';
+import {
+  createUseCounter,
+  type CountedUseEvent,
+  type FlushCountedUsesOptions,
+} from './countedUses';
 import type { AnalyticsErrorDomain, AnalyticsProperties } from './events';
 import { usePaperStyleSuperProperties } from './paperStyleProperties';
 import { clearStableId, getOrCreateStableId } from './stableId';
@@ -50,10 +61,7 @@ export interface AnalyticsApi {
   /** Close the counting window now and send its counts. */
   flushCountedUses: (options?: FlushCountedUsesOptions) => void;
   trackError: (context: AnalyticsErrorContext) => void;
-  setAnalyticsEnabled: (
-    enabled: boolean,
-    options?: { capturePreferenceChange?: boolean }
-  ) => void;
+  setAnalyticsEnabled: (enabled: boolean, options?: { capturePreferenceChange?: boolean }) => void;
 }
 
 const NOOP_ANALYTICS: AnalyticsApi = {

@@ -3,7 +3,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
-import type { FoldMark, FoldOp, FoldReturnOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
+import type {
+  FoldMark,
+  FoldOp,
+  FoldReturnOp,
+  FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
@@ -38,12 +43,40 @@ const KITE_STEPS: FoldOp[] = [
   {
     kind: 'precrease',
     direction: 'valley',
-    line: { via: 'free', through: [[0, 0], [1, 1]] },
+    line: {
+      via: 'free',
+      through: [
+        [0, 0],
+        [1, 1],
+      ],
+    },
     moving: [0.75, 0.25],
     seed: { scope: 'all' },
   },
-  { kind: 'valley', line: { via: 'free', through: [[0, 0], [1, T]] }, moving: [0.9, 0.1], seed: { scope: 'all' } },
-  { kind: 'valley', line: { via: 'free', through: [[0, 0], [T, 1]] }, moving: [0.1, 0.9], seed: { scope: 'all' } },
+  {
+    kind: 'valley',
+    line: {
+      via: 'free',
+      through: [
+        [0, 0],
+        [1, T],
+      ],
+    },
+    moving: [0.9, 0.1],
+    seed: { scope: 'all' },
+  },
+  {
+    kind: 'valley',
+    line: {
+      via: 'free',
+      through: [
+        [0, 0],
+        [T, 1],
+      ],
+    },
+    moving: [0.1, 0.9],
+    seed: { scope: 'all' },
+  },
 ];
 
 const TURN_OVER: FoldOp = { kind: 'turn', axis: 'vertical' };
@@ -56,13 +89,18 @@ interface Recorded {
 /** What the classic's fixture records for its first steps. */
 function recorded(): Recorded[] {
   const fixture = JSON.parse(readFileSync(KITE, 'utf8')) as { steps: [unknown, Recorded][] };
-  return fixture.steps.slice(0, KITE_STEPS.length).map(([, { faces, pairs }]) => ({ faces, pairs }));
+  return fixture.steps
+    .slice(0, KITE_STEPS.length)
+    .map(([, { faces, pairs }]) => ({ faces, pairs }));
 }
 
 async function bridge() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return inProcessFoldRuntime(() => createFoldEngineCalls(new wasm.FoldEngine()), wasm.fold_engine_version());
+  return inProcessFoldRuntime(
+    () => createFoldEngineCalls(new wasm.FoldEngine()),
+    wasm.fold_engine_version()
+  );
 }
 
 const state = () => useWorkspaceStore.getState();
@@ -78,7 +116,10 @@ describe.skipIf(!available)('the Fold session over the real bridge', () => {
   beforeEach(async () => {
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
     runtime = await bridge();
-    session = createFoldSession({ document: foldSessionDocumentSource(useWorkspaceStore), runtime });
+    session = createFoldSession({
+      document: foldSessionDocumentSource(useWorkspaceStore),
+      runtime,
+    });
     session.retain();
     await settle();
   });
@@ -93,9 +134,15 @@ describe.skipIf(!available)('the Fold session over the real bridge', () => {
     const old = snapshot().sequence!;
     const source = cursor();
     const target = old.steps[0]!.id;
-    const op: FoldReturnOp = { kind: 'unfold-to', target, source: {
-      path: source.path!, state: source.fingerprint!, targetState: snapshot().nodes.get(target)!.fingerprint!,
-    } };
+    const op: FoldReturnOp = {
+      kind: 'unfold-to',
+      target,
+      source: {
+        path: source.path!,
+        state: source.fingerprint!,
+        targetState: snapshot().nodes.get(target)!.fingerprint!,
+      },
+    };
     const preview = await session.preview(op);
     expect(preview.status).toBe('landed');
     if (preview.status !== 'landed') throw new Error(JSON.stringify(preview));
@@ -132,23 +179,47 @@ describe.skipIf(!available)('the Fold session over the real bridge', () => {
     for (const op of KITE_STEPS) await session.commitStep(op);
     await settle();
     const source = cursor();
-    const op: FoldReturnOp = { kind: 'unfold-to', target: null, source: {
-      path: source.path!, state: source.fingerprint!, targetState: snapshot().sheet.fingerprint!,
-    } };
+    const op: FoldReturnOp = {
+      kind: 'unfold-to',
+      target: null,
+      source: {
+        path: source.path!,
+        state: source.fingerprint!,
+        targetState: snapshot().sheet.fingerprint!,
+      },
+    };
     const committed = await session.commitStep(op);
     if (committed.status !== 'committed') throw new Error(committed.status);
     await settle();
     const doc = snapshot().sequence!;
-    const changed = { ...doc, steps: doc.steps.map((n) => n.id === committed.stepId && n.op
-      ? { ...n, note: 'Keep my annotation', op: { ...op, source: { ...op.source, state: 'fs1:stale' } } } : n) };
+    const changed = {
+      ...doc,
+      steps: doc.steps.map((n) =>
+        n.id === committed.stepId && n.op
+          ? {
+              ...n,
+              note: 'Keep my annotation',
+              op: { ...op, source: { ...op.source, state: 'fs1:stale' } },
+            }
+          : n
+      ),
+    };
     state().installFoldSequences([{ document: changed, readOnlyRaw: null }], null);
     await settle();
-    expect(snapshot().nodes.get(committed.stepId)).toMatchObject({ status: 'broken', refusal: { code: 'return_source_changed' } });
+    expect(snapshot().nodes.get(committed.stepId)).toMatchObject({
+      status: 'broken',
+      refusal: { code: 'return_source_changed' },
+    });
     const expected = changed.steps.at(-1)!.op as FoldReturnOp;
-    expect(state().updateFoldReturn(committed.stepId, expected, op, committed.fingerprint)).toBe(true);
+    expect(state().updateFoldReturn(committed.stepId, expected, op, committed.fingerprint)).toBe(
+      true
+    );
     await settle();
     expect(snapshot().nodes.get(committed.stepId)?.status).toBe('ok');
-    expect(snapshot().sequence!.steps.at(-1)).toMatchObject({ id: committed.stepId, note: 'Keep my annotation' });
+    expect(snapshot().sequence!.steps.at(-1)).toMatchObject({
+      id: committed.stepId,
+      note: 'Keep my annotation',
+    });
   });
 
   it('folds the kite base as a user does, to the outcomes the classic records', async () => {
@@ -210,10 +281,15 @@ describe.skipIf(!available)('the Fold session over the real bridge', () => {
     await settle();
     const nodes = snapshot().nodes;
     const [first, second] = [...nodes.keys()];
-    const mark: FoldMark = { id: 'fmark-1', from: [0, 0], to: [1, 0], divide: { mode: 'count', parts: 3 } };
+    const mark: FoldMark = {
+      id: 'fmark-1',
+      from: [0, 0],
+      to: [1, 0],
+      divide: { mode: 'count', parts: 3 },
+    };
     expect(state().setFoldMarks(first!, [mark])).toBe(true);
     await settle();
-    expect(state().setFoldStepSpread(second!, {...DEFAULT_LAYER_SPREAD, amount:1.5})).toBe(true);
+    expect(state().setFoldStepSpread(second!, { ...DEFAULT_LAYER_SPREAD, amount: 1.5 })).toBe(true);
     await settle();
     // The replay each edit asks for lands the same paths at the same states:
     // the session hands out the very nodes, reports and compounds it had.
@@ -230,7 +306,13 @@ describe.skipIf(!available)('the Fold session over the real bridge', () => {
       {
         id: 'fstep-c',
         parent: 'fstep-a',
-        op: { kind: 'refold', crease: [0.3, 0.6], direction: 'valley', moving: [0.1, 0.9], seed: { scope: 'all' } },
+        op: {
+          kind: 'refold',
+          crease: [0.3, 0.6],
+          direction: 'valley',
+          moving: [0.1, 0.9],
+          seed: { scope: 'all' },
+        },
       },
       { id: 'fstep-d', parent: 'fstep-c', op: TURN_OVER },
     ];
@@ -246,7 +328,10 @@ describe.skipIf(!available)('the Fold session over the real bridge', () => {
     const node = (id: string) => snapshot().nodes.get(id);
     expect(node('fstep-a')?.status).toBe('changed');
     expect(node('fstep-b')?.status).toBe('ok');
-    expect(node('fstep-c')).toMatchObject({ status: 'broken', refusal: { at: 'fstep-c', code: 'crease_not_found' } });
+    expect(node('fstep-c')).toMatchObject({
+      status: 'broken',
+      refusal: { at: 'fstep-c', code: 'crease_not_found' },
+    });
     expect(node('fstep-d')).toMatchObject({ status: 'broken', refusal: { at: 'fstep-c' } });
   });
 });

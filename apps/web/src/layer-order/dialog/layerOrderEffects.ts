@@ -38,12 +38,17 @@ import {
   type LayerCommitFacts,
   type LayerOrderBits,
 } from '../model/layerOrderEngineFacts';
-import type { LayerOrderAction, LayerOrderDialogState, LayerOrderEffect } from '../model/layerOrderState';
+import type {
+  LayerOrderAction,
+  LayerOrderDialogState,
+  LayerOrderEffect,
+} from '../model/layerOrderState';
 import { openLayerOrderSession } from './layerOrderSession';
 import type { LayerOrderSessionEngine } from './useLayerOrderSession';
 
 /** Which call failed: a crash report's tag. */
-export type LayerOrderEffectCall = 'open' | 'preview' | 'explain' | 'commit' | 'solutions' | 'step' | 'apply';
+export type LayerOrderEffectCall =
+  'open' | 'preview' | 'explain' | 'commit' | 'solutions' | 'step' | 'apply';
 
 /** What the runner needs from its hook. */
 export interface LayerOrderEffectHost {
@@ -95,7 +100,10 @@ async function committedFacts(
     const shown = await engine.show(constraints, order, limits);
     if (shown.verdict === 'shown') return shownFacts(shown, order);
   }
-  const answer = token === null ? await engine.commit(constraints, limits) : await engine.commitPreview(token, constraints, limits);
+  const answer =
+    token === null
+      ? await engine.commit(constraints, limits)
+      : await engine.commitPreview(token, constraints, limits);
   return commitFacts(answer, answer.verdict === 'committed' ? await engine.order() : NO_ORDER);
 }
 
@@ -118,7 +126,11 @@ function answered<T>(
   );
 }
 
-function runLayerOrderEffect(effect: LayerOrderEffect, state: LayerOrderDialogState, host: LayerOrderEffectHost): void {
+function runLayerOrderEffect(
+  effect: LayerOrderEffect,
+  state: LayerOrderDialogState,
+  host: LayerOrderEffectHost
+): void {
   switch (effect.type) {
     case 'open': {
       const { request, limits } = effect;
@@ -144,7 +156,11 @@ function runLayerOrderEffect(effect: LayerOrderEffect, state: LayerOrderDialogSt
         host,
         'preview',
         (engine) => engine.previewList(effect.constraints, effect.limits),
-        (previewed) => ({ type: 'previewed', request: effect.request, facts: previewFacts(previewed) })
+        (previewed) => ({
+          type: 'previewed',
+          request: effect.request,
+          facts: previewFacts(previewed),
+        })
       );
       return;
     case 'explain':
@@ -152,39 +168,58 @@ function runLayerOrderEffect(effect: LayerOrderEffect, state: LayerOrderDialogSt
         host,
         'explain',
         (engine) => engine.explainList(effect.constraints, effect.limits),
-        (explained) => ({ type: 'explained', request: effect.request, facts: explainFacts(explained) })
+        (explained) => ({
+          type: 'explained',
+          request: effect.request,
+          facts: explainFacts(explained),
+        })
       );
       return;
     case 'commit': {
-      answered(host, 'commit', (engine) => committedFacts(engine, effect), (facts) => ({
-        type: 'committed',
-        request: effect.request,
-        facts,
-      }));
+      answered(
+        host,
+        'commit',
+        (engine) => committedFacts(engine, effect),
+        (facts) => ({
+          type: 'committed',
+          request: effect.request,
+          facts,
+        })
+      );
       return;
     }
     case 'solutions_restart': {
       const { generation, by, count } = effect;
       host.setCounting(count);
-      answered(host, 'solutions', (engine) => engine.position(by), (position) => ({
-        type: 'solutions_counted',
-        generation,
-        by,
-        count: count ? host.count() : null,
-        position,
-      }));
+      answered(
+        host,
+        'solutions',
+        (engine) => engine.position(by),
+        (position) => ({
+          type: 'solutions_counted',
+          generation,
+          by,
+          count: count ? host.count() : null,
+          position,
+        })
+      );
       return;
     }
     case 'solutions_slice':
       // The runtime slices the count between calls once it is on, and its next slice answers this.
       return;
     case 'solutions_position':
-      answered(host, 'solutions', (engine) => engine.position(effect.by), (position) => ({
-        type: 'solutions_positioned',
-        generation: effect.generation,
-        by: effect.by,
-        position,
-      }));
+      answered(
+        host,
+        'solutions',
+        (engine) => engine.position(effect.by),
+        (position) => ({
+          type: 'solutions_positioned',
+          generation: effect.generation,
+          by: effect.by,
+          position,
+        })
+      );
       return;
     case 'step':
       answered(

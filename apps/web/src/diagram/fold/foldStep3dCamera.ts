@@ -48,7 +48,9 @@ export function foldStateDiagramCamera(
 ): FoldedFigureCamera {
   const home = foldHomeRotation(scene.view);
   const angles = view === 'top' ? FOLD_FRONT_VIEW : foldStateDefaultView(scene, home);
-  const orbit = withRollAbsorbed(foldOrbitView(angles, foldHomeOrient(home, foldKernelFrame(scene.spatial))));
+  const orbit = withRollAbsorbed(
+    foldOrbitView(angles, foldHomeOrient(home, foldKernelFrame(scene.spatial)))
+  );
   const camera: FoldedFigureCamera = orbit.orient
     ? { yaw: orbit.yaw, pitch: orbit.pitch, zoom: 1, orient: orbit.orient }
     : { yaw: orbit.yaw, pitch: orbit.pitch, zoom: 1 };

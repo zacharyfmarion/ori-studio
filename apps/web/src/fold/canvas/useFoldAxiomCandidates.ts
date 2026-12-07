@@ -3,7 +3,11 @@ import { trackFoldChoiceOffered } from '../../analytics';
 import { reportError } from '../../monitoring';
 import { canonicalJson } from '../document/foldDigest';
 import type { FoldRootSectionHint } from '../engine/foldEngineRoots';
-import type { FoldAxiomCandidate, FoldAxiomLine, FoldEngineRefused } from '../engine/foldEngineWire';
+import type {
+  FoldAxiomCandidate,
+  FoldAxiomLine,
+  FoldEngineRefused,
+} from '../engine/foldEngineWire';
 import type { SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { clientRefusal } from '../tools/foldStepBuilder';
@@ -23,7 +27,10 @@ export function useFoldAxiomCandidates(
   const { axiomRoots } = session;
   const state = session.cursor.state;
   const stateKey = state ? `${state.generation}:${state.id}` : null;
-  const axiomKey = axiomLine && stateKey ? `${stateKey}|${canonicalJson(axiomLine)}${on ? `|on:${on[0]},${on[1]}` : ''}` : null;
+  const axiomKey =
+    axiomLine && stateKey
+      ? `${stateKey}|${canonicalJson(axiomLine)}${on ? `|on:${on[0]},${on[1]}` : ''}`
+      : null;
   const [roots, setRoots] = useState<{
     key: string;
     candidates: FoldAxiomCandidate[] | null;

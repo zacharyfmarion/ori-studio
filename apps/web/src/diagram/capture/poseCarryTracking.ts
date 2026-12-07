@@ -1,4 +1,8 @@
-import { trackDiagramPoseCarried, type DiagramPoseCarryResult, type DiagramPoseCarryVia } from '../../analytics';
+import {
+  trackDiagramPoseCarried,
+  type DiagramPoseCarryResult,
+  type DiagramPoseCarryVia,
+} from '../../analytics';
 import type { CarriedFlatPose, PoseCarryAbsence, PoseCarryLookup } from './poseCarry';
 
 const ABSENT: Readonly<Record<Exclude<PoseCarryAbsence, 'first'>, DiagramPoseCarryResult>> = {
@@ -13,7 +17,11 @@ const ABSENT: Readonly<Record<Exclude<PoseCarryAbsence, 'first'>, DiagramPoseCar
  * no step before it to carry from, or for creases that fold in 3D, which
  * start no flat pose.
  */
-export function trackPoseCarry(via: DiagramPoseCarryVia, lookup: PoseCarryLookup, carried: CarriedFlatPose | undefined): void {
+export function trackPoseCarry(
+  via: DiagramPoseCarryVia,
+  lookup: PoseCarryLookup,
+  carried: CarriedFlatPose | undefined
+): void {
   if (lookup.status === 'none') {
     if (lookup.why !== 'first') trackDiagramPoseCarried(via, ABSENT[lookup.why]);
     return;

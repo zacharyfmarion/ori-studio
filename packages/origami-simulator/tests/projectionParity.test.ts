@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { cameraUniforms, projectViewPoint, toViewSpace, type CameraUniforms } from '../src/webgl/camera.js';
+import {
+  cameraUniforms,
+  projectViewPoint,
+  toViewSpace,
+  type CameraUniforms,
+} from '../src/webgl/camera.js';
 import { EDGE_VERT, FACE_VERT } from '../src/webgl/meshRenderer.js';
 import { shaderScreenPoint } from '../src/testing.js';
 
@@ -45,7 +50,9 @@ describe('the vertex shaders say what shaderScreenPoint transcribes', () => {
 
   it('places a crease ribbon from toNdc in pixels', () => {
     expect(EDGE_VERT).toContain('vec2 pxA = toNdc(viewA) * halfViewport;');
-    expect(EDGE_VERT).toContain('gl_Position = vec4((pxThis + offsetPx) / halfViewport, depth, 1.0);');
+    expect(EDGE_VERT).toContain(
+      'gl_Position = vec4((pxThis + offsetPx) / halfViewport, depth, 1.0);'
+    );
   });
 });
 
@@ -70,7 +77,9 @@ describe('the CPU projects where the GPU draws', () => {
     [1.25, -1.25, 0.01],
   ];
   const cameras: CameraUniforms[] = views.flatMap((view) =>
-    frames.map((frame) => cameraUniforms(view, [0.1, -0.2, 0.05], 1.4, frame.width, frame.height, frame.principal))
+    frames.map((frame) =>
+      cameraUniforms(view, [0.1, -0.2, 0.05], 1.4, frame.width, frame.height, frame.principal)
+    )
   );
   /** Float32 against float64 over frames up to 1024 px: well under a pixel's thousandth. */
   const PIXEL = 2e-3;
@@ -115,7 +124,11 @@ describe('the CPU projects where the GPU draws', () => {
     for (const camera of cameras) {
       for (const point of points) {
         for (const amount of [0, 0.35, 1]) {
-          const posed = point.map((v, i) => Math.fround(v + amount * displacement[i]!)) as [number, number, number];
+          const posed = point.map((v, i) => Math.fround(v + amount * displacement[i]!)) as [
+            number,
+            number,
+            number,
+          ];
           const cpu = projectViewPoint(toViewSpace(posed[0], posed[1], posed[2], camera), camera);
           const gpu = shaderScreenPoint(point, camera, {
             perspectiveDepth: true,

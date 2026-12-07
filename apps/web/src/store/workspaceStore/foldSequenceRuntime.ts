@@ -1,7 +1,11 @@
 import { wrap, type Remote } from 'comlink';
 import type { FoldSequenceWorkerApi } from '../../workers/foldSequenceWorker';
 import type { WasmErrorEnvelope } from '../../engine/types';
-import { createLatestWinsChannel, type LatestWinsChannel, type LatestWinsResult } from '../../lib/latestWinsChannel';
+import {
+  createLatestWinsChannel,
+  type LatestWinsChannel,
+  type LatestWinsResult,
+} from '../../lib/latestWinsChannel';
 import { attachWorkerDiagnostics } from '../../lib/workerDiagnostics';
 import { reportError } from '../../monitoring';
 import type { FoldEngineSource } from '../../fold/engine/foldEnginePort';
@@ -105,7 +109,8 @@ function spawn(): FoldSequenceClient {
   detachDiagnostics = attachWorkerDiagnostics(spawned, 'fold-sequence', (failure) => {
     // Guarded on identity so a late event from a worker already replaced
     // cannot drop the replacement.
-    if (worker === spawned) dropWorker('crashed', { cause: 'worker_error', message: failure.message });
+    if (worker === spawned)
+      dropWorker('crashed', { cause: 'worker_error', message: failure.message });
   });
   client = wrap<FoldSequenceWorkerApi>(spawned);
   return client;
@@ -170,7 +175,11 @@ function dropWorker(reason: FoldSequenceClientLossReason, crash?: FoldEngineCras
   worker = null;
   if (!had) return;
   generation += 1;
-  if (crash) reportError(new FoldEngineCrash(crash), { surface: 'fold:engine', tags: { reason: crash.cause } });
+  if (crash)
+    reportError(new FoldEngineCrash(crash), {
+      surface: 'fold:engine',
+      tags: { reason: crash.cause },
+    });
   for (const listener of [...lossListeners]) listener(reason, crash?.cause);
 }
 
@@ -198,7 +207,9 @@ export function foldSequenceClientGeneration(): number {
  * An engine that trapped under the call takes its worker with it: the call
  * rejects as the worker's loss, as every other call under way does.
  */
-export function askFoldSequenceClient<T>(ask: (client: FoldSequenceClient) => Promise<T>): Promise<T> {
+export function askFoldSequenceClient<T>(
+  ask: (client: FoldSequenceClient) => Promise<T>
+): Promise<T> {
   try {
     const asked = getFoldSequenceClient();
     const owner = worker;
@@ -233,7 +244,9 @@ export const foldSequenceEngineSource: FoldEngineSource = {
       engine.step(state, op, choices)
     ),
   returnTo: (current, target, history) =>
-    askFoldSequenceClient<FoldEngineOutcome<FoldStepFingerprinted>>((engine) => engine.returnTo(current, target, history)),
+    askFoldSequenceClient<FoldEngineOutcome<FoldStepFingerprinted>>((engine) =>
+      engine.returnTo(current, target, history)
+    ),
   release: (states) => askFoldSequenceClient((engine) => engine.release([...states])),
 };
 

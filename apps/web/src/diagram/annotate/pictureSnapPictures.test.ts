@@ -37,7 +37,9 @@ describe.each(REAL_PICTURES)('snapping on $name', ({ step }) => {
       snapped += 1;
       // A point of the picture's own, or a crossing of two of its segments.
       if (target.kind === 'crossing') {
-        expect(truth.segments.filter((segment) => onSegment(target.at, segment)).length).toBeGreaterThanOrEqual(2);
+        expect(
+          truth.segments.filter((segment) => onSegment(target.at, segment)).length
+        ).toBeGreaterThanOrEqual(2);
       } else {
         expect(Math.min(...truth.points.map((at) => distance(at, target.at)))).toBeLessThan(1e-4);
       }
@@ -58,7 +60,9 @@ describe('snapping on real pictures, by kind', () => {
       [0, 0.5],
     ];
     for (const [x, y] of tips) {
-      expect(pictureSnapTarget(step, NO_ASSETS, [x + 0.01, y - 0.005], 0.03)).toMatchObject({ kind: 'corner' });
+      expect(pictureSnapTarget(step, NO_ASSETS, [x + 0.01, y - 0.005], 0.03)).toMatchObject({
+        kind: 'corner',
+      });
     }
   });
 
@@ -73,10 +77,16 @@ describe('snapping on real pictures, by kind', () => {
   it('snaps to a References step’s marks where its back draws them', () => {
     // Its marks are at the model's (0, 0) and (1, 1): mirrored and y down, (1, 1) and (0, 0).
     const back = realPicture('crane References step, back');
-    expect(pictureSnapTarget(back, NO_ASSETS, [0.98, 0.99], 0.05)).toEqual({ at: [1, 1], kind: 'point' });
+    expect(pictureSnapTarget(back, NO_ASSETS, [0.98, 0.99], 0.05)).toEqual({
+      at: [1, 1],
+      kind: 'point',
+    });
     expect(pictureSnapTarget(back, NO_ASSETS, [0.02, 0.01], 0.05)).toMatchObject({ kind: 'point' });
     // The front's marks: (0, 0), (1, 0) and (0, 1), y down.
     const front = realPicture('crane References step');
-    expect(pictureSnapTarget(front, NO_ASSETS, [0.02, 0.98], 0.05)).toMatchObject({ at: [0, 1], kind: 'point' });
+    expect(pictureSnapTarget(front, NO_ASSETS, [0.02, 0.98], 0.05)).toMatchObject({
+      at: [0, 1],
+      kind: 'point',
+    });
   });
 });

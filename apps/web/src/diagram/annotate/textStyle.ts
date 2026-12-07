@@ -23,7 +23,12 @@ export interface TextStyle {
 }
 
 /** A label as every label was drawn before Text had options: the arrow ink, Regular, no halo, with the picture. */
-export const PLAIN_TEXT_STYLE: Readonly<TextStyle> = { color: null, bold: false, halo: false, sizePt: null };
+export const PLAIN_TEXT_STYLE: Readonly<TextStyle> = {
+  color: null,
+  bold: false,
+  halo: false,
+  sizePt: null,
+};
 
 /**
  * The sizes Size offers, in pt, besides With the picture (17b): a References
@@ -47,7 +52,12 @@ export const TEXT_HALO_EMS = 0.3125;
 
 /** Whether `value` is a size a label can store, in pt: a finite number within {@link TEXT_SIZE_PT}. */
 export function isTextSizePt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= TEXT_SIZE_PT.min && value <= TEXT_SIZE_PT.max;
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= TEXT_SIZE_PT.min &&
+    value <= TEXT_SIZE_PT.max
+  );
 }
 
 /**
@@ -56,7 +66,10 @@ export function isTextSizePt(value: unknown): value is number {
  * read as {@link PLAIN_TEXT_STYLE}'s.
  */
 export function readTextStyle(value: unknown): TextStyle {
-  const stored = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const stored =
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
   return {
     color: isAnnotationColor(stored.color) ? stored.color : PLAIN_TEXT_STYLE.color,
     bold: stored.bold === true,

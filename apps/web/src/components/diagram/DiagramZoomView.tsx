@@ -2,7 +2,11 @@ import { useMemo } from 'react';
 import { CARD_FRAME_PX } from '../../diagram/annotate/canvasInk';
 import type { AnnotateLayout } from '../../diagram/annotate/useAnnotateCanvas';
 import type { DiagramStyle } from '../../diagram/document/diagramDocument';
-import { zoomedPictureUrl, zoomSurroundUrl, type CloseUpPictureUrl } from '../../diagram/pictures/useStepPictureUrl';
+import {
+  zoomedPictureUrl,
+  zoomSurroundUrl,
+  type CloseUpPictureUrl,
+} from '../../diagram/pictures/useStepPictureUrl';
 import {
   ZOOM_SURROUND_DIM,
   zoomBoundary,
@@ -49,7 +53,10 @@ export function DiagramZoomView({
   surroundAlso?: PictureBox | null;
 }) {
   const { view, pictureFrame, silhouette } = zoomed;
-  const placement = useMemo(() => zoomPlacement(view, pictureFrame, layout.frame), [view, pictureFrame, layout.frame]);
+  const placement = useMemo(
+    () => zoomPlacement(view, pictureFrame, layout.frame),
+    [view, pictureFrame, layout.frame]
+  );
   // The window as its card has it, 50 mm across: one picture per frame, cached.
   const windowImage = useMemo(() => {
     if (surround) return null;
@@ -63,7 +70,10 @@ export function DiagramZoomView({
   }, [surround, zoomed, style, surroundAlso, placement.pictureFrame]);
   // The boundary as a card draws it, at its 50 mm: the canvas is a card's view, larger.
   const paths = useMemo(
-    () => (wholeImage ? zoomEdgePaths(placement.outline, zoomBoundary(view, silhouette, DEFAULT_PAPER_SIZE_MM)) : []),
+    () =>
+      wholeImage
+        ? zoomEdgePaths(placement.outline, zoomBoundary(view, silhouette, DEFAULT_PAPER_SIZE_MM))
+        : [],
     [wholeImage, placement, view, silhouette]
   );
   const [outline] = useMemo(() => zoomEdgePaths(placement.outline, { kind: 'whole' }), [placement]);
@@ -86,7 +96,9 @@ export function DiagramZoomView({
       data-zoom-view=""
       data-surround={surround || undefined}
     >
-      {windowImage && <image {...windowImage} preserveAspectRatio="none" data-zoom-window-picture="" />}
+      {windowImage && (
+        <image {...windowImage} preserveAspectRatio="none" data-zoom-window-picture="" />
+      )}
       {wholeImage && shade && (
         <g data-zoom-surround="">
           <image {...wholeImage} preserveAspectRatio="none" />
@@ -118,7 +130,8 @@ export function DiagramZoomView({
 
 /** A painted picture as an SVG image placed so its frame lies on `target`. */
 function imageOn(painted: CloseUpPictureUrl, target: PictureBox) {
-  const m = Math.max(target.width, target.height) / Math.max(painted.frame.width, painted.frame.height);
+  const m =
+    Math.max(target.width, target.height) / Math.max(painted.frame.width, painted.frame.height);
   return {
     href: painted.url,
     x: target.x - painted.frame.x * m,

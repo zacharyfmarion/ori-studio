@@ -29,7 +29,9 @@ function Keeper({ next, seen }: { next: () => Attempt; seen: (kept: Seen) => voi
   // The newest value present, as the Fold canvas's `useLastPresent` keeps its scene.
   const present = useKeptAtCommit<Box>((last) => fresh ?? last);
   // The first of a run of equal values, as `usePicture` holds its picture.
-  const held = useKeptAtCommit<Box>((last) => (fresh && fresh.value !== last?.value ? fresh : last));
+  const held = useKeptAtCommit<Box>((last) =>
+    fresh && fresh.value !== last?.value ? fresh : last
+  );
   seen({ fresh, present, held });
   if (attempt.fail) throw new Error('a render thrown away');
   return <span>{present?.value ?? 'nothing'}</span>;

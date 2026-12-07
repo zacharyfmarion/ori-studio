@@ -39,7 +39,10 @@ vi.mock('../../store/workspaceStore/foldSession', async (original) => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 const available = existsSync(WASM);
 const t = i18n.t.bind(i18n);
 
@@ -53,7 +56,11 @@ function Probe() {
 }
 
 /** Wait for `ready` to hold, saying what was last seen when it never does. */
-async function until<T>(ready: () => T | null | undefined | false, what: string, seen: () => unknown): Promise<T> {
+async function until<T>(
+  ready: () => T | null | undefined | false,
+  what: string,
+  seen: () => unknown
+): Promise<T> {
   // Inside the test's own 5 s, so a wait that never ends says what it saw.
   const end = Date.now() + 3_000;
   while (Date.now() < end) {
@@ -68,14 +75,22 @@ const wordsOf = (id: string): FoldSentenceStep | null => {
   const index = view?.entries.findIndex((entry) => entry.id === id) ?? -1;
   return index < 0 ? null : (view?.words[index] ?? null);
 };
-const sentenceOf = (words: FoldSentenceStep | null | undefined) => (words ? foldStepSentence(t, words) : null);
+const sentenceOf = (words: FoldSentenceStep | null | undefined) =>
+  words ? foldStepSentence(t, words) : null;
 
 function open(document: FoldSequenceDocument, cursor: string) {
   act(() => {
-    useWorkspaceStore.getState().installFoldSequences([{ document, readOnlyRaw: null }], withFoldCursor(initialFoldReaderState(document.id), document, cursor));
+    useWorkspaceStore
+      .getState()
+      .installFoldSequences(
+        [{ document, readOnlyRaw: null }],
+        withFoldCursor(initialFoldReaderState(document.id), document, cursor)
+      );
   });
   return until(
-    () => session.store.getState().cursor === cursor && selectFoldCursorNode(session.store.getState()).status === 'ok',
+    () =>
+      session.store.getState().cursor === cursor &&
+      selectFoldCursorNode(session.store.getState()).status === 'ok',
     `the replay to ${cursor}`,
     () => session.store.getState().cursor
   );
@@ -83,7 +98,12 @@ function open(document: FoldSequenceDocument, cursor: string) {
 
 /** The fixture's sequence: the right half raised to 90°, then three branches from it. */
 function raiseFlap(): FoldSequenceDocument {
-  const project = parseNativeProjectFile(readFileSync(resolve(process.cwd(), '../../tests/fixtures/fold-examples/raise-flap-3d.osf'), 'utf8'));
+  const project = parseNativeProjectFile(
+    readFileSync(
+      resolve(process.cwd(), '../../tests/fixtures/fold-examples/raise-flap-3d.osf'),
+      'utf8'
+    )
+  );
   return readFoldSequences(project.workspace.foldSequences)[0]!.document;
 }
 
@@ -118,7 +138,13 @@ const TURNED_RAISED: FoldSequenceDocument = {
       parent: 'turn',
       op: {
         kind: 'mountain',
-        line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+        line: {
+          via: 'free',
+          through: [
+            [0.5, 0],
+            [0.5, 1],
+          ],
+        },
         moving: [0.75, 0.5],
         seed: { scope: 'all' },
         landing: { kind: 'outer' },
@@ -132,7 +158,13 @@ const TURNED_RAISED: FoldSequenceDocument = {
 /** A corner of the half on the table raised, stored as a Mountain on the front of paper whose back is shown. */
 const CORNER: FoldPlainOp = {
   kind: 'mountain',
-  line: { via: 'free', through: [[0, 0.25], [0.25, 0]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.25],
+      [0.25, 0],
+    ],
+  },
   moving: [0.05, 0.05],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
@@ -150,7 +182,10 @@ describe.skipIf(!available)('the words of a 3D step, through the sequence view (
     wasm.initSync({ module: readFileSync(WASM) });
     session = createFoldSession({
       document: foldSessionDocumentSource(useWorkspaceStore),
-      runtime: inProcessFoldRuntime(() => createFoldEngineCalls(new wasm.FoldEngine()), wasm.fold_engine_version()),
+      runtime: inProcessFoldRuntime(
+        () => createFoldEngineCalls(new wasm.FoldEngine()),
+        wasm.fold_engine_version()
+      ),
     });
     session.retain();
     await settle();
@@ -166,8 +201,14 @@ describe.skipIf(!available)('the words of a 3D step, through the sequence view (
 
   it('says a fold that stands, folded flat, from the step’s own hinge report', async () => {
     await open(raiseFlap(), FOLDED_DOWN_FLAT);
-    await until(() => sentenceOf(wordsOf(FOLDED_DOWN_FLAT)) === 'Fold the flap flat.', 'the flap folded flat', () => sentenceOf(wordsOf(FOLDED_DOWN_FLAT)));
-    expect(sentenceOf(wordsOf(RAISED))).toBe('Valley fold along the line drawn, through all layers. Stop at 90°.');
+    await until(
+      () => sentenceOf(wordsOf(FOLDED_DOWN_FLAT)) === 'Fold the flap flat.',
+      'the flap folded flat',
+      () => sentenceOf(wordsOf(FOLDED_DOWN_FLAT))
+    );
+    expect(sentenceOf(wordsOf(RAISED))).toBe(
+      'Valley fold along the line drawn, through all layers. Stop at 90°.'
+    );
     expect(operationBadge(t, wordsOf(RAISED)!)).toBe('Valley 90°');
   });
 
@@ -177,7 +218,9 @@ describe.skipIf(!available)('the words of a 3D step, through the sequence view (
       await session.preview(FURTHER);
     });
     await until(
-      () => view?.pending?.status === 'landed' && sentenceOf(view.pending.words) === 'Fold the flap to 135°.',
+      () =>
+        view?.pending?.status === 'landed' &&
+        sentenceOf(view.pending.words) === 'Fold the flap to 135°.',
       'the preview folded further',
       () => [view?.pending?.status, sentenceOf(view?.pending?.words)]
     );
@@ -190,11 +233,16 @@ describe.skipIf(!available)('the words of a 3D step, through the sequence view (
       await session.preview(CORNER);
     });
     await until(
-      () => view?.pending?.status === 'landed' && view.pending.words.op === 'fold' && view.pending.words.direction === 'valley',
+      () =>
+        view?.pending?.status === 'landed' &&
+        view.pending.words.op === 'fold' &&
+        view.pending.words.direction === 'valley',
       'the preview read as a Valley',
       () => [view?.pending?.status, view?.pending?.words]
     );
-    expect(sentenceOf(view!.pending!.words)).toBe('Valley fold along the line drawn, through all layers. Stop at 90°.');
+    expect(sentenceOf(view!.pending!.words)).toBe(
+      'Valley fold along the line drawn, through all layers. Stop at 90°.'
+    );
 
     // Committed: the strip's and the Step pane's words.
     let committed = '';

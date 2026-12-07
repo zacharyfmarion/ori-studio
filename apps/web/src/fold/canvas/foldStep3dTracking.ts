@@ -30,7 +30,13 @@ export function foldStep3dDetails(
   if (op.kind !== 'valley' && op.kind !== 'mountain') return undefined;
   if (op.angle === undefined && !parentPlaced) return undefined;
   // Flat paper lies on the table; 3D paper's plane is the pick's, unsaid while it is not known.
-  const where = !parentPlaced ? 'table' : plane ? (isTablePlane(plane) ? 'table' : 'raised') : undefined;
+  const where = !parentPlaced
+    ? 'table'
+    : plane
+      ? isTablePlane(plane)
+        ? 'table'
+        : 'raised'
+      : undefined;
   return {
     angle: foldStepAngleBucket(op.angle ?? 180),
     ...(where ? { plane: where } : {}),

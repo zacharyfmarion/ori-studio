@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { createDiagram, insertPictureSteps, type DiagramDocument } from '../diagram/document/diagramDocument';
+import {
+  createDiagram,
+  insertPictureSteps,
+  type DiagramDocument,
+} from '../diagram/document/diagramDocument';
 import { singleBoxPleatDesignTab } from '../store/workspaceStore/designTabs';
 import { useDiagramExportUiStore } from '../store/diagramExportUiStore';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  OristudioBpDocumentState,
-} from '../engine/oristudioBpTypes';
+import type { OristudioBpDocumentState } from '../engine/oristudioBpTypes';
 import type { WorkspaceState } from '../store/workspaceStore/types';
 import type { OristudioCpDocumentState } from '../engine/oristudioCpTypes';
 import type { OristudioCpSelection } from '../lib/creasePatternViewport';
@@ -96,7 +98,8 @@ function createDeps() {
       addLargestStubForSelectedNodes: vi.fn().mockResolvedValue(undefined),
       addLargestStubForSelectedPoly: vi.fn().mockResolvedValue(undefined),
       triangulateTree: vi.fn().mockResolvedValue(undefined),
-      activeEditingContext: 'treemaker-tree' as import('../workspaces/editingContext').EditingContext,
+      activeEditingContext:
+        'treemaker-tree' as import('../workspaces/editingContext').EditingContext,
       // The BP document and selection are per-design now, so the stub carries a
       // design tab rather than flat fields.
       ...singleBoxPleatDesignTab(),
@@ -286,10 +289,9 @@ describe('menu actions', () => {
     expect(deps.workspace.executeOristudioCpCommand).toHaveBeenCalledWith('CheckCamv');
     expect(deps.workspace.executeOristudioCpCommand).toHaveBeenCalledWith('Check1');
     expect(deps.workspace.executeOristudioCpCommand).toHaveBeenCalledWith('Fix2');
-    expect(deps.workspace.executeOristudioCpCommand).toHaveBeenCalledWith(
-      'LineSegmentDelete',
-      { line_ids: [1, 2] }
-    );
+    expect(deps.workspace.executeOristudioCpCommand).toHaveBeenCalledWith('LineSegmentDelete', {
+      line_ids: [1, 2],
+    });
     expect(deps.workspace.executeOristudioCpCommand).toHaveBeenCalledWith('ChangeCreaseType', {
       line_ids: [1, 2],
     });
@@ -507,10 +509,10 @@ describe('menu actions', () => {
       faces: [],
     });
     expect(deps.workspace.clearOristudioCpSelection).toHaveBeenCalledOnce();
-    expect(deps.workspace.executeOristudioCpCommand).toHaveBeenCalledWith(
-      'LineSegmentDelete',
-      { line_ids: [1, 2], circle_ids: [] }
-    );
+    expect(deps.workspace.executeOristudioCpCommand).toHaveBeenCalledWith('LineSegmentDelete', {
+      line_ids: [1, 2],
+      circle_ids: [],
+    });
     expect(deps.workspace.selectAll).not.toHaveBeenCalled();
     expect(deps.workspace.selectNone).not.toHaveBeenCalled();
     expect(deps.workspace.deleteSelection).not.toHaveBeenCalled();
@@ -565,7 +567,10 @@ describe('menu actions', () => {
     expect(deps.workspace.confirmDeleteDiagramSteps).not.toHaveBeenCalled();
 
     // A step with nothing to annotate shows Pose, and Delete is the step's again.
-    deps.workspace.diagram = { ...document, steps: [{ ...document.steps[0]!, source: null, picture: null }] };
+    deps.workspace.diagram = {
+      ...document,
+      steps: [{ ...document.steps[0]!, source: null, picture: null }],
+    };
     await expect(handle('edit.delete')).resolves.toBe(true);
     expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenCalledWith(['step-2']);
   });
@@ -587,7 +592,10 @@ describe('menu actions', () => {
       to: [0.7, 0.5] as [number, number],
       bend: 0.5,
     };
-    deps.workspace.diagram = { ...document, steps: [{ ...document.steps[0]!, annotations: [arrow] }] };
+    deps.workspace.diagram = {
+      ...document,
+      steps: [{ ...document.steps[0]!, annotations: [arrow] }],
+    };
     deps.workspace.diagramSelectedStepId = 'step-2';
     deps.workspace.diagramDetail = 'annotate';
     deps.workspace.diagramSelectedAnnotationId = 'arrow';
@@ -605,7 +613,8 @@ describe('menu actions', () => {
     // A selection taken against another count of nodes is none: the arrow goes, as with Select.
     deps.workspace.diagramSelectedPathNode = { annotationId: 'arrow', node: 1, nodes: 4 };
     await handle('edit.delete');
-    const [, deleteLabel, deleteArrow, deleteOptions] = deps.workspace.editDiagramAnnotations.mock.calls[1]!;
+    const [, deleteLabel, deleteArrow, deleteOptions] =
+      deps.workspace.editDiagramAnnotations.mock.calls[1]!;
     expect([deleteLabel, deleteOptions]).toEqual(['Delete annotation', { select: null }]);
     expect(deleteArrow([arrow])).toEqual([]);
     expect(deps.workspace.confirmDeleteDiagramSteps).not.toHaveBeenCalled();
@@ -772,7 +781,13 @@ describe('menu actions', () => {
       it(`deletes the selected vertex from the ${context} pane`, async () => {
         const deps = createDeps();
         deps.workspace.activeEditingContext = context;
-        Object.assign(deps.workspace, singleBoxPleatDesignTab({ document: bpDocument(), selection: { kind: 'bp-vertex', id: 1 } }));
+        Object.assign(
+          deps.workspace,
+          singleBoxPleatDesignTab({
+            document: bpDocument(),
+            selection: { kind: 'bp-vertex', id: 1 },
+          })
+        );
 
         await expect(createMenuActionHandler(deps)('edit.delete')).resolves.toBe(true);
 
@@ -783,7 +798,10 @@ describe('menu actions', () => {
     it('deletes the child endpoint of a selected edge', async () => {
       const deps = createDeps();
       deps.workspace.activeEditingContext = 'bp-tree';
-      Object.assign(deps.workspace, singleBoxPleatDesignTab({ document: bpDocument(), selection: { kind: 'bp-edge', id: 1 } }));
+      Object.assign(
+        deps.workspace,
+        singleBoxPleatDesignTab({ document: bpDocument(), selection: { kind: 'bp-edge', id: 1 } })
+      );
 
       await expect(createMenuActionHandler(deps)('edit.delete')).resolves.toBe(true);
 
@@ -793,7 +811,10 @@ describe('menu actions', () => {
     it('leaves the root alone', async () => {
       const deps = createDeps();
       deps.workspace.activeEditingContext = 'bp-tree';
-      Object.assign(deps.workspace, singleBoxPleatDesignTab({ document: bpDocument(), selection: { kind: 'bp-vertex', id: 0 } }));
+      Object.assign(
+        deps.workspace,
+        singleBoxPleatDesignTab({ document: bpDocument(), selection: { kind: 'bp-vertex', id: 0 } })
+      );
 
       await expect(createMenuActionHandler(deps)('edit.delete')).resolves.toBe(false);
 
@@ -885,10 +906,18 @@ describe('menu actions', () => {
     expect(printMocks.printDiagram).toHaveBeenCalledOnce();
     // Nothing to print: the capability holds it back before it is asked.
     printMocks.printDiagram.mockClear();
-    const disabled = { enabled: false, visible: true, label: 'Print Diagram...', reason: 'Add a step to the diagram to print it' };
+    const disabled = {
+      enabled: false,
+      visible: true,
+      label: 'Print Diagram...',
+      reason: 'Add a step to the diagram to print it',
+    };
     const deps = {
       ...createDeps(),
-      capabilities: () => ({ 'file.printDiagram': disabled }) as unknown as ReturnType<typeof getWorkspaceCapabilities>,
+      capabilities: () =>
+        ({ 'file.printDiagram': disabled }) as unknown as ReturnType<
+          typeof getWorkspaceCapabilities
+        >,
     };
     await expect(createMenuActionHandler(deps)('file.printDiagram')).resolves.toBe(false);
     expect(printMocks.printDiagram).not.toHaveBeenCalled();
@@ -899,35 +928,35 @@ describe('menu actions', () => {
       ...createDeps(),
       capabilities: () =>
         getWorkspaceCapabilities({
-        activeEditingContext: 'crease-pattern',
-        engineReady: true,
-        status: 'crease_pattern_ready',
-        edgeCount: 0,
-        creaseCount: 4,
-        facetCount: 1,
-        hasEditableCreasePattern: false,
-        hasImportedCreasePattern: true,
-        hasBoxPleatDocument: false,
-        boxPleatTreeEdgeCount: 0,
-        boxPleatBusy: false,
-        boxPleatCanSubdivide: true,
-        boxPleatCanUnsubdivide: false,
-        hasSimulationModel: true,
-        oristudioCpSelectedLineCount: 0,
-        oristudioCpSelectedPointCount: 0,
-        oristudioCpSelectedCircleCount: 0,
-        hasDeletableDesignSelection: false,
-        canSaveDesign: true,
-        hasProjectDocument: false,
-        diagramStepCount: 0,
-        hasDeletableDiagramSelection: false,
-        diagramDeleteTarget: 'step',
-        canCopyDiagramAnnotation: false,
-        canPasteDiagramAnnotations: false,
-        historyPastCount: 0,
-        historyFutureCount: 0,
-        clipboard: null,
-        selection: { kind: 'tree' },
+          activeEditingContext: 'crease-pattern',
+          engineReady: true,
+          status: 'crease_pattern_ready',
+          edgeCount: 0,
+          creaseCount: 4,
+          facetCount: 1,
+          hasEditableCreasePattern: false,
+          hasImportedCreasePattern: true,
+          hasBoxPleatDocument: false,
+          boxPleatTreeEdgeCount: 0,
+          boxPleatBusy: false,
+          boxPleatCanSubdivide: true,
+          boxPleatCanUnsubdivide: false,
+          hasSimulationModel: true,
+          oristudioCpSelectedLineCount: 0,
+          oristudioCpSelectedPointCount: 0,
+          oristudioCpSelectedCircleCount: 0,
+          hasDeletableDesignSelection: false,
+          canSaveDesign: true,
+          hasProjectDocument: false,
+          diagramStepCount: 0,
+          hasDeletableDiagramSelection: false,
+          diagramDeleteTarget: 'step',
+          canCopyDiagramAnnotation: false,
+          canPasteDiagramAnnotations: false,
+          historyPastCount: 0,
+          historyFutureCount: 0,
+          clipboard: null,
+          selection: { kind: 'tree' },
         }),
     };
 
@@ -1169,7 +1198,11 @@ describe('the menus behind a modal dialog', () => {
         commandId: 'file.new',
         ran: () => routingMocks.navigateTo.mock.calls.some(([path]) => path === '/welcome'),
       },
-      { id: 'file.open', commandId: 'file.open', ran: () => opened.openProject.mock.calls.length > 0 },
+      {
+        id: 'file.open',
+        commandId: 'file.open',
+        ran: () => opened.openProject.mock.calls.length > 0,
+      },
       {
         id: 'file.importAdd',
         commandId: 'file.importAdd',
@@ -1186,19 +1219,26 @@ describe('the menus behind a modal dialog', () => {
     beforeEach(() => {
       opened = openers();
       // The engine up, and a crease pattern to import beside: each one enabled when nothing holds it.
-      useWorkspaceStore.setState({ ...opened, status: 'ready', oristudioCpDocument: cpDocumentWithCircles(0) });
+      useWorkspaceStore.setState({
+        ...opened,
+        status: 'ready',
+        oristudioCpDocument: cpDocumentWithCircles(0),
+      });
     });
 
-    it.each(cases)('holds $id back, opens nothing, and counts nothing', async ({ id, commandId, ran }) => {
-      openModal();
+    it.each(cases)(
+      'holds $id back, opens nothing, and counts nothing',
+      async ({ id, commandId, ran }) => {
+        openModal();
 
-      await expect(handleMenuAction(id)).resolves.toBe(false);
+        await expect(handleMenuAction(id)).resolves.toBe(false);
 
-      expect(ran()).toBe(false);
-      expect(routingMocks.navigateTo).not.toHaveBeenCalled();
-      expect(stepCount()).toBe(2);
-      expect(counted(commandId)).toBe(false);
-    });
+        expect(ran()).toBe(false);
+        expect(routingMocks.navigateTo).not.toHaveBeenCalled();
+        expect(stepCount()).toBe(2);
+        expect(counted(commandId)).toBe(false);
+      }
+    );
 
     it.each(cases)('runs $id as before with no dialog open', async ({ id, commandId, ran }) => {
       await expect(handleMenuAction(id)).resolves.toBe(true);

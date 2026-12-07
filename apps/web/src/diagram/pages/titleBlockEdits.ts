@@ -47,7 +47,12 @@ export function titleBlockWordsKey(document: DiagramDocument): string {
  * be measured.
  */
 export function noteTitleBlockEdit(before: DiagramDocument | null, after: DiagramDocument): void {
-  if (before === null || edited.has(before) || titleBlockWordsKey(before) !== titleBlockWordsKey(after)) edited.add(after);
+  if (
+    before === null ||
+    edited.has(before) ||
+    titleBlockWordsKey(before) !== titleBlockWordsKey(after)
+  )
+    edited.add(after);
 }
 
 /** Whether `document`'s layout measures its block's words ({@link noteTitleBlockEdit}). */

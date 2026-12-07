@@ -52,7 +52,10 @@ function inkTable(
   model: OristudioCpFolded3dRenderModel,
   tolerance = FOLDED_3D_INK_TOLERANCE_RELATIVE
 ): string[] {
-  const ink = buildFolded3dInk({ ...model, span: (model.span * tolerance) / FOLDED_3D_INK_TOLERANCE_RELATIVE });
+  const ink = buildFolded3dInk({
+    ...model,
+    span: (model.span * tolerance) / FOLDED_3D_INK_TOLERANCE_RELATIVE,
+  });
   const rows: string[] = [];
   for (let cell = 0; cell < model.cell_count; cell += 1) {
     const segments = ringLength(model, cell);
@@ -112,7 +115,9 @@ describe('buildFolded3dInk', () => {
             const near =
               Math.hypot(point[0] - ax, point[1] - ay, point[2] - az) +
               Math.hypot(point[0] - bx, point[1] - by, point[2] - bz);
-            expect(near).toBeLessThanOrEqual(length + FOLDED_3D_INK_TOLERANCE_RELATIVE * model.span);
+            expect(near).toBeLessThanOrEqual(
+              length + FOLDED_3D_INK_TOLERANCE_RELATIVE * model.span
+            );
           }
         }
       }

@@ -85,14 +85,23 @@ function trianglesOfCell(cell: StackHitCell): readonly Point[] {
 }
 
 /** Rings lit whole, in the pane's frame; null when they hold no triangle. */
-export function ringsFill(rings: Iterable<readonly Point[]>, rgba: Rgba, alpha: number): FillGeometry | null {
+export function ringsFill(
+  rings: Iterable<readonly Point[]>,
+  rgba: Rgba,
+  alpha: number
+): FillGeometry | null {
   const fill = new FillBuilder();
   for (const ring of rings) fill.add(triangles(ring, isConvexPolygon(ring)), rgba, alpha);
   return fill.geometry();
 }
 
 /** Cells of an index lit whole, by their index in it; null for none. */
-export function cellsFill(index: StackHitIndex, cells: Iterable<number>, rgba: Rgba, alpha: number): FillGeometry | null {
+export function cellsFill(
+  index: StackHitIndex,
+  cells: Iterable<number>,
+  rgba: Rgba,
+  alpha: number
+): FillGeometry | null {
   const fill = new FillBuilder();
   for (const k of cells) {
     const cell = index.cells[k];
@@ -120,7 +129,10 @@ export function cellsHoldingFill(
 }
 
 /** Two fills drawn as one, the second over the first; either may be none. */
-export function joinFills(first: FillGeometry | null, second: FillGeometry | null): FillGeometry | null {
+export function joinFills(
+  first: FillGeometry | null,
+  second: FillGeometry | null
+): FillGeometry | null {
   if (!first || !second) return first ?? second;
   const position = new Float32Array(first.position.length + second.position.length);
   position.set(first.position);

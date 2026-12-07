@@ -35,7 +35,12 @@ import { multiplyMat3, transposeMat3, viewRotation } from '@treemaker/origami-si
 import { describe, expect, it } from 'vitest';
 import type { OristudioCpFolded3dRenderModel } from '../../../engine/oristudioCpTypes';
 import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
-import { prepareSpatialMaterial, spatialMaterialMesh, spatialRestMesh, type SpatialMaterial } from '../../../paper3d/folded3dMaterial';
+import {
+  prepareSpatialMaterial,
+  spatialMaterialMesh,
+  spatialRestMesh,
+  type SpatialMaterial,
+} from '../../../paper3d/folded3dMaterial';
 import { folded3dMesh } from '../../../paper3d/folded3dMesh';
 import { modelCentroid } from '../../../paper3d/folded3dModelReader';
 import { pickSkinsMesh } from '../../../paper3d/folded3dSkinsPick';
@@ -74,7 +79,8 @@ function readRecords(path: string): Record[] {
     .split('\n')
     .flatMap((line) => {
       const at = line.indexOf('MEASURE {');
-      const json = at >= 0 ? line.slice(at + 'MEASURE '.length) : line.startsWith('{') ? line : null;
+      const json =
+        at >= 0 ? line.slice(at + 'MEASURE '.length) : line.startsWith('{') ? line : null;
       return json ? [JSON.parse(json) as Record] : [];
     });
 }
@@ -93,7 +99,11 @@ function fastest<T>(f: () => T): { ms: number; value: T } {
 /** A 1600 × 1000 device px pane at a 2D zoom that fits the sheet, as the folded pane draws a model. */
 const VIEWPORT = { width: 1600, height: 1000, dpr: 2 };
 const FRAME = {
-  view: { origin: [500, 900] as [number, number], ex: [600, 0] as [number, number], ey: [0, -600] as [number, number] },
+  view: {
+    origin: [500, 900] as [number, number],
+    ex: [600, 0] as [number, number],
+    ey: [0, -600] as [number, number],
+  },
   userView: {
     origin: [500, 900] as [number, number],
     ex: [600 / FOLD_USER_PER_UNIT, 0] as [number, number],
@@ -111,7 +121,12 @@ const FRAME = {
  */
 const TABLE_FACE_ON = viewRotation(0, 0);
 const ORBITS = Array.from({ length: 8 }, (_, i) =>
-  foldOrbitAnglesOf(multiplyMat3(viewRotation((i * Math.PI) / 4, i % 2 === 0 ? -0.65 : -1.1), transposeMat3(TABLE_FACE_ON)))
+  foldOrbitAnglesOf(
+    multiplyMat3(
+      viewRotation((i * Math.PI) / 4, i % 2 === 0 ? -0.65 : -1.1),
+      transposeMat3(TABLE_FACE_ON)
+    )
+  )
 );
 
 const ZERO = (material: SpatialMaterial) => ({
@@ -133,9 +148,23 @@ describe.skipIf(!RECORDS)('the folded pane’s 3D frame near the face cap', () =
     expect(records.length).toBeGreaterThan(0);
     const rows = [
       [
-        'campaign', 'label', 'faces', 'admitted', 'rest_mesh_ms', 'plans_ms', 'mask_triangles (spatialDrawWork)',
-        'mask_copy (masks/indices/past cap)', 'gpu_calls', 'triangles', 'creases', 'plan_walk_ms', 'camera_ms',
-        'cpu_scene_ms', 'pose_ms', 'pick_ms', 'skins_pick_ms',
+        'campaign',
+        'label',
+        'faces',
+        'admitted',
+        'rest_mesh_ms',
+        'plans_ms',
+        'mask_triangles (spatialDrawWork)',
+        'mask_copy (masks/indices/past cap)',
+        'gpu_calls',
+        'triangles',
+        'creases',
+        'plan_walk_ms',
+        'camera_ms',
+        'cpu_scene_ms',
+        'pose_ms',
+        'pick_ms',
+        'skins_pick_ms',
       ].join('\t'),
     ];
     for (const record of records) {
@@ -147,11 +176,37 @@ describe.skipIf(!RECORDS)('the folded pane’s 3D frame near the face cap', () =
         material = null;
       }
       const skins = folded3dMesh(render);
-      const kernel = foldKernelFrame({ model_to_kernel: [[1, 0, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0]] });
+      const kernel = foldKernelFrame({
+        model_to_kernel: [
+          [1, 0, 0, 0],
+          [0, -1, 0, 0],
+          [0, 0, 1, 0],
+        ],
+      });
       const home = foldHomeRotation({ flipped: false, rotation: 0 });
       const orient = foldHomeOrient(home, kernel);
       if (!material) {
-        rows.push([record.campaign, record.label, render.face_count, 'no', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-'].join('\t'));
+        rows.push(
+          [
+            record.campaign,
+            record.label,
+            render.face_count,
+            'no',
+            '-',
+            '-',
+            '-',
+            '-',
+            '-',
+            '-',
+            '-',
+            '-',
+            '-',
+            '-',
+            '-',
+            '-',
+            '-',
+          ].join('\t')
+        );
         continue;
       }
       const prepared = material;
@@ -167,8 +222,13 @@ describe.skipIf(!RECORDS)('the folded pane’s 3D frame near the face cap', () =
       });
       const { laid, plan, ink, copy } = plans.value;
       // The masks the cap leaves to draw run by run: those an uncapped copy would hold and this one does not.
-      const pastCap = spatialMaskCopy(laid.faceIndices, plan, ink, Infinity).runs.size - copy.runs.size;
-      const work = spatialDrawWork(prepared.source.faces, prepared.planes, prepared.input.triangle_faces);
+      const pastCap =
+        spatialMaskCopy(laid.faceIndices, plan, ink, Infinity).runs.size - copy.runs.size;
+      const work = spatialDrawWork(
+        prepared.source.faces,
+        prepared.planes,
+        prepared.input.triangle_faces
+      );
       const calls: number[] = [];
       const triangles: number[] = [];
       const creases: number[] = [];
@@ -178,7 +238,12 @@ describe.skipIf(!RECORDS)('the folded pane’s 3D frame near the face cap', () =
       const picks: number[] = [];
       const skinPicks: number[] = [];
       for (const angles of ORBITS) {
-        const timed = fastest(() => foldPlacedCameraUniforms(foldPlacedCamera(FRAME, pivot, foldOrbitView(angles, orient)), mesh));
+        const timed = fastest(() =>
+          foldPlacedCameraUniforms(
+            foldPlacedCamera(FRAME, pivot, foldOrbitView(angles, orient)),
+            mesh
+          )
+        );
         cameras.push(timed.ms);
         const camera = timed.value;
         const frame = fastest(() => recordSpatialFrame(plan, ink, laid.order, camera, copy.runs));
@@ -186,10 +251,18 @@ describe.skipIf(!RECORDS)('the folded pane’s 3D frame near the face cap', () =
         calls.push(frame.value.calls);
         triangles.push(Math.round(frame.value.triangles));
         creases.push(frame.value.segments);
-        scenes.push(fastest(() => foldPlacedCpuScene(mesh, render, camera, FRAME.userView, DEFAULT_PAPER_STYLE)).ms);
-        const middle: [number, number] = [camera.width / 2 + (camera.principal?.[0] ?? 0), camera.height / 2 + (camera.principal?.[1] ?? 0)];
+        scenes.push(
+          fastest(() =>
+            foldPlacedCpuScene(mesh, render, camera, FRAME.userView, DEFAULT_PAPER_STYLE)
+          ).ms
+        );
+        const middle: [number, number] = [
+          camera.width / 2 + (camera.principal?.[0] ?? 0),
+          camera.height / 2 + (camera.principal?.[1] ?? 0),
+        ];
         picks.push(fastest(() => pickSpatialMesh(mesh, camera, middle)).ms);
-        if (skins.kind === 'mesh') skinPicks.push(fastest(() => pickSkinsMesh(skins.mesh, camera, middle)).ms);
+        if (skins.kind === 'mesh')
+          skinPicks.push(fastest(() => pickSkinsMesh(skins.mesh, camera, middle)).ms);
       }
       const spread = spatialMaterialMesh(render, prepared, ZERO(prepared), 0);
       spread.displacement = new Float32Array(spread.positions.length).fill(0.001);

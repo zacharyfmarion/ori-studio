@@ -54,19 +54,28 @@ export function foldViewActions(t: TFunction, verbs: FoldViewVerbs): FoldViewAct
     {
       id: 'top-view',
       label: t('panels:fold.canvas.view3d.front', 'Front view'),
-      title: t('panels:fold.canvas.view3d.frontTitle', 'Look straight at the held face, as the step shows it'),
+      title: t(
+        'panels:fold.canvas.view3d.frontTitle',
+        'Look straight at the held face, as the step shows it'
+      ),
       run: () => void verbs.frontView(),
     },
     {
       id: 'reset-view',
       label: t('panels:fold.canvas.view3d.reset', 'Reset view'),
-      title: t('panels:fold.canvas.view3d.resetTitle', 'Turn to the step’s own view: straight on, or angled toward its newest raised flap'),
+      title: t(
+        'panels:fold.canvas.view3d.resetTitle',
+        'Turn to the step’s own view: straight on, or angled toward its newest raised flap'
+      ),
       run: () => void verbs.resetView(),
     },
     {
       id: 'face-paper',
       label: t('panels:fold.canvas.view3d.facePaper', 'Face this paper'),
-      title: t('panels:fold.canvas.view3d.facePaperTitle', 'Turn to look straight at the paper under the pointer'),
+      title: t(
+        'panels:fold.canvas.view3d.facePaperTitle',
+        'Turn to look straight at the paper under the pointer'
+      ),
       run: () => void verbs.facePaper(),
     },
   ];

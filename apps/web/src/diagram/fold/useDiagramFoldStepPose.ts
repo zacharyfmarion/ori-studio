@@ -16,7 +16,10 @@ import {
   type LayerSpreadDrag,
   type SpreadSlider,
 } from '../../cp-workspace/folded/layerSpreadControls';
-import { withSpreadField, type LayerSpreadEdit } from '../../cp-workspace/folded/layerSpreadSettings';
+import {
+  withSpreadField,
+  type LayerSpreadEdit,
+} from '../../cp-workspace/folded/layerSpreadSettings';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { loadedFold, loadFold } from '../../workspaces/foldGateway';
 import {
@@ -161,13 +164,24 @@ function pictureKey(stepId: string, source: DiagramFoldStepSource): string {
 }
 
 /** The picture `source` would show with `spread`, from what it is drawn from; null when that is not read yet. */
-function drawWith(key: string, source: DiagramFoldStepSource, spread: LayerSpreadOptions): DiagramScenePicture | null {
+function drawWith(
+  key: string,
+  source: DiagramFoldStepSource,
+  spread: LayerSpreadOptions
+): DiagramScenePicture | null {
   if (spread.kind === 'connected') return null;
   const input = inputs.get(key);
   // An input is only ever read once Fold's code has loaded (`readInput`).
   const fold = loadedFold();
   // A state that went 3D since is not drawn flat: the drag's end captures it in 3D.
-  if (!fold || !input || input === 'reading' || source.render.mode !== 'folded-flat' || input.picture.shown.spatial) return null;
+  if (
+    !fold ||
+    !input ||
+    input === 'reading' ||
+    source.render.mode !== 'folded-flat' ||
+    input.picture.shown.spatial
+  )
+    return null;
   const { captured } = fold.foldStepPicture(input.picture, { ...source.render, spread });
   return captured.kind === 'picture' && captured.picture.kind === 'scene' ? captured.picture : null;
 }
@@ -177,14 +191,21 @@ function drawWith(key: string, source: DiagramFoldStepSource, spread: LayerSprea
  * from: null when that is not read yet, or for a Default spread, whose live
  * view turns itself.
  */
-function drawTurned(key: string, source: DiagramFoldStepSource, turn: number): DiagramScenePicture | null {
+function drawTurned(
+  key: string,
+  source: DiagramFoldStepSource,
+  turn: number
+): DiagramScenePicture | null {
   const { render } = source;
   if (render.mode !== 'crease-pattern' && render.mode !== 'folded-flat') return null;
   if (render.mode === 'folded-flat' && render.spread?.kind === 'connected') return null;
   const input = inputs.get(key);
   const fold = loadedFold();
   if (!fold || !input || input === 'reading') return null;
-  const { captured } = fold.foldStepPicture(input.picture, { ...render, rotationDeg: storedTurnOf(turn) });
+  const { captured } = fold.foldStepPicture(input.picture, {
+    ...render,
+    rotationDeg: storedTurnOf(turn),
+  });
   return captured.kind === 'picture' && captured.picture.kind === 'scene' ? captured.picture : null;
 }
 
@@ -240,7 +261,10 @@ function foldSource(step: DiagramStep | null): DiagramFoldStepSource | null {
   return step && !step.unknown && step.source?.kind === 'fold-step' ? step.source : null;
 }
 
-export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): DiagramFoldStepPose | null {
+export function useDiagramFoldStepPose(
+  step: DiagramStep | null,
+  live = false
+): DiagramFoldStepPose | null {
   const { t } = useTranslation();
   const camera = useFoldSpreadCamera(step, live);
   const spatial3d = useFoldStep3dPose(step, live);
@@ -250,12 +274,17 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
   const { view: connected, preparing } = useFoldSpreadView(spreadFailed ? null : source, live);
   const stepId = source ? step!.id : null;
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
-  const busy = useWorkspaceStore((state) => stepId !== null && Object.hasOwn(state.diagramCaptures, stepId));
-  const blockingCapture = useWorkspaceStore((state) => stepId !== null && state.diagramCaptures[stepId]?.blocksPose === true);
+  const busy = useWorkspaceStore(
+    (state) => stepId !== null && Object.hasOwn(state.diagramCaptures, stepId)
+  );
+  const blockingCapture = useWorkspaceStore(
+    (state) => stepId !== null && state.diagramCaptures[stepId]?.blocksPose === true
+  );
   const connectedPreparing = live && (blockingCapture || preparing);
   const assets = useWorkspaceStore((state) => state.diagram?.assets);
   const dragged = useSyncExternalStore(subscribe, () => drag);
-  const unknownMarks = step?.annotations.some((annotation) => annotation.unknown !== undefined) ?? false;
+  const unknownMarks =
+    step?.annotations.some((annotation) => annotation.unknown !== undefined) ?? false;
   const key = source && stepId ? pictureKey(stepId, source) : null;
   // A drag of this picture: one of another step, or of this step before a
   // capture changed what it shows, is not this one's.
@@ -274,12 +303,12 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
             spreadFailed,
           }
         : null,
-    [source, readOnly, busy, step?.picture?.kind, spreadFailed],
+    [source, readOnly, busy, step?.picture?.kind, spreadFailed]
   );
 
   const annotationsHint = t(
     'panels:diagram.pose.annotationsHint',
-    'Its annotations were made with a newer Ori Studio, which could not turn with it',
+    'Its annotations were made with a newer Ori Studio, which could not turn with it'
   );
   const spreadToggle = useMemo((): DiagramLinkedPoseAction | undefined => {
     if (!poseState || stepId === null || poseState.render.mode !== 'folded-flat') return undefined;
@@ -288,17 +317,24 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
       pose: () => void spreadDiagramFoldStep(stepId, { verb: 'spread-layers' }),
     }).find((action) => action.id === 'spread-layers');
     // Marks a newer build made could not go with the paper.
-    return toggle && unknownMarks ? { ...toggle, disabled: true, waiting: false, hint: annotationsHint } : toggle;
+    return toggle && unknownMarks
+      ? { ...toggle, disabled: true, waiting: false, hint: annotationsHint }
+      : toggle;
   }, [poseState, stepId, t, unknownMarks, annotationsHint]);
 
   const spread = useMemo((): LayerSpreadDrag | null => {
     if (!poseState || !source || stepId === null || key === null) return null;
-    const controls = buildDiagramSpreadControls(poseState, ours?.kind === 'spread' ? ours.spread : null, {
-      t,
-      kind: (kind) => void spreadDiagramFoldStep(stepId, { verb: 'spread-kind', kind }),
-      direction: (toward) => void spreadDiagramFoldStep(stepId, { verb: 'spread-direction', toward }),
-      keep: (keep) => void spreadDiagramFoldStep(stepId, { verb: 'spread-keep', keep }),
-    });
+    const controls = buildDiagramSpreadControls(
+      poseState,
+      ours?.kind === 'spread' ? ours.spread : null,
+      {
+        t,
+        kind: (kind) => void spreadDiagramFoldStep(stepId, { verb: 'spread-kind', kind }),
+        direction: (toward) =>
+          void spreadDiagramFoldStep(stepId, { verb: 'spread-direction', toward }),
+        keep: (keep) => void spreadDiagramFoldStep(stepId, { verb: 'spread-keep', keep }),
+      }
+    );
     if (!controls) return null;
     const held = spreadValuesHold(controls).disabled || unknownMarks;
     return {
@@ -318,7 +354,14 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
         slides.delete(slider);
         slides.set(slider, spreadSliderEdit(slider, stored.kind, value));
         const shown = [...slides.values()].reduce(withSpreadField, stored);
-        publish({ kind: 'spread', stepId, key, slides, spread: shown, picture: drawWith(key, source, shown) });
+        publish({
+          kind: 'spread',
+          stepId,
+          key,
+          slides,
+          spread: shown,
+          picture: drawWith(key, source, shown),
+        });
       },
       previewReveal: (reveal) => {
         const stored = source.render.mode === 'folded-flat' ? source.render.spread : undefined;
@@ -336,10 +379,15 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
   const preview = useMemo((): DiagramStep | null => {
     if (!step || !source || !ours?.picture) return null;
     if (ours.kind === 'turn') {
-      if (source.render.mode !== 'crease-pattern' && source.render.mode !== 'folded-flat') return null;
+      if (source.render.mode !== 'crease-pattern' && source.render.mode !== 'folded-flat')
+        return null;
       const render = { ...source.render, rotationDeg: storedTurnOf(ours.turn) };
       // Its marks on the paper they lie on, as they will be once the turn is committed.
-      return withCarriedAnnotations(step, { ...step, source: { ...source, render }, picture: ours.picture }, assets ?? {});
+      return withCarriedAnnotations(
+        step,
+        { ...step, source: { ...source, render }, picture: ours.picture },
+        assets ?? {}
+      );
     }
     if (source.render.mode !== 'folded-flat') return null;
     const shown: DiagramStep = {
@@ -359,7 +407,7 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
       if (!stepId || readOnly || unknownMarks) return Promise.resolve();
       return setDiagramFoldPresentation(stepId, kind);
     },
-    [stepId, readOnly, unknownMarks, cancelCamera],
+    [stepId, readOnly, unknownMarks, cancelCamera]
   );
   // A 3D state's view is its own; a flat fold's perspective the spread camera's.
   const onCamera = spatial3d ? spatial3d.onCamera : camera.onCamera;
@@ -374,7 +422,7 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
       spread.previewReveal(reveal);
       spread.commit();
     },
-    [spread],
+    [spread]
   );
   const connectedSpread =
     ours?.kind === 'spread' && ours.spread.kind === 'connected'
@@ -385,9 +433,11 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
 
   const turn = useMemo((): DiagramStepTurn | null => {
     if (!source || stepId === null || key === null) return null;
-    if (source.render.mode !== 'crease-pattern' && source.render.mode !== 'folded-flat') return null;
+    if (source.render.mode !== 'crease-pattern' && source.render.mode !== 'folded-flat')
+      return null;
     const held = readOnly || unknownMarks;
-    const connectedFlat = source.render.mode === 'folded-flat' && source.render.spread?.kind === 'connected';
+    const connectedFlat =
+      source.render.mode === 'folded-flat' && source.render.spread?.kind === 'connected';
     const ended = () => {
       if (drag?.key === key && drag.kind === 'turn') publish(null);
     };
@@ -397,7 +447,13 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
         if (held) return;
         // A Default spread has its prepared live renderer; anything else is drawn from the states read once.
         if (!connectedFlat) readInput(key, source, t);
-        publish({ kind: 'turn', stepId, key, turn: degrees, picture: drawTurned(key, source, degrees) });
+        publish({
+          kind: 'turn',
+          stepId,
+          key,
+          turn: degrees,
+          picture: drawTurned(key, source, degrees),
+        });
       },
       commit: async (degrees, turnedBy) => {
         if (held) return;
@@ -455,6 +511,6 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
       unknownMarks,
       spreadFailed,
       preview,
-    ],
+    ]
   );
 }

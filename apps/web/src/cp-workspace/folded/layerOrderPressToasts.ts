@@ -30,10 +30,20 @@ export function isLayerOrderPressRefusal(reason: string): reason is LayerOrderPr
 export function sayLayerOrderPressRefusal(refusal: LayerOrderPressRefusal, t: TFunction): void {
   switch (refusal) {
     case 'undetermined':
-      toast.message(t('errors:cp.layerOrderUndeterminedSelection', 'Layer order couldn’t be determined for these creases.'));
+      toast.message(
+        t(
+          'errors:cp.layerOrderUndeterminedSelection',
+          'Layer order couldn’t be determined for these creases.'
+        )
+      );
       return;
     case 'spatial':
-      toast.message(t('panels:creasePattern.selectionToolbar.foldWithLayerOrder3d', 'Layer order works on flat folds'));
+      toast.message(
+        t(
+          'panels:creasePattern.selectionToolbar.foldWithLayerOrder3d',
+          'Layer order works on flat folds'
+        )
+      );
       return;
     case 'moved':
       toast.message(foldPressMovedMessage(t));

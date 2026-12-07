@@ -145,7 +145,8 @@ function verticesNear(
 ): PicturePoint[] {
   const candidates: PicturePoint[] = [];
   if (geometry.trueAngles) {
-    for (const { id } of geometry.pointIndex.segmentsNear(point[0], point[1], reach)) candidates.push(geometry.points[id]!.at);
+    for (const { id } of geometry.pointIndex.segmentsNear(point[0], point[1], reach))
+      candidates.push(geometry.points[id]!.at);
   }
   candidates.push(...drawnVertices(geometry, drawn, point, reach));
   const away = (at: PicturePoint) => Math.hypot(at[0] - point[0], at[1] - point[1]);
@@ -168,7 +169,10 @@ function drawnVertices(
   ]);
   // Where angles are not true the picture's own lines give no rays, so a
   // drawn line crossing one is no corner — and would hide a drawn one nearby.
-  return [...ends, ...crossingsNear(geometry, drawn, point, reach, { pictureLines: geometry.trueAngles })];
+  return [
+    ...ends,
+    ...crossingsNear(geometry, drawn, point, reach, { pictureLines: geometry.trueAngles }),
+  ];
 }
 
 /**
@@ -176,7 +180,11 @@ function drawnVertices(
  * one per direction: from each line ending there, one; from each running on
  * through it, two.
  */
-function raysAt(geometry: PictureGeometry, drawn: readonly IndexedSegment[], at: PicturePoint): number[] {
+function raysAt(
+  geometry: PictureGeometry,
+  drawn: readonly IndexedSegment[],
+  at: PicturePoint
+): number[] {
   // Drawn lines lie over the whole picture; a flat fold's own, in their layer.
   const lines: { segment: IndexedSegment; order: number }[] = drawn
     .filter((segment) => distanceTo(at, segment) <= PICTURE_POINT_EPSILON)
@@ -204,7 +212,8 @@ function raysAt(geometry: PictureGeometry, drawn: readonly IndexedSegment[], at:
     if (last === undefined || angle - last > SAME_RAY_DEG * DEGREE) rays.push(angle);
   }
   // Round the turn: the last ray and the first may be one.
-  if (rays.length > 1 && rays[0]! + TURN - rays[rays.length - 1]! <= SAME_RAY_DEG * DEGREE) rays.pop();
+  if (rays.length > 1 && rays[0]! + TURN - rays[rays.length - 1]! <= SAME_RAY_DEG * DEGREE)
+    rays.pop();
   return rays;
 }
 
@@ -234,7 +243,8 @@ function strictlyInside(ring: readonly PicturePoint[], x: number, y: number): bo
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const [xi, yi] = ring[i]!;
     const [xj, yj] = ring[j]!;
-    if (distanceToSegment(x, y, { x: xj, y: yj }, { x: xi, y: yi }) <= PICTURE_POINT_EPSILON) return false;
+    if (distanceToSegment(x, y, { x: xj, y: yj }, { x: xi, y: yi }) <= PICTURE_POINT_EPSILON)
+      return false;
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;

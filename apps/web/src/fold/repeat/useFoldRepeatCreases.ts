@@ -21,7 +21,10 @@ export function useFoldRepeatCreases(landed: FoldLandedPreview | null): FoldPend
   const parent = useFoldStateQuery(landed ? cursor.state : null, FOLD_SCENE_QUERY);
   const before = flatSceneOf(parent);
   const placedParent = parent && isPlacedFoldScene(parent) ? parent : null;
-  const sides = useMemo(() => (placedParent ? foldPlacedSides(placedParent) : null), [placedParent]);
+  const sides = useMemo(
+    () => (placedParent ? foldPlacedSides(placedParent) : null),
+    [placedParent]
+  );
   return useMemo(
     () => (landed ? repeatPreviewCreases(landed.scene, landed.added, before, sides) : null),
     [landed, before, sides]

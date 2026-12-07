@@ -1,16 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import type { FoldPlainOp, FoldStepNode } from '../../document/foldSequenceDocument';
-import { foldPathHoldsAngle, foldShowsPlaced, isAngledFoldOp, isAngleShortOfFlat } from './foldShownPlaced';
+import {
+  foldPathHoldsAngle,
+  foldShowsPlaced,
+  isAngledFoldOp,
+  isAngleShortOfFlat,
+} from './foldShownPlaced';
 
 const book: FoldPlainOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
 };
 const step = (id: string, op: FoldStepNode['op']): FoldStepNode => ({ id, parent: null, op: op! });
-const locked: FoldStepNode = { id: 'locked', parent: null, unknown: { op: { kind: 'valley', angle: 90 } } };
+const locked: FoldStepNode = {
+  id: 'locked',
+  parent: null,
+  unknown: { op: { kind: 'valley', angle: 90 } },
+};
 
 const landing = (holdsAngle: boolean) => ({ holdsAngle, landing: true });
 
@@ -37,7 +52,9 @@ describe('the one predicate: is the folded pane 3D?', () => {
     expect(isAngledFoldOp({ ...book, angle: 180, on: [0.75, 0.5] })).toBe(false);
     expect(isAngledFoldOp(book)).toBe(false);
     expect(isAngledFoldOp({ kind: 'turn', axis: 'vertical' })).toBe(false);
-    expect(foldPathHoldsAngle([step('a', book), step('b', { ...book, angle: 45, on: [0.75, 0.5] })])).toBe(true);
+    expect(
+      foldPathHoldsAngle([step('a', book), step('b', { ...book, angle: 45, on: [0.75, 0.5] })])
+    ).toBe(true);
     expect(foldPathHoldsAngle([step('a', book), locked])).toBe(false);
     expect(foldPathHoldsAngle(null)).toBe(false);
   });
@@ -45,7 +62,8 @@ describe('the one predicate: is the folded pane 3D?', () => {
 
 describe('an angle that leaves paper standing', () => {
   it('is short of flat either way: 180° folds flat, 0° turns nothing or opens a bend flat', () => {
-    for (const angle of [1e-7, 1, 84, 90, 179, 179.9999999]) expect(isAngleShortOfFlat(angle)).toBe(true);
+    for (const angle of [1e-7, 1, 84, 90, 179, 179.9999999])
+      expect(isAngleShortOfFlat(angle)).toBe(true);
     for (const angle of [0, 180, -1, 181]) expect(isAngleShortOfFlat(angle)).toBe(false);
   });
 });

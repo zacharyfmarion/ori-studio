@@ -15,10 +15,19 @@ const TURNED_OVERHANG = (Math.sqrt(3) - 1) / 2;
  * up from the pane's bottom where it overlaps the cube's column, its turned
  * overhang included. Nothing for a cover beside the cube, or none.
  */
-export function foldCubeLift(pane: FoldInsetRect, cube: FoldInsetRect, cover: FoldInsetRect | null): number {
+export function foldCubeLift(
+  pane: FoldInsetRect,
+  cube: FoldInsetRect,
+  cover: FoldInsetRect | null
+): number {
   if (!cover) return 0;
   const overhang = (cube.right - cube.left) * TURNED_OVERHANG;
-  const column = { left: cube.left - overhang, right: cube.right + overhang, top: pane.top, bottom: pane.bottom };
+  const column = {
+    left: cube.left - overhang,
+    right: cube.right + overhang,
+    top: pane.top,
+    bottom: pane.bottom,
+  };
   return Math.round(coveredFromBottom(column, cover));
 }
 
@@ -38,10 +47,15 @@ export function useFoldCubeLift(corner: RefObject<HTMLElement | null>): number {
     const element = corner.current;
     const pane = element?.parentElement;
     if (!element || !pane) return undefined;
-    const cover = element.closest(CANVAS_SELECTOR)?.querySelector<HTMLElement>(COVER_SELECTOR) ?? null;
+    const cover =
+      element.closest(CANVAS_SELECTOR)?.querySelector<HTMLElement>(COVER_SELECTOR) ?? null;
     const measure = () => {
       const cube = element.firstElementChild?.getBoundingClientRect();
-      setLift(cube ? foldCubeLift(pane.getBoundingClientRect(), cube, cover?.getBoundingClientRect() ?? null) : 0);
+      setLift(
+        cube
+          ? foldCubeLift(pane.getBoundingClientRect(), cube, cover?.getBoundingClientRect() ?? null)
+          : 0
+      );
     };
     measure();
     const resizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);

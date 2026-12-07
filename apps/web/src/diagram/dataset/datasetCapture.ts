@@ -11,10 +11,18 @@ import type { PaperScene } from '@treemaker/origami-simulator';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
 import { folded3dMesh } from '../../paper3d/folded3dMesh';
 import { folded3dPaperScene, folded3dSceneCamera } from '../../paper3d/folded3dScene';
-import { WINDOW_PARITY_BOX, compareWithWindow } from '../../paper3d/folded3dWindowParity.testSupport';
+import {
+  WINDOW_PARITY_BOX,
+  compareWithWindow,
+} from '../../paper3d/folded3dWindowParity.testSupport';
 import { captureModel, captureStep, type CaptureStepResult } from '../capture/captureFolded';
 import { chooseStepCreases, knownCreasesOf } from '../capture/captureCreases';
-import { spreadStartsFor, type DiagramCpSource, type DiagramDocument, type DiagramStep } from '../document/diagramDocument';
+import {
+  spreadStartsFor,
+  type DiagramCpSource,
+  type DiagramDocument,
+  type DiagramStep,
+} from '../document/diagramDocument';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import type { SanitizeEnv } from '../upload/svgSanitize';
 import { sha256 } from './datasetCorpus';
@@ -36,10 +44,15 @@ export function captureSkipReason(step: DiagramStep): string | null {
   if (source.kind !== 'cp') return `a ${source.kind} step`;
   if (source.layerOrder) return 'a layer-order record (Phase 2)';
   const { render } = source;
-  if (render.mode === 'folded-3d' && render.spread?.kind === 'spatial' && render.spread.amount > 0) {
+  if (
+    render.mode === 'folded-3d' &&
+    render.spread?.kind === 'spatial' &&
+    render.spread.amount > 0
+  ) {
     return 'a spatial spread (Phase 2)';
   }
-  if (render.mode === 'simulated' && render.foldPercent === 0) return 'Simulated at 0%, which needs the simulator (Phase 2)';
+  if (render.mode === 'simulated' && render.foldPercent === 0)
+    return 'Simulated at 0%, which needs the simulator (Phase 2)';
   return null;
 }
 
@@ -50,7 +63,10 @@ export interface Captured {
   scene?: PaperScene;
 }
 
-function notCaptured(result: Exclude<CaptureStepResult, { status: 'captured' }>, ms: number): CaptureRecord {
+function notCaptured(
+  result: Exclude<CaptureStepResult, { status: 'captured' }>,
+  ms: number
+): CaptureRecord {
   const detail =
     result.status === 'refused'
       ? JSON.stringify(result.refusal)
@@ -90,7 +106,11 @@ export async function captureForRefresh(
     });
     return { result, ms: Math.round(performance.now() - started) };
   } catch (error) {
-    return { result: null, error: error instanceof Error ? error.message : String(error), ms: Math.round(performance.now() - started) };
+    return {
+      result: null,
+      error: error instanceof Error ? error.message : String(error),
+      ms: Math.round(performance.now() - started),
+    };
   }
 }
 
@@ -109,12 +129,20 @@ export async function captureRecord(
   if (result.status !== 'captured') return { record: notCaptured(result, ms) };
   const { captured } = result;
   if (captured.kind === 'over-budget') {
-    return { record: { outcome: 'over-budget', spreadFailed: captured.spreadFailed === true, ms }, source: result.source };
+    return {
+      record: { outcome: 'over-budget', spreadFailed: captured.spreadFailed === true, ms },
+      source: result.source,
+    };
   }
   const { picture } = captured;
   if (picture.kind !== 'scene') {
     return {
-      record: { outcome: 'not-captured', status: 'captured', detail: `a ${picture.kind} picture, not compared in Phase 1`, ms },
+      record: {
+        outcome: 'not-captured',
+        status: 'captured',
+        detail: `a ${picture.kind} picture, not compared in Phase 1`,
+        ms,
+      },
       source: result.source,
     };
   }
@@ -144,18 +172,31 @@ export async function captureRecord(
  * camera, the scene built for the window's box and compared with the
  * window's draw passes. Null for a step that does not fold in 3D now.
  */
-export async function windowCheck(pattern: LoadedPattern, diagram: DiagramDocument, step: DiagramStep): Promise<WindowRecord | null> {
+export async function windowCheck(
+  pattern: LoadedPattern,
+  diagram: DiagramDocument,
+  step: DiagramStep
+): Promise<WindowRecord | null> {
   const source = step.source;
   if (source?.kind !== 'cp' || source.render.mode !== 'folded-3d') return null;
   // A spatial spread at 0 is drawn unspread (`settledFolded3dFigureScene`).
   if (source.render.spread && source.render.spread.amount > 0) return null;
-  const choice = chooseStepCreases(pattern.document, source.scope, pattern.sheets, knownCreasesOf(source));
+  const choice = chooseStepCreases(
+    pattern.document,
+    source.scope,
+    pattern.sheets,
+    knownCreasesOf(source)
+  );
   if (choice.status !== 'found') return null;
   const route = resolveFoldRoute(pattern.document, choice.creases.foldLineIds);
   if (route.kind !== 'spatial') return null;
   // From the face the step holds, as Pose folds it; a 3D fold older than held faces ignores it, and holds face 1.
   const face = await stepStartingFace(pattern.runtime, route.lineIds, source.held, choice.creases);
-  const folded = await pattern.runtime.fold3d(route.lineIds, captureModel(pattern.document, 'front'), face);
+  const folded = await pattern.runtime.fold3d(
+    route.lineIds,
+    captureModel(pattern.document, 'front'),
+    face
+  );
   if (folded.status !== 'placed') return null;
   try {
     const aux = await pattern.runtime.aux3d(folded.handle);

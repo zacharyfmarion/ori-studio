@@ -28,7 +28,13 @@ const CORNER_TO_CORNER = {
     { kind: 'point', at: [0, 1] },
   ],
 };
-const FREE = { via: 'free', through: [[0, 0.5], [1, 0.5]] };
+const FREE = {
+  via: 'free',
+  through: [
+    [0, 0.5],
+    [1, 0.5],
+  ],
+};
 const ALL = { scope: 'all' };
 
 function readOne(op: Record<string, unknown>) {

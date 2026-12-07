@@ -29,7 +29,8 @@ describe('shortcutActionLabel', () => {
   });
 
   it('names the folded pane’s 3D views from the catalogue, Home as the front view under its old id', () => {
-    const label = (id: 'fold.topView' | 'fold.resetView' | 'fold.facePaper') => shortcutActionLabel(keyOf, getShortcutDefinition(id)!);
+    const label = (id: 'fold.topView' | 'fold.resetView' | 'fold.facePaper') =>
+      shortcutActionLabel(keyOf, getShortcutDefinition(id)!);
     expect(label('fold.topView')).toBe('tools:fold.keys.frontView');
     expect(label('fold.resetView')).toBe('tools:fold.keys.resetView');
     expect(label('fold.facePaper')).toBe('tools:fold.keys.facePaper');
@@ -38,7 +39,9 @@ describe('shortcutActionLabel', () => {
   });
 
   it('names every placement key on the pages, and its scope, from the catalogue', () => {
-    const placement = SHORTCUT_DEFINITIONS.filter((definition) => definition.scope === 'diagram-place');
+    const placement = SHORTCUT_DEFINITIONS.filter(
+      (definition) => definition.scope === 'diagram-place'
+    );
     expect(placement.length).toBe(9);
     for (const definition of placement) {
       expect(shortcutActionLabel(keyOf, definition)).toBe(`tools:${definition.id}`);

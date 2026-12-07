@@ -2,7 +2,10 @@ import type { PaperScene } from '../lib/paper/paperScene';
 import type { ConnectedPaperScene } from './connectedScene';
 
 /** Explicit capture boundary. A worker keeps polygon clipping off the UI thread. */
-export function captureConnected(scene: ConnectedPaperScene, signal?: AbortSignal): Promise<PaperScene> {
+export function captureConnected(
+  scene: ConnectedPaperScene,
+  signal?: AbortSignal
+): Promise<PaperScene> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./capture.worker.ts', import.meta.url), { type: 'module' });
     let settled = false;

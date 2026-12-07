@@ -3,15 +3,31 @@
 // tested here rather than trusted from a pixel run (`npm run test:scripts`).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAMERA_ORBITS, cameraAngles, orbitAnglesOf, orbitConventionOf, orbitRotation } from './cameras.mjs';
+import {
+  CAMERA_ORBITS,
+  cameraAngles,
+  orbitAnglesOf,
+  orbitConventionOf,
+  orbitRotation,
+} from './cameras.mjs';
 import { orbitConvention, REPO_ROOT } from './lib.mjs';
 
 const TIE = 1e-12;
 const near = (actual, expected, what) => {
   assert.equal(actual.length, expected.length, what);
-  actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < TIE, `${what}: entry ${i} is ${value}, not ${expected[i]}`));
+  actual.forEach((value, i) =>
+    assert.ok(
+      Math.abs(value - expected[i]) < TIE,
+      `${what}: entry ${i} is ${value}, not ${expected[i]}`
+    )
+  );
 };
-const nearAngles = (actual, expected, what) => near([actual.yaw, actual.pitch, actual.roll], [expected.yaw, expected.pitch, expected.roll], what);
+const nearAngles = (actual, expected, what) =>
+  near(
+    [actual.yaw, actual.pitch, actual.roll],
+    [expected.yaw, expected.pitch, expected.roll],
+    what
+  );
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const transpose = (m) => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
 const multiply = (a, b) =>
@@ -19,16 +35,31 @@ const multiply = (a, b) =>
     const [row, col] = [Math.floor(k / 3), k % 3];
     return a[row * 3] * b[col] + a[row * 3 + 1] * b[3 + col] + a[row * 3 + 2] * b[6 + col];
   });
-const det = (m) => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+const det = (m) =>
+  m[0] * (m[4] * m[8] - m[5] * m[7]) -
+  m[1] * (m[3] * m[8] - m[5] * m[6]) +
+  m[2] * (m[3] * m[7] - m[4] * m[6]);
 
 /** Where the eye is, in the display frame, for each convention's angles: the camera's back row, worked out by hand from its base. */
 const EYE = {
-  table: ({ yaw, pitch }) => [-Math.sin(pitch) * Math.sin(yaw), Math.sin(pitch) * Math.cos(yaw), Math.cos(pitch)],
-  facing: ({ yaw, pitch }) => [-Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch), -Math.sin(pitch) * Math.cos(yaw)],
+  table: ({ yaw, pitch }) => [
+    -Math.sin(pitch) * Math.sin(yaw),
+    Math.sin(pitch) * Math.cos(yaw),
+    Math.cos(pitch),
+  ],
+  facing: ({ yaw, pitch }) => [
+    -Math.sin(pitch) * Math.sin(yaw),
+    Math.cos(pitch),
+    -Math.sin(pitch) * Math.cos(yaw),
+  ],
 };
 
 test('the front view of the facing convention is the top view of the table convention: no turn at all', () => {
-  near(orbitRotation({ yaw: 0, pitch: -Math.PI / 2, roll: 0 }, 'facing'), IDENTITY, 'facing front view');
+  near(
+    orbitRotation({ yaw: 0, pitch: -Math.PI / 2, roll: 0 }, 'facing'),
+    IDENTITY,
+    'facing front view'
+  );
   near(orbitRotation({ yaw: 0, pitch: 0, roll: 0 }, 'table'), IDENTITY, 'table top view');
 });
 
@@ -39,7 +70,11 @@ test('the 12 cameras are rotations, and twelve different ones', () => {
     assert.ok(Math.abs(det(rotation) - 1) < TIE, `camera ${i} turns without a mirror`);
   }
   for (let i = 0; i < 12; i++)
-    for (let j = i + 1; j < 12; j++) assert.ok(CAMERA_ORBITS[i].some((value, k) => Math.abs(value - CAMERA_ORBITS[j][k]) > 1e-3), `cameras ${i} and ${j} differ`);
+    for (let j = i + 1; j < 12; j++)
+      assert.ok(
+        CAMERA_ORBITS[i].some((value, k) => Math.abs(value - CAMERA_ORBITS[j][k]) > 1e-3),
+        `cameras ${i} and ${j} differ`
+      );
 });
 
 test('the table angles are the ones the bench has always set, exactly', () => {
@@ -66,14 +101,18 @@ test('each convention’s angles draw the same 12 rotations', () => {
     for (const [i, angles] of cameraAngles(convention).entries()) {
       near(orbitRotation(angles, convention), CAMERA_ORBITS[i], `camera ${i}, ${convention}`);
       // Pitch inside the turntable's range, from straight above to straight below.
-      assert.ok(angles.pitch <= 0 && angles.pitch >= -Math.PI, `camera ${i}, ${convention}: pitch ${angles.pitch}`);
+      assert.ok(
+        angles.pitch <= 0 && angles.pitch >= -Math.PI,
+        `camera ${i}, ${convention}: pitch ${angles.pitch}`
+      );
     }
   }
 });
 
 test('the facing angles look from where the table angles looked', () => {
   const table = cameraAngles('table');
-  for (const [i, angles] of cameraAngles('facing').entries()) near(EYE.facing(angles), EYE.table(table[i]), `camera ${i}'s eye`);
+  for (const [i, angles] of cameraAngles('facing').entries())
+    near(EYE.facing(angles), EYE.table(table[i]), `camera ${i}'s eye`);
 });
 
 test('a camera that only tilts toward the paper’s bottom or top edge does not roll in either convention', () => {
@@ -98,20 +137,30 @@ test('angles read back off a rotation rebuild it in both conventions, at a pole 
       { yaw: 0, pitch: -Math.PI, roll: -2.5 },
     ]) {
       const rotation = orbitRotation(angles, convention);
-      near(orbitRotation(orbitAnglesOf(rotation, convention), convention), rotation, `${JSON.stringify(angles)}, ${convention}`);
+      near(
+        orbitRotation(orbitAnglesOf(rotation, convention), convention),
+        rotation,
+        `${JSON.stringify(angles)}, ${convention}`
+      );
     }
   }
 });
 
 test('a convention the bench does not know is refused', () => {
-  assert.throws(() => orbitRotation({ yaw: 0, pitch: 0, roll: 0 }, 'sideways'), /unknown orbit convention/);
+  assert.throws(
+    () => orbitRotation({ yaw: 0, pitch: 0, roll: 0 }, 'sideways'),
+    /unknown orbit convention/
+  );
   assert.throws(() => cameraAngles('toString'), /unknown orbit convention/);
 });
 
 test('a checkout’s convention is read from its foldPlacedCamera.ts', () => {
   assert.equal(orbitConventionOf('const FACING: Mat3 = viewRotation(0, -Math.PI / 2);'), 'facing');
   assert.equal(orbitConventionOf('const FACE_ON: Mat3 = viewRotation(0, 0);'), 'table');
-  assert.throws(() => orbitConventionOf('const FACING_UP: Mat3 = IDENTITY;'), /neither FACING nor FACE_ON/);
+  assert.throws(
+    () => orbitConventionOf('const FACING_UP: Mat3 = IDENTITY;'),
+    /neither FACING nor FACE_ON/
+  );
   // This checkout's own: the bench's cameras are set in it through the facing angles.
   assert.equal(orbitConvention(REPO_ROOT), 'facing');
 });

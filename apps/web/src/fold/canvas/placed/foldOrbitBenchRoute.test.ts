@@ -29,7 +29,14 @@ describe('the 3D bench’s set-orbit route', () => {
     localStorage.setItem(FOLD_ORBIT_BENCH_KEY, '1');
     const setOrbit = vi.fn();
     registerFoldOrbitBenchRoute(setOrbit);
-    for (const value of [null, 'front', { yaw: 0, pitch: -1 }, { yaw: '0', pitch: -1, roll: 0 }, { yaw: 0, pitch: Number.NaN, roll: 0 }, { yaw: Infinity, pitch: -1, roll: 0 }]) {
+    for (const value of [
+      null,
+      'front',
+      { yaw: 0, pitch: -1 },
+      { yaw: '0', pitch: -1, roll: 0 },
+      { yaw: 0, pitch: Number.NaN, roll: 0 },
+      { yaw: Infinity, pitch: -1, roll: 0 },
+    ]) {
       expect(globalThis.__oriFoldOrbit?.(value)).toBe(false);
     }
     expect(setOrbit).not.toHaveBeenCalled();

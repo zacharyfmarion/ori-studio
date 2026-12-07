@@ -508,6 +508,7 @@ pub(crate) fn resolved_landing(
         oristudio_fold::FoldLanding::Against { targets } => {
             let (target, additional_targets) = inserted_targets(targets)?;
             let op = crate::ops_crimp_tuck::TuckOp {
+                plane: None,
                 line: a.line.clone(),
                 direction,
                 moving: a.motion.moving,

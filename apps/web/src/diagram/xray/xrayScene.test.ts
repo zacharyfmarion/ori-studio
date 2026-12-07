@@ -43,14 +43,19 @@ function faces(step: DiagramStep): XRayFaces {
 /** The stored scene's whole face items, in its order. */
 function storedFaces(step: DiagramStep): PaperFaceItem[] {
   if (step.picture?.kind !== 'scene') throw new Error('a scene');
-  return storedScene(step.picture)!.items.filter((item): item is PaperFaceItem => item.kind === 'face' && item.group === undefined);
+  return storedScene(step.picture)!.items.filter(
+    (item): item is PaperFaceItem => item.kind === 'face' && item.group === undefined
+  );
 }
 
 /** A point inside each face on the unspread picture, picture units: its corners' mean, a convex face's inside. */
 function insidePoint(xray: XRayFaces, face: number): PicturePoint {
   const cover = xray.layers.covers.find((each) => each.face === face)!;
   const n = cover.ring.length;
-  return [cover.ring.reduce((s, [x]) => s + x, 0) / n, cover.ring.reduce((s, [, y]) => s + y, 0) / n];
+  return [
+    cover.ring.reduce((s, [x]) => s + x, 0) / n,
+    cover.ring.reduce((s, [, y]) => s + y, 0) / n,
+  ];
 }
 
 /**
@@ -63,8 +68,14 @@ function expectPaintedByLevel(xray: XRayFaces, dropped: readonly number[]): void
   const level = (face: number) => xray.faces.levels[face]!;
   for (const face of dropped) {
     for (const other of xray.paint) {
-      if (other === face || level(other) === level(face) || !overlapsWider(cover.get(face)!, cover.get(other)!)) continue;
-      if (level(other) < level(face)) expect(at.get(face)!, `${face} under ${other}`).toBeLessThan(at.get(other)!);
+      if (
+        other === face ||
+        level(other) === level(face) ||
+        !overlapsWider(cover.get(face)!, cover.get(other)!)
+      )
+        continue;
+      if (level(other) < level(face))
+        expect(at.get(face)!, `${face} under ${other}`).toBeLessThan(at.get(other)!);
       else expect(at.get(face)!, `${face} over ${other}`).toBeGreaterThan(at.get(other)!);
     }
   }
@@ -89,14 +100,24 @@ function inPicture(xray: XRayFaces, [x, y]: PicturePoint): PicturePoint {
 }
 
 /** A window's steps, its peel starting at `point`, its centre unless given. */
-function peel(xray: XRayFaces, window: XRayWindow, point: PicturePoint = window.centre): readonly (readonly number[])[] {
+function peel(
+  xray: XRayFaces,
+  window: XRayWindow,
+  point: PicturePoint = window.centre
+): readonly (readonly number[])[] {
   return xrayPeel(xray, window, point);
 }
 
 describe('an x-ray’s faces (Revision 3, 18e)', () => {
   it('reads nothing on a picture with no layers: a crease pattern, or a flat fold whose faces were never kept', () => {
     expect(xrayFacesOf(craneStep('S.none', { faces: false }))).toBeNull();
-    const pattern: DiagramStep = { ...none, source: { ...(none.source as Extract<DiagramStep['source'], { kind: 'cp' }>), render: { mode: 'crease-pattern', rotationDeg: 0 } } };
+    const pattern: DiagramStep = {
+      ...none,
+      source: {
+        ...(none.source as Extract<DiagramStep['source'], { kind: 'cp' }>),
+        render: { mode: 'crease-pattern', rotationDeg: 0 },
+      },
+    };
     expect(xrayFacesOf(pattern)).toBeNull();
     expect(xrayFacesOf(none)).not.toBeNull();
   });
@@ -120,7 +141,10 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
     // A dropped face's side, from the turn of its ring (R3-16a A, amended): the spread capture of the same fold names
     // every face's side, and agrees on all 36.
     const sides = new Map(storedFaces(affine).map((item) => [item.face, item.side]));
-    const dropped = xray.items.filter((item): item is PaperFaceItem => item !== null && !stored.some((each) => each.face === item.face));
+    const dropped = xray.items.filter(
+      (item): item is PaperFaceItem =>
+        item !== null && !stored.some((each) => each.face === item.face)
+    );
     expect(dropped).toHaveLength(36);
     for (const item of dropped) {
       expect(item.side).toBe(sides.get(item.face));
@@ -128,7 +152,10 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
     }
     // A dropped face lies under every face over it that it shares a part with, and over every face under it: it is
     // painted after each face under it and before each over it (review of 18e: both ways).
-    expectPaintedByLevel(xray, dropped.map((item) => item.face));
+    expectPaintedByLevel(
+      xray,
+      dropped.map((item) => item.face)
+    );
   });
 
   it('paints a dropped face between the faces it lies over and under, though the stored order puts two faces that never meet the other way round (review of 18e)', () => {
@@ -142,11 +169,16 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
     expect(xray.paint.indexOf(back)).toBeLessThan(xray.paint.indexOf(cover));
     // A window over the cover, one deep: the buried face shows, over the back, not under it.
     const at = inPicture(xray, [30, 20]);
-    const steps = peel(xray, { centre: at, radius: inPicture(xray, [3, 0])[0] - inPicture(xray, [0, 0])[0] });
+    const steps = peel(xray, {
+      centre: at,
+      radius: inPicture(xray, [3, 0])[0] - inPicture(xray, [0, 0])[0],
+    });
     expect(steps).toEqual([[cover], [buried]]);
     const removal = xrayRemoval(steps, 1);
     expect([...removal.removed]).toEqual([cover]);
-    const inside = xrayInsideScene(xray, removal.removed).items.map((item) => (item as PaperFaceItem).face);
+    const inside = xrayInsideScene(xray, removal.removed).items.map(
+      (item) => (item as PaperFaceItem).face
+    );
     expect(inside.indexOf(back)).toBeLessThan(inside.indexOf(buried));
   });
 
@@ -154,7 +186,11 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
     const xray = faces(defaultSpreadStep());
     const [top, bottom] = [0, 1];
     // Each face whole, where the spread draws it, on its own side, outlined as a dropped face is.
-    expect(xray.items.map((item) => item && { side: item.side, rings: item.rings, outline: item.outline })).toEqual([
+    expect(
+      xray.items.map(
+        (item) => item && { side: item.side, rings: item.rings, outline: item.outline }
+      )
+    ).toEqual([
       { side: 'back', rings: [DEFAULT_SPREAD_DRAWN.top], outline: 'edge' },
       { side: 'front', rings: [DEFAULT_SPREAD_DRAWN.bottom], outline: 'edge' },
     ]);
@@ -182,19 +218,39 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
     const xray = faces(step);
     // The bottom half is drawn 2 px left of and above where it lies, the top half 2 px right of and below it.
     expect(xray.creases[bottom]).toEqual([
-      { kind: 'line', role: 'aux', a: [18, 28], b: [18, 46], onBoundary: [false, true], face: bottom, hidden: false },
+      {
+        kind: 'line',
+        role: 'aux',
+        a: [18, 28],
+        b: [18, 46],
+        onBoundary: [false, true],
+        face: bottom,
+        hidden: false,
+      },
     ]);
     expect(xray.creases[top]).toEqual([
-      { kind: 'line', role: 'aux', a: [12, 12], b: [42, 42], onBoundary: [false, false], face: top, hidden: false },
+      {
+        kind: 'line',
+        role: 'aux',
+        a: [12, 12],
+        b: [42, 42],
+        onBoundary: [false, false],
+        face: top,
+        hidden: false,
+      },
     ]);
     const window = { centre: inPicture(xray, [25, 25]), radius: 0.15 };
     const drawn = (depth: number) =>
-      xrayInside(xray, { ...window, depth }).scene.items.map((item) => `${item.kind} ${(item as PaperFaceItem).face}`);
+      xrayInside(xray, { ...window, depth }).scene.items.map(
+        (item) => `${item.kind} ${(item as PaperFaceItem).face}`
+      );
     // Taking nothing away, each face and then its creases, back to front: the top face covers the bottom one's.
     expect(drawn(0)).toEqual([`face ${bottom}`, `line ${bottom}`, `face ${top}`, `line ${top}`]);
     // One deep, the bottom half with its crease; the top half's goes with it, and the white laid over it has none.
     expect(drawn(1)).toEqual([`face ${bottom}`, `line ${bottom}`]);
-    expect(xrayInside(xray, { ...window, depth: 1 }).ground.items.every((item) => item.kind === 'face')).toBe(true);
+    expect(
+      xrayInside(xray, { ...window, depth: 1 }).ground.items.every((item) => item.kind === 'face')
+    ).toBe(true);
     // A step captured before creases were kept draws none.
     expect(faces(defaultSpreadStep()).creases).toEqual([[], []]);
   });
@@ -206,8 +262,18 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
     const whole = { a: [28, 0], b: [28, 46], onBoundary: [true, true] };
     const [first, second] = xray.creases[1]!;
     expect(xray.creases[1]).toHaveLength(2);
-    expect(first).toMatchObject({ a: [28, 0], onBoundary: [true, false], joined: [false, true], whole });
-    expect(second).toMatchObject({ b: [28, 46], onBoundary: [false, true], joined: [true, false], whole });
+    expect(first).toMatchObject({
+      a: [28, 0],
+      onBoundary: [true, false],
+      joined: [false, true],
+      whole,
+    });
+    expect(second).toMatchObject({
+      b: [28, 46],
+      onBoundary: [false, true],
+      joined: [true, false],
+      whole,
+    });
     for (const point of [first!.b, second!.a]) {
       expect(point[0]).toBeCloseTo(28, 9);
       expect(point[1]).toBeCloseTo(cut, 9);
@@ -218,23 +284,40 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
     const xray = faces(defaultSpreadStep({ creases: [[1, 20, 30, 20, 48, 0]] }));
     const inside = xrayInside(xray, { centre: inPicture(xray, [25, 25]), radius: 0.15, depth: 1 });
     const markup = (style: ReturnType<typeof diagramScenePaintStyle>) =>
-      xrayWindowMarkup(inside, { window: { x: 25, y: 25, r: 15 }, rim: { width: 1, color: '#000' } }, style, { project: ([x, y]) => [x, y], unitsPerPt: 1 }, 'c-');
+      xrayWindowMarkup(
+        inside,
+        { window: { x: 25, y: 25, r: 15 }, rim: { width: 1, color: '#000' } },
+        style,
+        { project: ([x, y]) => [x, y], unitsPerPt: 1 },
+        'c-'
+      );
     const style = diagramScenePaintStyle(DEFAULT_DIAGRAM_STYLE, false);
-    expect(markup(style)).toMatch(/<line x1="18(\.0+)?" y1="28(\.0+)?" x2="18(\.0+)?" y2="46(\.0+)?"[^>]*stroke="#231f20" stroke-width="0\.25"/);
-    expect(markup({ ...style, auxCreases: { ...style.auxCreases, visible: false } })).not.toContain('<line');
+    expect(markup(style)).toMatch(
+      /<line x1="18(\.0+)?" y1="28(\.0+)?" x2="18(\.0+)?" y2="46(\.0+)?"[^>]*stroke="#231f20" stroke-width="0\.25"/
+    );
+    expect(markup({ ...style, auxCreases: { ...style.auxCreases, visible: false } })).not.toContain(
+      '<line'
+    );
   });
 
   it('skips a face the kernel could not name, which has no ring', () => {
     if (none.picture?.kind !== 'scene') throw new Error('a scene');
     const paperFaces = JSON.parse(none.picture.paperFaces!) as { rings: number[][] };
-    const dropped = faces(none).paint.find((face) => !storedFaces(none).some((item) => item.face === face))!;
+    const dropped = faces(none).paint.find(
+      (face) => !storedFaces(none).some((item) => item.face === face)
+    )!;
     paperFaces.rings[dropped] = [];
-    const step: DiagramStep = { ...none, picture: { ...none.picture, paperFaces: JSON.stringify(paperFaces) } };
+    const step: DiagramStep = {
+      ...none,
+      picture: { ...none.picture, paperFaces: JSON.stringify(paperFaces) },
+    };
     const xray = faces(step);
     expect(xray.items[dropped]).toBeNull();
     expect(xray.paint).not.toContain(dropped);
     expect(xray.layers.covers.map((each) => each.face)).not.toContain(dropped);
-    expect(xrayInsideScene(xray, new Set()).items.map((item) => (item as PaperFaceItem).face)).not.toContain(dropped);
+    expect(
+      xrayInsideScene(xray, new Set()).items.map((item) => (item as PaperFaceItem).face)
+    ).not.toContain(dropped);
   });
 
   it('places a picked anchor where the picture draws it, through the face that holds it, spread and all (review of 18e)', () => {
@@ -262,16 +345,23 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
       { project: ([x, y]) => [x, y], unitsPerPt: PT_TO_CSS_PX },
       'w-'
     );
-    expect(markup).toMatch(/^<defs><clipPath id="w-clip"><circle cx="10" cy="20" r="5"\/><\/clipPath><\/defs>/);
+    expect(markup).toMatch(
+      /^<defs><clipPath id="w-clip"><circle cx="10" cy="20" r="5"\/><\/clipPath><\/defs>/
+    );
     // The white lies on the faces taken away, as the picture draws them, their outlines in the edges' pen too — never
     // across the whole window, which would cover whatever lies under the picture off the paper (review of 18f).
     expect(markup).not.toContain('r="5" fill="#ffffff"');
-    expect(markup).toContain('<g clip-path="url(#w-clip)"><g data-x-ray-ground="" fill="#ffffff" stroke="#ffffff" stroke-width="0.667" stroke-linejoin="round"><path d="M');
+    expect(markup).toContain(
+      '<g clip-path="url(#w-clip)"><g data-x-ray-ground="" fill="#ffffff" stroke="#ffffff" stroke-width="0.667" stroke-linejoin="round"><path d="M'
+    );
     const ground = markup.slice(markup.indexOf('data-x-ray-ground'), markup.indexOf('</g>'));
     expect(inside.ground.items.length).toBeGreaterThan(0);
     expect(ground.match(/<path /g)).toHaveLength(inside.ground.items.length);
-    for (const item of inside.ground.items) expect(inside.removal.removed.has((item as PaperFaceItem).face)).toBe(true);
-    expect(markup).toMatch(/<circle cx="10" cy="20" r="5" fill="none" stroke="#231f20" stroke-width="1"\/>$/);
+    for (const item of inside.ground.items)
+      expect(inside.removal.removed.has((item as PaperFaceItem).face)).toBe(true);
+    expect(markup).toMatch(
+      /<circle cx="10" cy="20" r="5" fill="none" stroke="#231f20" stroke-width="1"\/>$/
+    );
     // Faces only: no crease is drawn in a window (R3-16b A).
     expect(inside.scene.items.every((item) => item.kind === 'face')).toBe(true);
     // A window that takes nothing away lays no white at all: the picture's own faces, through its clip.
@@ -289,12 +379,22 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
     // Held to a bound as well, where one is given: an enlarged step's frame.
     const bounded = xrayWindowMarkup(
       inside,
-      { window: { x: 10, y: 20, r: 5 }, rim: { width: 1, color: '#000' }, bound: [[0, 0], [30, 0], [30, 30]] },
+      {
+        window: { x: 10, y: 20, r: 5 },
+        rim: { width: 1, color: '#000' },
+        bound: [
+          [0, 0],
+          [30, 0],
+          [30, 30],
+        ],
+      },
       diagramScenePaintStyle(DEFAULT_DIAGRAM_STYLE, false),
       { project: ([x, y]) => [x, y], unitsPerPt: 1 },
       'b-'
     );
-    expect(bounded).toContain('<clipPath id="b-bound"><polygon points="0,0 30,0 30,30"/></clipPath>');
+    expect(bounded).toContain(
+      '<clipPath id="b-bound"><polygon points="0,0 30,0 30,30"/></clipPath>'
+    );
     expect(bounded).toContain('<g clip-path="url(#b-bound)"><g clip-path="url(#b-clip)">');
   });
 });
@@ -302,7 +402,10 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
 describe('a window peeled (18g)', () => {
   /** A disc's ring, `scale` of its radius: what the checks below read a window's inside by, apart from the module. */
   const discOf = ({ centre: [x, y], radius }: XRayWindow, scale: number): PicturePoint[] =>
-    Array.from({ length: 96 }, (_, i): PicturePoint => [x + scale * radius * Math.cos((2 * Math.PI * i) / 96), y + scale * radius * Math.sin((2 * Math.PI * i) / 96)]);
+    Array.from({ length: 96 }, (_, i): PicturePoint => [
+      x + scale * radius * Math.cos((2 * Math.PI * i) / 96),
+      y + scale * radius * Math.sin((2 * Math.PI * i) / 96),
+    ]);
 
   it('peels two flaps side by side a flap a step, the one at its Point first, the whole top layer before the one under it (Zach’s report on #447)', () => {
     const xray = faces(flapsStep());
@@ -311,7 +414,8 @@ describe('a window peeled (18g)', () => {
     const window = { centre: inPicture(xray, [53, 50]), radius: 0.12 };
     expect(peel(xray, window)).toEqual([[R1], [L1], [R2], [L2]]);
     const inside = (depth: number) => xrayInside(xray, { ...window, depth });
-    const shown = (depth: number) => inside(depth).scene.items.map((item) => (item as PaperFaceItem).face);
+    const shown = (depth: number) =>
+      inside(depth).scene.items.map((item) => (item as PaperFaceItem).face);
     // One deep, the right flap goes and the left stays on top; two deep, both; then the layer under each.
     expect([...inside(1).removal.removed]).toEqual([R1]);
     expect(shown(1)).toEqual(expect.arrayContaining([L1, R2]));
@@ -334,7 +438,9 @@ describe('a window peeled (18g)', () => {
     const point = xrayPeelPoint(xray, centre, anchor);
     expect(point[0]).toBeCloseTo(0.4, 6);
     expect(peel(xray, { centre, radius: 0.12 }, point)).toEqual([[L1], [R1], [L2], [R2]]);
-    expect([...xrayInside(xray, { centre, radius: 0.12, depth: 1, anchor }).removal.removed]).toEqual([L1]);
+    expect([
+      ...xrayInside(xray, { centre, radius: 0.12, depth: 1, anchor }).removal.removed,
+    ]).toEqual([L1]);
     // A Point on none of the step's faces starts at the centre.
     expect(xrayPeelPoint(xray, centre, [1e6, 1e6])).toEqual(centre);
   });
@@ -382,7 +488,10 @@ describe('a window peeled (18g)', () => {
     );
     const [strip, cover] = [1, 2];
     // Its Point on the strip, where nothing is over it: the face over its other end still goes first.
-    expect(peel(xray, { centre: inPicture(xray, [55, 50]), radius: 0.15 })).toEqual([[cover], [strip]]);
+    expect(peel(xray, { centre: inPicture(xray, [55, 50]), radius: 0.15 })).toEqual([
+      [cover],
+      [strip],
+    ]);
   });
 
   it('puts a face that is a sliver in the window with the next step of its layer, or the one before when it is the last (R3-36 A)', () => {
@@ -420,7 +529,9 @@ describe('a window peeled (18g)', () => {
         expect(new Set(steps.flat()).size).toBe(steps.flat().length);
         // Read apart from the module, a little inside the window: a pair one over the other there.
         const within = discOf(window, 0.95);
-        const overInside = stacked.filter((pair) => piecesPart(piecesWithin(pair.shared, within)).width > 1e-3);
+        const overInside = stacked.filter(
+          (pair) => piecesPart(piecesWithin(pair.shared, within)).width > 1e-3
+        );
         // And a little outside it: a face taken has something under it there.
         const around = discOf(window, 1.05);
         let before = new Set<number>();
@@ -428,12 +539,15 @@ describe('a window peeled (18g)', () => {
           const { removed } = xrayRemoval(steps, depth);
           for (const face of before) expect(removed.has(face)).toBe(true);
           for (const { upper, lower } of overInside) {
-            if (removed.has(lower)) expect(removed.has(upper), `${upper} over ${lower}, taken first`).toBe(true);
+            if (removed.has(lower))
+              expect(removed.has(upper), `${upper} over ${lower}, taken first`).toBe(true);
           }
           before = new Set(removed);
         }
         for (const face of steps.flat()) {
-          const under = stacked.filter((pair) => pair.upper === face && piecesPart(piecesWithin(pair.shared, around)).width > 0);
+          const under = stacked.filter(
+            (pair) => pair.upper === face && piecesPart(piecesWithin(pair.shared, around)).width > 0
+          );
           expect(under.length, `${face} has a face under it`).toBeGreaterThan(0);
         }
       }
@@ -443,13 +557,16 @@ describe('a window peeled (18g)', () => {
   it('with a spread, peels by the paper’s stacking, and draws what is left where the spread picture has it', () => {
     // The same pairs stacked, spread or not: read on the paper.
     const key = (pair: { upper: number; lower: number }) => `${pair.upper}>${pair.lower}`;
-    expect(new Set(xrayStacked(faces(affine)).map(key))).toEqual(new Set(xrayStacked(faces(none)).map(key)));
+    expect(new Set(xrayStacked(faces(affine)).map(key))).toEqual(
+      new Set(xrayStacked(faces(none)).map(key))
+    );
     // What is left, where the spread picture draws it: every kept face its stored item, spread rings and all.
     const spread = faces(affine);
     const inside = xrayInside(spread, { centre: [0.45, 0.6], radius: 0.08, depth: 2 });
     expect(inside.removal.removed.size).toBeGreaterThan(0);
     const stored = new Map(storedFaces(affine).map((item) => [item.face, item]));
-    for (const item of inside.scene.items as PaperFaceItem[]) expect(item.rings).toEqual(stored.get(item.face)!.rings);
+    for (const item of inside.scene.items as PaperFaceItem[])
+      expect(item.rings).toEqual(stored.get(item.face)!.rings);
   });
 
   it('takes nothing away where its window has nothing to peel, and past its steps draws at the deepest', () => {

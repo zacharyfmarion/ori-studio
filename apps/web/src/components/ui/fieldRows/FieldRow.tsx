@@ -187,11 +187,7 @@ export function FieldRow({
           {aside}
         </span>
       )}
-      <div
-        className={styles.value}
-        data-field-value={kind}
-        data-reset={resetButton || undefined}
-      >
+      <div className={styles.value} data-field-value={kind} data-reset={resetButton || undefined}>
         {children}
         {readout !== undefined && (
           <span className={styles.readout} data-field-readout="">

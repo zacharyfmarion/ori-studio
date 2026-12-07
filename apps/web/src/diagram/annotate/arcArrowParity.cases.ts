@@ -35,7 +35,13 @@ export const ARC_ARROW_CASES: readonly KnownDiagramAnnotation[] = (() => {
   cases.push(
     { id: 'push', kind: 'push-arrow', from: [0.85, 0.9], to: [0.65, 0.8] },
     { id: 'turn', kind: 'turn-over', from: [0.5, 0.5], to: [0.5, 0.5], axis: 'horizontal' },
-    { id: 'rotate', kind: 'rotate', from: [0.2, 0.8], to: [0.2, 0.8], rotate: { amount: 'eighth', direction: 'ccw' } },
+    {
+      id: 'rotate',
+      kind: 'rotate',
+      from: [0.2, 0.8],
+      to: [0.2, 0.8],
+      rotate: { amount: 'eighth', direction: 'ccw' },
+    },
     { id: 'valley-line', kind: 'valley-line', from: [0.1, 0.5], to: [0.9, 0.5] },
     { id: 'mountain-line', kind: 'mountain-line', from: [0, 0], to: [1, 1] },
     { id: 'hidden-line', kind: 'hidden-line', from: [0, 1], to: [1, 0] },

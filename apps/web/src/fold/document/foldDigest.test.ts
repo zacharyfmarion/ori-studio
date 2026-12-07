@@ -8,25 +8,35 @@ import {
   foldStateFingerprint,
   foldStepKey,
 } from './foldDigest';
-import { rectangleShape, type FoldLockedStep, type FoldPaper, type FoldStep } from './foldSequenceDocument';
+import {
+  rectangleShape,
+  type FoldLockedStep,
+  type FoldPaper,
+  type FoldStep,
+} from './foldSequenceDocument';
 import { readFoldSequence, writeFoldOp, writeFoldSequence } from './foldSequenceFile';
 import { setFoldMarks, setFoldStepNote, setFoldStepSpread } from './foldSequenceEdits';
 import { sequenceOf, step, valleyAt, writtenSequence } from './foldSequence.fixtures';
 
 const axiomValley = (d: number): FoldStep =>
-  step('x', 'a', {
-    kind: 'valley',
-    line: {
-      via: 'axiom',
-      axiom: 5,
-      inputs: [
-        { kind: 'point', at: [0, 0.5] },
-        { kind: 'point', at: [1, 0] },
-        { kind: 'edge', a: [0, 1], b: [1, 1] },
-      ],
+  step(
+    'x',
+    'a',
+    {
+      kind: 'valley',
+      line: {
+        via: 'axiom',
+        axiom: 5,
+        inputs: [
+          { kind: 'point', at: [0, 0.5] },
+          { kind: 'point', at: [1, 0] },
+          { kind: 'edge', a: [0, 1], b: [1, 1] },
+        ],
+      },
+      seed: { scope: 'flaps', at: [[0.9, 0.1]] },
     },
-    seed: { scope: 'flaps', at: [[0.9, 0.1]] },
-  }, { choices: { root: { n: [0.6, 0.8], d } } });
+    { choices: { root: { n: [0.6, 0.8], d } } }
+  );
 
 describe('fh1', () => {
   it('tells apart siblings that differ only in their choices', () => {
@@ -47,11 +57,15 @@ describe('fh1', () => {
       rotate('eighth', { amount: 'eighth', direction: 'cw' }),
       rotate('quarter', { amount: 'quarter', direction: 'cw' }),
     ]);
-    const digests = ['thirty', 'thirtyOne', 'thirtyBack', 'eighth', 'quarter'].map((id) => foldNodeDigest(document, id));
+    const digests = ['thirty', 'thirtyOne', 'thirtyBack', 'eighth', 'quarter'].map((id) =>
+      foldNodeDigest(document, id)
+    );
     expect(new Set(digests).size).toBe(5);
     // A preset is spelled as before exact angles: `{ amount, direction }`, so an old path keeps its `fh1`.
     const quarter = document.steps.find((node) => node.id === 'quarter') as FoldStep;
-    expect(canonicalJson(writeFoldOp(quarter.op))).toBe('{"kind":"rotate","rotate":{"amount":"quarter","direction":"cw"}}');
+    expect(canonicalJson(writeFoldOp(quarter.op))).toBe(
+      '{"kind":"rotate","rotate":{"amount":"quarter","direction":"cw"}}'
+    );
   });
 
   it('gives siblings with the same op and choices one digest: the same path is the same state', () => {
@@ -104,7 +118,8 @@ describe('fh1', () => {
     };
     expect(noted).not.toBe(document);
     expect(spread).not.toBe(sheetMarked);
-    for (const edited of [noted, marked, sheetMarked, spread, expected]) expect(foldNodeDigest(edited, 'b')).toBe(before);
+    for (const edited of [noted, marked, sheetMarked, spread, expected])
+      expect(foldNodeDigest(edited, 'b')).toBe(before);
   });
 
   it('survives a write and a read', () => {
@@ -120,19 +135,43 @@ describe('fh1', () => {
     const locked: FoldLockedStep = {
       id: known.id,
       parent: known.parent,
-      unknown: { id: known.id, parent: known.parent, op: writeFoldOp(known.op), choices: known.choices, note: 'x' },
+      unknown: {
+        id: known.id,
+        parent: known.parent,
+        op: writeFoldOp(known.op),
+        choices: known.choices,
+        note: 'x',
+      },
     };
     expect(foldStepKey(locked)).toBe(foldStepKey(known));
   });
 
   it('tells apart a whole precrease and its partial ones by every field of the extent', () => {
-    const line = { via: 'free', through: [[0, 0.5], [1, 0.5]] } as const;
-    const whole = step('x', 'a', { kind: 'precrease', line, direction: 'valley', moving: [0.5, 0.75], seed: { scope: 'all' } });
+    const line = {
+      via: 'free',
+      through: [
+        [0, 0.5],
+        [1, 0.5],
+      ],
+    } as const;
+    const whole = step('x', 'a', {
+      kind: 'precrease',
+      line,
+      direction: 'valley',
+      moving: [0.5, 0.75],
+      seed: { scope: 'all' },
+    });
     const point = (at: readonly [number, number]) => ({ kind: 'point', at }) as const;
     const pinch = (at: readonly [number, number], length: number) =>
-      ({ ...whole, op: { ...whole.op, extent: { kind: 'pinch', at: point(at), length } } }) as FoldStep;
+      ({
+        ...whole,
+        op: { ...whole.op, extent: { kind: 'pinch', at: point(at), length } },
+      }) as FoldStep;
     const segment = (from: readonly [number, number], to: readonly [number, number]) =>
-      ({ ...whole, op: { ...whole.op, extent: { kind: 'segment', from: point(from), to: point(to) } } }) as FoldStep;
+      ({
+        ...whole,
+        op: { ...whole.op, extent: { kind: 'segment', from: point(from), to: point(to) } },
+      }) as FoldStep;
     const keys = [
       whole,
       pinch([0.5, 0.5], 0.0625),
@@ -149,17 +188,45 @@ describe('fh1', () => {
       ...whole,
       op: {
         ...whole.op,
-        extent: { kind: 'pinch', at: { kind: 'mark', at: [0.5, 0.5], mark: 'fmark-1' }, length: 0.0625 },
+        extent: {
+          kind: 'pinch',
+          at: { kind: 'mark', at: [0.5, 0.5], mark: 'fmark-1' },
+          length: 0.0625,
+        },
       },
     } as FoldStep;
     expect(foldStepKey(marked)).not.toBe(foldStepKey(pinch([0.5, 0.5], 0.0625)));
   });
 
   it('tells apart crimps and tucks by every field they fold by, and by their stored order', () => {
-    const line = { via: 'free', through: [[0, 0.5], [1, 0.5]] } as const;
-    const second = { via: 'free', through: [[0, 0.3], [1, 0.3]] } as const;
-    const crimp = step('x', 'a', { kind: 'crimp', line, second, crimp: 'inside', seed: { scope: 'all' } });
-    const tuck = step('x', 'a', { kind: 'tuck', line, direction: 'valley', seed: { scope: 'all' }, target: [0.5, 0.75] });
+    const line = {
+      via: 'free',
+      through: [
+        [0, 0.5],
+        [1, 0.5],
+      ],
+    } as const;
+    const second = {
+      via: 'free',
+      through: [
+        [0, 0.3],
+        [1, 0.3],
+      ],
+    } as const;
+    const crimp = step('x', 'a', {
+      kind: 'crimp',
+      line,
+      second,
+      crimp: 'inside',
+      seed: { scope: 'all' },
+    });
+    const tuck = step('x', 'a', {
+      kind: 'tuck',
+      line,
+      direction: 'valley',
+      seed: { scope: 'all' },
+      target: [0.5, 0.75],
+    });
     const order = (s: 1 | -1) => ({
       completion: {
         faces: [
@@ -189,16 +256,33 @@ describe('fh1', () => {
     // it from the raw node: the same `fh1`, so a link to it holds either way.
     const raw = writtenSequence().steps as Record<string, unknown>[];
     const sinks = raw.filter((node) => String((node.op as { kind: string }).kind).includes('sink'));
-    expect(sinks.map((node) => (node.op as { kind: string }).kind)).toEqual(['open-sink', 'closed-sink', 'unsink']);
+    expect(sinks.map((node) => (node.op as { kind: string }).kind)).toEqual([
+      'open-sink',
+      'closed-sink',
+      'unsink',
+    ]);
     const held = readFoldSequence(writtenSequence())!;
     for (const node of sinks) {
       const known = held.document.steps.find((s) => s.id === node.id)!;
-      const locked: FoldLockedStep = { id: String(node.id), parent: String(node.parent), unknown: node };
+      const locked: FoldLockedStep = {
+        id: String(node.id),
+        parent: String(node.parent),
+        unknown: node,
+      };
       expect(foldStepKey(locked), String(node.id)).toBe(foldStepKey(known));
     }
     // The pocket and the completion are the path's: another of either is another state.
     const closed = held.document.steps.find((s) => s.id === 'fstep-19') as FoldStep;
-    const otherPocket = { ...closed, choices: { ...closed.choices, pocket: [[0.15, 0.6], [0.15, 0.4]] as const } };
+    const otherPocket = {
+      ...closed,
+      choices: {
+        ...closed.choices,
+        pocket: [
+          [0.15, 0.6],
+          [0.15, 0.4],
+        ] as const,
+      },
+    };
     expect(foldStepKey(otherPocket)).not.toBe(foldStepKey(closed));
   });
 
@@ -207,7 +291,9 @@ describe('fh1', () => {
   });
 
   it('names its algorithm', () => {
-    expect(foldPathDigest({ shape: { kind: 'square' }, startSide: 'front' }, [])).toMatch(/^fh1:[0-9a-f]{16}$/);
+    expect(foldPathDigest({ shape: { kind: 'square' }, startSide: 'front' }, [])).toMatch(
+      /^fh1:[0-9a-f]{16}$/
+    );
   });
 });
 
@@ -244,7 +330,9 @@ describe('fs1', () => {
     expect(foldStateFingerprint({ keys: ['crease:a', 'order:b', 'view:c'] })).toBe(
       foldStateFingerprint({ keys: ['view:c', 'crease:a', 'order:b'] })
     );
-    expect(foldStateFingerprint({ keys: ['crease:a'] })).not.toBe(foldStateFingerprint({ keys: ['crease:b'] }));
+    expect(foldStateFingerprint({ keys: ['crease:a'] })).not.toBe(
+      foldStateFingerprint({ keys: ['crease:b'] })
+    );
     expect(foldStateFingerprint({ keys: [] })).toMatch(/^fs1:[0-9a-f]{16}$/);
   });
 

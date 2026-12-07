@@ -7,7 +7,10 @@
  */
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { linesSheetThumbnail } from '../../cp-workspace/sheets/linesSheetThumbnail';
-import { storedSheetThumbnail, type SheetThumbnail } from '../../cp-workspace/sheets/sheetThumbnail';
+import {
+  storedSheetThumbnail,
+  type SheetThumbnail,
+} from '../../cp-workspace/sheets/sheetThumbnail';
 import type { StepCreases } from './captureCreases';
 
 /**

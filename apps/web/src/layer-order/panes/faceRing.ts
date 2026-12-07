@@ -67,7 +67,7 @@ function cornersOf(ring: readonly Point[]): Point[] {
     return Math.hypot(next.x - p.x, next.y - p.y) > step;
   });
   // Dropping one corner can put its neighbours in line: go round until none is.
-  for (let changed = true; changed && points.length >= 3; ) {
+  for (let changed = true; changed && points.length >= 3;) {
     changed = false;
     const kept: Point[] = [];
     for (let i = 0; i < points.length; i += 1) {
@@ -127,7 +127,9 @@ export function insetRing(ring: readonly Point[], inset: number): Point[] | null
   // A true inset's corners lie inside the ring, at least the inset from every side of it.
   const clear = (p: Point) =>
     insideEvenOdd(corners, p) &&
-    corners.every((c, i) => distanceToSegment(p.x, p.y, c, corners[(i + 1) % n]!) >= inset * (1 - 1e-6));
+    corners.every(
+      (c, i) => distanceToSegment(p.x, p.y, c, corners[(i + 1) % n]!) >= inset * (1 - 1e-6)
+    );
   if (!out.every(clear)) return null;
   // Moved past its middle, a ring can come out turned the other way.
   if (Math.sign(twiceArea(out)) !== sign) return null;

@@ -17,7 +17,8 @@ function projector(view: CpOverlayView): (point: Point) => Point {
   return ({ x, y }) => ({ x: ox + ax * x + bx * y, y: oy + ay * x + by * y });
 }
 
-const pointsOf = (ring: readonly Point[]) => ring.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+const pointsOf = (ring: readonly Point[]) =>
+  ring.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 
 /** A lit crease's two lines, each `offsetPx` to one side of it on screen: the crease's own colour stays clear. */
 function besideSegment(from: Point, to: Point, offsetPx: number): [Point, Point][] {
@@ -130,7 +131,10 @@ export function LayerOrderPaneMarks({
     [pane.litCrease, project, linePx]
   );
   const flash = useMemo(
-    () => (pane.flash ? { n: pane.flash.n, polygons: pane.flash.spots.map((spot) => pointsOf(spot.map(project))) } : null),
+    () =>
+      pane.flash
+        ? { n: pane.flash.n, polygons: pane.flash.spots.map((spot) => pointsOf(spot.map(project))) }
+        : null,
     [pane.flash, project]
   );
   const held = useMemo(
@@ -147,7 +151,16 @@ export function LayerOrderPaneMarks({
         lines: pane.labelLines,
         linesPx: anchorLinesPx,
       }),
-    [pane.labels, pane.labelSpots, pane.labelLines, pane.letterOf, anchorProject, frame, anchorLinePx, anchorLinesPx]
+    [
+      pane.labels,
+      pane.labelSpots,
+      pane.labelLines,
+      pane.letterOf,
+      anchorProject,
+      frame,
+      anchorLinePx,
+      anchorLinesPx,
+    ]
   );
   // The faces on offer whose chips found no room at this zoom: tinted, unlettered, until zoomed in.
   const unlettered = useMemo(() => {
@@ -163,7 +176,12 @@ export function LayerOrderPaneMarks({
   }, [unlettered, onUnlettered]);
 
   return (
-    <div ref={setElement} className={styles.marks} aria-hidden="true" data-layer-order-marks={pane.id}>
+    <div
+      ref={setElement}
+      className={styles.marks}
+      aria-hidden="true"
+      data-layer-order-marks={pane.id}
+    >
       <svg className={styles.layer}>
         {flash && (
           // Keyed by the flash, so each one fades from the start.
@@ -184,10 +202,20 @@ export function LayerOrderPaneMarks({
           />
         ))}
         {held && (
-          <circle className={styles.held} data-layer-order-held={held.face} cx={held.at.x} cy={held.at.y} r={HELD_DOT_PX} />
+          <circle
+            className={styles.held}
+            data-layer-order-held={held.face}
+            cx={held.at.x}
+            cy={held.at.y}
+            r={HELD_DOT_PX}
+          />
         )}
         {litCrease.length > 0 && (
-          <g className={styles.crease} data-layer-order-crease={litCrease.length / 2} strokeWidth={CREASE_LIT_PX}>
+          <g
+            className={styles.crease}
+            data-layer-order-crease={litCrease.length / 2}
+            strokeWidth={CREASE_LIT_PX}
+          >
             {litCrease.map(([from, to], k) => (
               <line key={k} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
             ))}

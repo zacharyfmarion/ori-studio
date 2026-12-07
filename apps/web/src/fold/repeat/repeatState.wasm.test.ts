@@ -6,9 +6,19 @@ import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
 import type { FoldScene } from '../engine/foldEngineWire';
 import { poseOnTable, turnsOver } from './repeatPose';
-import { creasesOf, flatRepeatState, modelMap, orderPairs, repeatStateOf, sheetRing } from './repeatState';
+import {
+  creasesOf,
+  flatRepeatState,
+  modelMap,
+  orderPairs,
+  repeatStateOf,
+  sheetRing,
+} from './repeatState';
 
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 
 async function engine() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
@@ -20,15 +30,47 @@ async function engine() {
 const STEPS: FoldOp[] = [
   { kind: 'turn', axis: 'vertical' },
   { kind: 'rotate', rotate: { direction: 'ccw', amount: 'degrees', degrees: 37 } },
-  { kind: 'valley', line: { via: 'free', through: [[0.5, 0], [0.5, 1]] }, moving: [0.75, 0.5], seed: { scope: 'all' } },
-  { kind: 'valley', line: { via: 'free', through: [[0, 0.8], [0.2, 1]] }, moving: [0.05, 0.95], seed: { scope: 'all' } },
+  {
+    kind: 'valley',
+    line: {
+      via: 'free',
+      through: [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+    },
+    moving: [0.75, 0.5],
+    seed: { scope: 'all' },
+  },
+  {
+    kind: 'valley',
+    line: {
+      via: 'free',
+      through: [
+        [0, 0.8],
+        [0.2, 1],
+      ],
+    },
+    moving: [0.05, 0.95],
+    seed: { scope: 'all' },
+  },
   {
     kind: 'precrease',
     direction: 'mountain',
-    line: { via: 'free', through: [[0.2, 0], [0.2, 1]] },
+    line: {
+      via: 'free',
+      through: [
+        [0.2, 0],
+        [0.2, 1],
+      ],
+    },
     moving: [0.1, 0.5],
     seed: { scope: 'all' },
-    extent: { kind: 'segment', from: { kind: 'point', at: [0.2, 0.3] }, to: { kind: 'point', at: [0.2, 0.5] } },
+    extent: {
+      kind: 'segment',
+      from: { kind: 'point', at: [0.2, 0.3] },
+      to: { kind: 'point', at: [0.2, 0.5] },
+    },
   },
 ];
 
@@ -60,19 +102,39 @@ describe.skipIf(!existsSync(WASM))('the flat reader', () => {
         expect(face.ring).toEqual(sheetRing(scene, i));
         const map = modelMap(scene, i);
         // Every entry the model map's own, zero signs included.
-        poseOnTable(face.pose)!.forEach((value, k) => expect(Object.is(value, map[k]), `face ${i} entry ${k}`).toBe(true));
+        poseOnTable(face.pose)!.forEach((value, k) =>
+          expect(Object.is(value, map[k]), `face ${i} entry ${k}`).toBe(true)
+        );
         expect(face.pose[10]).toBe(turnsOver(map) ? -1 : 1);
         expect([face.plane, face.inPlane]).toEqual([0, map]);
       }
-      expect(state.planes).toEqual([{ origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], up: [0, 0, 1] }]);
+      expect(state.planes).toEqual([
+        { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], up: [0, 0, 1] },
+      ]);
       const order = state.order();
       expect(order.by).toBe('seen');
       expect([...order.pairs]).toEqual([...orderPairs(scene)]);
       expect(state.creases.map((c) => [c.a, c.b, c.value, c.madeAt, c.border])).toEqual([
-        ...scene.creases.map((c) => [c.from, c.to, `${c.kind}:${c.letter}`, c.made_at, c.kind === 'border']),
-        ...(scene.crease_marks ?? []).map((c) => [c.from, c.to, `flat:${c.letter}`, c.made_at, false]),
+        ...scene.creases.map((c) => [
+          c.from,
+          c.to,
+          `${c.kind}:${c.letter}`,
+          c.made_at,
+          c.kind === 'border',
+        ]),
+        ...(scene.crease_marks ?? []).map((c) => [
+          c.from,
+          c.to,
+          `flat:${c.letter}`,
+          c.made_at,
+          false,
+        ]),
       ]);
-      expect([state.root, state.view, state.viewTransform]).toEqual([null, scene.view, scene.view_transform]);
+      expect([state.root, state.view, state.viewTransform]).toEqual([
+        null,
+        scene.view,
+        scene.view_transform,
+      ]);
       expect(creasesOf(scene)).toEqual(state.creases);
     }
   });

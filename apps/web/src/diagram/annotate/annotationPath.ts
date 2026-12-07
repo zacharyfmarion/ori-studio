@@ -17,7 +17,13 @@
  *
  * Pure: no DOM, no store, no React.
  */
-import { cubicPoint, flattenPath, nearestOnPath, pathChordArea, splitCubic } from '../../lib/cubicBezier';
+import {
+  cubicPoint,
+  flattenPath,
+  nearestOnPath,
+  pathChordArea,
+  splitCubic,
+} from '../../lib/cubicBezier';
 import type { DiagramPathNode, KnownDiagramAnnotation } from '../document/diagramDocument';
 import {
   ARROW_BEND,
@@ -68,9 +74,17 @@ export const pathNodesOf = perAnnotation((annotation): readonly DiagramPathNode[
   const out = arcToPath(annotation).path ?? null;
   if (!out || annotation.kind !== 'fold-unfold-arrow') return out;
   const shape = arrowShape(annotation);
-  const back = annotation.back ?? (shape.kind === 'arc' ? arcReturn(annotation.from, annotation.to, shape.bend) : derivedReturn(out));
+  const back =
+    annotation.back ??
+    (shape.kind === 'arc'
+      ? arcReturn(annotation.from, annotation.to, shape.bend)
+      : derivedReturn(out));
   if (!back || back.length < 2) return out;
-  const tip: DiagramPathNode = { ...out[out.length - 1]!, ...(back[0]!.out ? { out: back[0]!.out } : {}), type: 'corner' };
+  const tip: DiagramPathNode = {
+    ...out[out.length - 1]!,
+    ...(back[0]!.out ? { out: back[0]!.out } : {}),
+    type: 'corner',
+  };
   return [...out.slice(0, -1), tip, ...back.slice(1)];
 });
 
@@ -112,7 +126,10 @@ export function pathRepresentation(annotation: KnownDiagramAnnotation): PathRepr
   return nodes && { shaped: annotation.path !== undefined, nodes: nodes.length };
 }
 
-export function sameRepresentation(a: PathRepresentation | null, b: PathRepresentation | null): boolean {
+export function sameRepresentation(
+  a: PathRepresentation | null,
+  b: PathRepresentation | null
+): boolean {
   return a !== null && b !== null && a.shaped === b.shaped && a.nodes === b.nodes;
 }
 
@@ -129,7 +146,10 @@ export interface PathHandle {
  * the curve on either side of it. None with no node selected. A handle that
  * lies on its node has no direction to take hold of, and is not shown.
  */
-export function visiblePathHandles(path: readonly DiagramPathNode[], node: number | null): PathHandle[] {
+export function visiblePathHandles(
+  path: readonly DiagramPathNode[],
+  node: number | null
+): PathHandle[] {
   if (node === null || !path[node]) return [];
   const shown: PathHandle[] = [];
   const add = (index: number, side: 'in' | 'out') => {
@@ -181,7 +201,8 @@ export function arcToPath(annotation: KnownDiagramAnnotation): KnownDiagramAnnot
   const shape = arrowShape(annotation);
   if (shape.kind === 'path') return annotation;
   // A white arrow has no arc: one without its path is the straight one it was laid as.
-  if (isAlwaysPath(annotation.kind)) return withPath(annotation, straightPath(annotation.from, annotation.to));
+  if (isAlwaysPath(annotation.kind))
+    return withPath(annotation, straightPath(annotation.from, annotation.to));
   const nodes = arcNodes(annotation.from, annotation.to, shape.bend);
   return withPath(annotation, cleanPath(nodes) ?? nodes);
 }
@@ -208,7 +229,10 @@ function arcNodes(from: PicturePoint, to: PicturePoint, bend: number): DiagramPa
   for (let index = 0; index <= pieces; index += 1) {
     const angle = start + turn * step * index;
     // The ends exactly the arrow's, not the circle's rounding of them.
-    const onCircle: PicturePoint = [centre[0] + radius * Math.cos(angle), centre[1] + radius * Math.sin(angle)];
+    const onCircle: PicturePoint = [
+      centre[0] + radius * Math.cos(angle),
+      centre[1] + radius * Math.sin(angle),
+    ];
     const at: PicturePoint = index === 0 ? [...from] : index === pieces ? [...to] : onCircle;
     const tangent: PicturePoint = [-Math.sin(angle) * turn, Math.cos(angle) * turn];
     nodes.push({
@@ -228,7 +252,10 @@ function arcNodes(from: PicturePoint, to: PicturePoint, bend: number): DiagramPa
  * whose ends lie closer than the shortest arrow (a loop) has no arc to go back
  * to that could be drawn or pressed, and stays.
  */
-export function resetPath(annotation: KnownDiagramAnnotation, frame: PictureFrame): KnownDiagramAnnotation {
+export function resetPath(
+  annotation: KnownDiagramAnnotation,
+  frame: PictureFrame
+): KnownDiagramAnnotation {
   // A fold-and-unfold arrow's return goes with the path: the arc is drawn with its own again.
   const { path, back: _back, ...arc } = annotation;
   if (!path || !canResetPath(annotation)) return annotation;
@@ -237,7 +264,10 @@ export function resetPath(annotation: KnownDiagramAnnotation, frame: PictureFram
   const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
   const area = pathChordArea(flattenPath(pathCubics(path), chord * 1e-4));
   // A path on the left of its travel as the page shows it bulges as a positive bend does (`arrowApex`).
-  const bend = Math.abs(area) > 1e-6 * chord * chord ? Math.sign(area) * ARROW_BEND : defaultBend(from, to, frame);
+  const bend =
+    Math.abs(area) > 1e-6 * chord * chord
+      ? Math.sign(area) * ARROW_BEND
+      : defaultBend(from, to, frame);
   return { ...arc, bend };
 }
 
@@ -247,7 +277,8 @@ export function resetPath(annotation: KnownDiagramAnnotation, frame: PictureFram
  */
 export function canResetPath(annotation: KnownDiagramAnnotation): boolean {
   const { from, to, path } = annotation;
-  if (path === undefined || Math.hypot(to[0] - from[0], to[1] - from[1]) < MIN_ANNOTATION_LENGTH) return false;
+  if (path === undefined || Math.hypot(to[0] - from[0], to[1] - from[1]) < MIN_ANNOTATION_LENGTH)
+    return false;
   return !isAlwaysPath(annotation.kind) || !isStraightPath(path);
 }
 
@@ -286,7 +317,10 @@ function splitAtTurn(
   // The tip's corner is the turn's, not the outgoing path's: an end has no type.
   const { out: intoReturn, type: _turn, ...tip } = after[turn]!;
   const out = [...after.slice(0, turn), tip];
-  const back = cleanPath([{ at: tip.at, ...(intoReturn ? { out: intoReturn } : {}) }, ...after.slice(turn + 1)]);
+  const back = cleanPath([
+    { at: tip.at, ...(intoReturn ? { out: intoReturn } : {}) },
+    ...after.slice(turn + 1),
+  ]);
   // No edit leaves a return without a node past the tip; one that did would be derived again.
   const { back: _was, ...arrow } = annotation;
   return withPath(back ? { ...arrow, back } : arrow, cleanPath(out) ?? out);
@@ -298,7 +332,10 @@ function splitAtTurn(
  * the outgoing half — the tip, the end of both, the outgoing half's with the
  * rest of it. Null for any other arrow, and one with no return to show.
  */
-export function shapedHalf(before: KnownDiagramAnnotation, after: KnownDiagramAnnotation): 'out' | 'return' | null {
+export function shapedHalf(
+  before: KnownDiagramAnnotation,
+  after: KnownDiagramAnnotation
+): 'out' | 'return' | null {
   if (returnTurnOf(before) === null) return null;
   const out = arcToPath(before).path;
   return out && after.path && sameNodes(out, after.path) ? 'return' : 'out';
@@ -331,13 +368,22 @@ function sameNodes(a: readonly DiagramPathNode[], b: readonly DiagramPathNode[])
     a.length === b.length &&
     a.every((node, index) => {
       const other = b[index]!;
-      return sameAt(node.at, other.at) && sameAt(node.in, other.in) && sameAt(node.out, other.out) && node.type === other.type;
+      return (
+        sameAt(node.at, other.at) &&
+        sameAt(node.in, other.in) &&
+        sameAt(node.out, other.out) &&
+        node.type === other.type
+      );
     })
   );
 }
 
 /** A node put at `point`, its handles with it (as far as keeps them within reach). */
-export function movePathNode(annotation: KnownDiagramAnnotation, node: number, point: PicturePoint): KnownDiagramAnnotation {
+export function movePathNode(
+  annotation: KnownDiagramAnnotation,
+  node: number,
+  point: PicturePoint
+): KnownDiagramAnnotation {
   return shaped(annotation, (path) => (path[node] ? movePathNodeTo(path, node, point) : null));
 }
 
@@ -355,7 +401,10 @@ function alignOpposite(node: DiagramPathNode, side: 'in' | 'out'): DiagramPathNo
   const away = minus(node.at, moved);
   const length = size(minus(opposite, node.at));
   if (!(size(away) > ON_NODE) || !(length > ON_NODE)) return node;
-  return { ...node, [other]: handleWithinReach(node.at, plus(node.at, times(away, length / size(away)))) };
+  return {
+    ...node,
+    [other]: handleWithinReach(node.at, plus(node.at, times(away, length / size(away)))),
+  };
 }
 
 /**
@@ -371,8 +420,12 @@ export function movePathHandle(
 ): KnownDiagramAnnotation {
   return shaped(annotation, (path) => {
     const at = path[node];
-    if (!at || (side === 'in' && node === 0) || (side === 'out' && node === path.length - 1)) return null;
-    const moved = alignOpposite({ ...at, [side]: handleWithinReach(at.at, withinReach(point)) }, side);
+    if (!at || (side === 'in' && node === 0) || (side === 'out' && node === path.length - 1))
+      return null;
+    const moved = alignOpposite(
+      { ...at, [side]: handleWithinReach(at.at, withinReach(point)) },
+      side
+    );
     return path.map((each, index) => (index === node ? moved : each));
   });
 }
@@ -418,7 +471,11 @@ export function bendPathSegment(
  * ends keeping their places with shorter handles. Not past
  * {@link MAX_PATH_NODES} ({@link canSplitPathSegment}), nor at a segment's end.
  */
-export function splitPathSegment(annotation: KnownDiagramAnnotation, segment: number, t: number): KnownDiagramAnnotation {
+export function splitPathSegment(
+  annotation: KnownDiagramAnnotation,
+  segment: number,
+  t: number
+): KnownDiagramAnnotation {
   if (!canSplitPathSegment(annotation, segment)) return annotation;
   const split = (path: readonly DiagramPathNode[]): DiagramPathNode[] | null => {
     const cubic = pathCubics(path)[segment];
@@ -428,7 +485,11 @@ export function splitPathSegment(annotation: KnownDiagramAnnotation, segment: nu
     const start = path[segment]!;
     const end = path[segment + 1]!;
     // A handle that lay on its node stays left out: half of nothing is nothing.
-    const added: DiagramPathNode = { at: point(before[3]), in: point(before[2]), out: point(after[1]) };
+    const added: DiagramPathNode = {
+      at: point(before[3]),
+      in: point(before[2]),
+      out: point(after[1]),
+    };
     return [
       ...path.slice(0, segment),
       start.out ? { ...start, out: point(before[1]) } : start,
@@ -461,7 +522,10 @@ export function canDeletePathNode(annotation: KnownDiagramAnnotation, node: numb
  * fold-and-unfold arrow, two going out to its tip. The arrow as it was for a
  * node {@link canDeletePathNode} keeps.
  */
-export function deletePathNode(annotation: KnownDiagramAnnotation, node: number): KnownDiagramAnnotation | null {
+export function deletePathNode(
+  annotation: KnownDiagramAnnotation,
+  node: number
+): KnownDiagramAnnotation | null {
   const path = pathNodesOf(annotation);
   if (!path || !canDeletePathNode(annotation, node)) return annotation;
   const turn = returnTurnOf(annotation);
@@ -528,11 +592,18 @@ export function isCornerNode(annotation: KnownDiagramAnnotation, node: number): 
 }
 
 /** A node's type turned over: a corner made smooth, a smooth node a corner. */
-export function togglePathNodeType(annotation: KnownDiagramAnnotation, node: number): KnownDiagramAnnotation {
+export function togglePathNodeType(
+  annotation: KnownDiagramAnnotation,
+  node: number
+): KnownDiagramAnnotation {
   return setPathNodeType(annotation, node, isCornerNode(annotation, node) ? 'smooth' : 'corner');
 }
 
-function smoothNode(node: DiagramPathNode, previous: PicturePoint, next: PicturePoint): DiagramPathNode {
+function smoothNode(
+  node: DiagramPathNode,
+  previous: PicturePoint,
+  next: PicturePoint
+): DiagramPathNode {
   const inward = node.in ? minus(node.in, node.at) : ([0, 0] as PicturePoint);
   const outward = node.out ? minus(node.out, node.at) : ([0, 0] as PicturePoint);
   const inLength = size(inward);

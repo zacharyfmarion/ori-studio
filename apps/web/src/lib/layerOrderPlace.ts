@@ -52,7 +52,10 @@ export function advanceSolutionFrontier(
  * The frontier with `known` orders known to exist already — the one a step
  * leaves, say — which a fold opened fresh cannot know.
  */
-export function solutionFrontierKnowing(frontier: SolutionFrontier, known: number): SolutionFrontier {
+export function solutionFrontierKnowing(
+  frontier: SolutionFrontier,
+  known: number
+): SolutionFrontier {
   return known > frontier.cases ? { cases: known, complete: false } : frontier;
 }
 
@@ -86,7 +89,9 @@ export function solutionPlaceCount(
 ): string {
   const { index, total } = place.position;
   if (!place.counted || !total.exact) {
-    return t('panels:cpProperties.folded.layerOrderSolution', 'Solution {{number}}', { number: index });
+    return t('panels:cpProperties.folded.layerOrderSolution', 'Solution {{number}}', {
+      number: index,
+    });
   }
   return layerOrderCount(index, { discovered: total.n, hasNext: false }, t);
 }

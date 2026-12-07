@@ -40,7 +40,9 @@ const analysis = (target = { n: [1, 0] as [number, number], d: 0.5 }): FoldSwive
   regions: [],
 });
 
-const answered = (answer: Partial<FoldVertexAnalysed> = {}): FoldEngineOutcome<FoldCompoundAnalysis> => ({
+const answered = (
+  answer: Partial<FoldVertexAnalysed> = {}
+): FoldEngineOutcome<FoldCompoundAnalysis> => ({
   status: 'ok',
   family: 'vertex',
   analysis: { kind: 'swivel-by-edge', ...analysis() },
@@ -63,10 +65,21 @@ describe('a swivel’s reach', () => {
   it('asks every edge against every other line, and offers on a folded edge a pair that lands another way, folded the folder’s', () => {
     const ask = vi.fn((op: FoldVertexOp) => {
       // Edge 1 onto line 2 folds only as a mountain; every other pair is refused.
-      if (!('edge' in op) || op.edge[0] !== 0.1 || op.target.via !== 'crease' || op.target.at[0] !== 0.2) return refused;
+      if (
+        !('edge' in op) ||
+        op.edge[0] !== 0.1 ||
+        op.target.via !== 'crease' ||
+        op.target.at[0] !== 0.2
+      )
+        return refused;
       return answered({ emergents: [], directions: [false, true] });
     });
-    const request: FoldSwivelReachAsk = { at: { fold: [0.5, 0.5] }, direction: 'valley', edges: lines(1, 3), targets: lines(1, 2, 3) };
+    const request: FoldSwivelReachAsk = {
+      at: { fold: [0.5, 0.5] },
+      direction: 'valley',
+      edges: lines(1, 3),
+      targets: lines(1, 2, 3),
+    };
     const reach = swivelReach(ask, request);
     // An edge is never asked onto its own line, and a pair once: kept as asked, nothing to ask again.
     expect(ask).toHaveBeenCalledTimes(2 * 2);
@@ -81,9 +94,16 @@ describe('a swivel’s reach', () => {
 
   it('offers a free vertex that lands only the other way, kept the folder’s way', () => {
     const ask = vi.fn((op: FoldVertexOp) =>
-      'direction' in op && op.direction === 'mountain' ? answered({ emergents: [true, false] }) : answered({ emergents: [false, false] })
+      'direction' in op && op.direction === 'mountain'
+        ? answered({ emergents: [true, false] })
+        : answered({ emergents: [false, false] })
     );
-    const reach = swivelReach(ask, { at: { pivot: [0.5, 0.5] }, direction: 'valley', edges: lines(1), targets: lines(2) });
+    const reach = swivelReach(ask, {
+      at: { pivot: [0.5, 0.5] },
+      direction: 'valley',
+      edges: lines(1),
+      targets: lines(2),
+    });
     expect(reach.landings).toHaveLength(1);
     expect(reach.landings[0]?.directions).toEqual([false, true]);
     expect(reach.landings[0]?.op).toMatchObject({ direction: 'valley' });
@@ -93,28 +113,66 @@ describe('a swivel’s reach', () => {
     const ask = vi.fn((op: FoldVertexOp) => {
       if (!('ridge' in op) || op.ridge === undefined) {
         // As asked, only the end's ridge lands, and only as a valley.
-        return 'direction' in op && op.direction === 'valley' ? answered({ emergents: [false, true] }) : answered({ emergents: [false, false] });
+        return 'direction' in op && op.direction === 'valley'
+          ? answered({ emergents: [false, true] })
+          : answered({ emergents: [false, false] });
       }
-      return answered({ emergents: [false, true], analysis: { kind: 'swivel-by-edge', ...analysis(), ridge: 1 } });
+      return answered({
+        emergents: [false, true],
+        analysis: { kind: 'swivel-by-edge', ...analysis(), ridge: 1 },
+      });
     });
-    const reach = swivelReach(ask, { at: { pivot: [0.5, 0.5] }, direction: 'valley', edges: lines(1), targets: lines(2) });
+    const reach = swivelReach(ask, {
+      at: { pivot: [0.5, 0.5] },
+      direction: 'valley',
+      edges: lines(1),
+      targets: lines(2),
+    });
     expect(reach.landings).toHaveLength(1);
     const [landing] = reach.landings;
     expect(landing?.directions).toEqual([true, false]);
-    expect(landing?.op).toMatchObject({ pivot: [0.5, 0.5], seed: { scope: 'all' }, direction: 'valley', ridge: [1, 1] });
+    expect(landing?.op).toMatchObject({
+      pivot: [0.5, 0.5],
+      seed: { scope: 'all' },
+      direction: 'valley',
+      ridge: [1, 1],
+    });
     expect(landing?.answer.analysis).toMatchObject({ ridge: 1 });
   });
 
   it('offers the edges that swing, then the lines the edge picked lands on, and nothing while asked', () => {
-    const landing = (edge: number, target: number, line = { n: [1, 0] as [number, number], d: 0.5 }): FoldSwivelLanding => ({
+    const landing = (
+      edge: number,
+      target: number,
+      line = { n: [1, 0] as [number, number], d: 0.5 }
+    ): FoldSwivelLanding => ({
       edge,
       target,
       directions: [true, false],
-      op: { kind: 'swivel', via: 'edge', fold: [0, 0], edge: [0, 0], target: { via: 'crease', at: [0, 0] }, direction: 'valley' },
-      answer: { analysis: { kind: 'swivel-by-edge', ...analysis(line) }, emergents: [], orders: null },
+      op: {
+        kind: 'swivel',
+        via: 'edge',
+        fold: [0, 0],
+        edge: [0, 0],
+        target: { via: 'crease', at: [0, 0] },
+        direction: 'valley',
+      },
+      answer: {
+        analysis: { kind: 'swivel-by-edge', ...analysis(line) },
+        emergents: [],
+        orders: null,
+      },
     });
-    const view = swivelReachView({ landings: [landing(1, 2), landing(1, 4), landing(3, 2), landing(3, 5, { n: [0, 1], d: 0.2 })] });
-    const meet = { kind: 'point', provenance: 'fold', sheet: [0, 0], mark: null, scene: null } as const;
+    const view = swivelReachView({
+      landings: [landing(1, 2), landing(1, 4), landing(3, 2), landing(3, 5, { n: [0, 1], d: 0.2 })],
+    });
+    const meet = {
+      kind: 'point',
+      provenance: 'fold',
+      sheet: [0, 0],
+      mark: null,
+      scene: null,
+    } as const;
     const segment = (edge: number): FoldSegmentPick => ({
       kind: 'segment',
       edge,

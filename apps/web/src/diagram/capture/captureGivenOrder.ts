@@ -34,7 +34,10 @@ export function figuresGivenOrder(
     for (const figure of figures) {
       const given = figure.folded3d?.given_order;
       if (!given || !figure.sourceBounds) continue;
-      const route = resolveFoldRoute(document, reselectFoldableLineIds(document, figure.sourceBounds));
+      const route = resolveFoldRoute(
+        document,
+        reselectFoldableLineIds(document, figure.sourceBounds)
+      );
       if (route.kind !== 'spatial' || key(route.lineIds) !== wanted) continue;
       try {
         return JSON.parse(given) as OristudioCpFold3dGivenOrder;

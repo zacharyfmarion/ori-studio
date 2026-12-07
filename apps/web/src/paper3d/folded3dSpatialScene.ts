@@ -78,9 +78,15 @@ function sideOfCut(polygon: readonly Corner[], sides: readonly number[], sign: 1
  * where `n·rest + w > 0`. A corner's side is its weights' mix of the three,
  * since a point at rest is its weights' mix of the corners at rest.
  */
-function cutPieces(polygon: Corner[], restSides: Point3 | null): { polygon: Corner[]; clipped: boolean }[] {
+function cutPieces(
+  polygon: Corner[],
+  restSides: Point3 | null
+): { polygon: Corner[]; clipped: boolean }[] {
   if (!restSides) return [{ polygon, clipped: false }];
-  const sides = polygon.map(({ weights }) => weights[0] * restSides[0] + weights[1] * restSides[1] + weights[2] * restSides[2]);
+  const sides = polygon.map(
+    ({ weights }) =>
+      weights[0] * restSides[0] + weights[1] * restSides[1] + weights[2] * restSides[2]
+  );
   if (!sides.some((side) => side > 0)) return [{ polygon, clipped: false }];
   if (!sides.some((side) => side < 0)) return [{ polygon, clipped: true }];
   return [
@@ -99,15 +105,13 @@ export function projectSpatialMesh(
   cuts?: SpatialFaceCuts | null
 ): SpatialProjection {
   if (!mesh.spatial) throw new Error('Missing spatial visibility');
-  const view: Point3[] = Array.from(
-    { length: mesh.positions.length / 3 },
-    (_, v) =>
-      toViewSpace(
-        mesh.positions[3 * v]!,
-        mesh.positions[3 * v + 1]!,
-        mesh.positions[3 * v + 2]!,
-        camera
-      )
+  const view: Point3[] = Array.from({ length: mesh.positions.length / 3 }, (_, v) =>
+    toViewSpace(
+      mesh.positions[3 * v]!,
+      mesh.positions[3 * v + 1]!,
+      mesh.positions[3 * v + 2]!,
+      camera
+    )
   );
   const corners: Corner[] = [],
     positions: Point3[] = [],
@@ -148,17 +152,19 @@ export function projectSpatialMesh(
       plane && cuts
         ? ([0, 1, 2].map((k) => {
             const v = mesh.topology.faceIndices[3 * t + k]!;
-            return spatialFaceClipSide(plane, cuts.rest[3 * v]!, cuts.rest[3 * v + 1]!, cuts.rest[3 * v + 2]!);
+            return spatialFaceClipSide(
+              plane,
+              cuts.rest[3 * v]!,
+              cuts.rest[3 * v + 1]!,
+              cuts.rest[3 * v + 2]!
+            );
           }) as Point3)
         : null;
     for (const piece of cutPieces(polygon, restSides)) {
       const start = corners.length;
       for (const c of piece.polygon) {
         corners.push(c);
-        positions.push([
-          ...projectViewPoint(c.view, camera),
-          1 / (camera.camDist - c.view[2]),
-        ]);
+        positions.push([...projectViewPoint(c.view, camera), 1 / (camera.camDist - c.view[2])]);
       }
       for (let k = 1; k + 1 < piece.polygon.length; k++) {
         triangles.push([start, start + k, start + k + 1]);
@@ -168,19 +174,13 @@ export function projectSpatialMesh(
       }
     }
   }
-  const eye = camera.center.map(
-    (v, i) => v + camera.camDist * camera.rotation[6 + i]!
-  ) as Point3;
+  const eye = camera.center.map((v, i) => v + camera.camDist * camera.rotation[6 + i]!) as Point3;
   return {
     projected: {
       positions,
       triangles,
       triangleFaces,
-      visibility: spatialVisibility(
-        mesh.spatial.ranges.length,
-        mesh.spatial.planes,
-        eye
-      ),
+      visibility: spatialVisibility(mesh.spatial.ranges.length, mesh.spatial.planes, eye),
     },
     corners,
     sourceTriangles,
@@ -190,11 +190,7 @@ export function projectSpatialMesh(
 }
 
 /** A pick returns perspective-correct weights on the original material triangle. */
-export function pickSpatialMesh(
-  mesh: Folded3dMesh,
-  camera: CameraUniforms,
-  point: Point
-) {
+export function pickSpatialMesh(mesh: Folded3dMesh, camera: CameraUniforms, point: Point) {
   const projection = projectSpatialMesh(mesh, camera),
     picked = pickSpread(projection.projected, point);
   if (!picked) return null;
@@ -218,16 +214,10 @@ export function spatialSourceWeights(
   screen: Readonly<Point3>
 ): Point3 {
   const ids = projection.projected.triangles[triangle]!;
-  const reciprocal = ids.map(
-    (v, k) => screen[k]! * projection.projected.positions[v]![2]
-  );
+  const reciprocal = ids.map((v, k) => screen[k]! * projection.projected.positions[v]![2]);
   const sum = reciprocal.reduce((a, b) => a + b, 0);
   return [0, 1, 2].map((axis) =>
-    ids.reduce(
-      (s, v, k) =>
-        s + (reciprocal[k]! / sum) * projection.corners[v]!.weights[axis]!,
-      0
-    )
+    ids.reduce((s, v, k) => s + (reciprocal[k]! / sum) * projection.corners[v]!.weights[axis]!, 0)
   ) as Point3;
 }
 
@@ -245,16 +235,9 @@ export function spatialScreenWeights(
   const ids = projection.projected.triangles[triangle]!;
   const [a, b, c] = ids.map((v) => projection.corners[v]!.weights);
   // Weights sum to one, so two of them place a point in the triangle's plane.
-  const local = barycentric(
-    [a![1], a![2]],
-    [b![1], b![2]],
-    [c![1], c![2]],
-    [source[1], source[2]]
-  );
+  const local = barycentric([a![1], a![2]], [b![1], b![2]], [c![1], c![2]], [source[1], source[2]]);
   if (!local || Math.min(...local) < -1e-9) return null;
-  const homogeneous = ids.map(
-    (v, k) => local[k]! / projection.projected.positions[v]![2]
-  );
+  const homogeneous = ids.map((v, k) => local[k]! / projection.projected.positions[v]![2]);
   const sum = homogeneous.reduce((s, w) => s + w, 0);
   return homogeneous.map((w) => w / sum) as Point3;
 }
@@ -287,11 +270,7 @@ export function spatialPaperScene(
   const items: PaperItem[] = [];
   const light = lightVector(style.light.azimuth, style.light.elevation);
   const attributes = projected.triangles.map((ids) => {
-    const [a, b, c] = ids.map((v) => projection.corners[v]!.view) as [
-      Point3,
-      Point3,
-      Point3,
-    ];
+    const [a, b, c] = ids.map((v) => projection.corners[v]!.view) as [Point3, Point3, Point3];
     const u = b.map((v, i) => v - a[i]!),
       v = c.map((v, i) => v - a[i]!);
     const normal: Point3 = [
@@ -299,14 +278,9 @@ export function spatialPaperScene(
       u[2]! * v[0]! - u[0]! * v[2]!,
       u[0]! * v[1]! - u[1]! * v[0]!,
     ];
-    const [x, y, z] = ids.map((i) => projected.positions[i]!) as [
-      Point3,
-      Point3,
-      Point3,
-    ];
+    const [x, y, z] = ids.map((i) => projected.positions[i]!) as [Point3, Point3, Point3];
     // Canvas y is down; GL's front winding is CCW in y-up NDC.
-    const front =
-      (y[0] - x[0]) * (z[1] - x[1]) - (y[1] - x[1]) * (z[0] - x[0]) < 0;
+    const front = (y[0] - x[0]) * (z[1] - x[1]) - (y[1] - x[1]) * (z[0] - x[0]) < 0;
     return {
       side: front ? ('front' as const) : ('back' as const),
       shade: style.light.enabled ? shadeFor(normal, light) : 1,
@@ -363,14 +337,8 @@ export function spatialPaperScene(
     if (hi < lo) continue;
     const p = mix(a, b, lo),
       q = mix(a, b, hi);
-    const pa: Point3 = [
-        ...projectViewPoint(p, camera),
-        1 / (camera.camDist - p[2]) + bias,
-      ],
-      pb: Point3 = [
-        ...projectViewPoint(q, camera),
-        1 / (camera.camDist - q[2]) + bias,
-      ];
+    const pa: Point3 = [...projectViewPoint(p, camera), 1 / (camera.camDist - p[2]) + bias],
+      pb: Point3 = [...projectViewPoint(q, camera), 1 / (camera.camDist - q[2]) + bias];
     const face = mesh.spatial!.edgeFaces[e]!;
     const onBoundary: [boolean, boolean] = [
       (boundary[e]! & EDGE_BOUNDARY_A) !== 0,
@@ -400,9 +368,7 @@ export function spatialPaperScene(
       });
   }
   const points = projected.positions;
-  const [minX, minY, maxX, maxY] = points.length
-    ? bounds(points)
-    : [0, 0, 0, 0];
+  const [minX, minY, maxX, maxY] = points.length ? bounds(points) : [0, 0, 0, 0];
   // Editable hidden ink must stay under the visible paper when an export keeps
   // hidden pieces. Interleaving it after fills would paint buried creases on top.
   items.sort((a, b) => Number(b.hidden) - Number(a.hidden));

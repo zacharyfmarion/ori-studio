@@ -1,6 +1,9 @@
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { AnnotationAction, AnnotationActionId } from '../../diagram/annotate/annotationActions';
+import type {
+  AnnotationAction,
+  AnnotationActionId,
+} from '../../diagram/annotate/annotationActions';
 import { Button } from '../ui/Button';
 import { FieldRow, SegmentedRow } from '../ui/fieldRows';
 import { IconButton } from '../ui/IconButton';
@@ -39,8 +42,13 @@ export function DiagramPathNodeControls({
           count,
           defaultValue_one: '{{count}} node',
         })
-      : t('panels:diagram.annotations.nodeOf', 'Node {{number}} of {{total}}', { number: node + 1, total: count });
-  const typeOptions = [smooth, corner].filter((action): action is AnnotationAction => action !== undefined);
+      : t('panels:diagram.annotations.nodeOf', 'Node {{number}} of {{total}}', {
+          number: node + 1,
+          total: count,
+        });
+  const typeOptions = [smooth, corner].filter(
+    (action): action is AnnotationAction => action !== undefined
+  );
   const type = typeOptions.find((action) => action.active)?.id ?? null;
 
   return (
@@ -98,13 +106,25 @@ export function DiagramPathNodeControls({
       )}
       <div className={styles.verbs}>
         {add && (
-          <Button size="sm" variant="ghost" disabled={add.disabled} title={keyed(add)} onClick={add.run}>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={add.disabled}
+            title={keyed(add)}
+            onClick={add.run}
+          >
             <Plus size={14} aria-hidden="true" />
             {add.label}
           </Button>
         )}
         {remove && (
-          <Button size="sm" variant="ghost" disabled={remove.disabled} title={keyed(remove)} onClick={remove.run}>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={remove.disabled}
+            title={keyed(remove)}
+            onClick={remove.run}
+          >
             <Minus size={14} aria-hidden="true" />
             {remove.label}
           </Button>

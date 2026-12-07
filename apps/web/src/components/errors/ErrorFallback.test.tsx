@@ -127,7 +127,9 @@ describe('ErrorFallback', () => {
   it('offers Close in Try again’s place on a dialog that cannot come back', async () => {
     const onRetry = vi.fn();
     renderFallback({ variant: 'overlay', retryable: false, onRetry });
-    const labels = [...container.querySelectorAll('button')].map((button) => button.textContent?.trim());
+    const labels = [...container.querySelectorAll('button')].map((button) =>
+      button.textContent?.trim()
+    );
     expect(labels).not.toContain('Try again');
     expect(labels).not.toContain('Dismiss');
     expect(labels).toContain('Close');

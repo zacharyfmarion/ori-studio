@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  boxContainsModelPoint,
-  overlayCssDeltaToModel,
-} from '../annotations/annotationTransform';
+import { boxContainsModelPoint, overlayCssDeltaToModel } from '../annotations/annotationTransform';
 import { viewAlignedBoxCorners } from '../tools/viewAlignedBox';
 import { cpSuppressionBoxFromCommitPoints } from './suppressionBox';
 

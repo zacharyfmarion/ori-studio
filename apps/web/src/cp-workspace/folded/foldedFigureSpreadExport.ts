@@ -53,7 +53,10 @@ export interface FoldedFigureSpreadExport {
 const KEPT_BITMAPS = 4;
 
 /** A frame scaled after it is built: the canvas's frame (`foldedFigureSpreadFrame`) in the export's scene px. */
-export function scaledSpreadFrame(frame: FoldedFigureSpreadExportFrame, by: number): FoldedFigureSpreadExportFrame {
+export function scaledSpreadFrame(
+  frame: FoldedFigureSpreadExportFrame,
+  by: number
+): FoldedFigureSpreadExportFrame {
   return {
     toScenePx: (point) => {
       const [x, y] = frame.toScenePx(point);
@@ -129,7 +132,11 @@ export function foldedFigureSpreadExport(
       if (page === firstPage) return rasterScene(settled, settled.scene.sheet);
       let bitmap = bitmaps.get(page);
       if (!bitmap) {
-        const drawing = rasterSpreadScene(settled.scene, { style, policy: 'folded-flat', mm }, controller.signal);
+        const drawing = rasterSpreadScene(
+          settled.scene,
+          { style, policy: 'folded-flat', mm },
+          controller.signal
+        );
         bitmap = drawing;
         bitmaps.set(page, drawing);
         // A bitmap that fails is not kept, so asking for its page again draws it again.

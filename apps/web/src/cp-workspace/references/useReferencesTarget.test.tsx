@@ -33,9 +33,21 @@ function deferred<T>() {
 
 const stubs = vi.hoisted(() => {
   const state: {
-    solve: { promise: Promise<unknown[]>; resolve: (v: unknown[]) => void; reject: (e: unknown) => void } | null;
-    frames: { promise: Promise<unknown>; resolve: (v: unknown) => void; reject: (e: unknown) => void } | null;
-    mapping: { promise: Promise<Float64Array>; resolve: (v: Float64Array) => void; reject: (e: unknown) => void } | null;
+    solve: {
+      promise: Promise<unknown[]>;
+      resolve: (v: unknown[]) => void;
+      reject: (e: unknown) => void;
+    } | null;
+    frames: {
+      promise: Promise<unknown>;
+      resolve: (v: unknown) => void;
+      reject: (e: unknown) => void;
+    } | null;
+    mapping: {
+      promise: Promise<Float64Array>;
+      resolve: (v: Float64Array) => void;
+      reject: (e: unknown) => void;
+    } | null;
     released: number;
     reported: unknown[];
     framesCalls: number;
@@ -65,7 +77,8 @@ vi.mock('../../store/workspaceStore/referenceFinderRuntime', () => ({
     solvePoint: () => stubs.solve!.promise,
     solveLine: () => stubs.solve!.promise,
   }),
-  whileReferenceFinderClientAlive: <T,>(_instance: string, _key: string, pending: Promise<T>) => pending,
+  whileReferenceFinderClientAlive: <T,>(_instance: string, _key: string, pending: Promise<T>) =>
+    pending,
   releaseReferenceFinderClient: () => {
     stubs.released += 1;
     // The real runtime rejects every in-flight call before terminating, with an
@@ -382,7 +395,9 @@ describe('useReferencesTarget: the frames effect', () => {
 
 describe('useReferencesTarget: a setting that shapes the answer', () => {
   afterEach(() => {
-    useWorkspaceStore.getState().setReferencesSettings({ includeApproximate: false, candidateCount: 5 });
+    useWorkspaceStore
+      .getState()
+      .setReferencesSettings({ includeApproximate: false, candidateCount: 5 });
   });
 
   it('asks again about the picked target when approximate answers are switched on', async () => {
@@ -403,7 +418,9 @@ describe('useReferencesTarget: a setting that shapes the answer', () => {
     act(() => useWorkspaceStore.getState().setReferencesSettings({ includeApproximate: true }));
     await settle();
     expect(useWorkspaceStore.getState().referencesRun.status).toBe('running');
-    expect(referencesResultsSnapshot().pending).toMatchObject({ record: { kind: 'crease', lineId: 1 } });
+    expect(referencesResultsSnapshot().pending).toMatchObject({
+      record: { kind: 'crease', lineId: 1 },
+    });
   });
 
   it('does nothing with nothing picked, and nothing on mount', async () => {

@@ -4,7 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { diagramLayoutSteps } from '../pages/diagramPages';
 import { paginate } from '../pages/pagePlan';
 import frozen from './__fixtures__/diagram-v1.json';
-import { isKnownAnnotation, isTurn, snapshotDiagramStyle, type DiagramStep } from './diagramDocument';
+import {
+  isKnownAnnotation,
+  isTurn,
+  snapshotDiagramStyle,
+  type DiagramStep,
+} from './diagramDocument';
 import { readDiagram, writeDiagram } from './diagramFile';
 
 /**
@@ -26,7 +31,9 @@ import { readDiagram, writeDiagram } from './diagramFile';
 describe('a diagram saved at launch (format v1)', () => {
   const read = () => readDiagram(JSON.parse(JSON.stringify(frozen)))!;
   const steps = (document: { steps: readonly unknown[] }) =>
-    (document.steps as Parameters<typeof isTurn>[0][]).filter((entry): entry is DiagramStep => !isTurn(entry));
+    (document.steps as Parameters<typeof isTurn>[0][]).filter(
+      (entry): entry is DiagramStep => !isTurn(entry)
+    );
 
   it('opens editable, with nothing carried as a newer build’s', () => {
     const { document, readOnly } = read();
@@ -45,19 +52,32 @@ describe('a diagram saved at launch (format v1)', () => {
     expect(document.steps.filter(isTurn).map((turn) => turn.kind)).toEqual(['turn-over', 'rotate']);
     const sources = new Set(all.map((step) => step.source?.kind ?? 'none'));
     expect([...sources].sort()).toEqual(['cp', 'none', 'references-step', 'upload']);
-    const renders = new Set(all.flatMap((step) => (step.source?.kind === 'cp' ? [step.source.render.mode] : [])));
-    expect([...renders].sort()).toEqual(['crease-pattern', 'folded-3d', 'folded-flat', 'simulated']);
+    const renders = new Set(
+      all.flatMap((step) => (step.source?.kind === 'cp' ? [step.source.render.mode] : []))
+    );
+    expect([...renders].sort()).toEqual([
+      'crease-pattern',
+      'folded-3d',
+      'folded-flat',
+      'simulated',
+    ]);
     const pictures = new Set(all.flatMap((step) => (step.picture ? [step.picture.kind] : [])));
     expect([...pictures].sort()).toEqual(['asset', 'fixed', 'scene', 'step-diagram']);
     expect(all.filter((step) => step.zoom !== undefined)).toHaveLength(1);
     expect(all.filter((step) => step.place !== undefined)).toHaveLength(1);
-    const marks = new Set(all.flatMap((step) => step.annotations.flatMap((mark) => (isKnownAnnotation(mark) ? [mark.kind] : []))));
+    const marks = new Set(
+      all.flatMap((step) =>
+        step.annotations.flatMap((mark) => (isKnownAnnotation(mark) ? [mark.kind] : []))
+      )
+    );
     expect(marks.size).toBeGreaterThanOrEqual(25);
     expect(document.page).toMatchObject({ layout: 'flow', columns: 4, rows: 3, stepsPerPage: 7 });
     // Saved before the title block: its first page has none.
     expect(document.page.titleBlock).toEqual({ enabled: false, heightShare: 0.27 });
     expect(document.titleBlockContent).toBeUndefined();
-    expect(all.flatMap((step) => (step.pageSteps !== undefined ? [[step.id, step.pageSteps]] : []))).toEqual([['step-2', 3]]);
+    expect(
+      all.flatMap((step) => (step.pageSteps !== undefined ? [[step.id, step.pageSteps]] : []))
+    ).toEqual([['step-2', 3]]);
     expect(all.filter((step) => step.breakBefore).map((step) => step.id)).toEqual(['step-marks']);
   });
 
@@ -65,7 +85,9 @@ describe('a diagram saved at launch (format v1)', () => {
     const { document } = read();
     const pages = paginate(steps(document), document.page);
     // 7 a page; cut short by step-2's own 3; and the break at step-marks, which starts the last page, laid out for 7.
-    expect(pages.map((page) => [page.firstStepId, page.steps.length, page.ownCount, page.layoutCount])).toEqual([
+    expect(
+      pages.map((page) => [page.firstStepId, page.steps.length, page.ownCount, page.layoutCount])
+    ).toEqual([
       ['step-cp', 7, false, 7],
       ['step-spread', 4, false, 4],
       ['step-2', 3, true, 3],
@@ -78,7 +100,13 @@ describe('a diagram saved at launch (format v1)', () => {
     const written = JSON.parse(JSON.stringify(writeDiagram(read().document)));
     // Every page setting is said (2026-10-12, `diagram-document-evolution.md`): the packing it did not say, at the
     // legacy values it was packed by, and the title block it was saved before (2026-10-14): none.
-    const packing = { flowBands: 'auto', flowPreferBands: 0.5, flowBendSteps: true, flowNesting: 0.8, flowSteadiness: 0.85 };
+    const packing = {
+      flowBands: 'auto',
+      flowPreferBands: 0.5,
+      flowBendSteps: true,
+      flowNesting: 0.8,
+      flowSteadiness: 0.85,
+    };
     const titleBlock = { enabled: false, heightShare: 0.27 };
     expect(written).toEqual({
       ...frozen,

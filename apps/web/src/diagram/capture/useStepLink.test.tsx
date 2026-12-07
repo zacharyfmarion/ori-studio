@@ -2,7 +2,15 @@ import { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { createDiagram, createStep, createTurn, insertSteps, stepById, type DiagramEntry, type DiagramStep } from '../document/diagramDocument';
+import {
+  createDiagram,
+  createStep,
+  createTurn,
+  insertSteps,
+  stepById,
+  type DiagramEntry,
+  type DiagramStep,
+} from '../document/diagramDocument';
 import { cpStep, referencesStep } from '../document/diagramSteps.fixtures';
 import { useDiagramStepLink, type DiagramStepLink } from './useStepLink';
 
@@ -15,7 +23,9 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 function Probe() {
-  const step = useWorkspaceStore((store) => (store.diagram ? stepById(store.diagram, 'step-c') : null));
+  const step = useWorkspaceStore((store) =>
+    store.diagram ? stepById(store.diagram, 'step-c') : null
+  );
   const link = useDiagramStepLink(step);
   useLayoutEffect(() => {
     seen.link = link;
@@ -28,7 +38,10 @@ beforeEach(() => {
   useWorkspaceStore.setState({
     diagram: insertSteps(
       createDiagram({ title: 'Picker' }),
-      [cpStep('step-c', { mode: 'crease-pattern', rotationDeg: 0 }), cpStep('step-d', { mode: 'crease-pattern', rotationDeg: 0 })],
+      [
+        cpStep('step-c', { mode: 'crease-pattern', rotationDeg: 0 }),
+        cpStep('step-d', { mode: 'crease-pattern', rotationDeg: 0 }),
+      ],
       0
     ),
   });
@@ -57,7 +70,10 @@ describe('the pattern picker’s Show as', () => {
   });
 
   it('offers a step with no link the way the nearest linked step before it is shown, past turns, uploads and References steps (review fix 3)', () => {
-    const upload: DiagramStep = { ...createStep(() => 'step-u'), source: { kind: 'upload', assetId: 'u', rotationQuarterTurns: 0, mirrored: false } };
+    const upload: DiagramStep = {
+      ...createStep(() => 'step-u'),
+      source: { kind: 'upload', assetId: 'u', rotationQuarterTurns: 0, mirrored: false },
+    };
     const before: DiagramEntry[] = [
       cpStep('step-p', { mode: 'crease-pattern', rotationDeg: 0 }),
       createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn-1'),
@@ -65,12 +81,16 @@ describe('the pattern picker’s Show as', () => {
       referencesStep('step-r'),
     ];
     const empty = createStep(() => 'step-c');
-    useWorkspaceStore.setState({ diagram: insertSteps(createDiagram({ title: 'Picker' }), [...before, empty], 0) });
+    useWorkspaceStore.setState({
+      diagram: insertSteps(createDiagram({ title: 'Picker' }), [...before, empty], 0),
+    });
     act(() => void state().openDiagramPatternPicker('step-c'));
     expect(seen.link?.picker?.showAs).toBe('crease-pattern');
     // Nothing linked before it: the way the picker last linked, Folded until it has.
     act(() => state().closeDiagramPatternPicker());
-    useWorkspaceStore.setState({ diagram: insertSteps(createDiagram({ title: 'Picker' }), [empty, ...before], 0) });
+    useWorkspaceStore.setState({
+      diagram: insertSteps(createDiagram({ title: 'Picker' }), [empty, ...before], 0),
+    });
     act(() => void state().openDiagramPatternPicker('step-c'));
     expect(seen.link?.picker?.showAs).toBe('folded');
   });

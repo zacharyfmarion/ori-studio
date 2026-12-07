@@ -23,7 +23,14 @@ describe('the orbit store, per sequence', () => {
 });
 
 describe('the pane’s orbit presses (D9)', () => {
-  const press = { button: 0, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, pointerType: 'mouse' };
+  const press = {
+    button: 0,
+    shiftKey: false,
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    pointerType: 'mouse',
+  };
 
   it('orbits a plain primary press or a finger, past the 4 px click slop', () => {
     expect(foldOrbitPress(press)).toBe('orbit');

@@ -76,17 +76,10 @@ export const ORISTUDIO_CP_COMMAND_GROUPS = [
 export type OristudioCpCommandGroupId = (typeof ORISTUDIO_CP_COMMAND_GROUPS)[number]['id'];
 
 export type OristudioCpCommandPlacement =
-  | 'left-rail'
-  | 'left-rail-overflow'
-  | 'menu'
-  | 'palette'
-  | 'hidden-ui-only';
+  'left-rail' | 'left-rail-overflow' | 'menu' | 'palette' | 'hidden-ui-only';
 
 export type OristudioCpCommandUiStatus =
-  | 'not-implemented'
-  | 'porting'
-  | 'ready'
-  | 'out-of-scope-ui';
+  'not-implemented' | 'porting' | 'ready' | 'out-of-scope-ui';
 
 export type OristudioCpOperationStatus =
   | 'Unsupported'
@@ -110,16 +103,12 @@ export interface OristudioCpCommandDefinition {
   selectionRequirement?: string;
   shortcut?: string;
   toolSteps?: readonly string[];
-  inputMode?: 'point-sequence' | 'drag-path' | 'drag-line' | 'drag-box' | 'drag-vertex' | 'pick-vertex';
+  inputMode?:
+    'point-sequence' | 'drag-path' | 'drag-line' | 'drag-box' | 'drag-vertex' | 'pick-vertex';
 }
 
 type CommandOptionKeys =
-  | 'placement'
-  | 'selectionRequirement'
-  | 'shortcut'
-  | 'toolSteps'
-  | 'tooltip'
-  | 'inputMode';
+  'placement' | 'selectionRequirement' | 'shortcut' | 'toolSteps' | 'tooltip' | 'inputMode';
 
 function notImplemented(
   operationId: OristudioCpOperationId,
@@ -127,9 +116,7 @@ function notImplemented(
   group: OristudioCpCommandGroupId,
   icon: string,
   upstream: string,
-  options: Partial<
-    Pick<OristudioCpCommandDefinition, CommandOptionKeys>
-  > = {}
+  options: Partial<Pick<OristudioCpCommandDefinition, CommandOptionKeys>> = {}
 ): OristudioCpCommandDefinition {
   return {
     id: commandId(operationId),
@@ -155,9 +142,7 @@ function porting(
   group: OristudioCpCommandGroupId,
   icon: string,
   upstream: string,
-  options: Partial<
-    Pick<OristudioCpCommandDefinition, CommandOptionKeys>
-  > = {}
+  options: Partial<Pick<OristudioCpCommandDefinition, CommandOptionKeys>> = {}
 ): OristudioCpCommandDefinition {
   return {
     ...notImplemented(operationId, label, group, icon, upstream, options),
@@ -172,9 +157,7 @@ function ready(
   group: OristudioCpCommandGroupId,
   icon: string,
   upstream: string,
-  options: Partial<
-    Pick<OristudioCpCommandDefinition, CommandOptionKeys>
-  > = {}
+  options: Partial<Pick<OristudioCpCommandDefinition, CommandOptionKeys>> = {}
 ): OristudioCpCommandDefinition {
   return {
     ...notImplemented(operationId, label, group, icon, upstream, options),
@@ -237,45 +220,109 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
       tooltip: 'Click a crease or drag a box to erase creases',
     }
   ),
-  ready('ChangeCreaseType', 'Change crease type', 'color', 'paintbrush', 'MouseHandlerChangeCreaseType', {
-    // Not in Oriedita's UI — hide entirely (revisit at end).
-    placement: 'hidden-ui-only',
-    selectionRequirement: 'selected folding lines',
-    tooltip: 'Advance selected folding lines through edge, mountain, and valley',
-  }),
-  ready('LengthenCrease', 'Lengthen crease', 'transform', 'stretch-horizontal', 'MouseHandlerLengthenCrease', {
-    toolSteps: ['Select line to extend', 'Select target line'],
-    tooltip: 'Extend creases crossed by the guide line to the target crease',
-  }),
-  ready('SquareBisector', 'Square bisector', 'construct', 'square-dashed', 'MouseHandlerSquareBisector', {
+  ready(
+    'ChangeCreaseType',
+    'Change crease type',
+    'color',
+    'paintbrush',
+    'MouseHandlerChangeCreaseType',
+    {
+      // Not in Oriedita's UI — hide entirely (revisit at end).
+      placement: 'hidden-ui-only',
+      selectionRequirement: 'selected folding lines',
+      tooltip: 'Advance selected folding lines through edge, mountain, and valley',
+    }
+  ),
+  ready(
+    'LengthenCrease',
+    'Lengthen crease',
+    'transform',
+    'stretch-horizontal',
+    'MouseHandlerLengthenCrease',
+    {
+      toolSteps: ['Select line to extend', 'Select target line'],
+      tooltip: 'Extend creases crossed by the guide line to the target crease',
+    }
+  ),
+  ready(
+    'SquareBisector',
+    'Square bisector',
+    'construct',
+    'square-dashed',
+    'MouseHandlerSquareBisector',
+    {
+      toolSteps: [
+        'Select 2 segments or 3 points',
+        'Select 3 points',
+        'Select 3 points',
+        'Select segment to end',
+      ],
+    }
+  ),
+  ready('Inward', 'Inward fold line', 'construct', 'corner-down-left', 'MouseHandlerInward', {
     toolSteps: [
-      'Select 2 segments or 3 points',
-      'Select 3 points',
-      'Select 3 points',
-      'Select segment to end',
+      'Pick first triangle point',
+      'Pick second triangle point',
+      'Pick third triangle point',
     ],
   }),
-  ready('Inward', 'Inward fold line', 'construct', 'corner-down-left', 'MouseHandlerInward', {
-    toolSteps: ['Pick first triangle point', 'Pick second triangle point', 'Pick third triangle point'],
-  }),
-  ready('PerpendicularDraw', 'Perpendicular draw', 'construct', 'ruler', 'MouseHandlerPerpendicularDraw', {
-    toolSteps: ['Pick target point', 'Pick base crease'],
-  }),
-  ready('SymmetricDraw', 'Symmetric draw', 'construct', 'flip-horizontal', 'MouseHandlerSymmetricDraw', {
-    toolSteps: ['Pick source crease', 'Pick mirror crease'],
-  }),
-  ready('DrawCreaseRestricted', 'Draw restricted crease', 'draw', 'pen-tool', 'MouseHandlerDrawCreaseRestricted', {
-    toolSteps: ['Click or drag from an existing point', 'Click another existing point'],
-    inputMode: 'drag-line',
-  }),
-  ready('DrawCreaseSymmetric', 'Reflect selection over line', 'transform', 'flip-horizontal', 'MouseHandlerDrawCreaseSymmetric', {
-    selectionRequirement: 'selected creases',
-    toolSteps: ['Select 2 points or select a line', 'Pick reflection line end'],
-    tooltip: 'Reflect selected creases across a line drawn with two points',
-  }),
-  ready('DrawCreaseAngleRestricted', 'Angle restricted crease', 'construct', 'drafting-compass', 'MouseHandlerDrawCreaseAngleRestricted', {
-    toolSteps: ['Pick base crease or first point', 'Pick base end point', 'Pick convergence point'],
-  }),
+  ready(
+    'PerpendicularDraw',
+    'Perpendicular draw',
+    'construct',
+    'ruler',
+    'MouseHandlerPerpendicularDraw',
+    {
+      toolSteps: ['Pick target point', 'Pick base crease'],
+    }
+  ),
+  ready(
+    'SymmetricDraw',
+    'Symmetric draw',
+    'construct',
+    'flip-horizontal',
+    'MouseHandlerSymmetricDraw',
+    {
+      toolSteps: ['Pick source crease', 'Pick mirror crease'],
+    }
+  ),
+  ready(
+    'DrawCreaseRestricted',
+    'Draw restricted crease',
+    'draw',
+    'pen-tool',
+    'MouseHandlerDrawCreaseRestricted',
+    {
+      toolSteps: ['Click or drag from an existing point', 'Click another existing point'],
+      inputMode: 'drag-line',
+    }
+  ),
+  ready(
+    'DrawCreaseSymmetric',
+    'Reflect selection over line',
+    'transform',
+    'flip-horizontal',
+    'MouseHandlerDrawCreaseSymmetric',
+    {
+      selectionRequirement: 'selected creases',
+      toolSteps: ['Select 2 points or select a line', 'Pick reflection line end'],
+      tooltip: 'Reflect selected creases across a line drawn with two points',
+    }
+  ),
+  ready(
+    'DrawCreaseAngleRestricted',
+    'Angle restricted crease',
+    'construct',
+    'drafting-compass',
+    'MouseHandlerDrawCreaseAngleRestricted',
+    {
+      toolSteps: [
+        'Pick base crease or first point',
+        'Pick base end point',
+        'Pick convergence point',
+      ],
+    }
+  ),
   ready('DrawPoint', 'Draw point', 'draw', 'circle-dot', 'MouseHandlerDrawPoint', {
     toolSteps: ['Pick point'],
   }),
@@ -301,29 +348,57 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
     toolSteps: ['Pick vertex'],
     tooltip: 'Merge same-color creases meeting at the picked vertex',
   }),
-  ready('AngleSystem', 'Angle system', 'construct', 'chart-no-axes-combined', 'MouseHandlerAngleSystem', {
-    // Not present in Oriedita's UI — hide the rail button (revisit during the
-    // Oriedita-parity pass at the end of the migration).
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick angle start point', 'Pick angle end point', 'Pick destination crease'],
-  }),
-  ready('DrawCreaseAngleRestricted3', 'Angle restricted 3 crease', 'construct', 'between-horizontal-start', 'MouseHandlerDrawCreaseAngleRestricted3_2', {
-    // Not present in Oriedita's UI — hide the rail button (the now-empty Construct
-    // section auto-drops its header). Revisit at end.
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick fan start point', 'Pick fan end point', 'Pick angle candidate'],
-  }),
-  ready('CreaseSelect', 'Select crease', 'select-edit', 'mouse-pointer-2', 'MouseHandlerCreaseSelect', {
-    shortcut: 'V',
-    toolSteps: ['Drag selection box'],
-    inputMode: 'drag-box',
-    tooltip: 'Select creases inside a dragged box',
-  }),
-  ready('CreaseUnselect', 'Unselect crease', 'select-edit', 'mouse-pointer-click', 'MouseHandlerCreaseUnselect', {
-    toolSteps: ['Drag selection box'],
-    inputMode: 'drag-box',
-    tooltip: 'Unselect creases inside a dragged box',
-  }),
+  ready(
+    'AngleSystem',
+    'Angle system',
+    'construct',
+    'chart-no-axes-combined',
+    'MouseHandlerAngleSystem',
+    {
+      // Not present in Oriedita's UI — hide the rail button (revisit during the
+      // Oriedita-parity pass at the end of the migration).
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick angle start point', 'Pick angle end point', 'Pick destination crease'],
+    }
+  ),
+  ready(
+    'DrawCreaseAngleRestricted3',
+    'Angle restricted 3 crease',
+    'construct',
+    'between-horizontal-start',
+    'MouseHandlerDrawCreaseAngleRestricted3_2',
+    {
+      // Not present in Oriedita's UI — hide the rail button (the now-empty Construct
+      // section auto-drops its header). Revisit at end.
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick fan start point', 'Pick fan end point', 'Pick angle candidate'],
+    }
+  ),
+  ready(
+    'CreaseSelect',
+    'Select crease',
+    'select-edit',
+    'mouse-pointer-2',
+    'MouseHandlerCreaseSelect',
+    {
+      shortcut: 'V',
+      toolSteps: ['Drag selection box'],
+      inputMode: 'drag-box',
+      tooltip: 'Select creases inside a dragged box',
+    }
+  ),
+  ready(
+    'CreaseUnselect',
+    'Unselect crease',
+    'select-edit',
+    'mouse-pointer-click',
+    'MouseHandlerCreaseUnselect',
+    {
+      toolSteps: ['Drag selection box'],
+      inputMode: 'drag-box',
+      tooltip: 'Unselect creases inside a dragged box',
+    }
+  ),
   ready('CreaseMove', 'Move selected creases', 'transform', 'move', 'MouseHandlerCreaseMove', {
     selectionRequirement: 'selected creases',
     toolSteps: ['Pick source point', 'Pick destination point'],
@@ -353,11 +428,18 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
     toolSteps: ['Click a vertex to pin or unpin it'],
     tooltip: 'Click a vertex to hold it in place — the solver and every transform leave it alone',
   }),
-  ready('CreaseMakeMountain', 'Make mountain', 'color', 'mountain', 'MouseHandlerCreaseMakeMountain', {
-    placement: 'menu',
-    selectionRequirement: 'selected lines',
-    tooltip: 'Make selected lines mountain folds',
-  }),
+  ready(
+    'CreaseMakeMountain',
+    'Make mountain',
+    'color',
+    'mountain',
+    'MouseHandlerCreaseMakeMountain',
+    {
+      placement: 'menu',
+      selectionRequirement: 'selected lines',
+      tooltip: 'Make selected lines mountain folds',
+    }
+  ),
   ready('CreaseMakeValley', 'Make valley', 'color', 'waves', 'MouseHandlerCreaseMakeValley', {
     placement: 'menu',
     selectionRequirement: 'selected lines',
@@ -368,11 +450,18 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
     selectionRequirement: 'selected lines',
     tooltip: 'Make selected lines edge folds',
   }),
-  ready('CreaseSetLineColor', 'Set selected line color', 'color', 'palette', 'OriStudioSetLineColor', {
-    placement: 'palette',
-    selectionRequirement: 'selected lines',
-    tooltip: 'Apply the active line color to selected lines',
-  }),
+  ready(
+    'CreaseSetLineColor',
+    'Set selected line color',
+    'color',
+    'palette',
+    'OriStudioSetLineColor',
+    {
+      placement: 'palette',
+      selectionRequirement: 'selected lines',
+      tooltip: 'Apply the active line color to selected lines',
+    }
+  ),
   ready('CreaseSetFoldAngle', 'Set fold angle', 'color', 'palette', 'OriStudioSetFoldAngle', {
     placement: 'palette',
     selectionRequirement: 'selected lines',
@@ -403,51 +492,93 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
     'MouseHandlerBackgroundChangePosition',
     'Background image manipulation is UI-only and not part of the CP kernel'
   ),
-  ready('LineSegmentDivision', 'Divide line by count', 'draw', 'split', 'MouseHandlerLineSegmentDivision', {
-    inputMode: 'drag-line',
-    toolSteps: ['Click or drag to start the line to divide', 'Click to end the line'],
-  }),
-  ready('LineSegmentRatioSet', 'Divide line by ratio', 'draw', 'divide', 'MouseHandlerLineSegmentRatioSet', {
-    // Merged into Divided Line, which picks between this and LineSegmentDivision
-    // from its divide-mode option. Kept in the registry for parity and for the
-    // upstream mouse-mode lookup; no surface of its own. See `cpToolVariants.ts`.
-    placement: 'hidden-ui-only',
-    inputMode: 'drag-line',
-    toolSteps: ['Click or drag to start the line to divide', 'Click to end the line'],
-  }),
-  ready('PolygonSetNoCorners', 'Regular polygon', 'generators', 'hexagon', 'MouseHandlerPolygonSetNoCorners', {
-    toolSteps: ['Pick first corner', 'Pick second corner'],
-  }),
+  ready(
+    'LineSegmentDivision',
+    'Divide line by count',
+    'draw',
+    'split',
+    'MouseHandlerLineSegmentDivision',
+    {
+      inputMode: 'drag-line',
+      toolSteps: ['Click or drag to start the line to divide', 'Click to end the line'],
+    }
+  ),
+  ready(
+    'LineSegmentRatioSet',
+    'Divide line by ratio',
+    'draw',
+    'divide',
+    'MouseHandlerLineSegmentRatioSet',
+    {
+      // Merged into Divided Line, which picks between this and LineSegmentDivision
+      // from its divide-mode option. Kept in the registry for parity and for the
+      // upstream mouse-mode lookup; no surface of its own. See `cpToolVariants.ts`.
+      placement: 'hidden-ui-only',
+      inputMode: 'drag-line',
+      toolSteps: ['Click or drag to start the line to divide', 'Click to end the line'],
+    }
+  ),
+  ready(
+    'PolygonSetNoCorners',
+    'Regular polygon',
+    'generators',
+    'hexagon',
+    'MouseHandlerPolygonSetNoCorners',
+    {
+      toolSteps: ['Pick first corner', 'Pick second corner'],
+    }
+  ),
   // Ori Studio native. Regular Polygon with four corners draws one *side* from
   // two clicks; this drops a whole square of a size the tool already knows.
   ready('SquareGenerate', 'Square', 'generators', 'square', 'OriStudioSquareGenerate', {
     toolSteps: ['Click to place the square'],
     tooltip: 'Drop a square of a set size in one click',
   }),
-  ready('CreaseAdvanceType', 'Advance crease type', 'color', 'list-restart', 'MouseHandlerCreaseAdvanceType', {
-    // Not in Oriedita's UI — hide entirely (revisit at end).
-    placement: 'hidden-ui-only',
-    selectionRequirement: 'selected folding lines',
-    tooltip: 'Advance selected folding lines through edge, mountain, and valley',
-  }),
-  ready('CreaseMove4p', 'Move by four points', 'transform', 'scan-line', 'MouseHandlerCreaseMove4p', {
-    selectionRequirement: 'selected creases',
-    toolSteps: [
-      'Pick source first point',
-      'Pick source second point',
-      'Pick target first point',
-      'Pick target second point',
-    ],
-  }),
-  ready('CreaseCopy4p', 'Copy by four points', 'transform', 'scan-line', 'MouseHandlerCreaseCopy4p', {
-    selectionRequirement: 'selected creases',
-    toolSteps: [
-      'Pick source first point',
-      'Pick source second point',
-      'Pick target first point',
-      'Pick target second point',
-    ],
-  }),
+  ready(
+    'CreaseAdvanceType',
+    'Advance crease type',
+    'color',
+    'list-restart',
+    'MouseHandlerCreaseAdvanceType',
+    {
+      // Not in Oriedita's UI — hide entirely (revisit at end).
+      placement: 'hidden-ui-only',
+      selectionRequirement: 'selected folding lines',
+      tooltip: 'Advance selected folding lines through edge, mountain, and valley',
+    }
+  ),
+  ready(
+    'CreaseMove4p',
+    'Move by four points',
+    'transform',
+    'scan-line',
+    'MouseHandlerCreaseMove4p',
+    {
+      selectionRequirement: 'selected creases',
+      toolSteps: [
+        'Pick source first point',
+        'Pick source second point',
+        'Pick target first point',
+        'Pick target second point',
+      ],
+    }
+  ),
+  ready(
+    'CreaseCopy4p',
+    'Copy by four points',
+    'transform',
+    'scan-line',
+    'MouseHandlerCreaseCopy4p',
+    {
+      selectionRequirement: 'selected creases',
+      toolSteps: [
+        'Pick source first point',
+        'Pick source second point',
+        'Pick target first point',
+        'Pick target second point',
+      ],
+    }
+  ),
   ready('FishBoneDraw', 'Fishbone draw', 'construct', 'git-branch', 'MouseHandlerFishBoneDraw', {
     toolSteps: ['Pick spine start point', 'Pick spine end point'],
   }),
@@ -456,21 +587,50 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
     inputMode: 'drag-line',
     tooltip: 'Assign alternating mountain and valley folds along a guide line',
   }),
-  ready('DoubleSymmetricDraw', 'Double symmetric draw', 'construct', 'fold-horizontal', 'MouseHandlerDoubleSymmetricDraw', {
-    toolSteps: ['Pick symmetry axis start', 'Pick symmetry axis end'],
-  }),
-  ready('CreasesAlternateMv', 'Alternate crossing M/V', 'color', 'shuffle', 'MouseHandlerCreasesAlternateMV', {
-    toolSteps: ['Click or drag to start the guide line', 'Click to end the guide line'],
-    inputMode: 'drag-line',
-    tooltip: 'Assign alternating mountain and valley folds to crossings along a guide line',
-  }),
-  ready('DrawCreaseAngleRestricted5', 'Angle restricted 5 crease', 'construct', 'chart-pie', 'MouseHandlerDrawCreaseAngleRestricted5', {
-    toolSteps: ['Pick anchor point', 'Pick snapped endpoint'],
-  }),
-  ready('VertexMakeAngularlyFlatFoldable', 'Make vertex foldable', 'construct', 'badge-check', 'MouseHandlerVertexMakeAngularlyFlatFoldable', {
-    toolSteps: ['Pick vertex', 'Pick the crease to add'],
-    tooltip: 'Add the crease that makes a vertex fold consistently, solving its fold angle when the vertex is not flat',
-  }),
+  ready(
+    'DoubleSymmetricDraw',
+    'Double symmetric draw',
+    'construct',
+    'fold-horizontal',
+    'MouseHandlerDoubleSymmetricDraw',
+    {
+      toolSteps: ['Pick symmetry axis start', 'Pick symmetry axis end'],
+    }
+  ),
+  ready(
+    'CreasesAlternateMv',
+    'Alternate crossing M/V',
+    'color',
+    'shuffle',
+    'MouseHandlerCreasesAlternateMV',
+    {
+      toolSteps: ['Click or drag to start the guide line', 'Click to end the guide line'],
+      inputMode: 'drag-line',
+      tooltip: 'Assign alternating mountain and valley folds to crossings along a guide line',
+    }
+  ),
+  ready(
+    'DrawCreaseAngleRestricted5',
+    'Angle restricted 5 crease',
+    'construct',
+    'chart-pie',
+    'MouseHandlerDrawCreaseAngleRestricted5',
+    {
+      toolSteps: ['Pick anchor point', 'Pick snapped endpoint'],
+    }
+  ),
+  ready(
+    'VertexMakeAngularlyFlatFoldable',
+    'Make vertex foldable',
+    'construct',
+    'badge-check',
+    'MouseHandlerVertexMakeAngularlyFlatFoldable',
+    {
+      toolSteps: ['Pick vertex', 'Pick the crease to add'],
+      tooltip:
+        'Add the crease that makes a vertex fold consistently, solving its fold angle when the vertex is not flat',
+    }
+  ),
   ready(
     'PropagateFoldAngles',
     // Named for its *input*, not its output. "Propagate fold angles" read as
@@ -494,137 +654,278 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
         'Work out the creases you have left undecided, within one pattern or within the selection',
     }
   ),
-  ready('VertexAddCreaseAdjustFold', 'Add crease and adjust one fold', 'construct', 'angle-solve', 'OriStudioAddCreaseAdjustFold', {
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick the vertex to complete', 'Pick the crease whose fold can change'],
-    tooltip: 'Add a crease and adjust one fold to close the vertex',
-  }),
-  ready('VertexSolveFoldAngles', 'Solve fold angles', 'construct', 'angle-solve', 'OriStudioSolveVertexFoldAngles', {
-    toolSteps: [
-      'Pick the first crease to change',
-      'Pick the second crease to change',
-      'Pick the third crease to change',
-    ],
-    tooltip:
-      'Pick three creases at one vertex and solve their fold angles so the vertex closes, without moving anything',
-  }),
-  ready('FoldableLineInput', 'Foldable line input', 'construct', 'list-plus', 'MouseHandlerFoldableLineInput', {
-    // Not present in Oriedita's UI — hide the rail button (revisit at end).
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick start vertex', 'Pick endpoint'],
-  }),
+  ready(
+    'VertexAddCreaseAdjustFold',
+    'Add crease and adjust one fold',
+    'construct',
+    'angle-solve',
+    'OriStudioAddCreaseAdjustFold',
+    {
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick the vertex to complete', 'Pick the crease whose fold can change'],
+      tooltip: 'Add a crease and adjust one fold to close the vertex',
+    }
+  ),
+  ready(
+    'VertexSolveFoldAngles',
+    'Solve fold angles',
+    'construct',
+    'angle-solve',
+    'OriStudioSolveVertexFoldAngles',
+    {
+      toolSteps: [
+        'Pick the first crease to change',
+        'Pick the second crease to change',
+        'Pick the third crease to change',
+      ],
+      tooltip:
+        'Pick three creases at one vertex and solve their fold angles so the vertex closes, without moving anything',
+    }
+  ),
+  ready(
+    'FoldableLineInput',
+    'Foldable line input',
+    'construct',
+    'list-plus',
+    'MouseHandlerFoldableLineInput',
+    {
+      // Not present in Oriedita's UI — hide the rail button (revisit at end).
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick start vertex', 'Pick endpoint'],
+    }
+  ),
   ready('ParallelDraw', 'Parallel draw', 'construct', 'align-justify', 'MouseHandlerParallelDraw', {
     toolSteps: ['Pick target point', 'Pick parallel source crease', 'Pick destination crease'],
   }),
-  ready('VertexDeleteOnCrease', 'Delete vertex on crease', 'select-edit', 'scan-x', 'MouseHandlerVertexDeleteOnCrease', {
-    // Hidden from the rail: too close to Delete point to tell apart at a glance,
-    // and the whole-document sweeps now cover the same intent. The kernel
-    // operation stays, so unhiding is a placement change.
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick vertex'],
-    tooltip: 'Merge adjacent creases at a vertex with Oriedita color-change rules',
-  }),
+  ready(
+    'VertexDeleteOnCrease',
+    'Delete vertex on crease',
+    'select-edit',
+    'scan-x',
+    'MouseHandlerVertexDeleteOnCrease',
+    {
+      // Hidden from the rail: too close to Delete point to tell apart at a glance,
+      // and the whole-document sweeps now cover the same intent. The kernel
+      // operation stays, so unhiding is a placement change.
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick vertex'],
+      tooltip: 'Merge adjacent creases at a vertex with Oriedita color-change rules',
+    }
+  ),
   ready('CircleDraw', 'Draw circle', 'annotations', 'circle', 'MouseHandlerCircleDraw', {
     toolSteps: ['Pick center point', 'Pick radius point'],
   }),
   // The Annotate group keeps only Draw circle and Text; the specialised circle
   // constructions move to the collapsed Advanced group at the bottom of the rail.
-  ready('CircleDrawThreePoint', 'Circle through three points', 'advanced', 'circle-dot', 'MouseHandlerCircleDrawThreePoint', {
-    toolSteps: ['Pick first point', 'Pick second point', 'Pick third point'],
-  }),
-  ready('CircleDrawSeparate', 'Separate circle', 'advanced', 'circle-dashed', 'MouseHandlerCircleDrawSeparate', {
-    toolSteps: ['Pick center point', 'Pick radius start', 'Pick radius end'],
-  }),
-  ready('CircleDrawTangentLine', 'Circle tangent line', 'annotations', 'circle-slash', 'MouseHandlerCircleDrawTangentLine', {
-    // Not working (single-point mode incomplete) — hide for now; revisit at end.
-    placement: 'hidden-ui-only',
-    selectionRequirement: 'selected circle(s)',
-    tooltip: 'Create tangent lines from two selected circles, or from one selected circle plus a clicked point',
-  }),
-  ready('CircleDrawInverted', 'Inverted circle', 'advanced', 'refresh-cw', 'MouseHandlerCircleDrawInverted', {
-    selectionRequirement: 'selected circle and circle or crease',
-    tooltip: 'Invert a selected circle or crease through a selected circle',
-  }),
+  ready(
+    'CircleDrawThreePoint',
+    'Circle through three points',
+    'advanced',
+    'circle-dot',
+    'MouseHandlerCircleDrawThreePoint',
+    {
+      toolSteps: ['Pick first point', 'Pick second point', 'Pick third point'],
+    }
+  ),
+  ready(
+    'CircleDrawSeparate',
+    'Separate circle',
+    'advanced',
+    'circle-dashed',
+    'MouseHandlerCircleDrawSeparate',
+    {
+      toolSteps: ['Pick center point', 'Pick radius start', 'Pick radius end'],
+    }
+  ),
+  ready(
+    'CircleDrawTangentLine',
+    'Circle tangent line',
+    'annotations',
+    'circle-slash',
+    'MouseHandlerCircleDrawTangentLine',
+    {
+      // Not working (single-point mode incomplete) — hide for now; revisit at end.
+      placement: 'hidden-ui-only',
+      selectionRequirement: 'selected circle(s)',
+      tooltip:
+        'Create tangent lines from two selected circles, or from one selected circle plus a clicked point',
+    }
+  ),
+  ready(
+    'CircleDrawInverted',
+    'Inverted circle',
+    'advanced',
+    'refresh-cw',
+    'MouseHandlerCircleDrawInverted',
+    {
+      selectionRequirement: 'selected circle and circle or crease',
+      tooltip: 'Invert a selected circle or crease through a selected circle',
+    }
+  ),
   ready('CircleDrawFree', 'Free circle', 'advanced', 'circle-plus', 'MouseHandlerCircleDrawFree', {
     toolSteps: ['Pick center point', 'Pick radius point'],
   }),
-  ready('CircleDrawConcentric', 'Concentric circle', 'advanced', 'circle-dot-dashed', 'MouseHandlerCircleDrawConcentric', {
-    selectionRequirement: 'selected circle',
-    toolSteps: ['Pick radius start', 'Pick radius end'],
-  }),
+  ready(
+    'CircleDrawConcentric',
+    'Concentric circle',
+    'advanced',
+    'circle-dot-dashed',
+    'MouseHandlerCircleDrawConcentric',
+    {
+      selectionRequirement: 'selected circle',
+      toolSteps: ['Pick radius start', 'Pick radius end'],
+    }
+  ),
   // `target` and not `circle-dot`, which is what "Circle through three points"
   // draws two rows above: those were the only two rail tools that rendered the
   // same mark, and neither has an Oriedita glyph to tell them apart. Concentric
   // rings are also just a better picture of the thing.
-  ready('CircleDrawConcentricSelect', 'Concentric from selection', 'advanced', 'target', 'MouseHandlerCircleDrawConcentricSelect', {
-    selectionRequirement: 'three selected circles',
-    tooltip: 'Create a concentric circle from a target circle and two reference circle radii',
-  }),
-  ready('CircleDrawConcentricTwoCircleSelect', 'Concentric from two circles', 'advanced', 'venetian-mask', 'MouseHandlerCircleDrawConcentricTwoCircleSelect', {
-    selectionRequirement: 'two selected circles',
-    tooltip: 'Create the two Oriedita concentric offset circles from selected circles',
-  }),
-  ready('ParallelDrawWidth', 'Parallel draw by width', 'construct', 'between-horizontal-end', 'MouseHandlerParallelDrawWidth', {
-    // Not present in Oriedita's UI — hide the rail button (revisit at end).
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick source crease', 'Pick width point'],
-  }),
-  ready('ContinuousSymmetricDraw', 'Continuous symmetric draw', 'construct', 'repeat', 'MouseHandlerContinuousSymmetricDraw', {
-    // On the rail, like upstream. This was hidden as an Ori Studio product
-    // decision while every other hidden tool is hidden for upstream alignment —
-    // Oriedita ships a "reflectThroughLines" button in DrawingTab. Hiding it
-    // made the tool unreachable by every route at once: no button, no default
-    // chord, and `isShortcutBindable` refuses a hidden action, so neither the
-    // Oriedita import nor a manual capture could give it one either. A user
-    // arriving with it bound in Oriedita had nowhere to land.
-    //
-    // Its upstream Ctrl+R chord comes back with it, per the note left on
-    // `continuousSymmetricDrawAction` in `keyboard/shortcuts.ts`.
-    toolSteps: ['Pick start point', 'Pick through point'],
-  }),
+  ready(
+    'CircleDrawConcentricSelect',
+    'Concentric from selection',
+    'advanced',
+    'target',
+    'MouseHandlerCircleDrawConcentricSelect',
+    {
+      selectionRequirement: 'three selected circles',
+      tooltip: 'Create a concentric circle from a target circle and two reference circle radii',
+    }
+  ),
+  ready(
+    'CircleDrawConcentricTwoCircleSelect',
+    'Concentric from two circles',
+    'advanced',
+    'venetian-mask',
+    'MouseHandlerCircleDrawConcentricTwoCircleSelect',
+    {
+      selectionRequirement: 'two selected circles',
+      tooltip: 'Create the two Oriedita concentric offset circles from selected circles',
+    }
+  ),
+  ready(
+    'ParallelDrawWidth',
+    'Parallel draw by width',
+    'construct',
+    'between-horizontal-end',
+    'MouseHandlerParallelDrawWidth',
+    {
+      // Not present in Oriedita's UI — hide the rail button (revisit at end).
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick source crease', 'Pick width point'],
+    }
+  ),
+  ready(
+    'ContinuousSymmetricDraw',
+    'Continuous symmetric draw',
+    'construct',
+    'repeat',
+    'MouseHandlerContinuousSymmetricDraw',
+    {
+      // On the rail, like upstream. This was hidden as an Ori Studio product
+      // decision while every other hidden tool is hidden for upstream alignment —
+      // Oriedita ships a "reflectThroughLines" button in DrawingTab. Hiding it
+      // made the tool unreachable by every route at once: no button, no default
+      // chord, and `isShortcutBindable` refuses a hidden action, so neither the
+      // Oriedita import nor a manual capture could give it one either. A user
+      // arriving with it bound in Oriedita had nowhere to land.
+      //
+      // Its upstream Ctrl+R chord comes back with it, per the note left on
+      // `continuousSymmetricDrawAction` in `keyboard/shortcuts.ts`.
+      toolSteps: ['Pick start point', 'Pick through point'],
+    }
+  ),
   // The two Measure tools. Upstream splits measuring across five operations that
   // differ only in which `MeasuresModel` register they write to; Ori Studio shows
   // one per *question* — length and angle — and hides the other three, which stay
   // `ready` so the kernel, menus, and `.cp` mouse modes keep upstream parity.
   // See cp-workspace/measure.ts.
-  ready('DisplayLengthBetweenPoints1', 'Measure Length', 'measure', 'ruler', 'MouseHandlerDisplayLengthBetweenPoints', {
-    toolSteps: ['Pick first point', 'Pick second point'],
-    tooltip: 'Measure the distance between two points, or click a crease',
-  }),
-  ready('DisplayLengthBetweenPoints2', 'Measure length 2', 'measure', 'ruler-dimension-line', 'MouseHandlerDisplayLengthBetweenPoints', {
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick first point', 'Pick second point'],
-  }),
-  ready('DisplayAngleBetweenThreePoints1', 'Measure Angle', 'measure', 'angle', 'MouseHandlerDisplayAngleBetweenThreePoints', {
-    toolSteps: ['Pick first point', 'Pick vertex point', 'Pick second point'],
-    tooltip: 'Measure the angle at a vertex between two points',
-  }),
-  ready('DisplayAngleBetweenThreePoints2', 'Measure angle 2', 'measure', 'angle', 'MouseHandlerDisplayAngleBetweenThreePoints', {
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick first point', 'Pick vertex point', 'Pick second point'],
-  }),
-  ready('DisplayAngleBetweenThreePoints3', 'Measure angle 3', 'measure', 'angle', 'MouseHandlerDisplayAngleBetweenThreePoints', {
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick first point', 'Pick vertex point', 'Pick second point'],
-  }),
+  ready(
+    'DisplayLengthBetweenPoints1',
+    'Measure Length',
+    'measure',
+    'ruler',
+    'MouseHandlerDisplayLengthBetweenPoints',
+    {
+      toolSteps: ['Pick first point', 'Pick second point'],
+      tooltip: 'Measure the distance between two points, or click a crease',
+    }
+  ),
+  ready(
+    'DisplayLengthBetweenPoints2',
+    'Measure length 2',
+    'measure',
+    'ruler-dimension-line',
+    'MouseHandlerDisplayLengthBetweenPoints',
+    {
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick first point', 'Pick second point'],
+    }
+  ),
+  ready(
+    'DisplayAngleBetweenThreePoints1',
+    'Measure Angle',
+    'measure',
+    'angle',
+    'MouseHandlerDisplayAngleBetweenThreePoints',
+    {
+      toolSteps: ['Pick first point', 'Pick vertex point', 'Pick second point'],
+      tooltip: 'Measure the angle at a vertex between two points',
+    }
+  ),
+  ready(
+    'DisplayAngleBetweenThreePoints2',
+    'Measure angle 2',
+    'measure',
+    'angle',
+    'MouseHandlerDisplayAngleBetweenThreePoints',
+    {
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick first point', 'Pick vertex point', 'Pick second point'],
+    }
+  ),
+  ready(
+    'DisplayAngleBetweenThreePoints3',
+    'Measure angle 3',
+    'measure',
+    'angle',
+    'MouseHandlerDisplayAngleBetweenThreePoints',
+    {
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick first point', 'Pick vertex point', 'Pick second point'],
+    }
+  ),
   // Reverses a *stated* fold direction: a mountain or valley states one in its
   // colour, and an unassigned crease carrying a direction hint states one in the
   // hint (the kernel dispatch runs the port plus a native limb for that — see
   // PORTING.md). A crease with no direction at all is left alone, so the tooltip
   // says "which way it folds" rather than naming mountain and valley, which
   // would exclude the hint by its own wording.
-  ready('CreaseToggleMv', 'Toggle mountain/valley', 'color', 'repeat-2', 'MouseHandlerCreaseToggleMV', {
-    placement: 'left-rail',
-    selectionRequirement: 'selected creases stating a fold direction',
-    toolSteps: ['Click a crease or drag a box to flip'],
-    inputMode: 'drag-box',
-    tooltip: 'Click a crease or drag a box to reverse which way it folds',
-  }),
-  ready('CircleChangeColor', 'Change circle color', 'annotations', 'palette', 'MouseHandlerCircleChangeColor', {
-    placement: 'menu',
-    selectionRequirement: 'selected circles or auxiliary lines',
-    tooltip: 'Apply the contextual custom color to selected circles and auxiliary lines',
-  }),
+  ready(
+    'CreaseToggleMv',
+    'Toggle mountain/valley',
+    'color',
+    'repeat-2',
+    'MouseHandlerCreaseToggleMV',
+    {
+      placement: 'left-rail',
+      selectionRequirement: 'selected creases stating a fold direction',
+      toolSteps: ['Click a crease or drag a box to flip'],
+      inputMode: 'drag-box',
+      tooltip: 'Click a crease or drag a box to reverse which way it folds',
+    }
+  ),
+  ready(
+    'CircleChangeColor',
+    'Change circle color',
+    'annotations',
+    'palette',
+    'MouseHandlerCircleChangeColor',
+    {
+      placement: 'menu',
+      selectionRequirement: 'selected circles or auxiliary lines',
+      tooltip: 'Apply the contextual custom color to selected circles and auxiliary lines',
+    }
+  ),
   // Named for the variant it actually performs. The bare operation keeps the
   // direction — forgetting it needs `forget_direction` in the payload — so a
   // shortcut bound here keeps it, and calling that "Make unassigned" gave the
@@ -652,17 +953,24 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
     selectionRequirement: 'selected non-auxiliary lines',
     tooltip: 'Convert selected lines to auxiliary lines',
   }),
-  ready('OperationFrameCreate', 'Operation frame', 'transform', 'frame', 'MouseHandlerOperationFrameCreate', {
-    // Hidden per Zach — CP export is handled differently here, so the frame isn't
-    // wired to anything user-facing yet. Revisit if export grows a crop step. The
-    // WebGL overlay + drag-box create interaction stay in place for when it returns.
-    placement: 'hidden-ui-only',
-    toolSteps: ['Drag operation frame'],
-    // A rubber-band rectangle (two opposite corners), not a freeform path: the kernel
-    // builds the axis-aligned frame from the press + release corners.
-    inputMode: 'drag-box',
-    tooltip: 'Create an Oriedita operation frame by dragging a rectangle on the CP',
-  }),
+  ready(
+    'OperationFrameCreate',
+    'Operation frame',
+    'transform',
+    'frame',
+    'MouseHandlerOperationFrameCreate',
+    {
+      // Hidden per Zach — CP export is handled differently here, so the frame isn't
+      // wired to anything user-facing yet. Revisit if export grows a crop step. The
+      // WebGL overlay + drag-box create interaction stay in place for when it returns.
+      placement: 'hidden-ui-only',
+      toolSteps: ['Drag operation frame'],
+      // A rubber-band rectangle (two opposite corners), not a freeform path: the kernel
+      // builds the axis-aligned frame from the press + release corners.
+      inputMode: 'drag-box',
+      tooltip: 'Create an Oriedita operation frame by dragging a rectangle on the CP',
+    }
+  ),
   ready('VoronoiCreate', 'Voronoi', 'generators', 'network', 'MouseHandlerVoronoiCreate', {
     toolSteps: ['Click seed point'],
     tooltip: 'Click seed points to preview a Voronoi diagram, then apply from the contextual panel',
@@ -681,67 +989,137 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
       tooltip: 'Draw a closed Oriedita boundary loop and color the check result',
     }
   ),
-  ready('CreaseDeleteOverlapping', 'Delete overlapping creases', 'select-edit', 'combine', 'MouseHandlerCreaseDeleteOverlapping', {
-    // Hidden from the rail: Delete intersecting creases is the superset (it
-    // takes overlapping *and* intersecting segments along the same drag), so
-    // two adjacent buttons differed by a distinction the icons cannot carry.
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick drag start point', 'Pick drag end point'],
-    tooltip: 'Delete crease segments overlapping a dragged line',
-  }),
-  ready('CreaseDeleteIntersecting', 'Delete intersecting creases', 'select-edit', 'unlink', 'MouseHandlerCreaseDeleteIntersecting', {
-    toolSteps: ['Pick drag start point', 'Pick drag end point'],
-    tooltip: 'Delete crease segments intersecting or overlapping a dragged line',
-  }),
-  ready('SelectPolygon', 'Select polygon', 'select-edit', 'lasso-select', 'MouseHandlerSelectPolygon', {
-    // Hidden per Zach — lasso covers the freehand-select case. Revisit at end.
-    placement: 'hidden-ui-only',
-    toolSteps: ['Drag polygon path'],
-    inputMode: 'drag-path',
-    tooltip: 'Select creases contained by a freehand polygon',
-  }),
-  ready('UnselectPolygon', 'Unselect polygon', 'select-edit', 'lasso', 'MouseHandlerUnselectPolygon', {
-    // Hidden per Zach — lasso covers the freehand-select case. Revisit at end.
-    placement: 'hidden-ui-only',
-    toolSteps: ['Drag polygon path'],
-    inputMode: 'drag-path',
-    tooltip: 'Unselect creases contained by a freehand polygon',
-  }),
-  ready('SelectLineIntersecting', 'Select intersecting line', 'select-edit', 'scan-search', 'MouseHandlerSelectLineIntersecting', {
-    // Not present in Oriedita's UI — hide the rail button (revisit at end).
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick drag start point', 'Pick drag end point'],
-    tooltip: 'Select crease segments intersecting or overlapping a dragged line',
-  }),
-  ready('UnselectLineIntersecting', 'Unselect intersecting line', 'select-edit', 'scan-search', 'MouseHandlerUnselectLineIntersecting', {
-    // Not present in Oriedita's UI — hide the rail button (revisit at end).
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick drag start point', 'Pick drag end point'],
-    tooltip: 'Unselect crease segments intersecting or overlapping a dragged line',
-  }),
-  ready('LengthenCreaseSameColor', 'Lengthen by Same Color', 'draw', 'stretch-horizontal', 'MouseHandlerLengthenCreaseSameColor', {
-    // Merged into Extend Line, which picks between this and LengthenCrease from
-    // its colour-mode option. Kept in the registry for parity and for the
-    // upstream mouse-mode lookup; no surface of its own. See `cpToolVariants.ts`.
-    placement: 'hidden-ui-only',
-    toolSteps: ['Select line to extend', 'Select target line'],
-    tooltip: 'Extend creases crossed by the guide line while preserving original colors',
-  }),
-  ready('FoldableLineDraw', 'Foldable line draw', 'construct', 'pen-line', 'MouseHandlerFoldableLineDraw', {
-    // Not present in Oriedita's UI — hide the rail button (revisit at end).
-    placement: 'hidden-ui-only',
-    toolSteps: ['Pick start vertex', 'Pick destination'],
-  }),
-  ready('ReplaceLineTypeSelect', 'Replace selected line type', 'color', 'replace', 'MouseHandlerReplaceTypeSelect', {
-    placement: 'menu',
-    selectionRequirement: 'selected lines',
-    tooltip: 'Replace selected lines matching the active source line type',
-  }),
-  ready('DeleteLineTypeSelect', 'Delete selected line type', 'color', 'trash-2', 'MouseHandlerDeleteTypeSelect', {
-    placement: 'menu',
-    selectionRequirement: 'selected lines',
-    tooltip: 'Delete selected lines matching the active line type filter',
-  }),
+  ready(
+    'CreaseDeleteOverlapping',
+    'Delete overlapping creases',
+    'select-edit',
+    'combine',
+    'MouseHandlerCreaseDeleteOverlapping',
+    {
+      // Hidden from the rail: Delete intersecting creases is the superset (it
+      // takes overlapping *and* intersecting segments along the same drag), so
+      // two adjacent buttons differed by a distinction the icons cannot carry.
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick drag start point', 'Pick drag end point'],
+      tooltip: 'Delete crease segments overlapping a dragged line',
+    }
+  ),
+  ready(
+    'CreaseDeleteIntersecting',
+    'Delete intersecting creases',
+    'select-edit',
+    'unlink',
+    'MouseHandlerCreaseDeleteIntersecting',
+    {
+      toolSteps: ['Pick drag start point', 'Pick drag end point'],
+      tooltip: 'Delete crease segments intersecting or overlapping a dragged line',
+    }
+  ),
+  ready(
+    'SelectPolygon',
+    'Select polygon',
+    'select-edit',
+    'lasso-select',
+    'MouseHandlerSelectPolygon',
+    {
+      // Hidden per Zach — lasso covers the freehand-select case. Revisit at end.
+      placement: 'hidden-ui-only',
+      toolSteps: ['Drag polygon path'],
+      inputMode: 'drag-path',
+      tooltip: 'Select creases contained by a freehand polygon',
+    }
+  ),
+  ready(
+    'UnselectPolygon',
+    'Unselect polygon',
+    'select-edit',
+    'lasso',
+    'MouseHandlerUnselectPolygon',
+    {
+      // Hidden per Zach — lasso covers the freehand-select case. Revisit at end.
+      placement: 'hidden-ui-only',
+      toolSteps: ['Drag polygon path'],
+      inputMode: 'drag-path',
+      tooltip: 'Unselect creases contained by a freehand polygon',
+    }
+  ),
+  ready(
+    'SelectLineIntersecting',
+    'Select intersecting line',
+    'select-edit',
+    'scan-search',
+    'MouseHandlerSelectLineIntersecting',
+    {
+      // Not present in Oriedita's UI — hide the rail button (revisit at end).
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick drag start point', 'Pick drag end point'],
+      tooltip: 'Select crease segments intersecting or overlapping a dragged line',
+    }
+  ),
+  ready(
+    'UnselectLineIntersecting',
+    'Unselect intersecting line',
+    'select-edit',
+    'scan-search',
+    'MouseHandlerUnselectLineIntersecting',
+    {
+      // Not present in Oriedita's UI — hide the rail button (revisit at end).
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick drag start point', 'Pick drag end point'],
+      tooltip: 'Unselect crease segments intersecting or overlapping a dragged line',
+    }
+  ),
+  ready(
+    'LengthenCreaseSameColor',
+    'Lengthen by Same Color',
+    'draw',
+    'stretch-horizontal',
+    'MouseHandlerLengthenCreaseSameColor',
+    {
+      // Merged into Extend Line, which picks between this and LengthenCrease from
+      // its colour-mode option. Kept in the registry for parity and for the
+      // upstream mouse-mode lookup; no surface of its own. See `cpToolVariants.ts`.
+      placement: 'hidden-ui-only',
+      toolSteps: ['Select line to extend', 'Select target line'],
+      tooltip: 'Extend creases crossed by the guide line while preserving original colors',
+    }
+  ),
+  ready(
+    'FoldableLineDraw',
+    'Foldable line draw',
+    'construct',
+    'pen-line',
+    'MouseHandlerFoldableLineDraw',
+    {
+      // Not present in Oriedita's UI — hide the rail button (revisit at end).
+      placement: 'hidden-ui-only',
+      toolSteps: ['Pick start vertex', 'Pick destination'],
+    }
+  ),
+  ready(
+    'ReplaceLineTypeSelect',
+    'Replace selected line type',
+    'color',
+    'replace',
+    'MouseHandlerReplaceTypeSelect',
+    {
+      placement: 'menu',
+      selectionRequirement: 'selected lines',
+      tooltip: 'Replace selected lines matching the active source line type',
+    }
+  ),
+  ready(
+    'DeleteLineTypeSelect',
+    'Delete selected line type',
+    'color',
+    'trash-2',
+    'MouseHandlerDeleteTypeSelect',
+    {
+      placement: 'menu',
+      selectionRequirement: 'selected lines',
+      tooltip: 'Delete selected lines matching the active line type filter',
+    }
+  ),
   ready('SelectLasso', 'Select lasso', 'select-edit', 'lasso-select', 'MouseHandlerSelectLasso', {
     toolSteps: ['Drag lasso path'],
     inputMode: 'drag-path',
@@ -793,12 +1171,26 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
   ready('DrawFrogBase', 'Frog base', 'generators', 'sparkles', 'MouseHandlerDrawFrogBase', {
     toolSteps: ['Pick first anchor point', 'Pick second anchor point'],
   }),
-  notImplemented('ModifyCalculatedShape', 'Modify calculated shape', 'folding', 'pen-tool', 'MouseHandlerModifyCalculatedShape', {
-    placement: 'hidden-ui-only',
-  }),
-  notImplemented('MoveCalculatedShape', 'Move calculated shape', 'folding', 'move', 'MouseHandlerMoveCalculatedShape', {
-    placement: 'hidden-ui-only',
-  }),
+  notImplemented(
+    'ModifyCalculatedShape',
+    'Modify calculated shape',
+    'folding',
+    'pen-tool',
+    'MouseHandlerModifyCalculatedShape',
+    {
+      placement: 'hidden-ui-only',
+    }
+  ),
+  notImplemented(
+    'MoveCalculatedShape',
+    'Move calculated shape',
+    'folding',
+    'move',
+    'MouseHandlerMoveCalculatedShape',
+    {
+      placement: 'hidden-ui-only',
+    }
+  ),
   // Upstream's Change standard face, as Edit's Hold still: no tool and no
   // button of its own. Its chord (none ships, as upstream binds none) arms the
   // pick on the selected flat figure, which `handleCpShortcutAction` routes to
@@ -808,66 +1200,155 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
     placement: 'hidden-ui-only',
     tooltip: 'Pick the face the selected folded model holds still',
   }),
-  notImplemented('AddFoldingConstraint', 'Add folding constraint', 'folding', 'list-plus', 'MouseHandlerAddFoldingConstraints', {
-    placement: 'hidden-ui-only',
-  }),
+  notImplemented(
+    'AddFoldingConstraint',
+    'Add folding constraint',
+    'folding',
+    'list-plus',
+    'MouseHandlerAddFoldingConstraints',
+    {
+      placement: 'hidden-ui-only',
+    }
+  ),
   ready('Axiom5', 'Axiom 5', 'construct', 'compass', 'MouseHandlerAxiom5', {
     // Not present in Oriedita's UI — hide the rail button (revisit at end).
     placement: 'hidden-ui-only',
-    toolSteps: ['Pick target point', 'Pick target crease', 'Pick pivot point', 'Pick destination crease'],
+    toolSteps: [
+      'Pick target point',
+      'Pick target crease',
+      'Pick pivot point',
+      'Pick destination crease',
+    ],
   }),
   ready('Axiom7', 'Axiom 7', 'construct', 'compass', 'MouseHandlerAxiom7', {
     // Not present in Oriedita's UI — hide the rail button (revisit at end).
     placement: 'hidden-ui-only',
-    toolSteps: ['Pick target point', 'Pick target crease', 'Pick perpendicular crease', 'Pick destination crease'],
+    toolSteps: [
+      'Pick target point',
+      'Pick target crease',
+      'Pick perpendicular crease',
+      'Pick destination crease',
+    ],
   }),
-  ready('FixInaccurate', 'Fix inaccurate creases', 'check-fix', 'wrench', 'MouseHandlerCreaseFixInaccurate', {
+  ready(
+    'FixInaccurate',
+    'Fix inaccurate creases',
+    'check-fix',
+    'wrench',
+    'MouseHandlerCreaseFixInaccurate',
+    {
+      placement: 'menu',
+      selectionRequirement: 'selected folding lines',
+      tooltip: 'Snap inaccurate selected folding lines to Oriedita fix targets',
+    }
+  ),
+  notImplemented('ImportCp', 'Import CP', 'file', 'file-input', 'CpImporter', {
     placement: 'menu',
-    selectionRequirement: 'selected folding lines',
-    tooltip: 'Snap inaccurate selected folding lines to Oriedita fix targets',
   }),
-  notImplemented('ImportCp', 'Import CP', 'file', 'file-input', 'CpImporter', { placement: 'menu' }),
-  notImplemented('ExportCp', 'Export CP', 'file', 'file-output', 'CpExporter', { placement: 'menu' }),
-  notImplemented('ImportFold', 'Import FOLD', 'file', 'file-input', 'FoldImporter', { placement: 'menu' }),
-  notImplemented('ExportFold', 'Export FOLD', 'file', 'file-output', 'FoldExporter', { placement: 'menu' }),
-  notImplemented('ImportOri', 'Import ORI', 'file', 'file-input', 'OriImporter', { placement: 'menu' }),
-  notImplemented('ExportOri', 'Export ORI', 'file', 'file-output', 'OriExporter', { placement: 'menu' }),
-  notImplemented('ImportOrh', 'Import ORH', 'file', 'file-input', 'OrhImporter', { placement: 'menu' }),
-  notImplemented('ExportOrh', 'Export ORH', 'file', 'file-output', 'OrhExporter', { placement: 'menu' }),
-  notImplemented('ImportObj', 'Import OBJ', 'file', 'file-input', 'ObjImporter', { placement: 'menu' }),
-  notImplemented('ExportDxf', 'Export DXF', 'file', 'file-output', 'DxfExporter', { placement: 'menu' }),
-  notImplemented('SaveConvert', 'Convert save', 'file', 'file-cog', 'SaveConverter', { placement: 'palette' }),
-  notImplemented('SaveVersionDetect', 'Detect save version', 'file', 'file-search', 'FileVersionTester', {
+  notImplemented('ExportCp', 'Export CP', 'file', 'file-output', 'CpExporter', {
+    placement: 'menu',
+  }),
+  notImplemented('ImportFold', 'Import FOLD', 'file', 'file-input', 'FoldImporter', {
+    placement: 'menu',
+  }),
+  notImplemented('ExportFold', 'Export FOLD', 'file', 'file-output', 'FoldExporter', {
+    placement: 'menu',
+  }),
+  notImplemented('ImportOri', 'Import ORI', 'file', 'file-input', 'OriImporter', {
+    placement: 'menu',
+  }),
+  notImplemented('ExportOri', 'Export ORI', 'file', 'file-output', 'OriExporter', {
+    placement: 'menu',
+  }),
+  notImplemented('ImportOrh', 'Import ORH', 'file', 'file-input', 'OrhImporter', {
+    placement: 'menu',
+  }),
+  notImplemented('ExportOrh', 'Export ORH', 'file', 'file-output', 'OrhExporter', {
+    placement: 'menu',
+  }),
+  notImplemented('ImportObj', 'Import OBJ', 'file', 'file-input', 'ObjImporter', {
+    placement: 'menu',
+  }),
+  notImplemented('ExportDxf', 'Export DXF', 'file', 'file-output', 'DxfExporter', {
+    placement: 'menu',
+  }),
+  notImplemented('SaveConvert', 'Convert save', 'file', 'file-cog', 'SaveConverter', {
     placement: 'palette',
   }),
+  notImplemented(
+    'SaveVersionDetect',
+    'Detect save version',
+    'file',
+    'file-search',
+    'FileVersionTester',
+    {
+      placement: 'palette',
+    }
+  ),
   ready('CheckCamv', 'Check foldability', 'check-fix', 'shield-alert', 'CheckCAMVTask', {
     placement: 'menu',
-    tooltip: 'Check every vertex for problems that would stop the pattern folding, without changing it',
+    tooltip:
+      'Check every vertex for problems that would stop the pattern folding, without changing it',
   }),
   porting('FoldingEstimate', 'Fold estimate', 'folding', 'origami', 'FoldingEstimateTask', {
     placement: 'hidden-ui-only',
   }),
-  porting('FoldingEstimateSpecific', 'Fold to case', 'folding', 'list-ordered', 'FoldingEstimateSpecificTask', {
-    placement: 'hidden-ui-only',
-  }),
-  porting('FoldingEstimateSave100', 'Save 100 simulations', 'folding', 'download', 'FoldingEstimateSave100Task', {
-    placement: 'hidden-ui-only',
-  }),
+  porting(
+    'FoldingEstimateSpecific',
+    'Fold to case',
+    'folding',
+    'list-ordered',
+    'FoldingEstimateSpecificTask',
+    {
+      placement: 'hidden-ui-only',
+    }
+  ),
+  porting(
+    'FoldingEstimateSave100',
+    'Save 100 simulations',
+    'folding',
+    'download',
+    'FoldingEstimateSave100Task',
+    {
+      placement: 'hidden-ui-only',
+    }
+  ),
   porting('TwoColoredCp', 'Two-color CP', 'folding', 'palette', 'TwoColoredTask', {
     placement: 'hidden-ui-only',
   }),
   notImplemented('Fold', 'Fold', 'folding', 'origami', 'FoldingServiceImpl.fold', {
     placement: 'hidden-ui-only',
   }),
-  porting('FoldAnother', 'Another solution', 'folding', 'skip-forward', 'FoldingServiceImpl.foldAnother', {
-    placement: 'hidden-ui-only',
-  }),
-  porting('DuplicateFoldedModel', 'Duplicate folded model', 'folding', 'copy', 'FoldingServiceImpl.duplicate', {
-    placement: 'hidden-ui-only',
-  }),
-  notImplemented('FoldedFigureSetModel', 'Folded figure model', 'folding', 'palette', 'FoldedFigureModel', {
-    placement: 'hidden-ui-only',
-  }),
+  porting(
+    'FoldAnother',
+    'Another solution',
+    'folding',
+    'skip-forward',
+    'FoldingServiceImpl.foldAnother',
+    {
+      placement: 'hidden-ui-only',
+    }
+  ),
+  porting(
+    'DuplicateFoldedModel',
+    'Duplicate folded model',
+    'folding',
+    'copy',
+    'FoldingServiceImpl.duplicate',
+    {
+      placement: 'hidden-ui-only',
+    }
+  ),
+  notImplemented(
+    'FoldedFigureSetModel',
+    'Folded figure model',
+    'folding',
+    'palette',
+    'FoldedFigureModel',
+    {
+      placement: 'hidden-ui-only',
+    }
+  ),
   notImplemented(
     'FoldedFigureSetDisplayStyle',
     'Folded display style',
@@ -876,9 +1357,16 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
     'FoldedFigureModel.setDisplayStyle',
     { placement: 'hidden-ui-only' }
   ),
-  notImplemented('FoldedFigureSetState', 'Folded front/back state', 'folding', 'flip-horizontal', 'FoldedFigureModel.setState', {
-    placement: 'hidden-ui-only',
-  }),
+  notImplemented(
+    'FoldedFigureSetState',
+    'Folded front/back state',
+    'folding',
+    'flip-horizontal',
+    'FoldedFigureModel.setState',
+    {
+      placement: 'hidden-ui-only',
+    }
+  ),
   notImplemented(
     'FoldedFigureSetStartingFace',
     'Folded starting face',
@@ -951,17 +1439,10 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
     placement: 'menu',
     tooltip: 'Split near T-intersections using Oriedita tolerances',
   }),
-  ready(
-    'DeleteExtraVertices',
-    'Delete Extra Vertices',
-    'check-fix',
-    'wrench',
-    'v_del_allAction',
-    {
-      placement: 'left-rail',
-      tooltip: 'Merge collinear crease pairs that meet at a vertex, when both are the same type',
-    }
-  ),
+  ready('DeleteExtraVertices', 'Delete Extra Vertices', 'check-fix', 'wrench', 'v_del_allAction', {
+    placement: 'left-rail',
+    tooltip: 'Merge collinear crease pairs that meet at a vertex, when both are the same type',
+  }),
   ready(
     'DeleteExtraVerticesIgnoreColor',
     'Delete Extra Vertices (Ignore Type)',
@@ -988,10 +1469,17 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
       tooltip: 'Merge collinear same-type crease pairs among the given creases only',
     }
   ),
-  ready('OrganizeCircles', 'Organize circles', 'annotations', 'circle-ellipsis', 'OrganizeCircles', {
-    placement: 'menu',
-    tooltip: 'Prune invalid zero-radius circles using Oriedita cleanup rules',
-  }),
+  ready(
+    'OrganizeCircles',
+    'Organize circles',
+    'annotations',
+    'circle-ellipsis',
+    'OrganizeCircles',
+    {
+      placement: 'menu',
+      tooltip: 'Prune invalid zero-radius circles using Oriedita cleanup rules',
+    }
+  ),
 ];
 
 export const ORISTUDIO_CP_SOURCE_MAP_OPERATION_IDS = [
@@ -1293,8 +1781,7 @@ export function cpCommandUsesActiveCreaseAngle(
 ): boolean {
   if (!operationId) return false;
   return (
-    cpCommandUsesActiveLineColor(operationId) &&
-    !CP_CLASSIC_ONLY_CREASE_OPERATIONS.has(operationId)
+    cpCommandUsesActiveLineColor(operationId) && !CP_CLASSIC_ONLY_CREASE_OPERATIONS.has(operationId)
   );
 }
 
@@ -1366,9 +1853,7 @@ export function cpCommandHoldsPinnedVertices(
   return operationId ? CP_PINNED_VERTEX_OPERATIONS.has(operationId) : false;
 }
 
-export function cpCommandSnapsKernelSide(
-  operationId: OristudioCpOperationId | undefined
-): boolean {
+export function cpCommandSnapsKernelSide(operationId: OristudioCpOperationId | undefined): boolean {
   return operationId ? CP_KERNEL_SNAPPED_OPERATIONS.has(operationId) : false;
 }
 

@@ -10,7 +10,11 @@
 import { rfToModel } from './referenceFinderStepInModel';
 import type { ReferencesCachedPlan, ReferencesPlanCacheKey } from './referencesPlanCache';
 import { decodePlanModel, planModelPoints } from './referencesPlanGeometry';
-import type { ReferencesPlanComponent, ReferencesPlanRecord, ReferencesPlanVariant } from './referencesResults';
+import type {
+  ReferencesPlanComponent,
+  ReferencesPlanRecord,
+  ReferencesPlanVariant,
+} from './referencesResults';
 import type { PrecreaseSequence } from './precreaseSequence';
 import type { PrecreaseFrame } from './sheetFrames';
 
@@ -20,7 +24,10 @@ import type { PrecreaseFrame } from './sheetFrames';
  * (`crates/oristudio-precrease/src/frame.rs`), which the worker's
  * `rfToModelMany` runs in Rust.
  */
-export function planVariantInModel(sequence: PrecreaseSequence, frame: PrecreaseFrame): ReferencesPlanVariant {
+export function planVariantInModel(
+  sequence: PrecreaseSequence,
+  frame: PrecreaseFrame
+): ReferencesPlanVariant {
   const points = planModelPoints(sequence);
   const mapped = new Float64Array(points.length);
   for (let index = 0; index < points.length; index += 2) {

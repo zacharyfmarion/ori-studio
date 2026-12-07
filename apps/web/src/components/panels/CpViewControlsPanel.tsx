@@ -18,7 +18,10 @@ import {
   type OristudioCpFoldAngleDisplay,
   type OristudioCpLineStyle,
 } from '../../lib/creasePatternViewport';
-import { CP_CHECK_CLASSES, type CpCheckClass } from '../../cp-workspace/annotations/suppressionRegion';
+import {
+  CP_CHECK_CLASSES,
+  type CpCheckClass,
+} from '../../cp-workspace/annotations/suppressionRegion';
 import { cpCheckClassLabel } from '../../cp-workspace/diagnostics/checkSuppression';
 import { cpFoldAngleDisplayLabel, cpLineStyleLabel } from '../../i18n/enumLabels';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -39,7 +42,12 @@ export function CpViewControlsPanel() {
     return (
       <section className="panel-shell">
         <div className={`panel-body ${styles.empty}`}>
-          <span className="empty-note">{t('panels:cpViewControls.emptyNote', 'Open an editable crease pattern to adjust view options.')}</span>
+          <span className="empty-note">
+            {t(
+              'panels:cpViewControls.emptyNote',
+              'Open an editable crease pattern to adjust view options.'
+            )}
+          </span>
         </div>
       </section>
     );
@@ -49,8 +57,7 @@ export function CpViewControlsPanel() {
   const gridSize = normalizeOrieditaGridSize(grid.grid_size);
   const camvVisible = viewport.camvIssuesVisible !== false;
   const foldAngleLabelsVisible = viewport.foldAngleLabelsVisible !== false;
-  const snapEnabled =
-    viewport.snapToGrid || viewport.snapToVertices || viewport.snapToLines;
+  const snapEnabled = viewport.snapToGrid || viewport.snapToVertices || viewport.snapToLines;
 
   return (
     <section className="panel-shell">
@@ -190,7 +197,10 @@ function GridSettingsSection({
         b={grid.grid_xb}
         c={grid.grid_xc}
         onChange={(a, b, c) =>
-          update({ grid_xa: a, grid_xb: b, grid_xc: c }, t('panels:cpViewControls.setGridXScale', 'Set grid X scale'))
+          update(
+            { grid_xa: a, grid_xb: b, grid_xc: c },
+            t('panels:cpViewControls.setGridXScale', 'Set grid X scale')
+          )
         }
       />
       <GridScaleRow
@@ -199,7 +209,10 @@ function GridSettingsSection({
         b={grid.grid_yb}
         c={grid.grid_yc}
         onChange={(a, b, c) =>
-          update({ grid_ya: a, grid_yb: b, grid_yc: c }, t('panels:cpViewControls.setGridYScale', 'Set grid Y scale'))
+          update(
+            { grid_ya: a, grid_yb: b, grid_yc: c },
+            t('panels:cpViewControls.setGridYScale', 'Set grid Y scale')
+          )
         }
       />
       <ToggleRow
@@ -405,7 +418,9 @@ function GridScaleRow({
           +
         </span>
         <NumberField
-          label={t('panels:cpViewControls.gridRootCoefficient', '{{label}} root coefficient', { label })}
+          label={t('panels:cpViewControls.gridRootCoefficient', '{{label}} root coefficient', {
+            label,
+          })}
           className={styles.scaleInput}
           value={b}
           step={0.1}

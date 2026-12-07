@@ -11,10 +11,7 @@ import { readDiagram } from '../document/diagramFile';
  * meet diagrams for the first time — so whoever replaces the file finds out
  * here, not from someone who pressed the button.
  */
-const text = readFileSync(
-  resolve(__dirname, '../../../public/examples/Crane.osf'),
-  'utf8'
-);
+const text = readFileSync(resolve(__dirname, '../../../public/examples/Crane.osf'), 'utf8');
 
 describe('the Diagram’s example', () => {
   const project = parseNativeProjectFile(text);
@@ -36,7 +33,9 @@ describe('the Diagram’s example', () => {
     expect(read?.readOnly).toBe(false);
     expect(read?.document.newer).toBeUndefined();
     expect(read?.document.steps.filter((entry) => 'unknown' in entry)).toEqual([]);
-    expect(Object.values(read?.document.assets ?? {}).filter((asset) => 'unknown' in asset)).toEqual([]);
+    expect(
+      Object.values(read?.document.assets ?? {}).filter((asset) => 'unknown' in asset)
+    ).toEqual([]);
   });
 
   it('is a finished diagram: steps with words, on pages under a title block', () => {

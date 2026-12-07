@@ -182,7 +182,11 @@ export function fitUserCameraWithin(
 ): UserCamera {
   const [left, right] = insetPair(inset.left, inset.right, viewport.width);
   const [top, bottom] = insetPair(inset.top, inset.bottom, viewport.height);
-  const shown: Viewport = { ...viewport, width: viewport.width - left - right, height: viewport.height - top - bottom };
+  const shown: Viewport = {
+    ...viewport,
+    width: viewport.width - left - right,
+    height: viewport.height - top - bottom,
+  };
   const fitted = fitUserCamera(bounds, shown, padding, rotation);
   // The content's middle belongs at the shown part's middle, which is this far off the viewport's.
   const shift = deviceDeltaToUser(fitted, (left - right) / 2, (top - bottom) / 2);
@@ -248,8 +252,18 @@ export function userBoundsVisibleShare(
   ];
   const xs = corners.map((at) => at.x);
   const ys = corners.map((at) => at.y);
-  const box = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
-  const shown = { minX: left, maxX: viewport.width - right, minY: top, maxY: viewport.height - bottom };
+  const box = {
+    minX: Math.min(...xs),
+    maxX: Math.max(...xs),
+    minY: Math.min(...ys),
+    maxY: Math.max(...ys),
+  };
+  const shown = {
+    minX: left,
+    maxX: viewport.width - right,
+    minY: top,
+    maxY: viewport.height - bottom,
+  };
   const overlap =
     Math.max(0, Math.min(box.maxX, shown.maxX) - Math.max(box.minX, shown.minX)) *
     Math.max(0, Math.min(box.maxY, shown.maxY) - Math.max(box.minY, shown.minY));
@@ -371,7 +385,11 @@ export function projectModelPoint(view: ViewTransform, x: number, y: number): Mo
  * Invert a {@link ViewTransform}: map a device-pixel point back to model coords.
  * Returns `null` if the transform is degenerate (zero-area basis).
  */
-export function unprojectDevicePoint(view: ViewTransform, dx: number, dy: number): ModelPoint | null {
+export function unprojectDevicePoint(
+  view: ViewTransform,
+  dx: number,
+  dy: number
+): ModelPoint | null {
   const [ax, ay] = view.ex;
   const [bx, by] = view.ey;
   const det = ax * by - ay * bx;

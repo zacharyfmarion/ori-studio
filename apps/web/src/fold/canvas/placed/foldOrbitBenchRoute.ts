@@ -37,7 +37,9 @@ function benchAngles(value: unknown): FoldOrbitAngles | null {
  * return what takes it away again. The route answers false, and moves
  * nothing, for anything but three finite angles.
  */
-export function registerFoldOrbitBenchRoute(setOrbit: (angles: FoldOrbitAngles) => void): () => void {
+export function registerFoldOrbitBenchRoute(
+  setOrbit: (angles: FoldOrbitAngles) => void
+): () => void {
   if (readString(FOLD_ORBIT_BENCH_KEY) !== '1') return () => undefined;
   const route = (value: unknown): boolean => {
     const angles = benchAngles(value);

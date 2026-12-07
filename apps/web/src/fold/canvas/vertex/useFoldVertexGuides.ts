@@ -3,6 +3,8 @@ import type { FoldModelDirection } from '../../document/foldSequenceDocument';
 import type { FoldOverlayInks, FoldOverlayMarks } from '../foldPaneOverlays';
 import type { FoldPaneCreaseLine } from '../foldPaneScenes';
 import type { FoldPickIndex } from '../foldPicking';
+import type { FoldPlacedMap } from '../placed/foldPlacedMap';
+import { foldPlacedVertexGuides } from '../placed/foldPlacedVertexGuides';
 import type { FoldVertexPreview } from './useFoldVertexStep';
 import { vertexCreaseLines, vertexOverlayMarks } from './vertexOverlay';
 
@@ -16,27 +18,44 @@ const NO_CREASES: readonly FoldPaneCreaseLine[] = [];
  * aimed), else its first, with where the spine was aimed (`target`) drawn
  * faint when that fold was refused. Rebuilt when those, the fourth crease
  * taken, or the pane's inks change — never on a pointer move, which redraws
- * the overlay with them as they are.
+ * the overlay with them as they are. A new 3D camera frame reprojects the
+ * marks and diagram creases onto the visible material of the flap.
  */
-export function useFoldVertexMarks(
+export function useFoldVertexGuides(
   index: FoldPickIndex | null,
   vertex: FoldVertexPreview | null,
   target: FoldModelDirection | null,
-  inks: FoldOverlayInks | null
-): FoldOverlayMarks | null {
+  inks: FoldOverlayInks | null,
+  map: FoldPlacedMap | null
+): { marks: FoldOverlayMarks | null; placedCreases: readonly FoldPaneCreaseLine[] } {
   const answered = vertex?.answer?.analysis ?? null;
   const analysis = answered ?? vertex?.base?.analysis ?? null;
   const emergent = vertex?.emergent ?? null;
   const emergents = vertex?.base?.emergents ?? NONE;
   // The tools keep the target until it is aimed again: its identity is its value.
   const aimed = answered ? null : target;
-  return useMemo(
-    () =>
-      index && analysis && inks
-        ? vertexOverlayMarks(index, { analysis, emergent, emergents, aimed: aimed && [aimed[0], aimed[1]] }, inks)
-        : null,
-    [index, analysis, emergent, emergents, aimed, inks]
-  );
+  const direction = vertex?.direction;
+  return useMemo(() => {
+    if (!index || !analysis) return { marks: null, placedCreases: NO_CREASES };
+    const marks = inks
+      ? vertexOverlayMarks(
+          index,
+          { analysis, emergent, emergents, aimed: aimed && [aimed[0], aimed[1]] },
+          inks
+        )
+      : null;
+    if (!index.placed) return { marks, placedCreases: NO_CREASES };
+    if (!map || !direction) return { marks: null, placedCreases: NO_CREASES };
+    const creases = vertexCreaseLines(index, { analysis, emergent }, direction);
+    const faces =
+      analysis.kind === 'squash'
+        ? [...analysis.lower, ...analysis.upper]
+        : analysis.kind === 'petal'
+          ? [...analysis.top, ...analysis.second]
+          : analysis.layers;
+    const placed = foldPlacedVertexGuides(index, map, faces, creases, marks);
+    return { marks: placed.marks, placedCreases: placed.creases };
+  }, [index, analysis, emergent, emergents, aimed, direction, inks, map]);
 }
 
 /**
@@ -55,6 +74,8 @@ export function useFoldVertexCreases(
   const direction = vertex?.direction ?? null;
   return useMemo(() => {
     if (!vertexing) return null;
-    return index && analysis && direction ? vertexCreaseLines(index, { analysis, emergent }, direction) : NO_CREASES;
+    return index && analysis && direction
+      ? vertexCreaseLines(index, { analysis, emergent }, direction)
+      : NO_CREASES;
   }, [vertexing, index, analysis, emergent, direction]);
 }

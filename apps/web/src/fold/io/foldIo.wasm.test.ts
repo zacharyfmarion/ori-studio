@@ -22,19 +22,37 @@ import { FOLD_SAMPLES } from '../engine/foldEngineIoSamples';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import { updateFoldCollapse } from '../document/foldSequenceEdits';
-import { readFoldSequence, readFoldSequences, writeFoldSequence } from '../document/foldSequenceFile';
-import { createFoldSequence, type FoldPaperShape, type FoldSequenceDocument } from '../document/foldSequenceDocument';
+import {
+  readFoldSequence,
+  readFoldSequences,
+  writeFoldSequence,
+} from '../document/foldSequenceFile';
+import {
+  createFoldSequence,
+  type FoldPaperShape,
+  type FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
 import { createFoldStartingSheetFlow } from './foldStartingSheet';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
 import { inProcessFoldRuntime, memoryFoldDocument, settle } from '../session/foldSession.fixtures';
 import { selectFoldCursorNode } from '../session/foldSessionState';
 import { foldImportFileSource } from './foldImportFiles';
-import { createFoldImportFlow, type FoldImportFlow, type FoldImportFlowState } from './foldImportFlow';
+import {
+  createFoldImportFlow,
+  type FoldImportFlow,
+  type FoldImportFlowState,
+} from './foldImportFlow';
 import { foldHeldOnPaper } from './foldHeldSpot';
 import type { FoldHeldOnPaper } from '../engine/foldEngineIoWire';
 import { flatSceneOf, type FoldIsometry, type FoldScene } from '../engine/foldEngineWire';
-import { exportFoldSequence, openFoldStepsExport, sendFoldSequenceToEdit, type FoldHandOffDeps } from './foldHandOffs';
+import {
+  exportFoldSequence,
+  openFoldStepsExport,
+  sendFoldSequenceToEdit,
+  type FoldHandOffDeps,
+} from './foldHandOffs';
 import { foldStatePictureUrl } from '../canvas/foldStatePicture';
+import { lookingFrom } from '../canvas/placed/foldPlacedPicks.fixtures';
 
 /**
  * Import CP and the hand-offs over the real bridge, in-process: the flow and
@@ -55,12 +73,37 @@ const FIXTURES = resolve(ROOT, '../../tests/fixtures');
 const available = existsSync(FOLD_WASM) && existsSync(CP_WASM);
 
 const t = ((_key: string, english: string, values?: Record<string, unknown>) =>
-  english.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(values?.[name] ?? ''))) as unknown as TFunction;
+  english.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
+    String(values?.[name] ?? '')
+  )) as unknown as TFunction;
 
 /** A square creased with a plus, neither crease's letter known: several orders. */
 const PLUS = JSON.stringify({
-  vertices_coords: [[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5], [0.5, 0.5]],
-  edges_vertices: [[0, 4], [4, 1], [1, 5], [5, 2], [2, 6], [6, 3], [3, 7], [7, 0], [4, 8], [8, 6], [7, 8], [8, 5]],
+  vertices_coords: [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [0.5, 0],
+    [1, 0.5],
+    [0.5, 1],
+    [0, 0.5],
+    [0.5, 0.5],
+  ],
+  edges_vertices: [
+    [0, 4],
+    [4, 1],
+    [1, 5],
+    [5, 2],
+    [2, 6],
+    [6, 3],
+    [3, 7],
+    [7, 0],
+    [4, 8],
+    [8, 6],
+    [7, 8],
+    [8, 5],
+  ],
   edges_assignment: ['B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'U', 'U', 'U', 'U'],
 });
 
@@ -93,7 +136,10 @@ async function settled(flow: FoldImportFlow): Promise<FoldImportFlowState> {
   for (let round = 0; round < 200; round += 1) {
     const state = flow.store.getState();
     if (state.phase !== 'working') {
-      if (state.phase !== 'choosing' || [...state.previews.values()].every((p) => p.status !== 'working')) {
+      if (
+        state.phase !== 'choosing' ||
+        [...state.previews.values()].every((p) => p.status !== 'working')
+      ) {
         await settle();
         return flow.store.getState();
       }
@@ -104,7 +150,10 @@ async function settled(flow: FoldImportFlow): Promise<FoldImportFlowState> {
 }
 
 /** Whether sheet point `p` lies inside the convex polygon `ring`, either way round. */
-function inside(ring: readonly { x: number; y: number }[], [x, y]: readonly [number, number]): boolean {
+function inside(
+  ring: readonly { x: number; y: number }[],
+  [x, y]: readonly [number, number]
+): boolean {
   let sign = 0;
   for (const [index, a] of ring.entries()) {
     const b = ring[(index + 1) % ring.length]!;
@@ -122,8 +171,14 @@ function inside(ring: readonly { x: number; y: number }[], [x, y]: readonly [num
  * the face that holds still.
  */
 function holdsStill(scene: FoldScene, at: readonly [number, number]): boolean {
-  const face = scene.faces.findIndex((candidate) => inside(candidate.points.map((k) => scene.sheet_points[k]!), at));
-  const same = (a: FoldIsometry, b: FoldIsometry) => a.every((value, k) => Math.abs(value - b[k]!) < 1e-9);
+  const face = scene.faces.findIndex((candidate) =>
+    inside(
+      candidate.points.map((k) => scene.sheet_points[k]!),
+      at
+    )
+  );
+  const same = (a: FoldIsometry, b: FoldIsometry) =>
+    a.every((value, k) => Math.abs(value - b[k]!) < 1e-9);
   return face >= 0 && same(scene.face_transforms[face]!, scene.view_transform);
 }
 
@@ -172,11 +227,16 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
       reader: withFoldCursor(reader, document, 'last'),
     });
     const { deps, sent } = handOffDeps(session);
-    for (const [cursor, count] of [['last', 2], ['first', 1]] as const) {
+    for (const [cursor, count] of [
+      ['last', 2],
+      ['first', 1],
+    ] as const) {
       source.set({ reader: withFoldCursor(reader, document, cursor) });
       await expect(sendFoldSequenceToEdit(deps)).resolves.toBe(true);
       const fold = JSON.parse(sent.at(-1)!) as { edges_assignment: string[] };
-      expect(fold.edges_assignment.filter((assignment) => assignment !== 'B')).toEqual(Array(count).fill('U'));
+      expect(fold.edges_assignment.filter((assignment) => assignment !== 'B')).toEqual(
+        Array(count).fill('U')
+      );
       // The CP kernel can read the exact payload handed to Edit.
       const handle = load_fold_file(sent.at(-1)!);
       try {
@@ -211,7 +271,10 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
         value: {
           status: 'ok',
           summary: {
-            counts: { mountain: node.summary?.creases.mountain, valley: node.summary?.creases.valley },
+            counts: {
+              mountain: node.summary?.creases.mountain,
+              valley: node.summary?.creases.valley,
+            },
             diff: { added: [], reversed: [], unfolded: [], refolded: [] },
             layers: null,
           },
@@ -220,10 +283,86 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
     }
   });
 
+  it.each([
+    { eye: [-1, 0, 0], expected: 'front', edgeOn: false },
+    { eye: [1, 0, 0], expected: 'back', edgeOn: false },
+    { eye: [0, 0, 1], expected: 'back', edgeOn: true },
+  ] as const)(
+    'imports a linked square onto a raised panel viewed from $eye',
+    async ({ eye, expected, edgeOn }) => {
+      const { source, session } = await setup();
+      // Stand the right half of a square up, then lift the left half towards it.
+      // The right half now anchors the next import and its front faces left.
+      const line = {
+        via: 'free',
+        through: [
+          [0.5, 0],
+          [0.5, 1],
+        ],
+      } as const;
+      const fold = { ...valleyAt(0.5), line, landing: { kind: 'outer' } } as const;
+      const document = sequenceOf([
+        step('raise', null, { ...fold, moving: [0.75, 0.5], on: [0.75, 0.5], angle: 90 }),
+        step('lift', 'raise', { ...fold, moving: [0.25, 0.5], on: [0.25, 0.5], angle: 45 }),
+      ]);
+      const reader = withFoldCursor(initialFoldReaderState(document.id), document, 'lift');
+      source.set({ held: { document, readOnlyRaw: null }, reader });
+      let editRevision = 'selected-square';
+      const flow = createFoldImportFlow({
+        session,
+        orbitOf: () => lookingFrom(eye),
+        editFoldedFigure: async () => null,
+        projectCp: async () => ({
+          source: {
+            format: 'cp',
+            text: '1 0 0 1 0\n1 1 0 1 1\n1 1 1 0 1\n1 0 1 0 0\n3 0 0.5 1 0.5\n',
+          },
+          link: { documentId: 'crease-pattern', revision: editRevision },
+          current: () => true,
+        }),
+      });
+      flows.push(flow);
+      await flow.open({ kind: 'project-cp' });
+      if (edgeOn) {
+        expect(flow.store.getState()).toMatchObject({
+          phase: 'refused',
+          refusal: { refused: { refusal: { code: 'import_needs_up' } } },
+        });
+        expect(source.read().held!.document.steps).toHaveLength(2);
+        // A later edit while choosing the side must not replace the pattern already picked.
+        editRevision = 'later-edit';
+        await flow.chooseUp(expected);
+      }
+      expect(await settled(flow)).toMatchObject({ phase: 'done' });
+      const saved = source.read().held!;
+      const jump = saved.document.steps[2]!;
+      expect(jump).toMatchObject({
+        parent: 'lift',
+        op: {
+          kind: 'cp-jump',
+          origin: 'project_cp',
+          up: expected,
+          source: { revision: 'selected-square' },
+        },
+      });
+      const committed = selectFoldCursorNode(session.store.getState()).fingerprint;
+      source.set({ held: readFoldSequence(writeFoldSequence(saved))!, loadId: 2 });
+      await settle(20);
+      expect(selectFoldCursorNode(session.store.getState())).toMatchObject({
+        status: 'ok',
+        fingerprint: committed,
+      });
+    }
+  );
+
   it('imports a crease pattern file from the fixtures', async () => {
     const { flow, source } = await setup();
     const bytes = new Uint8Array(readFileSync(resolve(FIXTURES, 'oriedita/solution_sample_1.cp')));
-    await flow.open({ kind: 'file', name: 'solution_sample_1.cp', source: foldImportFileSource('solution_sample_1.cp', bytes) });
+    await flow.open({
+      kind: 'file',
+      name: 'solution_sample_1.cp',
+      source: foldImportFileSource('solution_sample_1.cp', bytes),
+    });
     const state = await settled(flow);
     if (state.phase === 'choosing') {
       for (let guard = 0; guard < 64; guard++) {
@@ -247,7 +386,10 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
     expect(pictures.length).toBe(1);
     for (const preview of pictures) {
       expect(preview.status).toBe('ready');
-      if (preview.status === 'ready') expect(foldStatePictureUrl(preview.scene, DEFAULT_PAPER_STYLE)).toMatch(/^data:image\/svg\+xml/);
+      if (preview.status === 'ready')
+        expect(foldStatePictureUrl(preview.scene, DEFAULT_PAPER_STYLE)).toMatch(
+          /^data:image\/svg\+xml/
+        );
     }
     const last = state.opened.components.findIndex((component) => component.orders > 1);
     flow.choose(last, state.opened.components[last]!.orders - 1);
@@ -279,7 +421,9 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
 
   it('exports a path through 3D states, each as a 3D frame, and Edit opens its root with the open angles (raise-flap-3d.osf)', async () => {
     const { source, session } = await setup();
-    const project = parseNativeProjectFile(readFileSync(resolve(FIXTURES, 'fold-examples/raise-flap-3d.osf'), 'utf8'));
+    const project = parseNativeProjectFile(
+      readFileSync(resolve(FIXTURES, 'fold-examples/raise-flap-3d.osf'), 'utf8')
+    );
     const [held] = readFoldSequences(project.workspace.foldSequences);
     if (!held) throw new Error('the fixture holds no sequence');
     // The reader as the file opens: the newest branch, the right half raised and then the corner beside it.
@@ -305,7 +449,8 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
       { schema: 2, step: 1 },
       { schema: 2, step: 2 },
     ]);
-    const open = (frame: Frame) => frame.edges_foldAngle.filter((angle) => angle !== 0 && Math.abs(angle) !== 180);
+    const open = (frame: Frame) =>
+      frame.edges_foldAngle.filter((angle) => angle !== 0 && Math.abs(angle) !== 180);
     expect(frames.map(open)).toEqual([[], [90], [90, 90]]);
     for (const frame of frames.slice(1)) {
       expect(frame.frame_attributes).toEqual(['3D', 'manifold', 'orientable', 'convexFaces']);
@@ -334,12 +479,35 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
 
   it('replays linked snapshots offline and marks affected descendants after an explicit update', async () => {
     const { source, session } = await setup();
-    const half = JSON.stringify({ vertices_coords: [[0,0],[1,0],[1,1],[0,1],[.5,0],[.5,1]],
-      edges_vertices: [[0,4],[4,1],[1,2],[2,5],[5,3],[3,0],[4,5]],
-      edges_assignment: ['B','B','B','B','B','B','V'] });
+    const half = JSON.stringify({
+      vertices_coords: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+        [0.5, 0],
+        [0.5, 1],
+      ],
+      edges_vertices: [
+        [0, 4],
+        [4, 1],
+        [1, 2],
+        [2, 5],
+        [5, 3],
+        [3, 0],
+        [4, 5],
+      ],
+      edges_assignment: ['B', 'B', 'B', 'B', 'B', 'B', 'V'],
+    });
     const link = { documentId: 'crease-pattern', revision: 'saved' };
-    const flow = createFoldImportFlow({ session, editFoldedFigure: async () => null,
-      projectCp: async () => ({ source: { format: 'fold', text: half }, link, current: () => true }),
+    const flow = createFoldImportFlow({
+      session,
+      editFoldedFigure: async () => null,
+      projectCp: async () => ({
+        source: { format: 'fold', text: half },
+        link,
+        current: () => true,
+      }),
     });
     flows.push(flow);
     await flow.open({ kind: 'project-cp' });
@@ -354,23 +522,66 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
     source.set({ held: saved, loadId: 2 });
     await settle(20);
     expect(selectFoldCursorNode(session.store.getState()).fingerprint).toBe(before);
-    const child = source.commit({ parent: collapse.id, op: { kind: 'turn', axis: 'vertical' } }, 2)!;
+    const child = source.commit(
+      { parent: collapse.id, op: { kind: 'turn', axis: 'vertical' } },
+      2
+    )!;
     await settle(20);
     const childFingerprint = selectFoldCursorNode(session.store.getState()).fingerprint!;
-    const branch = source.commit({ parent: collapse.id, op: { kind: 'unfold', crease: [.5, .25],
-      direction: 'valley', seed: { scope: 'depth', at: [.25, .25], layers: 1 } } }, 2)!;
+    const branch = source.commit(
+      {
+        parent: collapse.id,
+        op: {
+          kind: 'unfold',
+          crease: [0.5, 0.25],
+          direction: 'valley',
+          seed: { scope: 'depth', at: [0.25, 0.25], layers: 1 },
+        },
+      },
+      2
+    )!;
     await settle(20);
     expect(session.store.getState().nodes.get(branch)?.status).toBe('ok');
     const doc = source.read().held!.document;
-    const expectedDoc = { ...doc, steps: doc.steps.map(node => node.id === child ? { ...node, expect: childFingerprint } : node) };
+    const expectedDoc = {
+      ...doc,
+      steps: doc.steps.map((node) =>
+        node.id === child ? { ...node, expect: childFingerprint } : node
+      ),
+    };
     source.set({ held: { document: expectedDoc, readOnlyRaw: null } });
     await settle(10);
-    const simple = JSON.stringify({ vertices_coords: [[0,0],[1,0],[1,1],[0,1]],
-      edges_vertices: [[0,1],[1,2],[2,3],[3,0]], edges_assignment: ['B','B','B','B'] });
-    const update = createFoldImportFlow({ session, editFoldedFigure: async () => null,
-      projectCp: async () => ({ source: { format: 'fold', text: simple }, link: { ...link, revision: 'new' },
-        at: null, current: () => true, replace: (landed) => {
-          const document = updateFoldCollapse(expectedDoc, collapse.id, collapse.op as import('../document/foldSequenceDocument').FoldCpJumpOp, landed.op, landed.fingerprint);
+    const simple = JSON.stringify({
+      vertices_coords: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+      edges_vertices: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+      ],
+      edges_assignment: ['B', 'B', 'B', 'B'],
+    });
+    const update = createFoldImportFlow({
+      session,
+      editFoldedFigure: async () => null,
+      projectCp: async () => ({
+        source: { format: 'fold', text: simple },
+        link: { ...link, revision: 'new' },
+        at: null,
+        current: () => true,
+        replace: (landed) => {
+          const document = updateFoldCollapse(
+            expectedDoc,
+            collapse.id,
+            collapse.op as import('../document/foldSequenceDocument').FoldCpJumpOp,
+            landed.op,
+            landed.fingerprint
+          );
           source.set({ held: { document, readOnlyRaw: null } });
           return document !== expectedDoc;
         },
@@ -384,7 +595,9 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
     expect(source.read().held!.document.steps[1]).toMatchObject({ expect: childFingerprint });
     expect(session.store.getState().nodes.get(branch)).toMatchObject({ status: 'broken' });
     // The other branch remains in the document with its old expectation.
-    source.set({ reader: withFoldCursor(source.read().reader!, source.read().held!.document, child) });
+    source.set({
+      reader: withFoldCursor(source.read().reader!, source.read().held!.document, child),
+    });
     await settle(20);
     expect(session.store.getState().nodes.get(child)).toMatchObject({ status: 'changed' });
   });
@@ -392,15 +605,25 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
   it('holds still the face under a spot picked in Edit on a first import, and the saved step holds it again', async () => {
     // The pleated strip as Edit hands a sheet to Fold: the CP kernel's FOLD of
     // it, which the kernel's reader moves and scales into its frame again.
-    const handle = load_cp(readFileSync(resolve(FIXTURES, 'oristudio-cp/pleated-strip.cp'), 'utf8'), 'strip');
+    const handle = load_cp(
+      readFileSync(resolve(FIXTURES, 'oristudio-cp/pleated-strip.cp'), 'utf8'),
+      'strip'
+    );
     const text = export_fold(handle);
     free_document(handle);
     const link = { documentId: 'crease-pattern', revision: 'saved' };
     /** The strip imported into an empty sequence holding `held`: its step, fingerprint and picture. */
     const importStrip = async (held?: FoldHeldOnPaper) => {
       const { source, session } = await setup();
-      const flow = createFoldImportFlow({ session, editFoldedFigure: async () => null,
-        projectCp: async () => ({ source: { format: 'fold', text }, link, current: () => true, ...(held ? { held } : {}) }),
+      const flow = createFoldImportFlow({
+        session,
+        editFoldedFigure: async () => null,
+        projectCp: async () => ({
+          source: { format: 'fold', text },
+          link,
+          current: () => true,
+          ...(held ? { held } : {}),
+        }),
       });
       flows.push(flow);
       await flow.open({ kind: 'project-cp' });
@@ -412,7 +635,13 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
       // The strip folds flat: its picture is a flat scene.
       const flat = flatSceneOf(scene.value);
       if (!flat) throw new Error('the strip lands flat');
-      return { source, session, op: jump.op, scene: flat, fingerprint: selectFoldCursorNode(session.store.getState()).fingerprint };
+      return {
+        source,
+        session,
+        op: jump.op,
+        scene: flat,
+        fingerprint: selectFoldCursorNode(session.store.getState()).fingerprint,
+      };
     };
 
     const middle = await importStrip();
@@ -420,7 +649,10 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
     // Inside face 8 of Edit's fold of the strip, (−40, 40) on its paper
     // (−100..100 across, −160..160 down): across the paper from face 9, which
     // holds the middle (`tests/fixtures`' evidence, hold-still-face).
-    const held = foldHeldOnPaper({ x: -40, y: 40 }, { minX: -100, minY: -160, maxX: 100, maxY: 160 })!;
+    const held = foldHeldOnPaper(
+      { x: -40, y: 40 },
+      { minX: -100, minY: -160, maxX: 100, maxY: 160 }
+    )!;
     const picked = await importStrip(held);
     const heldAt = picked.op.heldAt;
     if (!heldAt) throw new Error('the step keeps the spot it held');
@@ -436,19 +668,28 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
     expect(written.steps[0]!.op.heldAt).toEqual(heldAt);
     picked.source.set({ held: readFoldSequence(written)!, loadId: 2 });
     await settle(20);
-    expect(selectFoldCursorNode(picked.session.store.getState())).toMatchObject({ status: 'ok', fingerprint: picked.fingerprint });
+    expect(selectFoldCursorNode(picked.session.store.getState())).toMatchObject({
+      status: 'ok',
+      fingerprint: picked.fingerprint,
+    });
 
     // The same step from before held faces, no `heldAt`, replays as it always did: the middle held.
     delete written.steps[0]!.op.heldAt;
     picked.source.set({ held: readFoldSequence(written)!, loadId: 3 });
     await settle(20);
-    expect(selectFoldCursorNode(picked.session.store.getState()).fingerprint).toBe(middle.fingerprint);
+    expect(selectFoldCursorNode(picked.session.store.getState()).fingerprint).toBe(
+      middle.fingerprint
+    );
   });
 
   it('says why a pattern that does not fold flat was refused', async () => {
     const { flow, source } = await setup();
     const bytes = new Uint8Array(readFileSync(resolve(FIXTURES, 'precrease/divergence-1.cp')));
-    await flow.open({ kind: 'file', name: 'divergence-1.cp', source: foldImportFileSource('divergence-1.cp', bytes) });
+    await flow.open({
+      kind: 'file',
+      name: 'divergence-1.cp',
+      source: foldImportFileSource('divergence-1.cp', bytes),
+    });
     const state = await settled(flow);
     expect(state).toMatchObject({ phase: 'refused', refusal: { kind: 'engine' } });
     expect(source.commits).toEqual([]);
@@ -460,19 +701,35 @@ describe.skipIf(!available)('Import starting sheet over the built bridge', () =>
   const outline = (corners: [number, number][]) =>
     JSON.stringify({
       vertices_coords: [...corners, [0.1, 0.1], [0.2, 0.9]],
-      edges_vertices: [...corners.map((_, i) => [i, (i + 1) % corners.length]), [corners.length, corners.length + 1]],
+      edges_vertices: [
+        ...corners.map((_, i) => [i, (i + 1) % corners.length]),
+        [corners.length, corners.length + 1],
+      ],
       edges_assignment: [...corners.map(() => 'B'), 'M'],
     });
 
   it('takes a hexagon’s outline as a sheet the engine then starts a sequence on', async () => {
     const { session, source } = await setup();
     const adopted: FoldPaperShape[] = [];
-    const flow = createFoldStartingSheetFlow({ session, adopt: (shape) => (adopted.push(shape), true) });
+    const flow = createFoldStartingSheetFlow({
+      session,
+      adopt: (shape) => (adopted.push(shape), true),
+    });
     const h = Math.sqrt(3) / 2;
     await flow.open({
       kind: 'file',
       name: 'hexagon.fold',
-      source: { format: 'fold', text: outline([[-1, 0], [-0.5, -h], [0.5, -h], [1, 0], [0.5, h], [-0.5, h]]) },
+      source: {
+        format: 'fold',
+        text: outline([
+          [-1, 0],
+          [-0.5, -h],
+          [0.5, -h],
+          [1, 0],
+          [0.5, h],
+          [-0.5, h],
+        ]),
+      },
     });
     await settle();
     expect(flow.store.getState()).toMatchObject({ phase: 'done', changed: true });
@@ -482,7 +739,10 @@ describe.skipIf(!available)('Import starting sheet over the built bridge', () =>
     expect(shape.points).toHaveLength(6);
     // The sheet replays: a sequence on it lands its flat sheet.
     const document = { ...createFoldSequence({ shape, startSide: 'front' }, 'Hexagon'), steps: [] };
-    source.set({ held: { document, readOnlyRaw: null }, reader: withFoldCursor(initialFoldReaderState(document.id), document, null) });
+    source.set({
+      held: { document, readOnlyRaw: null },
+      reader: withFoldCursor(initialFoldReaderState(document.id), document, null),
+    });
     await settle(20);
     expect(session.store.getState().sheet.status).toBe('ok');
     flow.dispose();
@@ -492,9 +752,26 @@ describe.skipIf(!available)('Import starting sheet over the built bridge', () =>
     const { session } = await setup();
     const adopt = vi.fn(() => true);
     const flow = createFoldStartingSheetFlow({ session, adopt });
-    await flow.open({ kind: 'file', name: 'ell.fold', source: { format: 'fold', text: outline([[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]]) } });
+    await flow.open({
+      kind: 'file',
+      name: 'ell.fold',
+      source: {
+        format: 'fold',
+        text: outline([
+          [0, 0],
+          [2, 0],
+          [2, 1],
+          [1, 1],
+          [1, 2],
+          [0, 2],
+        ]),
+      },
+    });
     await settle();
-    expect(flow.store.getState()).toMatchObject({ phase: 'refused', refusal: { code: 'sheet_not_convex' } });
+    expect(flow.store.getState()).toMatchObject({
+      phase: 'refused',
+      refusal: { code: 'sheet_not_convex' },
+    });
     expect(adopt).not.toHaveBeenCalled();
     flow.dispose();
   });

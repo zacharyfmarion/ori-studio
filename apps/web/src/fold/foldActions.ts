@@ -201,7 +201,10 @@ export function foldDeleteStepLabel(t: TFunction, followers: number): string {
 /** Why nothing can be added after the step, or null when something can. */
 function addStepBlock(t: TFunction, context: FoldActionContext): string | null {
   if (context.readOnly) {
-    return t('panels:fold.actions.readOnlyHint', 'Made with a newer Ori Studio: this sequence opens read-only.');
+    return t(
+      'panels:fold.actions.readOnlyHint',
+      'Made with a newer Ori Studio: this sequence opens read-only.'
+    );
   }
   return stateBlock(t, context.state);
 }
@@ -236,7 +239,10 @@ function pathBlock(t: TFunction, path: FoldStateStatus, stepCount: number): stri
     case 'broken':
       return t('panels:fold.actions.pathBrokenHint', 'A step on this path no longer folds.');
     case 'locked':
-      return t('panels:fold.actions.pathLockedHint', 'A step on this path was made with a newer Ori Studio.');
+      return t(
+        'panels:fold.actions.pathLockedHint',
+        'A step on this path was made with a newer Ori Studio.'
+      );
   }
 }
 
@@ -246,7 +252,10 @@ function pathBlock(t: TFunction, path: FoldStateStatus, stepCount: number): stri
  */
 function diagramBlock(t: TFunction, context: FoldActionContext): string | null {
   if (context.step === null) {
-    return t('panels:fold.toDiagram.sheetHint', 'The flat sheet is where the steps start: fold a step to send it.');
+    return t(
+      'panels:fold.toDiagram.sheetHint',
+      'The flat sheet is where the steps start: fold a step to send it.'
+    );
   }
   return stateBlock(t, context.state);
 }
@@ -270,7 +279,9 @@ function importBlock(t: TFunction, context: FoldActionContext): string | null {
 export function buildFoldActions(context: FoldActionContext, deps: FoldActionDeps): FoldAction[] {
   const { t } = deps;
   const addBlock = addStepBlock(t, context);
-  const branchNote = context.atTip ? undefined : t('panels:fold.actions.startsBranch', 'Starts a new branch');
+  const branchNote = context.atTip
+    ? undefined
+    : t('panels:fold.actions.startsBranch', 'Starts a new branch');
   const outBlock = pathBlock(t, context.path, context.stepCount);
   // A 3D step goes with its angles and its order, to Edit's 3D figure
   // (`implementation-plans/fold-3d-folds.md`, "Send to Edit").
@@ -336,17 +347,30 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
     },
     // Unfold to step and Repeat take their tools in hand, which preview what their windows set.
     ...(['unfold-last', 'unfold-to'] as const).map((id): FoldCommand => ({
-      kind: 'command', id, icon: 'unfold-to',
-      label: id === 'unfold-last'
-        ? t('panels:fold.return.last', 'Unfold last step')
-        : t('panels:fold.return.open', 'Unfold to step…'),
+      kind: 'command',
+      id,
+      icon: 'unfold-to',
+      label:
+        id === 'unfold-last'
+          ? t('panels:fold.return.last', 'Unfold last step')
+          : t('panels:fold.return.open', 'Unfold to step…'),
       disabled: addBlock !== null || step === null,
-      hint: addBlock ?? (step === null ? t('panels:fold.return.empty', 'Fold a step first.') : undefined),
+      hint:
+        addBlock ??
+        (step === null ? t('panels:fold.return.empty', 'Fold a step first.') : undefined),
       note: branchNote,
       run: () => deps.unfold(id === 'unfold-last'),
     })),
-    { kind: 'command', id: 'repeat', icon: 'repeat', label: t('panels:fold.repeat.open', 'Repeat…'),
-      disabled: addBlock !== null || step === null || !deps.repeat, hint: addBlock ?? undefined, note: branchNote, run: () => deps.repeat?.() },
+    {
+      kind: 'command',
+      id: 'repeat',
+      icon: 'repeat',
+      label: t('panels:fold.repeat.open', 'Repeat…'),
+      disabled: addBlock !== null || step === null || !deps.repeat,
+      hint: addBlock ?? undefined,
+      note: branchNote,
+      run: () => deps.repeat?.(),
+    },
     { kind: 'separator', id: 'after-turns' },
     {
       kind: 'command',
@@ -381,7 +405,11 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
     },
     // A 3D state is written as a 3D frame (`implementation-plans/fold-3d-folds.md`, "FOLD export").
     outCommand('export-fold', t('panels:fold.actions.exportFold', 'Export FOLD…'), deps.exportFold),
-    outCommand('export-steps', t('panels:fold.actions.exportSteps', 'Export steps…'), deps.exportSteps),
+    outCommand(
+      'export-steps',
+      t('panels:fold.actions.exportSteps', 'Export steps…'),
+      deps.exportSteps
+    ),
     { kind: 'separator', id: 'before-delete' },
     {
       kind: 'command',
@@ -392,9 +420,15 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       disabled: step === null || context.readOnly,
       hint:
         step === null
-          ? t('panels:fold.actions.sheetHint', 'The flat sheet is where the steps start: there is no step to delete.')
+          ? t(
+              'panels:fold.actions.sheetHint',
+              'The flat sheet is where the steps start: there is no step to delete.'
+            )
           : context.readOnly
-            ? t('panels:fold.actions.readOnlyHint', 'Made with a newer Ori Studio: this sequence opens read-only.')
+            ? t(
+                'panels:fold.actions.readOnlyHint',
+                'Made with a newer Ori Studio: this sequence opens read-only.'
+              )
             : undefined,
       danger: true,
       run: () => {
@@ -405,6 +439,11 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
 }
 
 /** The command with `id`, for a surface that places one verb on its own. */
-export function foldCommand(actions: readonly FoldAction[], id: FoldCommandId): FoldCommand | undefined {
-  return actions.find((action): action is FoldCommand => action.kind === 'command' && action.id === id);
+export function foldCommand(
+  actions: readonly FoldAction[],
+  id: FoldCommandId
+): FoldCommand | undefined {
+  return actions.find(
+    (action): action is FoldCommand => action.kind === 'command' && action.id === id
+  );
 }

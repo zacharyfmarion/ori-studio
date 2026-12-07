@@ -22,8 +22,16 @@
  *
  * Pure: no React, no DOM, no worker.
  */
-import { projectViewPoint, toViewSpace, viewDepthAxis, type CameraUniforms } from '@treemaker/origami-simulator';
-import { FOLDED_3D_FACE_ATTR_STRIDE, type OristudioCpFolded3dRenderModel } from '../../../engine/oristudioCpTypes';
+import {
+  projectViewPoint,
+  toViewSpace,
+  viewDepthAxis,
+  type CameraUniforms,
+} from '@treemaker/origami-simulator';
+import {
+  FOLDED_3D_FACE_ATTR_STRIDE,
+  type OristudioCpFolded3dRenderModel,
+} from '../../../engine/oristudioCpTypes';
 import { toSimBasis, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import { spatialScreenIndex } from '../../../paper3d/spatialScreenIndex';
 import type { Vec3 } from './foldPlacedCamera';
@@ -73,13 +81,20 @@ export function foldMaterialQueries(
   const material = render.material;
   if (!mesh.spatial || !material) return null;
   const index = spatialScreenIndex(mesh, camera, material.sheet);
-  const vertex = (v: number): Vec3 => [mesh.positions[v * 3] ?? 0, mesh.positions[v * 3 + 1] ?? 0, mesh.positions[v * 3 + 2] ?? 0];
+  const vertex = (v: number): Vec3 => [
+    mesh.positions[v * 3] ?? 0,
+    mesh.positions[v * 3 + 1] ?? 0,
+    mesh.positions[v * 3 + 2] ?? 0,
+  ];
   return {
     planeOf: (face) => index.planeOf(face),
     pick: (px) => {
       const hit = index.pick([px[0], px[1]]);
       if (!hit) return null;
-      const corners = mesh.topology.faceIndices.slice(hit.triangle * 3, hit.triangle * 3 + 3) as ArrayLike<number>;
+      const corners = mesh.topology.faceIndices.slice(
+        hit.triangle * 3,
+        hit.triangle * 3 + 3
+      ) as ArrayLike<number>;
       const at: [number, number, number] = [0, 0, 0];
       for (let k = 0; k < 3; k += 1) {
         const p = vertex(corners[k] ?? 0);
@@ -120,7 +135,11 @@ interface FacePlace {
   ring: readonly (readonly [number, number])[];
 }
 
-function insideConvex(ring: readonly (readonly [number, number])[], [x, y]: FoldMaterialSheet, epsilon: number): boolean {
+function insideConvex(
+  ring: readonly (readonly [number, number])[],
+  [x, y]: FoldMaterialSheet,
+  epsilon: number
+): boolean {
   let sign = 0;
   for (let k = 0; k < ring.length; k += 1) {
     const [ax, ay] = ring[k]!;
@@ -165,7 +184,9 @@ export function foldSkinsQueries(
     let area = 0;
     for (let b = 1; b < ring.length; b += 1) {
       for (let c = b + 1; c < ring.length; c += 1) {
-        const cross = (sheet[b]![0] - sheet[0]![0]) * (sheet[c]![1] - sheet[0]![1]) - (sheet[b]![1] - sheet[0]![1]) * (sheet[c]![0] - sheet[0]![0]);
+        const cross =
+          (sheet[b]![0] - sheet[0]![0]) * (sheet[c]![1] - sheet[0]![1]) -
+          (sheet[b]![1] - sheet[0]![1]) * (sheet[c]![0] - sheet[0]![0]);
         if (Math.abs(cross) > area) {
           area = Math.abs(cross);
           best = [0, b, c];
@@ -175,7 +196,12 @@ export function foldSkinsQueries(
     if (!best || !(area > 1e-24)) return null;
     const [a, b, c] = best;
     const s0 = sheet[a]!;
-    const e = [sheet[b]![0] - s0[0], sheet[b]![1] - s0[1], sheet[c]![0] - s0[0], sheet[c]![1] - s0[1]] as const;
+    const e = [
+      sheet[b]![0] - s0[0],
+      sheet[b]![1] - s0[1],
+      sheet[c]![0] - s0[0],
+      sheet[c]![1] - s0[1],
+    ] as const;
     const det = e[0] * e[3] - e[2] * e[1];
     const inv = [e[3] / det, -e[2] / det, -e[1] / det, e[0] / det] as const;
     const p0 = vertex(ring[a]!);
@@ -207,7 +233,10 @@ export function foldSkinsQueries(
     const r2 = r[0] * place.d2[0] + r[1] * place.d2[1] + r[2] * place.d2[2];
     const alpha = place.gram[0] * r1 + place.gram[1] * r2;
     const beta = place.gram[1] * r1 + place.gram[2] * r2;
-    return [place.s0[0] + alpha * place.e[0] + beta * place.e[2], place.s0[1] + alpha * place.e[1] + beta * place.e[3]];
+    return [
+      place.s0[0] + alpha * place.e[0] + beta * place.e[2],
+      place.s0[1] + alpha * place.e[1] + beta * place.e[3],
+    ];
   };
 
   // Every mesh vertex projected once: x, y in px, and the reciprocal eye distance (larger nearer); NaN behind the near plane.
@@ -217,7 +246,12 @@ export function foldSkinsQueries(
   const sy = new Float64Array(count);
   const sd = new Float64Array(count);
   for (let v = 0; v < count; v += 1) {
-    const view = toViewSpace(mesh.positions[v * 3]!, mesh.positions[v * 3 + 1]!, mesh.positions[v * 3 + 2]!, camera);
+    const view = toViewSpace(
+      mesh.positions[v * 3]!,
+      mesh.positions[v * 3 + 1]!,
+      mesh.positions[v * 3 + 2]!,
+      camera
+    );
     if (camera.camDist - view[2] < near) {
       sx[v] = sy[v] = sd[v] = NaN;
       continue;
@@ -240,16 +274,19 @@ export function foldSkinsQueries(
     }
     return lo;
   };
-  const planeOf = (face: number): number => render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE] ?? -1;
+  const planeOf = (face: number): number =>
+    render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE] ?? -1;
 
   // The skins the eye sees, one per plane, as the draw passes choose them, and the cells no skin holds.
   const axis = viewDepthAxis(camera.rotation);
   const runs: { start: number; count: number }[] = [];
   for (const skin of mesh.skins) {
     const depth = skin.up[0] * axis[0] + skin.up[1] * axis[1] + skin.up[2] * axis[2];
-    if (skin.side === 1 ? depth >= 0 : depth < 0) runs.push({ start: skin.faceIndexStart, count: skin.faceIndexCount });
+    if (skin.side === 1 ? depth >= 0 : depth < 0)
+      runs.push({ start: skin.faceIndexStart, count: skin.faceIndexCount });
   }
-  if (mesh.undetermined.faceIndexCount > 0) runs.push({ start: mesh.undetermined.faceIndexStart, count: mesh.undetermined.faceIndexCount });
+  if (mesh.undetermined.faceIndexCount > 0)
+    runs.push({ start: mesh.undetermined.faceIndexStart, count: mesh.undetermined.faceIndexCount });
 
   // Those triangles, bucketed by screen cell.
   const indices = mesh.topology.faceIndices;
@@ -271,8 +308,12 @@ export function foldSkinsQueries(
       maxY = Math.max(maxY, sy[a]!, sy[b]!, sy[c]!);
     }
   }
-  const columns = Number.isFinite(minX) ? Math.max(1, Math.min(512, Math.ceil((maxX - minX) / CELL_PX))) : 1;
-  const rows = Number.isFinite(minY) ? Math.max(1, Math.min(512, Math.ceil((maxY - minY) / CELL_PX))) : 1;
+  const columns = Number.isFinite(minX)
+    ? Math.max(1, Math.min(512, Math.ceil((maxX - minX) / CELL_PX)))
+    : 1;
+  const rows = Number.isFinite(minY)
+    ? Math.max(1, Math.min(512, Math.ceil((maxY - minY) / CELL_PX)))
+    : 1;
   const cellW = (maxX - minX) / columns || 1;
   const cellH = (maxY - minY) / rows || 1;
   const column = (x: number) => Math.min(columns - 1, Math.max(0, Math.floor((x - minX) / cellW)));
@@ -286,12 +327,17 @@ export function foldSkinsQueries(
     const x1 = column(Math.max(sx[a]!, sx[b]!, sx[c]!));
     const y0 = row(Math.min(sy[a]!, sy[b]!, sy[c]!));
     const y1 = row(Math.max(sy[a]!, sy[b]!, sy[c]!));
-    for (let j = y0; j <= y1; j += 1) for (let i = x0; i <= x1; i += 1) cells[j * columns + i]!.push(at);
+    for (let j = y0; j <= y1; j += 1)
+      for (let i = x0; i <= x1; i += 1) cells[j * columns + i]!.push(at);
   }
 
   /** The nearest triangle of the skins seen under a pixel — of one plane's alone, with `plane` — and where on it. */
-  const nearest = (px: readonly [number, number], plane?: number): { face: number; depth: number; at: Vec3 } | null => {
-    if (!(px[0] >= minX - 1 && px[0] <= maxX + 1 && px[1] >= minY - 1 && px[1] <= maxY + 1)) return null;
+  const nearest = (
+    px: readonly [number, number],
+    plane?: number
+  ): { face: number; depth: number; at: Vec3 } | null => {
+    if (!(px[0] >= minX - 1 && px[0] <= maxX + 1 && px[1] >= minY - 1 && px[1] <= maxY + 1))
+      return null;
     let best: { face: number; depth: number; at: Vec3 } | null = null;
     for (const at of cells[row(px[1]) * columns + column(px[0])]!) {
       const a = indices[at]!;
@@ -313,7 +359,11 @@ export function foldSkinsQueries(
       const kb = (w * sd[b]!) / depth;
       const kc = (t * sd[c]!) / depth;
       const point: [number, number, number] = [0, 0, 0];
-      for (const [v, k] of [[a, ka], [b, kb], [c, kc]] as const) {
+      for (const [v, k] of [
+        [a, ka],
+        [b, kb],
+        [c, kc],
+      ] as const) {
         point[0] += k * mesh.positions[v * 3]!;
         point[1] += k * mesh.positions[v * 3 + 1]!;
         point[2] += k * mesh.positions[v * 3 + 2]!;
@@ -351,7 +401,8 @@ export function foldSkinsQueries(
           const own = nearest(point, plane);
           if (own && own.face !== face) {
             const seen = sheetAt(own.face, own.at);
-            if (!seen || Math.hypot(seen[0] - sheet[0], seen[1] - sheet[1]) > 1e-6 * span) return false;
+            if (!seen || Math.hypot(seen[0] - sheet[0], seen[1] - sheet[1]) > 1e-6 * span)
+              return false;
           }
           // Across planes, nearer paper covers it.
           const top = nearest(point);

@@ -128,8 +128,9 @@ describe('reportError', () => {
     expect(client.captureException).toHaveBeenCalledTimes(3);
     for (const [captured, hint] of client.captureException.mock.calls) {
       expect(captured).not.toBeInstanceOf(EngineError);
-      expect((hint as { captureContext: { tags: Record<string, string> } }).captureContext.tags)
-        .not.toHaveProperty('error_code');
+      expect(
+        (hint as { captureContext: { tags: Record<string, string> } }).captureContext.tags
+      ).not.toHaveProperty('error_code');
       expect(hint).not.toHaveProperty('captureContext.fingerprint');
     }
     expect(client.captureException.mock.calls[0]![0]).toBe(error);

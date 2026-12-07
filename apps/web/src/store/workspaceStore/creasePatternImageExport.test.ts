@@ -36,13 +36,17 @@ vi.mock('../../cp-workspace/share/cpShareService', async (importOriginal) => {
 });
 
 vi.mock('../../cp-workspace/sheets/cpSheetArtifacts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../cp-workspace/sheets/cpSheetArtifacts')>();
+  const actual =
+    await importOriginal<typeof import('../../cp-workspace/sheets/cpSheetArtifacts')>();
   return { ...actual, ensureCpSheetArtifacts: sheets.ensureCpSheetArtifacts };
 });
 
 vi.mock('../commandDialogStore', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../commandDialogStore')>();
-  return { ...actual, requestCreasePatternExportOptions: dialogs.requestCreasePatternExportOptions };
+  return {
+    ...actual,
+    requestCreasePatternExportOptions: dialogs.requestCreasePatternExportOptions,
+  };
 });
 
 const FOLD = {
@@ -79,7 +83,9 @@ function fileService(saved: boolean) {
 }
 
 function tracked(event: string): unknown[] {
-  return runtime.track.mock.calls.filter(([name]) => name === event).map(([, properties]) => properties);
+  return runtime.track.mock.calls
+    .filter(([name]) => name === event)
+    .map(([, properties]) => properties);
 }
 
 beforeEach(() => {
@@ -100,22 +106,36 @@ afterEach(() => {
 
 describe('saving a crease pattern as an image', () => {
   it('remembers the folded figure’s style and reports it by kind, for an SVG', async () => {
-    await expect(useWorkspaceStore.getState().exportSvg(fileService(true), WITH_DIAGRAM_FIGURE)).resolves.toBe(
-      true
-    );
+    await expect(
+      useWorkspaceStore.getState().exportSvg(fileService(true), WITH_DIAGRAM_FIGURE)
+    ).resolves.toBe(true);
     expect(useSettingsStore.getState().creasePatternFoldedFigureStyle).toBe('builtin:diagram');
     expect(readJson(FOLDED_FIGURE_KEY, null)).toEqual({ style: 'builtin:diagram' });
     // The figure beside a pattern is remembered apart from the paper exports' options (X12).
     expect(localStorage.getItem(storageKey(STORAGE_KEYS.paperExport))).toBeNull();
-    expect(tracked('crease pattern exported')).toEqual([{ format: 'svg', folded_figure: 'diagram', folded_figure_layer_order: 'default', folded_figure_spread: 'none' }]);
+    expect(tracked('crease pattern exported')).toEqual([
+      {
+        format: 'svg',
+        folded_figure: 'diagram',
+        folded_figure_layer_order: 'default',
+        folded_figure_spread: 'none',
+      },
+    ]);
   });
 
   it('does the same for a PNG', async () => {
-    await expect(useWorkspaceStore.getState().exportPng(fileService(true), WITH_DIAGRAM_FIGURE)).resolves.toBe(
-      true
-    );
+    await expect(
+      useWorkspaceStore.getState().exportPng(fileService(true), WITH_DIAGRAM_FIGURE)
+    ).resolves.toBe(true);
     expect(useSettingsStore.getState().creasePatternFoldedFigureStyle).toBe('builtin:diagram');
-    expect(tracked('crease pattern exported')).toEqual([{ format: 'png', folded_figure: 'diagram', folded_figure_layer_order: 'default', folded_figure_spread: 'none' }]);
+    expect(tracked('crease pattern exported')).toEqual([
+      {
+        format: 'png',
+        folded_figure: 'diagram',
+        folded_figure_layer_order: 'default',
+        folded_figure_spread: 'none',
+      },
+    ]);
   });
 
   it('names a saved preset custom, from the presets Settings holds', async () => {
@@ -129,25 +149,49 @@ describe('saving a crease pattern as an image', () => {
       .getState()
       .exportSvg(fileService(true), { ...WITH_DIAGRAM_FIGURE, foldedFigureStyle: 'user:Mine' });
     expect(useSettingsStore.getState().creasePatternFoldedFigureStyle).toBe('user:Mine');
-    expect(tracked('crease pattern exported')).toEqual([{ format: 'svg', folded_figure: 'custom', folded_figure_layer_order: 'default', folded_figure_spread: 'none' }]);
+    expect(tracked('crease pattern exported')).toEqual([
+      {
+        format: 'svg',
+        folded_figure: 'custom',
+        folded_figure_layer_order: 'default',
+        folded_figure_spread: 'none',
+      },
+    ]);
   });
 
   it('reports no figure as none, and leaves the remembered style alone', async () => {
-    useSettingsStore.getState().rememberCreasePatternFoldedFigure({ style: 'builtin:default', spread: null });
+    useSettingsStore
+      .getState()
+      .rememberCreasePatternFoldedFigure({ style: 'builtin:default', spread: null });
     const withoutFigure = { ...WITH_DIAGRAM_FIGURE, includeFoldedFigure: false };
-    await expect(useWorkspaceStore.getState().exportSvg(fileService(true), withoutFigure)).resolves.toBe(true);
+    await expect(
+      useWorkspaceStore.getState().exportSvg(fileService(true), withoutFigure)
+    ).resolves.toBe(true);
     expect(useSettingsStore.getState().creasePatternFoldedFigureStyle).toBe('builtin:default');
     expect(readJson(FOLDED_FIGURE_KEY, null)).toEqual({ style: 'builtin:default' });
-    expect(tracked('crease pattern exported')).toEqual([{ format: 'svg', folded_figure: 'none', folded_figure_layer_order: 'default', folded_figure_spread: 'none' }]);
+    expect(tracked('crease pattern exported')).toEqual([
+      {
+        format: 'svg',
+        folded_figure: 'none',
+        folded_figure_layer_order: 'default',
+        folded_figure_spread: 'none',
+      },
+    ]);
   });
 
   it('neither remembers nor reports a save the user dismissed', async () => {
     const dismissed = fileService(false);
-    await expect(useWorkspaceStore.getState().exportSvg(dismissed, WITH_DIAGRAM_FIGURE)).resolves.toBe(false);
-    await expect(useWorkspaceStore.getState().exportPng(dismissed, WITH_DIAGRAM_FIGURE)).resolves.toBe(false);
+    await expect(
+      useWorkspaceStore.getState().exportSvg(dismissed, WITH_DIAGRAM_FIGURE)
+    ).resolves.toBe(false);
+    await expect(
+      useWorkspaceStore.getState().exportPng(dismissed, WITH_DIAGRAM_FIGURE)
+    ).resolves.toBe(false);
     expect(dismissed.saveTextFile).toHaveBeenCalledTimes(1);
     expect(dismissed.saveBinaryFile).toHaveBeenCalledTimes(1);
-    expect(useSettingsStore.getState().creasePatternFoldedFigureStyle).toBe(PAPER_EXPORT_STYLE_SLOT);
+    expect(useSettingsStore.getState().creasePatternFoldedFigureStyle).toBe(
+      PAPER_EXPORT_STYLE_SLOT
+    );
     expect(localStorage.getItem(FOLDED_FIGURE_KEY)).toBeNull();
     expect(tracked('crease pattern exported')).toEqual([]);
   });
@@ -169,18 +213,34 @@ describe('saving one pattern of a crease pattern as an image', () => {
         useWorkspaceStore.getState().exportOristudioCpSheet(format, 0, fileService(true))
       ).resolves.toBe(true);
       expect(useSettingsStore.getState().creasePatternFoldedFigureStyle).toBe('builtin:diagram');
-      expect(tracked('crease pattern exported')).toEqual([{ format, folded_figure: 'diagram', folded_figure_layer_order: 'default', folded_figure_spread: 'none' }]);
+      expect(tracked('crease pattern exported')).toEqual([
+        {
+          format,
+          folded_figure: 'diagram',
+          folded_figure_layer_order: 'default',
+          folded_figure_spread: 'none',
+        },
+      ]);
     }
   );
 
   it('says when the figure the dialog drew is in a layer order chosen for it', async () => {
     dialogs.requestCreasePatternExportOptions.mockResolvedValue({
       options: { ...WITH_DIAGRAM_FIGURE, segmentId: 0 },
-      content: { foldedFigure: { schema_version: 1, fixture: null, pass: null, primitives: [] }, grid: null, foldedFigureLayerOrder: 'chosen' },
+      content: {
+        foldedFigure: { schema_version: 1, fixture: null, pass: null, primitives: [] },
+        grid: null,
+        foldedFigureLayerOrder: 'chosen',
+      },
     });
     await useWorkspaceStore.getState().exportOristudioCpSheet('svg', 0, fileService(true));
     expect(tracked('crease pattern exported')).toEqual([
-      { format: 'svg', folded_figure: 'diagram', folded_figure_layer_order: 'chosen', folded_figure_spread: 'none' },
+      {
+        format: 'svg',
+        folded_figure: 'diagram',
+        folded_figure_layer_order: 'chosen',
+        folded_figure_spread: 'none',
+      },
     ]);
   });
 
@@ -191,7 +251,10 @@ describe('saving one pattern of a crease pattern as an image', () => {
       options: {
         ...WITH_DIAGRAM_FIGURE,
         segmentId: 0,
-        foldedFigure: { ...WITH_DIAGRAM_FIGURE.foldedFigure, spread: { ...spread, reveal: [0.8, 0.6] } },
+        foldedFigure: {
+          ...WITH_DIAGRAM_FIGURE.foldedFigure,
+          spread: { ...spread, reveal: [0.8, 0.6] },
+        },
       },
       content: {
         foldedFigure: { schema_version: 1, fixture: null, pass: null, primitives: [] },
@@ -226,15 +289,23 @@ describe('saving one pattern of a crease pattern as an image', () => {
       options: {
         ...WITH_DIAGRAM_FIGURE,
         segmentId: 0,
-        foldedFigure: { ...WITH_DIAGRAM_FIGURE.foldedFigure, spread: { kind: 'depth', amount: 0.05, toward: 'down' } },
+        foldedFigure: {
+          ...WITH_DIAGRAM_FIGURE.foldedFigure,
+          spread: { kind: 'depth', amount: 0.05, toward: 'down' },
+        },
       },
-      content: { foldedFigure: { schema_version: 1, fixture: null, pass: null, primitives: [] }, grid: null },
+      content: {
+        foldedFigure: { schema_version: 1, fixture: null, pass: null, primitives: [] },
+        grid: null,
+      },
     });
     await useWorkspaceStore.getState().exportOristudioCpSheet('svg', 0, fileService(true));
     expect(tracked('crease pattern exported')).toEqual([
       expect.objectContaining({ folded_figure_spread: 'none' }),
     ]);
-    expect((tracked('crease pattern exported')[0] as Record<string, unknown>).spread_render).toBeUndefined();
+    expect(
+      (tracked('crease pattern exported')[0] as Record<string, unknown>).spread_render
+    ).toBeUndefined();
   });
 
   it('reports the default order when no figure was drawn, whatever the dialog held', async () => {
@@ -244,7 +315,12 @@ describe('saving one pattern of a crease pattern as an image', () => {
     });
     await useWorkspaceStore.getState().exportOristudioCpSheet('svg', 0, fileService(true));
     expect(tracked('crease pattern exported')).toEqual([
-      { format: 'svg', folded_figure: 'diagram', folded_figure_layer_order: 'default', folded_figure_spread: 'none' },
+      {
+        format: 'svg',
+        folded_figure: 'diagram',
+        folded_figure_layer_order: 'default',
+        folded_figure_spread: 'none',
+      },
     ]);
   });
 
@@ -252,9 +328,9 @@ describe('saving one pattern of a crease pattern as an image', () => {
     'neither remembers nor reports a %s save the user dismissed',
     async (format) => {
       const dismissed = fileService(false);
-      await expect(useWorkspaceStore.getState().exportOristudioCpSheet(format, 0, dismissed)).resolves.toBe(
-        false
-      );
+      await expect(
+        useWorkspaceStore.getState().exportOristudioCpSheet(format, 0, dismissed)
+      ).resolves.toBe(false);
       expect(localStorage.getItem(FOLDED_FIGURE_KEY)).toBeNull();
       expect(tracked('crease pattern exported')).toEqual([]);
     }
@@ -269,7 +345,14 @@ describe('publishing a crease-pattern share', () => {
       thumbnailUploadToken: 'tok',
     });
     useWorkspaceStore.setState({
-      oristudioCpShareDraft: { segmentId: 0, payload: 'T0NTMQEB', fold: FOLD, segments: [], grid: null, url: null },
+      oristudioCpShareDraft: {
+        segmentId: 0,
+        payload: 'T0NTMQEB',
+        fold: FOLD,
+        segments: [],
+        grid: null,
+        url: null,
+      },
     });
   });
 
@@ -285,7 +368,11 @@ describe('publishing a crease-pattern share', () => {
     expect(useSettingsStore.getState().creasePatternFoldedFigureStyle).toBe('builtin:diagram');
     expect(readJson(FOLDED_FIGURE_KEY, null)).toEqual({ style: 'builtin:diagram' });
     expect(tracked('crease pattern shared')).toEqual([
-      expect.objectContaining({ had_title: true, folded_figure: 'diagram', folded_figure_layer_order: 'default' }),
+      expect.objectContaining({
+        had_title: true,
+        folded_figure: 'diagram',
+        folded_figure_layer_order: 'default',
+      }),
     ]);
   });
 
@@ -325,9 +412,13 @@ describe('publishing a crease-pattern share', () => {
       renderCard: async () => null,
       foldedFigureStyle: null,
     });
-    expect(useSettingsStore.getState().creasePatternFoldedFigureStyle).toBe(PAPER_EXPORT_STYLE_SLOT);
+    expect(useSettingsStore.getState().creasePatternFoldedFigureStyle).toBe(
+      PAPER_EXPORT_STYLE_SLOT
+    );
     expect(localStorage.getItem(FOLDED_FIGURE_KEY)).toBeNull();
-    expect(tracked('crease pattern shared')).toEqual([expect.objectContaining({ folded_figure: 'none' })]);
+    expect(tracked('crease pattern shared')).toEqual([
+      expect.objectContaining({ folded_figure: 'none' }),
+    ]);
   });
 
   it('neither remembers nor reports a share that failed to publish', async () => {

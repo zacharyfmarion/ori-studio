@@ -70,9 +70,8 @@ const { PHONE_MEDIA_QUERY } = await import('../../platform/phoneLayout');
 const { useWorkspaceStore } = await import('../../store/workspaceStore');
 const { useLayoutStore } = await import('../../store/layoutStore');
 const { useSettingsStore } = await import('../../store/settingsStore');
-const { clearReferencesResults, setReferencesFrames } = await import(
-  '../../cp-workspace/references/referencesResults'
-);
+const { clearReferencesResults, setReferencesFrames } =
+  await import('../../cp-workspace/references/referencesResults');
 const { resetReferencesRun } = await import('../../cp-workspace/references/referencesRun');
 const { referencesRevisionKey } = await import('../../cp-workspace/references/useReferencesView');
 
@@ -183,7 +182,10 @@ it('holds its hook order through every mode and run state', () => {
         b: { x: 100, y: 0 },
         cpLineIds: [1],
       } as never),
-    () => store().setReferencesCandidates([{ rank: 0, foldCount: 1, stepCount: 1, err: 0, exact: true }] as never),
+    () =>
+      store().setReferencesCandidates([
+        { rank: 0, foldCount: 1, stepCount: 1, err: 0, exact: true },
+      ] as never),
     () => store().setReferencesRun({ status: 'error', message: 'nope' }),
     () => store().setReferencesRun({ status: 'stale' }),
     () => store().setReferencesRun({ status: 'idle' }),
@@ -328,7 +330,9 @@ it('says a sheet with no creases has nothing to find, and disables the switch', 
       revision: referencesRevisionKey(document1 as never),
       analysis: {
         ...ANALYSIS,
-        components: [{ ...ANALYSIS.components[0], segment_indices: [], border_segment_indices: [0, 1] }],
+        components: [
+          { ...ANALYSIS.components[0], segment_indices: [], border_segment_indices: [0, 1] },
+        ],
       } as never,
     });
     useWorkspaceStore.setState({ oristudioCpDocument: document1 } as never);

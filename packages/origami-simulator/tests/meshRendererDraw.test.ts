@@ -341,7 +341,10 @@ describe('the mask copy, a second element buffer', () => {
   const withMasks = (): MeshTopology => {
     const base = topology();
     const triangle = (t: number) => Array.from(base.faceIndices.subarray(3 * t, 3 * t + 3));
-    return { ...base, maskIndices: Uint32Array.from([...triangle(1), ...triangle(4), ...triangle(0)]) };
+    return {
+      ...base,
+      maskIndices: Uint32Array.from([...triangle(1), ...triangle(4), ...triangle(0)]),
+    };
   };
 
   /**
@@ -375,7 +378,8 @@ describe('the mask copy, a second element buffer', () => {
       return buffer ? data.get(buffer) : undefined;
     };
     /** The VAOs bound so far, by their place in `vaos` (null: none). */
-    const bound = () => bindVao.mock.calls.map(([vao]) => (vao === null ? null : vaos.indexOf(vao)));
+    const bound = () =>
+      bindVao.mock.calls.map(([vao]) => (vao === null ? null : vaos.indexOf(vao)));
     return { vaos, indicesOf, bindVao, bound };
   };
 
@@ -427,8 +431,14 @@ describe('the mask copy, a second element buffer', () => {
     bindVao.mockClear();
     renderer.withDrawBatch(() => {
       for (let i = 0; i < 3; i++) {
-        renderer.render(CAMERA, SETTINGS, null, { clear: false, maskRange: { start: 0, count: 6 } });
-        renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 3, count: 3 } });
+        renderer.render(CAMERA, SETTINGS, null, {
+          clear: false,
+          maskRange: { start: 0, count: 6 },
+        });
+        renderer.render(CAMERA, SETTINGS, null, {
+          clear: false,
+          faceRange: { start: 3, count: 3 },
+        });
       }
     });
     expect(draws).toEqual(
@@ -443,7 +453,9 @@ describe('the mask copy, a second element buffer', () => {
     // And the uniforms once, as for a batch of face draws alone.
     const once = scalar.mock.calls.length;
     scalar.mockClear();
-    renderer.withDrawBatch(() => renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 0, count: 3 } }));
+    renderer.withDrawBatch(() =>
+      renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 0, count: 3 } })
+    );
     expect(scalar.mock.calls.length).toBe(once);
   });
 
@@ -517,7 +529,8 @@ describe('building the edge ribbons', () => {
   it('carries each edge’s erode flags on every vertex of its ribbon', () => {
     const quads = buildEdgeQuads(fanTopology());
     // The border edges never retreat.
-    for (let edge = 0; edge < 4; edge += 1) expect(shrinkOf(quads, edge)).toEqual([0, 0, 0, 0, 0, 0]);
+    for (let edge = 0; edge < 4; edge += 1)
+      expect(shrinkOf(quads, edge)).toEqual([0, 0, 0, 0, 0, 0]);
     // The mountain spoke is a fold, drawn to both its ends.
     expect(shrinkOf(quads, 4)).toEqual([0, 0, 0, 0, 0, 0]);
     // The aux spoke: on the border at the corner, and at the centre it meets
@@ -706,7 +719,6 @@ describe('highlighted triangles', () => {
   });
 });
 
-
 describe('the principal point', () => {
   const principalUploads = (gl: WebGL2RenderingContext) => {
     const vec2 = vi.spyOn(gl, 'uniform2f');
@@ -719,7 +731,11 @@ describe('the principal point', () => {
   it('uploads the camera’s offset to every program it draws with', () => {
     const { core, gl } = recorder();
     const uploads = principalUploads(gl);
-    new MeshRenderer(core, topology()).render({ ...CAMERA, principal: [12, -30] }, { ...SETTINGS, showEdges: true }, null);
+    new MeshRenderer(core, topology()).render(
+      { ...CAMERA, principal: [12, -30] },
+      { ...SETTINGS, showEdges: true },
+      null
+    );
     // Faces and creases both, so the ink stays on its paper.
     expect(uploads()).toEqual([
       [12, -30],
@@ -744,7 +760,8 @@ describe('tinted draws', () => {
   const tintCalls = (gl: WebGL2RenderingContext) => {
     const scalar = vi.spyOn(gl, 'uniform1f');
     const vec3 = vi.spyOn(gl, 'uniform3f');
-    const named = (name: string) => (call: unknown[]) => (call[0] as { name: string } | null)?.name === name;
+    const named = (name: string) => (call: unknown[]) =>
+      (call[0] as { name: string } | null)?.name === name;
     return {
       mixes: () => scalar.mock.calls.filter(named('u_tintMix')).map((call) => call[1]),
       colors: () => vec3.mock.calls.filter(named('u_tintColor')).map((call) => call.slice(1)),
@@ -772,7 +789,11 @@ describe('tinted draws', () => {
     const renderer = new MeshRenderer(core, topology());
     const calls = tintCalls(gl);
     renderer.withDrawBatch(() => {
-      for (let i = 0; i < 5; i++) renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 0, count: 3 } });
+      for (let i = 0; i < 5; i++)
+        renderer.render(CAMERA, SETTINGS, null, {
+          clear: false,
+          faceRange: { start: 0, count: 3 },
+        });
     });
     // The pipeline's one reset when its uniforms are first bound, and no other.
     expect(calls.mixes()).toEqual([0]);
@@ -785,7 +806,11 @@ describe('tinted draws', () => {
     const calls = tintCalls(gl);
     renderer.withDrawBatch(() => {
       for (const tint of [RED, [...RED] as const, undefined, undefined, BLUE, BLUE, RED]) {
-        renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 0, count: 3 }, tint });
+        renderer.render(CAMERA, SETTINGS, null, {
+          clear: false,
+          faceRange: { start: 0, count: 3 },
+          tint,
+        });
       }
     });
     // The bind's reset, then red once (an equal copy is not new), the clear
@@ -827,14 +852,20 @@ describe('tinted draws', () => {
     // stage takes the clip's tint where dot(n, rest) + w > 0. The app's main-thread picture
     // cuts its faces by the same test (`spatialFaceClipSide`, paper3d/spatialFaceFills.ts).
     expect(FACE_VERT).toContain('v_rest = texelFetch(u_originalPosition, texel, 0).xyz;');
-    expect(FACE_FRAG).toContain('if (u_clipOn > 0.5 && dot(u_clipPlane.xyz, v_rest) + u_clipPlane.w > 0.0) tint = u_clipTint;');
+    expect(FACE_FRAG).toContain(
+      'if (u_clipOn > 0.5 && dot(u_clipPlane.xyz, v_rest) + u_clipPlane.w > 0.0) tint = u_clipTint;'
+    );
     expect(FACE_FRAG).toContain('fragColor = vec4(mix(color, tint.rgb, tint.a), u_alpha);');
     // The draw's plane and tint reach those uniforms, and the next draw with no clip turns it off.
     const { core, floats, arrays } = recorder();
     const renderer = new MeshRenderer(core, topology());
     const tintClip = { plane: [0, 0, 1, -0.25], tint: [0.1, 0.3, 0.9, 0.3] } as const;
     renderer.withDrawBatch(() => {
-      renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 0, count: 3 }, tintClip });
+      renderer.render(CAMERA, SETTINGS, null, {
+        clear: false,
+        faceRange: { start: 0, count: 3 },
+        tintClip,
+      });
       expect(floats.get('u_clipOn')).toBe(1);
       expect(arrays.get('u_clipPlane')).toEqual([0, 0, 1, -0.25]);
       expect(arrays.get('u_clipTint')).toEqual([0.1, 0.3, 0.9, 0.3]);
@@ -853,9 +884,16 @@ describe('scoped range draw batches', () => {
     const settings = { ...SETTINGS, showEdges: true };
     renderer.render(CAMERA, settings, null);
     const singleUniforms = scalar.mock.calls.length;
-    scalar.mockClear(); program.mockClear(); draws.length = 0; arrayDraws.length = 0;
+    scalar.mockClear();
+    program.mockClear();
+    draws.length = 0;
+    arrayDraws.length = 0;
     renderer.withDrawBatch(() => {
-      for (let i = 0; i < 10; i++) renderer.render(CAMERA, settings, null, { clear: false, faceRange: { start: 0, count: 3 } });
+      for (let i = 0; i < 10; i++)
+        renderer.render(CAMERA, settings, null, {
+          clear: false,
+          faceRange: { start: 0, count: 3 },
+        });
     });
     expect(scalar).toHaveBeenCalledTimes(singleUniforms);
     expect(draws).toEqual(Array.from({ length: 10 }, () => ({ count: 3, offset: 0 })));
@@ -883,11 +921,13 @@ describe('scoped range draw batches', () => {
       renderer.render(CAMERA, { ...SETTINGS, displacementScale: 2 }, null, { clear: false });
       expect(floats.get('u_displacementScale')).toBe(2);
     });
-    expect(() => renderer.withDrawBatch(() => {
-      renderer.render(CAMERA, SETTINGS, null);
-      gl.colorMask(false, false, false, false);
-      throw new Error('interrupted');
-    })).toThrow('interrupted');
+    expect(() =>
+      renderer.withDrawBatch(() => {
+        renderer.render(CAMERA, SETTINGS, null);
+        gl.colorMask(false, false, false, false);
+        throw new Error('interrupted');
+      })
+    ).toThrow('interrupted');
     expect(bind).toHaveBeenLastCalledWith(null);
     expect(colorMask).toHaveBeenLastCalledWith(true, true, true, true);
     scalar.mockClear();

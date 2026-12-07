@@ -8,7 +8,10 @@ import type {
   OristudioCpFoldSource,
   OristudioCpLineSegment,
 } from '../../engine/oristudioCpTypes';
-import type { LayerOrderFound, LayerOrderResolution } from '../../layer-order/host/hostEngineGateway';
+import type {
+  LayerOrderFound,
+  LayerOrderResolution,
+} from '../../layer-order/host/hostEngineGateway';
 import {
   encodeLayerOrderRecord,
   type LayerOrderAttention,
@@ -23,7 +26,10 @@ import type { StepHoldRequest } from './stepHold';
  * spot was never picked: face 1, writing nothing, as every capture held one
  * before held faces (`stepHold.ts`).
  */
-export const BEFORE_HELD_FACES: StepHoldRequest = Object.freeze({ follow: 'sheet', held: undefined });
+export const BEFORE_HELD_FACES: StepHoldRequest = Object.freeze({
+  follow: 'sheet',
+  held: undefined,
+});
 
 /**
  * A pattern for the capture tests, without a kernel: two bordered squares side
@@ -117,7 +123,16 @@ export function twoSquaresIndex({
   dy = 0,
   lines = TWO_SQUARES,
 }: { left?: boolean; dx?: number; dy?: number; lines?: FixtureLine[] } = {}): CpSheetIndex {
-  const square = (x: number) => [x + dx, dy, x + 100 + dx, dy, x + 100 + dx, 100 + dy, x + dx, 100 + dy];
+  const square = (x: number) => [
+    x + dx,
+    dy,
+    x + 100 + dx,
+    dy,
+    x + 100 + dx,
+    100 + dy,
+    x + dx,
+    100 + dy,
+  ];
   const box = (x: number) => [x + dx, dy, x + 100 + dx, 100 + dy];
   const sheets = left ? [0, 150] : [150];
   const inLeft = lines.map(([ax, , bx]) => (ax + bx) / 2 < 125);
@@ -127,7 +142,9 @@ export function twoSquaresIndex({
     bounds: new Float64Array(sheets.flatMap(box)),
     outlineOffsets: new Uint32Array(sheets.map((_, index) => index * 4).concat(sheets.length * 4)),
     outlineCoords: new Float64Array(sheets.flatMap(square)),
-    lineCounts: new Uint32Array(left ? [leftCount, lines.length - leftCount] : [lines.length - leftCount]),
+    lineCounts: new Uint32Array(
+      left ? [leftCount, lines.length - leftCount] : [lines.length - leftCount]
+    ),
     lineSheet: new Int32Array(lineSheet),
   });
 }
@@ -171,7 +188,10 @@ export function halfFoldKernelScene(): OristudioCpFoldedPaperScene {
 export function halfFoldOnSheetKernelScene({
   flipped = false,
   auxLines = [],
-}: { flipped?: boolean; auxLines?: OristudioCpFoldedPaperScene['aux_lines'] } = {}): OristudioCpFoldedPaperScene {
+}: {
+  flipped?: boolean;
+  auxLines?: OristudioCpFoldedPaperScene['aux_lines'];
+} = {}): OristudioCpFoldedPaperScene {
   const outline = [
     { x: 0, y: 0 },
     { x: 100, y: 0 },
@@ -225,7 +245,12 @@ export function squareRenderSnapshot(): OristudioCpFoldedRenderSnapshot {
       ],
     },
   } as unknown as OristudioCpFoldedRenderPrimitive;
-  return { schema_version: 1, fixture: null, pass: null, primitives: [primitive] } as unknown as OristudioCpFoldedRenderSnapshot;
+  return {
+    schema_version: 1,
+    fixture: null,
+    pass: null,
+    primitives: [primitive],
+  } as unknown as OristudioCpFoldedRenderSnapshot;
 }
 
 /**
@@ -291,9 +316,16 @@ export function stepLayerOrderJson(record: LayerOrderRecord = STEP_LAYER_ORDER):
  * origin), applied with one relation, or kept with the summary H2 gives it.
  */
 export const fakeLayerOrderResolutions = {
-  applied(record: LayerOrderRecord, source: LayerOrderSource, attention: LayerOrderAttention | null = null): LayerOrderResolution {
+  applied(
+    record: LayerOrderRecord,
+    source: LayerOrderSource,
+    attention: LayerOrderAttention | null = null
+  ): LayerOrderResolution {
     // The session's own save of the order now shown: its points as the engine saves them, a unit along.
-    const saved = { ...record, faces: record.faces.map((face) => ({ ...face, at: [face.at[0] + 1, face.at[1]] as const })) };
+    const saved = {
+      ...record,
+      faces: record.faces.map((face) => ({ ...face, at: [face.at[0] + 1, face.at[1]] as const })),
+    };
     const kept = attention ? { ...saved, attention } : saved;
     return {
       outcome: 'applied',
@@ -324,14 +356,21 @@ export const fakeLayerOrderResolutions = {
    * No host engine to ask: the browser did not load it (`load`), it crashed,
    * or it did not start (`unavailable`). H2 flags the record; a capture keeps none of it.
    */
-  lost(record: LayerOrderRecord, cause: 'load' | 'crashed' | 'unavailable' = 'crashed'): LayerOrderResolution {
+  lost(
+    record: LayerOrderRecord,
+    cause: 'load' | 'crashed' | 'unavailable' = 'crashed'
+  ): LayerOrderResolution {
     const attention: LayerOrderAttention = { reason: 'timeout', count: record.constraints.length };
     return { outcome: 'lost', cause, record: { ...record, attention }, attention };
   },
 };
 
 /** A restore's parts, empty: what these fakes found, which no capture reads. */
-const NOTHING_FOUND: LayerOrderFound = { saved_constraints: [], carried: [], opened_on: { kind: 'held', ignored: 0 } };
+const NOTHING_FOUND: LayerOrderFound = {
+  saved_constraints: [],
+  carried: [],
+  opened_on: { kind: 'held', ignored: 0 },
+};
 
 /**
  * {@link halfFoldKernelScene} in the other order: the back half on top, as a
@@ -339,7 +378,10 @@ const NOTHING_FOUND: LayerOrderFound = { saved_constraints: [], carried: [], ope
  */
 export function halfFoldOtherOrderScene(): OristudioCpFoldedPaperScene {
   const scene = halfFoldKernelScene();
-  return { ...scene, subfaces: scene.subfaces.map((subface) => ({ ...subface, faces_top_to_bottom: [1, 0] })) };
+  return {
+    ...scene,
+    subfaces: scene.subfaces.map((subface) => ({ ...subface, faces_top_to_bottom: [1, 0] })),
+  };
 }
 
 /**
@@ -352,7 +394,12 @@ export function halfFoldOtherOrderScene(): OristudioCpFoldedPaperScene {
  */
 export function fakeCaptureRuntime(overrides: Partial<CpCaptureRuntime> = {}): CpCaptureRuntime {
   return {
-    fold: vi.fn(async () => ({ handle: 7, discoveredCases: 1, displayStyle: 'Paper5' as const, outcome: 'Solved' as const })),
+    fold: vi.fn(async () => ({
+      handle: 7,
+      discoveredCases: 1,
+      displayStyle: 'Paper5' as const,
+      outcome: 'Solved' as const,
+    })),
     startingFaceAt: vi.fn(async () => null),
     source: vi.fn(async () => fakeFoldSource()),
     foldWithOrder: vi.fn(async () => ({

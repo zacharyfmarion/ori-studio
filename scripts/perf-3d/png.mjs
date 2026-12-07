@@ -47,7 +47,9 @@ export function decodePng(buffer) {
   if (!header) throw new Error('PNG without IHDR');
   const { width, height, depth, colour, interlace } = header;
   if (depth !== 8 || interlace !== 0 || !(colour in CHANNELS)) {
-    throw new Error(`unsupported PNG: depth ${depth}, colour type ${colour}, interlace ${interlace}`);
+    throw new Error(
+      `unsupported PNG: depth ${depth}, colour type ${colour}, interlace ${interlace}`
+    );
   }
   const channels = CHANNELS[colour];
   const stride = width * channels;
@@ -82,12 +84,18 @@ export function decodePng(buffer) {
     const s = i * channels;
     const d = i * 4;
     if (colour === 6) rows.copy(data, d, s, s + 4);
-    else if (colour === 2) (data[d] = rows[s]), (data[d + 1] = rows[s + 1]), (data[d + 2] = rows[s + 2]), (data[d + 3] = 255);
-    else if (colour === 0) (data[d] = data[d + 1] = data[d + 2] = rows[s]), (data[d + 3] = 255);
-    else if (colour === 4) (data[d] = data[d + 1] = data[d + 2] = rows[s]), (data[d + 3] = rows[s + 1]);
+    else if (colour === 2)
+      ((data[d] = rows[s]),
+        (data[d + 1] = rows[s + 1]),
+        (data[d + 2] = rows[s + 2]),
+        (data[d + 3] = 255));
+    else if (colour === 0) ((data[d] = data[d + 1] = data[d + 2] = rows[s]), (data[d + 3] = 255));
+    else if (colour === 4)
+      ((data[d] = data[d + 1] = data[d + 2] = rows[s]), (data[d + 3] = rows[s + 1]));
     else {
       const k = rows[s];
-      if (!palette || 3 * k + 2 >= palette.length) throw new Error('PNG palette index out of range');
+      if (!palette || 3 * k + 2 >= palette.length)
+        throw new Error('PNG palette index out of range');
       data[d] = palette[3 * k];
       data[d + 1] = palette[3 * k + 1];
       data[d + 2] = palette[3 * k + 2];
@@ -114,8 +122,17 @@ export function encodePng({ width, height, data }) {
   header[8] = 8;
   header[9] = 6;
   const raw = Buffer.alloc((width * 4 + 1) * height);
-  for (let y = 0; y < height; y++) Buffer.from(data.buffer, data.byteOffset + y * width * 4, width * 4).copy(raw, y * (width * 4 + 1) + 1);
-  return Buffer.concat([SIGNATURE, chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  for (let y = 0; y < height; y++)
+    Buffer.from(data.buffer, data.byteOffset + y * width * 4, width * 4).copy(
+      raw,
+      y * (width * 4 + 1) + 1
+    );
+  return Buffer.concat([
+    SIGNATURE,
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
 }
 
 /**
@@ -124,7 +141,8 @@ export function encodePng({ width, height, data }) {
  * of where: `a` faded, each differing pixel red.
  */
 export function diffImages(a, b, threshold = 0) {
-  if (a.width !== b.width || a.height !== b.height) return { sizeDiffers: true, differing: null, maxDelta: null, image: null };
+  if (a.width !== b.width || a.height !== b.height)
+    return { sizeDiffers: true, differing: null, maxDelta: null, image: null };
   const image = { width: a.width, height: a.height, data: Buffer.alloc(a.data.length) };
   let differing = 0;
   let maxDelta = 0;
@@ -139,7 +157,13 @@ export function diffImages(a, b, threshold = 0) {
       image.data[i + 2] = 0;
       image.data[i + 3] = 255;
     } else {
-      const grey = 255 - Math.round((255 - Math.round((a.data[i] + a.data[i + 1] + a.data[i + 2]) / 3)) * (a.data[i + 3] / 255) * 0.25);
+      const grey =
+        255 -
+        Math.round(
+          (255 - Math.round((a.data[i] + a.data[i + 1] + a.data[i + 2]) / 3)) *
+            (a.data[i + 3] / 255) *
+            0.25
+        );
       image.data[i] = image.data[i + 1] = image.data[i + 2] = grey;
       image.data[i + 3] = 255;
     }

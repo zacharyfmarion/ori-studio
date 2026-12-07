@@ -19,7 +19,9 @@ import { FOLD_KERNEL_TOLERANCES } from './foldPlacedCpuScene';
  */
 export function isTablePlane(frame: Pick<FoldPlaneFrame, 'origin' | 'up'>): boolean {
   const { angle_radians: angle, distance_relative: distance } = FOLD_KERNEL_TOLERANCES;
-  return Math.hypot(frame.up[0], frame.up[1]) <= Math.sin(angle) && Math.abs(frame.origin[2]) <= distance;
+  return (
+    Math.hypot(frame.up[0], frame.up[1]) <= Math.sin(angle) && Math.abs(frame.origin[2]) <= distance
+  );
 }
 
 /**
@@ -34,10 +36,16 @@ export function foldSpatialPlaneFrame(
   if (!(plane >= 0 && plane < render.plane_count)) return null;
   const kernel = foldKernelFrame(spatial);
   const frame = planeFrame(render, plane);
-  return { origin: kernelToModel(kernel, frame.origin), up: kernelDirectionToModel(kernel, frame.up) };
+  return {
+    origin: kernelToModel(kernel, frame.origin),
+    up: kernelDirectionToModel(kernel, frame.up),
+  };
 }
 
 /** {@link foldSpatialPlaneFrame} of a 3D state's scene. */
-export function foldPlacedPlaneFrame(scene: FoldPlacedScene, plane: number): Pick<FoldPlaneFrame, 'origin' | 'up'> | null {
+export function foldPlacedPlaneFrame(
+  scene: FoldPlacedScene,
+  plane: number
+): Pick<FoldPlaneFrame, 'origin' | 'up'> | null {
   return foldSpatialPlaneFrame(scene.spatial, plane);
 }

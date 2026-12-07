@@ -68,7 +68,10 @@ export function ZoomAnchorRow({ controls }: { controls: ZoomControls }) {
       picked={controls.picked}
       actions={controls.anchorActions}
       editable={controls.editable}
-      autoHint={t('panels:diagram.annotations.anchorAutoHint', 'The backmost face outside the frame')}
+      autoHint={t(
+        'panels:diagram.annotations.anchorAutoHint',
+        'The backmost face outside the frame'
+      )}
       pickedHint={t('panels:diagram.annotations.anchorPickedHint', 'The face picked on the canvas')}
     />
   );
@@ -86,16 +89,31 @@ export function ZoomReadout({ controls }: { controls: ZoomControls }) {
       {readout
         ? zoomReadoutText(t, readout, i18n.language)
         : scale === null
-          ? t('panels:diagram.annotations.enlargeReadoutFill', 'Prints as large as its room allows, up to ×6 the area.')
-          : t('panels:diagram.annotations.enlargeReadoutFixed', 'Prints at {{size}} × the area’s printed size.', {
-              size: zoomNumber(scale, i18n.language),
-            })}
+          ? t(
+              'panels:diagram.annotations.enlargeReadoutFill',
+              'Prints as large as its room allows, up to ×6 the area.'
+            )
+          : t(
+              'panels:diagram.annotations.enlargeReadoutFixed',
+              'Prints at {{size}} × the area’s printed size.',
+              {
+                size: zoomNumber(scale, i18n.language),
+              }
+            )}
     </ZoomNote>
   );
 }
 
 /** A line under an enlargement's rows, at their inset: a read-out (`readout`, amber when `warn`), or a note. */
-export function ZoomNote({ readout, warn = false, children }: { readout?: string; warn?: boolean; children: ReactNode }) {
+export function ZoomNote({
+  readout,
+  warn = false,
+  children,
+}: {
+  readout?: string;
+  warn?: boolean;
+  children: ReactNode;
+}) {
   return (
     <p className={styles.note} data-readout={readout} data-tone={warn ? 'warning' : undefined}>
       {children}

@@ -20,9 +20,7 @@ import { createExploriDocument, serializeExploriDocument } from './document';
 
 function exploriProject(text: string) {
   return createNativeProjectFile({
-    designs: [
-      { id: 'design-1', title: 'Search', kind: 'explori', text, format: 'explori-json' },
-    ],
+    designs: [{ id: 'design-1', title: 'Search', kind: 'explori', text, format: 'explori-json' }],
     workspaceTitle: 'Untitled',
     filename: 'project.osf',
     path: null,

@@ -22,7 +22,10 @@
  * store, no wasm.
  */
 
-import type { OristudioCpFoldedPaperEdgeKind, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedPaperEdgeKind,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import type { FoldStateFingerprint } from '../document/foldDigest';
 import type {
@@ -257,8 +260,17 @@ export const FOLD_BRIDGE_REFUSAL_CODES = [
 
 /** Every refusal code: the stable ids the UI and analytics use (D18). They never collide. */
 export const FOLD_RETURN_REFUSAL_CODES = [
-  'return_target_invalid', 'return_state_unavailable', 'return_source_changed', 'return_unavailable',
-  'return_sheet_mismatch', 'return_limit', 'return_material', 'return_order', 'return_pose', 'return_arrangement', 'return_invalid_state',
+  'return_target_invalid',
+  'return_state_unavailable',
+  'return_source_changed',
+  'return_unavailable',
+  'return_sheet_mismatch',
+  'return_limit',
+  'return_material',
+  'return_order',
+  'return_pose',
+  'return_arrangement',
+  'return_invalid_state',
 ] as const;
 export const FOLD_REFUSAL_CODES = [
   // Worker-level composite replay; this is not a Rust engine refusal.
@@ -294,7 +306,12 @@ export type FoldRefusalBody =
       readonly distance: number;
       readonly cause: FoldNearMissCause;
     }
-  | { readonly code: 'sliver'; readonly vertex: number; readonly face: number; readonly penetration: number }
+  | {
+      readonly code: 'sliver';
+      readonly vertex: number;
+      readonly face: number;
+      readonly penetration: number;
+    }
   | FoldCompoundRefusalBody
   | {
       readonly code: Exclude<
@@ -314,13 +331,29 @@ export type FoldCompoundRefusalBody =
   | { readonly code: 'choice_needed'; readonly choice: 'opening' | 'pocket' | 'completion' }
   | { readonly code: 'choice_broken'; readonly broken: string; readonly [field: string]: unknown }
   // The reverse fold (`foldEngineReverseWire.ts`).
-  | { readonly code: 'reverse_no_opening'; readonly faces: readonly number[]; readonly cause: FoldNoOpening }
-  | { readonly code: 'reverse_kind_infeasible'; readonly kind: FoldReverseKind; readonly faces: readonly number[] }
-  | { readonly code: 'reverse_tip_not_free'; readonly blocking: readonly number[]; readonly faces: readonly number[] }
+  | {
+      readonly code: 'reverse_no_opening';
+      readonly faces: readonly number[];
+      readonly cause: FoldNoOpening;
+    }
+  | {
+      readonly code: 'reverse_kind_infeasible';
+      readonly kind: FoldReverseKind;
+      readonly faces: readonly number[];
+    }
+  | {
+      readonly code: 'reverse_tip_not_free';
+      readonly blocking: readonly number[];
+      readonly faces: readonly number[];
+    }
   // The crimp and the tuck (`foldEngineCrimpTuckWire.ts`). A tuck no layer
   // takes at all is the tools' own `tuck_infeasible`, with no `target`
   // (`useFoldTuckStep`'s `tuckWithoutTarget`); the engine's always names T.
-  | { readonly code: 'crimp_kind_infeasible'; readonly kind: FoldReverseKind; readonly faces: readonly number[] }
+  | {
+      readonly code: 'crimp_kind_infeasible';
+      readonly kind: FoldReverseKind;
+      readonly faces: readonly number[];
+    }
   | {
       readonly code: 'tuck_infeasible';
       readonly target: number | null;
@@ -328,8 +361,16 @@ export type FoldCompoundRefusalBody =
       readonly faces: readonly number[];
     }
   // The vertex folds (`foldEngineSquashWire.ts`).
-  | { readonly code: 'squash_no_flap'; readonly faces: readonly number[]; readonly cause: FoldNoFlap }
-  | { readonly code: 'petal_not_precreased'; readonly faces: readonly number[]; readonly missing: FoldPetalCrease }
+  | {
+      readonly code: 'squash_no_flap';
+      readonly faces: readonly number[];
+      readonly cause: FoldNoFlap;
+    }
+  | {
+      readonly code: 'petal_not_precreased';
+      readonly faces: readonly number[];
+      readonly missing: FoldPetalCrease;
+    }
   | {
       readonly code: 'petal_no_flap';
       readonly faces: readonly number[];
@@ -338,7 +379,11 @@ export type FoldCompoundRefusalBody =
       readonly detail?: FoldNoPetalDetail;
     }
   // The sinks (`foldEngineSinkWire.ts`).
-  | { readonly code: 'sink_several_points'; readonly flaps: number; readonly faces: readonly number[] };
+  | {
+      readonly code: 'sink_several_points';
+      readonly flaps: number;
+      readonly faces: readonly number[];
+    };
 
 /**
  * A flap: a connected part of the moving side, joined across creases with an
@@ -384,7 +429,12 @@ export type FoldFix =
    * `{ via: 'model', line }` with `side`. A sliver remedy also carries the
    * `step` to commit; a near miss's landmark line has none.
    */
-  | { readonly fix: 'use_line'; readonly line: FoldModelLine; readonly side: FoldSide; readonly step?: FoldStoredStep }
+  | {
+      readonly fix: 'use_line';
+      readonly line: FoldModelLine;
+      readonly side: FoldSide;
+      readonly step?: FoldStoredStep;
+    }
   /** The same reverse fold of the other kind is valid. */
   | { readonly fix: 'other_kind'; readonly kind: 'inside' | 'outside' }
   /** The same tuck against this layer is valid: send `at` back as the tuck's `target`. */
@@ -779,6 +829,7 @@ export interface FoldActed {
 
 /** The picture of the step that landed a state; null for a sheet, a turn, a rotation or an import. */
 export interface FoldStepActed {
+  spatial?: FoldPlaneSeen;
   action: FoldActionGeometry | null;
 }
 
@@ -911,7 +962,13 @@ export interface FoldStepSummary {
    * refolded; and the crease marks a partial precrease made, counted apart
    * (absent for none): "adds 2 pinch marks".
    */
-  diff: { added: number[]; reversed: number[]; unfolded: number[]; refolded: FoldRefold[]; marks_added?: number };
+  diff: {
+    added: number[];
+    reversed: number[];
+    unfolded: number[];
+    refolded: FoldRefold[];
+    marks_added?: number;
+  };
   /** The display layers the fold went through; null for a turn, a rotation or an import. */
   layers: number | null;
 }
@@ -929,7 +986,9 @@ export interface FoldStepSummarised {
  * until it is landed again. Not a fault to report.
  */
 export function isFoldParentReleased(error: unknown): boolean {
-  return Boolean(error && typeof error === 'object' && 'code' in error && error.code === 'parent_released');
+  return Boolean(
+    error && typeof error === 'object' && 'code' in error && error.code === 'parent_released'
+  );
 }
 
 /** One fold an axiom yields on a state. */

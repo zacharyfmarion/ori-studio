@@ -18,7 +18,12 @@
 import type { Mat3 } from '@treemaker/origami-simulator';
 import type { OristudioCpFolded3dRenderModel } from '../../../engine/oristudioCpTypes';
 import { toSimBasis, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
-import { foldPlacedPivot, type FoldKernelFrame, type FoldPlacedPivot, type Vec3 } from './foldPlacedCamera';
+import {
+  foldPlacedPivot,
+  type FoldKernelFrame,
+  type FoldPlacedPivot,
+  type Vec3,
+} from './foldPlacedCamera';
 import type { FoldPlacedMesh } from './foldPlacedMesh';
 import { isFrameMotionIdentity, type FoldFrameMotion } from './foldPlacedViews';
 import { foldShownKey, type FoldShownAt } from './foldShownFrames';
@@ -50,25 +55,39 @@ export function foldFramePivot(frame: FoldCameraFrame, home: Mat3): FoldPlacedPi
  * untouched, in its own frame; its positions, and what is measured from them,
  * stay relative to its own centroid.
  */
-export function foldFramedMesh(mesh: Folded3dMesh, built: Pick<FoldPlacedMesh, 'centroid'>, frame: FoldCameraFrame): Folded3dMesh {
+export function foldFramedMesh(
+  mesh: Folded3dMesh,
+  built: Pick<FoldPlacedMesh, 'centroid'>,
+  frame: FoldCameraFrame
+): Folded3dMesh {
   const [dx, dy, dz] = toSimBasis([
     frame.centre[0] - built.centroid[0],
     frame.centre[1] - built.centroid[1],
     frame.centre[2] - built.centroid[2],
   ]);
   if (dx === 0 && dy === 0 && dz === 0 && frame.radius === mesh.radius) return mesh;
-  return { ...mesh, center: [mesh.center[0] + dx, mesh.center[1] + dy, mesh.center[2] + dz], radius: frame.radius };
+  return {
+    ...mesh,
+    center: [mesh.center[0] + dx, mesh.center[1] + dy, mesh.center[2] + dz],
+    radius: frame.radius,
+  };
 }
 
 /**
  * How far a model's paper reaches from a point, kernel units: its cells'
  * corners, as `modelRadius` measures the reach from the model's own centroid.
  */
-export function foldFrameReach(render: Pick<OristudioCpFolded3dRenderModel, 'cell_points'>, centre: Vec3): number {
+export function foldFrameReach(
+  render: Pick<OristudioCpFolded3dRenderModel, 'cell_points'>,
+  centre: Vec3
+): number {
   let reach = 0;
   const points = render.cell_points;
   for (let at = 0; at + 2 < points.length; at += 3) {
-    reach = Math.max(reach, Math.hypot(points[at]! - centre[0], points[at + 1]! - centre[1], points[at + 2]! - centre[2]));
+    reach = Math.max(
+      reach,
+      Math.hypot(points[at]! - centre[0], points[at + 1]! - centre[1], points[at + 2]! - centre[2])
+    );
   }
   return reach;
 }
@@ -83,14 +102,21 @@ export function foldFrameReach(render: Pick<OristudioCpFolded3dRenderModel, 'cel
 export const FOLD_FRAME_REACH = 1.5;
 
 /** Whether `parent` is the state `child` was folded from: a preview is folded from the step on screen. */
-function foldedFrom(child: FoldShownAt, parent: FoldShownAt, parentOf: (id: string) => string | null | undefined): boolean {
+function foldedFrom(
+  child: FoldShownAt,
+  parent: FoldShownAt,
+  parentOf: (id: string) => string | null | undefined
+): boolean {
   if (parent.preview) return false;
   if (child.preview) return child.cursor === parent.cursor;
   return child.cursor !== null && parentOf(child.cursor) === parent.cursor;
 }
 
 /** The state a shown state was folded from: the step on screen for a preview; undefined for the sheet, or a step not on the tree. */
-function foldedFromId(shown: FoldShownAt, parentOf: (id: string) => string | null | undefined): string | null | undefined {
+function foldedFromId(
+  shown: FoldShownAt,
+  parentOf: (id: string) => string | null | undefined
+): string | null | undefined {
   if (shown.preview) return shown.cursor;
   return shown.cursor === null ? undefined : parentOf(shown.cursor);
 }
@@ -102,7 +128,11 @@ function foldedFromId(shown: FoldShownAt, parentOf: (id: string) => string | nul
  * answer and the step it was committed as). The paper a fold leaves where it
  * was is the paper the two share.
  */
-export function foldOneFoldApart(a: FoldShownAt, b: FoldShownAt, parentOf: (id: string) => string | null | undefined): boolean {
+export function foldOneFoldApart(
+  a: FoldShownAt,
+  b: FoldShownAt,
+  parentOf: (id: string) => string | null | undefined
+): boolean {
   if (foldShownKey(a) === foldShownKey(b)) return true;
   if (foldedFrom(a, b, parentOf) || foldedFrom(b, a, parentOf)) return true;
   const from = foldedFromId(a, parentOf);

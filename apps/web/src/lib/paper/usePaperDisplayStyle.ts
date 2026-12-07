@@ -25,11 +25,7 @@ export type PaperDisplayPen = 'mountainFolds' | 'valleyFolds' | 'edges';
  * is Settings ▸ Paper's, edited there and nowhere else.
  */
 export type PaperDisplayRow =
-  | 'paper.front'
-  | 'paper.back'
-  | PaperDisplayPen
-  | 'foldsAsEdges'
-  | 'light';
+  'paper.front' | 'paper.back' | PaperDisplayPen | 'foldsAsEdges' | 'light';
 
 /**
  * Which surface edits the display style through this binding, as `paper

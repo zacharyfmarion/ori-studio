@@ -3,14 +3,26 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { cameraUniforms, cursorRay, type CameraUniforms } from '@treemaker/origami-simulator';
-import type { OristudioCpFold3dTolerances, OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
+import type {
+  OristudioCpFold3dTolerances,
+  OristudioCpFolded3dRenderModel,
+} from '../engine/oristudioCpTypes';
 import type { PaperScene, ScenePoint } from '../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
-import { prepareSpatialMaterial, spatialMaterialMesh, spatialRestMesh, type SpatialSpreadSolution } from './folded3dMaterial';
+import {
+  prepareSpatialMaterial,
+  spatialMaterialMesh,
+  spatialRestMesh,
+  type SpatialSpreadSolution,
+} from './folded3dMaterial';
 import { folded3dMesh, type Folded3dMesh } from './folded3dMesh';
 import { folded3dPaperScene } from './folded3dScene';
 import { pickSpatialMesh } from './folded3dSpatialScene';
-import { spatialFaceClipSide, type SpatialFaceClip, type SpatialFaceCuts } from './spatialFaceFills';
+import {
+  spatialFaceClipSide,
+  type SpatialFaceClip,
+  type SpatialFaceCuts,
+} from './spatialFaceFills';
 
 /**
  * The vector picture cut where a clipped fill reaches (`folded3dPaperScene`'s
@@ -24,7 +36,9 @@ import { spatialFaceClipSide, type SpatialFaceClip, type SpatialFaceCuts } from 
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'material');
 const model = (name: string) =>
-  JSON.parse(readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')) as OristudioCpFolded3dRenderModel;
+  JSON.parse(
+    readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')
+  ) as OristudioCpFolded3dRenderModel;
 
 const TOLERANCES: OristudioCpFold3dTolerances = {
   angle_radians: 1e-7,
@@ -42,8 +56,19 @@ const SLANT = (() => {
   return [n[0]! / length, n[1]! / length, n[2]! / length, 0.004] as SpatialFaceClip;
 })();
 
-function sceneOf(render: OristudioCpFolded3dRenderModel, mesh: Folded3dMesh, camera: CameraUniforms, cuts: SpatialFaceCuts | null) {
-  return folded3dPaperScene(mesh, render, camera, { style: DEFAULT_PAPER_STYLE, markHidden: true, tolerances: TOLERANCES, displayStyle: 'Paper5', cuts });
+function sceneOf(
+  render: OristudioCpFolded3dRenderModel,
+  mesh: Folded3dMesh,
+  camera: CameraUniforms,
+  cuts: SpatialFaceCuts | null
+) {
+  return folded3dPaperScene(mesh, render, camera, {
+    style: DEFAULT_PAPER_STYLE,
+    markHidden: true,
+    tolerances: TOLERANCES,
+    displayStyle: 'Paper5',
+    cuts,
+  });
 }
 
 function ringArea(ring: readonly ScenePoint[]): number {
@@ -71,7 +96,11 @@ function innerPoint(ring: readonly ScenePoint[]): ScenePoint | null {
   let inside = false;
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % ring.length]!;
-    if (a[1] > at[1] !== b[1] > at[1] && at[0] < ((b[0] - a[0]) * (at[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+    if (
+      a[1] > at[1] !== b[1] > at[1] &&
+      at[0] < ((b[0] - a[0]) * (at[1] - a[1])) / (b[1] - a[1]) + a[0]
+    )
+      inside = !inside;
   });
   return inside ? at : null;
 }
@@ -125,7 +154,9 @@ function materialRestAt(posed: Folded3dMesh, rest: Float32Array, camera: CameraU
     const hit = pickSpatialMesh(posed, camera, at);
     if (!hit || hit.face !== face) return null;
     const corners = [0, 1, 2].map((k) => posed.topology.faceIndices[3 * hit.triangle + k]!);
-    return [0, 1, 2].map((axis) => corners.reduce((sum, v, k) => sum + hit.weights[k]! * rest[3 * v + axis]!, 0)) as Point3;
+    return [0, 1, 2].map((axis) =>
+      corners.reduce((sum, v, k) => sum + hit.weights[k]! * rest[3 * v + axis]!, 0)
+    ) as Point3;
   };
 }
 
@@ -138,7 +169,10 @@ describe('the vector picture cut where a clipped fill reaches', () => {
       const mesh = spatialRestMesh(render, prepareSpatialMaterial(render));
       const camera = cameraUniforms(CAMERA_VIEW, mesh.center, mesh.radius, 800, 600, [-40, 25]);
       const faceCount = mesh.spatial!.ranges.length;
-      const cuts: SpatialFaceCuts = { rest: mesh.positions, planes: Array.from({ length: faceCount }, () => SLANT) };
+      const cuts: SpatialFaceCuts = {
+        rest: mesh.positions,
+        planes: Array.from({ length: faceCount }, () => SLANT),
+      };
       const whole = sceneOf(render, mesh, camera, null);
       const cut = sceneOf(render, mesh, camera, cuts);
       // Without cuts, nothing is clipped; with them, the faces' pieces fall either side, and nothing is lost or doubled.
@@ -148,11 +182,24 @@ describe('the vector picture cut where a clipped fill reaches', () => {
       expect(counts.outside).toBeGreaterThan(0);
       const before = areaByFace(whole);
       const after = areaByFace(cut);
-      expect([...after.keys()].sort((a, b) => a - b)).toEqual([...before.keys()].sort((a, b) => a - b));
+      expect([...after.keys()].sort((a, b) => a - b)).toEqual(
+        [...before.keys()].sort((a, b) => a - b)
+      );
       for (const [face, area] of before) expect(after.get(face)!).toBeCloseTo(area, 6);
       // The creases are the same lines (to float noise: the paper they are clipped against is cut): only the paper is cut.
       const lines = (scene: PaperScene) =>
-        scene.items.flatMap((item) => (item.kind === 'line' ? [{ role: item.role, hidden: item.hidden, face: item.face, ends: [...item.a, ...item.b] }] : []));
+        scene.items.flatMap((item) =>
+          item.kind === 'line'
+            ? [
+                {
+                  role: item.role,
+                  hidden: item.hidden,
+                  face: item.face,
+                  ends: [...item.a, ...item.b],
+                },
+              ]
+            : []
+        );
       const cutLines = lines(cut);
       const wholeLines = lines(whole);
       expect(cutLines).toHaveLength(wholeLines.length);
@@ -169,10 +216,19 @@ describe('the vector picture cut where a clipped fill reaches', () => {
     const mesh = spatialRestMesh(render, prepareSpatialMaterial(render));
     const camera = cameraUniforms(CAMERA_VIEW, mesh.center, mesh.radius, 800, 600);
     const faceCount = mesh.spatial!.ranges.length;
-    const cutFaces = new Set(Array.from({ length: faceCount }, (_, face) => face).filter((face) => face % 2 === 0));
-    const cuts: SpatialFaceCuts = { rest: mesh.positions, planes: Array.from({ length: faceCount }, (_, face) => (cutFaces.has(face) ? SLANT : undefined)) };
+    const cutFaces = new Set(
+      Array.from({ length: faceCount }, (_, face) => face).filter((face) => face % 2 === 0)
+    );
+    const cuts: SpatialFaceCuts = {
+      rest: mesh.positions,
+      planes: Array.from({ length: faceCount }, (_, face) =>
+        cutFaces.has(face) ? SLANT : undefined
+      ),
+    };
     const scene = sceneOf(render, mesh, camera, cuts);
-    const clippedFaces = new Set(scene.items.flatMap((item) => (item.kind === 'face' && item.clipped ? [item.face] : [])));
+    const clippedFaces = new Set(
+      scene.items.flatMap((item) => (item.kind === 'face' && item.clipped ? [item.face] : []))
+    );
     expect(clippedFaces.size).toBeGreaterThan(0);
     for (const face of clippedFaces) expect(cutFaces.has(face)).toBe(true);
     checkPieces(scene, cuts, materialRestAt(mesh, mesh.positions, camera));
@@ -187,16 +243,25 @@ describe('the vector picture cut where a clipped fill reaches', () => {
       constraint_residual: 0,
       mean_gap: 0.1,
       max_order_violation: 0,
-      displacements: prepared.source.positions.map((_, i) => [0.02 * (i % 5), -0.03 * (i % 3), 0.025 * (i % 2)]),
+      displacements: prepared.source.positions.map((_, i) => [
+        0.02 * (i % 5),
+        -0.03 * (i % 3),
+        0.025 * (i % 2),
+      ]),
     };
     // The paper at rest, and posed at a spread's amount: the GPU's `originalPosition` and what it draws.
     const base = spatialMaterialMesh(render, prepared, solution, 0);
     const posed = spatialMaterialMesh(render, prepared, solution, 0.8);
     expect(posed.positions.length).toBe(base.positions.length);
-    expect(posed.positions.some((value, i) => Math.abs(value - base.positions[i]!) > 1e-3)).toBe(true);
+    expect(posed.positions.some((value, i) => Math.abs(value - base.positions[i]!) > 1e-3)).toBe(
+      true
+    );
     const camera = cameraUniforms(CAMERA_VIEW, posed.center, posed.radius, 800, 600, [30, -20]);
     const faceCount = posed.spatial!.ranges.length;
-    const cuts: SpatialFaceCuts = { rest: base.positions, planes: Array.from({ length: faceCount }, () => SLANT) };
+    const cuts: SpatialFaceCuts = {
+      rest: base.positions,
+      planes: Array.from({ length: faceCount }, () => SLANT),
+    };
     const scene = sceneOf(render, posed, camera, cuts);
     const counts = checkPieces(scene, cuts, materialRestAt(posed, base.positions, camera));
     expect(counts.inside).toBeGreaterThan(0);
@@ -204,7 +269,9 @@ describe('the vector picture cut where a clipped fill reaches', () => {
     // Cut where the paper is drawn instead of where it lies at rest, some piece would fall on the other side.
     const drawnCuts: SpatialFaceCuts = { rest: posed.positions, planes: cuts.planes };
     const misplaced = sceneOf(render, posed, camera, drawnCuts);
-    expect(() => checkPieces(misplaced, cuts, materialRestAt(posed, base.positions, camera))).toThrow();
+    expect(() =>
+      checkPieces(misplaced, cuts, materialRestAt(posed, base.positions, camera))
+    ).toThrow();
   });
 
   it('cuts the skins mesh’s faces at the plane: one line on screen per face, each piece on one side', () => {
@@ -213,12 +280,17 @@ describe('the vector picture cut where a clipped fill reaches', () => {
     if (built.kind !== 'mesh') throw new Error('no mesh');
     const mesh = built.mesh;
     const camera = cameraUniforms(CAMERA_VIEW, mesh.center, mesh.radius, 800, 600, [-40, 25]);
-    const cuts: SpatialFaceCuts = { rest: mesh.positions, planes: Array.from({ length: render.face_count }, () => SLANT) };
+    const cuts: SpatialFaceCuts = {
+      rest: mesh.positions,
+      planes: Array.from({ length: render.face_count }, () => SLANT),
+    };
     const whole = sceneOf(render, mesh, camera, null);
     const scene = sceneOf(render, mesh, camera, cuts);
     // The paper under a pixel of a face's piece: the line of sight met with the face's own plane (a skins mesh lies at rest).
     const restAt = (at: ScenePoint, face: number): Point3 | null => {
-      const slot = Array.from({ length: mesh.slots.count }, (_, s) => s).find((s) => mesh.slots.face[s] === face);
+      const slot = Array.from({ length: mesh.slots.count }, (_, s) => s).find(
+        (s) => mesh.slots.face[s] === face
+      );
       if (slot === undefined) return null;
       const start = mesh.slots.indexStart[slot]!;
       const [a, b, c] = [0, 1, 2].map((k) => {
@@ -227,11 +299,19 @@ describe('the vector picture cut where a clipped fill reaches', () => {
       }) as [Point3, Point3, Point3];
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
       const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-      const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+      const n = [
+        u[1]! * v[2]! - u[2]! * v[1]!,
+        u[2]! * v[0]! - u[0]! * v[2]!,
+        u[0]! * v[1]! - u[1]! * v[0]!,
+      ];
       const ray = cursorRay({ x: at[0], y: at[1] }, camera);
       const facing = n[0]! * ray.direction[0] + n[1]! * ray.direction[1] + n[2]! * ray.direction[2];
       if (Math.abs(facing) < 1e-9) return null;
-      const t = (n[0]! * (a[0] - ray.origin[0]) + n[1]! * (a[1] - ray.origin[1]) + n[2]! * (a[2] - ray.origin[2])) / facing;
+      const t =
+        (n[0]! * (a[0] - ray.origin[0]) +
+          n[1]! * (a[1] - ray.origin[1]) +
+          n[2]! * (a[2] - ray.origin[2])) /
+        facing;
       return [0, 1, 2].map((axis) => ray.origin[axis]! + t * ray.direction[axis]!) as Point3;
     };
     const counts = checkPieces(scene, cuts, restAt);

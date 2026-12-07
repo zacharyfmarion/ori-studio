@@ -50,7 +50,9 @@ export function placedSentOrder(
   return {
     faces: order.faces.map(moved),
     orders: order.orders.map(([f, g, s]) => [f, g, s]),
-    ...(order.cells ? { cells: order.cells.map(([faces, ring]) => [[...faces], ring.map(moved)]) } : {}),
+    ...(order.cells
+      ? { cells: order.cells.map(([faces, ring]) => [[...faces], ring.map(moved)]) }
+      : {}),
   };
 }
 
@@ -68,10 +70,15 @@ export function sentLineIds(addedFrom: number, lineCount: number): number[] {
  */
 export async function openSentFoldedFigure(sent: SentFoldedFigure, t: TFunction): Promise<boolean> {
   const placement = lastOristudioCpImportAddPlacement();
-  const lineCount = useWorkspaceStore.getState().oristudioCpDocument?.document.crease_pattern.line_segments.length;
+  const lineCount =
+    useWorkspaceStore.getState().oristudioCpDocument?.document.crease_pattern.line_segments.length;
   if (!placement?.bounds || lineCount === undefined) return false;
   const lineIds = sentLineIds(placement.addedFrom, lineCount);
   if (lineIds.length === 0) return false;
-  const folded = await foldCreasesWithGivenOrder(lineIds, placedSentOrder(sent.order, sent.bounds, placement.bounds), t);
+  const folded = await foldCreasesWithGivenOrder(
+    lineIds,
+    placedSentOrder(sent.order, sent.bounds, placement.bounds),
+    t
+  );
   return folded === true;
 }

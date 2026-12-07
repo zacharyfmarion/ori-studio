@@ -94,7 +94,10 @@ const DRAW_STATE_ENUMS = [
  * batch's copy inside one. What `MeshDrawOptions.configureDrawState` and a
  * batch's callback are handed.
  */
-export type DrawStateGl = Pick<WebGL2RenderingContext, DrawStateCall | (typeof DRAW_STATE_ENUMS)[number]>;
+export type DrawStateGl = Pick<
+  WebGL2RenderingContext,
+  DrawStateCall | (typeof DRAW_STATE_ENUMS)[number]
+>;
 
 /** A batch's copy: the state calls, and the flush a draw makes first. */
 export interface DrawBatchState extends DrawStateGl {
@@ -158,7 +161,13 @@ class Piece {
   flush(): void {
     if (!this.asked) return;
     const { want, sent } = this;
-    if (this.known && want[0] === sent[0] && want[1] === sent[1] && want[2] === sent[2] && want[3] === sent[3]) {
+    if (
+      this.known &&
+      want[0] === sent[0] &&
+      want[1] === sent[1] &&
+      want[2] === sent[2] &&
+      want[3] === sent[3]
+    ) {
       return;
     }
     this.send(want);
@@ -189,9 +198,15 @@ export function drawBatchState(gl: WebGL2RenderingContext): DrawBatchState {
       if (v[0]) gl.enable(cap);
       else gl.disable(cap);
     });
-  const framebuffer = new Piece((v) => gl.bindFramebuffer(gl.FRAMEBUFFER, v[0] as WebGLFramebuffer | null));
-  const viewport = new Piece((v) => gl.viewport(v[0] as number, v[1] as number, v[2] as number, v[3] as number));
-  const scissor = new Piece((v) => gl.scissor(v[0] as number, v[1] as number, v[2] as number, v[3] as number));
+  const framebuffer = new Piece((v) =>
+    gl.bindFramebuffer(gl.FRAMEBUFFER, v[0] as WebGLFramebuffer | null)
+  );
+  const viewport = new Piece((v) =>
+    gl.viewport(v[0] as number, v[1] as number, v[2] as number, v[3] as number)
+  );
+  const scissor = new Piece((v) =>
+    gl.scissor(v[0] as number, v[1] as number, v[2] as number, v[3] as number)
+  );
   const colorMask = new Piece((v) =>
     gl.colorMask(v[0] as boolean, v[1] as boolean, v[2] as boolean, v[3] as boolean)
   );
@@ -202,7 +217,9 @@ export function drawBatchState(gl: WebGL2RenderingContext): DrawBatchState {
   const scissorTest = capability(gl.SCISSOR_TEST);
   const blend = capability(gl.BLEND);
   const stencilMask = new Piece((v) => gl.stencilMask(v[0] as number));
-  const stencilFunc = new Piece((v) => gl.stencilFunc(v[0] as GLenum, v[1] as number, v[2] as number));
+  const stencilFunc = new Piece((v) =>
+    gl.stencilFunc(v[0] as GLenum, v[1] as number, v[2] as number)
+  );
   const stencilOp = new Piece((v) => gl.stencilOp(v[0] as GLenum, v[1] as GLenum, v[2] as GLenum));
   const clearStencil = new Piece((v) => gl.clearStencil(v[0] as number));
   // Sent as it was asked: the one function for colour and alpha where they agree.
@@ -262,7 +279,8 @@ export function drawBatchState(gl: WebGL2RenderingContext): DrawBatchState {
     stencilOp: (fail, zfail, zpass) => stencilOp.ask(fail, zfail, zpass),
     clearStencil: (s) => clearStencil.ask(s),
     blendFunc: (sfactor, dfactor) => blendFunc.ask(sfactor, dfactor, sfactor, dfactor),
-    blendFuncSeparate: (srcRGB, dstRGB, srcAlpha, dstAlpha) => blendFunc.ask(srcRGB, dstRGB, srcAlpha, dstAlpha),
+    blendFuncSeparate: (srcRGB, dstRGB, srcAlpha, dstAlpha) =>
+      blendFunc.ask(srcRGB, dstRGB, srcAlpha, dstAlpha),
     clear(mask) {
       assertOpen();
       framebuffer.flush();

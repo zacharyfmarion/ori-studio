@@ -50,14 +50,20 @@ import {
  */
 
 /** The kernel frame of a unit-square sheet, as `KernelFrame::affine` writes it: 400 units, y down. */
-const MODEL_TO_KERNEL: [[number, number, number, number], [number, number, number, number], [number, number, number, number]] = [
+const MODEL_TO_KERNEL: [
+  [number, number, number, number],
+  [number, number, number, number],
+  [number, number, number, number],
+] = [
   [400, 0, 0, -200],
   [0, -400, 0, 200],
   [0, 0, 400, 0],
 ];
 const kernel = foldKernelFrame({ model_to_kernel: MODEL_TO_KERNEL });
 const modelToKernel = (m: Vec3): Vec3 =>
-  MODEL_TO_KERNEL.map((row) => row[0] * m[0] + row[1] * m[1] + row[2] * m[2] + row[3]) as unknown as Vec3;
+  MODEL_TO_KERNEL.map(
+    (row) => row[0] * m[0] + row[1] * m[1] + row[2] * m[2] + row[3]
+  ) as unknown as Vec3;
 
 /** A mesh centroid above the table, as a raised flap puts it. */
 const CENTROID_MODEL: Vec3 = [0.4, 0.55, 0.18];
@@ -71,7 +77,12 @@ const simVertex = (m: Vec3): Vec3 => {
 };
 
 /** A 2D frame: the pane's frame to device px, panned, zoomed and (optionally) turned on screen. */
-function frameOf(zoom: number, origin: [number, number], turn = 0, viewport = { width: 900, height: 600, dpr: 2 }): FoldPaneFrame {
+function frameOf(
+  zoom: number,
+  origin: [number, number],
+  turn = 0,
+  viewport = { width: 900, height: 600, dpr: 2 }
+): FoldPaneFrame {
   const c = Math.cos(turn);
   const s = Math.sin(turn);
   return { view: { origin, ex: [zoom * c, zoom * s], ey: [zoom * s, -zoom * c] }, viewport };
@@ -111,7 +122,11 @@ describe('the home camera', () => {
       // The flat scene's view: the mirror x ↦ −x when turned over, then the rotation.
       const c = Math.cos(home.rotation);
       const s = Math.sin(home.rotation);
-      for (const [x, y] of [[0.3, 0.9], [1, 0], [-0.2, 0.4]] as const) {
+      for (const [x, y] of [
+        [0.3, 0.9],
+        [1, 0],
+        [-0.2, 0.4],
+      ] as const) {
         const mx = home.flipped ? -x : x;
         const seen = applyMat3(h, [x, y, 0]);
         expect(seen[0]).toBeCloseTo(c * mx - s * y, 12);
@@ -121,7 +136,9 @@ describe('the home camera', () => {
       // Turned over is seen from −z: a point above the table is below it on screen.
       expect(applyMat3(h, [0, 0, 1])[2]).toBe(home.flipped ? -1 : 1);
       const det =
-        h[0] * (h[4] * h[8] - h[5] * h[7]) - h[1] * (h[3] * h[8] - h[5] * h[6]) + h[2] * (h[3] * h[7] - h[4] * h[6]);
+        h[0] * (h[4] * h[8] - h[5] * h[7]) -
+        h[1] * (h[3] * h[8] - h[5] * h[6]) +
+        h[2] * (h[3] * h[7] - h[4] * h[6]);
       expect(det).toBeCloseTo(1, 12);
     }
   });
@@ -140,16 +157,24 @@ describe('the orbit camera at the front view', () => {
       const h = foldHomeRotation(home);
       const orient = foldHomeOrient(h, kernel);
       const rotation = viewRotationFor(foldOrbitView(FOLD_FRONT_VIEW, orient));
-      for (const m of [[0.9, 0.1, 0.3], [0.2, 0.6, -0.4]] as Vec3[]) {
+      for (const m of [
+        [0.9, 0.1, 0.3],
+        [0.2, 0.6, -0.4],
+      ] as Vec3[]) {
         const view = applyMat3(rotation, simVertex(m));
-        const display = applyMat3(h, [m[0] - CENTROID_MODEL[0], m[1] - CENTROID_MODEL[1], m[2] - CENTROID_MODEL[2]]);
+        const display = applyMat3(h, [
+          m[0] - CENTROID_MODEL[0],
+          m[1] - CENTROID_MODEL[1],
+          m[2] - CENTROID_MODEL[2],
+        ]);
         view.forEach((value, i) => expect(value).toBeCloseTo(400 * display[i]!, 9));
       }
     }
   });
 
   it('names the display z as the cube’s Front and the display y as its Top: the frame the camera’s angles turn in', () => {
-    const close = (got: Vec3, want: Vec3) => got.forEach((value, i) => expect(Math.abs(value - want[i]!)).toBeLessThan(1e-15));
+    const close = (got: Vec3, want: Vec3) =>
+      got.forEach((value, i) => expect(Math.abs(value - want[i]!)).toBeLessThan(1e-15));
     close(displayToOrbitDirection([0, 0, 1]), [0, 0, -1]);
     close(displayToOrbitDirection([0, 1, 0]), [0, 1, 0]);
     close(displayToOrbitDirection([1, 0, 0]), [1, 0, 0]);
@@ -166,11 +191,17 @@ describe('the orbit camera at the front view', () => {
 const MAIN_FACE_ON: Mat3 = [1, 0, 0, 0, 0, 1, 0, 1, 0];
 const SIM_BASIS: Mat3 = [1, 0, 0, 0, 0, 1, 0, -1, 0];
 const mainOrient = (h: Mat3): Mat3 =>
-  multiplyMat3(transposeMat3(MAIN_FACE_ON), multiplyMat3(h, multiplyMat3(transposeMat3(kernel.linear), transposeMat3(SIM_BASIS))));
+  multiplyMat3(
+    transposeMat3(MAIN_FACE_ON),
+    multiplyMat3(h, multiplyMat3(transposeMat3(kernel.linear), transposeMat3(SIM_BASIS)))
+  );
 const mainOrbitRotation = (angles: FoldOrbitAngles): Mat3 => {
   const c = Math.cos(angles.roll);
   const s = Math.sin(angles.roll);
-  return multiplyMat3(multiplyMat3([c, s, 0, -s, c, 0, 0, 0, 1], viewRotation(angles.yaw, angles.pitch)), transposeMat3(MAIN_FACE_ON));
+  return multiplyMat3(
+    multiplyMat3([c, s, 0, -s, c, 0, 0, 0, 1], viewRotation(angles.yaw, angles.pitch)),
+    transposeMat3(MAIN_FACE_ON)
+  );
 };
 
 describe('the front view is main’s top view’s camera', () => {
@@ -180,7 +211,11 @@ describe('the front view is main’s top view’s camera', () => {
     frameOf(2.4, [700, 120], 0.35),
     frameOf(5, [10, 20], Math.PI, { width: 1800, height: 1000, dpr: 2 }),
   ];
-  const centroids: Vec3[] = [CENTROID, modelToKernel([0.1, 0.9, -0.3]), modelToKernel([0.5, 0.5, 0])];
+  const centroids: Vec3[] = [
+    CENTROID,
+    modelToKernel([0.1, 0.9, -0.3]),
+    modelToKernel([0.5, 0.5, 0]),
+  ];
 
   it('draws with main’s camera at {0, 0, 0} to 1e-12, over frames, pivots, zooms and 2D turns', () => {
     for (const home of HOMES) {
@@ -189,11 +224,35 @@ describe('the front view is main’s top view’s camera', () => {
         for (const radius of [RADIUS, 37]) {
           const pivot = foldPlacedPivot(kernel, h, centroid, radius);
           for (const frame of frames) {
-            const now = foldPlacedCamera(frame, pivot, foldOrbitView(FOLD_FRONT_VIEW, foldHomeOrient(h, kernel)));
-            const main = foldPlacedCamera(frame, pivot, foldOrbitView({ yaw: 0, pitch: 0, roll: 0 }, mainOrient(h)));
-            const a = cameraUniforms(now.view, [0, 0, 0], radius, now.width, now.height, now.principal);
-            const b = cameraUniforms(main.view, [0, 0, 0], radius, main.width, main.height, main.principal);
-            a.rotation.forEach((value, i) => expect(Math.abs(value - b.rotation[i]!)).toBeLessThanOrEqual(1e-12));
+            const now = foldPlacedCamera(
+              frame,
+              pivot,
+              foldOrbitView(FOLD_FRONT_VIEW, foldHomeOrient(h, kernel))
+            );
+            const main = foldPlacedCamera(
+              frame,
+              pivot,
+              foldOrbitView({ yaw: 0, pitch: 0, roll: 0 }, mainOrient(h))
+            );
+            const a = cameraUniforms(
+              now.view,
+              [0, 0, 0],
+              radius,
+              now.width,
+              now.height,
+              now.principal
+            );
+            const b = cameraUniforms(
+              main.view,
+              [0, 0, 0],
+              radius,
+              main.width,
+              main.height,
+              main.principal
+            );
+            a.rotation.forEach((value, i) =>
+              expect(Math.abs(value - b.rotation[i]!)).toBeLessThanOrEqual(1e-12)
+            );
             expect({ ...a, rotation: null }).toEqual({ ...b, rotation: null });
           }
         }
@@ -212,7 +271,11 @@ describe('the front view is main’s top view’s camera', () => {
       { yaw: -2.1, pitch: -0.3, roll: 0.4 },
     ]) {
       const main = foldPlacedCamera(frame, pivot, foldOrbitView(angles, mainOrient(h)));
-      const now = foldPlacedCamera(frame, pivot, foldOrbitView(foldOrbitAnglesOf(mainOrbitRotation(angles)), foldHomeOrient(h, kernel)));
+      const now = foldPlacedCamera(
+        frame,
+        pivot,
+        foldOrbitView(foldOrbitAnglesOf(mainOrbitRotation(angles)), foldHomeOrient(h, kernel))
+      );
       const a = viewRotationFor(now.view);
       const b = viewRotationFor(main.view);
       a.forEach((value, i) => expect(Math.abs(value - b[i]!)).toBeLessThanOrEqual(1e-12));
@@ -222,7 +285,9 @@ describe('the front view is main’s top view’s camera', () => {
 
 describe('the orbit as a rotation of the display frame', () => {
   it('is the identity at the front view, and its angles round-trip for every rotation', () => {
-    expect(foldOrbitRotation(FOLD_FRONT_VIEW).map((v) => Math.round(v * 1e12) / 1e12 + 0)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    expect(foldOrbitRotation(FOLD_FRONT_VIEW).map((v) => Math.round(v * 1e12) / 1e12 + 0)).toEqual([
+      1, 0, 0, 0, 1, 0, 0, 0, 1,
+    ]);
     const axes: Vec3[] = [
       [1, 0, 0],
       [0, 1, 0],
@@ -251,7 +316,11 @@ describe('the orbit as a rotation of the display frame', () => {
 });
 
 describe('foldPlacedCamera, the adapter', () => {
-  const frames = [frameOf(1.3, [450, 300]), frameOf(0.62, [-120, 940]), frameOf(2.4, [700, 120], 0.35)];
+  const frames = [
+    frameOf(1.3, [450, 300]),
+    frameOf(0.62, [-120, 940]),
+    frameOf(2.4, [700, 120], 0.35),
+  ];
 
   it('draws paper in the held face’s plane at the front view exactly where the flat painter does (D15, D16)', () => {
     for (const home of HOMES) {
@@ -259,7 +328,9 @@ describe('foldPlacedCamera, the adapter', () => {
       const orient = foldHomeOrient(h, kernel);
       const pivot = foldPlacedPivot(kernel, h, CENTROID, RADIUS);
       for (const frame of frames) {
-        const camera = workerCamera(foldPlacedCamera(frame, pivot, foldOrbitView(FOLD_FRONT_VIEW, orient)));
+        const camera = workerCamera(
+          foldPlacedCamera(frame, pivot, foldOrbitView(FOLD_FRONT_VIEW, orient))
+        );
         for (const m of TABLE) {
           const seen = applyMat3(h, m);
           const [x, y] = project(camera, simVertex(m));
@@ -280,7 +351,9 @@ describe('foldPlacedCamera, the adapter', () => {
     expect(shrink).toBeCloseTo((RADIUS * 3.2) / (RADIUS * 3.2 + 400 * 0.18), 12);
     // Paper level with the pivot is drawn larger than the table, as it is nearer.
     const frame = frames[0]!;
-    const camera = workerCamera(foldPlacedCamera(frame, pivot, foldOrbitView(FOLD_FRONT_VIEW, foldHomeOrient(h, kernel))));
+    const camera = workerCamera(
+      foldPlacedCamera(frame, pivot, foldOrbitView(FOLD_FRONT_VIEW, foldHomeOrient(h, kernel)))
+    );
     const a = project(camera, simVertex([0, 0.5, 0.18]));
     const b = project(camera, simVertex([1, 0.5, 0.18]));
     expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeCloseTo(1.3 / shrink, 7);
@@ -307,9 +380,16 @@ describe('foldPlacedCamera, the adapter', () => {
     const h = foldHomeRotation({ flipped: false, rotation: 0 });
     const orient = foldHomeOrient(h, kernel);
     const pivot = foldPlacedPivot(kernel, h, CENTROID, RADIUS);
-    const request = foldPlacedCamera(frames[2]!, pivot, { ...foldOrbitView({ yaw: 0, pitch: 0, roll: 0.1 }, orient), zoom: 3 });
+    const request = foldPlacedCamera(frames[2]!, pivot, {
+      ...foldOrbitView({ yaw: 0, pitch: 0, roll: 0.1 }, orient),
+      zoom: 3,
+    });
     expect(request.view.roll).toBeCloseTo(0.1 + 0.35, 12);
-    const plain = foldPlacedCamera(frames[2]!, pivot, foldOrbitView({ yaw: 0, pitch: 0, roll: 0.1 }, orient));
+    const plain = foldPlacedCamera(
+      frames[2]!,
+      pivot,
+      foldOrbitView({ yaw: 0, pitch: 0, roll: 0.1 }, orient)
+    );
     expect(request.view.zoom).toBe(plain.view.zoom);
   });
 });
@@ -318,10 +398,21 @@ describe('foldPointerInDrawnFrame', () => {
   it('maps a client point into the frame the worker drew, whose pixels can be fewer than asked', () => {
     const box = { left: 100, top: 50, width: 450, height: 300 };
     // Asked for 900 × 600 device px; the shared buffer clamped it to 600 × 400.
-    expect(foldPointerInDrawnFrame({ x: 325, y: 200 }, box, { width: 600, height: 400 })).toEqual({ x: 300, y: 200 });
-    expect(foldPointerInDrawnFrame({ x: 100, y: 50 }, box, { width: 600, height: 400 })).toEqual({ x: 0, y: 0 });
-    expect(foldPointerInDrawnFrame({ x: 550, y: 350 }, box, { width: 900, height: 600 })).toEqual({ x: 900, y: 600 });
-    expect(foldPointerInDrawnFrame({ x: 1, y: 1 }, { ...box, width: 0 }, { width: 10, height: 10 })).toBeNull();
+    expect(foldPointerInDrawnFrame({ x: 325, y: 200 }, box, { width: 600, height: 400 })).toEqual({
+      x: 300,
+      y: 200,
+    });
+    expect(foldPointerInDrawnFrame({ x: 100, y: 50 }, box, { width: 600, height: 400 })).toEqual({
+      x: 0,
+      y: 0,
+    });
+    expect(foldPointerInDrawnFrame({ x: 550, y: 350 }, box, { width: 900, height: 600 })).toEqual({
+      x: 900,
+      y: 600,
+    });
+    expect(
+      foldPointerInDrawnFrame({ x: 1, y: 1 }, { ...box, width: 0 }, { width: 10, height: 10 })
+    ).toBeNull();
   });
 
   it('builds the camera the worker draws a whole frame with, for the main-thread picture (`drawnCamera` at full size)', () => {
@@ -329,10 +420,25 @@ describe('foldPointerInDrawnFrame', () => {
     const pivot = foldPlacedPivot(kernel, h, CENTROID, RADIUS);
     const frame = frameOf(1.4, [700, 380], 0.2, { width: 1800, height: 1000, dpr: 2 });
     for (const angles of [FOLD_FRONT_VIEW, { yaw: 0.7, pitch: -0.65, roll: 0.2 }]) {
-      const request = foldPlacedCamera(frame, pivot, foldOrbitView(angles, foldHomeOrient(h, kernel)));
+      const request = foldPlacedCamera(
+        frame,
+        pivot,
+        foldOrbitView(angles, foldHomeOrient(h, kernel))
+      );
       const mesh = { center: [0, 0, 0] as [number, number, number], radius: RADIUS };
       expect(foldPlacedCameraUniforms(request, mesh)).toEqual(
-        drawnCamera({ view: request.view, center: mesh.center, radius: RADIUS, width: request.width, height: request.height, principal: request.principal }, request.width, request.height)
+        drawnCamera(
+          {
+            view: request.view,
+            center: mesh.center,
+            radius: RADIUS,
+            width: request.width,
+            height: request.height,
+            principal: request.principal,
+          },
+          request.width,
+          request.height
+        )
       );
     }
   });
@@ -347,11 +453,25 @@ describe('foldPointerInDrawnFrame', () => {
     for (const angles of [FOLD_FRONT_VIEW, { yaw: 0.7, pitch: -0.65, roll: 0.2 }]) {
       const request = foldPlacedCamera(frame, pivot, foldOrbitView(angles, orient));
       const asked = workerCamera(request);
-      const drawn = drawnCamera({ view: request.view, center: [0, 0, 0], radius: RADIUS, width: request.width, height: request.height, principal: request.principal }, 1100, 611);
+      const drawn = drawnCamera(
+        {
+          view: request.view,
+          center: [0, 0, 0],
+          radius: RADIUS,
+          width: request.width,
+          height: request.height,
+          principal: request.principal,
+        },
+        1100,
+        611
+      );
       for (const m of [...TABLE.slice(0, 3), CENTROID_MODEL]) {
         // Where the pane shows the vertex: the asked camera's device px, in CSS px over the box.
         const [ax, ay] = project(asked, simVertex(m));
-        const client = { x: box.left + ax / frame.viewport.dpr, y: box.top + ay / frame.viewport.dpr };
+        const client = {
+          x: box.left + ax / frame.viewport.dpr,
+          y: box.top + ay / frame.viewport.dpr,
+        };
         const [dx, dy] = project(drawn, simVertex(m));
         const at = foldPointerInDrawnFrame(client, box, drawn)!;
         expect(Math.abs(at.x - dx)).toBeLessThan(1e-3);
@@ -373,7 +493,10 @@ describe('foldFlatHomography, a flat state under the camera', () => {
   });
 
   it('carries the flat picture of a table point to where the 3D camera draws it, at any orbit', () => {
-    for (const angles of [{ yaw: 0.4, pitch: -0.65, roll: 0 }, { yaw: -2.1, pitch: -1.2, roll: 0.5 }]) {
+    for (const angles of [
+      { yaw: 0.4, pitch: -0.65, roll: 0 },
+      { yaw: -2.1, pitch: -1.2, roll: 0.5 },
+    ]) {
       const view = foldOrbitView(angles, orient);
       const map = foldFlatHomography(frame, pivot, view);
       const camera = workerCamera(foldPlacedCamera(frame, pivot, view));
@@ -389,7 +512,11 @@ describe('foldFlatHomography, a flat state under the camera', () => {
   });
 
   it('is the same map in CSS px, as the matrix3d it is applied with', () => {
-    const map = foldFlatHomography(frame, pivot, foldOrbitView({ yaw: 0.3, pitch: -0.4, roll: 0.1 }, orient));
+    const map = foldFlatHomography(
+      frame,
+      pivot,
+      foldOrbitView({ yaw: 0.3, pitch: -0.4, roll: 0.1 }, orient)
+    );
     const css = foldHomographyCss(map, 2);
     const numbers = css.slice('matrix3d('.length, -1).split(',').map(Number);
     // Column-major 4 × 4 on (x, y, 0, 1).
@@ -399,7 +526,11 @@ describe('foldFlatHomography, a flat state under the camera', () => {
       const W = numbers[3]! * u + numbers[7]! * v + numbers[15]!;
       return [X / W, Y / W];
     };
-    for (const [u, v] of [[10, 20], [200, 150], [430, 5]]) {
+    for (const [u, v] of [
+      [10, 20],
+      [200, 150],
+      [430, 5],
+    ]) {
       const [X, Y] = applyHomography(map, u * 2, v * 2);
       const [cx, cy] = at(u, v);
       expect(cx).toBeCloseTo(X / 2, 6);
@@ -413,7 +544,8 @@ describe('foldPlacedBounds, what Fit frames', () => {
     const h = foldHomeRotation({ flipped: false, rotation: 0 });
     const pivot = foldPlacedPivot(kernel, h, CENTROID, RADIUS);
     const bounds = foldPlacedBounds(pivot, { x: 0.1, y: -0.2 });
-    const radius = ((RADIUS / 400) * FOLDED_3D_SILHOUETTE_FACTOR * FOLD_USER_PER_UNIT) / foldTableShrink(pivot);
+    const radius =
+      ((RADIUS / 400) * FOLDED_3D_SILHOUETTE_FACTOR * FOLD_USER_PER_UNIT) / foldTableShrink(pivot);
     expect(bounds.maxX - bounds.minX).toBeCloseTo(2 * radius, 9);
     expect(bounds.maxY - bounds.minY).toBeCloseTo(2 * radius, 9);
     expect((bounds.minX + bounds.maxX) / 2).toBeCloseTo((0.4 + 0.1) * FOLD_USER_PER_UNIT, 9);
@@ -431,7 +563,8 @@ describe('foldPlacedBounds, what Fit frames', () => {
     const wide = foldPlacedBounds(pivot, { x: 0, y: 0 }, 1.3 * RADIUS);
     const d = 3.2 * RADIUS;
     const r = 1.3 * RADIUS;
-    const expected = (((r * d) / Math.sqrt(d * d - r * r) / 400) * FOLD_USER_PER_UNIT) / foldTableShrink(pivot);
+    const expected =
+      (((r * d) / Math.sqrt(d * d - r * r) / 400) * FOLD_USER_PER_UNIT) / foldTableShrink(pivot);
     expect(wide.maxX - wide.minX).toBeCloseTo(2 * expected, 9);
     expect((wide.minX + wide.maxX) / 2).toBeCloseTo((own.minX + own.maxX) / 2, 9);
   });

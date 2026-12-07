@@ -62,7 +62,13 @@ export function MenuCheckboxItem({
   multiline,
   ...props
 }: Unstyled<ComponentProps<typeof DropdownMenu.CheckboxItem>> & { multiline?: boolean }) {
-  return <DropdownMenu.CheckboxItem className={styles.item} data-multiline={multiline || undefined} {...props} />;
+  return (
+    <DropdownMenu.CheckboxItem
+      className={styles.item}
+      data-multiline={multiline || undefined}
+      {...props}
+    />
+  );
 }
 
 /** An exclusive set of rows: one of them is the value (`value`, `onValueChange`). */

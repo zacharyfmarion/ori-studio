@@ -61,22 +61,29 @@ export function usePullSelection(
     });
   return {
     selection,
-    press: (index, { range }) => select((current) => browserSelection.press(current, cards, index, { range, finished })),
+    press: (index, { range }) =>
+      select((current) => browserSelection.press(current, cards, index, { range, finished })),
     move: (to) => {
       const next = browserSelection.step(cards, selection.focus, to);
       if (next !== null) select((current) => browserSelection.moveTo(current, next));
       return next;
     },
     focusOn: (index) =>
-      select((current) => (current.focus === index ? current : browserSelection.moveTo(current, index))),
+      select((current) =>
+        current.focus === index ? current : browserSelection.moveTo(current, index)
+      ),
     extend: (to) => {
       const next = browserSelection.step(cards, selection.focus, to);
-      if (next !== null) select((current) => browserSelection.press(current, cards, next, { range: true, finished }));
+      if (next !== null)
+        select((current) =>
+          browserSelection.press(current, cards, next, { range: true, finished })
+        );
       return next;
     },
     toggle: () => {
       const at = selection.focus ?? browserSelection.step(cards, null, 'next');
-      if (at !== null) select((current) => browserSelection.press(current, cards, at, { range: false, finished }));
+      if (at !== null)
+        select((current) => browserSelection.press(current, cards, at, { range: false, finished }));
     },
     selectAll: () => select(() => browserSelection.all(cards, finished)),
     clear: () => select(() => browserSelection.empty()),

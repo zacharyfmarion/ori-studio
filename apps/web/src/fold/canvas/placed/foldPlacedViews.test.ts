@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simulator';
 import { simulatorViewLookingFrom } from '../../../paper3d/orbit/simulatorOrbit';
-import { VIEW_CUBE_FACES, type ViewCubeFaceId } from '../../../paper3d/orbit/viewCube/viewCubeGeometry';
+import {
+  VIEW_CUBE_FACES,
+  type ViewCubeFaceId,
+} from '../../../paper3d/orbit/viewCube/viewCubeGeometry';
 import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import {
   FOLD_FRONT_VIEW,
@@ -33,7 +36,8 @@ import {
   type FoldRaisedHinge,
 } from './foldPlacedViews';
 
-const close = (a: readonly number[], b: readonly number[], digits = 9) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, digits));
+const close = (a: readonly number[], b: readonly number[], digits = 9) =>
+  a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, digits));
 const DEG = Math.PI / 180;
 const sameView = (actual: FoldOrbitAngles, expected: FoldOrbitAngles) =>
   close([actual.yaw, actual.pitch, actual.roll], [expected.yaw, expected.pitch, expected.roll], 12);
@@ -59,22 +63,47 @@ describe('foldDefaultView (L9, the mockup’s facingDefault)', () => {
     expect(FOLD_DEFAULT_TURN).toBeCloseTo(30 * DEG, 12);
     expect(FOLD_DEFAULT_RISE).toBeCloseTo(20 * DEG, 12);
     // The book fold's left half stood at 90° as a valley: its lifted face looks at the half that stayed (+x).
-    for (const seen of [[1, 0, 0], [0.6, 0.8, 0], [0.8, 0, 0.6], [0.6, -0.2, 0.7745966692414834]] as Vec3[]) {
+    for (const seen of [
+      [1, 0, 0],
+      [0.6, 0.8, 0],
+      [0.8, 0, 0.6],
+      [0.6, -0.2, 0.7745966692414834],
+    ] as Vec3[]) {
       const view = foldDefaultView(raised(seen));
       sameView(view, mockup(1, 1));
       const eye = foldEyeDirection(view);
       // In front of the held face, to its right and above its middle: where the lifted face shows.
-      close(eye, [Math.cos(20 * DEG) * Math.sin(30 * DEG), Math.sin(20 * DEG), Math.cos(20 * DEG) * Math.cos(30 * DEG)], 12);
+      close(
+        eye,
+        [
+          Math.cos(20 * DEG) * Math.sin(30 * DEG),
+          Math.sin(20 * DEG),
+          Math.cos(20 * DEG) * Math.cos(30 * DEG),
+        ],
+        12
+      );
       expect(dot(eye, seen)).toBeGreaterThan(0);
     }
   });
 
   it('sees a lifted face that looks left and down from 30° to its left and 20° below level', () => {
-    for (const seen of [[-0.6, -0.8, 0], [-0.8, -0.6, 0], [-0.48, -0.6, 0.64]] as Vec3[]) {
+    for (const seen of [
+      [-0.6, -0.8, 0],
+      [-0.8, -0.6, 0],
+      [-0.48, -0.6, 0.64],
+    ] as Vec3[]) {
       const view = foldDefaultView(raised(seen));
       sameView(view, mockup(-1, -1));
       const eye = foldEyeDirection(view);
-      close(eye, [-Math.cos(20 * DEG) * Math.sin(30 * DEG), -Math.sin(20 * DEG), Math.cos(20 * DEG) * Math.cos(30 * DEG)], 12);
+      close(
+        eye,
+        [
+          -Math.cos(20 * DEG) * Math.sin(30 * DEG),
+          -Math.sin(20 * DEG),
+          Math.cos(20 * DEG) * Math.cos(30 * DEG),
+        ],
+        12
+      );
       expect(dot(eye, seen)).toBeGreaterThan(0);
     }
     // The side and the height are read apart: right and down, left and up.
@@ -107,7 +136,13 @@ describe('foldDefaultView (L9, the mockup’s facingDefault)', () => {
   });
 
   it('keeps the held face upright: nothing rolled, the display’s x level and its y up the screen', () => {
-    for (const seen of [[1, 0, 0], [-0.6, -0.8, 0], [0, 0, 1], [0.8, 0.6, 0], [0, -1, 0]] as Vec3[]) {
+    for (const seen of [
+      [1, 0, 0],
+      [-0.6, -0.8, 0],
+      [0, 0, 1],
+      [0.8, 0.6, 0],
+      [0, -1, 0],
+    ] as Vec3[]) {
       const view = foldDefaultView(raised(seen));
       expect(view.roll).toBe(0);
       const rotation = foldOrbitRotation(view);
@@ -122,7 +157,10 @@ describe('the view cube on the held face (L15)', () => {
   /** The orbit a press on a face of the cube turns to: the face's direction, nothing rolled. */
   const pressed = (id: ViewCubeFaceId): FoldOrbitAngles => {
     const face = VIEW_CUBE_FACES.find((candidate) => candidate.id === id)!;
-    const view = simulatorViewLookingFrom({ yaw: 0.3, pitch: -0.4, roll: 0.2, zoom: 1 }, face.direction);
+    const view = simulatorViewLookingFrom(
+      { yaw: 0.3, pitch: -0.4, roll: 0.2, zoom: 1 },
+      face.direction
+    );
     return { yaw: view.yaw, pitch: view.pitch, roll: 0 };
   };
 
@@ -204,16 +242,25 @@ describe('frame motions', () => {
 });
 
 describe('foldFollowingOrbit (D5): the camera follows a re-base', () => {
-  const homes = [foldHomeRotation({ flipped: false, rotation: 0 }), foldHomeRotation({ flipped: true, rotation: 0.6 })];
+  const homes = [
+    foldHomeRotation({ flipped: false, rotation: 0 }),
+    foldHomeRotation({ flipped: true, rotation: 0.6 }),
+  ];
   const motion = foldFrameMotionOf(REBASE);
   /** What the camera turns a model direction to: the orbit after the home camera. */
-  const seen = (angles: FoldOrbitAngles, home: Mat3, v: Vec3) => applyMat3(multiplyMat3(foldOrbitRotation(angles), home), v);
+  const seen = (angles: FoldOrbitAngles, home: Mat3, v: Vec3) =>
+    applyMat3(multiplyMat3(foldOrbitRotation(angles), home), v);
 
   it('shows the paper that stayed as it was: the same directions on screen at the switch', () => {
     for (const home of homes) {
       for (const last of [FOLD_FRONT_VIEW, { yaw: 0.5, pitch: -0.7, roll: 0.1 }]) {
         const next = foldFollowingOrbit(last, home, home, motion);
-        for (const v of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.3, -0.5, 0.8]] as Vec3[]) {
+        for (const v of [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+          [0.3, -0.5, 0.8],
+        ] as Vec3[]) {
           close(seen(next, home, applyMat3(motion.r, v)), seen(last, home, v), 9);
         }
       }
@@ -231,7 +278,10 @@ describe('foldFollowingOrbit (D5): the camera follows a re-base', () => {
     const eye = foldEyeDirection(from);
     expect(Math.abs(eye[2])).toBeLessThan(1e-9);
     // And its inverse brings it back: the rotation is exactly the re-base's, seen through the home camera.
-    const back = multiplyMat3(foldOrbitRotation(from), multiplyMat3(homes[0]!, multiplyMat3(motion.r, transposeMat3(homes[0]!))));
+    const back = multiplyMat3(
+      foldOrbitRotation(from),
+      multiplyMat3(homes[0]!, multiplyMat3(motion.r, transposeMat3(homes[0]!)))
+    );
     close(back, [1, 0, 0, 0, 1, 0, 0, 0, 1], 9);
   });
 });
@@ -262,7 +312,8 @@ describe('foldSnapAt: the turntable’s turn into 3D and back to the front view'
 
 describe('foldOrbitTurnAt: Turn over and Rotate turn the model about one axis', () => {
   /** The angle between two rotations: read off their elementwise product, so either storage order gives it. */
-  const between = (a: Mat3, b: Mat3) => Math.acos(Math.min(1, Math.max(-1, (a.reduce((sum, v, i) => sum + v * b[i]!, 0) - 1) / 2)));
+  const between = (a: Mat3, b: Mat3) =>
+    Math.acos(Math.min(1, Math.max(-1, (a.reduce((sum, v, i) => sum + v * b[i]!, 0) - 1) / 2)));
   /** The length of the camera's path from `from` to `to`, sampled. */
   const pathLength = (from: FoldOrbitAngles, to: FoldOrbitAngles, samples = 200) => {
     let length = 0;
@@ -285,7 +336,11 @@ describe('foldOrbitTurnAt: Turn over and Rotate turn the model about one axis', 
 
   for (const [name, next] of turns) {
     it(`${name}: from the picture on screen to the kept orbit, no further round than the turn itself`, () => {
-      for (const kept of [{ yaw: 0.7, pitch: -0.6, roll: 0 }, { yaw: 2.3562, pitch: -0.6545, roll: -2.3562 }, FOLD_FRONT_VIEW]) {
+      for (const kept of [
+        { yaw: 0.7, pitch: -0.6, roll: 0 },
+        { yaw: 2.3562, pitch: -0.6545, roll: -2.3562 },
+        FOLD_FRONT_VIEW,
+      ]) {
         const from = foldPictureKeptOrbit(kept, home, next);
         close(foldOrbitRotation(foldOrbitTurnAt(from, kept, 0)), foldOrbitRotation(from), 9);
         expect(foldOrbitTurnAt(from, kept, 1)).toBe(kept);

@@ -18,11 +18,7 @@ import { inlineSimulationCanvasObjectKind } from '../inlineSimulation/inlineSimu
  * carries that as `solvable` — Solve is decided by data, never by geometry.
  */
 export type CanvasObjectKind =
-  | 'image'
-  | 'text'
-  | 'suppressionRegion'
-  | 'folded-figure'
-  | 'inline-simulation';
+  'image' | 'text' | 'suppressionRegion' | 'folded-figure' | 'inline-simulation';
 
 /** The selected object, resolved to its store entry and narrowed by kind. */
 export type CanvasObjectTarget =
@@ -47,9 +43,7 @@ export type CanvasSelectionIdField =
 
 /** The store arrays canvas objects live in. */
 export type CanvasEntriesField =
-  | 'oristudioCpAnnotations'
-  | 'oristudioCpFoldedFigures'
-  | 'oristudioCpInlineSimulations';
+  'oristudioCpAnnotations' | 'oristudioCpFoldedFigures' | 'oristudioCpInlineSimulations';
 
 /** Any entry of any canvas-object array — what a row's `resolve` narrows. */
 export type CanvasEntry = WorkspaceState[CanvasEntriesField][number];
@@ -107,14 +101,18 @@ export const CANVAS_SELECTION_ID_FIELDS: readonly CanvasSelectionIdField[] =
   selectionIdFieldsOf(CANVAS_OBJECT_KINDS);
 
 /** The slice of store state resolution reads. A type, so tests seed literals. */
-export type CanvasSelectionFields = Pick<WorkspaceState, CanvasSelectionIdField | CanvasEntriesField>;
+export type CanvasSelectionFields = Pick<
+  WorkspaceState,
+  CanvasSelectionIdField | CanvasEntriesField
+>;
 
 /** The selected canvas object's id, or null when creases or nothing hold the canvas. */
 export function selectedCanvasObjectIdOf(
   state: Pick<WorkspaceState, CanvasSelectionIdField>,
   kinds: CanvasObjectKindTable = CANVAS_OBJECT_KINDS
 ): string | null {
-  const fields = kinds === CANVAS_OBJECT_KINDS ? CANVAS_SELECTION_ID_FIELDS : selectionIdFieldsOf(kinds);
+  const fields =
+    kinds === CANVAS_OBJECT_KINDS ? CANVAS_SELECTION_ID_FIELDS : selectionIdFieldsOf(kinds);
   for (const field of fields) {
     const id = state[field];
     if (id !== null) return id;

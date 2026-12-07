@@ -54,9 +54,14 @@ export async function seatFoldedSolutionCursor(
 ): Promise<void> {
   dropFoldedSolutionCursor();
   const turn = beginFoldedSolutionStep(figure, null);
-  const answer = await turn.step({ direction: 'next', source: async () => FAKE_LAYER_ORDER_SOURCE, record });
+  const answer = await turn.step({
+    direction: 'next',
+    source: async () => FAKE_LAYER_ORDER_SOURCE,
+    record,
+  });
   if (answer.outcome === 'moved') {
-    if (figure.handle === null || figure.layerOrder?.kind !== 'record') throw new Error('a landing needs a live constrained figure');
+    if (figure.handle === null || figure.layerOrder?.kind !== 'record')
+      throw new Error('a landing needs a live constrained figure');
     turn.landed(figure.handle, figure.layerOrder.json);
   }
   turn.end([figure], null, figure.id);

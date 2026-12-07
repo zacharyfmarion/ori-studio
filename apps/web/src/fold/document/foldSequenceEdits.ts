@@ -25,7 +25,10 @@
 import { foldReturnPath } from './foldReturn';
 import { sameSpread } from '../../cp-workspace/folded/layerSpreadSettings';
 import { xmlText } from '../../lib/xmlEscape';
-import { snapshotDocumentPaperStyle, type DocumentPaperStyle } from '../../lib/paper/documentPaperStyle';
+import {
+  snapshotDocumentPaperStyle,
+  type DocumentPaperStyle,
+} from '../../lib/paper/documentPaperStyle';
 import { paperStyleEquals } from '../../lib/paper/paperStyle';
 import { canonicalJson, foldPaperKey, foldPathDigest } from './foldDigest';
 import {
@@ -95,7 +98,8 @@ export function appendFoldStep(
 ): { document: FoldSequenceDocument; id: string } | null {
   const { parent } = draft;
   if (!keptAsFolded(draft)) return null;
-  if (draft.op.kind === 'unfold-to' && !foldReturnPath(document, parent, draft.op.target)) return null;
+  if (draft.op.kind === 'unfold-to' && !foldReturnPath(document, parent, draft.op.target))
+    return null;
   if (draft.adopt) {
     if (parent !== null || document.steps.length > 0) return null;
     document = setFoldPaperShape(document, draft.adopt);
@@ -115,8 +119,12 @@ export function appendFoldStep(
 }
 
 /** Publish a prepared sequence as one editor transaction, or publish nothing. */
-export function appendFoldSteps(document: FoldSequenceDocument, parent: string | null,
-  entries: readonly (Omit<FoldStepDraft, 'parent' | 'adopt'> & { returnTo?: number })[], newId: FoldIdFactory = randomFoldId) {
+export function appendFoldSteps(
+  document: FoldSequenceDocument,
+  parent: string | null,
+  entries: readonly (Omit<FoldStepDraft, 'parent' | 'adopt'> & { returnTo?: number })[],
+  newId: FoldIdFactory = randomFoldId
+) {
   if (!entries.length || entries.length > 128) return null;
   let next = document;
   let id = parent;
@@ -125,10 +133,15 @@ export function appendFoldSteps(document: FoldSequenceDocument, parent: string |
     let op = entry.op;
     if (op.kind === 'unfold-to') {
       const target = entry.returnTo;
-      if (target === undefined || !Number.isInteger(target) || target < 0 || target >= ids.length) return null;
+      if (target === undefined || !Number.isInteger(target) || target < 0 || target >= ids.length)
+        return null;
       const path = id === null ? [] : pathTo(foldStepTree(next.steps), id);
       if (!path) return null;
-      op = { ...op, target: ids[target]!, source: { ...op.source, path: foldPathDigest(next.paper, path) } };
+      op = {
+        ...op,
+        target: ids[target]!,
+        source: { ...op.source, path: foldPathDigest(next.paper, path) },
+      };
     }
     const result = appendFoldStep(next, { ...entry, op, parent: id }, newId);
     if (!result) return null;
@@ -139,11 +152,19 @@ export function appendFoldSteps(document: FoldSequenceDocument, parent: string |
   return { document: next, id: id! };
 }
 
-export function updateFoldRepeat(document: FoldSequenceDocument, id: string,
+export function updateFoldRepeat(
+  document: FoldSequenceDocument,
+  id: string,
   expected: import('./foldSequenceDocument').FoldRepeatOp,
-  op: import('./foldSequenceDocument').FoldRepeatOp, expect: string) {
+  op: import('./foldSequenceDocument').FoldRepeatOp,
+  expect: string
+) {
   return editStep(document, id, (step) => {
-    if (canonicalJson(step.op) !== canonicalJson(expected) || !keptAsFolded({ parent: step.parent, op })) return step;
+    if (
+      canonicalJson(step.op) !== canonicalJson(expected) ||
+      !keptAsFolded({ parent: step.parent, op })
+    )
+      return step;
     return { ...step, op, expect };
   });
 }
@@ -156,7 +177,11 @@ export function deleteFoldStep(document: FoldSequenceDocument, id: string): Fold
 }
 
 /** Set a step's note; an empty note clears it. Locked steps keep theirs. */
-export function setFoldStepNote(document: FoldSequenceDocument, id: string, note: string): FoldSequenceDocument {
+export function setFoldStepNote(
+  document: FoldSequenceDocument,
+  id: string,
+  note: string
+): FoldSequenceDocument {
   const text = xmlText(note);
   return editStep(document, id, (step) => {
     if ((step.note ?? '') === text) return step;
@@ -177,7 +202,10 @@ export function setFoldStepSpread(
   id: string,
   spread: FoldSpreadSetting | null
 ): FoldSequenceDocument {
-  const own = spread === null || sameAsInherited(spread, foldInheritedSpread(document, id)) ? undefined : spread;
+  const own =
+    spread === null || sameAsInherited(spread, foldInheritedSpread(document, id))
+      ? undefined
+      : spread;
   return editStep(document, id, (step) => {
     if (sameEntry(step.spread, own)) return step;
     const { spread: _previous, ...rest } = step;
@@ -203,7 +231,8 @@ export function setFoldMarks(
   marks: readonly FoldMarkEntry[]
 ): FoldSequenceDocument {
   if (id === null) {
-    if (marks === document.sheetMarks || (marks.length === 0 && !document.sheetMarks?.length)) return document;
+    if (marks === document.sheetMarks || (marks.length === 0 && !document.sheetMarks?.length))
+      return document;
     const { sheetMarks: _previous, ...rest } = document;
     return marks.length > 0 ? { ...rest, sheetMarks: marks } : rest;
   }
@@ -221,7 +250,10 @@ export function setFoldMarks(
  * one need not have, and an annotation at a place that is no longer one is
  * worse than none. The same shape changes nothing.
  */
-export function setFoldPaperShape(document: FoldSequenceDocument, shape: FoldPaperShape): FoldSequenceDocument {
+export function setFoldPaperShape(
+  document: FoldSequenceDocument,
+  shape: FoldPaperShape
+): FoldSequenceDocument {
   const paper = { ...document.paper, shape };
   if (foldPaperKey(paper) === foldPaperKey(document.paper)) return document;
   const { sheetMarks: _marks, ...rest } = document;
@@ -233,18 +265,26 @@ export function setFoldPaperShape(document: FoldSequenceDocument, shape: FoldPap
  * paints, it never folds. A style drawn the same as the one it has changes
  * nothing — a carried newer style is dropped once another is chosen.
  */
-export function setFoldPaperStyle(document: FoldSequenceDocument, style: DocumentPaperStyle): FoldSequenceDocument {
+export function setFoldPaperStyle(
+  document: FoldSequenceDocument,
+  style: DocumentPaperStyle
+): FoldSequenceDocument {
   const next = snapshotDocumentPaperStyle(style);
   const current = document.style ?? FOLD_DEFAULT_PAPER_STYLE;
-  const samePreset = ('preset' in next ? next.preset : null) === ('preset' in current ? current.preset : null);
-  if (samePreset && paperStyleEquals(next.style, current.style) && !document.carried?.style) return document;
+  const samePreset =
+    ('preset' in next ? next.preset : null) === ('preset' in current ? current.preset : null);
+  if (samePreset && paperStyleEquals(next.style, current.style) && !document.carried?.style)
+    return document;
   const { style: _carried, ...carried } = document.carried ?? {};
   const { carried: _previous, ...rest } = document;
   return { ...rest, style: next, ...(Object.keys(carried).length > 0 ? { carried } : {}) };
 }
 
 /** Set the sequence's title; surrounding space is dropped, and the same title changes nothing. */
-export function setFoldSequenceTitle(document: FoldSequenceDocument, title: string): FoldSequenceDocument {
+export function setFoldSequenceTitle(
+  document: FoldSequenceDocument,
+  title: string
+): FoldSequenceDocument {
   const text = xmlText(title).trim();
   return text === document.title ? document : { ...document, title: text };
 }
@@ -258,7 +298,10 @@ export function setFoldSequenceTitle(document: FoldSequenceDocument, title: stri
  * engine changed (*changed*, plan D6), when it was the author who did. The
  * same side changes nothing.
  */
-export function setFoldStartSide(document: FoldSequenceDocument, startSide: FoldStartSide): FoldSequenceDocument {
+export function setFoldStartSide(
+  document: FoldSequenceDocument,
+  startSide: FoldStartSide
+): FoldSequenceDocument {
   if (document.paper.startSide === startSide) return document;
   const steps = document.steps.map((node) => {
     if (isLockedStep(node) || node.expect === undefined) return node;
@@ -295,22 +338,44 @@ export function updateFoldCollapse(
   expect: string
 ): FoldSequenceDocument {
   const step = document.steps.find((node) => node.id === stepId);
-  if (!step?.op || step.op.kind !== 'cp-jump' || !step.op.source || !op.source ||
-      canonicalJson(step.op) !== canonicalJson(expected) ||
-      lockedIds(foldStepTree(document.steps)).has(stepId) ||
-      !keptAsFolded({ parent: step.parent, op })) return document;
+  if (
+    !step?.op ||
+    step.op.kind !== 'cp-jump' ||
+    !step.op.source ||
+    !op.source ||
+    canonicalJson(step.op) !== canonicalJson(expected) ||
+    lockedIds(foldStepTree(document.steps)).has(stepId) ||
+    !keptAsFolded({ parent: step.parent, op })
+  )
+    return document;
   if (canonicalJson(step.op) === canonicalJson(op) && step.expect === expect) return document;
-  return { ...document, steps: document.steps.map((node) => node.id === stepId ? { ...step, op, expect } : node) };
+  return {
+    ...document,
+    steps: document.steps.map((node) => (node.id === stepId ? { ...step, op, expect } : node)),
+  };
 }
 
 /** Rebuild a recorded return only against the revision the preview opened on. */
-export function updateFoldReturn(document: FoldSequenceDocument, stepId: string,
-  expected: FoldReturnOp, op: FoldReturnOp, expect: string): FoldSequenceDocument {
+export function updateFoldReturn(
+  document: FoldSequenceDocument,
+  stepId: string,
+  expected: FoldReturnOp,
+  op: FoldReturnOp,
+  expect: string
+): FoldSequenceDocument {
   const step = document.steps.find((node) => node.id === stepId);
-  if (!step?.op || step.op.kind !== 'unfold-to' || !foldReturnPath(document, step.parent, op.target) ||
-      canonicalJson(step.op) !== canonicalJson(expected) ||
-      lockedIds(foldStepTree(document.steps)).has(stepId) ||
-      !keptAsFolded({ parent: step.parent, op })) return document;
+  if (
+    !step?.op ||
+    step.op.kind !== 'unfold-to' ||
+    !foldReturnPath(document, step.parent, op.target) ||
+    canonicalJson(step.op) !== canonicalJson(expected) ||
+    lockedIds(foldStepTree(document.steps)).has(stepId) ||
+    !keptAsFolded({ parent: step.parent, op })
+  )
+    return document;
   if (canonicalJson(step.op) === canonicalJson(op) && step.expect === expect) return document;
-  return { ...document, steps: document.steps.map((node) => node.id === stepId ? { ...step, op, expect } : node) };
+  return {
+    ...document,
+    steps: document.steps.map((node) => (node.id === stepId ? { ...step, op, expect } : node)),
+  };
 }

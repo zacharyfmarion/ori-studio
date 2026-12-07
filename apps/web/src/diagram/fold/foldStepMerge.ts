@@ -23,7 +23,11 @@ import { applyIsometry, polygonArea } from '../../fold/canvas/foldCanvasGeometry
 import { isLockedStep, type FoldStepNode } from '../../fold/document/foldSequenceDocument';
 import type { FoldScene } from '../../fold/engine/foldEngineWire';
 import { modelMap, overlap, sheetRing } from '../../fold/repeat/repeatGeometry';
-import { changedFaces, stepRelation, type StepRelation } from '../../fold/repeat/repeatVerification';
+import {
+  changedFaces,
+  stepRelation,
+  type StepRelation,
+} from '../../fold/repeat/repeatVerification';
 import type { Point } from '../../lib/geometry';
 
 /**
@@ -33,7 +37,15 @@ import type { Point } from '../../lib/geometry';
  * step, a Repeat (its own steps are the moves), a new order of the layers
  * (no crease, so nothing to mirror).
  */
-const ENDS_A_GROUP = new Set(['turn', 'rotate', 'cp-jump', 'collapse', 'unfold-to', 'repeat', 'adjust-order']);
+const ENDS_A_GROUP = new Set([
+  'turn',
+  'rotate',
+  'cp-jump',
+  'collapse',
+  'unfold-to',
+  'repeat',
+  'adjust-order',
+]);
 
 /** Whether a path step may be drawn with others: a fold, precrease, unfold or compound move, in this build's terms. */
 export function isMergeableStep(node: FoldStepNode | null | undefined): boolean {
@@ -99,7 +111,8 @@ export function stepFootprint(before: FoldScene, after: FoldScene): Point[][] {
     regions.push(ring.map((p) => applyIsometry(modelMap(after, i), p)));
     for (let j = 0; j < before.faces.length; j += 1) {
       const part = overlap(ring, sheetRing(before, j));
-      if (Math.abs(polygonArea(part)) > SHARED) regions.push(part.map((p) => applyIsometry(modelMap(before, j), p)));
+      if (Math.abs(polygonArea(part)) > SHARED)
+        regions.push(part.map((p) => applyIsometry(modelMap(before, j), p)));
     }
   }
   return regions;
@@ -118,8 +131,13 @@ export function footprintsMeet(a: readonly Point[][], b: readonly Point[][]): bo
  * returns the groups. Whether a step repeats a member is asked first — most
  * pairs fail its cheap filter — and only then whether it shares paper.
  */
-function* grouping(path: readonly FoldMergeStep[], cache?: FoldMergeCache): Generator<void, FoldStepGroup[], void> {
-  const ready = (step: FoldMergeStep | undefined): step is FoldMergeStep & { before: FoldScene; after: FoldScene } =>
+function* grouping(
+  path: readonly FoldMergeStep[],
+  cache?: FoldMergeCache
+): Generator<void, FoldStepGroup[], void> {
+  const ready = (
+    step: FoldMergeStep | undefined
+  ): step is FoldMergeStep & { before: FoldScene; after: FoldScene } =>
     !!step && step.mergeable && step.before !== null && step.after !== null;
   const footprint = (k: number) => {
     const step = path[k]!;
@@ -181,7 +199,10 @@ function* grouping(path: readonly FoldMergeStep[], cache?: FoldMergeCache): Gene
  * repeats one of its steps and is independent of every one; otherwise it may
  * start the next. A step not landed, or not mergeable, ends a group.
  */
-export function foldStepGroups(path: readonly FoldMergeStep[], cache?: FoldMergeCache): FoldStepGroup[] {
+export function foldStepGroups(
+  path: readonly FoldMergeStep[],
+  cache?: FoldMergeCache
+): FoldStepGroup[] {
   const work = grouping(path, cache);
   for (;;) {
     const step = work.next();
@@ -196,7 +217,11 @@ export function foldStepGroups(path: readonly FoldMergeStep[], cache?: FoldMerge
  */
 export async function foldStepGroupsAsync(
   path: readonly FoldMergeStep[],
-  { cache, live = () => true, slice = 8 }: { cache?: FoldMergeCache; live?: () => boolean; slice?: number } = {}
+  {
+    cache,
+    live = () => true,
+    slice = 8,
+  }: { cache?: FoldMergeCache; live?: () => boolean; slice?: number } = {}
 ): Promise<FoldStepGroup[] | null> {
   const work = grouping(path, cache);
   let since = performance.now();
@@ -216,7 +241,11 @@ export async function foldStepGroupsAsync(
  * mirrors one before it in the run, `turn` when one only turns one before
  * it, null when one repeats none of them — or the run is one step.
  */
-export function runRelation(group: FoldStepGroup, first: number, last: number): StepRelation | null {
+export function runRelation(
+  group: FoldStepGroup,
+  first: number,
+  last: number
+): StepRelation | null {
   if (first < 0 || last >= group.steps.length || last <= first) return null;
   let relation: StepRelation = 'mirror';
   for (let k = first + 1; k <= last; k += 1) {
@@ -244,7 +273,10 @@ export function joinRelation(group: FoldStepGroup, first: number, k: number): St
  * run, and `mirrors` is on; a turned copy starts a run of its own — offered,
  * not merged.
  */
-export function startingRuns(group: FoldStepGroup, mirrors: boolean): (readonly [number, number])[] {
+export function startingRuns(
+  group: FoldStepGroup,
+  mirrors: boolean
+): (readonly [number, number])[] {
   const runs: (readonly [number, number])[] = [];
   let first = 0;
   for (let k = 1; k <= group.steps.length; k += 1) {
@@ -261,7 +293,10 @@ export function startingRuns(group: FoldStepGroup, mirrors: boolean): (readonly 
  * names them — are drawn as one: null when they cannot be, one not mergeable
  * or not landed, two sharing paper, or one repeating none before it.
  */
-export function runMergeRelation(run: readonly FoldMergeStep[], cache?: FoldMergeCache): StepRelation | null {
+export function runMergeRelation(
+  run: readonly FoldMergeStep[],
+  cache?: FoldMergeCache
+): StepRelation | null {
   const group = foldStepGroups(run, cache)[0];
   return group && group.steps.length === run.length ? runRelation(group, 0, run.length - 1) : null;
 }

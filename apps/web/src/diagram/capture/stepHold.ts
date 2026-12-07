@@ -42,7 +42,11 @@ import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes'
 import { FACE_ONE, holdAt, type FoldHold } from '../../lib/cpFoldRuntime';
 import { lineContentFingerprint } from '../../lib/creaseFingerprint';
 import type { Point } from '../../lib/geometry';
-import type { DiagramCpRender, DiagramCpSource, DiagramHeldFace } from '../document/diagramDocument';
+import type {
+  DiagramCpRender,
+  DiagramCpSource,
+  DiagramHeldFace,
+} from '../document/diagramDocument';
 import type { StepCreases } from './captureCreases';
 
 /**
@@ -106,7 +110,9 @@ export function withoutOwn(held: DiagramHeldFace | undefined): DiagramHeldFace |
  * held faces (face 1), which no spot holds.
  */
 export function heldSpotOf(held: DiagramHeldFace | undefined, origin: Point): Point | null {
-  return held === undefined || held === 'middle' ? null : { x: origin.x + held.at[0], y: origin.y + held.at[1] };
+  return held === undefined || held === 'middle'
+    ? null
+    : { x: origin.x + held.at[0], y: origin.y + held.at[1] };
 }
 
 /** What a step's sheet asks its folds to hold now. */
@@ -173,7 +179,10 @@ export function sheetHeldFace(sheet: SheetHold): DiagramHeldFace {
  * Whether two recorded holds are the same: both the middle, or the same spot
  * exactly (it is copied, never measured), both the step's own or neither.
  */
-export function sameHeldFace(a: DiagramHeldFace | undefined, b: DiagramHeldFace | undefined): boolean {
+export function sameHeldFace(
+  a: DiagramHeldFace | undefined,
+  b: DiagramHeldFace | undefined
+): boolean {
   if (a === undefined || b === undefined || a === 'middle' || b === 'middle') return a === b;
   return a.at[0] === b.at[0] && a.at[1] === b.at[1] && isOwnHeld(a) === isOwnHeld(b);
 }
@@ -183,7 +192,10 @@ export function sameHeldFace(a: DiagramHeldFace | undefined, b: DiagramHeldFace 
  * faces; the middle of its paper; or its spot, its own or its sheet's, where
  * its sheet is now.
  */
-export function stepOwnHold(held: DiagramHeldFace | undefined, sheet: Pick<SheetHold, 'origin'>): FoldHold {
+export function stepOwnHold(
+  held: DiagramHeldFace | undefined,
+  sheet: Pick<SheetHold, 'origin'>
+): FoldHold {
   return held === undefined ? FACE_ONE : holdAt(heldSpotOf(held, sheet.origin));
 }
 
@@ -207,7 +219,9 @@ export interface StepFoldPlan {
 /** How a capture holds a step's fold, by the rules above, given what its sheet holds now. */
 export function stepFoldPlan(request: StepHoldRequest, sheet: SheetHold): StepFoldPlan {
   const sheets = sheetHeldFace(sheet);
-  const sheetHold = holdAt(sheet.picked ? { x: sheet.origin.x + sheet.picked.x, y: sheet.origin.y + sheet.picked.y } : null);
+  const sheetHold = holdAt(
+    sheet.picked ? { x: sheet.origin.x + sheet.picked.x, y: sheet.origin.y + sheet.picked.y } : null
+  );
   switch (request.follow) {
     case 'new':
       // A spot picked for a step alone is its old sheet's: a new link starts on its sheet's hold.
@@ -215,15 +229,28 @@ export function stepFoldPlan(request: StepHoldRequest, sheet: SheetHold): StepFo
     case 'pick': {
       // Measured from the sheet's least corner, as every `at`; the applied order carries the step's across.
       const { spot } = request;
-      const own: DiagramHeldFace = { at: [spot.x - sheet.origin.x, spot.y - sheet.origin.y], own: true };
+      const own: DiagramHeldFace = {
+        at: [spot.x - sheet.origin.x, spot.y - sheet.origin.y],
+        own: true,
+      };
       return { now: holdAt(spot), held: own, kept: own, was: null };
     }
     case 'step':
-      return { now: stepOwnHold(request.held, sheet), held: request.held, kept: request.held, was: null };
+      return {
+        now: stepOwnHold(request.held, sheet),
+        held: request.held,
+        kept: request.held,
+        was: null,
+      };
     case 'sheet': {
       // A face held for the step alone stays, whatever its sheet holds: as its own.
       if (isOwnHeld(request.held)) {
-        return { now: stepOwnHold(request.held, sheet), held: request.held, kept: request.held, was: null };
+        return {
+          now: stepOwnHold(request.held, sheet),
+          held: request.held,
+          kept: request.held,
+          was: null,
+        };
       }
       // Captured before held faces, on a sheet never picked: face 1, as it always folded.
       if (request.held === undefined && sheet.picked === null) {

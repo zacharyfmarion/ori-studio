@@ -20,7 +20,10 @@ export interface RegionMenuDeps {
  * Accept stay on the chip alone: a state machine behind a verb is not a row.
  * React-free and store-free, like the other row catalogs.
  */
-export function cpRegionMenuItems(region: CpSuppressionRegion, deps: RegionMenuDeps): ContextMenuItem[] {
+export function cpRegionMenuItems(
+  region: CpSuppressionRegion,
+  deps: RegionMenuDeps
+): ContextMenuItem[] {
   const { t } = deps;
   return [
     {

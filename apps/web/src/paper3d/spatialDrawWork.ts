@@ -4,11 +4,7 @@ import {
   type SpatialPlaneSchedule,
   type SpatialSideSchedule,
 } from './spatialDrawPlan';
-import {
-  spatialInkSchedule,
-  spatialRankFields,
-  type SpatialInkOwnerWork,
-} from './spatialInkRank';
+import { spatialInkSchedule, spatialRankFields, type SpatialInkOwnerWork } from './spatialInkRank';
 import { spatialInkRowsWithAux, spatialInkRuns } from './spatialInkPlan';
 import { spatialInkOwnership } from './spatialInkOwnership';
 
@@ -45,15 +41,11 @@ export function spatialDrawWork(
   faces: readonly (readonly number[])[],
   planes: readonly SpatialPlane[],
   triangleFaces: readonly number[],
-  schedule: readonly SpatialPlaneSchedule[] = spatialDrawSchedule(
-    faces.length,
-    planes
-  )
+  schedule: readonly SpatialPlaneSchedule[] = spatialDrawSchedule(faces.length, planes)
 ): SpatialDrawWork {
   const triangles = faces.map(() => 0);
   for (const f of triangleFaces) triangles[f]!++;
-  const sum = (list: readonly number[]) =>
-    list.reduce((n, f) => n + triangles[f]!, 0);
+  const sum = (list: readonly number[]) => list.reduce((n, f) => n + triangles[f]!, 0);
   /** Per plane and side: each mask's triangles, each face's mask, the
    * groups' masks, and the survivor coverage of a cyclic plane. */
   const sides = schedule.map(({ front, back }) =>
@@ -93,10 +85,7 @@ export function spatialDrawWork(
             back!.maskTriangles[backMask]! + cover[1]!,
           ],
           runs: [maskRuns[p]![0]![frontMask]!, maskRuns[p]![1]![backMask]!],
-          fields: [
-            tests[p]![0]![frontMask]?.field ?? -1,
-            tests[p]![1]![backMask]?.field ?? -1,
-          ],
+          fields: [tests[p]![0]![frontMask]?.field ?? -1, tests[p]![1]![backMask]?.field ?? -1],
         });
       }
       ownerOf[face] = owner;
@@ -132,10 +121,7 @@ export function spatialDrawWork(
   schedule.forEach(({ layers }, p) => {
     for (const ups of layers.upper) relations += ups.size;
     const [front, back] = sides[p]!;
-    draws += Math.max(
-      front!.groups + ink.work[p]![0]!,
-      back!.groups + ink.work[p]![1]!
-    );
+    draws += Math.max(front!.groups + ink.work[p]![0]!, back!.groups + ink.work[p]![1]!);
   });
   return { relations, draws };
 }

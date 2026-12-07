@@ -13,7 +13,10 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { paperStyleFieldLabel } from '../../i18n/enumLabels';
 import { PAPER_STYLE_FIELDS, type PaperStyleOverrides } from '../../lib/paper/paperStyle';
-import { PAPER_EXPORT_STYLE_SLOT, type PaperExportStyleChoice } from '../../lib/paperExportSettings';
+import {
+  PAPER_EXPORT_STYLE_SLOT,
+  type PaperExportStyleChoice,
+} from '../../lib/paperExportSettings';
 import {
   paperPresetRowLabel,
   paperPresetRows,
@@ -111,7 +114,12 @@ export function PaperStyleRow({
   const { t } = useTranslation();
   const choices = usePaperStyleChoices();
   return (
-    <SelectRow label={t('dialogs:paperExport.style', 'Style')} value={value} options={choices} onChange={onChange} />
+    <SelectRow
+      label={t('dialogs:paperExport.style', 'Style')}
+      value={value}
+      options={choices}
+      onChange={onChange}
+    />
   );
 }
 

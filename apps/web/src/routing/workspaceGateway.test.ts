@@ -67,8 +67,14 @@ describe('workspaceGateway', () => {
     const picked = Promise.resolve(null);
     const files = [new File(['x'], 'a.cp')];
 
-    await expect(startActions.createCreasePattern()).resolves.toEqual({ kind: 'navigate', path: '/edit' });
-    await expect(startActions.createDesign()).resolves.toEqual({ kind: 'navigate', path: '/design' });
+    await expect(startActions.createCreasePattern()).resolves.toEqual({
+      kind: 'navigate',
+      path: '/edit',
+    });
+    await expect(startActions.createDesign()).resolves.toEqual({
+      kind: 'navigate',
+      path: '/design',
+    });
     await startActions.openPicked(picked);
     await startActions.dropFiles(files);
 

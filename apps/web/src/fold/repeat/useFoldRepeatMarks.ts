@@ -38,7 +38,17 @@ export function useFoldRepeatMarks(
   const overlay = useMemo(
     () =>
       marks && inks
-        ? repeatOverlay(index, outline, marks.axes, marks.taken, marks.hovered, marks.refused, marks.drawn, inks, onScreen ? { map: placed } : null)
+        ? repeatOverlay(
+            index,
+            outline,
+            marks.axes,
+            marks.taken,
+            marks.hovered,
+            marks.refused,
+            marks.drawn,
+            inks,
+            onScreen ? { map: placed } : null
+          )
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [marksKey, inks, index, outline, placed, onScreen]
@@ -56,6 +66,9 @@ export function useFoldRepeatMarks(
     hoverAxis.current?.(under.current['crease-pattern'] ?? under.current.folded);
   }, []);
   const onFoldedHover = useCallback((hit: FoldHit | null) => onHover('folded', hit), [onHover]);
-  const onCreaseHover = useCallback((hit: FoldHit | null) => onHover('crease-pattern', hit), [onHover]);
+  const onCreaseHover = useCallback(
+    (hit: FoldHit | null) => onHover('crease-pattern', hit),
+    [onHover]
+  );
   return { overlay, onFoldedHover, onCreaseHover };
 }

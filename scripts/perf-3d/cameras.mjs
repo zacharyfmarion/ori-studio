@@ -40,7 +40,8 @@ function multiply(a, b) {
   const out = new Array(9);
   for (let row = 0; row < 3; row += 1) {
     for (let col = 0; col < 3; col += 1) {
-      out[row * 3 + col] = a[row * 3] * b[col] + a[row * 3 + 1] * b[3 + col] + a[row * 3 + 2] * b[6 + col];
+      out[row * 3 + col] =
+        a[row * 3] * b[col] + a[row * 3 + 1] * b[3 + col] + a[row * 3 + 2] * b[6 + col];
     }
   }
   return out;
@@ -50,7 +51,10 @@ const transpose = (m) => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** The camera rotation each convention's orbit turns from: its angles 0 (table), its front view (facing). */
-export const ORBIT_BASES = Object.freeze({ table: viewRotation(0, 0), facing: viewRotation(0, -Math.PI / 2) });
+export const ORBIT_BASES = Object.freeze({
+  table: viewRotation(0, 0),
+  facing: viewRotation(0, -Math.PI / 2),
+});
 
 function baseOf(convention) {
   const base = Object.hasOwn(ORBIT_BASES, convention) ? ORBIT_BASES[convention] : null;
@@ -67,7 +71,9 @@ function baseOf(convention) {
 export function orbitConventionOf(source) {
   if (/\bconst FACING\b/.test(source)) return 'facing';
   if (/\bconst FACE_ON\b/.test(source)) return 'table';
-  throw new Error('foldPlacedCamera.ts names neither FACING nor FACE_ON: the bench cannot tell what its orbit angles mean');
+  throw new Error(
+    'foldPlacedCamera.ts names neither FACING nor FACE_ON: the bench cannot tell what its orbit angles mean'
+  );
 }
 
 /**
@@ -77,7 +83,10 @@ export function orbitConventionOf(source) {
  * convention, so equal rotations are equal pictures.
  */
 export function orbitRotation(angles, convention) {
-  return multiply(multiply(rollRotation(angles.roll), viewRotation(angles.yaw, angles.pitch)), transpose(baseOf(convention)));
+  return multiply(
+    multiply(rollRotation(angles.roll), viewRotation(angles.yaw, angles.pitch)),
+    transpose(baseOf(convention))
+  );
 }
 
 /** Below this the eye is on the yaw axis and the roll names the whole spin (`foldOrbitAnglesOf`). */
@@ -92,7 +101,10 @@ export function orbitAnglesOf(rotation, convention) {
   const pitch = Math.atan2(-flat, eye[1]);
   const base = viewRotation(yaw, pitch);
   const right = [camera[0], camera[1], camera[2]];
-  const roll = Math.atan2(dot(right, [base[3], base[4], base[5]]), dot(right, [base[0], base[1], base[2]]));
+  const roll = Math.atan2(
+    dot(right, [base[3], base[4], base[5]]),
+    dot(right, [base[0], base[1], base[2]])
+  );
   return { yaw, pitch, roll };
 }
 
@@ -101,12 +113,18 @@ export function orbitAnglesOf(rotation, convention) {
  * convention: eight around from above at two tilts, four from below.
  */
 const TABLE_ANGLES = [
-  ...Array.from({ length: 8 }, (_, i) => ({ yaw: (i * Math.PI) / 4, pitch: i % 2 === 0 ? -0.65 : -1.1, roll: 0 })),
+  ...Array.from({ length: 8 }, (_, i) => ({
+    yaw: (i * Math.PI) / 4,
+    pitch: i % 2 === 0 ? -0.65 : -1.1,
+    roll: 0,
+  })),
   ...Array.from({ length: 4 }, (_, i) => ({ yaw: (i * Math.PI) / 2, pitch: -2.4, roll: 0 })),
 ];
 
 /** The 12 fixed cameras, each a rotation of the display frame (row-major 3 × 3): what it draws, in every checkout. */
-export const CAMERA_ORBITS = Object.freeze(TABLE_ANGLES.map((angles) => Object.freeze(orbitRotation(angles, 'table'))));
+export const CAMERA_ORBITS = Object.freeze(
+  TABLE_ANGLES.map((angles) => Object.freeze(orbitRotation(angles, 'table')))
+);
 
 /**
  * The orbit angles that draw the 12 cameras in a convention. The table's are

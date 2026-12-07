@@ -18,7 +18,13 @@ interface HbSubsetExports {
   _initialize?: () => void;
   malloc: (size: number) => number;
   free: (pointer: number) => void;
-  hb_blob_create: (data: number, length: number, mode: number, user: number, destroy: number) => number;
+  hb_blob_create: (
+    data: number,
+    length: number,
+    mode: number,
+    user: number,
+    destroy: number
+  ) => number;
   hb_blob_destroy: (blob: number) => void;
   hb_blob_get_data: (blob: number, length: number) => number;
   hb_blob_get_length: (blob: number) => number;

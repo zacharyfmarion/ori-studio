@@ -69,7 +69,8 @@ vi.mock('../../layer-order/layerOrderBudgets', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../layer-order/layerOrderBudgets')>();
   return {
     ...actual,
-    layerOrderCountStarts: (openPairs: number) => budget.starts ?? actual.layerOrderCountStarts(openPairs),
+    layerOrderCountStarts: (openPairs: number) =>
+      budget.starts ?? actual.layerOrderCountStarts(openPairs),
   };
 });
 
@@ -128,7 +129,11 @@ const REQUEST: LayerOrderRequest = {
 };
 const savedFace = (k: number) => ({ at: FAKE_LAYER_ORDER_FIGURE.facePoints[k]!, area: 100 });
 /** A saved record of one row: face D over face A. */
-const RECORD: LayerOrderRecord = { faces: [savedFace(3), savedFace(0)], constraints: [[0, 1, 1]], order: [] };
+const RECORD: LayerOrderRecord = {
+  faces: [savedFace(3), savedFace(0)],
+  constraints: [[0, 1, 1]],
+  order: [],
+};
 /** A host showing 1 over 0, which the creases forbid: the dialog opens on the closest order that folds (D19). */
 const CANT_FOLD_REQUEST: LayerOrderRequest = {
   ...REQUEST,
@@ -190,14 +195,19 @@ async function until(check: () => boolean, what: string, ms = 2_000) {
 const dialog = () => queryByRole(document, 'dialog', 'Layer order');
 const openDialog = () => byRole(document, 'dialog', 'Layer order');
 const button = (name: string | RegExp) => byRole(openDialog(), 'button', name);
-const click = (element: Element) => act(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+const click = (element: Element) =>
+  act(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 const working = () => openDialog().textContent?.includes('Working out the layer orders…') ?? false;
 const isReady = () =>
-  dialog() !== null && !working() && queryByRole(openDialog(), 'complementary', 'Layer order details') !== null;
+  dialog() !== null &&
+  !working() &&
+  queryByRole(openDialog(), 'complementary', 'Layer order details') !== null;
 const alert = (text: RegExp) => queryByRole(openDialog(), 'alert', text);
 
 /** Open on `request` and wait for the dialog to be on screen; its answer, still to come. */
-async function opened(request: LayerOrderRequest = REQUEST): Promise<{ outcome: Promise<LayerOrderDialogOutcome> }> {
+async function opened(
+  request: LayerOrderRequest = REQUEST
+): Promise<{ outcome: Promise<LayerOrderDialogOutcome> }> {
   let outcome!: Promise<LayerOrderDialogOutcome>;
   act(() => {
     outcome = openLayerOrderDialog(request);
@@ -236,29 +246,36 @@ function refusing(refusal: LayerRefusal, times = Infinity): LayerOrderLimits[] {
 
 describe('the Layer order dialog’s door', () => {
   // The first open of the file loads the dialog's chunk cold.
-  it('spawns no worker and loads no dialog code until a host opens it; a prefetch loads code only', { timeout: 20_000 }, async () => {
-    mount();
-    await flush();
-    expect(dialog()).toBeNull();
-    expect(chunk.loads).toBe(0);
-    expect(spawned).toHaveLength(0);
+  it(
+    'spawns no worker and loads no dialog code until a host opens it; a prefetch loads code only',
+    { timeout: 20_000 },
+    async () => {
+      mount();
+      await flush();
+      expect(dialog()).toBeNull();
+      expect(chunk.loads).toBe(0);
+      expect(spawned).toHaveLength(0);
 
-    const { outcome } = await opened();
-    expect(chunk.loads).toBe(1);
-    expect(spawned).toHaveLength(1);
-    // The dialog's own worker file, as Vite names a worker it bundles.
-    expect(new URL(spawned[0]!.url).pathname).toMatch(/\/src\/workers\/layerOrderWorker\.ts$/);
-    // Named for its role: the worker reads from it that its steps spend nothing on the count (E9).
-    expect(spawned[0]!.options).toEqual({ type: 'module', name: LAYER_ORDER_WORKER_NAMES.dialog });
+      const { outcome } = await opened();
+      expect(chunk.loads).toBe(1);
+      expect(spawned).toHaveLength(1);
+      // The dialog's own worker file, as Vite names a worker it bundles.
+      expect(new URL(spawned[0]!.url).pathname).toMatch(/\/src\/workers\/layerOrderWorker\.ts$/);
+      // Named for its role: the worker reads from it that its steps spend nothing on the count (E9).
+      expect(spawned[0]!.options).toEqual({
+        type: 'module',
+        name: LAYER_ORDER_WORKER_NAMES.dialog,
+      });
 
-    click(button('Cancel'));
-    await expect(outcome).resolves.toEqual({ kind: 'cancelled' });
-    expect(spawned[0]!.terminated).toBe(true);
+      click(button('Cancel'));
+      await expect(outcome).resolves.toEqual({ kind: 'cancelled' });
+      expect(spawned[0]!.terminated).toBe(true);
 
-    prefetchLayerOrderDialog();
-    await flush();
-    expect(spawned).toHaveLength(1);
-  });
+      prefetchLayerOrderDialog();
+      await flush();
+      expect(spawned).toHaveLength(1);
+    }
+  );
 
   it('answers busy to a second open while one is up, and unavailable with nothing mounted', async () => {
     await expect(openLayerOrderDialog(REQUEST)).resolves.toEqual({ kind: 'unavailable' });
@@ -299,7 +316,13 @@ describe('the Layer order dialog’s session', () => {
     expect(byRole(openDialog(), 'region', 'Folded figure')).toBeDefined();
     expect(button('Apply').getAttribute('aria-disabled')).toBeNull();
     // The open, then what the panes draw; the count only after.
-    expect(spawned[0]!.backend.calls.slice(0, 5)).toEqual(['openShowing', 'stacks', 'stacks', 'scene', 'scene']);
+    expect(spawned[0]!.backend.calls.slice(0, 5)).toEqual([
+      'openShowing',
+      'stacks',
+      'stacks',
+      'scene',
+      'scene',
+    ]);
 
     // The order the host shows, held whole, with nothing added: the host writes nothing, and nothing is saved.
     click(button('Apply'));
@@ -348,7 +371,10 @@ describe('the Layer order dialog’s session', () => {
     // The count's slices, and the stepper's position read again after each, run between calls; of the rest,
     // Apply's two come last.
     const counting = new Set(['countSlice', 'position']);
-    expect(spawned[0]!.backend.calls.filter((call) => !counting.has(call)).slice(-2)).toEqual(['save', 'relations']);
+    expect(spawned[0]!.backend.calls.filter((call) => !counting.has(call)).slice(-2)).toEqual([
+      'save',
+      'relations',
+    ]);
     await flush();
     expect(spawned[0]!.terminated).toBe(true);
   });
@@ -397,7 +423,11 @@ describe('the Layer order dialog’s session', () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       });
     // A subject, picked from its menu as the keyboard picks it.
-    act(() => button(/^Subject:/).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    act(() =>
+      button(/^Subject:/).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+      )
+    );
     click(byRole(document.body, 'menuitemradio', 'Face C'));
     expect(button(/^Subject: face C/)).toBeDefined();
     escape();
@@ -449,9 +479,14 @@ describe('the Layer order dialog’s session', () => {
     const seen = refusing({ code: 'session_timed_out', limit: 'deadline', nodes: 10 }, 1);
     mount();
     await opened();
-    await until(() => queryByRole(openDialog(), 'button', 'Keep trying') !== null, 'Keep trying showed');
+    await until(
+      () => queryByRole(openDialog(), 'button', 'Keep trying') !== null,
+      'Keep trying showed'
+    );
     // The quiet tone: a timeout is not a refusal.
-    expect(byRole(openDialog(), 'status', /in time/).textContent).toContain('Couldn’t work out this figure’s layer orders in time.');
+    expect(byRole(openDialog(), 'status', /in time/).textContent).toContain(
+      'Couldn’t work out this figure’s layer orders in time.'
+    );
     expect(alert(/in time/)).toBeNull();
     click(button('Keep trying'));
     await until(isReady, 'the second open');
@@ -471,7 +506,12 @@ describe('the Layer order dialog’s session', () => {
   });
 
   it('a figure stacked too deep says how deep, from the refusal', async () => {
-    refusing({ code: 'source_stacked_too_deep', deepest: 358, triples: 79_849_732, limit: 52_000_000 });
+    refusing({
+      code: 'source_stacked_too_deep',
+      deepest: 358,
+      triples: 79_849_732,
+      limit: 52_000_000,
+    });
     mount();
     await opened();
     await until(() => alert(/layers in one place/) !== null, 'the refusal showed');
@@ -486,7 +526,9 @@ describe('the Layer order dialog’s session', () => {
     mount();
     await opened();
     await until(() => alert(/newer Ori Studio/) !== null, 'the refusal showed');
-    expect(alert(/newer Ori Studio/)?.textContent).toBe('Made with a newer Ori Studio: its layer constraints can’t be changed here.');
+    expect(alert(/newer Ori Studio/)?.textContent).toBe(
+      'Made with a newer Ori Studio: its layer constraints can’t be changed here.'
+    );
   });
 
   it('a lost engine says so, reported once by the runtime; Try again opens on a fresh worker', async () => {
@@ -501,7 +543,9 @@ describe('the Layer order dialog’s session', () => {
     await opened();
     await until(() => alert(/stopped unexpectedly/) !== null, 'the loss showed');
     expect(monitoring.reportError).toHaveBeenCalledTimes(1);
-    expect(monitoring.reportError.mock.calls[0]![1]).toMatchObject({ surface: 'layer-order:engine' });
+    expect(monitoring.reportError.mock.calls[0]![1]).toMatchObject({
+      surface: 'layer-order:engine',
+    });
     expect(spawned[0]!.terminated).toBe(true);
 
     click(button('Try again'));
@@ -556,13 +600,17 @@ describe('the Layer order dialog’s session', () => {
     click(button('Try again'));
     await until(() => alert(/stopped unexpectedly/) !== null, 'the failure showed');
     expect(monitoring.reportError).toHaveBeenCalledTimes(1);
-    expect(monitoring.reportError.mock.calls[0]![1]).toEqual({ surface: 'layer-order:dialog', tags: { call: 'open' } });
+    expect(monitoring.reportError.mock.calls[0]![1]).toEqual({
+      surface: 'layer-order:dialog',
+      tags: { call: 'open' },
+    });
     click(button('Cancel'));
     await expect(outcome).resolves.toEqual({ kind: 'cancelled' });
   });
 
   it('counts the solutions once open, and only when few enough pairs are open', async () => {
-    const slices = (index: number) => spawned[index]!.backend.calls.filter((call) => call === 'countSlice').length;
+    const slices = (index: number) =>
+      spawned[index]!.backend.calls.filter((call) => call === 'countSlice').length;
     mount();
     let { outcome } = await opened();
     await until(isReady, 'the session opened');
@@ -592,7 +640,16 @@ describe('the Layer order dialog’s session', () => {
   it('a restore whose saved rows clash keeps Apply waiting, with the board’s reason (D10)', async () => {
     mount();
     // Face D over A, and A over D: the two rows clash, so neither is applied.
-    const { outcome } = await opened({ ...REQUEST, record: { ...RECORD, constraints: [[0, 1, 1], [0, 1, -1]] } });
+    const { outcome } = await opened({
+      ...REQUEST,
+      record: {
+        ...RECORD,
+        constraints: [
+          [0, 1, 1],
+          [0, 1, -1],
+        ],
+      },
+    });
     await until(isReady, 'the session opened');
     expect(spawned[0]!.backend.calls[0]).toBe('restore');
     expect(button('Apply').getAttribute('aria-disabled')).toBe('true');
@@ -631,7 +688,10 @@ describe('the Layer order dialog’s session', () => {
   it('a record over its budget keeps the dialog open, with the reason in the foot', async () => {
     makeBackend = () => {
       const backend = createFakeLayerOrderBackend();
-      backend.save = async () => ({ status: 'refused', refusal: { code: 'record_over_budget', bytes: 2, budget: 1 } });
+      backend.save = async () => ({
+        status: 'refused',
+        refusal: { code: 'record_over_budget', bytes: 2, budget: 1 },
+      });
       return backend;
     };
     mount();
@@ -639,7 +699,9 @@ describe('the Layer order dialog’s session', () => {
     await until(isReady, 'the session opened');
     click(button('Apply'));
     await until(() => alert(/too large to save/) !== null, 'the reason showed');
-    expect(alert(/too large to save/)?.textContent).toBe('This layer order is too large to save with the figure.');
+    expect(alert(/too large to save/)?.textContent).toBe(
+      'This layer order is too large to save with the figure.'
+    );
     click(button('Cancel'));
     await expect(outcome).resolves.toEqual({ kind: 'cancelled' });
   });
@@ -683,7 +745,10 @@ describe('the Layer order dialog’s session', () => {
 describe('the Layer order dialog’s inspector, bound (U10)', () => {
   const key = (element: Element, keyName: string) =>
     act(() => element.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true })));
-  const rows = () => [...openDialog().querySelectorAll('li')].map((row) => row.querySelector('button')?.getAttribute('aria-label'));
+  const rows = () =>
+    [...openDialog().querySelectorAll('li')].map((row) =>
+      row.querySelector('button')?.getAttribute('aria-label')
+    );
   const events = () => analytics.track.mock.calls.map(([event]) => event as string);
 
   /** Build "subject in front of object" from the keyboard face menus, as a keyboard user does. */
@@ -706,7 +771,10 @@ describe('the Layer order dialog’s inspector, bound (U10)', () => {
       solutions_bucket: 'pending',
     });
     await sentence('C', 'D');
-    await until(() => button('Add constraint').getAttribute('aria-disabled') === null, 'the preview fit');
+    await until(
+      () => button('Add constraint').getAttribute('aria-disabled') === null,
+      'the preview fit'
+    );
     click(button('Add constraint'));
     await until(() => rows().length === 1, 'the row landed');
     expect(analytics.track).toHaveBeenCalledWith('layer constraint added', {
@@ -718,8 +786,15 @@ describe('the Layer order dialog’s inspector, bound (U10)', () => {
     });
     click(button('Cancel'));
     await expect(outcome).resolves.toEqual({ kind: 'cancelled' });
-    expect(events()).toEqual(['layer order dialog opened', 'layer constraint added', 'layer order dialog closed']);
-    expect(analytics.track.mock.calls[2]![1]).toMatchObject({ outcome: 'cancelled', constraint_count_bucket: '<=1' });
+    expect(events()).toEqual([
+      'layer order dialog opened',
+      'layer constraint added',
+      'layer order dialog closed',
+    ]);
+    expect(analytics.track.mock.calls[2]![1]).toMatchObject({
+      outcome: 'cancelled',
+      constraint_count_bucket: '<=1',
+    });
   });
 
   it('undoes and redoes through the modal history, as ⌘Z, ⇧⌘Z and the menu bar reach it', async () => {
@@ -727,7 +802,10 @@ describe('the Layer order dialog’s inspector, bound (U10)', () => {
     const { outcome } = await opened();
     await until(isReady, 'the session opened');
     await sentence('C', 'D');
-    await until(() => button('Add constraint').getAttribute('aria-disabled') === null, 'the preview fit');
+    await until(
+      () => button('Add constraint').getAttribute('aria-disabled') === null,
+      'the preview fit'
+    );
     click(button('Add constraint'));
     await until(() => rows().length === 1, 'the row landed');
     const [added] = rows();
@@ -755,7 +833,10 @@ describe('the Layer order dialog’s inspector, bound (U10)', () => {
     const subject = () => button(/^Subject:/).getAttribute('aria-label');
     const objects = () => button(/^Objects:/).getAttribute('aria-label');
     await sentence('C', 'D');
-    await until(() => button('Add constraint').getAttribute('aria-disabled') === null, 'the preview fit');
+    await until(
+      () => button('Add constraint').getAttribute('aria-disabled') === null,
+      'the preview fit'
+    );
     click(button('Add constraint'));
     await until(() => rows().length === 1, 'the row landed');
     expect(subject()).toBe('Subject: pick a face');
@@ -834,7 +915,9 @@ describe('the Layer order dialog’s inspector, bound (U10)', () => {
     await until(isReady, 'the reopen');
     expect(button('Subject: pick a face').getAttribute('aria-current')).toBe('true');
     expect(monitoring.reportError).toHaveBeenCalledTimes(1);
-    expect(monitoring.reportError.mock.calls[0]![1]).toMatchObject({ surface: 'layer-order:engine' });
+    expect(monitoring.reportError.mock.calls[0]![1]).toMatchObject({
+      surface: 'layer-order:engine',
+    });
   });
 
   it('says why it opened on another order when the host’s can’t fold (D19)', async () => {
@@ -867,7 +950,8 @@ describe('the Layer order dialog as the whole screen (D6)', () => {
     await until(isReady, 'the session opened');
     const panes = byRole(openDialog(), 'group', 'Pane');
     // Both panes stay mounted, so a switch keeps each one's camera; the other is hidden.
-    const shown = (name: string) => byRole(openDialog(), 'region', name).closest('[hidden]') === null;
+    const shown = (name: string) =>
+      byRole(openDialog(), 'region', name).closest('[hidden]') === null;
     expect(byRole(panes, 'button', 'Folded').getAttribute('aria-pressed')).toBe('true');
     expect([shown('Folded figure'), shown('Crease pattern')]).toEqual([true, false]);
     // The name gives way to the switch.
@@ -902,7 +986,8 @@ describe('the Hold still pin, pressed only where a bar draws it', () => {
           },
           media: query,
           addEventListener: (_type: string, listener: () => void) => view.listeners.add(listener),
-          removeEventListener: (_type: string, listener: () => void) => view.listeners.delete(listener),
+          removeEventListener: (_type: string, listener: () => void) =>
+            view.listeners.delete(listener),
         }) as unknown as MediaQueryList
     );
   });

@@ -37,17 +37,32 @@ import type { OristudioBpFlap, OristudioBpSheet } from '../engine/oristudioBpTyp
 const SHEETS: ReadonlyArray<readonly [string, OristudioBpSheet, { x: number; y: number }]> = [
   [
     'rect 64',
-    { kind: 'rectangular', width: 64, height: 64, grid: { kind: 'rectangular', interval: 1, snap: true } },
+    {
+      kind: 'rectangular',
+      width: 64,
+      height: 64,
+      grid: { kind: 'rectangular', interval: 1, snap: true },
+    },
     { x: 30, y: 30 },
   ],
   [
     'diagonal 64',
-    { kind: 'diagonal', width: 64, height: 64, grid: { kind: 'diagonal', interval: 1, snap: true } },
+    {
+      kind: 'diagonal',
+      width: 64,
+      height: 64,
+      grid: { kind: 'diagonal', interval: 1, snap: true },
+    },
     { x: 32, y: 32 },
   ],
   [
     'diagonal 33',
-    { kind: 'diagonal', width: 33, height: 33, grid: { kind: 'diagonal', interval: 1, snap: true } },
+    {
+      kind: 'diagonal',
+      width: 33,
+      height: 33,
+      grid: { kind: 'diagonal', interval: 1, snap: true },
+    },
     { x: 16, y: 16 },
   ],
 ];
@@ -71,7 +86,12 @@ const SHAPES: ReadonlyArray<readonly [number, number, number]> = [
 
 const DELTAS = [-9, -5, -3, -2, -1, 0, 1, 2, 3, 5, 9];
 
-function flap(width: number, height: number, radius: number, at = { x: 30, y: 30 }): OristudioBpFlap {
+function flap(
+  width: number,
+  height: number,
+  radius: number,
+  at = { x: 30, y: 30 }
+): OristudioBpFlap {
   return { id: 1, vertexId: 1, name: '', anchor: at, width, height, radius, constrained: true };
 }
 
@@ -265,10 +285,11 @@ describe('resize solve invariants', () => {
         if (!corner || !east) continue;
         const both = solve(flap(east.width, east.height, east.radius, east.anchor), 'n', 0, step);
         if (!both) continue;
-        expect(
-          [both.width, both.height, both.radius],
-          `${w}x${h} r${r}, step ${step}`
-        ).toEqual([corner.width, corner.height, corner.radius]);
+        expect([both.width, both.height, both.radius], `${w}x${h} r${r}, step ${step}`).toEqual([
+          corner.width,
+          corner.height,
+          corner.radius,
+        ]);
       }
     }
   });

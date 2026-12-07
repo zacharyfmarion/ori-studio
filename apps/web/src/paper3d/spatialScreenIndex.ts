@@ -31,10 +31,7 @@ import {
   type Triangle,
   type WinnerQuery,
 } from '@oristudio/layer-spread';
-import {
-  projectViewPoint,
-  type CameraUniforms,
-} from '@treemaker/origami-simulator';
+import { projectViewPoint, type CameraUniforms } from '@treemaker/origami-simulator';
 import type { Folded3dMesh } from './folded3dMesh';
 import {
   projectSpatialMesh,
@@ -43,12 +40,7 @@ import {
   spatialSourceWeights,
   type SpatialProjection,
 } from './folded3dSpatialScene';
-import {
-  gridTriangles,
-  prefixCounts,
-  screenGrid,
-  type ScreenGrid,
-} from './spatialScreenGrid';
+import { gridTriangles, prefixCounts, screenGrid, type ScreenGrid } from './spatialScreenGrid';
 
 /** A point of the unfolded sheet, in the render model's `material.sheet` units. */
 export type SheetPoint = readonly [number, number];
@@ -113,11 +105,7 @@ export interface SpatialScreenIndex {
 }
 
 /** Fields that place the image without moving the eye. */
-const IMAGE_PLANE_FIELDS: ReadonlySet<string> = new Set([
-  'scale',
-  'width',
-  'height',
-]);
+const IMAGE_PLANE_FIELDS: ReadonlySet<string> = new Set(['scale', 'width', 'height']);
 
 /** Two sheet points this close, as a fraction of the sheet's span, are one point of paper. */
 const SAME_SHEET_POINT = 1e-7;
@@ -171,10 +159,7 @@ export function spatialScreenIndex(
       planeOf[face] = p;
     })
   );
-  const firstProjected = prefixCounts(
-    faceIndices.length / 3,
-    projection.sourceTriangles
-  );
+  const firstProjected = prefixCounts(faceIndices.length / 3, projection.sourceTriangles);
   const sheetBoxes = new Float64Array((faceIndices.length / 3) * 4);
   for (let t = 0; t < faceIndices.length / 3; t++) {
     const corners = [0, 1, 2].map((k) => sheet[faceIndices[3 * t + k]!]!);
@@ -200,11 +185,7 @@ export function spatialScreenIndex(
   return view(core, camera, null);
 }
 
-function view(
-  core: IndexCore,
-  camera: CameraUniforms,
-  map: ImageMap | null
-): SpatialScreenIndex {
+function view(core: IndexCore, camera: CameraUniforms, map: ImageMap | null): SpatialScreenIndex {
   const toBuilt = (p: Point): Point =>
     map
       ? [
@@ -233,10 +214,7 @@ function view(
       if (!sameEye(core.built, next)) return null;
       const built = imageFrame(core.built),
         live = imageFrame(next);
-      const scale: Point = [
-        live.unit[0] / built.unit[0],
-        live.unit[1] / built.unit[1],
-      ];
+      const scale: Point = [live.unit[0] / built.unit[0], live.unit[1] / built.unit[1]];
       if (!scale.every((s) => Number.isFinite(s) && s !== 0)) return null;
       return view(core, next, {
         builtOrigin: built.origin,
@@ -250,11 +228,7 @@ function view(
 function pick(core: IndexCore, point: Point): SpatialSheetPick | null {
   const picked = core.win(covering(core, point));
   if (!picked) return null;
-  const weights = spatialSourceWeights(
-    core.projection,
-    picked.triangle,
-    picked.weights
-  );
+  const weights = spatialSourceWeights(core.projection, picked.triangle, picked.weights);
   const triangle = core.projection.sourceTriangles[picked.triangle]!;
   return {
     face: picked.face,
@@ -265,11 +239,7 @@ function pick(core: IndexCore, point: Point): SpatialSheetPick | null {
   };
 }
 
-function drawn(
-  core: IndexCore,
-  face: number,
-  sheet: SheetPoint
-): SpatialDrawnPoint | null {
+function drawn(core: IndexCore, face: number, sheet: SheetPoint): SpatialDrawnPoint | null {
   const input = faceInput(core, face);
   if (!input) return null;
   const hit = faceWeights(input, face, [sheet[0], sheet[1]]);
@@ -287,17 +257,10 @@ function drawn(
     projected < core.firstProjected[triangle + 1]!;
     projected++
   ) {
-    const screenWeights = spatialScreenWeights(
-      core.projection,
-      projected,
-      weights
-    );
+    const screenWeights = spatialScreenWeights(core.projection, projected, weights);
     if (!screenWeights) continue;
     const at = [0, 1, 2].map((axis) =>
-      triangles[projected]!.reduce(
-        (s, v, k) => s + screenWeights[k]! * positions[v]![axis]!,
-        0
-      )
+      triangles[projected]!.reduce((s, v, k) => s + screenWeights[k]! * positions[v]![axis]!, 0)
     );
     return {
       face,
@@ -334,11 +297,7 @@ function drawn(
  * nearer paper, so each of those layers is visible here, as its creases are,
  * though a pick returns only one of them.
  */
-function visible(
-  core: IndexCore,
-  placed: SpatialDrawnPoint,
-  point: Point
-): boolean {
+function visible(core: IndexCore, placed: SpatialDrawnPoint, point: Point): boolean {
   const own: SpreadPick = {
     face: placed.face,
     triangle: placed.projected,
@@ -347,9 +306,7 @@ function visible(
   };
   // The face's own other triangles stay in: a spread can lay a face over itself.
   const candidates = [own, ...covering(core, point)];
-  const holders = new Set(
-    candidates.filter((c) => c === own || samePaper(core, c, placed.sheet))
-  );
+  const holders = new Set(candidates.filter((c) => c === own || samePaper(core, c, placed.sheet)));
   const planes = new Map<number, SpreadPick[]>();
   for (const c of candidates) {
     const plane = core.planeOf[c.face]!;
@@ -404,16 +361,10 @@ function samePaper(core: IndexCore, c: SpreadPick, sheet: Point): boolean {
 
 function covering(core: IndexCore, point: Point): SpreadPick[] {
   const ids = gridTriangles(core.grid, point);
-  return ids.length
-    ? coveringTriangles(core.projection.projected, point, ids)
-    : [];
+  return ids.length ? coveringTriangles(core.projection.projected, point, ids) : [];
 }
 
-function sheetPointOf(
-  core: IndexCore,
-  triangle: number,
-  weights: Readonly<Point3>
-): Point {
+function sheetPointOf(core: IndexCore, triangle: number, weights: Readonly<Point3>): Point {
   const { faceIndices } = core.mesh.topology;
   let x = 0,
     y = 0;
@@ -432,11 +383,7 @@ function faceInput(core: IndexCore, face: number): SpreadInput | null {
   if (!input) {
     const { faceIndices } = core.mesh.topology;
     const triangles: Triangle[] = [];
-    for (
-      let i = range.faceIndexStart;
-      i < range.faceIndexStart + range.faceIndexCount;
-      i += 3
-    )
+    for (let i = range.faceIndexStart; i < range.faceIndexStart + range.faceIndexCount; i += 3)
       triangles.push([faceIndices[i]!, faceIndices[i + 1]!, faceIndices[i + 2]!]);
     // Only what `faceWeights` reads: the sheet, and this face's triangles.
     input = {

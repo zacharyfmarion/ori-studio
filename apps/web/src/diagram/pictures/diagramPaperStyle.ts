@@ -1,5 +1,9 @@
 import { documentPaperStyleOf } from '../../lib/paper/documentPaperStyle';
-import { PAPER_STYLE_FIELDS, getPaperStyleField, type PaperStyle } from '../../lib/paper/paperStyle';
+import {
+  PAPER_STYLE_FIELDS,
+  getPaperStyleField,
+  type PaperStyle,
+} from '../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES, surfacePaperStyle } from '../../lib/paper/paperStyleResolve';
 import type { DiagramStyle } from '../document/diagramDocument';
 import { digest } from './pictureKey';
@@ -44,7 +48,9 @@ export function foldedModelPens(style: PaperStyle): PaperStyle {
  */
 export function diagramScenePaintStyle(style: DiagramStyle, pattern: boolean): PaperStyle {
   const painted = diagramSurfaceStyle(style);
-  return pattern ? { ...painted, auxCreases: { ...painted.auxCreases, visible: true } } : foldedModelPens(painted);
+  return pattern
+    ? { ...painted, auxCreases: { ...painted.auxCreases, visible: true } }
+    : foldedModelPens(painted);
 }
 
 /**
@@ -56,7 +62,9 @@ export function diagramStyleKey(style: DiagramStyle): string {
   let key = styleKeys.get(style);
   if (key === undefined) {
     const drawn = diagramSurfaceStyle(style);
-    key = digest(JSON.stringify(PAPER_STYLE_FIELDS.map((field) => getPaperStyleField(drawn, field))));
+    key = digest(
+      JSON.stringify(PAPER_STYLE_FIELDS.map((field) => getPaperStyleField(drawn, field)))
+    );
     styleKeys.set(style, key);
   }
   return key;

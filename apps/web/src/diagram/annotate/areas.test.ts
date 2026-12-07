@@ -18,12 +18,38 @@ import { CARD_FRAME_PX, paintAnnotations } from './paintAnnotations';
  * References step's grey face.
  */
 describe('an oval and a rectangle', () => {
-  it.each(Object.entries(AREA_CASES))('%s draws as recorded on a card, a page and the canvas', (id, annotations) => {
-    const paper = AREA_PAPER[id] ?? null;
-    const card = paintAnnotations(annotations, { x: 0, y: 0, width: 400, height: 300 }, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE, null, { paper });
-    const page = paintAnnotations(annotations, { x: 12, y: 30, width: 283.46, height: 212.6 }, 283.46, DEFAULT_DIAGRAM_STYLE, null, { paper });
-    const drawing = annotationDrawing(annotations, { width: 1, height: 0.75 }, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE, null, paper);
-    const canvas = renderToStaticMarkup(createElement(DiagramAnnotationLayer, { drawing, style: DEFAULT_DIAGRAM_STYLE }));
-    expect({ card, page, canvas }).toEqual((golden as Record<string, unknown>)[id]);
-  });
+  it.each(Object.entries(AREA_CASES))(
+    '%s draws as recorded on a card, a page and the canvas',
+    (id, annotations) => {
+      const paper = AREA_PAPER[id] ?? null;
+      const card = paintAnnotations(
+        annotations,
+        { x: 0, y: 0, width: 400, height: 300 },
+        CARD_FRAME_PX,
+        DEFAULT_DIAGRAM_STYLE,
+        null,
+        { paper }
+      );
+      const page = paintAnnotations(
+        annotations,
+        { x: 12, y: 30, width: 283.46, height: 212.6 },
+        283.46,
+        DEFAULT_DIAGRAM_STYLE,
+        null,
+        { paper }
+      );
+      const drawing = annotationDrawing(
+        annotations,
+        { width: 1, height: 0.75 },
+        CARD_FRAME_PX,
+        DEFAULT_DIAGRAM_STYLE,
+        null,
+        paper
+      );
+      const canvas = renderToStaticMarkup(
+        createElement(DiagramAnnotationLayer, { drawing, style: DEFAULT_DIAGRAM_STYLE })
+      );
+      expect({ card, page, canvas }).toEqual((golden as Record<string, unknown>)[id]);
+    }
+  );
 });

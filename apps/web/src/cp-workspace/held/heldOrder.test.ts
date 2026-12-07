@@ -8,8 +8,15 @@ import { relationsHeldBy, sameRelations, shownOrderRecord } from './heldOrder';
  * bottom, face 1 (x 1..3) over it, face 2 (x 3..4) on top, the middle face
  * showing its back. Stacked on two spots.
  */
-function zScene(flipped = false): Pick<OristudioCpFoldedPaperScene, 'faces' | 'subfaces' | 'sheet_points' | 'flipped'> {
-  const face = (points: number[], frontUp: boolean) => ({ outline: [], points, front_up: frontUp, edges: [] });
+function zScene(
+  flipped = false
+): Pick<OristudioCpFoldedPaperScene, 'faces' | 'subfaces' | 'sheet_points' | 'flipped'> {
+  const face = (points: number[], frontUp: boolean) => ({
+    outline: [],
+    points,
+    front_up: frontUp,
+    edges: [],
+  });
   return {
     flipped,
     sheet_points: [
@@ -22,7 +29,11 @@ function zScene(flipped = false): Pick<OristudioCpFoldedPaperScene, 'faces' | 's
       { x: 1, y: 1 },
       { x: 0, y: 1 },
     ],
-    faces: [face([0, 1, 6, 7], !flipped), face([1, 2, 5, 6], flipped), face([2, 3, 4, 5], !flipped)],
+    faces: [
+      face([0, 1, 6, 7], !flipped),
+      face([1, 2, 5, 6], flipped),
+      face([2, 3, 4, 5], !flipped),
+    ],
     subfaces: [
       { polygon: [], faces_top_to_bottom: flipped ? [0, 1, 2] : [2, 1, 0] },
       { polygon: [], faces_top_to_bottom: flipped ? [0, 1] : [1, 0] },

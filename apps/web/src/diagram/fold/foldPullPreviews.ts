@@ -38,9 +38,11 @@ export type FoldPullPreviewCapture = (request: FoldPullPreviewRequest) => Promis
 export const MAX_PREVIEWS = 64;
 
 /** The previews made, by key, oldest first. */
-export const foldPullPreviews = createStore<{ byKey: ReadonlyMap<string, FoldPullPreview> }>(() => ({
-  byKey: new Map(),
-}));
+export const foldPullPreviews = createStore<{ byKey: ReadonlyMap<string, FoldPullPreview> }>(
+  () => ({
+    byKey: new Map(),
+  })
+);
 
 interface PreviewJob {
   request: FoldPullPreviewRequest;
@@ -57,7 +59,10 @@ let capturing: string | null = null;
  * A card wants `request`'s picture: captured by `capture` unless it is kept,
  * queued or being captured. Returns what lets it go.
  */
-export function wantFoldPullPreview(request: FoldPullPreviewRequest, capture: FoldPullPreviewCapture): () => void {
+export function wantFoldPullPreview(
+  request: FoldPullPreviewRequest,
+  capture: FoldPullPreviewCapture
+): () => void {
   const { key } = request;
   wanted.set(key, (wanted.get(key) ?? 0) + 1);
   const known = foldPullPreviews.getState().byKey.has(key) || capturing === key;

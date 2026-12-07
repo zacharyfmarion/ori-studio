@@ -16,7 +16,9 @@ import {
  * turns every new capability into a broken test file.
  */
 function capabilities(
-  overrides: Partial<Record<WorkspaceCapabilityId, Partial<WorkspaceCapabilities[WorkspaceCapabilityId]>>> = {}
+  overrides: Partial<
+    Record<WorkspaceCapabilityId, Partial<WorkspaceCapabilities[WorkspaceCapabilityId]>>
+  > = {}
 ): WorkspaceCapabilities {
   return new Proxy({} as WorkspaceCapabilities, {
     get: (_target, key: string) => ({
@@ -124,8 +126,7 @@ describe('contextMenuActionItems', () => {
 
 describe('pruneContextMenuItems', () => {
   it('collapses leading, trailing, and doubled separators', () => {
-    const action = (id: string) =>
-      ({ kind: 'action', id, label: id, onSelect: () => {} }) as const;
+    const action = (id: string) => ({ kind: 'action', id, label: id, onSelect: () => {} }) as const;
     const separator = { kind: 'separator' } as const;
 
     const pruned = pruneContextMenuItems([
@@ -148,15 +149,9 @@ describe('pruneContextMenuItems', () => {
   });
 
   it('drops a group that vanished along with its divider', () => {
-    const action = (id: string) =>
-      ({ kind: 'action', id, label: id, onSelect: () => {} }) as const;
+    const action = (id: string) => ({ kind: 'action', id, label: id, onSelect: () => {} }) as const;
 
-    const pruned = pruneContextMenuItems([
-      action('a'),
-      { kind: 'separator' },
-      false,
-      null,
-    ]);
+    const pruned = pruneContextMenuItems([action('a'), { kind: 'separator' }, false, null]);
 
     expect(pruned).toHaveLength(1);
   });

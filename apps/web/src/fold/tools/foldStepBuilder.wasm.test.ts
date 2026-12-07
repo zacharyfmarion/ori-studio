@@ -3,12 +3,23 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Point } from '../../lib/geometry';
 import { applyIsometry, insideConvex, toPoint } from '../canvas/foldCanvasGeometry';
-import { foldPickIndex, resolveFoldPick, type FoldPaneId, type FoldPick, type FoldPickIndex } from '../canvas/foldPicking';
+import {
+  foldPickIndex,
+  resolveFoldPick,
+  type FoldPaneId,
+  type FoldPick,
+  type FoldPickIndex,
+} from '../canvas/foldPicking';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldAxiomLine, FoldEngineOutcome } from '../engine/foldEngineWire';
 import { withFlatScenes, type FlatFoldEngineCalls } from '../engine/foldFlatScenes.fixtures';
 import { sequenceOf, step } from '../document/foldSequence.fixtures';
-import { isLockedStep, type FoldChoices, type FoldOp, type SheetPoint } from '../document/foldSequenceDocument';
+import {
+  isLockedStep,
+  type FoldChoices,
+  type FoldOp,
+  type SheetPoint,
+} from '../document/foldSequenceDocument';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
 import {
   axiomLineOfPicks,
@@ -53,18 +64,29 @@ function indexOf(calls: FlatFoldEngineCalls, state: number): FoldPickIndex {
 const RADII = { point: 0.02, line: 0.02 };
 
 /** The clicks a line mode takes, at these scene points of the folded pane, as the canvas resolves them. */
-function clicks(index: FoldPickIndex, mode: FoldLineModeId, at: readonly Point[], pane: FoldPaneId = 'folded'): FoldPick[] {
+function clicks(
+  index: FoldPickIndex,
+  mode: FoldLineModeId,
+  at: readonly Point[],
+  pane: FoldPaneId = 'folded'
+): FoldPick[] {
   const model = lineModeInput(mode);
   return at.map((point, k) => {
     const step = nextStep(model, k);
     if (!step) throw new Error('too many clicks');
-    const pick = resolveFoldPick(index, pane, point, RADII, { snap: step.snap, edges: step.edges, free: false });
+    const pick = resolveFoldPick(index, pane, point, RADII, {
+      snap: step.snap,
+      edges: step.edges,
+      free: false,
+    });
     if (!pick) throw new Error(`nothing to pick at ${point.x}, ${point.y}`);
     return pick;
   });
 }
 
-function intent(partial: Partial<FoldStepIntent> & Pick<FoldStepIntent, 'lineMode' | 'picks'>): FoldStepIntent {
+function intent(
+  partial: Partial<FoldStepIntent> & Pick<FoldStepIntent, 'lineMode' | 'picks'>
+): FoldStepIntent {
   return {
     kind: 'valley',
     candidate: null,
@@ -84,13 +106,24 @@ function rootOf(calls: FlatFoldEngineCalls, state: number, line: FoldAxiomLine) 
 }
 
 /** Ask the engine for an axiom's root when it is one, as the canvas does, then build and fold. */
-function fold(calls: FlatFoldEngineCalls, state: number, wanted: FoldStepIntent): { state: number; op: FoldOp; choices?: FoldChoices } {
+function fold(
+  calls: FlatFoldEngineCalls,
+  state: number,
+  wanted: FoldStepIntent
+): { state: number; op: FoldOp; choices?: FoldChoices } {
   const index = indexOf(calls, state);
   const axiom = axiomLineOfPicks(wanted.lineMode, wanted.picks);
-  const built = buildFoldStep(axiom ? { ...wanted, candidate: rootOf(calls, state, axiom) } : wanted, index);
+  const built = buildFoldStep(
+    axiom ? { ...wanted, candidate: rootOf(calls, state, axiom) } : wanted,
+    index
+  );
   if (built.status !== 'built') throw new Error(`not built: ${JSON.stringify(built)}`);
   const { op, choices } = built;
-  return { state: landed(calls.step(state, op, choices)).state, op, ...(choices ? { choices } : {}) };
+  return {
+    state: landed(calls.step(state, op, choices)).state,
+    op,
+    ...(choices ? { choices } : {}),
+  };
 }
 
 const p = (x: number, y: number): Point => ({ x, y });
@@ -105,11 +138,22 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
     const diagonal = fold(
       calls,
       sheet,
-      intent({ kind: 'precrease', lineMode: 'axiom-1', picks: clicks(index, 'axiom-1', [p(0, 0), p(1, 1)]) })
+      intent({
+        kind: 'precrease',
+        lineMode: 'axiom-1',
+        picks: clicks(index, 'axiom-1', [p(0, 0), p(1, 1)]),
+      })
     );
     expect(diagonal.op).toMatchObject({
       kind: 'precrease',
-      line: { via: 'axiom', axiom: 1, inputs: [{ kind: 'point', at: [0, 0] }, { kind: 'point', at: [1, 1] }] },
+      line: {
+        via: 'axiom',
+        axiom: 1,
+        inputs: [
+          { kind: 'point', at: [0, 0] },
+          { kind: 'point', at: [1, 1] },
+        ],
+      },
     });
     expect(diagonal.choices?.root).toBeDefined();
     expect(calls.summary(diagonal.state).creases.flat).toBe(1);
@@ -123,7 +167,11 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
     );
     expect(first.op).toMatchObject({
       kind: 'valley',
-      line: { via: 'axiom', axiom: 3, inputs: [{ kind: 'edge', a: [0, 0], b: [1, 0] }, { kind: 'edge' }] },
+      line: {
+        via: 'axiom',
+        axiom: 3,
+        inputs: [{ kind: 'edge', a: [0, 0], b: [1, 0] }, { kind: 'edge' }],
+      },
       seed: { scope: 'all' },
     });
     // The axiom carries the edge, so it says the side: nothing else is stored.
@@ -141,9 +189,16 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
     // Saved and opened again, the kite is the steps the tools made: none
     // locked, and the axiom folds still store no moving point.
     const made = [diagonal, first, kite].map((folded, k) =>
-      step(`fstep-${k + 1}`, k === 0 ? null : `fstep-${k}`, folded.op, folded.choices ? { choices: folded.choices } : {})
+      step(
+        `fstep-${k + 1}`,
+        k === 0 ? null : `fstep-${k}`,
+        folded.op,
+        folded.choices ? { choices: folded.choices } : {}
+      )
     );
-    const saved = JSON.stringify(writeFoldSequence({ document: sequenceOf(made), readOnlyRaw: null }));
+    const saved = JSON.stringify(
+      writeFoldSequence({ document: sequenceOf(made), readOnlyRaw: null })
+    );
     const reopened = readFoldSequence(JSON.parse(saved))?.document.steps ?? [];
     expect(reopened.map(isLockedStep)).toEqual([false, false, false]);
     // As saved: JSON has no -0, so a root's d = -0 comes back 0.
@@ -164,8 +219,13 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
     expect(sy).toBeLessThan(sx * Math.tan(Math.PI / 8));
     const beside = besideBend(index, bend, built.sceneLine, built.movingSign);
     expect(beside?.sheet).toEqual(built.op.seed.at);
-    const middle = { x: (bend.scene[0].x + bend.scene[1].x) / 2, y: (bend.scene[0].y + bend.scene[1].y) / 2 };
-    expect(Math.hypot((beside?.scene.x ?? 9) - middle.x, (beside?.scene.y ?? 9) - middle.y)).toBeLessThan(1e-3);
+    const middle = {
+      x: (bend.scene[0].x + bend.scene[1].x) / 2,
+      y: (bend.scene[0].y + bend.scene[1].y) / 2,
+    };
+    expect(
+      Math.hypot((beside?.scene.x ?? 9) - middle.x, (beside?.scene.y ?? 9) - middle.y)
+    ).toBeLessThan(1e-3);
     const unfolded = landed(calls.step(kite.state, built.op, built.choices));
     expect(calls.summary(unfolded.state).creases).toMatchObject({ valley: 1, flat: 2 });
   });
@@ -175,8 +235,13 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
     const sheet = landed(calls.sheet({ shape: { kind: 'square' }, startSide: 'front' })).state;
     let index = indexOf(calls, sheet);
     // Clicked off the paper at both ends: the stored points are on it.
-    const book = fold(calls, sheet, intent({ lineMode: 'free', picks: clicks(index, 'free', [p(0.5, -0.2), p(0.5, 1.2)]) }));
-    if (book.op.kind !== 'valley' || book.op.line.via !== 'free') throw new Error('not a free fold');
+    const book = fold(
+      calls,
+      sheet,
+      intent({ lineMode: 'free', picks: clicks(index, 'free', [p(0.5, -0.2), p(0.5, 1.2)]) })
+    );
+    if (book.op.kind !== 'valley' || book.op.line.via !== 'free')
+      throw new Error('not a free fold');
     for (const [x, y] of book.op.line.through) {
       expect(x).toBeCloseTo(0.5, 9);
       expect(y).toBeGreaterThanOrEqual(0);
@@ -193,7 +258,12 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
       book.state,
       intent({ lineMode: 'crease', picks: clicks(index, 'crease', [p(0.5, 0.5)]) })
     );
-    expect(unfold.op).toMatchObject({ kind: 'valley', line: { via: 'crease' }, landing: { kind: 'outer' }, seed: { scope: 'depth', layers: 1 } });
+    expect(unfold.op).toMatchObject({
+      kind: 'valley',
+      line: { via: 'crease' },
+      landing: { kind: 'outer' },
+      seed: { scope: 'depth', layers: 1 },
+    });
     const after = calls.summary(unfold.state);
     expect(after.creases).toMatchObject({ valley: 0, flat: 1 });
   });
@@ -202,25 +272,39 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
     const calls = await engine();
     const sheet = landed(calls.sheet({ shape: { kind: 'square' }, startSide: 'front' })).state;
     let index = indexOf(calls, sheet);
-    const book = fold(calls, sheet, intent({ lineMode: 'free', picks: clicks(index, 'free', [p(0.5, -0.2), p(0.5, 1.2)]) }));
+    const book = fold(
+      calls,
+      sheet,
+      intent({ lineMode: 'free', picks: clicks(index, 'free', [p(0.5, -0.2), p(0.5, 1.2)]) })
+    );
     index = indexOf(calls, book.state);
     const quarter = fold(
       calls,
       book.state,
       intent({ lineMode: 'free', picks: clicks(index, 'free', [p(-0.2, 0.5), p(0.7, 0.5)]) })
     );
-    expect(Math.max(...calls.scene(quarter.state).subfaces.map((cell) => cell.faces_top_to_bottom.length))).toBe(4);
+    expect(
+      Math.max(
+        ...calls.scene(quarter.state).subfaces.map((cell) => cell.faces_top_to_bottom.length)
+      )
+    ).toBe(4);
 
     // The quarter's diagonal, by its corners: through all four layers.
     index = indexOf(calls, quarter.state);
-    const corners = index.folded.points.filter((point) => point.provenance === 'vertex').map((point) => point.at);
+    const corners = index.folded.points
+      .filter((point) => point.provenance === 'vertex')
+      .map((point) => point.at);
     const xs = corners.map((c) => c.x);
     const ys = corners.map((c) => c.y);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     const precrease = fold(
       calls,
       quarter.state,
-      intent({ kind: 'precrease', lineMode: 'axiom-1', picks: clicks(index, 'axiom-1', [p(x0, y0), p(x1, y1)]) })
+      intent({
+        kind: 'precrease',
+        lineMode: 'axiom-1',
+        picks: clicks(index, 'axiom-1', [p(x0, y0), p(x1, y1)]),
+      })
     );
     expect(calls.summary(precrease.state).creases.flat).toBe(4);
 
@@ -229,9 +313,16 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
     const refold = fold(
       calls,
       precrease.state,
-      intent({ lineMode: 'crease', picks: clicks(index, 'crease', [p((x0 + x1) / 2, (y0 + y1) / 2)]) })
+      intent({
+        lineMode: 'crease',
+        picks: clicks(index, 'crease', [p((x0 + x1) / 2, (y0 + y1) / 2)]),
+      })
     );
-    expect(refold.op).toMatchObject({ kind: 'valley', line: { via: 'crease' }, landing: { kind: 'outer' } });
+    expect(refold.op).toMatchObject({
+      kind: 'valley',
+      line: { via: 'crease' },
+      landing: { kind: 'outer' },
+    });
     expect(calls.summary(refold.state).creases.flat).toBe(0);
   });
 
@@ -239,8 +330,14 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
     const calls = await engine();
     const sheet = landed(calls.sheet({ shape: { kind: 'square' }, startSide: 'front' })).state;
     const index = indexOf(calls, sheet);
-    const off = buildFoldStep(intent({ lineMode: 'free', picks: clicks(index, 'free', [p(1.5, -1), p(1.5, 2)]) }), index);
-    expect(off).toMatchObject({ status: 'refused', refused: { refusal: { code: 'no_moving_side' } } });
+    const off = buildFoldStep(
+      intent({ lineMode: 'free', picks: clicks(index, 'free', [p(1.5, -1), p(1.5, 2)]) }),
+      index
+    );
+    expect(off).toMatchObject({
+      status: 'refused',
+      refused: { refusal: { code: 'no_moving_side' } },
+    });
 
     // A line beside the paper: no point on the side without it, one on the other.
     const line = { n: [1, 0] as const, d: 0.25 };
@@ -259,7 +356,9 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
       const xs = scene.subfaces.flatMap((cell) => cell.polygon.map((point) => point.x));
       const ys = scene.subfaces.flatMap((cell) => cell.polygon.map((point) => point.y));
       const vertical = k % 2 === 0;
-      const middle = vertical ? (Math.min(...xs) + Math.max(...xs)) / 2 : (Math.min(...ys) + Math.max(...ys)) / 2;
+      const middle = vertical
+        ? (Math.min(...xs) + Math.max(...xs)) / 2
+        : (Math.min(...ys) + Math.max(...ys)) / 2;
       state = landed(
         calls.step(state, {
           kind: 'valley',
@@ -280,9 +379,17 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
     for (let k = 0; k < moves; k += 1) {
       const at = { x: x0 + ((k * 0.618) % 1) * (x1 - x0), y: y0 + ((k * 0.382) % 1) * (y1 - y0) };
       resolveFoldPick(index, 'folded', at, RADII, { snap: 'point', edges: true, free: false });
-      resolveFoldPick(index, 'folded', at, RADII, { snap: 'crease-required', edges: true, free: false });
+      resolveFoldPick(index, 'folded', at, RADII, {
+        snap: 'crease-required',
+        edges: true,
+        free: false,
+      });
       resolveFoldPick(index, 'folded', at, RADII, { snap: 'point', edges: true, free: true });
-      resolveFoldPick(index, 'crease-pattern', at, RADII, { snap: 'crease-required', edges: false, free: false });
+      resolveFoldPick(index, 'crease-pattern', at, RADII, {
+        snap: 'crease-required',
+        edges: false,
+        free: false,
+      });
     }
     const perMove = (performance.now() - started) / moves;
     expect(perMove).toBeLessThan(4);
@@ -330,9 +437,17 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
       [0.02, 0.98],
       [0.98, 0.02],
     ];
-    const near = (a: Point, b: Point) => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(1e-9);
-    const built = (kind: FoldStepIntent['kind'], swapped: boolean, seed: FoldStepIntent['seed'] = { scope: 'all' }) => {
-      const step = buildFoldStep(intent({ kind, lineMode: 'axiom-2', picks, candidate, swapped, seed }), index);
+    const near = (a: Point, b: Point) =>
+      expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(1e-9);
+    const built = (
+      kind: FoldStepIntent['kind'],
+      swapped: boolean,
+      seed: FoldStepIntent['seed'] = { scope: 'all' }
+    ) => {
+      const step = buildFoldStep(
+        intent({ kind, lineMode: 'axiom-2', picks, candidate, swapped, seed }),
+        index
+      );
       if (step.status !== 'built') throw new Error(`not built: ${JSON.stringify(step)}`);
       return { step, folded: landed(calls.step(sheet, step.op, step.choices)) };
     };
@@ -348,12 +463,24 @@ describe.skipIf(!available)('the Fold step builder over the real bridge', () => 
       near(imageOf(swapped.folded.state, topLeft), imageOf(sheet, topLeft));
       near(imageOf(swapped.folded.state, bottomRight), imageOf(sheet, topLeft));
       // Saved and opened again, the swapped step replays to the same state.
-      const made = [step('fstep-1', null, swapped.step.op, swapped.step.choices ? { choices: swapped.step.choices } : {})];
-      const saved = JSON.stringify(writeFoldSequence({ document: sequenceOf(made), readOnlyRaw: null }));
+      const made = [
+        step(
+          'fstep-1',
+          null,
+          swapped.step.op,
+          swapped.step.choices ? { choices: swapped.step.choices } : {}
+        ),
+      ];
+      const saved = JSON.stringify(
+        writeFoldSequence({ document: sequenceOf(made), readOnlyRaw: null })
+      );
       const [reopened] = readFoldSequence(JSON.parse(saved))?.document.steps ?? [];
-      if (!reopened || isLockedStep(reopened)) throw new Error(`not reopened: ${JSON.stringify(reopened)}`);
+      if (!reopened || isLockedStep(reopened))
+        throw new Error(`not reopened: ${JSON.stringify(reopened)}`);
       expect(reopened.op).toEqual(swapped.step.op);
-      expect(landed(calls.step(sheet, reopened.op, reopened.choices)).fingerprint).toBe(swapped.folded.fingerprint);
+      expect(landed(calls.step(sheet, reopened.op, reopened.choices)).fingerprint).toBe(
+        swapped.folded.fingerprint
+      );
     }
     // The flap picked after a swap is the swapped side's: the swap still
     // names its side, which the flap's own point alone would lose to the axiom's.

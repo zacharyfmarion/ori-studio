@@ -26,7 +26,12 @@ export function DiagramStarFillControl({ label, disabled }: { label: string; dis
       disabled={disabled}
       options={STAR_FILLS.map((value) => {
         const name = starFillLabel(t, value);
-        return { value, label: name, icon: <StarGlyph fill={value} />, tooltip: `${name} - ${help}` };
+        return {
+          value,
+          label: name,
+          icon: <StarGlyph fill={value} />,
+          tooltip: `${name} - ${help}`,
+        };
       })}
       onChange={setFill}
     />

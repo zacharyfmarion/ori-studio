@@ -105,6 +105,8 @@ describe('simulatorMenuItems tool rows', () => {
 
   it('has no tool rows on a surface without them', () => {
     expect(find(simulatorMenuItems(deps()), 'simulator.pins.clear')).toBeUndefined();
-    expect(find(simulatorMenuItems(deps({ toolVerbs: [] })), 'simulator.pins.clear')).toBeUndefined();
+    expect(
+      find(simulatorMenuItems(deps({ toolVerbs: [] })), 'simulator.pins.clear')
+    ).toBeUndefined();
   });
 });

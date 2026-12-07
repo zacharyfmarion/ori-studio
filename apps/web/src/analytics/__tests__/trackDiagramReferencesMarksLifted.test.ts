@@ -21,8 +21,14 @@ beforeEach(() => {
 describe('trackDiagramReferencesMarksLifted', () => {
   it('sends where it was pressed and the marks it lifted, bucketed', () => {
     trackDiagramReferencesMarksLifted('annotate_notice', 9);
-    expect(runtime.track).toHaveBeenCalledWith('diagram references marks lifted', { via: 'annotate_notice', count_bucket: '<=10' });
+    expect(runtime.track).toHaveBeenCalledWith('diagram references marks lifted', {
+      via: 'annotate_notice',
+      count_bucket: '<=10',
+    });
     trackDiagramReferencesMarksLifted('card_menu', 480);
-    expect(runtime.track).toHaveBeenLastCalledWith('diagram references marks lifted', { via: 'card_menu', count_bucket: '<=500' });
+    expect(runtime.track).toHaveBeenLastCalledWith('diagram references marks lifted', {
+      via: 'card_menu',
+      count_bucket: '<=500',
+    });
   });
 });

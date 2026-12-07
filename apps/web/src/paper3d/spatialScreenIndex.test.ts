@@ -31,17 +31,9 @@ import {
 } from './folded3dSpatialScene';
 import { FOLDED_3D_CREASE_DEPTH_BIAS } from './folded3dWindow';
 import { intersectInkIntervals, spatialInkOwnership } from './spatialInkOwnership';
-import {
-  spatialScreenIndex,
-  type SheetPoint,
-  type SpatialScreenIndex,
-} from './spatialScreenIndex';
+import { spatialScreenIndex, type SheetPoint, type SpatialScreenIndex } from './spatialScreenIndex';
 
-const FIXTURES = join(
-  dirname(fileURLToPath(import.meta.url)),
-  '__fixtures__',
-  'material'
-);
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'material');
 const NAMES = [
   'hinge_90',
   'strip_coupled',
@@ -52,8 +44,7 @@ const NAMES = [
 ];
 
 function fixture(name: string): OristudioCpFolded3dRenderModel {
-  if (name === 'spread-strip')
-    return spreadStrip as OristudioCpFolded3dRenderModel;
+  if (name === 'spread-strip') return spreadStrip as OristudioCpFolded3dRenderModel;
   return JSON.parse(
     readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')
   ) as OristudioCpFolded3dRenderModel;
@@ -148,20 +139,21 @@ function sheetOf(c: Case, triangle: number, weights: readonly number[]): Point {
 /** A face's material triangles, as `faceIndices` triangle numbers. */
 function trianglesOf(c: Case, face: number): number[] {
   const range = c.mesh.spatial!.ranges[face]!;
-  return Array.from(
-    { length: range.faceIndexCount / 3 },
-    (_, i) => range.faceIndexStart / 3 + i
-  );
+  return Array.from({ length: range.faceIndexCount / 3 }, (_, i) => range.faceIndexStart / 3 + i);
 }
 
 /** Where the mesh puts a material triangle's point, projected independently of the index. */
-function projectedAt(c: Case, camera: CameraUniforms, triangle: number, weights: readonly number[]) {
+function projectedAt(
+  c: Case,
+  camera: CameraUniforms,
+  triangle: number,
+  weights: readonly number[]
+) {
   const world = [0, 1, 2].map((axis) =>
     [0, 1, 2].reduce(
       (s, k) =>
         s +
-        weights[k]! *
-          c.mesh.positions[3 * c.mesh.topology.faceIndices[3 * triangle + k]! + axis]!,
+        weights[k]! * c.mesh.positions[3 * c.mesh.topology.faceIndices[3 * triangle + k]! + axis]!,
       0
     )
   ) as Point3;
@@ -245,9 +237,9 @@ describe('the screen index picks what pickSpatialMesh picks', () => {
 
   it('refuses sheet points that do not match the mesh', () => {
     const c = caseOf('box_90');
-    expect(() =>
-      spatialScreenIndex(c.mesh, cameraAt(c.mesh, 0.3, -0.4), c.sheet.slice(1))
-    ).toThrow('Sheet points do not match the mesh');
+    expect(() => spatialScreenIndex(c.mesh, cameraAt(c.mesh, 0.3, -0.4), c.sheet.slice(1))).toThrow(
+      'Sheet points do not match the mesh'
+    );
   });
 });
 
@@ -438,7 +430,9 @@ describe('whether a sheet point is visible', () => {
           const [one, two] = shared.map((f) => index.drawn(f, sheet)!);
           expect(one).not.toBeNull();
           expect(two).not.toBeNull();
-          expect(Math.hypot(one!.point[0] - two!.point[0], one!.point[1] - two!.point[1])).toBeLessThan(1e-7);
+          expect(
+            Math.hypot(one!.point[0] - two!.point[0], one!.point[1] - two!.point[1])
+          ).toBeLessThan(1e-7);
           expect(index.visible(one!)).toBe(index.visible(two!));
           // A hair across the crease, the first face still places it, on the crease.
           const dx = c.sheet[b]![0] - c.sheet[a]![0],
@@ -450,13 +444,20 @@ describe('whether a sheet point is visible', () => {
               sheet[0] + (side * hair * -dy) / length,
               sheet[1] + (side * hair * dx) / length,
             ])
-            .find((p) => index.drawn(shared[1]!, p)?.sheet.every((v, i) => Math.abs(v - p[i]!) < 1e-11 * c.model.span));
+            .find((p) =>
+              index
+                .drawn(shared[1]!, p)
+                ?.sheet.every((v, i) => Math.abs(v - p[i]!) < 1e-11 * c.model.span)
+            );
           const off = index.drawn(shared[0]!, across!)!;
           expect(off).not.toBeNull();
           const fromLine =
-            Math.abs((off.sheet[0] - c.sheet[a]![0]) * dy - (off.sheet[1] - c.sheet[a]![1]) * dx) / length;
+            Math.abs((off.sheet[0] - c.sheet[a]![0]) * dy - (off.sheet[1] - c.sheet[a]![1]) * dx) /
+            length;
           expect(fromLine).toBeLessThan(1e-11 * c.model.span);
-          expect(Math.hypot(off.sheet[0] - sheet[0], off.sheet[1] - sheet[1])).toBeLessThan(1e-7 * c.model.span);
+          expect(Math.hypot(off.sheet[0] - sheet[0], off.sheet[1] - sheet[1])).toBeLessThan(
+            1e-7 * c.model.span
+          );
           expect(index.visible(off)).toBe(index.visible(one!));
           creases++;
         }
@@ -492,48 +493,53 @@ describe('whether a sheet point is visible', () => {
    * (`lineIntervals`), so where a spread lays a face over its own crease it
    * inks the crease, which the GPU's depth test hides and so does `visible`.
    */
-  it.each(CASES)('%s: a point on a crease is visible exactly where the vector scene inks it', (name) => {
-    const c = caseOf(name);
-    const { edgeIndices } = c.mesh.topology;
-    const { edgeFaces } = c.mesh.spatial!;
-    const copies = new Map<string, number[]>();
-    edgeFaces.forEach((_, e) => {
-      const a = edgeIndices[2 * e]!,
-        b = edgeIndices[2 * e + 1]!;
-      const key = a < b ? `${a}:${b}` : `${b}:${a}`;
-      copies.set(key, [...(copies.get(key) ?? []), e]);
-    });
-    const mismatches: string[] = [];
-    const seen = { inked: 0, hidden: 0 };
-    camerasOf(c.mesh)
-      .slice(0, VIEWS.length)
-      .forEach((camera, k) => {
-        const index = spatialScreenIndex(c.mesh, camera, c.sheet);
-        const ink = inkOf(index, c, camera);
-        for (const [key, edges] of copies) {
-          const faces = new Set(edges.map((e) => edgeFaces[e]!));
-          if (faces.size !== 2) continue;
-          const runs = edges.flatMap((e) => ink(e) ?? []);
-          const [a, b] = key.split(':').map(Number) as [number, number];
-          for (const t of [0.25, 0.5, 0.75]) {
-            const sheet: Point = [
-              c.sheet[a]![0] + t * (c.sheet[b]![0] - c.sheet[a]![0]),
-              c.sheet[a]![1] + t * (c.sheet[b]![1] - c.sheet[a]![1]),
-            ];
-            for (const face of faces) {
-              const placed = index.drawn(face, sheet)!;
-              expect(placed).not.toBeNull();
-              const inked = runs.some((run) => run.covers(placed.point));
-              if (index.visible(placed) !== inked)
-                mismatches.push(`camera ${k}, crease ${key} at ${t} from face ${face}: inked ${inked}`);
-              seen[inked ? 'inked' : 'hidden']++;
+  it.each(CASES)(
+    '%s: a point on a crease is visible exactly where the vector scene inks it',
+    (name) => {
+      const c = caseOf(name);
+      const { edgeIndices } = c.mesh.topology;
+      const { edgeFaces } = c.mesh.spatial!;
+      const copies = new Map<string, number[]>();
+      edgeFaces.forEach((_, e) => {
+        const a = edgeIndices[2 * e]!,
+          b = edgeIndices[2 * e + 1]!;
+        const key = a < b ? `${a}:${b}` : `${b}:${a}`;
+        copies.set(key, [...(copies.get(key) ?? []), e]);
+      });
+      const mismatches: string[] = [];
+      const seen = { inked: 0, hidden: 0 };
+      camerasOf(c.mesh)
+        .slice(0, VIEWS.length)
+        .forEach((camera, k) => {
+          const index = spatialScreenIndex(c.mesh, camera, c.sheet);
+          const ink = inkOf(index, c, camera);
+          for (const [key, edges] of copies) {
+            const faces = new Set(edges.map((e) => edgeFaces[e]!));
+            if (faces.size !== 2) continue;
+            const runs = edges.flatMap((e) => ink(e) ?? []);
+            const [a, b] = key.split(':').map(Number) as [number, number];
+            for (const t of [0.25, 0.5, 0.75]) {
+              const sheet: Point = [
+                c.sheet[a]![0] + t * (c.sheet[b]![0] - c.sheet[a]![0]),
+                c.sheet[a]![1] + t * (c.sheet[b]![1] - c.sheet[a]![1]),
+              ];
+              for (const face of faces) {
+                const placed = index.drawn(face, sheet)!;
+                expect(placed).not.toBeNull();
+                const inked = runs.some((run) => run.covers(placed.point));
+                if (index.visible(placed) !== inked)
+                  mismatches.push(
+                    `camera ${k}, crease ${key} at ${t} from face ${face}: inked ${inked}`
+                  );
+                seen[inked ? 'inked' : 'hidden']++;
+              }
             }
           }
-        }
-      });
-    expect(mismatches).toEqual([]);
-    expect(seen.inked).toBeGreaterThan(0);
-  });
+        });
+      expect(mismatches).toEqual([]);
+      expect(seen.inked).toBeGreaterThan(0);
+    }
+  );
 
   it('reads the plane of every face from the payload', () => {
     for (const name of NAMES) {
@@ -704,7 +710,9 @@ describe('a hinge one of its planes buries', () => {
   it('is hidden, from either face, where the layer covers it', () => {
     const index = laidOut(hinged, BELOW);
     const [base, wall] = [0, 1].map((face) => index.drawn(face, hinge)!);
-    expect(Math.hypot(base!.point[0] - wall!.point[0], base!.point[1] - wall!.point[1])).toBeLessThan(1e-9);
+    expect(
+      Math.hypot(base!.point[0] - wall!.point[0], base!.point[1] - wall!.point[1])
+    ).toBeLessThan(1e-9);
     expect(index.pick(base!.point)!.face).toBe(2);
     expect(index.visible(base!)).toBe(false);
     expect(index.visible(wall!)).toBe(false);
@@ -731,7 +739,18 @@ describe('a cycle in one plane', () => {
       {
         normal: [0, 0, 1],
         faces: lid ? [0, 1, 2, 3] : [0, 1, 2],
-        orders: [[1, 0], [2, 1], [0, 2], ...(lid ? ([[0, 3], [1, 3], [2, 3]] as [number, number][]) : [])],
+        orders: [
+          [1, 0],
+          [2, 1],
+          [0, 2],
+          ...(lid
+            ? ([
+                [0, 3],
+                [1, 3],
+                [2, 3],
+              ] as [number, number][])
+            : []),
+        ],
       },
     ],
   });

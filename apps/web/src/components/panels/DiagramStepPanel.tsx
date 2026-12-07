@@ -4,7 +4,11 @@ import { useDiagramStepHeldFace } from '../../diagram/capture/useDiagramStepHeld
 import { useDiagramStepLayerOrder } from '../../diagram/capture/useDiagramStepLayerOrder';
 import { useDiagramStepLink } from '../../diagram/capture/useStepLink';
 import { stepCanBeAnnotated } from '../../diagram/pictures/pictureFrame';
-import { useDiagramPoseActions, useDiagramStepActions, useDiagramTurn } from '../../diagram/useDiagramActions';
+import {
+  useDiagramPoseActions,
+  useDiagramStepActions,
+  useDiagramTurn,
+} from '../../diagram/useDiagramActions';
 import {
   indexForStepNumber,
   isLockedStep,
@@ -56,9 +60,7 @@ export function DiagramStepPanel() {
   const { t } = useTranslation();
   const stepId = useWorkspaceStore((state) => state.diagramSelectedStepId);
   const step = useWorkspaceStore((state) =>
-    state.diagram && stepId !== null
-      ? (stepById(state.diagram, stepId) ?? null)
-      : null
+    state.diagram && stepId !== null ? (stepById(state.diagram, stepId) ?? null) : null
   );
   // Its number and how many steps there are: turns between them have none (D22).
   const number = useWorkspaceStore((state) =>
@@ -81,7 +83,8 @@ export function DiagramStepPanel() {
   const annotating = useWorkspaceStore(isDiagramAnnotating);
   // Whether the detail can open Annotate on it: where its Enlarged section is.
   const annotatable = useWorkspaceStore(
-    (state) => state.diagram !== null && step !== null && stepCanBeAnnotated(step, state.diagram.assets)
+    (state) =>
+      state.diagram !== null && step !== null && stepCanBeAnnotated(step, state.diagram.assets)
   );
   const poseActions = useDiagramPoseActions(detailOpen ? stepId : null);
   const { link, patternOpen, capture, picker } = useDiagramStepLink(step);
@@ -159,10 +162,17 @@ export function DiagramStepPanel() {
         )}
         {!locked && <DiagramStepShowAs actions={actions} side={side} />}
         {detailOpen && !annotating && (
-          <DiagramStepPose step={step} actions={poseActions} layerOrder={layerOrder.row} heldFace={heldFace} />
+          <DiagramStepPose
+            step={step}
+            actions={poseActions}
+            layerOrder={layerOrder.row}
+            heldFace={heldFace}
+          />
         )}
         {!locked && annotating && <DiagramStepEnlarged step={step} actions={actions} />}
-        {!locked && !annotating && (!detailOpen || !annotatable) && <DiagramStepZoomStatus step={step} actions={actions} />}
+        {!locked && !annotating && (!detailOpen || !annotatable) && (
+          <DiagramStepZoomStatus step={step} actions={actions} />
+        )}
         {!locked && (
           <CollapsibleSection title={t('panels:diagram.stepPane.picture', 'Picture')}>
             <DiagramStepPicture

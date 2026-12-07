@@ -30,10 +30,14 @@ import { cpDiagnosticEntryMessage } from '../diagnostics/foldabilityMessages';
 import { cpDiagnosticClass } from '../diagnostics/severity';
 import { cpDiagnosticEntryAt } from '../diagnostics/visibleEntries';
 import { documentLineIdsForKernelLines, kernelLineOrder } from './foldRoute';
-import { foldedFigureLayerOrderFlag, type FoldedFigureLayerOrderFlag } from './foldedFigureLayerOrderState';
+import {
+  foldedFigureLayerOrderFlag,
+  type FoldedFigureLayerOrderFlag,
+} from './foldedFigureLayerOrderState';
 
 /** What a notice asks the user to do about it. */
-export type FoldedFigureNoticeActionId = 'show-issues' | 'select-creases' | 'simulate-instead' | 'review-layer-order';
+export type FoldedFigureNoticeActionId =
+  'show-issues' | 'select-creases' | 'simulate-instead' | 'review-layer-order';
 
 export interface FoldedFigureNoticeAction {
   id: FoldedFigureNoticeActionId;
@@ -258,7 +262,10 @@ export function foldedFigureLayerOrderAttentionNotice(
  * which the dialog tells apart row by row when it opens. A record with no
  * constraint says so of its chosen order (D16).
  */
-export function foldedFigureLayerOrderFlagSentence(t: TFunction, flag: FoldedFigureLayerOrderFlag): string {
+export function foldedFigureLayerOrderFlagSentence(
+  t: TFunction,
+  flag: FoldedFigureLayerOrderFlag
+): string {
   const chosen = flag.constraints === 0;
   if (flag.kind === 'detached') {
     return chosen
@@ -268,15 +275,20 @@ export function foldedFigureLayerOrderFlagSentence(t: TFunction, flag: FoldedFig
         )
       : t('panels:cpProperties.folded.layerConstraintsDetached', {
           count: flag.constraints,
-          defaultValue_one: 'An older Ori Studio refolded this figure, so its layer constraint isn’t applied.',
-          defaultValue_other: 'An older Ori Studio refolded this figure, so its {{count}} layer constraints aren’t applied.',
+          defaultValue_one:
+            'An older Ori Studio refolded this figure, so its layer constraint isn’t applied.',
+          defaultValue_other:
+            'An older Ori Studio refolded this figure, so its {{count}} layer constraints aren’t applied.',
         });
   }
   const { attention } = flag;
   const { count } = attention;
   if (attention.reason === 'timeout') {
     return chosen
-      ? t('panels:cpProperties.folded.chosenOrderTimedOut', 'This figure’s chosen layer order couldn’t be checked in time.')
+      ? t(
+          'panels:cpProperties.folded.chosenOrderTimedOut',
+          'This figure’s chosen layer order couldn’t be checked in time.'
+        )
       : t('panels:cpProperties.folded.layerConstraintsTimedOut', {
           count,
           defaultValue_one: '{{count}} layer constraint couldn’t be checked in time.',
@@ -307,7 +319,11 @@ function layerOrderFlagSubtitle(t: TFunction, flag: FoldedFigureLayerOrderFlag):
           defaultValue_other: '{{count}} layer constraints aren’t applied',
         });
   }
-  if (chosen) return t('panels:cpProperties.folded.chosenOrderAttention', 'Chosen layer order needs attention');
+  if (chosen)
+    return t(
+      'panels:cpProperties.folded.chosenOrderAttention',
+      'Chosen layer order needs attention'
+    );
   return t('panels:cpProperties.folded.layerConstraintsAttention', {
     count: flag.attention.count,
     defaultValue_one: '1 layer constraint needs attention',
@@ -320,7 +336,9 @@ function layerOrderFlagSubtitle(t: TFunction, flag: FoldedFigureLayerOrderFlag):
  * figure's layer order is flagged (the Properties board's state C), the
  * quiet default otherwise.
  */
-export function foldedFigureSubtitleTone(figure: OristudioCpFoldedFigureEntry): 'warning' | undefined {
+export function foldedFigureSubtitleTone(
+  figure: OristudioCpFoldedFigureEntry
+): 'warning' | undefined {
   return figure.status === 'ready' && foldedFigureLayerOrderFlag(figure) ? 'warning' : undefined;
 }
 
@@ -391,10 +409,7 @@ export function fold3dRefusalMessage(t: TFunction, refusal: OristudioCpFold3dRef
     // and {@link fold3dRefusalNotice} hands over the row that carries the
     // measurement.
     case 'vertex_closure':
-      return t(
-        'dialogs:fold3dRefused.vertexClosure',
-        'The creases at one vertex do not close up.'
-      );
+      return t('dialogs:fold3dRefused.vertexClosure', 'The creases at one vertex do not close up.');
     case 'interior_cut':
       return t(
         'panels:creasePattern.foldability.interiorBorder',
@@ -406,10 +421,7 @@ export function fold3dRefusalMessage(t: TFunction, refusal: OristudioCpFold3dRef
         "This selection falls into separate pieces that don't touch, so it can't be folded as one model. Select one piece and fold again."
       );
     case 'no_faces':
-      return t(
-        'dialogs:fold3dRefused.noFaces',
-        'These creases enclose no piece of paper to fold.'
-      );
+      return t('dialogs:fold3dRefused.noFaces', 'These creases enclose no piece of paper to fold.');
     case 'faces_unresolved':
       return t(
         'dialogs:fold3dRefused.facesUnresolved',
@@ -539,8 +551,7 @@ export function fold3dRefusalPlace(
  * one. See {@link fold3dRefusalNotice} for the measurement.
  */
 export type Fold3dRefusalTarget =
-  | { kind: 'entry'; entryId: string }
-  | { kind: 'point'; point: Point };
+  { kind: 'entry'; entryId: string } | { kind: 'point'; point: Point };
 
 /**
  * The offer attached to a refusal: one place, one label, one sentence.

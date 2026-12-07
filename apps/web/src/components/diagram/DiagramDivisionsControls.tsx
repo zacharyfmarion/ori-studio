@@ -11,7 +11,11 @@ import {
 } from '../../diagram/annotate/annotationModel';
 import { useDivisionsCrowded } from '../../diagram/annotate/useDivisionsCrowded';
 import { useFieldFocusRequest } from '../../diagram/annotate/useFieldFocusRequest';
-import type { DiagramStep, DiagramTicks, KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
+import type {
+  DiagramStep,
+  DiagramTicks,
+  KnownDiagramAnnotation,
+} from '../../diagram/document/diagramDocument';
 import { NumberRow, ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
 import { DiagramTicksRow } from './DiagramTicksRow';
@@ -65,7 +69,10 @@ export function DiagramDivisionsControls({
       {crowded && (
         <div className={styles.notice}>
           <Notice tone="warning">
-            {t('panels:diagram.annotations.partsCrowded', 'Too many parts to print clearly at this size.')}
+            {t(
+              'panels:diagram.annotations.partsCrowded',
+              'Too many parts to print clearly at this size.'
+            )}
           </Notice>
         </div>
       )}
@@ -90,7 +97,10 @@ export function DiagramDivisionsControls({
       />
       <ToggleRow
         label={t('panels:diagram.annotations.shortDividers', 'Short Dividers')}
-        help={t('panels:diagram.annotations.shortDividersHelp', 'Draw the dividers between the ends as short strokes across the line.')}
+        help={t(
+          'panels:diagram.annotations.shortDividersHelp',
+          'Draw the dividers between the ends as short strokes across the line.'
+        )}
         checked={annotation.shortDividers === true}
         disabled={!editable}
         onChange={onShortDividers}
@@ -101,7 +111,11 @@ export function DiagramDivisionsControls({
             {t(
               'panels:diagram.annotations.shortDividersInert',
               'Short dividers show once the line is more than {{mm}} mm out. Closer than that, every divider already reaches across the line.',
-              { mm: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(SHORT_DIVIDERS_FROM_MM) }
+              {
+                mm: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(
+                  SHORT_DIVIDERS_FROM_MM
+                ),
+              }
             )}
           </Notice>
         </div>

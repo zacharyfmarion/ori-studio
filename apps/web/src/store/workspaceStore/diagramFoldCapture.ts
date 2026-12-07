@@ -103,9 +103,11 @@ export async function runDiagramFoldCapture(
     };
   } catch (error) {
     // Stopped by its signal: not a failure, and nothing to say.
-    if (error instanceof DOMException && error.name === 'AbortError' && request.signal?.aborted) return { status: 'discarded' };
+    if (error instanceof DOMException && error.name === 'AbortError' && request.signal?.aborted)
+      return { status: 'discarded' };
     // The worker rejects with a plain envelope, `{ code, message }`.
-    const envelope = error && typeof error === 'object' ? (error as { code?: unknown; message?: unknown }) : {};
+    const envelope =
+      error && typeof error === 'object' ? (error as { code?: unknown; message?: unknown }) : {};
     return {
       status: 'failed',
       code: typeof envelope.code === 'string' ? envelope.code : 'fold_capture',

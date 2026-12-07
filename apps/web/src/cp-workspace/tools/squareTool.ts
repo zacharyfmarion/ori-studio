@@ -93,16 +93,9 @@ export function squareCommandPayload(
     'squareSize' | 'squareSizeUnit' | 'squareOrientation' | 'squareAnchor'
   >,
   gridWidth: number | undefined
-): Pick<
-  OristudioCpCommandPayload,
-  'square_extent' | 'square_orientation' | 'square_anchor'
-> {
+): Pick<OristudioCpCommandPayload, 'square_extent' | 'square_orientation' | 'square_anchor'> {
   return {
-    square_extent: squareExtentInModelUnits(
-      options.squareSize,
-      options.squareSizeUnit,
-      gridWidth
-    ),
+    square_extent: squareExtentInModelUnits(options.squareSize, options.squareSizeUnit, gridWidth),
     square_orientation: squareOrientationPayload(options.squareOrientation),
     square_anchor: squareAnchorPayload(options.squareAnchor),
   };

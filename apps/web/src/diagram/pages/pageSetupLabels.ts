@@ -34,7 +34,9 @@ export function orientationLabel(orientation: DiagramPageOrientation, t: TFuncti
 }
 
 export function layoutLabel(layout: DiagramPageLayout, t: TFunction): string {
-  return layout === 'grid' ? t('panels:diagram.pagePane.grid', 'Grid') : t('panels:diagram.pagePane.flow', 'Flow');
+  return layout === 'grid'
+    ? t('panels:diagram.pagePane.grid', 'Grid')
+    : t('panels:diagram.pagePane.flow', 'Flow');
 }
 
 /** The side of its spread page 1 prints on: the Page pane's First page choice. */
@@ -63,9 +65,13 @@ export function pageSetupSummary(page: DiagramPageSetup, t: TFunction): string {
       defaultValue_other: '{{size}} {{orientation}} · {{layout}}, {{count}} steps per page',
     });
   }
-  return t('dialogs:diagramExport.pageSetupSummary', '{{size}} {{orientation}} · {{layout}}, {{columns}} × {{rows}}', {
-    ...paper,
-    columns: page.columns,
-    rows: page.rows,
-  });
+  return t(
+    'dialogs:diagramExport.pageSetupSummary',
+    '{{size}} {{orientation}} · {{layout}}, {{columns}} × {{rows}}',
+    {
+      ...paper,
+      columns: page.columns,
+      rows: page.rows,
+    }
+  );
 }

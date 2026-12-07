@@ -180,10 +180,14 @@ function primitiveAriaLabel(
   const deviceInfo = deviceInfoFromPrimitiveId(primitive.id, document);
   if (deviceInfo) {
     const stretchId = deviceInfo.deviceId.split(':device:')[0] ?? deviceInfo.deviceId;
-    return t('panels:bpPacking.selectDevice', 'Select BP device {{index}} for stretch {{stretchId}}', {
-      index: deviceInfo.index + 1,
-      stretchId,
-    });
+    return t(
+      'panels:bpPacking.selectDevice',
+      'Select BP device {{index}} for stretch {{stretchId}}',
+      {
+        index: deviceInfo.index + 1,
+        stretchId,
+      }
+    );
   }
   const flapId = flapIdFromPrimitiveId(primitive.id);
   if (flapId !== null) {
@@ -192,7 +196,8 @@ function primitiveAriaLabel(
     });
   }
   const riverId = riverIdFromPrimitiveId(primitive.id, document);
-  if (riverId !== null) return t('panels:bpPacking.selectRiverShort', 'Select BP river {{id}}', { id: riverId });
+  if (riverId !== null)
+    return t('panels:bpPacking.selectRiverShort', 'Select BP river {{id}}', { id: riverId });
   return undefined;
 }
 
@@ -250,10 +255,7 @@ export function deviceInfoFromPrimitiveId(
     : null;
 }
 
-function primitiveSelectedByFlap(
-  id: string,
-  linkedSelection: OristudioBpLinkedSelection
-): boolean {
+function primitiveSelectedByFlap(id: string, linkedSelection: OristudioBpLinkedSelection): boolean {
   const flapId = flapIdFromPrimitiveId(id);
   return flapId !== null && linkedSelection.flaps.has(flapId);
 }

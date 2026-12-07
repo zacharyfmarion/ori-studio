@@ -2,7 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseNativeProjectFile } from '../../../lib/nativeProjectFile';
-import { foldPickIndex, sheetToScene, type FoldPick, type FoldPickIndex } from '../../canvas/foldPicking';
+import {
+  foldPickIndex,
+  sheetToScene,
+  type FoldPick,
+  type FoldPickIndex,
+} from '../../canvas/foldPicking';
 import {
   FOLD_SWIVEL_KINDS,
   isLockedStep,
@@ -16,11 +21,23 @@ import {
 } from '../../document/foldSequenceDocument';
 import { readFoldSequences } from '../../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../../engine/foldEngineCompoundCalls';
-import { createFoldEngineVertexCalls, type FoldEngineVertexCalls } from '../../engine/foldEngineSquashCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from '../../engine/foldEngineCompoundCalls';
+import {
+  createFoldEngineVertexCalls,
+  type FoldEngineVertexCalls,
+} from '../../engine/foldEngineSquashCalls';
 import type { FoldEngineOutcome } from '../../engine/foldEngineWire';
 import { flatScene } from '../../engine/foldFlatScenes.fixtures';
-import { swivelReach, swivelReachAsk, swivelReachView, type FoldSwivelReach, type FoldSwivelReachAsk } from './swivelReach';
+import {
+  swivelReach,
+  swivelReachAsk,
+  swivelReachView,
+  type FoldSwivelReach,
+  type FoldSwivelReachAsk,
+} from './swivelReach';
 
 /**
  * A swivel's reach over the real bridge, in-process, on the example projects
@@ -69,7 +86,11 @@ function opened(name: string): FoldSequenceDocument {
 }
 
 /** The state the `n`th step of the file (1 for its first) folds from, and the step. */
-function parentOf({ calls }: Engine, document: FoldSequenceDocument, n: number): { state: number; step: FoldStep } {
+function parentOf(
+  { calls }: Engine,
+  document: FoldSequenceDocument,
+  n: number
+): { state: number; step: FoldStep } {
   const steps = new Map(
     document.steps.map((node) => {
       if (isLockedStep(node)) throw new Error(`${node.id} is locked`);
@@ -79,7 +100,11 @@ function parentOf({ calls }: Engine, document: FoldSequenceDocument, n: number):
   const step = [...steps.values()][n - 1];
   if (!step) throw new Error(`no step ${n}`);
   const path: FoldStep[] = [];
-  for (let at = step.parent ? steps.get(step.parent) : undefined; at; at = at.parent ? steps.get(at.parent) : undefined) {
+  for (
+    let at = step.parent ? steps.get(step.parent) : undefined;
+    at;
+    at = at.parent ? steps.get(at.parent) : undefined
+  ) {
     path.unshift(at);
   }
   let state = landed(calls.sheet(document.paper)).state;
@@ -98,19 +123,23 @@ function folds({ calls, vertex }: Engine, state: number, op: FoldVertexOp): bool
 
 /** The line a pane offers through a sheet point: by its id, the one whose sheet stretch holds it. */
 function lineThrough(index: FoldPickIndex, at: SheetPoint): number {
-  const segment = [...index.folded.segments, ...index.creasePattern.segments].find(({ sheet: [a, b] }) => {
-    const cross = (b[0] - a[0]) * (at[1] - a[1]) - (b[1] - a[1]) * (at[0] - a[0]);
-    const along = (at[0] - a[0]) * (b[0] - a[0]) + (at[1] - a[1]) * (b[1] - a[1]);
-    const length = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
-    return Math.abs(cross) < 1e-9 && along > 0 && along < length;
-  });
+  const segment = [...index.folded.segments, ...index.creasePattern.segments].find(
+    ({ sheet: [a, b] }) => {
+      const cross = (b[0] - a[0]) * (at[1] - a[1]) - (b[1] - a[1]) * (at[0] - a[0]);
+      const along = (at[0] - a[0]) * (b[0] - a[0]) + (at[1] - a[1]) * (b[1] - a[1]);
+      const length = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+      return Math.abs(cross) < 1e-9 && along > 0 && along < length;
+    }
+  );
   if (!segment) throw new Error(`no line through ${at.join(', ')}`);
   return segment.edge;
 }
 
 /** The meeting point as the tool picks it: on a folded edge (`fold`), or a pivot. */
 function meetingPick(index: FoldPickIndex, at: SheetPoint, onFold: boolean): FoldPick {
-  const fold = onFold ? index.folded.segments.find((segment) => segment.edge === lineThrough(index, at)) : undefined;
+  const fold = onFold
+    ? index.folded.segments.find((segment) => segment.edge === lineThrough(index, at))
+    : undefined;
   return {
     kind: 'point',
     provenance: onFold ? 'fold' : 'free',
@@ -125,28 +154,53 @@ function meetingPick(index: FoldPickIndex, at: SheetPoint, onFold: boolean): Fol
  * Every pair asked and not offered folds neither way — on a folded edge, of
  * neither kind; every pair offered folds the way it is kept.
  */
-function expectExactlyWhatFolds(e: Engine, state: number, ask: FoldSwivelReachAsk, reach: FoldSwivelReach) {
-  const offered = new Map(reach.landings.map((landing) => [`${landing.edge}:${landing.target}`, landing]));
+function expectExactlyWhatFolds(
+  e: Engine,
+  state: number,
+  ask: FoldSwivelReachAsk,
+  reach: FoldSwivelReach
+) {
+  const offered = new Map(
+    reach.landings.map((landing) => [`${landing.edge}:${landing.target}`, landing])
+  );
   let refused = 0;
   for (const edge of ask.edges) {
     for (const target of ask.targets) {
       if (edge.id === target.id) continue;
       const landing = offered.get(`${edge.id}:${target.id}`);
-      const base = { kind: 'swivel', via: 'edge', edge: edge.at, target: { via: 'crease', at: target.at } } as const;
-      const ways = (['valley', 'mountain'] as FoldDirection[]).flatMap((direction): FoldVertexOp[] =>
-        'fold' in ask.at
-          ? FOLD_SWIVEL_KINDS.map((kind) => withSwivelKind({ ...base, fold: (ask.at as { fold: SheetPoint }).fold, direction }, kind))
-          : [{ ...base, pivot: ask.at.pivot, seed: { scope: 'all' }, direction }]
+      const base = {
+        kind: 'swivel',
+        via: 'edge',
+        edge: edge.at,
+        target: { via: 'crease', at: target.at },
+      } as const;
+      const ways = (['valley', 'mountain'] as FoldDirection[]).flatMap(
+        (direction): FoldVertexOp[] =>
+          'fold' in ask.at
+            ? FOLD_SWIVEL_KINDS.map((kind) =>
+                withSwivelKind(
+                  { ...base, fold: (ask.at as { fold: SheetPoint }).fold, direction },
+                  kind
+                )
+              )
+            : [{ ...base, pivot: ask.at.pivot, seed: { scope: 'all' }, direction }]
       );
       if (landing) {
         // Offered: some way folds it, and it is kept as the folder asked it,
         // folding when that way does (and refused, with the other way, when not).
         expect(vertexDirectionOf(landing.op), `${edge.id} onto ${target.id}`).toBe(ask.direction);
-        expect(landing.directions[ask.direction === 'valley' ? 0 : 1], `${edge.id} onto ${target.id}`).toBe(folds(e, state, landing.op));
-        expect(ways.some((op) => folds(e, state, op)), `${edge.id} onto ${target.id}`).toBe(true);
+        expect(
+          landing.directions[ask.direction === 'valley' ? 0 : 1],
+          `${edge.id} onto ${target.id}`
+        ).toBe(folds(e, state, landing.op));
+        expect(
+          ways.some((op) => folds(e, state, op)),
+          `${edge.id} onto ${target.id}`
+        ).toBe(true);
         continue;
       }
-      for (const op of ways) expect(folds(e, state, op), `${edge.id} onto ${target.id}`).toBe(false);
+      for (const op of ways)
+        expect(folds(e, state, op), `${edge.id} onto ${target.id}`).toBe(false);
       refused += 1;
     }
   }
@@ -160,7 +214,8 @@ describe.skipIf(!available)('a swivel’s reach over the real bridge', () => {
     // Step 7, the swivel, folds from the squash.
     const { state, step } = parentOf(e, document, 7);
     const stored = step.op;
-    if (stored.kind !== 'swivel' || !('fold' in stored) || !('edge' in stored)) throw new Error('step 7 is the swivel on a folded edge');
+    if (stored.kind !== 'swivel' || !('fold' in stored) || !('edge' in stored))
+      throw new Error('step 7 is the swivel on a folded edge');
     const index = foldPickIndex(flatScene(e.calls.scene(state)), e.calls.landmarks(state, []), []);
     const ask = swivelReachAsk(index, {
       tool: 'swivel',
@@ -183,7 +238,12 @@ describe.skipIf(!available)('a swivel’s reach over the real bridge', () => {
     expect(expectExactlyWhatFolds(e, state, ask, reach)).toBeGreaterThan(0);
     // What the pointer previews over his line is what a click asks, and a commit lands his step.
     if (!his) return;
-    expect(his.op).toMatchObject({ kind: 'swivel', via: 'edge', fold: stored.fold, direction: 'valley' });
+    expect(his.op).toMatchObject({
+      kind: 'swivel',
+      via: 'edge',
+      fold: stored.fold,
+      direction: 'valley',
+    });
     expect(his.directions).toEqual([true, false]);
     const asked = landed(e.compound.compoundAnalysis(state, his.op));
     expect(asked.family === 'vertex' && asked.analysis).toEqual(his.answer.analysis);
@@ -197,7 +257,8 @@ describe.skipIf(!available)('a swivel’s reach over the real bridge', () => {
     const document = opened('swivel-on-edge.osf');
     const { state, step } = parentOf(e, document, 7);
     const stored = step.op;
-    if (stored.kind !== 'swivel' || !('fold' in stored) || !('edge' in stored)) throw new Error('step 7 is the swivel on a folded edge');
+    if (stored.kind !== 'swivel' || !('fold' in stored) || !('edge' in stored))
+      throw new Error('step 7 is the swivel on a folded edge');
     const index = foldPickIndex(flatScene(e.calls.scene(state)), e.calls.landmarks(state, []), []);
     const asked = swivelReachAsk(index, {
       tool: 'swivel',
@@ -215,7 +276,11 @@ describe.skipIf(!available)('a swivel’s reach over the real bridge', () => {
     expect(his?.op).toEqual(withSwivelKind(stored, 'inside'));
     const analysis = his?.answer.analysis;
     if (analysis?.kind !== 'swivel-by-edge') throw new Error('not a swivel by its edge');
-    expect(analysis.creases.map((crease) => crease.letter)).toEqual(['valley', 'valley', 'mountain']);
+    expect(analysis.creases.map((crease) => crease.letter)).toEqual([
+      'valley',
+      'valley',
+      'mountain',
+    ]);
     // It lands, and not as the open one does.
     const inside = landed(e.calls.step(state, his?.op ?? stored));
     expect(inside.fingerprint).not.toBe(step.expect);
@@ -227,7 +292,8 @@ describe.skipIf(!available)('a swivel’s reach over the real bridge', () => {
     // Branch 1: the bottom edge onto the precreased diagonal, about the pivot clicked.
     const { state, step } = parentOf(e, document, 2);
     const stored = step.op;
-    if (stored.kind !== 'swivel' || !('pivot' in stored)) throw new Error('step 2 is a swivel at a pivot');
+    if (stored.kind !== 'swivel' || !('pivot' in stored))
+      throw new Error('step 2 is a swivel at a pivot');
     const index = foldPickIndex(flatScene(e.calls.scene(state)), e.calls.landmarks(state, []), []);
     for (const direction of ['valley', 'mountain'] as FoldDirection[]) {
       const ask = swivelReachAsk(index, {
@@ -241,13 +307,14 @@ describe.skipIf(!available)('a swivel’s reach over the real bridge', () => {
       const reach = swivelReach((op) => e.compound.compoundAnalysis(state, op), ask);
       expectExactlyWhatFolds(e, state, ask, reach);
       const view = swivelReachView(reach);
-      const his = view.targets.get(lineThrough(index, stored.edge))?.get(
-        stored.target.via === 'crease' ? lineThrough(index, stored.target.at) : -1
-      );
+      const his = view.targets
+        .get(lineThrough(index, stored.edge))
+        ?.get(stored.target.via === 'crease' ? lineThrough(index, stored.target.at) : -1);
       // A flat sheet folds the swivel either way; the folder's way is the one kept.
       expect(his?.directions).toEqual([true, true]);
       expect(his && vertexDirectionOf(his.op)).toBe(direction);
-      if (direction === 'valley') expect(his && landed(e.calls.step(state, his.op)).fingerprint).toBe(step.expect);
+      if (direction === 'valley')
+        expect(his && landed(e.calls.step(state, his.op)).fingerprint).toBe(step.expect);
     }
   });
 });

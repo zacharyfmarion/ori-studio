@@ -5,7 +5,12 @@
  */
 import { foldReturnHistory } from '../document/foldReturn';
 import type { FoldChoices, FoldRepeatOp } from '../document/foldSequenceDocument';
-import type { FoldEngineOp, FoldEngineOutcome, FoldEngineRefused, FoldStepLanded } from '../engine/foldEngineWire';
+import type {
+  FoldEngineOp,
+  FoldEngineOutcome,
+  FoldEngineRefused,
+  FoldStepLanded,
+} from '../engine/foldEngineWire';
 import type { FoldWasmEngine } from '../engine/foldEngineCalls';
 import { frameAfter, IDENTITY_POSE, motionOfPose, type RepeatPose } from './repeatPose';
 
@@ -22,11 +27,18 @@ export function repeatRefusal(reason: string, step = 0): FoldEngineRefused {
 export function createRepeatExecution(
   engine: FoldWasmEngine,
   fingerprint: (state: number) => string,
-  apply: (state: number, op: FoldEngineOp, choices?: FoldChoices) => FoldEngineOutcome<FoldStepLanded>,
-  onRelease: (states: readonly number[]) => void = () => {},
+  apply: (
+    state: number,
+    op: FoldEngineOp,
+    choices?: FoldChoices
+  ) => FoldEngineOutcome<FoldStepLanded>,
+  onRelease: (states: readonly number[]) => void = () => {}
 ) {
   const children = new Map<number, number[]>();
-  const history = (state: number): number[] => [...(children.get(state) ?? []).flatMap(history), state];
+  const history = (state: number): number[] => [
+    ...(children.get(state) ?? []).flatMap(history),
+    state,
+  ];
   const release = (states: readonly number[]) => {
     const all = [...new Set(states.flatMap(history))];
     all.forEach((s) => children.delete(s));
@@ -50,7 +62,7 @@ export function createRepeatExecution(
             --budget >= 0 &&
             (entry.op.kind !== 'unfold-to' ||
               (Number.isInteger(entry.returnTo) && entry.returnTo! >= 0 && entry.returnTo! <= i)) &&
-            (entry.op.kind !== 'repeat' || bounded(entry.op, depth + 1)),
+            (entry.op.kind !== 'repeat' || bounded(entry.op, depth + 1))
         );
       if (!bounded(op, 0)) return repeatRefusal('repeat_limit');
       if (fingerprint(parent) !== op.parentState) return repeatRefusal('repeat_parent_changed');
@@ -69,7 +81,9 @@ export function createRepeatExecution(
               ? (engine.return_to(
                   current,
                   [parent, ...owned][entry.returnTo!]!,
-                  Uint32Array.from(foldReturnHistory([parent, ...owned], entry.returnTo!).flatMap(history)),
+                  Uint32Array.from(
+                    foldReturnHistory([parent, ...owned], entry.returnTo!).flatMap(history)
+                  )
                 ) as FoldEngineOutcome<FoldStepLanded>)
               : apply(current, entry.op, entry.choices);
           if (answer.status !== 'ok') {
@@ -78,7 +92,11 @@ export function createRepeatExecution(
           }
           current = answer.state;
           owned.push(current);
-          frames.push(entry.op.kind === 'unfold-to' ? frames[entry.returnTo!]! : frameAfter(frames[i]!, answer.rebase));
+          frames.push(
+            entry.op.kind === 'unfold-to'
+              ? frames[entry.returnTo!]!
+              : frameAfter(frames[i]!, answer.rebase)
+          );
           if (fingerprint(current) !== entry.expect) {
             release(owned);
             return repeatRefusal('repeat_step_changed', i);

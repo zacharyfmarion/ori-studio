@@ -19,7 +19,9 @@ export function ObjSpreadRows({ binding }: { binding: PaperObjSpreadBinding }) {
   const failed = preparation.status === 'failed' ? preparation.message : undefined;
   const slider = objSpreadSlider(kind, value.amount);
   const percent = (shown: number) =>
-    new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 }).format(shown / 100);
+    new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 }).format(
+      shown / 100
+    );
   return (
     <>
       <ToggleRow

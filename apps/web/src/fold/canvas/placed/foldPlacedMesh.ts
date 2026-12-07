@@ -16,7 +16,12 @@ import { folded3dMesh, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import { spatialRestMesh } from '../../../paper3d/folded3dMaterial';
 import { modelCentroid } from '../../../paper3d/folded3dModelReader';
 import type { FoldSpatialScene } from '../../engine/foldEngineSpatialWire';
-import { foldKernelFrame, foldPlacedPivot, type FoldKernelFrame, type FoldPlacedPivot } from './foldPlacedCamera';
+import {
+  foldKernelFrame,
+  foldPlacedPivot,
+  type FoldKernelFrame,
+  type FoldPlacedPivot,
+} from './foldPlacedCamera';
 import type { Mat3 } from '@treemaker/origami-simulator';
 
 /** A 3D state's picture, built once per scene. */
@@ -39,7 +44,12 @@ export function foldPlacedMesh(spatial: FoldSpatialScene): FoldPlacedMesh | null
   const kernel = foldKernelFrame(spatial);
   const centroid = modelCentroid(render);
   try {
-    return { mesh: spatialRestMesh(render, spatialSource(render), aux), kind: 'material', kernel, centroid };
+    return {
+      mesh: spatialRestMesh(render, spatialSource(render), aux),
+      kind: 'material',
+      kernel,
+      centroid,
+    };
   } catch {
     // A state the material path refuses (its budgets): the skins mesh draws it, with no spread.
   }

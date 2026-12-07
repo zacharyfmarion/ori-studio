@@ -81,11 +81,7 @@ describe('orbit', () => {
     const drag = beginFoldedFigureOrbit(DEFAULT_FOLDED_3D_CAMERA, { x: 5, y: 5 });
     const point = { x: 85, y: -35 };
     const figure = advanceFoldedFigureOrbit(DEFAULT_FOLDED_3D_CAMERA, drag, point);
-    const simulation = nextSimulatorOrbitView(
-      { ...DEFAULT_FOLDED_3D_CAMERA },
-      drag,
-      point
-    );
+    const simulation = nextSimulatorOrbitView({ ...DEFAULT_FOLDED_3D_CAMERA }, drag, point);
     expect(figure.yaw).toBe(simulation.yaw);
     expect(figure.pitch).toBe(simulation.pitch);
     // And the constant is genuinely in play, so the assertion above is not

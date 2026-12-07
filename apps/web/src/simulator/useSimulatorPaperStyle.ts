@@ -33,6 +33,8 @@ export type SimulatorPaperStyleSource = Extract<
  * Paper and Creases sections and the Simulate viewport's lighting verb bind
  * the same rows, told apart only by the `source` they count under.
  */
-export function useSimulatorPaperStyle(source: SimulatorPaperStyleSource): PaperDisplayStyleBinding {
+export function useSimulatorPaperStyle(
+  source: SimulatorPaperStyleSource
+): PaperDisplayStyleBinding {
   return usePaperDisplayStyle(source, SIMULATOR_PANE_FIELDS);
 }
