@@ -99,5 +99,5 @@ The mouse takes the rules a finger already had (decision 2 of
 - [x] Instructions, row strings and their translations
 - [x] Tests
 - [x] Docs: the analytics rows, the two pin plans
-- [ ] Verify in the browser
+- [x] Verify in the browser
 - [ ] Draft PR
