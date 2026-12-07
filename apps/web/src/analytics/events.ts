@@ -835,11 +835,20 @@ export type LandingFeatureId =
   | 'diagram-pages'
   | 'diagram-annotate'
   | 'diagram-pose'
-  | 'diagrams-spread'
-  | 'diagrams-import'
-  | 'diagrams-annotate'
+  | 'diagrams-pose-penguin'
+  | 'diagrams-pose-crane'
+  | 'diagrams-pose-fan'
+  | 'diagrams-fold-sequence'
+  | 'diagrams-fold-import'
+  | 'diagrams-annotate-arrows'
+  | 'diagrams-annotate-marks'
+  | 'diagrams-annotate-hidden'
+  | 'diagrams-annotate-callouts'
+  | 'diagrams-annotate-enlarge'
+  | 'diagrams-annotate-enlarged'
   | 'diagrams-simulate'
-  | 'diagrams-3d';
+  | 'diagrams-3d-rose'
+  | 'diagrams-3d-box';
 
 /** Export target formats (the file's kind only — never its name or contents). */
 export type ExportFormat =

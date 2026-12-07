@@ -38,6 +38,7 @@
     "carouselLabel": "Recursos do Diagrama",
     "eyebrow": "Diagrama",
     "lead": "Importe dos workspaces de Edição, Dobra e Referências para criar um diagrama completo de um modelo. A imagem de cada passo é desenhada a partir do seu padrão de vincos ou de um passo do Dobrar, então se mantém fiel ao modelo, e as páginas prontas são exportadas como um PDF pronto para imprimir.",
+    "learnMore": "Saiba mais",
     "pages": {
       "body": "Organize os passos em páginas A4, A5, B5 ou Carta, em grade ou em um fluxo sinuoso, com um bloco de título na primeira página. Exporte um PDF ou um ZIP com as imagens dos passos.",
       "figureAlt": "Primeira página do diagrama de um tsuru: um bloco de título com o padrão de vincos e o modelo pronto acima dos passos numerados.",

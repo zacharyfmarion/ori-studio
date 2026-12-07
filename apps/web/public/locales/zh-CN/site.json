@@ -1,38 +1,160 @@
 {
   "diagrams": {
-    "annotateAlt": "纸鹤尖端的局部放大图。虚线和弯箭头标明了尖端的折叠位置和方向。",
+    "annotate": {
+      "arrows": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "callouts": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "enlarge": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "enlarged": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "hidden": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "marks": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      }
+    },
     "annotateBody": "画出折叠箭头，指明纸角的移动方向。遇到看不清的折痕或细小的翻折，可以加一张局部放大图。",
     "annotateTitle": "标注折叠步骤",
     "boat": "纸船",
     "boatDetail": "最后向两侧一拉，长方形的纸就展开成了一条船。",
     "box": "折纸盒",
     "boxDetail": "先平折出盒底，再从斜侧面展示盒壁怎样立起来。",
-    "browse": "浏览示例",
     "crane": "传统纸鹤",
     "craneAlt": "最后一步画的是一只展开双翼的粉色纸鹤。",
     "craneDetail": "跟着图中的翻折步骤折出鹤的颈、尾和喙。",
     "craneStep": "第 28 步，共 28 步",
     "description": "在浏览器里制作折纸图解。错开纸层、标注折法，还能从模拟折叠中截取立体步骤。查看纸船、纸盒和纸鹤的完整折纸图解，并下载 PDF 打印。",
-    "desktop": "也可使用桌面版。",
+    "details": {
+      "formatsLabel": "",
+      "layout": {
+        "body": "",
+        "title": ""
+      },
+      "lead": "",
+      "pagesAlt": "",
+      "paper": {
+        "body": "",
+        "title": ""
+      },
+      "pdf": "",
+      "png": "",
+      "print": {
+        "body": "",
+        "title": ""
+      },
+      "script": {
+        "body": "",
+        "title": ""
+      },
+      "svg": "",
+      "title": "",
+      "turns": {
+        "body": "",
+        "title": ""
+      }
+    },
     "examples": "可打印的折纸图解示例",
-    "examplesLink": "浏览折纸图解示例",
+    "examplesLead": "",
+    "eyebrow": "",
     "features": "图解编辑器功能",
+    "featuresLead": "",
     "fileDetails": "{{steps}} 步 · {{pages}} 页 · PDF",
-    "free": "在浏览器中免费使用。",
-    "importAlt": "折叠步骤导入窗口中选中了两个步骤。每张卡片都有折法预览和说明。",
-    "importBody": "从折叠工作区发送一段折叠过程，也可以在图解工作区挑选单个步骤。折线、箭头和文字说明都会一并导入。也支持导入 Defox 图解。",
-    "importTitle": "导入折叠步骤",
+    "fold": {
+      "body": "",
+      "import": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "sequence": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "title": ""
+    },
     "lead": "从折痕图或折叠顺序开始，Ori Studio 会根据模型画出每一步。选好视角，添加箭头和文字说明，即可导出适合打印的 PDF。",
-    "open": "打开图解编辑器",
+    "openWeb": "",
     "pageTitle": "免费折纸图解制作软件 | Ori Studio",
+    "pose": {
+      "crane": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "fan": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "penguin": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "play": "",
+      "still": ""
+    },
+    "simulate": {
+      "alt": "",
+      "amount": "",
+      "folded": "",
+      "half": "",
+      "open": "",
+      "quarter": "",
+      "threeQuarters": ""
+    },
     "simulateBody": "拖动滑块，在折到一半时停下。转到合适的视角，把这一刻保存为图解中的一个步骤。",
     "simulateTitle": "截取模拟折叠的瞬间",
+    "spatial": {
+      "box": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "rose": {
+        "body": "",
+        "title": ""
+      }
+    },
     "spatialAlt": "川崎玫瑰收拢时的两个视图，展示中心如何扭转、四周如何立起。",
     "spatialBody": "旋转立体步骤，展示纸张在空间中的形态。这两幅图取自尚在绘制的川崎玫瑰图解，展现了收拢纸张时中心的扭转过程。",
     "spatialTitle": "用 3D 展示折法",
     "spreadBody": "在姿态视图中选择要展示纸张的哪一面。错开纸层，露出藏在下面的纸角，再调整间距和方向，让下一折一目了然。",
     "spreadTitle": "调整折叠后的姿态",
-    "title": "制作折纸图解"
+    "start": {
+      "body": "",
+      "title": ""
+    },
+    "title": "制作折纸图解",
+    "tutorial": {
+      "lead": "",
+      "play": "",
+      "title": ""
+    }
   },
   "download": {
     "builds": {

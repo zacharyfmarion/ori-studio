@@ -16,6 +16,11 @@ export interface LandingSectionProps {
   title: string;
   /** Optional lead paragraph, set above the section's body. */
   lead?: string;
+  /**
+   * A link that ends the lead, in its last line: where to read more about what
+   * the lead has just said. The caller's anchor, so it can be a router link.
+   */
+  leadLink?: ReactNode;
   /** Alternating background, so consecutive sections read as separate bands. */
   tone?: 'plain' | 'raised';
   layout?: LandingSectionLayout;
@@ -35,6 +40,7 @@ export function LandingSection({
   eyebrow,
   title,
   lead,
+  leadLink,
   tone = 'plain',
   layout = 'stacked',
   children,
@@ -47,7 +53,12 @@ export function LandingSection({
           <h2 className="landing-section__title" id={`${id}-title`}>
             {title}
           </h2>
-          {lead ? <p className="landing-section__lead">{lead}</p> : null}
+          {lead ? (
+            <p className="landing-section__lead">
+              {lead}
+              {leadLink ? <> {leadLink}</> : null}
+            </p>
+          ) : null}
         </header>
         {children}
       </div>

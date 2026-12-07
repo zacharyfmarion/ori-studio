@@ -1,38 +1,160 @@
 {
   "diagrams": {
-    "annotateAlt": "Détail agrandi de la grue avec une ligne en pointillés et une flèche courbe indiquant où replier la pointe.",
+    "annotate": {
+      "arrows": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "callouts": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "enlarge": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "enlarged": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "hidden": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "marks": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      }
+    },
     "annotateBody": "Tracez une flèche pour indiquer le mouvement d’un volet. Ajoutez un agrandissement lorsqu’un pli ou un petit pli inversé est difficile à voir.",
     "annotateTitle": "Annotez une étape",
     "boat": "Bateau en papier",
     "boatDetail": "Il suffit de tirer une dernière fois sur les pointes pour que le rectangle s’ouvre en bateau.",
     "box": "Boîte en origami",
     "boxDetail": "Les plis à plat forment la base. Les vues en perspective montrent comment relever les parois.",
-    "browse": "Voir les exemples",
     "crane": "Grue traditionnelle",
     "craneAlt": "La dernière étape montre une grue en papier rose, les ailes déployées.",
     "craneDetail": "Suivez les plis inversés qui dessinent le cou, la queue et le bec.",
     "craneStep": "Étape 28 sur 28",
     "description": "Créez des diagrammes d’origami dans votre navigateur. Écartez les couches, annotez les plis et illustrez des étapes en 3D. Imprimez les diagrammes du bateau, de la boîte et de la grue.",
-    "desktop": "Aussi disponible sur ordinateur.",
+    "details": {
+      "formatsLabel": "",
+      "layout": {
+        "body": "",
+        "title": ""
+      },
+      "lead": "",
+      "pagesAlt": "",
+      "paper": {
+        "body": "",
+        "title": ""
+      },
+      "pdf": "",
+      "png": "",
+      "print": {
+        "body": "",
+        "title": ""
+      },
+      "script": {
+        "body": "",
+        "title": ""
+      },
+      "svg": "",
+      "title": "",
+      "turns": {
+        "body": "",
+        "title": ""
+      }
+    },
     "examples": "Exemples de diagrammes à imprimer",
-    "examplesLink": "Découvrir les exemples de diagrammes d’origami",
+    "examplesLead": "",
+    "eyebrow": "",
     "features": "Fonctions de l’éditeur de diagrammes",
+    "featuresLead": "",
     "fileDetails": "{{steps}} étapes · {{pages}} pages · PDF",
-    "free": "Gratuit dans votre navigateur.",
-    "importAlt": "Deux étapes sélectionnées dans la fenêtre d’importation depuis Pliage. Chaque carte présente le pli et sa consigne.",
-    "importBody": "Envoyez une séquence depuis l’espace Pliage ou choisissez des étapes dans l’espace Diagramme. Les lignes de pli, les flèches et les instructions sont reprises. Vous pouvez aussi importer un diagramme Defox.",
-    "importTitle": "Importez des étapes de pliage",
+    "fold": {
+      "body": "",
+      "import": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "sequence": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "title": ""
+    },
     "lead": "Partez d’un canevas de plis ou d’une séquence de pliage. Ori Studio dessine chaque étape à partir du modèle. Choisissez le point de vue, ajoutez des flèches et des légendes, puis exportez un PDF à imprimer.",
-    "open": "Ouvrir l’éditeur de diagrammes",
+    "openWeb": "",
     "pageTitle": "Logiciel gratuit de diagrammes d’origami | Ori Studio",
+    "pose": {
+      "crane": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "fan": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "penguin": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "play": "",
+      "still": ""
+    },
+    "simulate": {
+      "alt": "",
+      "amount": "",
+      "folded": "",
+      "half": "",
+      "open": "",
+      "quarter": "",
+      "threeQuarters": ""
+    },
     "simulateBody": "Déplacez le curseur pour arrêter le papier à mi-pli. Tournez la vue et enregistrez cet instant comme étape du diagramme.",
     "simulateTitle": "Capturez un pli simulé",
+    "spatial": {
+      "box": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "rose": {
+        "body": "",
+        "title": ""
+      }
+    },
     "spatialAlt": "Deux vues de la rose de Kawasaki montrent comment son centre se tord et ses côtés se soulèvent.",
     "spatialBody": "Faites pivoter une étape en 3D pour montrer la forme du papier dans l’espace. Ces deux vues d’un diagramme en cours de la rose de Kawasaki illustrent la torsion centrale pendant la mise en volume.",
     "spatialTitle": "Montrez un pli en 3D",
     "spreadBody": "Dans la vue de pose, choisissez la face du papier à montrer. Écartez les couches pour révéler un volet caché, puis ajustez l’écartement et la direction pour rendre le pli suivant bien visible.",
     "spreadTitle": "Orientez la figure pliée",
-    "title": "Créez des diagrammes d’origami"
+    "start": {
+      "body": "",
+      "title": ""
+    },
+    "title": "Créez des diagrammes d’origami",
+    "tutorial": {
+      "lead": "",
+      "play": "",
+      "title": ""
+    }
   },
   "download": {
     "builds": {

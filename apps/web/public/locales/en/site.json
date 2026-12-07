@@ -1,38 +1,160 @@
 {
   "diagrams": {
-    "annotateAlt": "A magnified crane detail with a dashed crease and a curved arrow showing where to fold the tip.",
-    "annotateBody": "Draw a fold arrow to show which way a flap moves. Add a magnified detail when a crease or a small reverse fold is hard to see.",
+    "annotate": {
+      "arrows": {
+        "alt": "Annotate on a crane step: push arrows at both sides, curved fold arrows, and mountain and valley lines on the paper, with the tool rail at the left.",
+        "body": "An inside reverse fold on both flaps. Push arrows show where to press, and the mountain and valley lines show which way each crease goes.",
+        "title": "Arrows and lines"
+      },
+      "callouts": {
+        "alt": "Annotate on a step with a boxed callout reading 5-8, joined to a flap by a leader line.",
+        "body": "A callout points at one flap and names the steps to repeat behind it.",
+        "title": "Callouts"
+      },
+      "enlarge": {
+        "alt": "Annotate on a step with a large circle drawn around the crane’s head.",
+        "body": "Circle a small part of the model. The steps that follow show that area larger.",
+        "title": "Mark an area"
+      },
+      "enlarged": {
+        "alt": "Annotate on an enlarged step: the tip of the crane’s head with a dashed fold line and a curved fold-and-unfold arrow.",
+        "body": "The crane’s head, enlarged from the area marked on the step before. The fold line and its arrow have room to be read at print size.",
+        "title": "Enlarged steps"
+      },
+      "hidden": {
+        "alt": "Annotate on a step where a flap folds upward: a dotted outline above the paper marks where the flap ends up.",
+        "body": "A dotted outline shows where the flap will land, so the reader sees the result before making the fold.",
+        "title": "Hidden lines"
+      },
+      "label": "Annotation examples",
+      "marks": {
+        "alt": "Annotate on the first step: a square with two fold-and-unfold arrows, dashed fold lines and circles on three corners.",
+        "body": "The crane’s first step. Fold-and-unfold arrows make the two creases, and circles mark the corners that come together.",
+        "title": "Reference marks"
+      }
+    },
+    "annotateBody": "Give the reader both a direction and a destination. Snap a valley or mountain arrow to the paper, mark where the crease belongs, and enlarge a small detail. For a flap hidden under another layer, add an X-ray window.",
     "annotateTitle": "Annotate a step",
     "boat": "Paper boat",
     "boatDetail": "A rectangle opens into a boat with one last pull.",
     "box": "Origami box",
     "boxDetail": "Flat folds establish the base. Angled views show how the walls stand up.",
-    "browse": "Browse examples",
     "crane": "Traditional crane",
     "craneAlt": "The final diagram step shows a pink paper crane with its wings open.",
     "craneDetail": "Follow the reverse folds that shape the neck, tail and beak.",
     "craneStep": "Step 28 of 28",
     "description": "Create origami diagrams in your browser. Spread layers, annotate folds and capture 3D steps. Explore printable boat, box and crane examples.",
-    "desktop": "Also available on desktop.",
+    "details": {
+      "formatsLabel": "Export formats",
+      "layout": {
+        "body": "Steps follow a ribbon down the page, or sit in a grid. Drag any of them to adjust.",
+        "title": "Pages lay themselves out"
+      },
+      "lead": "The steps arrange themselves on the page. Adjust what you want, then print or export.",
+      "pagesAlt": "The Pages view: the crane diagram’s first page, with its title block and steps along a ribbon, beside the page settings.",
+      "paper": {
+        "body": "A4, A5, B5 or US Letter, with the title, credits and crease pattern on page one.",
+        "title": "Paper and a title block"
+      },
+      "pdf": "For printing at home, or with 3 mm of bleed and crop marks for a print shop.",
+      "png": "Each step as its own picture, at 300 or 600 dpi.",
+      "print": {
+        "body": "Straight from the editor, on the same pages as the PDF.",
+        "title": "Print"
+      },
+      "script": {
+        "body": "Latin, Cyrillic and Greek are built in. Chinese, Japanese and Korean fonts load when needed.",
+        "title": "Captions in your script"
+      },
+      "svg": "Every page on one sheet, with the text still text.",
+      "title": "From the first arrow to the print file",
+      "turns": {
+        "body": "Turns sit between steps, and their symbol prints in the gap.",
+        "title": "Turn over and rotate"
+      }
+    },
     "examples": "Printable diagram examples",
-    "examplesLink": "Explore origami diagram examples",
+    "examplesLead": "Three diagrams laid out and exported in Ori Studio. Open one to see the result at print size.",
+    "eyebrow": "Free origami diagram software",
     "features": "Diagram editor features",
+    "featuresLead": "Every picture below is a capture from the editor.",
     "fileDetails": "{{steps}} steps · {{pages}} pages · PDF",
-    "free": "Free in your browser.",
-    "importAlt": "Two steps selected in the Fold import picker. Each card previews the fold and its instruction.",
-    "importBody": "Send a sequence from Fold, or pick individual steps from inside Diagram. The crease lines, arrows and instructions come with them. You can also import a Defox diagram.",
-    "importTitle": "Import folding steps",
+    "fold": {
+      "body": "Work the sequence out in the Fold workspace, on paper you fold with the pointer: valley and mountain folds, reverse folds, squashes, petal folds. Every step keeps its folded shape and its crease pattern, and each one is a diagram step waiting to be picked.",
+      "import": {
+        "alt": "Diagram’s Add from Fold window: a card for each fold of the bird base with its arrows and instruction, the first three selected.",
+        "body": "In Diagram, choose the folds to bring across. Each arrives drawn, with its fold lines, arrows and instruction. Diagram also imports crease-pattern files and Defox projects.",
+        "title": "Import the steps"
+      },
+      "label": "From Fold to Diagram",
+      "sequence": {
+        "alt": "The Fold workspace: a strip of ten folding steps above a yellow petal-folded flap and its crease pattern, with the fold tools at the left.",
+        "body": "A bird base in the Fold workspace, which is in beta. The steps run along the top; below them, the paper as it stands at step 7 and the creases that got it there.",
+        "title": "Fold the model"
+      },
+      "title": "Fold the model on screen first"
+    },
     "lead": "Start with a crease pattern or a folding sequence. Ori Studio draws each step from your model. Choose the view, add arrows and captions, then export a printable PDF.",
-    "open": "Open the diagram editor",
+    "openWeb": "Open on web",
     "pageTitle": "Free Origami Diagram Software | Ori Studio",
-    "simulateBody": "Move the fold slider until the paper is halfway through a fold. Turn the view and save that moment as a diagram step.",
+    "pose": {
+      "crane": {
+        "alt": "The pointed layers of a flat pink crane fan apart, first to one side and then to the other.",
+        "body": "The crane’s two wings overlap in a flat drawing. Change the direction of the spread to bring either wing into view.",
+        "title": "Crane · 2D"
+      },
+      "fan": {
+        "alt": "A flat stack of pleats opens, then turns edge-on to show the zigzag folds of the fan.",
+        "body": "Open a stack of pleats, then turn the flat-folded fan in perspective. From the end, you can count the folds and follow their zigzag.",
+        "title": "Pleated fan · 2D"
+      },
+      "label": "Pose examples",
+      "penguin": {
+        "alt": "The penguin’s flippers lift away from its body as the view turns toward its side.",
+        "body": "Look under the penguin’s flipper. A little space between the layers reveals its lower edge. Turning the model shows where it joins the body.",
+        "title": "Penguin · 3D"
+      },
+      "play": "Play animation",
+      "still": "Show still image"
+    },
+    "simulate": {
+      "alt": "Kawasaki Rose, step 16, simulated at {{amount}}% folded.",
+      "amount": "Fold amount",
+      "folded": "The four ridges form a pinwheel around the center. The white side of the paper peeks through the openings.",
+      "half": "Four ridges rise around the center. You can still trace each one back to its crease in the open sheet.",
+      "open": "Start with the rose crease pattern open. Four sets of creases meet around the small center square.",
+      "quarter": "The corners rise off the table as the paper starts to bend around the center.",
+      "threeQuarters": "The white underside comes into view between the ridges as the corners tuck in."
+    },
+    "simulateBody": "In step 16 of the Kawasaki Rose, all four corners push inward around the center. Scrub through the collapse to see where the paper lifts. In the editor, you can turn the simulation and save the angle and fold amount as a diagram step.",
     "simulateTitle": "Capture a simulated fold",
+    "spatial": {
+      "box": {
+        "alt": "An angled view of the box as a flap folds over the wall, beside the finished open box.",
+        "body": "An angled view shows how the flap wraps over the wall and tucks inside the box.",
+        "title": "Origami box"
+      },
+      "label": "3D examples",
+      "rose": {
+        "body": "Two steps from the Kawasaki Rose diagram in progress show how the center twists as the paper collapses.",
+        "title": "Kawasaki Rose"
+      }
+    },
     "spatialAlt": "Two angled views of the Kawasaki Rose collapse show how the center twists and the sides rise.",
-    "spatialBody": "Turn a 3D step to show how the paper sits in space. These two views from a Kawasaki Rose diagram in progress show the twist at the center of the collapse.",
+    "spatialBody": "A top view shows where a crease lands. A lower angle shows how high a wall stands or which way a pocket opens. Choose the angle for each step, especially when a flat sheet starts to take shape.",
     "spatialTitle": "Show a fold in 3D",
-    "spreadBody": "In Pose, choose which side of the folded paper to show. Spread the layers apart to reveal a hidden flap, then adjust the spacing and direction until the next fold is clear.",
+    "spreadBody": "When two flaps share an outline, which one should the folder lift? Spread the layers of a flat fold to show them separately, or turn a 3D model until the flap is easy to see.",
     "spreadTitle": "Pose the folded figure",
-    "title": "Create origami diagrams"
+    "start": {
+      "body": "The editor opens in your browser with nothing to install. An empty diagram offers a finished crane to open, if you would rather start from an example.",
+      "title": "Start your first diagram"
+    },
+    "title": "Create origami diagrams",
+    "tutorial": {
+      "lead": "The getting-started tutorial, start to finish. It shows an earlier version of the editor.",
+      "play": "Play the tutorial: {{title}}",
+      "title": "Watch a diagram come together"
+    }
   },
   "download": {
     "builds": {

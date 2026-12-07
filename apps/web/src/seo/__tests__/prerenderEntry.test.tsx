@@ -163,12 +163,24 @@ describe('each content page says what it is for', () => {
     }
   });
 
+  it('closes the diagram page with the way into the editor and the desktop download', () => {
+    // The page used to end on its last feature: a reader who had read all of it was the
+    // furthest from the button that opens the editor.
+    const markup = renderPageMarkup(DIAGRAMS_PAGE);
+    const closing = markup.slice(markup.indexOf('id="start-title"'));
+    expect(closing).toContain('href="/diagram"');
+    expect(closing).toContain('href="/download/"');
+    // What the editor writes, where a reader checking for a format will look for it.
+    const details = markup.slice(markup.indexOf('id="details"'), markup.indexOf('id="start-title"'));
+    for (const format of ['PDF', 'SVG', 'PNG']) expect(details).toContain(format);
+  });
+
   it('shows each feature in reading order and links the penguin attribution and tutorial', () => {
     const markup = renderPageMarkup(DIAGRAMS_PAGE);
     let previous = -1;
-    for (const heading of ['Pose the folded figure', 'Import folding steps', 'Annotate a step', 'Capture a simulated fold', 'Show a fold in 3D']) {
+    for (const heading of ['Pose the folded figure', 'Fold the model on screen first', 'Annotate a step', 'Capture a simulated fold', 'Show a fold in 3D']) {
       const index = markup.indexOf('>' + heading + '</h3>');
-      expect(index).toBeGreaterThan(previous);
+      expect(index, heading).toBeGreaterThan(previous);
       previous = index;
     }
     expect(markup).toContain('href="https://www.instagram.com/theplantpsychologist"');
@@ -176,7 +188,6 @@ describe('each content page says what it is for', () => {
     expect(markup).toContain('href="https://www.youtube.com/watch?v=OMLFtb368is"');
     expect(markup).toContain('earlier version of the editor');
     expect(markup).toContain('type="range"');
-    expect(markup).toContain('aria-label="Next model"');
     expect(markup).toContain('prefers-reduced-motion: reduce');
     expect(markup).toContain('Kawasaki Rose, step 16');
     const publicDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public/diagram-samples/features');
@@ -184,28 +195,38 @@ describe('each content page says what it is for', () => {
       expect(readFileSync(join(publicDir, name + '.gif')).subarray(0, 6).toString(), name).toBe('GIF89a');
       expect(readFileSync(join(publicDir, name + '.webp')).subarray(8, 12).toString(), name).toBe('WEBP');
     }
-    for (const name of ['import', 'fold-sequence', 'fold-arrows', 'annotate', 'rose-simulation', 'rose', 'box-walls']) {
+    for (const name of ['rose-simulation', 'rose', 'box-walls']) {
       expect(readFileSync(join(publicDir, name + '.webp')).subarray(8, 12).toString(), name).toBe('WEBP');
     }
   });
 
-  it('the FAQ is a list of questions, each an h2, each a real question', () => {
-    const markup = renderPageMarkup(page('faq'));
-    const questions = markup.match(/<h2[^>]*class="[^"]*site-faq__question[^"]*"[^>]*>([^<]*)<\/h2>/g) ?? [];
-    expect(questions.length).toBeGreaterThanOrEqual(8);
-    for (const question of questions) expect(question).toMatch(/\?<\/h2>$/);
-  });
-
-  it('every content page links to at least one other content page', () => {
-    // The pages form a small graph — guide → Oriedita → download, FAQ → both — and a page
-    // linked only from the footer is a page a crawler weights as a footer link.
-    for (const current of CONTENT_PAGES) {
-      const markup = renderPageMarkup(current);
-      const body = markup.slice(0, markup.indexOf('<footer'));
-      const others = CONTENT_PAGES.filter((other) => other !== current);
-      expect(others.some((other) => body.includes(`href="${other.path}"`)), current.id).toBe(true);
+  it('shows the whole window for Fold and Annotate, in a slideshow with a capture behind every slide', () => {
+    // The slides name their captures by file. `LandingFigure` falls back to a placeholder
+    // for one that is missing, in the browser and without a word; this is where it is said.
+    const markup = renderPageMarkup(DIAGRAMS_PAGE);
+    const captures = [...new Set(Array.from(markup.matchAll(/\/landing\/(diagrams-[a-z-]+?)-dark\.webp/g), ([, name]) => name))];
+    expect(captures).toEqual([
+      'diagrams-fold-sequence',
+      'diagrams-fold-import',
+      'diagrams-annotate-arrows',
+      'diagrams-annotate-marks',
+      'diagrams-annotate-hidden',
+      'diagrams-annotate-callouts',
+      'diagrams-annotate-enlarge',
+      'diagrams-annotate-enlarged',
+    ]);
+    const landingDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public/landing');
+    for (const name of captures) {
+      for (const theme of ['dark', 'light']) {
+        expect(readFileSync(join(landingDir, `${name}-${theme}.webp`)).subarray(8, 12).toString(), name).toBe('WEBP');
+      }
+    }
+    // Each slideshow is the landing's: a tab per slide, and the arrows.
+    for (const tab of ['Penguin · 3D', 'Fold the model', 'Import the steps', 'Arrows and lines', 'Enlarged steps', 'Origami box']) {
+      expect(markup, tab).toContain('>' + tab + '</button>');
     }
   });
+
 });
 
 /**

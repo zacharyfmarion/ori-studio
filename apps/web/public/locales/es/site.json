@@ -1,38 +1,160 @@
 {
   "diagrams": {
-    "annotateAlt": "Detalle ampliado de la grulla con una línea discontinua y una flecha curva que indica dónde doblar la punta.",
+    "annotate": {
+      "arrows": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "callouts": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "enlarge": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "enlarged": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "hidden": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "marks": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      }
+    },
     "annotateBody": "Dibuja una flecha para indicar hacia dónde se mueve una solapa. Amplía un detalle cuando cueste ver una marca o un pequeño pliegue inverso.",
     "annotateTitle": "Añade anotaciones a un paso",
     "boat": "Barco de papel",
     "boatDetail": "Con un último tirón, el rectángulo se abre y toma forma de barco.",
     "box": "Caja de origami",
     "boxDetail": "Los pliegues planos forman la base. Las vistas en ángulo muestran cómo se levantan las paredes.",
-    "browse": "Ver ejemplos",
     "crane": "Grulla tradicional",
     "craneAlt": "El último paso muestra una grulla de papel rosa con las alas abiertas.",
     "craneDetail": "Sigue los pliegues inversos que dan forma al cuello, la cola y el pico.",
     "craneStep": "Paso 28 de 28",
     "description": "Crea diagramas de origami en el navegador. Separa capas, anota pliegues y captura pasos en 3D. Explora los diagramas imprimibles del barco, la caja y la grulla.",
-    "desktop": "También disponible para escritorio.",
+    "details": {
+      "formatsLabel": "",
+      "layout": {
+        "body": "",
+        "title": ""
+      },
+      "lead": "",
+      "pagesAlt": "",
+      "paper": {
+        "body": "",
+        "title": ""
+      },
+      "pdf": "",
+      "png": "",
+      "print": {
+        "body": "",
+        "title": ""
+      },
+      "script": {
+        "body": "",
+        "title": ""
+      },
+      "svg": "",
+      "title": "",
+      "turns": {
+        "body": "",
+        "title": ""
+      }
+    },
     "examples": "Ejemplos de diagramas para imprimir",
-    "examplesLink": "Explorar ejemplos de diagramas de origami",
+    "examplesLead": "",
+    "eyebrow": "",
     "features": "Funciones del editor de diagramas",
+    "featuresLead": "",
     "fileDetails": "{{steps}} pasos · {{pages}} páginas · PDF",
-    "free": "Gratis en tu navegador.",
-    "importAlt": "Dos pasos seleccionados en el selector de importación de Plegar. Cada tarjeta muestra el pliegue y su instrucción.",
-    "importBody": "Envía una secuencia desde Plegar o elige pasos individuales desde Diagrama. Se conservan las líneas de pliegue, las flechas y las instrucciones. También puedes importar un diagrama de Defox.",
-    "importTitle": "Importa pasos de plegado",
+    "fold": {
+      "body": "",
+      "import": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "sequence": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "title": ""
+    },
     "lead": "Parte de un patrón de pliegues o de una secuencia de plegado. Ori Studio dibuja cada paso a partir del modelo. Elige la vista, añade flechas y texto y exporta un PDF para imprimir.",
-    "open": "Abrir el editor de diagramas",
+    "openWeb": "",
     "pageTitle": "Software gratuito para diagramas de origami | Ori Studio",
+    "pose": {
+      "crane": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "fan": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "penguin": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "play": "",
+      "still": ""
+    },
+    "simulate": {
+      "alt": "",
+      "amount": "",
+      "folded": "",
+      "half": "",
+      "open": "",
+      "quarter": "",
+      "threeQuarters": ""
+    },
     "simulateBody": "Mueve el control de plegado hasta que el papel esté a medio doblar. Gira la vista y guarda ese instante como un paso del diagrama.",
     "simulateTitle": "Captura un pliegue simulado",
+    "spatial": {
+      "box": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "rose": {
+        "body": "",
+        "title": ""
+      }
+    },
     "spatialAlt": "Dos vistas del colapso de la rosa de Kawasaki muestran cómo gira el centro y se levantan los lados.",
     "spatialBody": "Gira un paso en 3D para mostrar la forma que toma el papel. Estas dos vistas de un diagrama en preparación de la rosa de Kawasaki muestran el giro central al colapsar el modelo.",
     "spatialTitle": "Muestra un pliegue en 3D",
     "spreadBody": "En la vista de pose, elige qué cara del papel mostrar. Separa las capas para descubrir una solapa oculta y ajusta la distancia y la dirección hasta que se entienda el siguiente pliegue.",
     "spreadTitle": "Orienta la figura plegada",
-    "title": "Crea diagramas de origami"
+    "start": {
+      "body": "",
+      "title": ""
+    },
+    "title": "Crea diagramas de origami",
+    "tutorial": {
+      "lead": "",
+      "play": "",
+      "title": ""
+    }
   },
   "download": {
     "builds": {

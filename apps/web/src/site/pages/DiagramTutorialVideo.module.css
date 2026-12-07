@@ -1,0 +1,83 @@
+/* 16:9 in every state, so the poster and the player it becomes are the same box. */
+.frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  background: #0f0f0f;
+  box-shadow: 0 28px 56px -32px var(--shadow-overlay);
+}
+
+.frame iframe,
+.frame a,
+.frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.frame img {
+  object-fit: cover;
+  transition: transform 0.4s var(--motion-ease);
+}
+
+.frame a:hover img,
+.frame a:focus-visible img {
+  transform: scale(1.015);
+}
+
+.frame a:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+
+/* The one control, on the poster's centre: white on a dark disc, on any frame of video. */
+.play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 76px;
+  height: 76px;
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: rgb(15 15 15 / 78%);
+  color: #fff;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 40%);
+  transform: translate(-50%, -50%);
+  transition:
+    background-color var(--motion-duration) var(--motion-ease),
+    transform var(--motion-duration) var(--motion-ease);
+}
+
+/* The triangle's weight sits left of its box's centre. */
+.play svg {
+  margin-left: 4px;
+  fill: currentColor;
+}
+
+.frame a:hover .play,
+.frame a:focus-visible .play {
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+/* The link's name, for a screen reader: the poster and the triangle say it to the eye. */
+.label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame img,
+  .play {
+    transition: none;
+  }
+}

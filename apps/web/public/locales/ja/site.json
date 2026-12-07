@@ -1,38 +1,160 @@
 {
   "diagrams": {
-    "annotateAlt": "鶴の先端の拡大図。破線と曲がった矢印が、どこで先端を折るかを示しています。",
+    "annotate": {
+      "arrows": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "callouts": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "enlarge": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "enlarged": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "hidden": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "marks": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      }
+    },
     "annotateBody": "紙を動かす方向を矢印で示します。細かな折り線や小さな中割り折りが見えにくいときは、拡大図を添えられます。",
     "annotateTitle": "手順に注釈を付ける",
     "boat": "紙の舟",
     "boatDetail": "最後に左右へ引くと、長方形の紙が舟の形に開きます。",
     "box": "折り紙の箱",
     "boxDetail": "平らに折って底を作り、側面を起こす様子を斜めから示します。",
-    "browse": "作例を見る",
     "crane": "折り鶴",
     "craneAlt": "最後の図には、翼を広げたピンクの折り鶴が描かれています。",
     "craneDetail": "首や尾、くちばしを形作る中割り折りと外割り折りをたどれます。",
     "craneStep": "全28工程の28番目",
     "description": "ブラウザーで折り図を作成。紙の層をずらし、折り線や矢印を加え、立体の折り方も図にできます。舟・箱・鶴の折り図は印刷できます。",
-    "desktop": "デスクトップ版もあります。",
+    "details": {
+      "formatsLabel": "",
+      "layout": {
+        "body": "",
+        "title": ""
+      },
+      "lead": "",
+      "pagesAlt": "",
+      "paper": {
+        "body": "",
+        "title": ""
+      },
+      "pdf": "",
+      "png": "",
+      "print": {
+        "body": "",
+        "title": ""
+      },
+      "script": {
+        "body": "",
+        "title": ""
+      },
+      "svg": "",
+      "title": "",
+      "turns": {
+        "body": "",
+        "title": ""
+      }
+    },
     "examples": "印刷できる折り図の作例",
-    "examplesLink": "折り図の作例を見る",
+    "examplesLead": "",
+    "eyebrow": "",
     "features": "折り図エディターの機能",
+    "featuresLead": "",
     "fileDetails": "{{steps}}工程 · {{pages}}ページ · PDF",
-    "free": "ブラウザで無料で使えます。",
-    "importAlt": "折り手順の読み込み画面で二つの手順を選んだところ。各カードに折り方と説明文が表示されています。",
-    "importBody": "折り作業画面から一連の手順を送ったり、折り図画面で必要な手順だけを選んだりできます。折り線、矢印、説明文も一緒に取り込まれます。Defox の折り図も読み込めます。",
-    "importTitle": "折り手順を読み込む",
+    "fold": {
+      "body": "",
+      "import": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "sequence": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "title": ""
+    },
     "lead": "展開図や折り順を用意すると、Ori Studio がモデルから各工程の図を描きます。見せたい角度を選び、矢印や説明を加えて、印刷用の PDF に書き出せます。",
-    "open": "折り図エディターを開く",
+    "openWeb": "",
     "pageTitle": "折り紙の折り図を作る無料ソフト | Ori Studio",
+    "pose": {
+      "crane": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "fan": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "penguin": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "play": "",
+      "still": ""
+    },
+    "simulate": {
+      "alt": "",
+      "amount": "",
+      "folded": "",
+      "half": "",
+      "open": "",
+      "quarter": "",
+      "threeQuarters": ""
+    },
     "simulateBody": "スライダーを動かして折りの途中で止めます。見やすい角度に回し、その状態を折り図の一手順として保存します。",
     "simulateTitle": "シミュレーションの途中を図にする",
+    "spatial": {
+      "box": {
+        "alt": "",
+        "body": "",
+        "title": ""
+      },
+      "label": "",
+      "rose": {
+        "body": "",
+        "title": ""
+      }
+    },
     "spatialAlt": "川崎ローズを折りたたむ様子を示す二つの図。中心がねじれ、周囲が立ち上がっています。",
     "spatialBody": "3D の手順を回転させ、紙の立体的な形を示せます。制作中の川崎ローズの折り図から抜き出したこの二つの図では、折りたたむときの中心のねじれが見えます。",
     "spatialTitle": "立体の折り方を見せる",
     "spreadBody": "ポーズ表示で、折った紙をどちら側から見せるか選べます。重なった紙をずらして隠れた部分を見せ、次の折り方が伝わるようにずらす幅と方向を調整します。",
     "spreadTitle": "折った形の見せ方を調整する",
-    "title": "折り紙の折り図を作ろう"
+    "start": {
+      "body": "",
+      "title": ""
+    },
+    "title": "折り紙の折り図を作ろう",
+    "tutorial": {
+      "lead": "",
+      "play": "",
+      "title": ""
+    }
   },
   "download": {
     "builds": {

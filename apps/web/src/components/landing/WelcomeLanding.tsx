@@ -257,6 +257,14 @@ export function WelcomeLanding() {
           'landing:diagram.lead',
           'Import from the Edit, Fold and References workspaces to create a complete diagram of a model. Each step’s picture is drawn from your crease pattern or a Fold step, so it stays true to the model, and the finished pages export as a PDF ready to print.'
         )}
+        leadLink={
+          // The site pages are the web's: the desktop app has no `/origami-diagrams/`.
+          isWebRuntime() ? (
+            <Link className="landing-section__link" to={pagePath(DIAGRAMS_PAGE, locale)}>
+              {t('landing:diagram.learnMore', 'Learn more')}
+            </Link>
+          ) : null
+        }
       >
         <LandingSwipeCarousel
           showTabs={!phone}
@@ -303,13 +311,6 @@ export function WelcomeLanding() {
             },
           ]}
         />
-        {isWebRuntime() && (
-          <div className="landing-actions">
-            <Link className={buttonClassName({ variant: 'secondary' })} to={pagePath(DIAGRAMS_PAGE, locale)}>
-              {t('site:diagrams.examplesLink', 'Explore origami diagram examples')}
-            </Link>
-          </div>
-        )}
       </LandingSection>
 
       <LandingSection

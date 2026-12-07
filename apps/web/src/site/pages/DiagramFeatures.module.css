@@ -1,3 +1,7 @@
-.image { display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; min-height: 0; }
-.roseFrame { position: relative; min-height: 0; overflow: hidden; background: #f9f5f0; }
-.roseFrame img { position: absolute; width: 300%; height: 700%; max-width: none; }
+/* The whole of a slide's frame, with the drawing's own margin behind whatever it leaves. */
+.drawing {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

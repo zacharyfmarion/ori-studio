@@ -80,6 +80,19 @@
   line-height: 1.62;
 }
 
+/* The link that ends a lead: the lead's own type, underlined in the accent. */
+.landing-section__link {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-primary);
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+
+.landing-section__link:hover {
+  color: var(--accent-primary);
+}
+
 /* --- Screenshots --- */
 
 /*

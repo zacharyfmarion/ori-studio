@@ -10,6 +10,17 @@ Use `/origami-diagrams/` for the public page. The existing `/diagram` route open
 
 Lead with artwork from the crane export. Offer the boat, box and crane as printable examples with verified step and page counts. Follow the gallery with five illustrated editor features. Keep each feature visible in its own section, in reading order, with local controls to compare views or scrub a simulation. Credit Brandon Wong beside the penguin, as on the welcome screen. Show how to select or send a Fold sequence, mark a corner, illustrate an intermediate fold and choose an angle for a 3D step. Link the editor’s video walkthrough inline and identify its earlier interface. Review the new English copy before translating it. Keep the layout and copy in a site component so both the live route and the prerender pick up revisions.
 
+A content and polish pass followed the first review, and a second followed the owner's notes on it:
+
+- The hero opens with the words of the page's `<title>`, and its two loose notes are one short list. Each section opens with a heading and a sentence, and the headings step down from section to feature.
+- Every feature with more than one view is the landing page's own slideshow (`LandingSwipeCarousel`, which now takes a slide whose picture is not a themed screenshot). The page's own arrows-and-counter control and its row of choice buttons are gone.
+- The import feature became "Fold the model on screen first": the Fold workspace on a bird base, then Diagram's picker over that sequence. Annotate shows six steps of the example crane, one kind of mark each.
+- Those two features show the whole window, in both themes, at the page's full width. `scripts/capture-diagrams-page-figures.mjs` takes them from a running dev server, so they can be retaken when the chrome changes; the masters live with the landing's in `public/landing/` and get their widths from `gen-landing-images.sh`.
+- The simulated fold holds still under its slider: every caption is laid in one cell, and the readout keeps the width of "100%".
+- The page ends with the Pages view beside the four things it sets, four tiles for the formats, and a closing call to action. Every line was checked against the workspace.
+
+The new sentences are English literals marked `lang="en"` until the copy is approved for translation.
+
 ## Affected Areas
 
 - Web site pages, homepage, localization and page-view analytics
@@ -24,3 +35,6 @@ Lead with artwork from the crane export. Offer the boat, box and crane as printa
 - [x] Review the page at desktop and phone sizes and prepare the review link.
 - [x] Record spread and camera gestures on the penguin, crane and pleated fan. Give each a slideshow caption and a still for readers who prefer reduced motion.
 - [x] Simulate step 16 of the Kawasaki Rose project and let readers scrub from the open sheet to the pinwheel in five-percent increments.
+- [x] Content and polish pass: hero notes, section leads, details section, closing call to action, type and controls.
+- [x] Second pass: the landing slideshow for Pose, Fold, Annotate and 3D; whole-window captures and the script that takes them; a still simulated-fold slider; a visual pages-and-formats section.
+- [ ] Translate the copy added in that pass once the English is approved.
