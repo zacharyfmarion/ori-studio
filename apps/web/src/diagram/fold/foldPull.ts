@@ -7,7 +7,9 @@
  *   and arrow as the step's marks, its kind as the step's words
  *   (`foldDiagramSentence`) — as a References card shows its step.
  * - **A turn or a rotation** becomes a turn between steps (D22), as a
- *   References turn-over card does.
+ *   References turn-over card does; so does a 3D turn that is one of them.
+ *   Any other 3D turn becomes a step that pictures the model it leaves, in
+ *   the turn's words (`foldTurnTarget`).
  * - **Finished**, after the last fold, is the state the path ends at, with no
  *   words of Fold's: as References' Finished card ends a plan.
  *
@@ -20,8 +22,8 @@
 
 import type { TFunction } from 'i18next';
 import {
+  isFoldTurnOp,
   isLockedStep,
-  turnKindOf,
   type FoldSequenceDocument,
 } from '../../fold/document/foldSequenceDocument';
 import { foldedLineOf } from '../../fold/engine/foldEngineCompoundWire';
@@ -54,6 +56,7 @@ import {
 import type { FoldJoinOffer, FoldMergeKind } from './foldMergeLayout';
 import { captureFoldStep, foldShownSpread, type FoldStepCaptureResult } from './foldStepCapture';
 import type { FoldMergedRun } from './foldStepMerge';
+import { foldTurnTarget, picturesItsTurn } from './foldTurnTarget';
 
 /**
  * What pulling a Fold card adds: a step at a moment — or a run of steps drawn
@@ -172,6 +175,9 @@ export function foldPullRender(
 
 const NO_OFFERS: ReadonlyMap<string, FoldJoinOffer> = new Map();
 
+/** The state a step leaves, as a step target. */
+const afterStep = (step: string): FoldPullStepTarget => ({ kind: 'step', step, moment: 'after' });
+
 /** Whether a path entry's state has landed, so a capture can be drawn from it. */
 function landed(entry: FoldSequenceView['entries'][number]): boolean {
   return entry.session.state !== null && (entry.status === 'ok' || entry.status === 'changed');
@@ -179,14 +185,15 @@ function landed(entry: FoldSequenceView['entries'][number]): boolean {
 
 /**
  * The cards of the sequence's active path, in order: every step after the
- * sheet, a turn or rotation as a turn card, and Finished after the last when
- * the path folds at all. A step that has not landed — still replaying,
- * broken, a newer build's — is listed, and cannot be added; its picture says
- * which (`FoldBrowserPicture`). `failed` is the replay's having stopped short:
- * a step still pending then will not land.
+ * sheet, a turn as a turn card (`foldTurnTarget`), and Finished after the
+ * last when the path folds at all — unless it ends in a 3D turn whose card
+ * pictures the state it ends at already. A step that has not landed — still
+ * replaying, broken, a newer build's — is listed, and cannot be added; its
+ * picture says which (`FoldBrowserPicture`). `failed` is the replay's having
+ * stopped short: a step still pending then will not land.
  *
  * Each card's picture is the step it adds; a turn's, the state the turn
- * leaves, which it adds no step for.
+ * leaves, which only a 3D turn with no 2D symbol adds a step for.
  *
  * Each of `merges` — precreases and their Repeat, or steps that mirror or
  * turn each other (`foldStepMerge.ts`) — is one card, the step it becomes:
@@ -274,25 +281,20 @@ export function foldBrowserCards(
       index += run.length - 1;
       continue;
     }
-    if (
-      entry.kind === 'turn' &&
-      !isLockedStep(node) &&
-      (node.op.kind === 'turn' || node.op.kind === 'rotate')
-    ) {
-      const turn = turnKindOf(node.op);
+    if (entry.kind === 'turn' && !isLockedStep(node) && isFoldTurnOp(node.op)) {
+      const target = foldTurnTarget(entry.id, node.op);
       cards.push({
         index: cards.length,
         kind: 'turn-over',
         number: null,
         ids: [entry.id],
-        sentence: turnName(turn, t),
-        picture: entryPicture(
-          document,
-          entry,
-          { kind: 'step', step: entry.id, moment: 'after' },
-          failed
-        ),
-        step: landed(entry) ? { kind: 'turn', turn } : null,
+        // A 2D turn says its name; a 3D turn drawn as its picture, its words (L19).
+        sentence:
+          target.kind === 'turn'
+            ? turnName(target.turn, t)
+            : foldDiagramSentence(t, wordsAt(index)),
+        picture: entryPicture(document, entry, afterStep(entry.id), failed),
+        step: landed(entry) ? target : null,
       });
       continue;
     }
@@ -309,8 +311,14 @@ export function foldBrowserCards(
     });
   }
   const tip = entries.at(-1);
-  if (tip && tip.id !== null && entries.some((entry) => entry.kind === 'fold')) {
-    const target: FoldPullStepTarget = { kind: 'step', step: tip.id, moment: 'after' };
+  // A path that ends in a 3D turn drawn as its picture ends on that picture already.
+  if (
+    tip &&
+    tip.id !== null &&
+    !picturesItsTurn(tip.node) &&
+    entries.some((entry) => entry.kind === 'fold')
+  ) {
+    const target = afterStep(tip.id);
     cards.push({
       index: cards.length,
       kind: 'done',
