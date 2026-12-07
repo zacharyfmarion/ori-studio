@@ -32,7 +32,9 @@ export function parseHeadersFile(text) {
 export function headersFor(rules, pathname) {
   const out = {};
   for (const rule of rules) {
-    const re = new RegExp(`^${rule.pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
+    const re = new RegExp(
+      `^${rule.pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`
+    );
     if (re.test(pathname)) for (const [key, value] of rule.headers) out[key] = value;
   }
   return out;

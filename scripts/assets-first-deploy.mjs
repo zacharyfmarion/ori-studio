@@ -97,7 +97,11 @@ export function servedPath(file) {
 
 /** Every `/assets/` file a page or worker names, as `assets/<name>`. */
 export function assetReferences(text) {
-  return new Set([...text.matchAll(/\/assets\/([A-Za-z0-9_-][A-Za-z0-9._-]*)/g)].map((match) => `assets/${match[1]}`));
+  return new Set(
+    [...text.matchAll(/\/assets\/([A-Za-z0-9_-][A-Za-z0-9._-]*)/g)].map(
+      (match) => `assets/${match[1]}`
+    )
+  );
 }
 
 const isHtml = (response) => /\btext\/html\b/i.test(response.headers.get('content-type') ?? '');
@@ -110,7 +114,9 @@ export async function liveFiles(dist) {
   const entries = await readdir(dist, { recursive: true, withFileTypes: true });
   const files = entries
     .filter((entry) => entry.isFile())
-    .map((entry) => path.relative(dist, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+    .map((entry) =>
+      path.relative(dist, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')
+    )
     .filter(
       (file) =>
         !file.startsWith('assets/') &&
@@ -172,7 +178,9 @@ export async function stage({ dist, out, from, fetchImpl = globalThis.fetch, ret
       continue;
     }
     if (isPage ? !isHtml(response) : !isServedAsset(response)) {
-      throw new Error(`the live site answers ${where} with ${response.headers.get('content-type')}`);
+      throw new Error(
+        `the live site answers ${where} with ${response.headers.get('content-type')}`
+      );
     }
     const text = await response.text();
     // The history names files of builds no page loads any more; only pages and the worker
@@ -256,7 +264,9 @@ export async function waitUntilServed({
     log(`${assets.length - pending.length} of ${assets.length} files served`);
     if (pending.length === 0) break;
     if (now() >= deadline) {
-      throw new Error(`${pending.length} files still not served, e.g. ${pending.slice(0, 3).join(', ')}`);
+      throw new Error(
+        `${pending.length} files still not served, e.g. ${pending.slice(0, 3).join(', ')}`
+      );
     }
     await sleep(pollMs);
   }
@@ -279,7 +289,11 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()
     if (command === 'stage' && dist && rest[0] && option(rest, '--from')) {
       const result = await stage({ dist, out: rest[0], from: option(rest, '--from') });
       const pages = result.replaced.filter((file) => file.endsWith('.html')).length;
-      const others = [...result.replaced.filter((file) => !file.endsWith('.html')).map((file) => `the live ${file}`)];
+      const others = [
+        ...result.replaced
+          .filter((file) => !file.endsWith('.html'))
+          .map((file) => `the live ${file}`),
+      ];
       const gone = result.removed.length ? `; removed ${result.removed.join(', ')} (not live)` : '';
       const dead = result.dead.length
         ? `, and ${result.dead.length} the live site does not serve either (e.g. ${result.dead[0]})`

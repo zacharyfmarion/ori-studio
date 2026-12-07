@@ -40,13 +40,17 @@ function site(files) {
     const { pathname } = new URL(url);
     requests.push(`${init.method ?? 'GET'} ${pathname}`);
     const [type, body] = files[pathname] ?? [HTML, files['/']?.[1] ?? '<!doctype html>'];
-    return new Response(init.method === 'HEAD' ? null : body, { headers: { 'content-type': type } });
+    return new Response(init.method === 'HEAD' ? null : body, {
+      headers: { 'content-type': type },
+    });
   };
   return { fetchImpl, requests };
 }
 
-const page = (entry) => `<!doctype html><link rel="modulepreload" href="${entry}"><div id="root"></div>`;
-const run = (root, out, fetchImpl) => stage({ dist: root, out, from: ORIGIN, fetchImpl, retryDelayMs: 0 });
+const page = (entry) =>
+  `<!doctype html><link rel="modulepreload" href="${entry}"><div id="root"></div>`;
+const run = (root, out, fetchImpl) =>
+  stage({ dist: root, out, from: ORIGIN, fetchImpl, retryDelayMs: 0 });
 
 test('serves a page where Pages does, index files at their directory', () => {
   assert.equal(servedPath('index.html'), '/');
@@ -56,12 +60,15 @@ test('serves a page where Pages does, index files at their directory', () => {
 });
 
 test('reads the hashed files a page or the worker names', () => {
-  const text = `${page('/assets/index-A1.js')}<link href="/assets/index-B2.css">` +
+  const text =
+    `${page('/assets/index-A1.js')}<link href="/assets/index-B2.css">` +
     `const m={entry:"/assets/index-A1.js",assets:["/assets/kernel-C3.wasm","/assets/index-A1.js.map"]}`;
-  assert.deepEqual(
-    [...assetReferences(text)].sort(),
-    ['assets/index-A1.js', 'assets/index-A1.js.map', 'assets/index-B2.css', 'assets/kernel-C3.wasm']
-  );
+  assert.deepEqual([...assetReferences(text)].sort(), [
+    'assets/index-A1.js',
+    'assets/index-A1.js.map',
+    'assets/index-B2.css',
+    'assets/kernel-C3.wasm',
+  ]);
 });
 
 // Both commands ask for files that may not exist yet. On the custom domain that request
@@ -70,11 +77,17 @@ test('talks only to a host with no zone cache in front of it', () => {
   assert.doesNotThrow(() => assertUncachedHost('https://oristudio.pages.dev'));
   assert.doesNotThrow(() => assertUncachedHost('https://pr-604.oristudio.pages.dev/'));
   assert.throws(() => assertUncachedHost('https://oristudio.dev'), /not a \*\.pages\.dev host/);
-  assert.throws(() => assertUncachedHost('https://oristudio.dev.evil.example'), /not a \*\.pages\.dev host/);
+  assert.throws(
+    () => assertUncachedHost('https://oristudio.dev.evil.example'),
+    /not a \*\.pages\.dev host/
+  );
 });
 
 test('stages this build’s files behind the live pages, worker and history', async () => {
-  const liveHistory = JSON.stringify({ version: 1, deploys: [{ id: 'old', at: '2026-11-19T22:14:00Z', assets: ['assets/index-OLD.js'] }] });
+  const liveHistory = JSON.stringify({
+    version: 1,
+    deploys: [{ id: 'old', at: '2026-11-19T22:14:00Z', assets: ['assets/index-OLD.js'] }],
+  });
   const root = dist({
     'index.html': page('/assets/index-NEW.js'),
     'ja/index.html': page('/assets/index-NEW.js'),
@@ -173,7 +186,10 @@ test('refuses when a live page names a file the live site serves and the stage l
     '/assets/index-OLD.js': [JS, 'old entry'],
   });
 
-  await assert.rejects(run(root, out, fetchImpl), /name 1 file the live site serves .*index-OLD\.js/);
+  await assert.rejects(
+    run(root, out, fetchImpl),
+    /name 1 file the live site serves .*index-OLD\.js/
+  );
 });
 
 test('retries a page the live site fails to answer once', async () => {
@@ -224,7 +240,10 @@ test('waits for this build’s own files, from the history the carry-forward ste
     'assets/index-OLD.js': 'old',
   });
   assert.deepEqual(await ownAssets(root), ['assets/index-NEW.js']);
-  assert.deepEqual(await ownAssets(dist({ 'assets/a.js': 'a', 'assets/b.js': 'b' })), ['assets/a.js', 'assets/b.js']);
+  assert.deepEqual(await ownAssets(dist({ 'assets/a.js': 'a', 'assets/b.js': 'b' })), [
+    'assets/a.js',
+    'assets/b.js',
+  ]);
 });
 
 test('polls until every file is served, asks again only for the rest, then settles', async () => {

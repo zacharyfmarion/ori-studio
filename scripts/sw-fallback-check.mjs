@@ -50,7 +50,14 @@ const CACHE_NAME = 'oristudio-v1';
 const HTML = 'text/html; charset=utf-8';
 
 async function bundleWorker() {
-  const manifest = { entry: ENTRY_NEW, assets: [ENTRY_NEW], uncacheable: [], workers: [], kernels: [], chunks: [] };
+  const manifest = {
+    entry: ENTRY_NEW,
+    assets: [ENTRY_NEW],
+    uncacheable: [],
+    workers: [],
+    kernels: [],
+    chunks: [],
+  };
   const result = await build({
     entryPoints: [path.join(repoRoot, 'apps/web/src/pwa/sw.ts')],
     bundle: true,
@@ -79,13 +86,22 @@ async function startServer(worker, rules) {
     const pathname = req.url.split('?')[0];
     state.hits.set(pathname, (state.hits.get(pathname) ?? 0) + 1);
     const send = (type, cacheControl, body) => {
-      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': cacheControl, ...headersFor(rules, pathname) });
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Cache-Control': cacheControl,
+        ...headersFor(rules, pathname),
+      });
       res.end(body);
     };
     const fallback = () => send(HTML, 'public, max-age=0, must-revalidate', page(state.entry));
     if (pathname === '/sw.js') return send('application/javascript', 'no-cache', worker);
     const isEntry = pathname === ENTRY_OLD || (pathname === ENTRY_NEW && state.newEntryServed);
-    if (isEntry) return send('application/javascript', 'public, max-age=14400', `document.getElementById('root').textContent = 'app';`);
+    if (isEntry)
+      return send(
+        'application/javascript',
+        'public, max-age=14400',
+        `document.getElementById('root').textContent = 'app';`
+      );
     return fallback();
   });
   server.on('connection', (socket) => {
@@ -113,13 +129,16 @@ function check(engine, name, ok, detail = '') {
 /** What the worker's cache holds under `pathname`: its content type, or null. */
 const stored = (tab, pathname) =>
   tab.evaluate(
-    async ([name, key]) => (await (await caches.open(name)).match(key))?.headers.get('Content-Type') ?? null,
+    async ([name, key]) =>
+      (await (await caches.open(name)).match(key))?.headers.get('Content-Type') ?? null,
     [CACHE_NAME, pathname]
   );
 
 const rendered = (tab) =>
   tab
-    .waitForFunction(() => document.getElementById('root')?.textContent === 'app', null, { timeout: 5_000 })
+    .waitForFunction(() => document.getElementById('root')?.textContent === 'app', null, {
+      timeout: 5_000,
+    })
     .then(
       () => true,
       () => false
@@ -158,7 +177,9 @@ async function run(engineName, engine, worker, rules) {
     await visit();
     const recovered = await rendered(tab);
     const afterRecovery = await stored(tab, ENTRY_NEW);
-    const isolated = await tab.evaluate(() => crossOriginIsolated && Boolean(navigator.serviceWorker.controller));
+    const isolated = await tab.evaluate(
+      () => crossOriginIsolated && Boolean(navigator.serviceWorker.controller)
+    );
     check(engineName, 'the next visit runs once the entry is served', recovered);
     check(
       engineName,
@@ -171,7 +192,10 @@ async function run(engineName, engine, worker, rules) {
     // 4. An HTML copy left by a worker from before the fix.
     await tab.evaluate(
       async ([name, key]) =>
-        (await caches.open(name)).put(key, new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } })),
+        (await caches.open(name)).put(
+          key,
+          new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } })
+        ),
       [CACHE_NAME, ENTRY_NEW]
     );
     await visit();
@@ -207,7 +231,9 @@ async function run(engineName, engine, worker, rules) {
 
 async function main() {
   const worker = await bundleWorker();
-  const rules = parseHeadersFile(await readFile(path.join(repoRoot, 'apps/web/public/_headers'), 'utf8'));
+  const rules = parseHeadersFile(
+    await readFile(path.join(repoRoot, 'apps/web/public/_headers'), 'utf8')
+  );
   for (const [name, engine] of [
     ['webkit', webkit],
     ['chromium', chromium],
