@@ -67,6 +67,7 @@ import {
   planeOfFrame,
   REPEAT_TOL,
   RepeatFailure,
+  seenFromBelow,
   seenSide,
   segmentHolds,
   viewEye,
@@ -102,7 +103,8 @@ export interface RepeatMirrorContext {
 /**
  * Whether the viewer sees the mirrored paper from the other side than the
  * source's: behind, or across a turn-over between the two states, but not
- * both.
+ * both. Between flat states, which keep no tilt; a range through 3D reads
+ * its frame and each view's eye instead (`mirrorOperation`).
  */
 export function flipsView(source: RepeatState, target: RepeatState, side: RepeatSide): boolean {
   return (side === 'behind') !== (source.view.flipped !== target.view.flipped);
@@ -227,7 +229,7 @@ export function mirrorOperation(
   // turns the table over.
   const behind = space ? space[10] < 0 : side === 'behind';
   const turned = space
-    ? behind !== (source.view.flipped !== target.view.flipped)
+    ? behind !== (seenFromBelow(source.view) !== seenFromBelow(target.view))
     : flipsView(source, target, side);
   // Compound steps authored in space keep the material side of their first pick.
   // A flat step repeated onto a raised panel takes that side from its original viewer.
@@ -453,16 +455,17 @@ export function mirrorOperation(
     }
     // An Adjust order's order, chosen in the Layer order dialog, names faces
     // by their own witnesses: the mirror's faces are other faces, with no
-    // order to map. A Collapse's order is stored the same way. A range that
-    // holds a 3D turn of the view is not repeated either, until mirroring
-    // one is designed (`implementation-plans/fold-3d-hold-still.md`, L21).
+    // order to map. A Collapse's order is stored the same way.
     case 'repeat':
     case 'cp-jump':
     case 'unfold-to':
     case 'adjust-order':
     case 'collapse':
-    case 'rotate-3d':
       throw new RepeatFailure('repeat_unsupported');
+    // A 3D turn of the view has no mirror until one is designed (L21): its
+    // own refusal, which the preparation gives before folding anything.
+    case 'rotate-3d':
+      throw new RepeatFailure('repeat_turn_3d');
   }
   if (worksInFoldPlane(next) && compoundPlane) {
     const { plane: _sourcePlane, ...mirrored } = next;

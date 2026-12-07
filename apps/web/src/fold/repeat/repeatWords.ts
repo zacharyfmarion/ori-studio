@@ -307,6 +307,11 @@ export function repeatFailure(
         'panels:fold.repeat.unsupported',
         'This range includes a Collapse or another Repeat that cannot yet be mirrored. Choose a range of fold operations.'
       );
+    case 'repeat_turn_3d':
+      return t(
+        'panels:fold.repeat.turn3d',
+        'This range includes a turn of the 3D model, which cannot yet be mirrored. Choose a range without it.'
+      );
     case 'repeat_limit':
     case 'repeat_order_limit':
       return t(

@@ -171,8 +171,25 @@ export function segmentHolds(s: RepeatSegment, p: Point): boolean {
 export function seenSide(pose: RepeatPose, eye: FoldVec3): FoldPaperSide {
   return dot(frontOf(pose), eye) < -REPEAT_TOL ? 'back' : 'front';
 }
-/** The eye of a state's view, straight down its line of sight: from above the table, or from below where the view is turned over. */
-export const viewEye = (view: Pick<FoldView, 'flipped'>): FoldVec3 => [0, 0, view.flipped ? -1 : 1];
+/**
+ * The eye of a state's home camera, in its model frame, straight down its line
+ * of sight: from above the table, or from below where the view is turned over.
+ * A state turned in 3D looks along its tilt's last row, the same way round
+ * (the home camera is the view's turn after the tilt: `foldHomeRotation`).
+ */
+export function viewEye(view: Pick<FoldView, 'flipped' | 'tilt'>): FoldVec3 {
+  const side = view.flipped ? -1 : 1;
+  if (!view.tilt) return [0, 0, side];
+  const [x, y, z] = view.tilt[2];
+  return [side * x, side * y, side * z];
+}
+/**
+ * Whether a state's view looks at the table from below: turned over, or turned
+ * in 3D past edge on. Two views compare by this, never by `flipped`, so a tilt
+ * counts (`implementation-plans/fold-3d-hold-still.md`, section 8).
+ */
+export const seenFromBelow = (view: Pick<FoldView, 'flipped' | 'tilt'>): boolean =>
+  viewEye(view)[2] < 0;
 /**
  * The isometry taking the source state's model frame to the target's for the
  * paper at sheet point `at`: read through a source face holding `at`, and the
