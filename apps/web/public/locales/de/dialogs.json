@@ -250,7 +250,7 @@
     "pointSize": "Punktgröße",
     "preview": "Export-Vorschau",
     "resolution": "Auflösung",
-    "resolutionScale": "{{scale}}× · {{width}} × {{height}} px",
+    "resolutionSize": "{{width}} × {{height}} px",
     "showBackgroundColor": "Hintergrundfarbe anzeigen",
     "showGrid": "Rasterlinien anzeigen",
     "showGridNeedsCp": "Öffne ein bearbeitbares Faltmuster, um sein Raster zu zeichnen",

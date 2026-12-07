@@ -618,11 +618,10 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
                     value={String(pngSize.scale)}
                     options={pngSizes.map((size) => ({
                       id: String(size.scale),
-                      label: t(
-                        'dialogs:export.resolutionScale',
-                        '{{scale}}× · {{width}} × {{height}} px',
-                        { scale: size.scale, width: size.width, height: size.height }
-                      ),
+                      label: t('dialogs:export.resolutionSize', '{{width}} × {{height}} px', {
+                        width: size.width,
+                        height: size.height,
+                      }),
                     }))}
                     onChange={(next) => {
                       const pngScale = pngScaleFromId(next);

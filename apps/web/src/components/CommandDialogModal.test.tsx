@@ -539,7 +539,7 @@ describe('CommandDialogModal', () => {
     act(() => openSection(rendered, 'Appearance'));
 
     const trigger = rendered.querySelector<HTMLElement>('[aria-label="Resolution"]');
-    expect(trigger?.textContent).toBe('1× · 1024 × 1024 px');
+    expect(trigger?.textContent).toBe('1024 × 1024 px');
     // Enter opens the Select without a pointer, which jsdom cannot aim.
     await act(async () => {
       trigger?.dispatchEvent(
@@ -548,15 +548,15 @@ describe('CommandDialogModal', () => {
     });
     const options = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
     expect(options.map((option) => option.textContent?.trim())).toEqual([
-      '1× · 1024 × 1024 px',
-      '2× · 2048 × 2048 px',
-      '3× · 3072 × 3072 px',
-      '4× · 4096 × 4096 px',
+      '1024 × 1024 px',
+      '2048 × 2048 px',
+      '3072 × 3072 px',
+      '4096 × 4096 px',
     ]);
     await act(async () => {
       options[3]?.click();
     });
-    expect(trigger?.textContent).toBe('4× · 4096 × 4096 px');
+    expect(trigger?.textContent).toBe('4096 × 4096 px');
 
     await act(async () => {
       findButton('Export PNG').click();

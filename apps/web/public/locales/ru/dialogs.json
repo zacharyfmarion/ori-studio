@@ -266,7 +266,7 @@
     "pointSize": "Размер точки",
     "preview": "Предпросмотр экспорта",
     "resolution": "Разрешение",
-    "resolutionScale": "{{scale}}× · {{width}} × {{height}} px",
+    "resolutionSize": "{{width}} × {{height}} px",
     "showBackgroundColor": "Показывать цвет фона",
     "showGrid": "Показать линии сетки",
     "showGridNeedsCp": "Откройте редактируемый паттерн, чтобы нарисовать его сетку",

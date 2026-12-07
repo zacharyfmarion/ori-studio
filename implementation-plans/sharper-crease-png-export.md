@@ -21,10 +21,11 @@ unit, so a plain pattern comes out at 1024 px however many creases it holds.
 The image-modal plan (`export-image-modal-improvements.md`) kept it at 1× "to
 avoid surprising file sizes" and named a resolution control as the follow-up.
 That control is a Resolution menu in the PNG dialog's Appearance section,
-offering 1× to 4×, each labelled with the pixel size it makes of the page as it
-stands (`1× · 1024 × 1024 px`): the labels follow a caption or a folded figure
-as they grow the page. 1× is the default, so an export nobody touches is the
-file it always was. The menu offers only the sizes the platform's canvas holds,
+offering 1× to 4×, each labelled only with the pixel size of the whole image it
+makes, as the page stands (`1024 × 1024 px` … `4096 × 4096 px`; a scale prefix
+was dropped as unhelpful): the labels follow a caption or a folded figure as
+they grow the page. 1× is the default, so an export nobody touches is the file
+it always was. The menu offers only the sizes the platform's canvas holds,
 through the same `pngFitsCanvas` check and platform split the diagram export
 uses (`pngCanvasLimitForPlatform`, shared now): on an iPhone or iPad, whose
 canvas holds 4096² px, a captioned page goes to 3×. A size picked before the

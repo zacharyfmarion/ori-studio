@@ -250,7 +250,7 @@
     "pointSize": "Point size",
     "preview": "Export preview",
     "resolution": "Resolution",
-    "resolutionScale": "{{scale}}× · {{width}} × {{height}} px",
+    "resolutionSize": "{{width}} × {{height}} px",
     "showBackgroundColor": "Show background color",
     "showGrid": "Show grid lines",
     "showGridNeedsCp": "Open an editable crease pattern to draw its grid",
