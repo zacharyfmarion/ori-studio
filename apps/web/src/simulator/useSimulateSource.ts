@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { creaseRoleOf } from '../cp-workspace/references/creaseRole';
 import { regionReferenceFor, resolveRegion } from '../cp-workspace/regions/regionReference';
 import { ensureCpSheetSimulationArtifacts } from '../cp-workspace/sheets/cpSheetArtifacts';
+import { selectCpAuxLinesAreFacets } from '../store/workspaceStore/cpSimulationAuxLines';
 import { sheetRegions, type CpSheetRegion } from '../cp-workspace/sheets/cpSheetRegions';
 import { linesSheetThumbnail } from '../cp-workspace/sheets/linesSheetThumbnail';
 import type { SheetGridItem } from '../cp-workspace/sheets/SheetGrid';
@@ -103,7 +104,12 @@ function useSheetsSource(document: OristudioCpDocumentSnapshot | null): Simulate
   // by the creases and the sheet, not the snapshot: a selection replaces the
   // snapshot, and a new fold object would reload the simulator for nothing.
   const activeSheet = active?.id ?? null;
-  const key = document && activeSheet !== null ? `${creaseFingerprint(document)}#${activeSheet}` : null;
+  // What the document's aux lines are changes the mesh, so it is part of the key.
+  const auxLinesAreFacets = useWorkspaceStore(selectCpAuxLinesAreFacets);
+  const key =
+    document && activeSheet !== null
+      ? `${creaseFingerprint(document)}#${activeSheet}#${auxLinesAreFacets ? 'facets' : 'drawn'}`
+      : null;
   const [attempt, setAttempt] = useState(0);
   const [built, setBuilt] = useState<{
     key: string;
@@ -115,21 +121,23 @@ function useSheetsSource(document: OristudioCpDocumentSnapshot | null): Simulate
     if (key === null || activeSheet === null) return undefined;
     const current = useWorkspaceStore.getState().oristudioCpDocument?.document ?? null;
     let live = true;
-    void ensureCpSheetSimulationArtifacts(current, activeSheet).then((artifacts) => {
-      if (!live) return;
-      const [segment] = resolveCpSegments(artifacts);
-      const fold = artifacts && segment ? buildSegmentSimulationFold(artifacts, segment) : null;
-      setBuilt({
-        key,
-        attempt,
-        fold: fold && (fold.faces_vertices?.length ?? 0) > 0 ? fold : null,
-        error: artifacts?.simulation_model_error ?? null,
-      });
-    });
+    void ensureCpSheetSimulationArtifacts(current, activeSheet, auxLinesAreFacets).then(
+      (artifacts) => {
+        if (!live) return;
+        const [segment] = resolveCpSegments(artifacts);
+        const fold = artifacts && segment ? buildSegmentSimulationFold(artifacts, segment) : null;
+        setBuilt({
+          key,
+          attempt,
+          fold: fold && (fold.faces_vertices?.length ?? 0) > 0 ? fold : null,
+          error: artifacts?.simulation_model_error ?? null,
+        });
+      }
+    );
     return () => {
       live = false;
     };
-  }, [key, activeSheet, attempt]);
+  }, [key, activeSheet, attempt, auxLinesAreFacets]);
   const rebuild = useCallback(() => setAttempt((count) => count + 1), []);
 
   if (!document) return null;
@@ -141,7 +149,10 @@ function useSheetsSource(document: OristudioCpDocumentSnapshot | null): Simulate
     select,
     fold: current?.fold ?? null,
     status: !current ? 'loading' : current.fold ? 'ready' : 'error',
-    error: current && !current.fold ? (current.error ?? t('panels:simulator.unavailable', 'Simulator unavailable')) : null,
+    error:
+      current && !current.fold
+        ? (current.error ?? t('panels:simulator.unavailable', 'Simulator unavailable'))
+        : null,
     sourceKey: `sheet:${key ?? 'pending'}:${attempt}`,
     rebuild,
   };
@@ -172,7 +183,8 @@ function useArtifactsSource(enabled: boolean): SimulateSource {
   const fold = useMemo(() => {
     const whole = foldArtifacts?.simulation_model?.fold ?? foldArtifacts?.fold ?? null;
     if (!whole || !foldArtifacts) return null;
-    const segment = activeId === null ? null : segments.find((candidate) => candidate.id === activeId);
+    const segment =
+      activeId === null ? null : segments.find((candidate) => candidate.id === activeId);
     return segment ? buildSegmentSimulationFold(foldArtifacts, segment) : whole;
   }, [foldArtifacts, segments, activeId]);
   const patterns = useMemo(
@@ -218,7 +230,9 @@ function useArtifactsSource(enabled: boolean): SimulateSource {
     error:
       status !== 'error'
         ? null
-        : (modelError ?? foldArtifactError ?? t('panels:simulator.unavailable', 'Simulator unavailable')),
+        : (modelError ??
+          foldArtifactError ??
+          t('panels:simulator.unavailable', 'Simulator unavailable')),
     sourceKey: `whole:${foldArtifacts ? foldArtifactRevision : 'empty'}:${activeId ?? 'all'}`,
     rebuild: () => void refreshFoldArtifacts(),
   };

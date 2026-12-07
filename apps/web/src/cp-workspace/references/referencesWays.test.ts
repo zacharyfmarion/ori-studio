@@ -34,9 +34,22 @@ const bottomOntoLandmark = witness(3, [
   { kind: 'edge', id: 2, side: 'bottom' },
   { kind: 'line', id: 4 },
 ]);
-const cornerOntoMark = witness(2, [{ kind: 'corner', id: 0, corner: 'sw' }, { kind: 'point', id: 4 }]);
-const mirror = witness(2, [{ kind: 'corner', id: 2, corner: 'nw' }, { kind: 'point', id: 5 }]);
-const throughMarks = witness(1, [{ kind: 'point', id: 4 }, { kind: 'point', id: 5 }], 7);
+const cornerOntoMark = witness(2, [
+  { kind: 'corner', id: 0, corner: 'sw' },
+  { kind: 'point', id: 4 },
+]);
+const mirror = witness(2, [
+  { kind: 'corner', id: 2, corner: 'nw' },
+  { kind: 'point', id: 5 },
+]);
+const throughMarks = witness(
+  1,
+  [
+    { kind: 'point', id: 4 },
+    { kind: 'point', id: 5 },
+  ],
+  7
+);
 
 /** Step 5 of the fixture (index 4) offers three ways: its pick, then two. */
 function ways(): PrecreaseWay[] {
@@ -83,7 +96,7 @@ describe('presentedSequence', () => {
     expect(cardWays(step)).toEqual({ count: 3, index: 1 });
   });
 
-  it('drops the pick\'s own mirror alignment for a way that has none', () => {
+  it("drops the pick's own mirror alignment for a way that has none", () => {
     const sequence = sequenceWithWays();
     sequence.steps[STEP] = { ...sequence.steps[STEP], also: mirror, alignment: 0.2 };
     const presented = presentedSequence(sequence, 0, choose(sequence, 2));
@@ -112,7 +125,7 @@ describe('presentedSequence', () => {
     expect(cardWays(presented.steps[2])).toEqual({ count: 3, index: 2 });
   });
 
-  it('carries a fold\'s way to the presses that show its witness', () => {
+  it("carries a fold's way to the presses that show its witness", () => {
     const sequence = sequenceWithWays();
     const fold = sequence.steps[STEP];
     const press: PrecreaseStep = { ...fold, id: 6, card: 6, kind: 'press' };

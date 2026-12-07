@@ -20,6 +20,14 @@ import {
   auxEndsOnOutline,
   edgeBoundaryFlags,
 } from '../edgeBoundary.js';
+import type { AuxOverlay, VirtualVertices } from '../auxOverlay.js';
+import {
+  assertNoOpenDrawBatch,
+  drawBatchState,
+  restoreRestState,
+  type DrawBatchState,
+  type DrawStateGl,
+} from './drawBatchState.js';
 
 export interface MeshTopology {
   /** Triangle vertex indices, 3 per face. */
@@ -38,8 +46,28 @@ export interface MeshTopology {
    * edge shares the vertex, for erode — see `EdgeBoundaryTopology.auxEnds`.
    */
   auxEnds?: Uint8Array;
+  /**
+   * Aux lines drawn on the paper (`auxOverlay`): their ends, placed in
+   * triangles. Edge indices at or past `virtual.start` name these rather than
+   * a node, so a renderer places them from the nodes' positions
+   * (`withVirtualVertices`). Absent on a mesh with none.
+   */
+  virtual?: VirtualVertices;
+  /**
+   * Per edge, the triangle a drawn-on aux line lies on — one of them, for a
+   * line across several of one face's; -1 for the mesh's own edges.
+   */
+  edgeTriangles?: Int32Array;
   /** Square texture edge length the solver packs vertices into. */
   textureDim: number;
+  /**
+   * A second list of triangles over the same vertices, drawn a run at a time
+   * by {@link MeshDrawOptions.maskRange}: triangles of {@link faceIndices}
+   * copied so that a set of them scattered through it is one run here, and
+   * draws in one call. A spatial figure's stencil masks are such sets
+   * (`apps/web/src/paper3d/spatialMaskCopy.ts`). Absent or empty: none.
+   */
+  maskIndices?: Uint32Array;
 }
 
 /**
@@ -303,15 +331,15 @@ const DEFAULT_CREASE_SHRINK_EXPONENT = 1;
  * export writes its pens in pt as the style states them, so a frame-shrunk
  * inline window exports at the style's full widths.
  */
-export function creaseFrameScale(
-  settings: RenderSettings,
-  width: number,
-  height: number
-): number {
+export function creaseFrameScale(settings: RenderSettings, width: number, height: number): number {
   const reference = settings.creaseWidthReferenceEdge ?? 0;
   const edge = Math.min(width, height);
-  if (!(reference > 0) || !(edge > 0) || (edge >= reference && !settings.creaseWidthGrows)) return 1;
-  return Math.pow(edge / reference, settings.creaseWidthShrinkExponent ?? DEFAULT_CREASE_SHRINK_EXPONENT);
+  if (!(reference > 0) || !(edge > 0) || (edge >= reference && !settings.creaseWidthGrows))
+    return 1;
+  return Math.pow(
+    edge / reference,
+    settings.creaseWidthShrinkExponent ?? DEFAULT_CREASE_SHRINK_EXPONENT
+  );
 }
 
 /**
@@ -411,6 +439,10 @@ export function meshTopologyFor(
      * fold stated (`auxEndsOnOutline`), so erode finds them.
      */
     originalPositions?: Float32Array;
+    /** The mesh's node count: where the drawn-on lines' ends are numbered from. */
+    vertexCount?: number;
+    /** Aux lines drawn on the paper, appended as aux creases on ends of their own. */
+    auxOverlay?: AuxOverlay;
   },
   /**
    * The solver's texture edge, which only the GL path reads — it is how the
@@ -438,7 +470,38 @@ export function meshTopologyFor(
   const auxEnds =
     flat && auxEndsOnOutline(topology, flat, AUX_END_ON_OUTLINE_RELATIVE * sheetExtent(flat));
   if (auxEnds) topology.auxEnds = auxEnds;
-  return topology;
+  const start = prepared.vertexCount ?? (flat ? flat.length / 3 : 0);
+  return prepared.auxOverlay ? withAuxPieces(topology, prepared.auxOverlay, start) : topology;
+}
+
+/**
+ * The topology with each cut of the overlay appended as an aux crease between
+ * two virtual vertices, numbered from `start`, its erode ends stated and its
+ * triangle recorded.
+ */
+function withAuxPieces(topology: MeshTopology, overlay: AuxOverlay, start: number): MeshTopology {
+  const meshEdges = topology.edgeAssignments.length;
+  const pieces = overlay.triangles.length;
+  const edgeIndices = new Uint32Array((meshEdges + pieces) * 2);
+  edgeIndices.set(topology.edgeIndices);
+  for (let i = 0; i < pieces * 2; i += 1)
+    edgeIndices[meshEdges * 2 + i] = start + overlay.pieces[i]!;
+  const edgeAssignments = new Uint8Array(meshEdges + pieces);
+  edgeAssignments.set(topology.edgeAssignments);
+  edgeAssignments.fill(EDGE_CODE.aux, meshEdges);
+  const auxEnds = new Uint8Array(meshEdges + pieces);
+  if (topology.auxEnds) auxEnds.set(topology.auxEnds);
+  auxEnds.set(overlay.ends, meshEdges);
+  const edgeTriangles = new Int32Array(meshEdges + pieces).fill(-1);
+  edgeTriangles.set(overlay.triangles, meshEdges);
+  return {
+    ...topology,
+    edgeIndices,
+    edgeAssignments,
+    auxEnds,
+    edgeTriangles,
+    virtual: { start, nodes: overlay.nodes, weights: overlay.weights },
+  };
 }
 
 // Interleaved edge-vertex layout: [this, a, b, side, assignment, shrink].
@@ -544,19 +607,30 @@ uniform float u_depthRange;
 uniform float u_camDist;
 uniform float u_perspectiveDepth;
 uniform float u_displacementScale;
+// CameraUniforms.principal: where the eye's axis meets the frame, in device px
+// from its centre, x right and y down. Zero is the centre.
+uniform vec2 u_principal;
 
 vec3 toView(vec3 world){
   return u_view * (world - u_center);
+}
+
+// The principal point in NDC, whose y is up.
+vec2 principalNdc(){
+  return vec2(u_principal.x, -u_principal.y) / (u_viewport * 0.5);
 }
 
 // One-point perspective: eye at +camDist along the view axis, so nearer points
 // (larger depth) magnify and farther ones shrink -> parallels converge.
 vec2 toNdc(vec3 view){
   float persp = u_camDist / max(u_camDist - view.z, 0.001);
-  return vec2(
+  vec2 ndc = vec2(
     view.x*persp*u_scale/(u_viewport.x*0.5),
     view.y*persp*u_scale/(u_viewport.y*0.5)
   );
+  // Chosen rather than always added, so a centred frame computes exactly what
+  // it did before the principal point existed.
+  return u_principal == vec2(0.0) ? ndc : ndc + principalNdc();
 }
 
 float toNdcDepth(float depth){
@@ -569,7 +643,9 @@ float toNdcDepth(float depth){
 }
 `;
 
-const FACE_VERT = `#version 300 es
+// Exported for the test that runs its projection as JS against the CPU's
+// (`projectionParity.test.ts`); WebGL2 does not exist in Node to link it.
+export const FACE_VERT = `#version 300 es
 precision highp float;
 uniform sampler2D u_lastPosition;
 uniform sampler2D u_originalPosition;
@@ -578,6 +654,8 @@ uniform int u_textureDim;
 ${VIEW_GLSL}
 out vec3 v_view;
 out float v_strain;
+// The point at rest, before the displacement: what a draw's tint clip is tested against.
+out vec3 v_rest;
 
 vec3 fetchPosition(int index){
   ivec2 texel = ivec2(index % u_textureDim, index / u_textureDim);
@@ -589,6 +667,7 @@ void main(){
   // velocityCalc stores this node's mean axial strain in the velocity alpha, the
   // same channel upstream reads back for its strain visualization.
   v_strain = texelFetch(u_lastVelocity, texel, 0).w;
+  v_rest = texelFetch(u_originalPosition, texel, 0).xyz;
   vec3 view = toView(fetchPosition(gl_VertexID));
   v_view = view;
   gl_Position = vec4(toNdc(view), toNdcDepth(view.z), 1.0);
@@ -596,14 +675,18 @@ void main(){
     float w = u_camDist - view.z;
     float near = u_camDist * 0.1;
     float far = u_camDist + 2.0 * u_depthRange;
-    gl_Position = vec4(view.xy * u_camDist * u_scale / (u_viewport * 0.5), (far + near) / (far - near) * w - 2.0 * far * near / (far - near), w);
+    vec2 clip = view.xy * u_camDist * u_scale / (u_viewport * 0.5);
+    // Times w, so the divide leaves toNdc's shift.
+    if (u_principal != vec2(0.0)) clip += principalNdc() * w;
+    gl_Position = vec4(clip, (far + near) / (far - near) * w - 2.0 * far * near / (far - near), w);
   }
 }`;
 
-const FACE_FRAG = `#version 300 es
+export const FACE_FRAG = `#version 300 es
 precision highp float;
 in vec3 v_view;
 in float v_strain;
+in vec3 v_rest;
 uniform vec3 u_frontColor;
 uniform vec3 u_backColor;
 uniform vec3 u_lightDir;
@@ -614,6 +697,11 @@ uniform float u_strainClip;
 // A highlight pass redraws chosen triangles mixed toward a tint; 0 elsewhere.
 uniform vec3 u_tintColor;
 uniform float u_tintMix;
+// A draw's clipped tint: where dot(plane.xyz, rest) + plane.w > 0, the paper
+// takes u_clipTint (rgb, mix) in place of the tint above; off while u_clipOn is 0.
+uniform float u_clipOn;
+uniform vec4 u_clipPlane;
+uniform vec4 u_clipTint;
 out vec4 fragColor;
 
 // Upstream colours strain with THREE.Color.setHSL(hue, 1, 0.5), so match that
@@ -642,7 +730,9 @@ void main(){
     float shade = u_lighting > 0.5 ? shadeFor(normal, u_lightDir) : 1.0;
     color = base*shade;
   }
-  fragColor = vec4(mix(color, u_tintColor, u_tintMix), u_alpha);
+  vec4 tint = vec4(u_tintColor, u_tintMix);
+  if (u_clipOn > 0.5 && dot(u_clipPlane.xyz, v_rest) + u_clipPlane.w > 0.0) tint = u_clipTint;
+  fragColor = vec4(mix(color, tint.rgb, tint.a), u_alpha);
 }`;
 
 // Creases are drawn as screen-space quads, not GL LINES: native line width is
@@ -665,6 +755,11 @@ in float a_shrink;     // erode flags: bit 1 = end A retreats, bit 2 = end B
 uniform sampler2D u_lastPosition;
 uniform sampler2D u_originalPosition;
 uniform int u_textureDim;
+// Vertices past the nodes: the ends of aux lines drawn on the paper. Two texels
+// each, the triangle's three nodes and then their weights.
+uniform sampler2D u_virtual;
+uniform int u_virtualStart;
+uniform int u_virtualDim;
 ${VIEW_GLSL}
 // Half of each kind's ribbon width, indexed by assignment code as the dash
 // arrays are: every line is drawn at its own pen's width.
@@ -697,9 +792,25 @@ float dashPhase(int kind, float len){
   return mod(u_dashRuns[base] * 0.5 - len * 0.5, total);
 }
 
-vec3 fetchPosition(int index){
+vec3 nodePosition(int index){
   ivec2 texel = ivec2(index % u_textureDim, index / u_textureDim);
   return u_displacementScale * texelFetch(u_lastPosition, texel, 0).xyz + texelFetch(u_originalPosition, texel, 0).xyz;
+}
+
+ivec2 virtualTexel(int at){
+  return ivec2(at % u_virtualDim, at / u_virtualDim);
+}
+
+// A node, or a point of a triangle placed by its weights, which ride the
+// triangle wherever the solver moves its nodes.
+vec3 fetchPosition(int index){
+  if (index < u_virtualStart) return nodePosition(index);
+  int at = (index - u_virtualStart) * 2;
+  vec3 nodes = texelFetch(u_virtual, virtualTexel(at), 0).xyz;
+  vec3 weights = texelFetch(u_virtual, virtualTexel(at + 1), 0).xyz;
+  return weights.x * nodePosition(int(nodes.x + 0.5)) +
+    weights.y * nodePosition(int(nodes.y + 0.5)) +
+    weights.z * nodePosition(int(nodes.z + 0.5));
 }
 
 // Shares toNdc with the face pass rather than restating it, so creases cannot
@@ -859,8 +970,12 @@ void main(){
  * `faceRange` the first would already have painted the faces the second wants.
  */
 export interface MeshDrawOptions {
-  /** Scoped coverage/mask pass. Applied after material state, reset after drawing. */
-  configureDrawState?: (gl: WebGL2RenderingContext) => void;
+  /**
+   * Scoped coverage/mask pass. Applied after material state, reset after
+   * drawing. Handed the context outside a batch and the batch's copy of its
+   * state inside one, so it must set state through its argument only.
+   */
+  configureDrawState?: (gl: DrawStateGl) => void;
   /**
    * Clear colour and depth before drawing. Pass `false` for every pass after the
    * first of a multi-pass frame.
@@ -872,6 +987,15 @@ export interface MeshDrawOptions {
    * rather than reading past the end.
    */
   faceRange?: { start: number; count: number };
+  /**
+   * A run of `topology.maskIndices` to draw in place of {@link faceRange}, in
+   * indices, clamped to that buffer as `faceRange` is to its own: on a mesh
+   * with none it draws nothing. The same program, uniforms and state as a
+   * face draw; only where its triangles are read from differs, and the face
+   * shader reads a vertex by its index alone (`gl_VertexID`), so a triangle
+   * copied there draws exactly as it does from `faceIndices`.
+   */
+  maskRange?: { start: number; count: number };
   /**
    * A contiguous run of `topology.edgeAssignments` to draw, in **edges**.
    *
@@ -893,6 +1017,29 @@ export interface MeshDrawOptions {
    * ink in a file.
    */
   highlight?: boolean;
+  /**
+   * Mix this draw's faces toward a colour: `[r, g, b, mix]`, each 0..1, laid
+   * over the lit paper exactly as the highlight is (`mix(paper, tint, mix)`).
+   *
+   * For a caller that draws its faces one range at a time and wants some of
+   * them tinted — a folded figure's moving set, or paper a fold refuses. Faces
+   * only; the creases of the same draw are untouched. Absent, or a mix of 0,
+   * draws the paper as it is, and costs nothing unless the draw before it was
+   * tinted.
+   */
+  tint?: readonly [number, number, number, number];
+  /**
+   * A tint for part of this draw's faces: where a point of the paper at rest
+   * (its `originalPosition`, before any displacement) lies on the positive
+   * side of `plane` — `[nx, ny, nz, w]`, `nx·x + ny·y + nz·z + w > 0` — the
+   * paper takes `tint` in place of {@link tint}. A fold's moving side, cut
+   * at the fold line across faces it crosses. Tested at rest, so a face keeps
+   * its cut wherever a displacement (a layer spread) moves it.
+   */
+  tintClip?: {
+    plane: readonly [number, number, number, number];
+    tint: readonly [number, number, number, number];
+  };
 }
 
 /**
@@ -921,6 +1068,8 @@ function clampRange(value: number, limit: number): number {
 export const DEFAULT_HIGHLIGHT_COLOR: readonly [number, number, number] = [0.38, 0.69, 0.94];
 /** How far a highlighted face is mixed toward its tint. */
 export const DEFAULT_HIGHLIGHT_MIX = 0.45;
+/** What the tint uniforms hold after a highlight pass: equal to no draw's tint. */
+const HIGHLIGHT_TINT_LOADED: readonly [number, number, number, number] = [NaN, NaN, NaN, NaN];
 
 export interface MeshRendererOptions {
   /** True perspective depth and interpolation for deformable spatial paper. */
@@ -941,10 +1090,18 @@ export class MeshRenderer {
   private readonly edgeBuffer: WebGLBuffer;
   private readonly faceVao: WebGLVertexArrayObject;
   private readonly edgeVao: WebGLVertexArrayObject;
+  /** `MeshTopology.maskIndices` on the GPU, behind a VAO of its own, or null for none. */
+  private readonly masks: {
+    elements: WebGLBuffer;
+    vao: WebGLVertexArrayObject;
+    count: number;
+  } | null;
   private readonly faceCount: number;
   private readonly edgeVertexCount: number;
   /** Ribbon vertex offset per source edge — see {@link buildEdgeQuads}. */
   private readonly edgeVertexStart: Uint32Array;
+  /** The drawn-on aux lines' ends (`MeshTopology.virtual`), or null for none. */
+  private readonly virtual: { texture: WebGLTexture; start: number; width: number } | null;
   private readonly textureDim: number;
   /** See {@link MeshRendererOptions.sheet}. */
   private readonly sheet: number;
@@ -957,37 +1114,58 @@ export class MeshRenderer {
   private highlightVao: WebGLVertexArrayObject | null = null;
   /** Indices (three per triangle) in the highlight buffer. */
   private highlightCount = 0;
+  /**
+   * The tint the face program's `u_tintColor`/`u_tintMix` hold now, or null
+   * while they mix nothing — so a run of untinted draws uploads nothing, and a
+   * tinted one only when it differs from the draw before it.
+   */
+  private loadedTint: readonly [number, number, number, number] | null = null;
+  /** The clipped tint the face program holds now (`u_clipOn` on), or null while it holds none. */
+  private loadedClip: NonNullable<MeshDrawOptions['tintClip']> | null = null;
   /** Scoped to one synchronous frame; nothing survives another context user. */
   private drawBatch: {
-    bound?: 'face' | 'edge';
+    /** The program and the VAO bound by the batch's last draw. */
+    program?: WebGLProgram;
+    vao?: WebGLVertexArrayObject;
     face?: { camera: CameraUniforms; settings: RenderSettings };
     edge?: {
       camera: CameraUniforms;
       settings: RenderSettings;
       inks: ReturnType<typeof rasterCreaseInk>[];
     };
+    /** The fixed-function state the batch has asked for and sent (`drawBatchState`). */
+    state: DrawBatchState;
   } | null = null;
 
-  /** Reuse pipeline uniforms across range draws of one immutable mesh/frame.
-   * The callback may call render and change fixed-function coverage/depth state,
-   * but must not change programs, VAOs or textures itself. Camera/settings
+  /** Reuse pipeline uniforms across range draws of one immutable mesh/frame,
+   * and send a draw's fixed-function state only where it changes.
+   * The callback may call render, and set coverage/depth state and clear
+   * through the copy it is handed, never on the context itself: the copy would
+   * not see it. It must not change programs, VAOs or textures. Camera/settings
    * objects must stay immutable within this scope. Ordinary renders never cache.
+   * While it runs, another mesh's draw, batch or construction on the context
+   * and every `GlCore` call that touches GL throw (`assertNoOpenDrawBatch`).
+   * The end puts the context back in its rest state (`restoreRestState`), the
+   * state the batch found.
    */
-  withDrawBatch(draw: () => void): void {
+  withDrawBatch(draw: (gl: DrawStateGl) => void): void {
     if (this.drawBatch) throw new Error('Nested mesh draw batch');
-    this.drawBatch = {};
+    const gl = this.gl;
+    const state = drawBatchState(gl);
+    this.drawBatch = { state };
+    let returned: unknown;
     try {
-      draw();
+      returned = draw(state);
     } finally {
       this.drawBatch = null;
-      const gl = this.gl;
-      gl.bindVertexArray(null);
-      gl.colorMask(true, true, true, true);
-      gl.depthMask(true);
-      gl.enable(gl.DEPTH_TEST);
-      gl.disable(gl.STENCIL_TEST);
-      gl.stencilMask(0xff);
-      gl.disable(gl.BLEND);
+      state.end();
+      restoreRestState(gl);
+    }
+    // An async callback type-checks as `(gl) => void`, but whatever it does
+    // after its first await runs after this end, on a closed copy and outside
+    // the batch: refuse it here, where its author will see it.
+    if (typeof (returned as { then?: unknown } | undefined)?.then === 'function') {
+      throw new Error('A mesh draw batch’s callback must not be async');
     }
   }
 
@@ -997,6 +1175,7 @@ export class MeshRenderer {
     options: MeshRendererOptions = {}
   ) {
     const gl = core.gl;
+    assertNoOpenDrawBatch(gl);
     this.gl = gl;
     this.textureDim = topology.textureDim;
     this.sheet = Math.max(0, options.sheet ?? 0);
@@ -1013,6 +1192,19 @@ export class MeshRenderer {
     this.faceElements = uploadElements(gl, topology.faceIndices);
     gl.bindVertexArray(this.faceVao);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.faceElements);
+
+    // The mask copy the same way: an element buffer and nothing else, in a
+    // VAO of its own, bound before the upload so the binding lands in it.
+    this.masks = null;
+    if (topology.maskIndices?.length) {
+      const vao = createVao(gl);
+      gl.bindVertexArray(vao);
+      this.masks = {
+        vao,
+        elements: uploadElements(gl, topology.maskIndices),
+        count: topology.maskIndices.length,
+      };
+    }
 
     // Edge pass: each drawn crease becomes a 2-triangle screen-space ribbon (6
     // vertices), interleaved as [this, a, b, side, assignment, shrink]. Facet
@@ -1034,6 +1226,7 @@ export class MeshRenderer {
     }
 
     gl.bindVertexArray(null);
+    this.virtual = uploadVirtualVertices(gl, topology.virtual);
   }
 
   /**
@@ -1043,6 +1236,8 @@ export class MeshRenderer {
    */
   setHighlightTriangles(triangles: ArrayLike<number> | null): void {
     const gl = this.gl;
+    // It binds VAOs, so a batch open now no longer knows which one is bound.
+    if (this.drawBatch) this.drawBatch.vao = undefined;
     if (this.highlightElements) gl.deleteBuffer(this.highlightElements);
     if (this.highlightVao) gl.deleteVertexArray(this.highlightVao);
     this.highlightElements = null;
@@ -1075,17 +1270,24 @@ export class MeshRenderer {
     options: MeshDrawOptions = {}
   ): void {
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    const batch = this.drawBatch;
+    if (!batch) assertNoOpenDrawBatch(gl);
+    // Fixed-function state goes to the batch's copy inside a batch, which sends
+    // only what changes just before each draw or clear (`drawBatchState`), and
+    // straight to the context outside one. Either way it is asked for in full,
+    // so a draw sees the same state in both.
+    const s: DrawStateGl = batch ? batch.state : gl;
+    s.bindFramebuffer(gl.FRAMEBUFFER, target);
     // The buffer may be larger than this render: it is shared by every inline
     // simulation window and sized to the largest of them, so each one draws into
     // the corner it needs.
-    gl.viewport(0, 0, camera.width, camera.height);
-    gl.colorMask(true, true, true, true);
-    gl.disable(gl.STENCIL_TEST);
-    gl.stencilMask(0xff);
-    gl.depthMask(true);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
+    s.viewport(0, 0, camera.width, camera.height);
+    s.colorMask(true, true, true, true);
+    s.disable(gl.STENCIL_TEST);
+    s.stencilMask(0xff);
+    s.depthMask(true);
+    s.enable(gl.DEPTH_TEST);
+    s.depthFunc(gl.LEQUAL);
     if (options.clear ?? true) {
       // Straight (non-premultiplied) alpha, matching the context GlCore requests,
       // so the colour is left alone and only the alpha decides what shows through
@@ -1105,6 +1307,8 @@ export class MeshRenderer {
       // only spelling that reads as "nothing here" under both interpretations.
       const backgroundAlpha = settings.backgroundAlpha ?? 1;
       const background = backgroundAlpha > 0 ? settings.background : TRANSPARENT;
+      // Straight to the context even in a batch: no draw reads them, and a
+      // batch's own clears (`renderSpatialMesh`'s) clear stencil alone.
       gl.clearColor(background[0], background[1], background[2], backgroundAlpha);
       gl.clearDepth(1);
       // Scissored to the viewport, because `clear` otherwise ignores it and
@@ -1121,31 +1325,39 @@ export class MeshRenderer {
       // leaves through `createImageBitmap(canvas, 0, h - height, width, height)`,
       // exactly this rect. Keeping a previous window's pixels out of this one's
       // crop is what the clear is for, and clearing the crop does that.
-      gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(0, 0, camera.width, camera.height);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.disable(gl.SCISSOR_TEST);
+      s.enable(gl.SCISSOR_TEST);
+      s.scissor(0, 0, camera.width, camera.height);
+      s.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      s.disable(gl.SCISSOR_TEST);
     }
 
     const translucent = settings.faceAlpha < 1;
+    /** Whether a pass of this render blends, and so set the blend function. */
+    let blended = false;
     if (settings.showFaces) {
       if (translucent) {
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.depthMask(false);
+        s.enable(gl.BLEND);
+        s.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        s.depthMask(false);
+        blended = true;
       } else {
-        gl.disable(gl.BLEND);
-        gl.depthMask(true);
+        s.disable(gl.BLEND);
+        s.depthMask(true);
       }
-      const batch = this.drawBatch;
-      if (batch?.bound !== 'face') {
-        gl.bindVertexArray(this.faceVao);
-        gl.useProgram(this.faceProgram);
-        if (batch) batch.bound = 'face';
-      }
+      // A run of the mask copy reads its triangles through the mask VAO, any
+      // other draw through the face VAO: one program and its uniforms either way.
+      const masked = options.maskRange !== undefined;
+      const range = masked ? options.maskRange : options.faceRange;
+      const limit = masked ? (this.masks?.count ?? 0) : this.faceCount;
+      this.bind(this.faceProgram, masked && this.masks ? this.masks.vao : this.faceVao);
       if (batch?.face?.camera !== camera || batch.face.settings !== settings) {
         this.bindCommon(this.faceProgram, this.faceUniforms, camera);
-        this.setFloat(this.faceProgram, this.faceUniforms, 'u_displacementScale', settings.displacementScale ?? 1);
+        this.setFloat(
+          this.faceProgram,
+          this.faceUniforms,
+          'u_displacementScale',
+          settings.displacementScale ?? 1
+        );
         this.setVec3(this.faceProgram, this.faceUniforms, 'u_frontColor', settings.frontColor);
         this.setVec3(this.faceProgram, this.faceUniforms, 'u_backColor', settings.backColor);
         this.setVec3(this.faceProgram, this.faceUniforms, 'u_lightDir', settings.lightDir);
@@ -1164,17 +1376,22 @@ export class MeshRenderer {
           settings.strainClip ?? 5
         );
         this.setFloat(this.faceProgram, this.faceUniforms, 'u_tintMix', 0);
+        this.loadedTint = null;
+        this.setFloat(this.faceProgram, this.faceUniforms, 'u_clipOn', 0);
+        this.loadedClip = null;
         if (batch) batch.face = { camera, settings };
       }
+      this.loadTint(options.tint && options.tint[3] > 0 ? options.tint : null);
+      this.loadClip(options.tintClip ?? null);
 
-      const first = clampRange(options.faceRange?.start ?? 0, this.faceCount);
-      const count = clampRange(
-        options.faceRange?.count ?? this.faceCount - first,
-        this.faceCount - first
-      );
-      // UNSIGNED_INT indices, so the byte offset is four per index.
-      options.configureDrawState?.(gl);
-      if (count > 0) gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4);
+      const first = clampRange(range?.start ?? 0, limit);
+      const count = clampRange(range?.count ?? limit - first, limit - first);
+      options.configureDrawState?.(s);
+      if (count > 0) {
+        batch?.state.flush();
+        // UNSIGNED_INT indices, so the byte offset is four per index.
+        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4);
+      }
 
       // The same triangles through the same shader, so they land at the same
       // depth and LEQUAL lets them over: a highlighted face that is hidden stays
@@ -1183,7 +1400,7 @@ export class MeshRenderer {
         gl.bindVertexArray(this.highlightVao);
         // Highlight changes the bound VAO and tint uniforms.
         if (batch) {
-          batch.bound = undefined;
+          batch.vao = this.highlightVao;
           batch.face = undefined;
         }
         this.setVec3(
@@ -1198,6 +1415,12 @@ export class MeshRenderer {
           'u_tintMix',
           settings.highlightMix ?? DEFAULT_HIGHLIGHT_MIX
         );
+        // Not a tint any draw asked for, so the next tinted draw always uploads.
+        this.loadedTint = HIGHLIGHT_TINT_LOADED;
+        // The highlight is the whole triangle's: no clip.
+        this.setFloat(this.faceProgram, this.faceUniforms, 'u_clipOn', 0);
+        this.loadedClip = null;
+        batch?.state.flush();
         gl.drawElements(gl.TRIANGLES, this.highlightCount, gl.UNSIGNED_INT, 0);
       }
     }
@@ -1206,38 +1429,47 @@ export class MeshRenderer {
       // Each kind at its own pen's width in device pixels, by assignment code,
       // through the same frame shrink and raster floor, so an inline window
       // thins all four alike. camera.width is device px.
-      const batch = this.drawBatch;
       const cached = batch?.edge;
       const reuse = cached?.camera === camera && cached.settings === settings;
-      const inks = reuse ? cached.inks : creaseWidthsPx(settings).map((widthPx) =>
-        rasterCreaseInk(widthPx, settings, camera.width, camera.height)
-      );
+      const inks = reuse
+        ? cached.inks
+        : creaseWidthsPx(settings).map((widthPx) =>
+            rasterCreaseInk(widthPx, settings, camera.width, camera.height)
+          );
       const showAux = settings.showAux ?? false;
       // A hidden aux ribbon is clipped before it reaches a fragment, so its
       // alpha has nothing to blend.
       const faded = inks.some((ink, code) => ink.alpha < 1 && (showAux || code !== EDGE_CODE.aux));
       if (faded) {
-        gl.enable(gl.BLEND);
+        s.enable(gl.BLEND);
         // Colour blends against what is behind, but coverage must not: scaling
         // the frame's own alpha by a faded crease's would punch a hole through
         // the paper on a transparent-backed window.
-        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        s.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         // A crease this faint has nothing to occlude, and writing depth would
         // order the translucent ribbons against each other.
-        gl.depthMask(false);
+        s.depthMask(false);
+        blended = true;
       } else {
-        gl.disable(gl.BLEND);
-        gl.depthMask(settings.creaseWritesDepth ?? true);
+        s.disable(gl.BLEND);
+        s.depthMask(settings.creaseWritesDepth ?? true);
       }
-      if (batch?.bound !== 'edge') {
-        gl.bindVertexArray(this.edgeVao);
-        gl.useProgram(this.edgeProgram);
-        if (batch) batch.bound = 'edge';
-      }
+      this.bind(this.edgeProgram, this.edgeVao);
       if (!reuse) {
         this.bindCommon(this.edgeProgram, this.edgeUniforms, camera);
-        this.setFloat(this.edgeProgram, this.edgeUniforms, 'u_displacementScale', settings.displacementScale ?? 1);
-        this.setVec3(this.edgeProgram, this.edgeUniforms, 'u_mountainColor', settings.mountainColor);
+        this.bindVirtual();
+        this.setFloat(
+          this.edgeProgram,
+          this.edgeUniforms,
+          'u_displacementScale',
+          settings.displacementScale ?? 1
+        );
+        this.setVec3(
+          this.edgeProgram,
+          this.edgeUniforms,
+          'u_mountainColor',
+          settings.mountainColor
+        );
         this.setVec3(this.edgeProgram, this.edgeUniforms, 'u_valleyColor', settings.valleyColor);
         this.setVec3(this.edgeProgram, this.edgeUniforms, 'u_borderColor', settings.borderColor);
         this.setVec3(
@@ -1279,23 +1511,41 @@ export class MeshRenderer {
 
       const edges = this.edgeVertexStart.length - 1;
       const firstEdge = clampRange(options.edgeRange?.start ?? 0, edges);
-      const edgeCount = clampRange(options.edgeRange?.count ?? edges - firstEdge, edges - firstEdge);
+      const edgeCount = clampRange(
+        options.edgeRange?.count ?? edges - firstEdge,
+        edges - firstEdge
+      );
       const firstVertex = this.edgeVertexStart[firstEdge]!;
       const vertexCount = this.edgeVertexStart[firstEdge + edgeCount]! - firstVertex;
-      options.configureDrawState?.(gl);
-      if (vertexCount > 0) gl.drawArrays(gl.TRIANGLES, firstVertex, vertexCount);
+      options.configureDrawState?.(s);
+      if (vertexCount > 0) {
+        batch?.state.flush();
+        gl.drawArrays(gl.TRIANGLES, firstVertex, vertexCount);
+      }
     }
 
-    gl.depthMask(true);
-    gl.colorMask(true, true, true, true);
-    gl.disable(gl.STENCIL_TEST);
-    gl.stencilMask(0xff);
+    // Inside a batch these are asks that the next draw's own replace, since
+    // every render asks each of them before it draws, and so cost nothing; the
+    // batch's end puts the context back (`restoreRestState`).
+    s.depthMask(true);
+    s.colorMask(true, true, true, true);
+    s.disable(gl.STENCIL_TEST);
+    s.stencilMask(0xff);
     // Back to the state GlCore established at context creation. The solver's
     // compute passes share this context and never set blending themselves, so a
     // pass left enabled here would silently blend the next solve step into the
     // last one instead of replacing it.
-    gl.disable(gl.BLEND);
-    if (!this.drawBatch) gl.bindVertexArray(null);
+    s.disable(gl.BLEND);
+    // And the blend function back to GL's own, which no other user of this
+    // context sets: a draw batch puts back the state it found, and can know the
+    // blend function it found only if every blended render outside a batch puts
+    // it back too. No draw reads it with blending off, so no picture changes.
+    // Not inside a batch, where it would be no free ask: an unblended draw asks
+    // for no blend function, so the next one would send this, and the next
+    // blended draw its own function again. The batch's end puts it back instead
+    // (`restoreRestState`).
+    if (blended && !batch) s.blendFunc(gl.ONE, gl.ZERO);
+    if (!batch) gl.bindVertexArray(null);
   }
 
   dispose(): void {
@@ -1306,8 +1556,52 @@ export class MeshRenderer {
     gl.deleteBuffer(this.edgeBuffer);
     gl.deleteVertexArray(this.faceVao);
     gl.deleteVertexArray(this.edgeVao);
+    if (this.masks) {
+      gl.deleteBuffer(this.masks.elements);
+      gl.deleteVertexArray(this.masks.vao);
+    }
+    if (this.virtual) gl.deleteTexture(this.virtual.texture);
     if (this.highlightElements) gl.deleteBuffer(this.highlightElements);
     if (this.highlightVao) gl.deleteVertexArray(this.highlightVao);
+  }
+
+  /**
+   * Make `program` and `vao` current. Inside a draw batch, only what the
+   * batch's last draw left different: a run of mask draws and paints switches
+   * the VAO alone, since both use the face program.
+   */
+  private bind(program: WebGLProgram, vao: WebGLVertexArrayObject): void {
+    const gl = this.gl;
+    const batch = this.drawBatch;
+    if (batch?.vao !== vao) {
+      gl.bindVertexArray(vao);
+      if (batch) batch.vao = vao;
+    }
+    if (batch?.program !== program) {
+      gl.useProgram(program);
+      if (batch) batch.program = program;
+    }
+  }
+
+  /**
+   * The drawn-on aux lines' table on unit 3, past the three `bindCommon` fills.
+   * A mesh with none starts its virtual vertices past every index, so the
+   * shader never reads the sampler and it can stay on unit 0.
+   */
+  private bindVirtual(): void {
+    const gl = this.gl;
+    if (this.virtual) {
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, this.virtual.texture);
+    }
+    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_virtual', this.virtual ? 3 : 0);
+    this.setInt(
+      this.edgeProgram,
+      this.edgeUniforms,
+      'u_virtualStart',
+      this.virtual?.start ?? NO_VIRTUAL_VERTICES
+    );
+    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_virtualDim', this.virtual?.width ?? 1);
   }
 
   private bindCommon(
@@ -1334,9 +1628,68 @@ export class MeshRenderer {
     this.setMat3(program, cache, 'u_view', camera.rotation);
     this.setFloat(program, cache, 'u_scale', camera.scale);
     this.setVec2(program, cache, 'u_viewport', [camera.width, camera.height]);
+    // Always uploaded: a uniform keeps its value, so a centred camera after a
+    // shifted one has to put the zero back.
+    this.setVec2(
+      program,
+      cache,
+      'u_principal',
+      camera.principal ? [camera.principal[0], camera.principal[1]] : [0, 0]
+    );
     this.setFloat(program, cache, 'u_depthRange', camera.depthRange);
     this.setFloat(program, cache, 'u_camDist', camera.camDist);
     this.setFloat(program, cache, 'u_perspectiveDepth', this.perspectiveDepth ? 1 : 0);
+  }
+
+  /** Put `tint` in the face program's tint uniforms, unless they hold it already. */
+  private loadTint(tint: readonly [number, number, number, number] | null): void {
+    const loaded = this.loadedTint;
+    if (!tint && !loaded) return;
+    if (tint && loaded && tint.every((value, i) => value === loaded[i])) return;
+    if (tint)
+      this.setVec3(this.faceProgram, this.faceUniforms, 'u_tintColor', [tint[0], tint[1], tint[2]]);
+    this.setFloat(this.faceProgram, this.faceUniforms, 'u_tintMix', tint ? tint[3] : 0);
+    // A copy, so a caller reusing its array cannot make a stale upload look current.
+    this.loadedTint = tint ? [tint[0], tint[1], tint[2], tint[3]] : null;
+  }
+
+  /** Put `clip` in the face program's clip uniforms, unless they hold it already; null turns it off. */
+  private loadClip(clip: NonNullable<MeshDrawOptions['tintClip']> | null): void {
+    const loaded = this.loadedClip;
+    if (!clip && !loaded) return;
+    if (
+      clip &&
+      loaded &&
+      clip.plane.every((value, i) => value === loaded.plane[i]) &&
+      clip.tint.every((value, i) => value === loaded.tint[i])
+    ) {
+      return;
+    }
+    const gl = this.gl;
+    if (clip) {
+      gl.uniform4f(
+        this.location(this.faceProgram, this.faceUniforms, 'u_clipPlane'),
+        clip.plane[0],
+        clip.plane[1],
+        clip.plane[2],
+        clip.plane[3]
+      );
+      gl.uniform4f(
+        this.location(this.faceProgram, this.faceUniforms, 'u_clipTint'),
+        clip.tint[0],
+        clip.tint[1],
+        clip.tint[2],
+        clip.tint[3]
+      );
+    }
+    this.setFloat(this.faceProgram, this.faceUniforms, 'u_clipOn', clip ? 1 : 0);
+    // A copy, as the tint's is.
+    this.loadedClip = clip
+      ? {
+          plane: [...clip.plane] as [number, number, number, number],
+          tint: [...clip.tint] as [number, number, number, number],
+        }
+      : null;
   }
 
   private setDash(dash: CreaseDash | undefined, scale: number): void {
@@ -1362,13 +1715,28 @@ export class MeshRenderer {
     return location;
   }
 
-  private setInt(p: WebGLProgram, c: Map<string, WebGLUniformLocation | null>, n: string, v: number): void {
+  private setInt(
+    p: WebGLProgram,
+    c: Map<string, WebGLUniformLocation | null>,
+    n: string,
+    v: number
+  ): void {
     this.gl.uniform1i(this.location(p, c, n), v);
   }
-  private setFloat(p: WebGLProgram, c: Map<string, WebGLUniformLocation | null>, n: string, v: number): void {
+  private setFloat(
+    p: WebGLProgram,
+    c: Map<string, WebGLUniformLocation | null>,
+    n: string,
+    v: number
+  ): void {
     this.gl.uniform1f(this.location(p, c, n), v);
   }
-  private setVec2(p: WebGLProgram, c: Map<string, WebGLUniformLocation | null>, n: string, v: [number, number]): void {
+  private setVec2(
+    p: WebGLProgram,
+    c: Map<string, WebGLUniformLocation | null>,
+    n: string,
+    v: [number, number]
+  ): void {
     this.gl.uniform2f(this.location(p, c, n), v[0], v[1]);
   }
   private setVec3(
@@ -1394,7 +1762,11 @@ export class MeshRenderer {
   }
 }
 
-function compile(gl: WebGL2RenderingContext, vertexSource: string, fragmentSource: string): WebGLProgram {
+function compile(
+  gl: WebGL2RenderingContext,
+  vertexSource: string,
+  fragmentSource: string
+): WebGLProgram {
   const vertex = compileShader(gl, gl.VERTEX_SHADER, vertexSource);
   const fragment = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
   const program = gl.createProgram();
@@ -1423,6 +1795,64 @@ function compileShader(gl: WebGL2RenderingContext, type: number, source: string)
     throw new Error(`Mesh shader failed to compile: ${info}`);
   }
   return shader;
+}
+
+/** Where a mesh with no drawn-on aux lines starts them: past every index. */
+const NO_VIRTUAL_VERTICES = 0x7fffffff;
+
+/**
+ * The virtual vertices as an RGBA32F table the edge shader reads with
+ * `texelFetch`: two texels each, the triangle's nodes and then their weights,
+ * row by row. Null when there are none.
+ */
+export function virtualVertexTexels(
+  virtual: VirtualVertices,
+  maxWidth: number
+): { data: Float32Array; width: number; height: number } | null {
+  const count = Math.floor(virtual.weights.length / 3);
+  if (count === 0) return null;
+  const texels = count * 2;
+  const width = Math.max(1, Math.min(texels, maxWidth));
+  const height = Math.ceil(texels / width);
+  const data = new Float32Array(width * height * 4);
+  for (let vertex = 0; vertex < count; vertex += 1) {
+    for (let k = 0; k < 3; k += 1) {
+      data[vertex * 8 + k] = virtual.nodes[vertex * 3 + k]!;
+      data[vertex * 8 + 4 + k] = virtual.weights[vertex * 3 + k]!;
+    }
+  }
+  return { data, width, height };
+}
+
+function uploadVirtualVertices(
+  gl: WebGL2RenderingContext,
+  virtual: VirtualVertices | undefined
+): { texture: WebGLTexture; start: number; width: number } | null {
+  const table =
+    virtual && virtualVertexTexels(virtual, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+  if (!virtual || !table) return null;
+  const texture = gl.createTexture();
+  if (!texture) throw new Error('Unable to create the aux line texture');
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  // No mipmaps: with the default filter a float texture is incomplete, and
+  // texelFetch reads zeros from it.
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA32F,
+    table.width,
+    table.height,
+    0,
+    gl.RGBA,
+    gl.FLOAT,
+    table.data
+  );
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  return { texture, start: virtual.start, width: table.width };
 }
 
 function uploadElements(gl: WebGL2RenderingContext, data: Uint32Array): WebGLBuffer {

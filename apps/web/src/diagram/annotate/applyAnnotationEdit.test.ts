@@ -25,8 +25,11 @@ const state = () => useWorkspaceStore.getState();
 const annotations = () => stepsIn(state().diagram!)[0]!.annotations as KnownDiagramAnnotation[];
 
 function stepWith(list: KnownDiagramAnnotation[]): string {
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
-  state().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length }]);
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
+  state().addDiagramPictures([
+    { id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length },
+  ]);
   const stepId = state().diagramSelectedStepId!;
   state().editDiagramAnnotations(stepId, 'Add annotation', () => list);
   return stepId;
@@ -58,20 +61,35 @@ describe('applyAnnotationEdit', () => {
 
   it('counts each flip that turns a mark over, by its kind as the events spell it and the way it went', () => {
     const stepId = stepWith([
-      { id: 's', kind: 'white-arrow', from: [0.2, 0.5], to: [0.6, 0.4], path: [{ at: [0.2, 0.5] }, { at: [0.6, 0.4] }], width: 'narrow', tail: 'square', fill: 'black' },
+      {
+        id: 's',
+        kind: 'white-arrow',
+        from: [0.2, 0.5],
+        to: [0.6, 0.4],
+        path: [{ at: [0.2, 0.5] }, { at: [0.6, 0.4] }],
+        width: 'narrow',
+        tail: 'square',
+        fill: 'black',
+      },
       { id: 'l', kind: 'valley-line', from: [0.2, 0.7], to: [0.6, 0.7] },
     ]);
     const past = state().diagramHistory.past.length;
-    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('flip-vertical', 's'))).toBe(true);
+    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('flip-vertical', 's'))).toBe(
+      true
+    );
     expect(state().diagramHistory.past).toHaveLength(past + 1);
     expect(state().diagramHistory.past.at(-1)?.label).toBe('Flip vertical');
     // A level line turned over top to bottom is itself: nothing changed, nothing counted.
-    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('flip-vertical', 'l'))).toBe(false);
+    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('flip-vertical', 'l'))).toBe(
+      false
+    );
     expect(tracked.trackDiagramAnnotationFlipped.mock.calls).toEqual([['solid_arrow', 'vertical']]);
   });
 
   it('counts an arc shaped once, by the gesture that shaped it, and never the edits after', () => {
-    const stepId = stepWith([{ id: 'm', kind: 'mountain-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: ARROW_BEND }]);
+    const stepId = stepWith([
+      { id: 'm', kind: 'mountain-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: ARROW_BEND },
+    ]);
     const past = state().diagramHistory.past.length;
     expect(applyAnnotationEdit(state(), stepId, nudgePathNodeEdit('m', 1, [0.01, 0]))).toBe(true);
     expect(annotations()[0]!.path).toHaveLength(2);
@@ -83,20 +101,36 @@ describe('applyAnnotationEdit', () => {
   });
 
   it('counts a fold-and-unfold arrow shaped once, by the gesture and the half it touched, and again after a Reset', () => {
-    const unfold: KnownDiagramAnnotation = { id: 'u', kind: 'fold-unfold-arrow', from: [0.2, 0.3], to: [0.6, 0.3], bend: ARROW_BEND };
+    const unfold: KnownDiagramAnnotation = {
+      id: 'u',
+      kind: 'fold-unfold-arrow',
+      from: [0.2, 0.3],
+      to: [0.6, 0.3],
+      bend: ARROW_BEND,
+    };
     const stepId = stepWith([unfold]);
     // The outgoing half first: both halves are written, and the arrow counted as shaped there.
     applyAnnotationEdit(state(), stepId, nudgePathNodeEdit('u', 0, [0.01, 0]));
     expect(annotations()[0]!.back).toBeDefined();
-    expect(tracked.trackDiagramArrowShaped.mock.calls).toEqual([['fold_unfold_arrow', 'nudge', 'out']]);
+    expect(tracked.trackDiagramArrowShaped.mock.calls).toEqual([
+      ['fold_unfold_arrow', 'nudge', 'out'],
+    ]);
     // Then a node on the return (the third: tail, tip, the return's end): shaped already.
     applyAnnotationEdit(state(), stepId, nudgePathNodeEdit('u', 2, [0, 0.01]));
     expect(tracked.trackDiagramArrowShaped).toHaveBeenCalledOnce();
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('reset-path', 'u', { frame: { width: 1, height: 1 } }));
+    applyAnnotationEdit(
+      state(),
+      stepId,
+      annotationActionEdit('reset-path', 'u', { frame: { width: 1, height: 1 } })
+    );
     expect(annotations()[0]!.back).toBeUndefined();
     // The return first, after a Reset; the tip moved counts as the outgoing half's.
     applyAnnotationEdit(state(), stepId, annotationActionEdit('add-node', 'u', { node: 1 }));
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('reset-path', 'u', { frame: { width: 1, height: 1 } }));
+    applyAnnotationEdit(
+      state(),
+      stepId,
+      annotationActionEdit('reset-path', 'u', { frame: { width: 1, height: 1 } })
+    );
     applyAnnotationEdit(state(), stepId, nudgePathNodeEdit('u', 1, [0, 0.01]));
     expect(tracked.trackDiagramArrowShaped.mock.calls).toEqual([
       ['fold_unfold_arrow', 'nudge', 'out'],
@@ -106,7 +140,9 @@ describe('applyAnnotationEdit', () => {
   });
 
   it('counts an arc shaped again after a Reset, and not the Reset', () => {
-    const stepId = stepWith([{ id: 'f', kind: 'fold-unfold-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: 0.5 }]);
+    const stepId = stepWith([
+      { id: 'f', kind: 'fold-unfold-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: 0.5 },
+    ]);
     applyAnnotationEdit(state(), stepId, annotationActionEdit('corner-node', 'f', { node: 1 }));
     applyAnnotationEdit(state(), stepId, annotationActionEdit('reset-path', 'f'));
     expect(annotations()[0]!.path).toBeUndefined();
@@ -118,9 +154,20 @@ describe('applyAnnotationEdit', () => {
   });
 
   it('counts a white arrow shaped once it is no longer the straight one it was laid as, and again after a Reset', () => {
-    const straight = [{ at: [0.2, 0.5] as [number, number] }, { at: [0.6, 0.5] as [number, number] }];
+    const straight = [
+      { at: [0.2, 0.5] as [number, number] },
+      { at: [0.6, 0.5] as [number, number] },
+    ];
     const stepId = stepWith([
-      { id: 'w', kind: 'white-arrow', from: [0.2, 0.5], to: [0.6, 0.5], path: straight, width: 'regular', tail: 'pointed' },
+      {
+        id: 'w',
+        kind: 'white-arrow',
+        from: [0.2, 0.5],
+        to: [0.6, 0.5],
+        path: straight,
+        width: 'regular',
+        tail: 'pointed',
+      },
     ]);
     applyAnnotationEdit(state(), stepId, annotationActionEdit('add-node', 'w', { node: 0 }));
     expect(annotations()[0]!.path).toHaveLength(3);
@@ -140,9 +187,13 @@ describe('applyAnnotationEdit', () => {
   });
 
   it('counts nothing for an edit that changed nothing, deleted the arrow, or was not a shaping one', () => {
-    const stepId = stepWith([{ id: 'v', kind: 'valley-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: ARROW_BEND }]);
+    const stepId = stepWith([
+      { id: 'v', kind: 'valley-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: ARROW_BEND },
+    ]);
     // A 60° arc has no node between its ends to make a corner of.
-    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('corner-node', 'v', { node: 0 }))).toBe(false);
+    expect(
+      applyAnnotationEdit(state(), stepId, annotationActionEdit('corner-node', 'v', { node: 0 }))
+    ).toBe(false);
     applyAnnotationEdit(state(), stepId, annotationActionEdit('flip-arc', 'v'));
     expect(annotations()[0]!.bend).toBeCloseTo(-ARROW_BEND, 12);
     // Its last node out of two: the arrow goes, unshaped.
@@ -152,7 +203,9 @@ describe('applyAnnotationEdit', () => {
   });
 
   it('selects the node the edit names, on the arrow selected', () => {
-    const stepId = stepWith([{ id: 'v', kind: 'valley-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: ARROW_BEND }]);
+    const stepId = stepWith([
+      { id: 'v', kind: 'valley-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: ARROW_BEND },
+    ]);
     state().selectDiagramAnnotation('v');
     applyAnnotationEdit(state(), stepId, annotationActionEdit('add-node', 'v', { node: 0 }));
     expect(state().diagramSelectedPathNode).toEqual({ annotationId: 'v', node: 1, nodes: 3 });

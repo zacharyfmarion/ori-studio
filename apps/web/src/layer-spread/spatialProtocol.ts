@@ -1,12 +1,6 @@
-import type {
-  SpatialSpreadInput,
-  SpatialSpreadSolution,
-} from '../cp-workspace/folded/folded3dMaterial';
+import type { SpatialSpreadInput, SpatialSpreadSolution } from '../paper3d/folded3dMaterial';
 
-export function validSpatialSolution(
-  s: SpatialSpreadSolution,
-  input: SpatialSpreadInput
-): boolean {
+export function validSpatialSolution(s: SpatialSpreadSolution, input: SpatialSpreadInput): boolean {
   return (
     !!s &&
     s.version === 'spatial-vector-v1' &&

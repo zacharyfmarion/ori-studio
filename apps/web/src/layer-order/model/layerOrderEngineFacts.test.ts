@@ -11,13 +11,23 @@ import {
   type LayerOpened,
   type LayerRestored,
 } from '../engine/layerOrderWire';
-import { commitFacts, explainFacts, openFacts, previewFacts, shownFacts, stepFacts } from './layerOrderEngineFacts';
+import {
+  commitFacts,
+  explainFacts,
+  openFacts,
+  previewFacts,
+  shownFacts,
+  stepFacts,
+} from './layerOrderEngineFacts';
 
 const STACKS = {
   front: { offsets: Uint32Array.of(0, 2, 3), faces: Uint32Array.of(0, 1, 2) },
   back: { offsets: Uint32Array.of(0, 2, 3), faces: Uint32Array.of(1, 0, 2) },
 };
-const changedSpots = (front: number[]) => ({ front: Uint32Array.from(front), back: new Uint32Array() });
+const changedSpots = (front: number[]) => ({
+  front: Uint32Array.from(front),
+  back: new Uint32Array(),
+});
 /** The order on screen as `layer_order` packs it, read by the hook after an open, a commit or a step. */
 const ORDER = Uint8Array.of(0b101);
 
@@ -44,7 +54,13 @@ describe('the engine’s answers as the model reads them', () => {
       constraints: [],
       restore: null,
       letterOrder,
+      holds: null,
     });
+  });
+
+  it('an open for a host that offers the Hold still pin: each face’s pose as the hook read it', () => {
+    const holds = [{ side: 'front' as const, paneTurnDeg: 0, spot: { x: 1, y: 2 } }, null];
+    expect(openFacts(OPENED, STACKS, null, [], ORDER, holds).holds).toBe(holds);
   });
 
   it('a restore: its constraints, and each carried row’s faces as they are now; a gone face is null', () => {
@@ -123,7 +139,9 @@ describe('the engine’s answers as the model reads them', () => {
   it('the engine contract’s shapes too: no handle, and a restore’s constraints as tuples', () => {
     const { session: _session, ...opened } = OPENED;
     const letterOrder = [0, 1, 2, 3, 4, 5, 6];
-    expect(openFacts(opened, STACKS, null, letterOrder, ORDER)).toEqual(openFacts(OPENED, STACKS, null, letterOrder, ORDER));
+    expect(openFacts(opened, STACKS, null, letterOrder, ORDER)).toEqual(
+      openFacts(OPENED, STACKS, null, letterOrder, ORDER)
+    );
     const restored = {
       ...opened,
       constraints: [[4, 5, -1]] as const,
@@ -139,7 +157,14 @@ describe('the engine’s answers as the model reads them', () => {
   it('a check’s verdicts, with the clash’s indices and faces as plain arrays', () => {
     const changed = changedSpots([1]);
     expect(
-      previewFacts({ verdict: 'fits', token: 4, changed, stacks: STACKS, stage: 'seeds_first', nodes: 9 })
+      previewFacts({
+        verdict: 'fits',
+        token: 4,
+        changed,
+        stacks: STACKS,
+        stage: 'seeds_first',
+        nodes: 9,
+      })
     ).toEqual({ verdict: 'fits', token: 4, changed, stacks: STACKS });
     expect(
       previewFacts({
@@ -149,9 +174,18 @@ describe('the engine’s answers as the model reads them', () => {
         constraints: Uint32Array.of(0, 1),
       })
     ).toEqual({ verdict: 'cant_fit', constraints: [0, 1] });
-    expect(previewFacts({ verdict: 'timed_out', limit: 'deadline', nodes: 3 })).toEqual({ verdict: 'timed_out' });
+    expect(previewFacts({ verdict: 'timed_out', limit: 'deadline', nodes: 3 })).toEqual({
+      verdict: 'timed_out',
+    });
 
-    const committed = { changed, stacks: STACKS, open_pairs: Uint32Array.of(4, 5), stage: 'unchanged', nodes: 0, adopted: true } as const;
+    const committed = {
+      changed,
+      stacks: STACKS,
+      open_pairs: Uint32Array.of(4, 5),
+      stage: 'unchanged',
+      nodes: 0,
+      adopted: true,
+    } as const;
     expect(commitFacts({ verdict: 'committed', ...committed }, ORDER)).toEqual({
       verdict: 'committed',
       changed,

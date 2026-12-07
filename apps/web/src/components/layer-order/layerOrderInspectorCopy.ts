@@ -47,6 +47,12 @@ const SLOT_MARKS = { subject: '', verb: '', objects: '' } as const;
 export interface LayerHintContext {
   /** Some of the faces on offer are tinted but unlettered at this zoom (D7's addition). */
   readonly unlettered: boolean;
+  /**
+   * The primary pointer is a mouse or a trackpad, so Shift+click can pick
+   * several objects without adding, and the object step's hint says so. A
+   * finger has no Shift to hold.
+   */
+  readonly shiftPicks: boolean;
 }
 
 export interface LayerOrderCopy {
@@ -120,7 +126,9 @@ export function layerOrderCopy(
     const parts: LayerSentencePart[] = [];
     let text = '';
     for (const char of marked) {
-      const slot = (Object.keys(SLOT_MARKS) as (keyof typeof SLOT_MARKS)[]).find((key) => SLOT_MARKS[key] === char);
+      const slot = (Object.keys(SLOT_MARKS) as (keyof typeof SLOT_MARKS)[]).find(
+        (key) => SLOT_MARKS[key] === char
+      );
       if (!slot) {
         text += char;
         continue;
@@ -152,10 +160,14 @@ export function layerOrderCopy(
       case 'face_gone': {
         const { sentence: view } = value;
         if (value.gone === 'subject' && view.verb !== null) {
-          return t('dialogs:layerOrder.reason.subjectGone', 'Not applied: the face {{verb}} {{objects}} no longer exists.', {
-            verb: verb(view.verb),
-            objects: objects(view.objects),
-          });
+          return t(
+            'dialogs:layerOrder.reason.subjectGone',
+            'Not applied: the face {{verb}} {{objects}} no longer exists.',
+            {
+              verb: verb(view.verb),
+              objects: objects(view.objects),
+            }
+          );
         }
         if (value.gone === 'object' && view.subject !== null) {
           // A row's verb is read from its object's side, which a gone object no longer has: it is
@@ -169,40 +181,70 @@ export function layerOrderCopy(
         return t('dialogs:layerOrder.reason.bothGone', 'Not applied: its faces no longer exist.');
       }
       case 'same_face':
-        return t('dialogs:layerOrder.reason.sameFace', 'Not applied: its two faces are one face now.');
+        return t(
+          'dialogs:layerOrder.reason.sameFace',
+          'Not applied: its two faces are one face now.'
+        );
       case 'no_overlap':
-        return t('dialogs:layerOrder.reason.noOverlap', 'Not applied: its faces no longer overlap.');
+        return t(
+          'dialogs:layerOrder.reason.noOverlap',
+          'Not applied: its faces no longer overlap.'
+        );
       case 'clashes':
         return value.clashes.length > 0
-          ? t('dialogs:layerOrder.reason.clashes', 'Clashes with {{clashes}}', { clashes: sentences(value.clashes) })
+          ? t('dialogs:layerOrder.reason.clashes', 'Clashes with {{clashes}}', {
+              clashes: sentences(value.clashes),
+            })
           : t('dialogs:layerOrder.reason.clashesCreases', 'Clashes with the creases');
       case 'clash_within':
         return t('dialogs:layerOrder.reason.clashWithin', '{{sentence}} can’t all fit together.', {
           sentence: clause(value.sentence),
         });
       case 'waiting':
-        return t('dialogs:layerOrder.reason.waiting', 'Not applied yet: it waits for the clashing constraints to be settled.');
+        return t(
+          'dialogs:layerOrder.reason.waiting',
+          'Not applied yet: it waits for the clashing constraints to be settled.'
+        );
     }
   };
 
   const committedRunOut = (via: LayerCommitVia): string => {
     switch (via) {
       case 'add':
-        return t('dialogs:layerOrder.hint.addTimedOut', 'Couldn’t add it in time. Nothing was changed.');
+        return t(
+          'dialogs:layerOrder.hint.addTimedOut',
+          'Couldn’t add it in time. Nothing was changed.'
+        );
       case 'remove':
-        return t('dialogs:layerOrder.hint.removeTimedOut', 'Couldn’t remove it in time. Nothing was changed.');
+        return t(
+          'dialogs:layerOrder.hint.removeTimedOut',
+          'Couldn’t remove it in time. Nothing was changed.'
+        );
       case 'undo':
-        return t('dialogs:layerOrder.hint.undoTimedOut', 'Couldn’t undo in time. Nothing was changed.');
+        return t(
+          'dialogs:layerOrder.hint.undoTimedOut',
+          'Couldn’t undo in time. Nothing was changed.'
+        );
       case 'redo':
-        return t('dialogs:layerOrder.hint.redoTimedOut', 'Couldn’t redo in time. Nothing was changed.');
+        return t(
+          'dialogs:layerOrder.hint.redoTimedOut',
+          'Couldn’t redo in time. Nothing was changed.'
+        );
       case 'clear_all':
-        return t('dialogs:layerOrder.hint.clearTimedOut', 'Couldn’t clear the constraints in time. Nothing was changed.');
+        return t(
+          'dialogs:layerOrder.hint.clearTimedOut',
+          'Couldn’t clear the constraints in time. Nothing was changed.'
+        );
       case 'settle':
-        return t('dialogs:layerOrder.hint.attentionTimedOut', 'Couldn’t check the saved constraints in time.');
+        return t(
+          'dialogs:layerOrder.hint.attentionTimedOut',
+          'Couldn’t check the saved constraints in time.'
+        );
     }
   };
 
-  const pickObject = (count: number, tinted: boolean, unlettered: boolean) => {
+  const pickObject = (count: number, tinted: boolean, unlettered: boolean, shiftPicks: boolean) => {
+    // Zooming in comes first: the letters are what the picks are made by.
     if (unlettered) {
       return t('dialogs:layerOrder.hint.pickObjectZoom', {
         count,
@@ -210,18 +252,23 @@ export function layerOrderCopy(
         defaultValue_other: 'Pick one of the {{count}} tinted faces. Zoom in to see their letters.',
       });
     }
-    if (tinted) {
-      return t('dialogs:layerOrder.hint.pickObjectTinted', {
-        count,
-        defaultValue_one: 'Pick the tinted face',
-        defaultValue_other: 'Pick one of the {{count}} tinted faces',
-      });
-    }
-    return t('dialogs:layerOrder.hint.pickObject', {
-      count,
-      defaultValue_one: 'Pick the labelled face',
-      defaultValue_other: 'Pick one of the {{count}} labelled faces',
-    });
+    const pick = tinted
+      ? t('dialogs:layerOrder.hint.pickObjectTinted', {
+          count,
+          defaultValue_one: 'Pick the tinted face',
+          defaultValue_other: 'Pick one of the {{count}} tinted faces',
+        })
+      : t('dialogs:layerOrder.hint.pickObject', {
+          count,
+          defaultValue_one: 'Pick the labelled face',
+          defaultValue_other: 'Pick one of the {{count}} labelled faces',
+        });
+    // A plain click adds at once; Shift is the one way to more than one object, so it is said.
+    return shiftPicks && count > 1
+      ? t('dialogs:layerOrder.hint.shiftPicksSeveral', '{{hint}} · Shift-click to pick several', {
+          hint: pick,
+        })
+      : pick;
   };
 
   const attentionClash = (clashes: readonly LayerSentenceView[]) => {
@@ -233,21 +280,33 @@ export function layerOrderCopy(
       );
     }
     if (clashes.length > 2) {
-      return t('dialogs:layerOrder.hint.attentionClashMany', 'Can’t fit: with the new creases, {{clashes}} clash. Remove one to apply.', {
-        clashes: sentences(clashes),
-      });
+      return t(
+        'dialogs:layerOrder.hint.attentionClashMany',
+        'Can’t fit: with the new creases, {{clashes}} clash. Remove one to apply.',
+        {
+          clashes: sentences(clashes),
+        }
+      );
     }
     if (clashes.length === 1) {
-      return t('dialogs:layerOrder.hint.attentionClashOne', 'Can’t fit: the new creases don’t allow {{sentence}}. Remove it to apply.', {
-        sentence: clause(clashes[0]!),
-      });
+      return t(
+        'dialogs:layerOrder.hint.attentionClashOne',
+        'Can’t fit: the new creases don’t allow {{sentence}}. Remove it to apply.',
+        {
+          sentence: clause(clashes[0]!),
+        }
+      );
     }
-    return t('dialogs:layerOrder.hint.attentionClashNone', 'Can’t fit with the new creases. Remove a constraint to apply.');
+    return t(
+      'dialogs:layerOrder.hint.attentionClashNone',
+      'Can’t fit with the new creases. Remove a constraint to apply.'
+    );
   };
 
-  const hint = (value: LayerHint, context: LayerHintContext): string => capitalized(hintText(value, context), lng);
+  const hint = (value: LayerHint, context: LayerHintContext): string =>
+    capitalized(hintText(value, context), lng);
 
-  const hintText = ({ text }: LayerHint, { unlettered }: LayerHintContext): string => {
+  const hintText = ({ text }: LayerHint, { unlettered, shiftPicks }: LayerHintContext): string => {
     switch (text.key) {
       case 'pick_face':
         return t('dialogs:layerOrder.hint.pickFace', {
@@ -263,7 +322,10 @@ export function layerOrderCopy(
           defaultValue_other: 'Pick a face to replace {{face}} · {{count}} faces have choices',
         });
       case 'all_settled':
-        return t('dialogs:layerOrder.hint.allSettled', 'Nothing left to choose: every overlap is settled');
+        return t(
+          'dialogs:layerOrder.hint.allSettled',
+          'Nothing left to choose: every overlap is settled'
+        );
       case 'face_choices':
         return t('dialogs:layerOrder.hint.faceChoices', {
           count: text.choices,
@@ -273,12 +335,20 @@ export function layerOrderCopy(
         });
       case 'face_nothing_left':
         return text.why === 'settled'
-          ? t('dialogs:layerOrder.hint.faceSettled', '{{face}} · nothing left to choose: everything it overlaps is settled', {
-              face: letter(text.face),
-            })
-          : t('dialogs:layerOrder.hint.faceAlone', '{{face}} · nothing left to choose: it overlaps no other face', {
-              face: letter(text.face),
-            });
+          ? t(
+              'dialogs:layerOrder.hint.faceSettled',
+              '{{face}} · nothing left to choose: everything it overlaps is settled',
+              {
+                face: letter(text.face),
+              }
+            )
+          : t(
+              'dialogs:layerOrder.hint.faceAlone',
+              '{{face}} · nothing left to choose: it overlaps no other face',
+              {
+                face: letter(text.face),
+              }
+            );
       case 'subject_stuck':
         return text.why === 'settled'
           ? t(
@@ -292,42 +362,75 @@ export function layerOrderCopy(
               { face: letter(text.subject) }
             );
       case 'pick_object':
-        return pickObject(text.objects, text.tinted, unlettered);
+        return pickObject(text.objects, text.tinted, unlettered, shiftPicks);
       case 'more_objects':
-        return t('dialogs:layerOrder.hint.moreObjects', 'Pick more faces to add them, or a picked face to remove it.');
+        return t(
+          'dialogs:layerOrder.hint.moreObjects',
+          'Shift-click to pick more faces or remove one.'
+        );
       case 'only_object':
-        return t('dialogs:layerOrder.hint.onlyObject', '{{face}} is the only face to choose', { face: letter(text.object) });
+        return t('dialogs:layerOrder.hint.onlyObject', '{{face}} is the only face to choose', {
+          face: letter(text.object),
+        });
       case 'checking':
-        return t('dialogs:layerOrder.hint.checking', 'Checking {{sentence}}…', { sentence: clause(text.sentence) });
+        return t('dialogs:layerOrder.hint.checking', 'Checking {{sentence}}…', {
+          sentence: clause(text.sentence),
+        });
+      case 'adding':
+        return t('dialogs:layerOrder.hint.adding', 'Adding {{sentence}}…', {
+          sentence: clause(text.sentence),
+        });
       case 'cant_fit_explaining':
         return t('dialogs:layerOrder.hint.explaining', 'Can’t fit. Finding what it clashes with…');
       case 'cant_fit':
         return text.clashes.length > 0
-          ? t('dialogs:layerOrder.hint.cantFit', 'Can’t fit: with the creases, {{sentence}} clashes with {{clashes}}.', {
-              sentence: clause(text.sentence),
-              clashes: sentences(text.clashes),
-            })
-          : t('dialogs:layerOrder.hint.cantFitCreases', 'Can’t fit: the creases don’t allow {{sentence}}.', {
-              sentence: clause(text.sentence),
-            });
+          ? t(
+              'dialogs:layerOrder.hint.cantFit',
+              'Can’t fit: with the creases, {{sentence}} clashes with {{clashes}}.',
+              {
+                sentence: clause(text.sentence),
+                clashes: sentences(text.clashes),
+              }
+            )
+          : t(
+              'dialogs:layerOrder.hint.cantFitCreases',
+              'Can’t fit: the creases don’t allow {{sentence}}.',
+              {
+                sentence: clause(text.sentence),
+              }
+            );
       case 'timed_out':
-        return t('dialogs:layerOrder.hint.timedOut', 'Couldn’t check {{sentence}} in time.', { sentence: clause(text.sentence) });
+        return t('dialogs:layerOrder.hint.timedOut', 'Couldn’t check {{sentence}} in time.', {
+          sentence: clause(text.sentence),
+        });
       case 'commit_timed_out':
         return committedRunOut(text.via);
       case 'step_timed_out':
         return text.direction === 'next'
-          ? t('dialogs:layerOrder.hint.stepTimedOutNext', 'Couldn’t find the next solution in time.')
-          : t('dialogs:layerOrder.hint.stepTimedOutPrevious', 'Couldn’t find the previous solution in time.');
+          ? t(
+              'dialogs:layerOrder.hint.stepTimedOutNext',
+              'Couldn’t find the next solution in time.'
+            )
+          : t(
+              'dialogs:layerOrder.hint.stepTimedOutPrevious',
+              'Couldn’t find the previous solution in time.'
+            );
       case 'row_not_applied':
         return reason(text.reason);
       case 'attention_clash':
         return text.explaining
-          ? t('dialogs:layerOrder.hint.attentionExplaining', 'Can’t fit with the new creases. Finding what clashes…')
+          ? t(
+              'dialogs:layerOrder.hint.attentionExplaining',
+              'Can’t fit with the new creases. Finding what clashes…'
+            )
           : attentionClash(text.clashes);
       case 'attention_checking':
         return t('dialogs:layerOrder.hint.attentionChecking', 'Checking the saved constraints…');
       case 'attention_timed_out':
-        return t('dialogs:layerOrder.hint.attentionTimedOut', 'Couldn’t check the saved constraints in time.');
+        return t(
+          'dialogs:layerOrder.hint.attentionTimedOut',
+          'Couldn’t check the saved constraints in time.'
+        );
     }
   };
 
@@ -390,7 +493,9 @@ export function layerOrderCopy(
               defaultValue_other: 'At least {{count}} layer orders',
             });
       case 'solution_n':
-        return t('dialogs:layerOrder.status.solutionN', 'Solution {{index}}', { index: text.index });
+        return t('dialogs:layerOrder.status.solutionN', 'Solution {{index}}', {
+          index: text.index,
+        });
       case 'none':
         return counting ? t('dialogs:layerOrder.status.counting', 'Counting solutions…') : '';
     }
@@ -425,7 +530,10 @@ export function layerOrderCopy(
   };
 
   const addTitleText = (add: LayerAddState, hintNow: string | null): string | undefined => {
-    if (add.enabled) return t('dialogs:layerOrder.builder.addTitle', 'Add {{sentence}}', { sentence: clause(add.sentence) });
+    if (add.enabled)
+      return t('dialogs:layerOrder.builder.addTitle', 'Add {{sentence}}', {
+        sentence: clause(add.sentence),
+      });
     switch (add.why) {
       case 'inert':
         return undefined;
@@ -434,21 +542,31 @@ export function layerOrderCopy(
       case 'pick_subject':
         return t('dialogs:layerOrder.builder.addPickSubject', 'Pick a face first');
       case 'subject_stuck':
-        return t('dialogs:layerOrder.builder.addStuck', 'Nothing left to choose for {{face}}', { face: letter(add.subject) });
-      case 'pick_object':
-        return t('dialogs:layerOrder.builder.addPickObject', 'Pick a face for {{face}} to go {{verb}}', {
+        return t('dialogs:layerOrder.builder.addStuck', 'Nothing left to choose for {{face}}', {
           face: letter(add.subject),
-          verb: add.sentence?.verb ? verb(add.sentence.verb) : verb('in_front_of'),
         });
+      case 'pick_object':
+        return t(
+          'dialogs:layerOrder.builder.addPickObject',
+          'Pick a face for {{face}} to go {{verb}}',
+          {
+            face: letter(add.subject),
+            verb: add.sentence?.verb ? verb(add.sentence.verb) : verb('in_front_of'),
+          }
+        );
       case 'checking':
         return add.sentence
-          ? t('dialogs:layerOrder.builder.addChecking', 'Checking {{sentence}}', { sentence: clause(add.sentence) })
+          ? t('dialogs:layerOrder.builder.addChecking', 'Checking {{sentence}}', {
+              sentence: clause(add.sentence),
+            })
           : undefined;
       case 'cant_fit':
         return hintNow ?? undefined;
       case 'timed_out':
         return add.sentence
-          ? t('dialogs:layerOrder.builder.addTimedOut', 'Couldn’t check {{sentence}} in time', { sentence: clause(add.sentence) })
+          ? t('dialogs:layerOrder.builder.addTimedOut', 'Couldn’t check {{sentence}} in time', {
+              sentence: clause(add.sentence),
+            })
           : undefined;
     }
   };
@@ -474,13 +592,21 @@ export function layerOrderCopy(
               '{{host}} can’t fold here: face {{face}} sits inside the fold at a crease through it. Showing the nearest order that folds.',
               { host: hostOrder(), face: letter(notice.face) }
             )
-          : t('dialogs:layerOrder.notice.cantFold', '{{host}} can’t fold here. Showing the nearest order that folds.', {
-              host: hostOrder(),
-            });
+          : t(
+              'dialogs:layerOrder.notice.cantFold',
+              '{{host}} can’t fold here. Showing the nearest order that folds.',
+              {
+                host: hostOrder(),
+              }
+            );
       case 'host_order_timed_out':
-        return t('dialogs:layerOrder.notice.timedOut', '{{host}} took too long to check, so the first order that folds is shown.', {
-          host: hostOrder(),
-        });
+        return t(
+          'dialogs:layerOrder.notice.timedOut',
+          '{{host}} took too long to check, so the first order that folds is shown.',
+          {
+            host: hostOrder(),
+          }
+        );
     }
   };
 

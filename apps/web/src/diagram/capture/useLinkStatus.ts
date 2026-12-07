@@ -23,7 +23,10 @@ function wantsSheetIndex(steps: readonly DiagramStep[]): boolean {
  * tell, and so needs it: a link to a step that is gone, a newer build's, or in
  * a sequence Fold does not show is told without it.
  */
-function wantsFoldReplay(steps: readonly DiagramStep[], sequences: FoldLinkContext['sequences']): boolean {
+function wantsFoldReplay(
+  steps: readonly DiagramStep[],
+  sequences: FoldLinkContext['sequences']
+): boolean {
   return steps.some((step) => {
     const source = linkedSourceOf(step);
     return source?.kind === 'fold-step' && foldLinkNeedsReplay(source, sequences);
@@ -46,10 +49,15 @@ export function useDiagramLinkStatuses(
 ): ReadonlyMap<string, DiagramLinkStatus> {
   const document = useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
   const sheets = useCpSheetIndex(wantsSheetIndex(steps));
+  // A spot picked or reset in Edit puts the folded steps of its sheet out of date (`stepHold.ts`).
+  const heldSpots = useWorkspaceStore((state) => state.oristudioCpHeldSpots);
   const sequences = useWorkspaceStore((state) => state.foldSequences);
   const wantsFold = useMemo(() => wantsFoldReplay(steps, sequences), [steps, sequences]);
   const fold = useFoldLinkContext(wantsFold);
-  const context = useMemo((): DiagramLinkContext => ({ cp: { document, sheets }, fold }), [document, sheets, fold]);
+  const context = useMemo(
+    (): DiagramLinkContext => ({ cp: { document, sheets, heldSpots }, fold }),
+    [document, sheets, heldSpots, fold]
+  );
   const [checked, setChecked] = useState<ReadonlyMap<string, DiagramLinkStatus> | null>(null);
   useEffect(() => {
     if (!background) return;
@@ -57,10 +65,14 @@ export function useDiagramLinkStatuses(
     // render blocks a scroll as soon as the sheet index lands. Fill the shared
     // choice cache between frames, and publish one complete answer.
     // Single-step inspectors still check their selected source immediately.
-    const cancel = checkLinkStatusesInBackground(steps, (step) => {
-      const source = linkedSourceOf(step);
-      return source ? diagramLinkStatus(source, context) : null;
-    }, setChecked);
+    const cancel = checkLinkStatusesInBackground(
+      steps,
+      (step) => {
+        const source = linkedSourceOf(step);
+        return source ? diagramLinkStatus(source, context) : null;
+      },
+      setChecked
+    );
     return cancel;
   }, [background, steps, context]);
   return useMemo(() => {
@@ -102,7 +114,10 @@ export function checkLinkStatusesInBackground(
     else publish(statuses);
   };
   timer = setTimeout(batch, 0);
-  return () => { cancelled = true; clearTimeout(timer); };
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
 }
 
 /**
@@ -118,9 +133,10 @@ export function linkStatusNow(step: DiagramStep): DiagramLinkStatus | null {
 
 /** Everything a link is told against, as it stands now. */
 export function linkContextNow(): DiagramLinkContext {
-  const document = useWorkspaceStore.getState().oristudioCpDocument?.document ?? null;
+  const { oristudioCpDocument, oristudioCpHeldSpots } = useWorkspaceStore.getState();
+  const document = oristudioCpDocument?.document ?? null;
   return {
-    cp: { document, sheets: peekCpSheetIndex(document) },
+    cp: { document, sheets: peekCpSheetIndex(document), heldSpots: oristudioCpHeldSpots },
     fold: foldLinkContextNow(),
   };
 }

@@ -27,7 +27,12 @@ import {
   swivelKindOf,
   withSwivelKind,
 } from './foldSequenceDocument';
-import { readBackFoldStep, readFoldSequence, writeFoldOp, writeFoldSequence } from './foldSequenceFile';
+import {
+  readBackFoldStep,
+  readFoldSequence,
+  writeFoldOp,
+  writeFoldSequence,
+} from './foldSequenceFile';
 
 /**
  * The vertex folds' ops in the document (plan Phase 11, D6): sheet points
@@ -72,17 +77,41 @@ describe('the vertex folds’ ops', () => {
       { ...squash, target: [-1, 0.5] },
       // About a drawn hinge, located as a fold's line is: a crease, a free line, an axiom with its root.
       { ...squash, hinge: { line: { via: 'crease', at: [0.3, 0.3] } } },
-      { ...squash, target: [-1, 0.5], hinge: { line: { via: 'free', through: [[0, 0.6], [0.6, 0]] } } },
+      {
+        ...squash,
+        target: [-1, 0.5],
+        hinge: {
+          line: {
+            via: 'free',
+            through: [
+              [0, 0.6],
+              [0.6, 0],
+            ],
+          },
+        },
+      },
       {
         ...squash,
         hinge: {
-          line: { via: 'axiom', axiom: 2, inputs: [{ kind: 'point', at: [0, 0] }, { kind: 'point', at: [0.6, 0.6] }] },
+          line: {
+            via: 'axiom',
+            axiom: 2,
+            inputs: [
+              { kind: 'point', at: [0, 0] },
+              { kind: 'point', at: [0.6, 0.6] },
+            ],
+          },
           root: { n: [0.7071067811865476, 0.7071067811865476], d: 0.4242640687119285 },
         },
       },
       // A flap of several plies opened off its walls: how many layers lie above the opening.
       { ...squash, opening: 1 },
-      { ...squash, target: [-1, 0.5], hinge: { line: { via: 'crease', at: [0.3, 0.3] } }, opening: 3 },
+      {
+        ...squash,
+        target: [-1, 0.5],
+        hinge: { line: { via: 'crease', at: [0.3, 0.3] } },
+        opening: 3,
+      },
       { kind: 'petal', crease: [0.3, 0.2], petal: [0.25, 0.1], direction: 'mountain' },
       ear,
       { ...ear, ridge: [0, -1], seed: { scope: 'flaps', at: [[0.2, 0.1]] } },
@@ -115,14 +144,32 @@ describe('the vertex folds’ ops', () => {
       { ...squash, target: [Number.NaN, 1] },
       // A drawn hinge that does not read, or an axiom's with no root.
       { ...squash, hinge: { line: { via: 'sideways' } } },
-      { ...squash, hinge: { line: { via: 'axiom', axiom: 2, inputs: [{ kind: 'point', at: [0, 0] }, { kind: 'point', at: [1, 1] }] } } },
+      {
+        ...squash,
+        hinge: {
+          line: {
+            via: 'axiom',
+            axiom: 2,
+            inputs: [
+              { kind: 'point', at: [0, 0] },
+              { kind: 'point', at: [1, 1] },
+            ],
+          },
+        },
+      },
       // An opening that is no count of layers: never opened between the walls instead.
       { ...squash, opening: 0 },
       { ...squash, opening: 1.5 },
       { ...squash, opening: '2' },
       { ...squash, opening: null },
       { kind: 'petal', crease: [0.3, 0.2], direction: 'valley' },
-      { ...ear, corners: [[0, 0], [1, 0]] },
+      {
+        ...ear,
+        corners: [
+          [0, 0],
+          [1, 0],
+        ],
+      },
       { ...ear, seed: { scope: 'depth', at: [0.2, 0.1], layers: 0 } },
       { ...ear, emergent: 'left' },
       { ...ear, ridge: null },
@@ -179,7 +226,12 @@ describe('the vertex folds’ ops', () => {
  * using it, spells it under the same `fh1`.
  */
 describe('a petal fold’s H', () => {
-  const byCrease: FoldPetalCreaseOp = { kind: 'petal', crease: [0.3, 0.2], petal: [0.25, 0.1], direction: 'valley' };
+  const byCrease: FoldPetalCreaseOp = {
+    kind: 'petal',
+    crease: [0.3, 0.2],
+    petal: [0.25, 0.1],
+    direction: 'valley',
+  };
   const byEnds: FoldPetalEndsOp = {
     kind: 'petal',
     ends: [
@@ -204,12 +256,17 @@ describe('a petal fold’s H', () => {
 
   it('reads a saved step byte for byte: the bird-base example’s petal folds, H by its ends, come back exactly as saved', () => {
     const file = JSON.parse(
-      readFileSync(resolve(process.cwd(), '../../tests/fixtures/fold-examples/petal-fold.osf'), 'utf8')
+      readFileSync(
+        resolve(process.cwd(), '../../tests/fixtures/fold-examples/petal-fold.osf'),
+        'utf8'
+      )
     ) as { workspace: { foldSequences: unknown[] } };
     const [raw] = file.workspace.foldSequences;
     const held = readFoldSequence(raw);
     if (!held) throw new Error('no sequence');
-    const petals = held.document.steps.filter((node) => !isLockedStep(node) && node.op.kind === 'petal');
+    const petals = held.document.steps.filter(
+      (node) => !isLockedStep(node) && node.op.kind === 'petal'
+    );
     expect(petals).toHaveLength(2);
     for (const node of petals) {
       if (isLockedStep(node) || node.op.kind !== 'petal') continue;
@@ -223,16 +280,40 @@ describe('a petal fold’s H', () => {
       { ...byEnds, crease: [0.3, 0.2] },
       { kind: 'petal', petal: [0.25, 0.1], direction: 'valley' },
       { ...byEnds, ends: [[0.2, 0.5]] },
-      { ...byEnds, ends: [[0.2, 0.5], [0.5, 0.2], [0.4, 0.4]] },
-      { ...byEnds, ends: [[0.2, 0.5], [0.5, Number.NaN]] },
+      {
+        ...byEnds,
+        ends: [
+          [0.2, 0.5],
+          [0.5, 0.2],
+          [0.4, 0.4],
+        ],
+      },
+      {
+        ...byEnds,
+        ends: [
+          [0.2, 0.5],
+          [0.5, Number.NaN],
+        ],
+      },
       { ...byEnds, ends: { from: [0.2, 0.5], to: [0.5, 0.2] } },
       { ...byEnds, ends: null },
       { ...byCrease, crease: null },
       // A key this build does not know: an even newer form of H.
-      { ...byEnds, through: [[0.2, 0.5], [0.5, 0.2]] },
+      {
+        ...byEnds,
+        through: [
+          [0.2, 0.5],
+          [0.5, 0.2],
+        ],
+      },
     ];
     for (const op of malformed) {
-      const held = readFoldSequence({ formatVersion: 1, id: 'fold-a', title: '', steps: [{ id: 's0', parent: null, op }] });
+      const held = readFoldSequence({
+        formatVersion: 1,
+        id: 'fold-a',
+        title: '',
+        steps: [{ id: 's0', parent: null, op }],
+      });
       if (!held) throw new Error('expected a sequence');
       expect(isLockedStep(held.document.steps[0]), JSON.stringify(op)).toBe(true);
       expect((writeFoldSequence(held).steps as { op: unknown }[])[0]?.op).toBe(op);
@@ -245,7 +326,13 @@ describe('a petal fold’s H', () => {
       key(byCrease),
       key(byEnds),
       key({ ...byEnds, ends: [byEnds.ends[1], byEnds.ends[0]] }),
-      key({ ...byEnds, ends: [[0.2, 0.5], [0.5, 0.25]] }),
+      key({
+        ...byEnds,
+        ends: [
+          [0.2, 0.5],
+          [0.5, 0.25],
+        ],
+      }),
       key({ ...byEnds, direction: 'mountain' }),
     ];
     expect(new Set(keys).size).toBe(keys.length);
@@ -257,7 +344,16 @@ describe('a petal fold’s H', () => {
     const locked: FoldLockedStep = { id: 'x', parent: null, unknown: raw };
     expect(foldStepKey(locked)).toBe(key(byEnds));
     const path = sequenceOf([step('a', null, byCrease), step('b', 'a', byEnds)]);
-    const other = sequenceOf([step('a', null, byCrease), step('b', 'a', { ...byEnds, ends: [[0.2, 0.5], [0.5, 0.25]] })]);
+    const other = sequenceOf([
+      step('a', null, byCrease),
+      step('b', 'a', {
+        ...byEnds,
+        ends: [
+          [0.2, 0.5],
+          [0.5, 0.25],
+        ],
+      }),
+    ]);
     expect(foldNodeDigest(path, 'b')).not.toBe(foldNodeDigest(other, 'b'));
     expect(foldNodeDigest(path, 'a')).toBe(foldNodeDigest(other, 'a'));
   });
@@ -323,7 +419,15 @@ describe('the swivel’s edge form', () => {
     expect(held.document.steps.map(isLockedStep)).toEqual(ops.map(() => false));
     const written = writeFoldSequence(held).steps as { op: unknown }[];
     expect(written.map((node) => node.op)).toEqual(ops);
-    expect(Object.keys(writeFoldOp(edge))).toEqual(['kind', 'via', 'pivot', 'edge', 'target', 'seed', 'direction']);
+    expect(Object.keys(writeFoldOp(edge))).toEqual([
+      'kind',
+      'via',
+      'pivot',
+      'edge',
+      'target',
+      'seed',
+      'direction',
+    ]);
   });
 
   it('locks a node whose edge form does not read, and writes it back as it came', () => {
@@ -442,7 +546,14 @@ describe('the swivel on a folded edge', () => {
     expect(held.document.steps.map(isLockedStep)).toEqual(ops.map(() => false));
     const written = writeFoldSequence(held).steps as { op: unknown }[];
     expect(written.map((node) => node.op)).toEqual(ops);
-    expect(Object.keys(writeFoldOp(onFold))).toEqual(['kind', 'via', 'fold', 'edge', 'target', 'direction']);
+    expect(Object.keys(writeFoldOp(onFold))).toEqual([
+      'kind',
+      'via',
+      'fold',
+      'edge',
+      'target',
+      'direction',
+    ]);
     expect(readBackFoldStep(onFold)?.op).toEqual(onFold);
   });
 
@@ -525,7 +636,15 @@ describe('the inside swivel', () => {
     expect(held.document.steps.map(isLockedStep)).toEqual(ops.map(() => false));
     const written = writeFoldSequence(held).steps as { op: unknown }[];
     expect(written.map((node) => node.op)).toEqual(ops);
-    expect(Object.keys(writeFoldOp(inside))).toEqual(['kind', 'via', 'fold', 'edge', 'target', 'direction', 'swivel']);
+    expect(Object.keys(writeFoldOp(inside))).toEqual([
+      'kind',
+      'via',
+      'fold',
+      'edge',
+      'target',
+      'direction',
+      'swivel',
+    ]);
     expect(readBackFoldStep(inside)?.op).toEqual(inside);
   });
 
@@ -554,7 +673,17 @@ describe('the inside swivel', () => {
   });
 
   it('locks in an older build: `swivel` is a key its folded-edge form never had', () => {
-    const older = new Set(['kind', 'via', 'pivot', 'fold', 'edge', 'target', 'seed', 'direction', 'ridge']);
+    const older = new Set([
+      'kind',
+      'via',
+      'pivot',
+      'fold',
+      'edge',
+      'target',
+      'seed',
+      'direction',
+      'ridge',
+    ]);
     expect(hasNewerKey(writeFoldOp(inside), older)).toBe(true);
     expect(hasNewerKey(writeFoldOp(open), older)).toBe(false);
   });

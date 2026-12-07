@@ -2,7 +2,11 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
-import { resetFoldedFigureHandles, setFoldedFigureHandleFree } from '../../cp-workspace/folded/foldedFigureHandles';
+import { NEW_LINK_HOLD } from './stepHold';
+import {
+  resetFoldedFigureHandles,
+  setFoldedFigureHandleFree,
+} from '../../cp-workspace/folded/foldedFigureHandles';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { ensureCpSheetIndex, peekCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
@@ -24,7 +28,12 @@ import { captureModel } from './captureFolded';
 import { layerOrderSummaryOf, stepLayerOrderOf } from './captureLayerOrder';
 import { linkStatus } from './linkStatus';
 import { buildDiagramLinkedPoseActions } from '../actions/diagramLinkedPoseActions';
-import { setLinkedLayerOrder, stepById, type DiagramCpRender, type DiagramCpSource } from '../document/diagramDocument';
+import {
+  setLinkedLayerOrder,
+  stepById,
+  type DiagramCpRender,
+  type DiagramCpSource,
+} from '../document/diagramDocument';
 import { readDiagram, writeDiagram } from '../document/diagramFile';
 import { stepsIn } from '../document/diagramSteps.fixtures';
 import { layerOrderSourceOf } from '../../lib/layerOrder/layerOrderSource';
@@ -42,7 +51,11 @@ import { useLayerOrderDialogStore } from '../../layer-order/dialog/layerOrderDia
 import { useLayoutStore } from '../../store/layoutStore';
 import { createPoseController, type PoseController } from './poseController';
 import { linkDiagramStep, refreshDiagramStep, showLinkedStepAs } from './stepCaptureActions';
-import { dropStepSolutionCursor, stepSolutionCursorStep, stepSolutionPlace } from './stepSolutionCursor';
+import {
+  dropStepSolutionCursor,
+  stepSolutionCursorStep,
+  stepSolutionPlace,
+} from './stepSolutionCursor';
 
 /**
  * The Diagram's ‹ › within a constrained step's layer constraints
@@ -77,7 +90,10 @@ vi.mock('../../layer-order/host/hostEngineGateway', async (importOriginal) => ({
   openLayerOrderSolutionCursor: (...args: unknown[]) => hostEngine.open(...args),
   resolveLayerOrder: hostEngine.resolveLayerOrder,
 }));
-const analytics = vi.hoisted(() => ({ trackDiagramPicturePosed: vi.fn(), trackLayerConstraintsNeedAttention: vi.fn() }));
+const analytics = vi.hoisted(() => ({
+  trackDiagramPicturePosed: vi.fn(),
+  trackLayerConstraintsNeedAttention: vi.fn(),
+}));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
@@ -103,13 +119,22 @@ const JSON_AT_REST = stepLayerOrderJson();
 const ORDER_2: LayerOrderRecord = { ...STEP_LAYER_ORDER_IN_SOURCE, order: [[0, 1, -1]] };
 const ORDER_3: LayerOrderRecord = { ...STEP_LAYER_ORDER_IN_SOURCE, order: [] };
 /** The same, as the step keeps them: in its paper frame, about the centre of the fake fold's box (50, 50). */
-const kept = (record: LayerOrderRecord) => stepLayerOrderJson({ ...record, faces: STEP_LAYER_ORDER.faces });
+const kept = (record: LayerOrderRecord) =>
+  stepLayerOrderJson({ ...record, faces: STEP_LAYER_ORDER.faces });
 
 /** The source the fake kernel folds the left square from, as the host engine takes it. */
-const SOURCE: LayerOrderSource = layerOrderSourceOf(fakeFoldSource(), captureModel(document, 'front'));
+const SOURCE: LayerOrderSource = layerOrderSourceOf(
+  fakeFoldSource(),
+  captureModel(document, 'front')
+);
 const RELATIONS = Uint32Array.of(1, 0);
 
-const moved = (record: LayerOrderRecord, index: number, n: number, exact = true): LayerOrderSolutionStep => ({
+const moved = (
+  record: LayerOrderRecord,
+  index: number,
+  n: number,
+  exact = true
+): LayerOrderSolutionStep => ({
   outcome: 'moved',
   applied: { record, relations: RELATIONS, source: SOURCE },
   position: solutionPosition(index, n, exact),
@@ -157,16 +182,26 @@ async function constrainedStep(json = JSON_AT_REST): Promise<string> {
     render: FLAT,
     kind: 'diagram-capture',
     label: 'Link pattern',
+    hold: NEW_LINK_HOLD,
   });
   useWorkspaceStore.setState({ diagram: setLinkedLayerOrder(state().diagram!, stepId, json) });
   state().selectDiagramStep(stepId);
   return stepId;
 }
 
-const listener = () => ({ spatial: vi.fn(), solutions: vi.fn(), mirrorAxes: vi.fn(), preview: vi.fn() });
+const listener = () => ({
+  spatial: vi.fn(),
+  solutions: vi.fn(),
+  mirrorAxes: vi.fn(),
+  preview: vi.fn(),
+});
 const sourceOf = (stepId: string) => stepById(state().diagram!, stepId)!.source as DiagramCpSource;
-const pictureOf = (stepId: string) => stepsIn(state().diagram!).find((step) => step.id === stepId)!.picture;
-const labelsSince = (entries: number) => state().diagramHistory.past.slice(entries).map((entry) => entry.label);
+const pictureOf = (stepId: string) =>
+  stepsIn(state().diagram!).find((step) => step.id === stepId)!.picture;
+const labelsSince = (entries: number) =>
+  state()
+    .diagramHistory.past.slice(entries)
+    .map((entry) => entry.label);
 const t = ((_key: string, fallback: string, values?: Record<string, unknown>) =>
   fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name] ?? ''))) as never;
 
@@ -186,12 +221,18 @@ function pager(stepId: string) {
       constrained: source.layerOrder !== undefined,
       place: stepSolutionPlace(stepId, source),
       record: layerOrderSummaryOf(source),
-      stale: linkStatus(source, pattern, peekCpSheetIndex(pattern)) === 'stale',
+      stale:
+        linkStatus(source, pattern, peekCpSheetIndex(pattern), state().oristudioCpHeldSpots) ===
+        'stale',
     },
     { t, pose: vi.fn() }
   );
   const verb = (id: string) => actions.find((action) => action.id === id)!;
-  return { previous: verb('previous-solution'), next: verb('next-solution'), place: stepSolutionPlace(stepId, source) };
+  return {
+    previous: verb('previous-solution'),
+    next: verb('next-solution'),
+    place: stepSolutionPlace(stepId, source),
+  };
 }
 
 let controller: PoseController | null = null;
@@ -209,12 +250,17 @@ beforeEach(async () => {
   await resetFoldedFigureHandles();
   useWorkspaceStore.setState(initialState, true);
   useWorkspaceStore.setState({
-    oristudioCpDocument: { handle: 1, document, geometry: null } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 1,
+      document,
+      geometry: null,
+    } as unknown as OristudioCpDocumentState,
   });
   bindings.runtime = runtime();
   // A capture's restore (Refresh, a pose in the record's order): applied, as the record says.
-  hostEngine.resolveLayerOrder.mockImplementation(async (source: LayerOrderSource, record: LayerOrderRecord) =>
-    fakeLayerOrderResolutions.applied(record, source)
+  hostEngine.resolveLayerOrder.mockImplementation(
+    async (source: LayerOrderSource, record: LayerOrderRecord) =>
+      fakeLayerOrderResolutions.applied(record, source)
   );
 });
 
@@ -242,23 +288,37 @@ describe('the cursor’s life', () => {
     expect(hostEngine.open).toHaveBeenCalledWith(SOURCE, STEP_LAYER_ORDER_IN_SOURCE);
     expect(cursor.asked).toEqual([{ direction: 'next', by: { picture: 'front' } }]);
     // The order it moved to, folded as an Apply's is: the cursor's relations on its source, a new fold.
-    expect(bindings.runtime!.foldWithOrder).toHaveBeenCalledWith(fakeFoldSource(), RELATIONS, captureModel(document, 'front'));
+    expect(bindings.runtime!.foldWithOrder).toHaveBeenCalledWith(
+      fakeFoldSource(),
+      RELATIONS,
+      captureModel(document, 'front')
+    );
     // One undo step, as a constrained figure's step is named in Edit; the record the order's, its constraints kept.
     expect(labelsSince(entries)).toEqual(['Show another solution']);
     expect(sourceOf(stepId).layerOrder).toBe(kept(ORDER_2));
-    expect(stepLayerOrderOf(sourceOf(stepId).layerOrder)?.record.constraints).toEqual(STEP_LAYER_ORDER.constraints);
+    expect(stepLayerOrderOf(sourceOf(stepId).layerOrder)?.record.constraints).toEqual(
+      STEP_LAYER_ORDER.constraints
+    );
     // Where it stands, once a press asked: the pager reads it, and goes on.
     expect(pager(stepId).place).toEqual({ position: solutionPosition(2, 3, false), counted: true });
     expect(stepSolutionCursorStep()).toBe(stepId);
     expect(cursor.closed).toBe(false);
     // Counted as Pose's step to another layer order, within constraints.
-    expect(analytics.trackDiagramPicturePosed).toHaveBeenCalledWith('next_solution', 'flat', { constrained: true });
+    expect(analytics.trackDiagramPicturePosed).toHaveBeenCalledWith('next_solution', 'flat', {
+      constrained: true,
+    });
   });
 
   it('steps on and back with the same cursor, one entry a press, holding at each end it finds', async () => {
     const stepId = await constrainedStep();
     const pose = poseOf(stepId);
-    const cursor = script(moved(ORDER_2, 2, 3, false), moved(ORDER_3, 3, 3), end(3, 3), moved(ORDER_2, 2, 3), moved(STEP_LAYER_ORDER_IN_SOURCE, 1, 3));
+    const cursor = script(
+      moved(ORDER_2, 2, 3, false),
+      moved(ORDER_3, 3, 3),
+      end(3, 3),
+      moved(ORDER_2, 2, 3),
+      moved(STEP_LAYER_ORDER_IN_SOURCE, 1, 3)
+    );
     const entries = state().diagramHistory.past.length;
     await pose.run({ verb: 'next-solution' });
     await pose.run({ verb: 'next-solution' });
@@ -274,7 +334,10 @@ describe('the cursor’s life', () => {
     await pose.run({ verb: 'previous-solution' });
     await pose.run({ verb: 'previous-solution' });
     expect(sourceOf(stepId).layerOrder).toBe(kept(STEP_LAYER_ORDER_IN_SOURCE));
-    expect(pager(stepId).previous).toMatchObject({ disabled: true, hint: 'This is its first solution' });
+    expect(pager(stepId).previous).toMatchObject({
+      disabled: true,
+      hint: 'This is its first solution',
+    });
     expect(labelsSince(entries)).toEqual([
       'Show another solution',
       'Show another solution',
@@ -283,8 +346,18 @@ describe('the cursor’s life', () => {
     ]);
     // One cursor, one worker, for all of them.
     expect(hostEngine.open).toHaveBeenCalledOnce();
-    expect(cursor.asked.map((asked) => asked.direction)).toEqual(['next', 'next', 'next', 'previous', 'previous']);
-    expect(analytics.trackDiagramPicturePosed).toHaveBeenLastCalledWith('previous_solution', 'flat', { constrained: true });
+    expect(cursor.asked.map((asked) => asked.direction)).toEqual([
+      'next',
+      'next',
+      'next',
+      'previous',
+      'previous',
+    ]);
+    expect(analytics.trackDiagramPicturePosed).toHaveBeenLastCalledWith(
+      'previous_solution',
+      'flat',
+      { constrained: true }
+    );
   });
 
   it('waits at an end a press proved, whatever the count says, and says nothing (E9)', async () => {
@@ -329,7 +402,10 @@ describe('the cursor’s life', () => {
     await vi.waitFor(() => expect(toasts.message).toHaveBeenCalledTimes(2));
     const [, second] = toasts.message.mock.calls[1]! as Said;
     // Under an id of the calm kind's own: sonner would draw a message under an error's id as the error.
-    expect([first.id, second.id]).toEqual(['diagram-layer-order-step-0-timed-out', 'diagram-layer-order-step-1-timed-out']);
+    expect([first.id, second.id]).toEqual([
+      'diagram-layer-order-step-0-timed-out',
+      'diagram-layer-order-step-1-timed-out',
+    ]);
     second.action.onClick();
     await vi.waitFor(() => expect(sourceOf(stepId).layerOrder).toBe(kept(ORDER_2)));
     expect(cursor.triesAsked).toEqual([0, 1, 2]);
@@ -340,11 +416,17 @@ describe('the cursor’s life', () => {
 
   it('holds ‹ › while its record needs a look since an edit, pointing at Review…, and a press asks nothing of the engine', async () => {
     // Clashing (D10), or any other summary a capture wrote (D14): nothing to step through until reviewed.
-    for (const attention of [{ reason: 'conflict', count: 1 }, { reason: 'timeout', count: 2 }] as const) {
+    for (const attention of [
+      { reason: 'conflict', count: 1 },
+      { reason: 'timeout', count: 2 },
+    ] as const) {
       useWorkspaceStore.setState({ diagram: null });
       const stepId = await constrainedStep(stepLayerOrderJson({ ...STEP_LAYER_ORDER, attention }));
       for (const verb of [pager(stepId).previous, pager(stepId).next]) {
-        expect(verb).toMatchObject({ disabled: true, hint: 'Review the layer constraints that need attention first' });
+        expect(verb).toMatchObject({
+          disabled: true,
+          hint: 'Review the layer constraints that need attention first',
+        });
       }
       // A surface that keeps it focusable, pressed anyway: nothing made, nothing written, nothing said.
       const entries = state().diagramHistory.past.length;
@@ -379,7 +461,10 @@ describe('the cursor’s life', () => {
     await pose.run({ verb: 'next-solution' });
     expect(hostEngine.open).toHaveBeenCalledTimes(2);
     // Made from the record it holds now, the redone one.
-    expect(hostEngine.open.mock.calls[1]![1]).toMatchObject({ order: ORDER_2.order, constraints: ORDER_2.constraints });
+    expect(hostEngine.open.mock.calls[1]![1]).toMatchObject({
+      order: ORDER_2.order,
+      constraints: ORDER_2.constraints,
+    });
     expect(second.closed).toBe(false);
   });
 
@@ -401,19 +486,24 @@ describe('the cursor’s life', () => {
     await pose.run({ verb: 'next-solution' });
     // The restore gives back the very record it was asked with: the step's text is as it was, and still
     // the cursor goes, since a capture from outside Pose restores the record afresh.
-    hostEngine.resolveLayerOrder.mockImplementation(async (source: LayerOrderSource, record: LayerOrderRecord) => ({
-      outcome: 'applied',
-      applied: { record, relations: RELATIONS, source },
-      found: { saved_constraints: [], carried: [], opened_on: { kind: 'held', ignored: 0 } },
-      record,
-      attention: null,
-    }));
+    hostEngine.resolveLayerOrder.mockImplementation(
+      async (source: LayerOrderSource, record: LayerOrderRecord) => ({
+        outcome: 'applied',
+        applied: { record, relations: RELATIONS, source },
+        found: { saved_constraints: [], carried: [], opened_on: { kind: 'held', ignored: 0 } },
+        record,
+        attention: null,
+      })
+    );
     const json = sourceOf(stepId).layerOrder;
     expect(await refreshDiagramStep(stepId)).toBe(true);
     expect(sourceOf(stepId).layerOrder).toBe(json);
     expect(cursor.closed).toBe(true);
     // The record it restored is the order stepped to, with its constraints: Refresh keeps it.
-    const [, restored] = hostEngine.resolveLayerOrder.mock.calls.at(-1)! as [LayerOrderSource, LayerOrderRecord];
+    const [, restored] = hostEngine.resolveLayerOrder.mock.calls.at(-1)! as [
+      LayerOrderSource,
+      LayerOrderRecord,
+    ];
     expect(restored.order).toEqual(ORDER_2.order);
     expect(restored.constraints).toEqual(ORDER_2.constraints);
     expect(stepLayerOrderOf(sourceOf(stepId).layerOrder)?.record.order).toEqual(ORDER_2.order);
@@ -471,7 +561,11 @@ describe('the cursor’s life', () => {
     await pose.run({ verb: 'next-solution' });
     const shown = (edited: typeof document) =>
       useWorkspaceStore.setState({
-        oristudioCpDocument: { handle: 1, document: edited, geometry: null } as unknown as OristudioCpDocumentState,
+        oristudioCpDocument: {
+          handle: 1,
+          document: edited,
+          geometry: null,
+        } as unknown as OristudioCpDocumentState,
       });
     // One of the step's creases drawn in a colour of its own, or turned from a mountain to a valley: the
     // Step pane's "Pattern changed" (`linkStatus`), as Edit's staleness reads a custom colour too. Both
@@ -479,11 +573,15 @@ describe('the cursor’s life', () => {
     for (const patch of [
       (cp: (typeof document)['crease_pattern']['line_segments'][number], id: number) =>
         id === 8 ? { ...cp, customized: 1, customized_color: { red: 1, green: 2, blue: 3 } } : cp,
-      (cp: (typeof document)['crease_pattern']['line_segments'][number], id: number) => (id === 8 ? { ...cp, color: 'Blue2' as const } : cp),
+      (cp: (typeof document)['crease_pattern']['line_segments'][number], id: number) =>
+        id === 8 ? { ...cp, color: 'Blue2' as const } : cp,
     ]) {
       shown(cpDocument(undefined, patch));
       for (const verb of [pager(stepId).previous, pager(stepId).next]) {
-        expect(verb).toMatchObject({ disabled: true, hint: 'Its pattern changed since it was captured' });
+        expect(verb).toMatchObject({
+          disabled: true,
+          hint: 'Its pattern changed since it was captured',
+        });
       }
       await pose.run({ verb: 'next-solution' });
       expect(cursor.asked).toHaveLength(1);
@@ -531,7 +629,11 @@ describe('the cursor’s life', () => {
   it('is let go, with its worker, when another step is selected, the workspace switches or the dialog opens', async () => {
     for (const meanwhile of [
       () => state().selectDiagramStep(null),
-      () => useLayoutStore.setState({ activeWorkspace: useLayoutStore.getState().activeWorkspace === 'edit' ? 'diagram' : 'edit' }),
+      () =>
+        useLayoutStore.setState({
+          activeWorkspace:
+            useLayoutStore.getState().activeWorkspace === 'edit' ? 'diagram' : 'edit',
+        }),
       () => useLayerOrderDialogStore.setState({ opening: { id: 99 } as never }),
     ]) {
       const workspace = useLayoutStore.getState().activeWorkspace;
@@ -569,7 +671,10 @@ describe('the cursor’s life', () => {
       expect(cursor.closed).toBe(true);
       expect(stepSolutionCursorStep()).toBeNull();
       // Where it stands is still read out, while the step holds what it did.
-      expect(pager(stepId).place).toEqual({ position: solutionPosition(3, 3, false), counted: true });
+      expect(pager(stepId).place).toEqual({
+        position: solutionPosition(3, 3, false),
+        counted: true,
+      });
       expect(hostEngine.open).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
@@ -580,7 +685,10 @@ describe('the cursor’s life', () => {
     for (const close of [
       (stepId: string) => state().deleteDiagramSteps([stepId]),
       () => state().installDiagram(null),
-      () => state().installDiagram(readDiagram(JSON.parse(JSON.stringify(writeDiagram(state().diagram!))))),
+      () =>
+        state().installDiagram(
+          readDiagram(JSON.parse(JSON.stringify(writeDiagram(state().diagram!))))
+        ),
     ]) {
       useWorkspaceStore.setState({ diagram: null });
       const stepId = await constrainedStep();
@@ -598,7 +706,10 @@ describe('the cursor’s life', () => {
   it('asks where it stands again once the step turns over, and reads nothing until it answers', async () => {
     const stepId = await constrainedStep();
     const pose = poseOf(stepId);
-    const cursor = scriptedSolutionCursor([moved(ORDER_2, 2, 3, false)], [{ position: solutionPosition(1, 2), counted: true }]);
+    const cursor = scriptedSolutionCursor(
+      [moved(ORDER_2, 2, 3, false)],
+      [{ position: solutionPosition(1, 2), counted: true }]
+    );
     hostEngine.open.mockReturnValueOnce(cursor);
     await pose.run({ verb: 'next-solution' });
     await pose.run({ verb: 'turn-over' });
@@ -606,7 +717,9 @@ describe('the cursor’s life', () => {
     // The record is unchanged: still in step, asked for the back's pictures.
     expect(cursor.closed).toBe(false);
     expect(cursor.placesAsked).toEqual([{ picture: 'back' }]);
-    await vi.waitFor(() => expect(pager(stepId).place).toEqual({ position: solutionPosition(1, 2), counted: true }));
+    await vi.waitFor(() =>
+      expect(pager(stepId).place).toEqual({ position: solutionPosition(1, 2), counted: true })
+    );
   });
 
   it('saves the order it was left on, which a reload opens on, with no cursor until the next press', async () => {
@@ -623,7 +736,10 @@ describe('the cursor’s life', () => {
     expect(pager(stepId).place).toBeNull();
     script(moved(ORDER_3, 3, 3));
     await poseOf(stepId).run({ verb: 'next-solution' });
-    expect(hostEngine.open.mock.calls.at(-1)![1]).toMatchObject({ order: ORDER_2.order, constraints: ORDER_2.constraints });
+    expect(hostEngine.open.mock.calls.at(-1)![1]).toMatchObject({
+      order: ORDER_2.order,
+      constraints: ORDER_2.constraints,
+    });
     expect(sourceOf(stepId).layerOrder).toBe(kept(ORDER_3));
   });
 });
@@ -649,7 +765,9 @@ describe('what it steps from', () => {
       diagram: {
         ...state().diagram!,
         steps: stepsIn(state().diagram!).map((step) =>
-          step.id === stepId && step.source?.kind === 'cp' ? { ...step, source: { ...step.source, render: { ...FLAT, side: 'back' } } } : step
+          step.id === stepId && step.source?.kind === 'cp'
+            ? { ...step, source: { ...step.source, render: { ...FLAT, side: 'back' } } }
+            : step
         ),
       },
     });
@@ -721,34 +839,43 @@ describe('a press that moves nothing writes nothing', () => {
       true,
       'error',
     ],
-  ] as const)('%s: no undo step, not dirty, the picture kept, said', async (_name, answer, said, action, spent, how) => {
-    const stepId = await constrainedStep();
-    const pose = poseOf(stepId);
-    const cursor = script(answer as LayerOrderSolutionStep);
-    // A real cursor that lost its engine or found nothing to restore is spent; the scripted one is closed by the table.
-    useWorkspaceStore.setState({ dirty: false });
-    const entries = state().diagramHistory.past.length;
-    const picture = pictureOf(stepId);
-    await pose.run({ verb: 'next-solution' });
-    expect(state().diagramHistory.past).toHaveLength(entries);
-    expect(state().dirty).toBe(false);
-    expect(pictureOf(stepId)).toBe(picture);
-    expect(sourceOf(stepId).layerOrder).toBe(JSON_AT_REST);
-    expect(toasts[how]).toHaveBeenCalledOnce();
-    expect(toasts[how === 'error' ? 'message' : 'error']).not.toHaveBeenCalled();
-    const [text, options] = toasts[how].mock.calls[0]! as [string, { id?: string; action?: { label: string } }];
-    expect(text).toBe(said);
-    // One toast at a time for a step's presses at the same try (a Keep trying's is a fresh one): each kind
-    // under an id of its own, the other kind's dismissed, since sonner merges a toast into what its id held.
-    const ids = { error: 'diagram-layer-order-step-0', message: 'diagram-layer-order-step-0-timed-out' };
-    expect(options.id).toBe(ids[how]);
-    expect(toasts.dismiss).toHaveBeenCalledWith(ids[how === 'error' ? 'message' : 'error']);
-    expect(options.action?.label).toBe(action);
-    expect(bindings.runtime!.foldWithOrder).not.toHaveBeenCalled();
-    expect(analytics.trackDiagramPicturePosed).not.toHaveBeenCalled();
-    // A lost, refused or unrestored session is gone; one that ran out of time is kept for Keep trying.
-    expect(cursor.closed).toBe(spent);
-  });
+  ] as const)(
+    '%s: no undo step, not dirty, the picture kept, said',
+    async (_name, answer, said, action, spent, how) => {
+      const stepId = await constrainedStep();
+      const pose = poseOf(stepId);
+      const cursor = script(answer as LayerOrderSolutionStep);
+      // A real cursor that lost its engine or found nothing to restore is spent; the scripted one is closed by the table.
+      useWorkspaceStore.setState({ dirty: false });
+      const entries = state().diagramHistory.past.length;
+      const picture = pictureOf(stepId);
+      await pose.run({ verb: 'next-solution' });
+      expect(state().diagramHistory.past).toHaveLength(entries);
+      expect(state().dirty).toBe(false);
+      expect(pictureOf(stepId)).toBe(picture);
+      expect(sourceOf(stepId).layerOrder).toBe(JSON_AT_REST);
+      expect(toasts[how]).toHaveBeenCalledOnce();
+      expect(toasts[how === 'error' ? 'message' : 'error']).not.toHaveBeenCalled();
+      const [text, options] = toasts[how].mock.calls[0]! as [
+        string,
+        { id?: string; action?: { label: string } },
+      ];
+      expect(text).toBe(said);
+      // One toast at a time for a step's presses at the same try (a Keep trying's is a fresh one): each kind
+      // under an id of its own, the other kind's dismissed, since sonner merges a toast into what its id held.
+      const ids = {
+        error: 'diagram-layer-order-step-0',
+        message: 'diagram-layer-order-step-0-timed-out',
+      };
+      expect(options.id).toBe(ids[how]);
+      expect(toasts.dismiss).toHaveBeenCalledWith(ids[how === 'error' ? 'message' : 'error']);
+      expect(options.action?.label).toBe(action);
+      expect(bindings.runtime!.foldWithOrder).not.toHaveBeenCalled();
+      expect(analytics.trackDiagramPicturePosed).not.toHaveBeenCalled();
+      // A lost, refused or unrestored session is gone; one that ran out of time is kept for Keep trying.
+      expect(cursor.closed).toBe(spent);
+    }
+  );
 
   it('says to reconnect first when the engine didn’t load while offline, with Reload', async () => {
     const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
@@ -756,7 +883,10 @@ describe('a press that moves nothing writes nothing', () => {
       const stepId = await constrainedStep();
       script({ outcome: 'lost', cause: 'load' });
       await poseOf(stepId).run({ verb: 'next-solution' });
-      const [text, options] = toasts.error.mock.calls[0]! as [string, { action: { label: string } }];
+      const [text, options] = toasts.error.mock.calls[0]! as [
+        string,
+        { action: { label: string } },
+      ];
       expect(text).toBe(
         'Layer order couldn’t load while offline, so this step wasn’t changed. Reconnect, then reload Ori Studio to try again.'
       );
@@ -791,7 +921,9 @@ describe('a press that moves nothing writes nothing', () => {
     await pose.run({ verb: 'rotate-right' });
     const cursor = script(
       ({ signal }) =>
-        new Promise((resolve) => signal?.addEventListener('abort', () => resolve({ outcome: 'cancelled' }), { once: true }))
+        new Promise((resolve) =>
+          signal?.addEventListener('abort', () => resolve({ outcome: 'cancelled' }), { once: true })
+        )
     );
     const pressed = pose.run({ verb: 'next-solution' });
     await vi.waitFor(() => expect(cursor.asked).toHaveLength(1));
@@ -805,7 +937,9 @@ describe('a press that moves nothing writes nothing', () => {
     const pose = poseOf(stepId);
     const cursor = script(
       ({ signal }) =>
-        new Promise((resolve) => signal?.addEventListener('abort', () => resolve({ outcome: 'cancelled' }), { once: true }))
+        new Promise((resolve) =>
+          signal?.addEventListener('abort', () => resolve({ outcome: 'cancelled' }), { once: true })
+        )
     );
     const entries = state().diagramHistory.past.length;
     const pressed = pose.run({ verb: 'next-solution' });
@@ -820,14 +954,19 @@ describe('a press that moves nothing writes nothing', () => {
 
   it('an order the kernel can’t draw writes nothing, says so, and the cursor goes', async () => {
     const stepId = await constrainedStep();
-    vi.mocked(bindings.runtime!.foldWithOrder!).mockResolvedValueOnce({ status: 'refused', refusal: { code: 'order_not_reproduced' } } as never);
+    vi.mocked(bindings.runtime!.foldWithOrder!).mockResolvedValueOnce({
+      status: 'refused',
+      refusal: { code: 'order_not_reproduced' },
+    } as never);
     const pose = poseOf(stepId);
     const cursor = script(moved(ORDER_2, 2, 3, false));
     const entries = state().diagramHistory.past.length;
     await pose.run({ verb: 'next-solution' });
     expect(state().diagramHistory.past).toHaveLength(entries);
     expect(sourceOf(stepId).layerOrder).toBe(JSON_AT_REST);
-    expect(toasts.error).toHaveBeenCalledWith('This layer order couldn’t be drawn, so nothing was changed.');
+    expect(toasts.error).toHaveBeenCalledWith(
+      'This layer order couldn’t be drawn, so nothing was changed.'
+    );
     expect(cursor.closed).toBe(true);
   });
 });
@@ -840,6 +979,7 @@ describe('an unconstrained step (the parity guard)', () => {
       render: FLAT,
       kind: 'diagram-capture',
       label: 'Link pattern',
+      hold: NEW_LINK_HOLD,
     });
     const pose = poseOf(stepId);
     await pose.run({ verb: 'show-folded' });
@@ -852,13 +992,21 @@ describe('an unconstrained step (the parity guard)', () => {
     expect(bindings.runtime!.source).not.toHaveBeenCalled();
     expect(hostEngine.open).not.toHaveBeenCalled();
     expect(hostEngine.resolveLayerOrder).not.toHaveBeenCalled();
-    expect(labelsSince(state().diagramHistory.past.length - 2)).toEqual(['Adjust pose', 'Adjust pose']);
+    expect(labelsSince(state().diagramHistory.past.length - 2)).toEqual([
+      'Adjust pose',
+      'Adjust pose',
+    ]);
     expect(analytics.trackDiagramPicturePosed).toHaveBeenCalledWith('next_solution', 'flat', {});
     // The Step pane's › wraps past the last (D23); only Pose's toolbar, with no readout, holds there.
     const source = sourceOf(stepId);
     const at = (stopsAtLast: boolean) =>
       buildDiagramLinkedPoseActions(
-        { render: { ...FLAT, foldCase: 2 }, readOnly: false, busy: false, solutions: { discovered: 2, hasNext: false } },
+        {
+          render: { ...FLAT, foldCase: 2 },
+          readOnly: false,
+          busy: false,
+          solutions: { discovered: 2, hasNext: false },
+        },
         { t, pose: vi.fn() },
         { stopsAtLast }
       ).find((action) => action.id === 'next-solution')!.disabled;

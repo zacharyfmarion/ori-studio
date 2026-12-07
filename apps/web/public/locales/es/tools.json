@@ -148,13 +148,24 @@
     "settingCountOther_many": "{{count}} ajustes",
     "settingCountOther_other": "{{count}} ajustes",
     "solveAngles": {
+      "add": "Añadir un pliegue y ajustar otro",
       "againstHint": "Esto pliega un pliegue en sentido contrario a la dirección recordada para él: aplicarlo la sustituye.",
+      "changes": "Existente {{before}} → {{after}} · Nuevo {{added}}",
       "creaseNotInFan": "Elige tres pliegues distintos que coincidan en el mismo vértice.",
+      "crossing": "El papel plegado se atraviesa a sí mismo en este vértice.",
       "current": "Esto es lo que el vértice ya hace: avanza para ver la alternativa.",
       "family": "Estos tres pliegues dejan un grado de libertad, así que esta es una de infinitas respuestas: elige otro tercer pliegue para obtener una definida.",
+      "free": "Hay varios ángulos posibles. Fija el ángulo del pliegue existente y usa «Línea plegable».",
+      "incident": "Selecciona un vértice y después un pliegue que termine en él.",
       "leavesUndecided": "Esta respuesta no pliega uno de los pliegues en absoluto, así que queda sin decidir: avanza para ver una respuesta que decida los tres.",
+      "mode": "Modo de resolución",
+      "needsFlat": "El pliegue seleccionado debe quedar plano. Asígnale primero una dirección y un ángulo de 0°.",
+      "noRay": "Ningún pliegue nuevo cierra este vértice ajustando el pliegue elegido. Elige otro pliegue para ajustar.",
+      "noStop": "El pliegue nuevo no encuentra un borde ni un pliegue donde terminar.",
       "notEnoughCreases": "Aquí coinciden menos de tres pliegues, así que no hay tres ángulos que resolver.",
+      "three": "Tres pliegues existentes",
       "title": "Ángulos de plegado",
+      "undecided": "Sin decidir",
       "unreachable": "Estos tres pliegues no pueden cerrar este vértice con ningún ángulo: prueba con otros tres."
     },
     "square": "Cuadrado",
@@ -296,6 +307,24 @@
     "ratioTitle": "Dividir la línea según una proporción"
   },
   "fold": {
+    "adjustOrder": {
+      "enter": "Pulsa Intro para abrir el cuadro de diálogo Orden de capas.",
+      "failed": "No se pudo añadir ese orden como paso. Abre el cuadro de diálogo e inténtalo de nuevo.",
+      "open": "Editar orden de capas…",
+      "unreadable": "El cuadro de diálogo Orden de capas no puede leer las capas de este paso."
+    },
+    "angle": {
+      "exact": "Ángulo de pliegue exacto, en grados",
+      "exactHint": "Escribe un ángulo exacto",
+      "inTheWay": {
+        "base": "La base está en medio",
+        "paper": "Hay papel en medio",
+        "standing": "Hay una solapa levantada en medio"
+      },
+      "label": "Ángulo de pliegue",
+      "standing": "Dónde está ahora: {{angle}}",
+      "touch": "Hasta que toca: {{angle}}"
+    },
     "categoryLabel": "Espacio de plegado",
     "chooser": {
       "noKeys": {
@@ -316,6 +345,29 @@
         "root": "Este axioma da más de un pliegue aquí. Recórrelos o pulsa {{keys}}.",
         "target": "Más de una capa admite el remetido: la más brillante es la elegida. Recórrelas o pulsa {{keys}}."
       }
+    },
+    "collapse": {
+      "cannot": "Estos pliegues no se pueden colapsar así.",
+      "click": "Haz clic en un pliegue para asignarle el tipo elegido abajo.",
+      "count_one": "{{count}} pliegue asignado",
+      "count_many": "{{count}} pliegues asignados",
+      "count_other": "{{count}} pliegues asignados",
+      "enter": "Intro colapsa; Esc descarta los pliegues asignados.",
+      "failed": "No se pudo calcular el plegado. Cambia un pliegue e inténtalo de nuevo.",
+      "folds": "Queda plano.",
+      "letter": "Asignar",
+      "missing": "Un pliegue de este colapso ya no está en el papel como estaba.",
+      "missingTitle": "Falta un pliegue",
+      "mountain": "Monte",
+      "noOrder": "Ningún orden de capas encaja con estos tipos.",
+      "notFlat": "Los pliegues del punto marcado no pueden quedar planos con estos tipos.",
+      "notFlatTitle": "Estos pliegues no quedan planos",
+      "open": "Abierto",
+      "orders_one": "Queda plano.",
+      "orders_many": "Queda plano, {{count}} órdenes de capas.",
+      "orders_other": "Queda plano, {{count}} órdenes de capas.",
+      "valley": "Valle",
+      "working": "Calculando el plegado…"
     },
     "crimp": {
       "bothFit": "Aquí caben los dos tipos de crimp: elige hacia dónde va la punta.",
@@ -351,6 +403,7 @@
       "crimpFlap": "Hacer crimp solo en la solapa {{number}}",
       "crimpThisFlap": "Hacer crimp solo en esta solapa",
       "foldOntoLine": "Plegar el borde sobre la línea en su lugar",
+      "foldTo": "Plegar hasta {{angle}}, donde toca",
       "includeFlap": "Incluir la solapa {{number}}",
       "includeFlaps_one": "Incluir {{count}} solapa",
       "includeFlaps_many": "Incluir las {{count}} solapas",
@@ -359,6 +412,7 @@
       "insideInstead": "Mejor un pliegue invertido interior",
       "mountainInstead": "Mejor un pliegue de monte",
       "openSinkInstead": "Mejor un hundido abierto",
+      "otherWayTo": "Plegar al otro lado, hasta {{angle}}",
       "outsideCrimpInstead": "Mejor un crimp exterior",
       "outsideInstead": "Mejor un pliegue invertido exterior",
       "pickFlap": "Plegar solo la solapa {{number}}",
@@ -394,10 +448,14 @@
       "chipAdded_one": "Solapa {{number}}, {{count}} capa, se mueve con el pliegue",
       "chipAdded_many": "Solapa {{number}}, {{count}} capas, se mueve con el pliegue",
       "chipAdded_other": "Solapa {{number}}, {{count}} capas, se mueve con el pliegue",
+      "chipLocked_one": "Solapa {{number}}, {{count}} capa, no se puede omitir",
+      "chipLocked_many": "Solapa {{number}}, {{count}} capas, no se puede omitir",
+      "chipLocked_other": "Solapa {{number}}, {{count}} capas, no se puede omitir",
       "groupLabel": "Solapas que se pliegan",
       "layers_one": "{{count}} capa",
       "layers_many": "{{count}} capas",
       "layers_other": "{{count}} capas",
+      "locked": "{{flap}} no se puede omitir: sin ella el pliegue no es posible.",
       "name": "Solapa {{number}}"
     },
     "group": {
@@ -515,6 +573,10 @@
       "title": "Herramientas de plegado",
       "trigger": "Herramientas"
     },
+    "placed": {
+      "putDown": "{{tool}} necesita papel plano, así que se ha dejado.",
+      "unavailable": "Necesita papel plano. Pliega o despliega cada solapa hasta que el modelo quede plano."
+    },
     "pleat": {
       "blocked": "Ambos pliegues deben caber en la solapa seleccionada sin mover otro papel. Revisa las líneas y las capas seleccionadas.",
       "intro": "Sitúa primero la línea de montaña y luego la de valle sobre el modelo antes de plegarlo.",
@@ -620,9 +682,20 @@
         "text": "No daría un modelo plano válido.",
         "title": "Este pliegue no se puede hacer"
       },
+      "invalidShape": {
+        "text": "No quedaría en una forma que el papel pueda adoptar."
+      },
       "kindInfeasible": {
         "neither": "Aquí no cabe ningún tipo de pliegue invertido: ninguna forma de apilar las capas deja girar la punta. Mueve la línea o invierte otras solapas.",
         "text": "Ninguna forma de apilar las capas deja que la punta gire hacia este lado aquí. Puede que el otro tipo de pliegue invertido encaje."
+      },
+      "layerNotCrossed": {
+        "text": "Una capa elegida no cruza la línea aquí, así que no se puede marcar. Elige solo capas que la línea cruce.",
+        "title": "La línea no cruza una capa"
+      },
+      "layersJoined": {
+        "text": "La línea cruza un pliegue que une estas capas con otras, así que la marca sigue en ellas. Elige también esas capas.",
+        "title": "Se marcarían más capas"
       },
       "markOffSheet": {
         "text": "Parte de la marca quedaría fuera de la hoja. Haz clic en sus puntos a lo largo de la línea, dentro del papel.",
@@ -644,9 +717,17 @@
         "text": "La capa que lleva el punto que hay que mover no está entre las capas que se pliegan. Incluye su solapa o pliega todas las capas.",
         "title": "El punto no se movería"
       },
+      "nearFlat": {
+        "text": "El papel quedaría demasiado cerca de otra capa como para distinguirlas. Elige un ángulo más lejos de plano.",
+        "title": "Demasiado cerca de plano"
+      },
       "nearMiss": {
         "text": "La línea pasa justo al lado de un punto del papel: demasiado cerca para plegar limpiamente, demasiado lejos para pasar por él.",
         "title": "Demasiado cerca de un punto"
+      },
+      "needsUp": {
+        "text": "Este pliegue deja el papel plano en otro sitio, y nada indica qué cara debe quedar arriba.",
+        "title": "No se sabe qué cara queda arriba"
       },
       "noMovingSide": {
         "text": "No hay papel en el lado de la línea que se movería. Cambia el lado que se mueve o lleva la línea sobre el papel.",
@@ -660,9 +741,24 @@
         "text": "Nada indica qué lado de la línea se mueve. Elige un punto fuera de la línea, en el lado que quieres mover.",
         "title": "¿Qué lado se mueve?"
       },
+      "notClosing": {
+        "text": "Con estos ángulos, los pliegues alrededor de un punto no cierran, así que un papel rígido no puede adoptar esta forma.",
+        "title": "Los pliegues no pueden encontrarse aquí"
+      },
+      "notHinge": {
+        "text": "Ese pliegue no une esta solapa con el papel que se queda quieto. Elige la solapa que gira sobre ese pliegue.",
+        "title": "No es el pliegue de esta solapa"
+      },
       "nothingStays": {
         "text": "Todas las capas están en el lado que se mueve, así que nada se quedaría quieto. Elige una solapa para plegar.",
         "title": "Se movería todo"
+      },
+      "notInPlane": {
+        "text": "Ese lugar no está en el papel que se dobla. Elige sobre el papel en el que se eligió la línea."
+      },
+      "noTurn": {
+        "text": "Este ángulo no gira el papel. Elige otro ángulo.",
+        "title": "Nada que plegar"
       },
       "offPaper": {
         "text": "Un punto o un borde a partir del cual se situó la línea no está sobre el papel tal como está plegado ahora. Vuelve a situar la línea.",
@@ -671,9 +767,29 @@
       "outsideInfeasible": {
         "title": "No puede envolver por fuera"
       },
+      "paperHeld": {
+        "text": "Esta parte sigue unida a lo largo del pliegue marcado, así que no puede plegarse por esta línea.",
+        "title": "Esta parte sigue unida"
+      },
+      "paperInTheWay": {
+        "text": "El papel que se mueve atravesaría otro papel. Pliega menos, o antes pliega ese papel para apartarlo.",
+        "title": "Hay papel en medio"
+      },
+      "paperThrough": {
+        "text": "Ninguna forma de apilar las capas evita aquí que el papel se atraviese a sí mismo.",
+        "title": "El papel atravesaría el papel"
+      },
+      "pastFlat": {
+        "text": "Un pliegue giraría más allá de quedar plegado del todo. Pliega menos.",
+        "title": "Se plegaría más allá de plano"
+      },
       "pickAgain": {
         "text": "Ese lugar no está dentro de una capa del lado que se mueve. Elige dentro de una capa, lejos de sus pliegues.",
         "title": "Vuelve a elegir"
+      },
+      "placedParent": {
+        "text": "Pliega o despliega cada solapa hasta que el modelo quede plano.",
+        "title": "Necesita papel plano"
       },
       "pointsTooClose": {
         "text": "Los dos puntos caen en el mismo sitio del papel plegado, así que no forman ninguna línea. Elige dos puntos más separados.",
@@ -727,6 +843,14 @@
         "text": "Un punto de las capas que se mueven quedaría a un pelo por dentro del borde de otra capa.",
         "title": "Un punto cae justo dentro de un borde"
       },
+      "squashClearance": {
+        "text": "Al abrirse o cerrarse, la solapa atravesaría el papel marcado. Aparta ese papel de su trayectoria.",
+        "title": "La solapa necesita más espacio"
+      },
+      "squashPlane": {
+        "text": "Usa una solapa con una bisagra plegada en un panel plano o levantado.",
+        "title": "Elige una solapa de dos capas"
+      },
       "stackedTooDeep": {
         "fold": "Este pliegue apilaría las capas demasiado como para determinar su orden: hasta {{deepest, number}} unas sobre otras. Pliega menos capas.",
         "pattern": "Este patrón de pliegues apila sus capas demasiado como para determinar su orden: hasta {{deepest, number}} unas sobre otras. Importa un patrón más sencillo.",
@@ -747,6 +871,10 @@
       "tooSmall": {
         "text": "El pliegue dejaría un pliegue o una tira de papel más fina que el propio papel.",
         "title": "Demasiado pequeño para plegar"
+      },
+      "tuckFlat": {
+        "text": "Al remeter, el papel queda plano entre capas. Pliega hasta dejarlo del todo plano, moviendo solo papel que esté en un mismo plano.",
+        "title": "Remeter pliega en plano"
       },
       "tuckInfeasible": {
         "none": "Ninguna forma de apilar las capas deja la solapa justo contra esa capa. Remete menos solapas o sitúa otra línea.",
@@ -776,6 +904,15 @@
         "title": "No es ese tipo de pliegue"
       }
     },
+    "retry": {
+      "crease": "Haz clic en otro pliegue o borde plegado para plegar por él en su lugar. {{clear}}",
+      "creaseTouch": "Toca otro pliegue o borde plegado para plegar por él en su lugar, o toca {{cancel}} para empezar de nuevo.",
+      "freeTouch": "Toca {{cancel}} para empezar de nuevo.",
+      "line": "Haz clic en otro borde o pliegue para usarlo en lugar del último. {{clear}}",
+      "lineTouch": "Toca otro borde o pliegue para usarlo en lugar del último, o toca {{cancel}} para empezar de nuevo.",
+      "point": "Haz clic en otro punto para usarlo en lugar del último. {{clear}}",
+      "pointTouch": "Toca otro punto para usarlo en lugar del último, o toca {{cancel}} para empezar de nuevo."
+    },
     "reverse": {
       "auto": "Automático",
       "bothFit": "Aquí caben los dos tipos: elige hacia dónde va la punta.",
@@ -802,10 +939,13 @@
     "section": {
       "label": "Capas en la línea de pliegue, de arriba abajo",
       "labelWoven": "Capas en la línea de pliegue bajo el puntero, de arriba abajo",
+      "notCrossed": "La línea no cruza esta capa aquí, así que no se puede marcar.",
       "row": "Capa {{layer}}, {{flap}}",
       "rowAdded": "Capa {{layer}}, {{flap}}, se mueve con el pliegue",
       "rowAddedBeside": "Capa {{layer}}, {{flap}}, se mueve con el pliegue, junto a la capa {{above}}",
       "rowBeside": "Capa {{layer}}, {{flap}}, junto a la capa {{above}}",
+      "rowLocked": "Capa {{layer}}, {{flap}}, no se puede omitir",
+      "rowLockedBeside": "Capa {{layer}}, {{flap}}, junto a la capa {{above}}, no se puede omitir",
       "top": "Arriba"
     },
     "sink": {
@@ -889,7 +1029,7 @@
       "repeatAxesTouch": "Toca un eje de simetría dibujado en el papel, o sitúa uno con Situar la línea, en cualquiera de los dos paneles.",
       "repeatCommit": "Pulsa Intro para añadir los pliegues repetidos.",
       "repeatCommitTouch": "Toca {{action}} para añadir los pliegues repetidos.",
-      "repeatStart": "Elige el primer paso que se repite. El rango termina en el paso que está en pantalla.",
+      "repeatRange": "Elige el primer y el último paso que se repiten. La repetición se añade después del paso que está en pantalla.",
       "reverseFinish": "Elige qué solapas se invierten y pulsa Intro.",
       "reverseFinishTouch": "Elige qué solapas se invierten y toca {{action}}.",
       "rotateCommit": "Pulsa Intro para añadir el giro.",
@@ -900,6 +1040,7 @@
       "segmentFromTouch": "Toca donde empieza el pliegue a lo largo de la línea.",
       "segmentTo": "Haz clic donde termina.",
       "segmentToTouch": "Toca donde termina.",
+      "setAngle": "Ajusta el ángulo de pliegue.",
       "sinkFinish": "Elige la punta y pulsa Intro.",
       "sinkFinishTouch": "Elige la punta y toca {{action}}.",
       "tuckFinish": "Elige las solapas y la capa contra la que remeter, y pulsa Intro.",
@@ -909,7 +1050,9 @@
       "unfoldTarget": "Elige el paso al que volver."
     },
     "tool": {
+      "adjustOrderHelp": "Cambiar qué capas quedan delante, sin ningún pliegue nuevo.",
       "closedSinkHelp": "Empujar el extremo de una punta cerrada dentro de un bolsillo, con sus capas juntas.",
+      "collapseHelp": "Pliega el modelo por los pliegues que ya tiene: asigna a cada uno valle, monte o abierto.",
       "crimpHelp": "Plegar una solapa hacia dentro por una línea y de vuelta hacia fuera por una segunda, de modo que su extremo gira.",
       "divideLine": "Dividir línea",
       "divideLineHelp": "Marcar puntos que dividen un borde o un pliegue en partes iguales.",
@@ -1260,6 +1403,7 @@
     },
     "window": {
       "cancel": "Cancelar",
+      "creaseMade": "El pliegue ya está marcado",
       "finding": "Buscando las capas en la línea…",
       "instructions": "Instrucciones",
       "kind": "Pliegue",
@@ -1269,11 +1413,17 @@
       "layersHelpTouch": "Toca una capa para incluir o excluir su solapa. Los corchetes muestran dónde un pliegue une dos capas.",
       "layersHelpWoven": "Estas capas se entrelazan, así que se muestra la pila que hay bajo el puntero. Haz clic en una capa para incluir o excluir su solapa.",
       "layersHelpWovenTouch": "Estas capas se entrelazan, así que se muestra la pila donde tocaste la línea por última vez. Toca una capa para incluir o excluir su solapa.",
+      "layersJoined": "Las capas {{layers, list}} están unidas por un pliegue que cruza la línea, así que se marcan juntas.",
       "layersMoving_one": "Se mueven {{moving}} de {{count}} capa",
       "layersMoving_many": "Se mueven {{moving}} de {{count}} capas",
       "layersMoving_other": "Se mueven {{moving}} de {{count}} capas",
       "lineMode": "Situar la línea",
       "movingSide": "Lado que se mueve",
+      "precreaseLayersFlatOnly": "Marcar solo las capas que elijas necesita papel plano. En un modelo 3D, cada elección marca toda su solapa.",
+      "precreaseLayersHelp": "Haz clic en capas para marcar solo esas. Las capas que un corchete une en la línea se marcan juntas.",
+      "precreaseLayersHelpTouch": "Toca capas para marcar solo esas. Las capas que un corchete une en la línea se marcan juntas.",
+      "precreaseLayersHelpWoven": "Estas capas se entrelazan, así que se muestra la pila que hay bajo el puntero. Haz clic en capas para marcar solo esas.",
+      "precreaseLayersHelpWovenTouch": "Estas capas se entrelazan, así que se muestra la pila donde tocaste la línea por última vez. Toca capas para marcar solo esas.",
       "settings_one": "{{count}} ajuste",
       "settings_many": "{{count}} ajustes",
       "settings_other": "{{count}} ajustes",

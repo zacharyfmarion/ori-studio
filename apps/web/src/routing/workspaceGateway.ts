@@ -18,9 +18,7 @@ type Workspace = typeof WorkspaceEntry;
 
 /** What a start action asks of the page once it has run. */
 export type StartOutcome =
-  | { kind: 'navigate'; path: string }
-  | { kind: 'error'; message: string }
-  | { kind: 'stay' };
+  { kind: 'navigate'; path: string } | { kind: 'error'; message: string } | { kind: 'stay' };
 
 const workspace = lazyModule<Workspace>(() => import('./workspaceEntry'));
 
@@ -50,7 +48,8 @@ export function prefetchWorkspace(): void {
 }
 
 export const startActions = {
-  createCreasePattern: () => loadWorkspace().then((workspace) => workspace.createCreasePatternFromStart()),
+  createCreasePattern: () =>
+    loadWorkspace().then((workspace) => workspace.createCreasePatternFromStart()),
   createDesign: () => loadWorkspace().then((workspace) => workspace.createDesignFromStart()),
   openPicked: (picked: Promise<OpenTextFileResult | null>) =>
     loadWorkspace().then((workspace) => workspace.openProjectFromStart(picked)),

@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ReferencesFlatStep } from './referencesBreakdown';
 import type { PrecreaseSequence, PrecreaseSide, PrecreaseStep } from './precreaseSequence';
 import type { ReferencesPlanVariant } from './referencesResults';
-import {
-  planStepOf,
-  referencesViewSteps,
-  sideAt,
-  turnOverCount,
-} from './referencesSequenceView';
+import { planStepOf, referencesViewSteps, sideAt, turnOverCount } from './referencesSequenceView';
 
 function step(id: number, side: PrecreaseSide): PrecreaseStep {
   return {
@@ -54,8 +49,12 @@ function planOf(sides: string): {
   const variants = [
     {
       sequence: { steps, sheet: { width: 1, height: 1 } } as unknown as PrecreaseSequence,
-      model: { steps: [], points: [], edges: {}, findings: [] } as unknown as
-        ReferencesPlanVariant['model'],
+      model: {
+        steps: [],
+        points: [],
+        edges: {},
+        findings: [],
+      } as unknown as ReferencesPlanVariant['model'],
     },
   ];
   return { variants, flat: steps.map((_, index) => ({ component: 0, step: index })) };
@@ -69,7 +68,7 @@ const view = (sides: string) => {
 describe('a twin pair in the view steps', () => {
   // The crate places a fold's mirror image right after it and names each in
   // the other's `twin`; the reader passes the two as one card.
-  it('folds the second of a pair into the first\'s view step', () => {
+  it("folds the second of a pair into the first's view step", () => {
     const { variants, flat } = planOf('FFFF');
     const steps = variants[0]!.sequence.steps;
     steps[1] = { ...steps[1]!, twin: steps[2]!.id };
@@ -138,7 +137,14 @@ describe('referencesViewSteps', () => {
   // is read from however the folding ended.
   it('closes on the front when the last block is on the back', () => {
     const steps = view('FFB');
-    expect(steps.map((s) => s.kind)).toEqual(['fold', 'fold', 'turn-over', 'fold', 'turn-over', 'done']);
+    expect(steps.map((s) => s.kind)).toEqual([
+      'fold',
+      'fold',
+      'turn-over',
+      'fold',
+      'turn-over',
+      'done',
+    ]);
     expect(steps[steps.length - 1]?.side).toBe('front');
   });
 

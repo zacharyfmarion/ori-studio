@@ -33,7 +33,9 @@ import type { FoldedFlatSceneTable } from './foldedFlatScenes';
  * layers.
  */
 export function foldedFigureSpreadDrawable(figure: OristudioCpFoldedFigureEntry): boolean {
-  return foldedFigureSpreadBlock(figure, null) === null && foldedFigureHasLayerOrder(figure) === true;
+  return (
+    foldedFigureSpreadBlock(figure, null) === null && foldedFigureHasLayerOrder(figure) === true
+  );
 }
 
 /** Whether the figure's spread is on and it can draw it: what asks the kernel for its scene. */
@@ -54,7 +56,9 @@ export function foldedFigureSpreadScene(
   // Handle 0 is a valid wasm slot index; only null/undefined means "not ready".
   if (figure.handle != null) {
     const entry = table.get(figure.handle);
-    return entry && figure.snapshot && sameFoldedPaperScene(entry.snapshot, figure.snapshot) ? entry.scene : null;
+    return entry && figure.snapshot && sameFoldedPaperScene(entry.snapshot, figure.snapshot)
+      ? entry.scene
+      : null;
   }
   return figure.spreadScene ?? null;
 }
@@ -69,7 +73,13 @@ export function foldedFigureSpreadScene(
  */
 export function foldedPaperSceneKey(snapshot: OristudioCpFoldedFigureSnapshot): string {
   const { model } = snapshot;
-  return [foldedSnapshotCase(snapshot), snapshot.shown_order ?? 'searched', model.state, model.rotation, model.scale].join(' ');
+  return [
+    foldedSnapshotCase(snapshot),
+    snapshot.shown_order ?? 'searched',
+    model.state,
+    model.rotation,
+    model.scale,
+  ].join(' ');
 }
 
 /** Whether two kernel snapshots of one handle show the same paper scene ({@link foldedPaperSceneKey}). */

@@ -12,29 +12,25 @@ it('uses a 0–100% slider whose full range reaches four unit displacements', as
   try {
     await act(async () =>
       root.render(
-        <SpatialSpreadAmountRow
-          value={{ amount: 2, disabled: false, preview, commit }}
-        />
+        <SpatialSpreadAmountRow value={{ amount: 2, disabled: false, preview, commit }} />
       )
     );
-    const slider = host.querySelector<HTMLInputElement>(
-      'input[aria-label="Spread amount"]'
-    )!;
-    expect([
-      slider.min,
-      slider.max,
-      slider.value,
-      slider.getAttribute('aria-valuetext'),
-    ]).toEqual(['0', '100', '50', '50%']);
+    const slider = host.querySelector<HTMLInputElement>('input[aria-label="Spread amount"]')!;
+    expect([slider.min, slider.max, slider.value, slider.getAttribute('aria-valuetext')]).toEqual([
+      '0',
+      '100',
+      '50',
+      '50%',
+    ]);
     for (const [percent, amount] of [
       [100, 4],
       [0, 0],
     ]) {
       act(() => {
-        Object.getOwnPropertyDescriptor(
-          HTMLInputElement.prototype,
-          'value'
-        )!.set!.call(slider, String(percent));
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          slider,
+          String(percent)
+        );
         slider.dispatchEvent(new Event('input', { bubbles: true }));
         slider.dispatchEvent(new Event('change', { bubbles: true }));
       });

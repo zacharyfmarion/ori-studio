@@ -88,7 +88,9 @@ export function foldedSelectionAtRest(
  * was before the press, and each placeholder a press added left out; the
  * very list when there is none.
  */
-export function foldedFiguresAtRest(figures: OristudioCpFoldedFigureEntry[]): OristudioCpFoldedFigureEntry[];
+export function foldedFiguresAtRest(
+  figures: OristudioCpFoldedFigureEntry[]
+): OristudioCpFoldedFigureEntry[];
 export function foldedFiguresAtRest(
   figures: readonly OristudioCpFoldedFigureEntry[]
 ): readonly OristudioCpFoldedFigureEntry[];

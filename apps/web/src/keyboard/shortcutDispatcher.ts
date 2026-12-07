@@ -2,6 +2,7 @@ import {
   type ConditionalShortcutIds,
   type ConditionalShortcutTarget,
   getResolvedShortcuts,
+  type KeyChord,
   keyChordEquals,
   keyChordFromKeyboardEvent,
   SHORTCUT_DEFINITIONS,
@@ -114,6 +115,26 @@ function ownsPrimaryChords(target: EventTarget | null): boolean {
 }
 
 /**
+ * Does the target use Escape itself? A field does: it puts back what was
+ * typed, or closes what it opened. An input that takes no typing — a slider,
+ * a checkbox, a radio — does nothing with it, so Escape is the workspace's
+ * (or the dialog's) there, as on a button: a slider keeps focus after a
+ * drag, and Escape used to be dead until something else was clicked.
+ */
+export function usesEscape(target: EventTarget | null): boolean {
+  if (target instanceof HTMLInputElement && UNTYPED_INPUT_TYPES.has(target.type)) return false;
+  return isShortcutEditingTarget(target);
+}
+
+/** Does a form control keep this plain key: every one a field takes, Escape only where the control uses it. */
+function keepsPlainKey(target: EventTarget | null, chord: KeyChord): boolean {
+  if (!isShortcutEditingTarget(target)) return false;
+  const bareEscape =
+    chord.key === 'escape' && !chord.shift && !chord.alt && !chord.ctrl && !chord.meta;
+  return !bareEscape || usesEscape(target);
+}
+
+/**
  * Does the target sit inside an open layer — a menu, a Select's listbox, a
  * popover — which owns the keys aimed at it?
  *
@@ -164,7 +185,9 @@ export function isShortcutBarrierTarget(target: EventTarget | null): boolean {
  */
 export function isShortcutBarrierOpen(): boolean {
   if (typeof document === 'undefined') return false;
-  return document.querySelector('[role="dialog"][aria-modal="true"][data-shortcut-barrier]') !== null;
+  return (
+    document.querySelector('[role="dialog"][aria-modal="true"][data-shortcut-barrier]') !== null
+  );
 }
 
 /** The modal dialog on top — the last in the document, as they stack — or null with none open. */
@@ -203,7 +226,9 @@ function layerOpenedInside(target: EventTarget | null, barrier: Element | undefi
   if (!barrier || !(target instanceof Element)) return false;
   const layer = target.closest('[role="menu"]');
   if (!layer || !layer.id) return false;
-  return Array.from(barrier.querySelectorAll('[aria-controls]')).some((el) => el.getAttribute('aria-controls') === layer.id);
+  return Array.from(barrier.querySelectorAll('[aria-controls]')).some(
+    (el) => el.getAttribute('aria-controls') === layer.id
+  );
 }
 
 export function handleShortcutKeyDown(
@@ -226,8 +251,8 @@ export function handleShortcutKeyDown(
   if (inLayer && !chord.primary) return false;
   // A form control keeps its keys, except a chord declared `inFormControls`
   // and held with ⌘/Ctrl — so a Save rebound to a bare letter still types it.
-  // One that takes no typing has no ⌘/Ctrl chord to keep.
-  if (isShortcutEditingTarget(event.target) && !chord.primary) return false;
+  // One that takes no typing has no ⌘/Ctrl chord to keep, nor Escape.
+  if (!chord.primary && keepsPlainKey(event.target, chord)) return false;
   const ownsChords = ownsPrimaryChords(event.target);
 
   const resolution = {

@@ -16,12 +16,10 @@ import { PT_PER_MM } from '../../lib/paper/paperSvg';
 import {
   isKnownAnnotation,
   type DiagramAsset,
-  type DiagramPageLayout,
   type DiagramStep,
   type DiagramStyle,
 } from '../document/diagramDocument';
-import type { DiagramPagesLayout, LayoutPage, LayoutZoomArrow } from './diagramPageLayout';
-import { asksForPage } from './pagePlan';
+import type { LayoutPage, LayoutZoomArrow } from './diagramPageLayout';
 import { partBox } from './pagePlacement';
 import { cellPicture, type CellPicture, type PictureText } from './pagePictures';
 
@@ -43,7 +41,9 @@ export function placedZoomArrows(
     const nextIndex = page.cells.findIndex((cell) => cell.stepId === arrow.beforeStepId);
     const area = steps
       .get(arrow.areaStepId)
-      ?.annotations.find((annotation) => annotation.id === arrow.areaId && isKnownAnnotation(annotation));
+      ?.annotations.find(
+        (annotation) => annotation.id === arrow.areaId && isKnownAnnotation(annotation)
+      );
     if (areaIndex < 0 || nextIndex < 0 || !area || !isKnownAnnotation(area)) return arrow;
     const [areaPicture, nextPicture] = [pictureOf(areaIndex), pictureOf(nextIndex)];
     if (!areaPicture || !nextPicture) return arrow;
@@ -58,7 +58,11 @@ export function placedZoomArrows(
     // Both pictures' overlap, below both numbers — the top of a picture box, which stands under its number — the
     // one at the gutter's side either step's, by which way the row reads.
     const pair = [page.cells[areaIndex]!, page.cells[nextIndex]!];
-    const numbers = Math.max(...pair.map((cell) => (cell.placed ? partBox(cell, 'number').y + partBox(cell, 'number').h : cell.pictureMm.y)));
+    const numbers = Math.max(
+      ...pair.map((cell) =>
+        cell.placed ? partBox(cell, 'number').y + partBox(cell, 'number').h : cell.pictureMm.y
+      )
+    );
     const top = Math.max(a.top, b.top, numbers);
     const bottom = Math.min(a.bottom, b.bottom);
     const half = arrow.box.h / 2;
@@ -70,10 +74,19 @@ export function placedZoomArrows(
     const proposed = { ...arrow, at: { x: arrow.at.x, y } };
     if (page.cells.some((cell) => cell.placed)) {
       const g = { x: arrow.at.x - arrow.box.w / 2, y: y - half, ...arrow.box };
-      const overlap = page.cells.some(cell => (['number', 'picture', 'text'] as const).some(part => {
-        const b = partBox(cell, part);
-        return b.w > 0 && b.h > 0 && g.x < b.x + b.w && g.x + g.w > b.x && g.y < b.y + b.h && g.y + g.h > b.y;
-      }));
+      const overlap = page.cells.some((cell) =>
+        (['number', 'picture', 'text'] as const).some((part) => {
+          const b = partBox(cell, part);
+          return (
+            b.w > 0 &&
+            b.h > 0 &&
+            g.x < b.x + b.w &&
+            g.x + g.w > b.x &&
+            g.y < b.y + b.h &&
+            g.y + g.h > b.y
+          );
+        })
+      );
       if (overlap) return arrow;
     }
     return proposed;
@@ -102,41 +115,4 @@ export function liftedZoomArrows(
     }
     return pictures.get(index)!;
   });
-}
-
-/** An enlarged step on the page after the area it enlarges: its number, and the number of the step the area is on. */
-export interface ZoomSplit {
-  step: number;
-  area: number;
-}
-
-/**
- * The enlarged steps whose arrow prints on another page than their area
- * (Z3, "No keep-together rule"), where Start a New Page Here on the area's
- * step would bring the two together: the arrow then stands at the enlarged
- * step's leading edge, and the Pages view and the export say so. `steps`
- * are the steps laid out, for which start a new page because they ask to —
- * their own Start a New Page Here, or in the flow a page's own count
- * (`asksForPage`) — under the page setup's `pageLayout`. Left out: an
- * enlarged step that starts its page so — the break asked for — and one
- * whose area's step starts its page already, where no break brings them
- * together.
- */
-export function zoomSplits(
-  layout: DiagramPagesLayout,
-  steps: readonly (Pick<DiagramStep, 'breakBefore' | 'pageSteps'> & { id: string })[],
-  pageLayout: DiagramPageLayout
-): ZoomSplit[] {
-  const breaks = new Set(steps.filter((step) => asksForPage(step, pageLayout)).map((step) => step.id));
-  const numbers = new Map(layout.pages.flatMap((page) => page.cells.map((cell) => [cell.stepId, cell.number] as const)));
-  /** The step each page starts with. */
-  const firsts = new Set(layout.pages.map((page) => page.cells[0]?.stepId));
-  return layout.pages.flatMap((page) =>
-    page.zoomArrows.flatMap((arrow) => {
-      if (page.cells.some((cell) => cell.stepId === arrow.areaStepId)) return [];
-      if (breaks.has(arrow.beforeStepId) || firsts.has(arrow.areaStepId)) return [];
-      const [step, area] = [numbers.get(arrow.beforeStepId), numbers.get(arrow.areaStepId)];
-      return step !== undefined && area !== undefined ? [{ step, area }] : [];
-    })
-  );
 }

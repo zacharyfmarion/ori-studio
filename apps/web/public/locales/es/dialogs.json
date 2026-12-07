@@ -135,6 +135,7 @@
     "refreshAllMessage": "Actualizarlos es un cambio que puedes deshacer, pero lo que deshiciste antes ya no se podrá rehacer.",
     "refreshAllTitle": "¿Actualizar {{total}} pasos?",
     "replacePictureTitle": "Reemplazar imagen",
+    "titleBlockPatternTitle": "Subir patrón de pliegues",
     "uploadPicturesTitle": "Subir imágenes",
     "uploadPictureTitle": "Subir imagen"
   },
@@ -322,14 +323,19 @@
     "title": "Exportar secuencia de plegado"
   },
   "foldImport": {
+    "batch": {
+      "stopped": "Detenido en {{name}}, archivo {{number}} de {{total}}."
+    },
     "browse": "o haz clic para buscar",
     "browseTouch": "o toca para buscar",
     "collapseTitle": "Colapsar desde CP",
     "drop": "Suelta un archivo .cp, .fold, .ori u .orh",
+    "dropFiles": "Suelta archivos .cp, .fold, .ori u .orh",
     "editFigure": "Figura plegada de Editar",
     "editFigureNote": "El patrón de pliegues que plegó Editar, con el orden de capas que encontró",
     "fix": {
-      "searchLonger": "Buscar más tiempo"
+      "searchLonger": "Buscar más tiempo",
+      "skipFile": "Omitir este archivo"
     },
     "fromEdit": "Desde Editar",
     "pickTitle": "Importar patrón de pliegues",
@@ -366,6 +372,10 @@
         "text": "La figura plegada de Editar no indica cómo queda cada capa. Vuelve a plegarla en Editar y empieza desde ella.",
         "title": "La figura plegada está incompleta"
       },
+      "fileTooLarge": {
+        "text": "{{name}} supera los 64 MiB y es demasiado grande para importarlo.",
+        "title": "Archivo demasiado grande"
+      },
       "foldedForm": {
         "text": "Este archivo FOLD describe papel ya plegado. Importa en su lugar el patrón de pliegues plano.",
         "title": "Una forma plegada, no un patrón de pliegues"
@@ -373,6 +383,9 @@
       "layerOrder": {
         "text": "No se pudo aplicar este orden de capas. No se importó nada.",
         "title": "No se pudo aplicar este orden de capas"
+      },
+      "needsUp": {
+        "text": "Un panel levantado sirve de apoyo para esta importación. Elige qué lado de ese panel debe quedar hacia arriba."
       },
       "noFigure": {
         "text": "Pliega primero en plano el patrón en Editar y luego empieza desde su figura plegada.",
@@ -386,6 +399,12 @@
         "text": "Con los montes y valles del patrón, las capas no se pueden apilar sin atravesarse.",
         "title": "Ningún orden de capas encaja"
       },
+      "noOrder3d": {
+        "gaveUp": "Averiguar cómo se apilan las capas en 3D llevó más tiempo del que tiene una importación, así que no se importó nada.",
+        "none": "No se encontró ninguna forma de apilar estas capas en 3D sin que se atraviesen, así que no se importó nada.",
+        "refused": "Cada forma de apilar estas capas que se encontró hace pasar papel a través de papel, así que no se importó nada.",
+        "title": "No se encontró ningún orden de capas"
+      },
       "noProjectCp": {
         "text": "Abre o crea el patrón de pliegues de origen en Editar e inténtalo de nuevo. El paso de colapso guardado no cambia.",
         "title": "CP de origen no disponible"
@@ -397,6 +416,10 @@
       "notFlat": {
         "text": "Plegado por sus montes y valles, el patrón no queda plano.",
         "title": "No se pliega en plano"
+      },
+      "notFoldable3d": {
+        "text": "Plegados a sus ángulos, los pliegues no forman una figura que el papel pueda adoptar: por ejemplo, no cierran alrededor de un vértice, o el papel se atravesaría a sí mismo. No se importó nada.",
+        "title": "No se pliega en 3D"
       },
       "orderOpen": {
         "text": "La figura plegada de Editar deja abierto el orden de capas. Pliégala hasta una sola solución en Editar y vuelve a empezar desde ella.",
@@ -455,6 +478,7 @@
     "title": "Importar patrón de pliegues",
     "updateTitle": "Actualizar desde CP",
     "working": {
+      "batch": "Importando {{name}} ({{number}} de {{total}})…",
       "figure": "Importando la figura plegada de Editar…",
       "file": "Importando {{name}}…",
       "projectCp": "Resolviendo el patrón de pliegues del proyecto…",
@@ -561,6 +585,7 @@
     "foldedLoading": "Cargando la figura plegada",
     "foldedPane": "Figura plegada",
     "hint": {
+      "adding": "Añadiendo {{sentence}}…",
       "addTimedOut": "No se pudo añadir a tiempo. No se cambió nada.",
       "allSettled": "No queda nada por elegir: todos los solapamientos están decididos",
       "attentionChecking": "Comprobando las restricciones guardadas…",
@@ -580,7 +605,7 @@
       "faceChoices_many": "{{face}} · {{count}} caras para elegir",
       "faceChoices_other": "{{face}} · {{count}} caras para elegir",
       "faceSettled": "{{face}} · nada por elegir: todo lo que solapa está decidido",
-      "moreObjects": "Elige más caras para añadirlas, o una elegida para quitarla.",
+      "moreObjects": "Haz clic con Mayús para elegir más caras o quitar una.",
       "onlyObject": "{{face}} es la única cara que se puede elegir",
       "pickFace_one": "Elige una cara · {{count}} cara tiene opciones",
       "pickFace_many": "Elige una cara · {{count}} caras tienen opciones",
@@ -599,12 +624,17 @@
       "replaceSubject_one": "Elige una cara en lugar de {{face}} · {{count}} cara tiene opciones",
       "replaceSubject_many": "Elige una cara en lugar de {{face}} · {{count}} caras tienen opciones",
       "replaceSubject_other": "Elige una cara en lugar de {{face}} · {{count}} caras tienen opciones",
+      "shiftPicksSeveral": "{{hint}} · Haz clic con Mayús para elegir varias",
       "stepTimedOutNext": "No se pudo encontrar la solución siguiente a tiempo.",
       "stepTimedOutPrevious": "No se pudo encontrar la solución anterior a tiempo.",
       "subjectAlone": "No hay nada que elegir para {{face}}: no se solapa con ninguna otra cara. Elige otra cara.",
       "subjectSettled": "No queda nada por elegir para {{face}}: todo lo que solapa está decidido. Elige otra cara.",
       "timedOut": "No se pudo comprobar {{sentence}} a tiempo.",
       "undoTimedOut": "No se pudo deshacer a tiempo. No se cambió nada."
+    },
+    "hold": {
+      "pin": "Fijar cara",
+      "tip": "Elige la cara que se queda quieta"
     },
     "keepTrying": "Seguir intentando",
     "list": {
@@ -837,9 +867,12 @@
     "objExpired": "Esta captura de la simulación ya no está disponible. Cierra este diálogo y vuelve a exportar.",
     "objHint": "Malla 3D con coordenadas UV del papel desplegado, lista para aplicar texturas en tu software 3D.",
     "objMeshUnavailable": "Esta simulación no tiene una malla válida para exportar.",
+    "objNeedsRefold": "Este modelo no se puede reconstruir desde su archivo tal como está dibujado, así que no tiene malla que exportar. Vuelve a plegar sus pliegues para exportar una.",
     "objPreview": "Forma capturada · OBJ incluye la malla completa y las UV",
     "objPreviewEmpty": "Sin vista previa de imagen. La malla 3D capturada se puede exportar.",
+    "objPreviewFailed": "Este modelo no se pudo dibujar en 3D. Su OBJ se puede exportar igualmente.",
     "objSheetUnavailable": "OBJ necesita una hoja desplegada en el plano del papel del simulador para crear las coordenadas de textura.",
+    "objSpreadPreview": "Arrastra para girarlo · OBJ incluye la malla completa y las UV",
     "padding": "Margen",
     "page": "Página",
     "pageMm": "{{width}} × {{height}} mm",

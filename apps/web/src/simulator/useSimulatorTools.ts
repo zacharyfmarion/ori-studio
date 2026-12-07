@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
@@ -35,12 +43,20 @@ import type {
   SimulatorToolOptionId,
   SimulatorToolsView,
 } from './tools/types';
-import type { SimulatorHandChange, SimulatorToolState, SimulatorToolSurface } from './tools/toolState';
+import type {
+  SimulatorHandChange,
+  SimulatorToolState,
+  SimulatorToolSurface,
+} from './tools/toolState';
 import { pinnedHighlights, type SimulatorHighlights } from './canvas2dFrame';
 import { classifySimulatorCallFailure, simulatorBackendTag } from './simulatorCallFailure';
 import type { SimulatorPickQuery } from './pickQuery';
 import type { SimulatorViewportHandle, SimulatorViewportToolInput } from './SimulatorViewport';
-import type { SimulatorFrameView, SimulatorModelView, SimulatorRuntime } from './useSimulatorRuntime';
+import type {
+  SimulatorFrameView,
+  SimulatorModelView,
+  SimulatorRuntime,
+} from './useSimulatorRuntime';
 import type { SimulatorToolShortcutHandlers } from './useSimulatorShortcuts';
 import { useSimulatorPull } from './useSimulatorPull';
 
@@ -136,7 +152,10 @@ const PIN_STRAIN_NOTICE_CLEAR = 0.06;
 const PINNED_FOLD_MOVE_PERCENT = 1;
 
 /** Each option as the analytics event names it: the tool it belongs to, and itself. */
-const OPTION_EVENT: Record<SimulatorToolOptionId, { tool: SimulatorToolId; option: 'through-layers' }> = {
+const OPTION_EVENT: Record<
+  SimulatorToolOptionId,
+  { tool: SimulatorToolId; option: 'through-layers' }
+> = {
   pinThroughLayers: { tool: 'pin', option: 'through-layers' },
 };
 
@@ -273,7 +292,10 @@ export function useSimulatorToolBinding<Scope>(
 
   // Notices describe the pins they were raised for, so a new set or a new model
   // starts without any.
-  const [noticesFor, setNoticesFor] = useState<{ pinned: PinSet; model: SimulatorModelView | null }>({
+  const [noticesFor, setNoticesFor] = useState<{
+    pinned: PinSet;
+    model: SimulatorModelView | null;
+  }>({
     pinned,
     model: runtime.model,
   });
@@ -330,8 +352,13 @@ export function useSimulatorToolBinding<Scope>(
         if (classifySimulatorCallFailure(error) === 'unexpected') {
           // The translator as of now: this settles long after the render.
           const { t } = live.current;
-          toast.error(t('toasts:simulatorPins.updateFailed', "Couldn't pin those faces. Try again."));
-          reportError(error, { surface: 'simulator:pins', tags: { backend: simulatorBackendTag(gpuActive) } });
+          toast.error(
+            t('toasts:simulatorPins.updateFailed', "Couldn't pin those faces. Try again.")
+          );
+          reportError(error, {
+            surface: 'simulator:pins',
+            tags: { backend: simulatorBackendTag(gpuActive) },
+          });
         }
         // Back to what the paper actually has, unless a newer set has already
         // replaced the one that failed: that one is on its way.
@@ -363,9 +390,15 @@ export function useSimulatorToolBinding<Scope>(
           } catch (error) {
             if (classifySimulatorCallFailure(error) === 'unexpected') {
               toast.error(
-                t('toasts:simulatorPins.pickFailed', "Couldn't tell which faces are there. Try again.")
+                t(
+                  'toasts:simulatorPins.pickFailed',
+                  "Couldn't tell which faces are there. Try again."
+                )
               );
-              reportError(error, { surface: 'simulator:pick', tags: { backend: simulatorBackendTag(onGpu) } });
+              reportError(error, {
+                surface: 'simulator:pick',
+                tags: { backend: simulatorBackendTag(onGpu) },
+              });
             }
             return;
           }
@@ -465,54 +498,68 @@ export function useSimulatorToolBinding<Scope>(
     moved: boolean;
     model: SimulatorModelView | null;
     recovered: Set<string>;
-  }>({ pins: null, lastFold: null, baseline: null, moved: false, model: null, recovered: new Set() });
+  }>({
+    pins: null,
+    lastFold: null,
+    baseline: null,
+    moved: false,
+    model: null,
+    recovered: new Set(),
+  });
 
   // Called once per solver frame, so it compares before it sets: a frame that
   // changes nothing must not cost the panel a render.
-  const observeFrame = useCallback((frame: SimulatorFrameView) => {
-    observePullFrame(frame);
-    const { pinned: current, notices: shown, bound: binding, options: host } = live.current;
-    const seen = framesRef.current;
+  const observeFrame = useCallback(
+    (frame: SimulatorFrameView) => {
+      observePullFrame(frame);
+      const { pinned: current, notices: shown, bound: binding, options: host } = live.current;
+      const seen = framesRef.current;
 
-    // Once per load per action, pinned or not: the guard used to act silently.
-    const model = binding?.model ?? null;
-    if (seen.model !== model) {
-      seen.model = model;
-      seen.recovered = new Set();
-    }
-    const recovered = frame.recovered ?? null;
-    if (recovered && !seen.recovered.has(recovered)) {
-      seen.recovered.add(recovered);
-      trackSimulatorSolverRecovered({ surface: host.surface, action: recovered, pinned: current.length > 0 });
-    }
+      // Once per load per action, pinned or not: the guard used to act silently.
+      const model = binding?.model ?? null;
+      if (seen.model !== model) {
+        seen.model = model;
+        seen.recovered = new Set();
+      }
+      const recovered = frame.recovered ?? null;
+      if (recovered && !seen.recovered.has(recovered)) {
+        seen.recovered.add(recovered);
+        trackSimulatorSolverRecovered({
+          surface: host.surface,
+          action: recovered,
+          pinned: current.length > 0,
+        });
+      }
 
-    // The first move of the fold target after a pin edit, once per pin set.
-    if (seen.pins !== current) {
-      seen.pins = current;
-      seen.baseline = seen.lastFold;
-      seen.moved = false;
-    }
-    seen.lastFold = frame.foldPercent;
-    if (
-      current.length > 0 &&
-      !seen.moved &&
-      seen.baseline !== null &&
-      Math.abs(frame.foldPercent - seen.baseline) >= PINNED_FOLD_MOVE_PERCENT
-    ) {
-      seen.moved = true;
-      trackSimulatorPinnedFoldMoved({
-        surface: host.surface,
-        direction: frame.foldPercent > seen.baseline ? 'fold' : 'unfold',
-        pinnedCount: current.length,
-      });
-    }
+      // The first move of the fold target after a pin edit, once per pin set.
+      if (seen.pins !== current) {
+        seen.pins = current;
+        seen.baseline = seen.lastFold;
+        seen.moved = false;
+      }
+      seen.lastFold = frame.foldPercent;
+      if (
+        current.length > 0 &&
+        !seen.moved &&
+        seen.baseline !== null &&
+        Math.abs(frame.foldPercent - seen.baseline) >= PINNED_FOLD_MOVE_PERCENT
+      ) {
+        seen.moved = true;
+        trackSimulatorPinnedFoldMoved({
+          surface: host.surface,
+          direction: frame.foldPercent > seen.baseline ? 'fold' : 'unfold',
+          pinnedCount: current.length,
+        });
+      }
 
-    if (current.length === 0) return;
-    const next = nextPinNotices(shown, frame);
-    if (next === shown) return;
-    live.current.notices = next;
-    setNotices(next);
-  }, [observePullFrame]);
+      if (current.length === 0) return;
+      const next = nextPinNotices(shown, frame);
+      if (next === shown) return;
+      live.current.notices = next;
+      setNotices(next);
+    },
+    [observePullFrame]
+  );
 
   const verbs = useMemo<SimulatorToolVerbs>(
     () => ({ selectTool, clearPins, setOption, springBack }),

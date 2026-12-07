@@ -121,7 +121,11 @@ export const FAKE_LIMITS: LayerOrderLimits = { maxNodes: 1_000, fastNodes: 128, 
 /** No nodes at all: a search times out. */
 export const FAKE_NO_NODES: LayerOrderLimits = { maxNodes: 0, fastNodes: 0, deadlineMs: 1_000 };
 /** A count slice that reads one order of the toy figure's 24: a count of 24 slices. */
-export const FAKE_ONE_ORDER_SLICE: LayerOrderLimits = { maxNodes: 1, fastNodes: 0, deadlineMs: 1_000 };
+export const FAKE_ONE_ORDER_SLICE: LayerOrderLimits = {
+  maxNodes: 1,
+  fastNodes: 0,
+  deadlineMs: 1_000,
+};
 
 type Upper = readonly [upper: LayerFace, lower: LayerFace];
 
@@ -170,7 +174,10 @@ function stacksOf(order: readonly LayerFace[]): { front: LayerStacks; back: Laye
   };
 }
 
-function changedBetween(before: readonly LayerFace[], after: readonly LayerFace[]): LayerChangedSpots {
+function changedBetween(
+  before: readonly LayerFace[],
+  after: readonly LayerFace[]
+): LayerChangedSpots {
   return {
     front: before[0] === after[0] ? new Uint32Array() : Uint32Array.of(0),
     back: before.at(-1) === after.at(-1) ? new Uint32Array() : Uint32Array.of(0),
@@ -185,7 +192,8 @@ function permutations(faces: readonly LayerFace[]): LayerFace[][] {
   );
 }
 
-const sameConstraint = (a: readonly number[], b: readonly number[]) => a.every((value, i) => value === b[i]);
+const sameConstraint = (a: readonly number[], b: readonly number[]) =>
+  a.every((value, i) => value === b[i]);
 
 const sameList = (a: readonly LayerConstraint[], b: readonly LayerConstraint[]) =>
   a.length === b.length && a.every((constraint, i) => sameConstraint(constraint, b[i]!));
@@ -206,7 +214,11 @@ export function fakeLayerOrderScene(
     { x: x - 5, y: y + 5 },
   ];
   const spot = square([5, 5]);
-  const edges = spot.map((from, i) => ({ from, to: spot[(i + 1) % spot.length]!, kind: 'border' as const }));
+  const edges = spot.map((from, i) => ({
+    from,
+    to: spot[(i + 1) % spot.length]!,
+    kind: 'border' as const,
+  }));
   return {
     schema_version: 3,
     flipped: side === 'back',
@@ -217,7 +229,9 @@ export function fakeLayerOrderScene(
       front_up: figure.frontUp[k] === (side === 'front'),
       edges,
     })),
-    subfaces: [{ polygon: spot, faces_top_to_bottom: side === 'front' ? [...order] : [...order].reverse() }],
+    subfaces: [
+      { polygon: spot, faces_top_to_bottom: side === 'front' ? [...order] : [...order].reverse() },
+    ],
     aux_lines: [],
     sheet_points: figure.facePoints.flatMap(square),
   };
@@ -254,7 +268,9 @@ interface Session {
   cursor: Cursor | null;
 }
 
-export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_LAYER_ORDER_FIGURE): FakeLayerOrderBackend {
+export function createFakeLayerOrderBackend(
+  figure: FakeLayerOrderFigure = FAKE_LAYER_ORDER_FIGURE
+): FakeLayerOrderBackend {
   const faceCount = figure.order.length;
   const everyOrder = permutations([...figure.order].sort((a, b) => a - b));
   const calls: (keyof LayerOrderEngine)[] = [];
@@ -274,7 +290,10 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
 
   const current = (): Session => {
     if (!session) {
-      throw { code: LAYER_ORDER_CALL_FAILURES.sessionNotOpen, message: 'No layer order session is open.' };
+      throw {
+        code: LAYER_ORDER_CALL_FAILURES.sessionNotOpen,
+        message: 'No layer order session is open.',
+      };
     }
     return session;
   };
@@ -303,7 +322,8 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
     };
     const pairs: number[] = [];
     for (let a = 0; a < faceCount; a += 1) {
-      for (let b = a + 1; b < faceCount; b += 1) if (!reaches(a, b) && !reaches(b, a)) pairs.push(a, b);
+      for (let b = a + 1; b < faceCount; b += 1)
+        if (!reaches(a, b) && !reaches(b, a)) pairs.push(a, b);
     }
     return Uint32Array.from(pairs);
   };
@@ -329,7 +349,8 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
   /** A constraint that is no question throws, as the bridge's `session_bad_constraint` does. */
   const question = (list: readonly LayerConstraint[]): void => {
     const index = list.findIndex(([s, o]) => !(s < faceCount && o < faceCount && s !== o));
-    if (index >= 0) throw { code: 'session_bad_constraint', message: `constraint ${index} is no question` };
+    if (index >= 0)
+      throw { code: 'session_bad_constraint', message: `constraint ${index} is no question` };
   };
 
   /** Check `list` against the creases: the closest order, a proof, or a timeout. */
@@ -343,11 +364,21 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
       const [upper, lower] = asked[i]!;
       const faces = Uint32Array.of(upper, lower).sort();
       if (figure.forced.some(([u, l]) => u === lower && l === upper)) {
-        return { verdict: 'cant_fit', proof: { kind: 'forced' }, faces, constraints: Uint32Array.of(i) };
+        return {
+          verdict: 'cant_fit',
+          proof: { kind: 'forced' },
+          faces,
+          constraints: Uint32Array.of(i),
+        };
       }
       const opposite = asked.findIndex(([u, l]) => u === lower && l === upper);
       if (opposite >= 0) {
-        return { verdict: 'cant_fit', proof: { kind: 'opposed' }, faces, constraints: Uint32Array.of(opposite, i).sort() };
+        return {
+          verdict: 'cant_fit',
+          proof: { kind: 'opposed' },
+          faces,
+          constraints: Uint32Array.of(opposite, i).sort(),
+        };
       }
     }
     const order = closestOrder(now.order, edgesOf(list));
@@ -364,7 +395,11 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
     return { order };
   };
 
-  const previewed = (now: Session, list: readonly LayerConstraint[], limits: LayerOrderLimits): LayerPreviewed => {
+  const previewed = (
+    now: Session,
+    list: readonly LayerConstraint[],
+    limits: LayerOrderLimits
+  ): LayerPreviewed => {
     question(list);
     now.preview = null;
     const checked = check(now, list, limits);
@@ -382,14 +417,21 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
   };
 
   /** Commit `list` on `order`: the session's constraints change, and so does what the count counts. */
-  const committedOn = (now: Session, list: readonly LayerConstraint[], order: LayerFace[], adopted: boolean): LayerCommitted => {
+  const committedOn = (
+    now: Session,
+    list: readonly LayerConstraint[],
+    order: LayerFace[],
+    adopted: boolean
+  ): LayerCommitted => {
     const changed = changedBetween(now.order, order);
     now.constraints = [...list];
     now.order = order;
     now.preview = null;
     now.cursor = null;
     // A carried row the list now holds is applied, and leaves the carried rows.
-    now.carried = now.carried.filter(({ constraint }) => !constraint || !list.some((c) => sameConstraint(c, constraint)));
+    now.carried = now.carried.filter(
+      ({ constraint }) => !constraint || !list.some((c) => sameConstraint(c, constraint))
+    );
     return {
       verdict: 'committed',
       changed,
@@ -401,7 +443,11 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
     };
   };
 
-  const committed = (now: Session, list: readonly LayerConstraint[], limits: LayerOrderLimits): LayerCommitted => {
+  const committed = (
+    now: Session,
+    list: readonly LayerConstraint[],
+    limits: LayerOrderLimits
+  ): LayerCommitted => {
     question(list);
     const checked = check(now, list, limits);
     if (!('order' in checked)) return checked;
@@ -409,34 +455,49 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
   };
 
   /** Where a record's saved face is now, by its point. */
-  const foundFace = ({ at }: LayerOrderFace) => figure.facePoints.findIndex(([x, y]) => x === at[0] && y === at[1]);
+  const foundFace = ({ at }: LayerOrderFace) =>
+    figure.facePoints.findIndex(([x, y]) => x === at[0] && y === at[1]);
 
   /** A record restored onto `now`: E5's rules, over faces found by point. */
   const restoredOnto = (now: Session, record: LayerOrderRecord, limits: LayerOrderLimits) => {
     const found = record.faces.map(foundFace);
     const intact: { index: number; constraint: LayerConstraint }[] = [];
-    const saved_constraints = record.constraints.map(([f, g, sign], index): LayerSavedConstraintStatus => {
-      const subject = found[f] ?? -1;
-      const object = found[g] ?? -1;
-      if (subject < 0 || object < 0) return { status: 'gone', cause: 'face_gone' };
-      if (subject === object) return { status: 'gone', cause: 'same_face' };
-      intact.push({ index, constraint: [subject, object, sign] });
-      return { status: 'intact' };
-    });
+    const saved_constraints = record.constraints.map(
+      ([f, g, sign], index): LayerSavedConstraintStatus => {
+        const subject = found[f] ?? -1;
+        const object = found[g] ?? -1;
+        if (subject < 0 || object < 0) return { status: 'gone', cause: 'face_gone' };
+        if (subject === object) return { status: 'gone', cause: 'same_face' };
+        intact.push({ index, constraint: [subject, object, sign] });
+        return { status: 'intact' };
+      }
+    );
     now.preview = null;
     now.cursor = null;
-    const checked = check(now, intact.map((row) => row.constraint), limits);
+    const checked = check(
+      now,
+      intact.map((row) => row.constraint),
+      limits
+    );
     const outcome =
       'order' in checked
         ? ({ kind: 'applied' } as const)
         : checked.verdict === 'timed_out'
           ? ({ kind: 'timed_out', limit: checked.limit, nodes: checked.nodes } as const)
-          : ({ kind: 'clash', constraints: Array.from(checked.constraints, (i) => intact[i]!.index) } as const);
-    if (outcome.kind === 'clash') for (const index of outcome.constraints) saved_constraints[index] = { status: 'clashing' };
-    const applied = 'order' in checked ? new Set(intact.map((row) => row.index)) : new Set<number>();
+          : ({
+              kind: 'clash',
+              constraints: Array.from(checked.constraints, (i) => intact[i]!.index),
+            } as const);
+    if (outcome.kind === 'clash')
+      for (const index of outcome.constraints) saved_constraints[index] = { status: 'clashing' };
+    const applied =
+      'order' in checked ? new Set(intact.map((row) => row.index)) : new Set<number>();
     now.carried = record.constraints.flatMap(([f, g, sign], index): LayerCarriedRow[] => {
       if (applied.has(index)) return [];
-      const face = (k: number) => ({ at: [record.faces[k]!.at[0], record.faces[k]!.at[1]] as [number, number], area: record.faces[k]!.area });
+      const face = (k: number) => ({
+        at: [record.faces[k]!.at[0], record.faces[k]!.at[1]] as [number, number],
+        area: record.faces[k]!.area,
+      });
       const constraint = intact.find((row) => row.index === index)?.constraint ?? null;
       return [
         {
@@ -471,7 +532,11 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
   };
 
   /** The smallest clashing subset of `list`, by deletion: E6's filter, by brute force. */
-  const explained = (now: Session, list: readonly LayerConstraint[], limits: LayerOrderLimits): LayerExplained => {
+  const explained = (
+    now: Session,
+    list: readonly LayerConstraint[],
+    limits: LayerOrderLimits
+  ): LayerExplained => {
     question(list);
     const first = check(now, list, limits);
     if ('order' in first) return { verdict: 'fits' };
@@ -479,10 +544,18 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
     let kept = Array.from(list.keys());
     for (const index of [...kept]) {
       const without = kept.filter((i) => i !== index);
-      const checked = check(now, without.map((i) => list[i]!), FAKE_LIMITS);
+      const checked = check(
+        now,
+        without.map((i) => list[i]!),
+        FAKE_LIMITS
+      );
       if (!('order' in checked) && checked.verdict === 'cant_fit') kept = without;
     }
-    const last = check(now, kept.map((i) => list[i]!), FAKE_LIMITS) as LayerCantFit;
+    const last = check(
+      now,
+      kept.map((i) => list[i]!),
+      FAKE_LIMITS
+    ) as LayerCantFit;
     const faces = new Set(kept.flatMap((i) => [list[i]![0], list[i]![1]]));
     return {
       verdict: 'clash',
@@ -514,13 +587,18 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
   };
 
   const keyOf = (order: readonly LayerFace[], by: LayerStepBy): string =>
-    by === 'layer_order' ? order.join(',') : String(by.picture === 'front' ? order[0] : order.at(-1));
+    by === 'layer_order'
+      ? order.join(',')
+      : String(by.picture === 'front' ? order[0] : order.at(-1));
 
   /** The distinct keys counted so far, in the stepper's order, with a fitting order for each. */
   const keysOf = (cursor: Cursor, by: LayerStepBy): { key: string; order: LayerFace[] }[] => {
     const seen = new Map<string, LayerFace[]>();
-    for (const order of cursor.fits) if (!seen.has(keyOf(order, by))) seen.set(keyOf(order, by), order);
-    return [...seen].map(([key, order]) => ({ key, order })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    for (const order of cursor.fits)
+      if (!seen.has(keyOf(order, by))) seen.set(keyOf(order, by), order);
+    return [...seen]
+      .map(([key, order]) => ({ key, order }))
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   };
 
   const countOf = (cursor: Cursor): LayerSolutionCount => {
@@ -538,14 +616,20 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
     const count = countOf(cursor);
     const total = by === 'layer_order' ? count.orders : count[by.picture];
     const at = keys.findIndex(({ key }) => key === keyOf(now.order, by));
-    return at < 0 ? { index: Number.MAX_SAFE_INTEGER, total: { ...total, exact: false } } : { index: at + 1, total };
+    return at < 0
+      ? { index: Number.MAX_SAFE_INTEGER, total: { ...total, exact: false } }
+      : { index: at + 1, total };
   };
 
   const methods: LayerOrderBackend = {
     async open(_source, limits) {
       await answering('open');
       session = null;
-      if (limits.maxNodes === 0) return { status: 'refused', refusal: { code: 'session_timed_out', limit: 'nodes', nodes: 0 } };
+      if (limits.maxNodes === 0)
+        return {
+          status: 'refused',
+          refusal: { code: 'session_timed_out', limit: 'nodes', nodes: 0 },
+        };
       session = fresh([...figure.order], { kind: 'first', timed_out: null });
       return openedOf(session);
     },
@@ -553,7 +637,11 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
     async openShowing(_source, relations, limits) {
       await answering('openShowing');
       session = null;
-      if (limits.maxNodes === 0) return { status: 'refused', refusal: { code: 'session_timed_out', limit: 'nodes', nodes: 0 } };
+      if (limits.maxNodes === 0)
+        return {
+          status: 'refused',
+          refusal: { code: 'session_timed_out', limit: 'nodes', nodes: 0 },
+        };
       // The one stack the relations describe: each face below every face related above it.
       const above = (face: LayerFace) => {
         let n = 0;
@@ -563,7 +651,10 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
       const shown = [...figure.order].sort((a, b) => above(a) - above(b) || a - b);
       const order = closestOrder(shown, figure.forced) ?? [...figure.order];
       const moved = order.some((face, i) => face !== shown[i]);
-      session = fresh(order, moved ? { kind: 'closest', moved: 1, ignored: 0 } : { kind: 'held', ignored: 0 });
+      session = fresh(
+        order,
+        moved ? { kind: 'closest', moved: 1, ignored: 0 } : { kind: 'held', ignored: 0 }
+      );
       return openedOf(session);
     },
 
@@ -573,7 +664,10 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
       // The open's first order needs no search here, so only no time at all stops it. With no nodes, the
       // restore opens and its check times out, as a real one that runs out with the session open does.
       if (limits.deadlineMs === 0) {
-        return { status: 'refused', refusal: { code: 'session_timed_out', limit: 'deadline', nodes: 0 } };
+        return {
+          status: 'refused',
+          refusal: { code: 'session_timed_out', limit: 'deadline', nodes: 0 },
+        };
       }
       session = fresh([...figure.order], { kind: 'first', timed_out: null });
       return restoredOnto(session, record, limits);
@@ -626,11 +720,16 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
       const now = current();
       question(constraints);
       const faces = Array.from(order);
-      const whole = faces.length === faceCount && new Set(faces).size === faceCount && faces.every((f) => f < faceCount);
+      const whole =
+        faces.length === faceCount &&
+        new Set(faces).size === faceCount &&
+        faces.every((f) => f < faceCount);
       if (!whole || !fitsEdges(faces, edgesOf(constraints))) return { verdict: 'refused' };
-      if (limits.maxNodes === 0 && limits.deadlineMs === 0) return { verdict: 'timed_out', limit: 'deadline', nodes: 0 };
+      if (limits.maxNodes === 0 && limits.deadlineMs === 0)
+        return { verdict: 'timed_out', limit: 'deadline', nodes: 0 };
       // A cursor counting the same constraints stays good, as the bridge's does.
-      const cursor = now.cursor && sameList(now.cursor.constraints, constraints) ? now.cursor : null;
+      const cursor =
+        now.cursor && sameList(now.cursor.constraints, constraints) ? now.cursor : null;
       const { verdict: _verdict, ...done } = committedOn(now, constraints, faces, false) as Extract<
         LayerCommitted,
         { verdict: 'committed' }
@@ -682,8 +781,13 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
       const now = current();
       const keep = keepCarried ? new Set(keepCarried) : null;
       // The committed constraints' faces and the order's, then each carried row's two, as saved.
-      const named = [...new Set([...now.constraints.flatMap(([s, o]) => [s, o]), ...now.order])].sort((a, b) => a - b);
-      const faces: LayerOrderFace[] = named.map((face) => ({ at: figure.facePoints[face]!, area: 100 }));
+      const named = [
+        ...new Set([...now.constraints.flatMap(([s, o]) => [s, o]), ...now.order]),
+      ].sort((a, b) => a - b);
+      const faces: LayerOrderFace[] = named.map((face) => ({
+        at: figure.facePoints[face]!,
+        area: 100,
+      }));
       const indexOf = (face: LayerFace) => named.indexOf(face);
       const pair = (upper: LayerFace, lower: LayerFace): LayerOrderPair => [
         indexOf(upper),
@@ -693,7 +797,8 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
       const free: LayerOrderPair[] = [];
       now.order.forEach((upper, i) => {
         for (const lower of now.order.slice(i + 1)) {
-          if (!figure.forced.some(([u, l]) => u === upper && l === lower)) free.push(pair(upper, lower));
+          if (!figure.forced.some(([u, l]) => u === upper && l === lower))
+            free.push(pair(upper, lower));
         }
       });
       // As the engine's: the carried rows `keepCarried` names by record index, else every one; the session keeps them all.
@@ -704,11 +809,15 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
       });
       const record: LayerOrderRecord = {
         faces,
-        constraints: [...now.constraints.map(([s, o, sign]): LayerOrderPair => [indexOf(s), indexOf(o), sign]), ...carried],
+        constraints: [
+          ...now.constraints.map(([s, o, sign]): LayerOrderPair => [indexOf(s), indexOf(o), sign]),
+          ...carried,
+        ],
         order: free,
       };
       const encoded = encodeLayerOrderRecord(record);
-      if (!encoded.ok) throw { code: 'session_internal', message: 'the fake record would not encode' };
+      if (!encoded.ok)
+        throw { code: 'session_internal', message: 'the fake record would not encode' };
       return { status: 'ok', record, json: encoded.json };
     },
 
@@ -767,7 +876,12 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
       const changed = changedBetween(now.order, target.order);
       now.order = [...target.order];
       now.preview = null;
-      return { verdict: 'moved', changed, position: positionOf(now, cursor, by), stacks: stacksOf(now.order) };
+      return {
+        verdict: 'moved',
+        changed,
+        position: positionOf(now, cursor, by),
+        stacks: stacksOf(now.order),
+      };
     },
   };
 
@@ -796,7 +910,10 @@ export function createFakeLayerOrderBackend(figure: FakeLayerOrderFigure = FAKE_
 function oneAtATime(methods: LayerOrderBackend): LayerOrderBackend {
   let queue: Promise<unknown> = Promise.resolve();
   const queued = {} as Record<string, (...args: unknown[]) => Promise<unknown>>;
-  for (const [name, method] of Object.entries(methods) as [string, (...args: unknown[]) => unknown][]) {
+  for (const [name, method] of Object.entries(methods) as [
+    string,
+    (...args: unknown[]) => unknown,
+  ][]) {
     queued[name] = (...args) => {
       const turn = queue.then(() => method(...args));
       queue = turn.then(
@@ -874,7 +991,9 @@ export class FakeLayerOrderWorker extends InProcessLayerOrderWorker {
 }
 
 /** A spawner for `createLayerOrderRuntime`, keeping every worker it made and the backend of each. */
-export function fakeLayerOrderWorkers(makeBackend: () => FakeLayerOrderBackend = () => createFakeLayerOrderBackend()) {
+export function fakeLayerOrderWorkers(
+  makeBackend: () => FakeLayerOrderBackend = () => createFakeLayerOrderBackend()
+) {
   const workers: FakeLayerOrderWorker[] = [];
   return {
     workers,

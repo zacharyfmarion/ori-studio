@@ -26,9 +26,15 @@ import { xrayFacesOf } from './xrayScene';
  */
 export function xrayStanding(
   step: DiagramStep,
-  { link, patternOpen, number }: { link: DiagramLinkStatus | null; patternOpen: boolean; number: number }
+  {
+    link,
+    patternOpen,
+    number,
+  }: { link: DiagramLinkStatus | null; patternOpen: boolean; number: number }
 ): XRayStanding {
   if (xrayFacesOf(step)) return { kind: 'ready' };
   if (!lacksPaperFaces(step)) return { kind: 'none' };
-  return patternOpen && (link === 'current' || link === 'unknown') ? { kind: 'fetch' } : { kind: 'refresh', number };
+  return patternOpen && (link === 'current' || link === 'unknown')
+    ? { kind: 'fetch' }
+    : { kind: 'refresh', number };
 }

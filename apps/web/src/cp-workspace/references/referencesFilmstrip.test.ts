@@ -41,9 +41,17 @@ describe('planEndingCard', () => {
   });
 
   it('never claims completion for a stop that is not one', () => {
-    const reasons: PrecreasePlanStopReason[] = ['aborted', 'unsolved', 'point_cap', 'budget', 'refused_sheet'];
+    const reasons: PrecreasePlanStopReason[] = [
+      'aborted',
+      'unsolved',
+      'point_cap',
+      'budget',
+      'refused_sheet',
+    ];
     for (const reason of reasons) {
-      expect(planEndingCard(t, reason, totals(1, 2)).sentence).not.toContain('Every crease is made');
+      expect(planEndingCard(t, reason, totals(1, 2)).sentence).not.toContain(
+        'Every crease is made'
+      );
     }
   });
 });

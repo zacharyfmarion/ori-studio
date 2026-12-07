@@ -140,7 +140,8 @@ export function createProjectDocumentHistory<T extends { dirty: boolean }, S, D 
   // through a generic index.
   const stored = (state: T) => state[keys.document] as S;
   const history = (state: T) => state[keys.history] as SnapshotHistory<S>;
-  const readOnly = (state: T) => (keys.readOnly === undefined ? false : (state[keys.readOnly] as boolean));
+  const readOnly = (state: T) =>
+    keys.readOnly === undefined ? false : (state[keys.readOnly] as boolean);
   const frozen = (state: T) => readOnly(state) || (options.busy?.(state) ?? false);
   const loadId = (state: T) => state[keys.loadId] as number;
   const landed = (document: S, nextHistory: SnapshotHistory<S>) =>
@@ -206,7 +207,10 @@ export function createProjectDocumentHistory<T extends { dirty: boolean }, S, D 
         : redoSnapshot(history(state), current);
     if (!result) return false;
     const restored = result.restore.snapshot;
-    set({ ...landed(restored, result.history), ...options.reconcile?.(restored, { before, direction }) });
+    set({
+      ...landed(restored, result.history),
+      ...options.reconcile?.(restored, { before, direction }),
+    });
     return true;
   };
 

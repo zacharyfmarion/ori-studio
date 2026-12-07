@@ -31,6 +31,7 @@
       "needsPose": "Um passo dobrado em parte no simulador é capturado em Pose: abra-o com Ajustar pose.",
       "noLayerOrder": "Não foi possível ordenar as camadas, então o passo mostra o papel dobrado em transparência.",
       "noPattern": "Primeiro abra um padrão de vincos em Editar.",
+      "orderNotKept": "Não foi possível manter a ordem das camadas deste passo na face que a folha fixa agora, então o passo não foi alterado.",
       "readOnly": "Este diagrama foi criado com uma versão mais recente do Ori Studio e abre somente para leitura.",
       "refused": "Este padrão não dobra",
       "spreadFailed": "Não foi possível separar as camadas com Padrão, então o passo as mostra sem separar. Tente Afim ou Profundidade.",
@@ -44,6 +45,10 @@
       "missing": "Esse passo não está mais na sequência de Dobrar, ou não dobra mais.",
       "notShown": "Dobrar mostra outra sequência, então este passo não pode ser capturado agora.",
       "openDiagram": "Abrir Diagrama",
+      "placed": "Nesse passo o papel se levanta para fora do plano, o que um diagrama ainda não consegue representar.",
+      "placedLeftOut_one": "No passo {{steps}} o papel se levanta para fora do plano, o que um passo combinado ainda não consegue representar, então ele foi deixado de fora.",
+      "placedLeftOut_many": "Nos passos {{steps}} o papel se levanta para fora do plano, o que um passo combinado ainda não consegue representar, então eles foram deixados de fora.",
+      "placedLeftOut_other": "Nos passos {{steps}} o papel se levanta para fora do plano, o que um passo combinado ainda não consegue representar, então eles foram deixados de fora.",
       "sent_one": "Um passo adicionado ao Diagrama",
       "sent_many": "{{count}} passos adicionados ao Diagrama",
       "sent_other": "{{count}} passos adicionados ao Diagrama",
@@ -65,6 +70,7 @@
       "copyNotFolded": "Não foi possível mostrar a cópia dobrada, porque as restrições de camadas deste passo precisam de atenção.",
       "copyNotFoldedChosenOrder": "Não foi possível mostrar a cópia dobrada, porque a ordem das camadas escolhida para este passo precisa de atenção.",
       "folds3d": "Os vincos deste passo agora dobram em 3D, e a ordem das camadas funciona em dobras planas. Atualize o passo para vê-lo.",
+      "holdRefused": "Não foi possível dobrar o passo com essa face fixa, então nada foi alterado.",
       "lost": "A ordem das camadas parou inesperadamente, então este passo não foi alterado.",
       "lostLoadOffline": "Não foi possível carregar a ordem das camadas offline, então este passo não foi alterado. Reconecte-se e recarregue o Ori Studio para tentar novamente.",
       "lostLoadReload": "Não foi possível carregar a ordem das camadas, então este passo não foi alterado. Recarregue o Ori Studio para tentar novamente.",
@@ -123,6 +129,11 @@
     "refreshedAll_one": "1 passo atualizado",
     "refreshedAll_many": "{{count}} passos atualizados",
     "refreshedAll_other": "{{count}} passos atualizados",
+    "titleBlockPattern": {
+      "noFolds": "Este padrão de vincos não tem dobras de montanha nem de vale para mostrar.",
+      "trimmed": "Este padrão de vincos tem mais linhas do que um diagrama guarda, então seus vincos mais curtos foram omitidos.",
+      "unreadable": "Não foi possível ler este arquivo como padrão de vincos."
+    },
     "uploadFailed_one": "Não foi possível adicionar uma imagem",
     "uploadFailed_many": "Não foi possível adicionar {{count}} imagens",
     "uploadFailed_other": "Não foi possível adicionar {{count}} imagens",
@@ -164,6 +175,7 @@
     "failed": "Não foi possível exportar este modelo dobrado"
   },
   "foldIo": {
+    "imported3dFirstOrder": "Importado em 3D com a primeira ordem de camadas encontrada. Outras ordens de camadas também podem dobrar este padrão.",
     "noStep": "Ainda não há nenhum passo para exportar.",
     "pathBroken": "Um passo desta sequência não dobra mais, então os passos não podem ser enviados nem exportados.",
     "sheetOnScreen": "Vá até um passo para exportá-lo.",

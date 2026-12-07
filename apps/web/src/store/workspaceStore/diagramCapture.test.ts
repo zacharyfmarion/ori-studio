@@ -9,9 +9,16 @@ import {
 } from '../../diagram/capture/capture.fixtures';
 import type { CpCaptureRuntime } from '../../diagram/capture/captureFolded';
 import { linkStatus } from '../../diagram/capture/linkStatus';
+import { NEW_LINK_HOLD } from '../../diagram/capture/stepHold';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
 import type { DiagramCpScope } from '../../diagram/document/diagramDocument';
 import { useWorkspaceStore } from '../workspaceStore';
-import { DEFAULT_DIAGRAM_STYLE, setLinkedPicture, createDiagram, insertSteps } from '../../diagram/document/diagramDocument';
+import {
+  DEFAULT_DIAGRAM_STYLE,
+  setLinkedPicture,
+  createDiagram,
+  insertSteps,
+} from '../../diagram/document/diagramDocument';
 import { cpStep, stepsIn } from '../../diagram/document/diagramSteps.fixtures';
 import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import { keptPicture, type DiagramCaptureRequest } from './diagramCapture';
@@ -29,7 +36,10 @@ vi.mock('../../cp-workspace/sheets/cpSheetIndex', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../cp-workspace/sheets/cpSheetIndex')>()),
   ...segmentationModule,
 }));
-const cancellation = vi.hoisted(() => ({ foldCancellationAvailable: vi.fn(() => true), cancelFoldRun: vi.fn() }));
+const cancellation = vi.hoisted(() => ({
+  foldCancellationAvailable: vi.fn(() => true),
+  cancelFoldRun: vi.fn(),
+}));
 vi.mock('../../lib/foldCancellation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/foldCancellation')>()),
   ...cancellation,
@@ -54,12 +64,14 @@ const linkRequest: DiagramCaptureRequest = {
   render: { mode: 'crease-pattern', rotationDeg: 0 },
   kind: 'diagram-capture',
   label: 'Link pattern',
+  hold: NEW_LINK_HOLD,
 };
 const flatRequest: DiagramCaptureRequest = {
   scope,
   render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
   kind: 'diagram-refresh',
   label: 'Refresh picture',
+  hold: NEW_LINK_HOLD,
 };
 
 /** A fold the test lets finish. */
@@ -72,7 +84,12 @@ function deferredFold() {
         await new Promise<void>((done) => {
           finish = done;
         });
-        return { handle: 7, discoveredCases: 1, displayStyle: 'Paper5' as const, outcome: 'Solved' as const };
+        return {
+          handle: 7,
+          discoveredCases: 1,
+          displayStyle: 'Paper5' as const,
+          outcome: 'Solved' as const,
+        };
       }),
     });
   });
@@ -83,7 +100,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   useWorkspaceStore.setState(initialState, true);
   useWorkspaceStore.setState({
-    oristudioCpDocument: { handle: 1, document, geometry: null } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 1,
+      document,
+      geometry: null,
+    } as unknown as OristudioCpDocumentState,
   });
   bindings.runtime = fakeCaptureRuntime();
   bindings.createCpCaptureRuntime.mockImplementation(() => bindings.runtime);
@@ -102,7 +123,7 @@ describe('captureDiagramStep', () => {
     expect(state().diagramHistory.past).toHaveLength(before + 1);
     expect(state().dirty).toBe(true);
     if (step.source?.kind !== 'cp') return;
-    expect(linkStatus(step.source, document, sheets)).toBe('current');
+    expect(linkStatus(step.source, document, sheets, NO_HELD_SPOTS)).toBe('current');
     // A crease pattern is drawn, not folded: no run to show.
     expect(bindings.runtime!.fold).not.toHaveBeenCalled();
     expect(state().oristudioCpFoldRuns).toEqual({});
@@ -161,7 +182,10 @@ describe('captureDiagramStep', () => {
     state().setDiagramStepText(stepId, 'Valley fold in half.');
     fold.finish();
     expect(await capturing).toMatchObject({ status: 'captured' });
-    expect(stepsIn(state().diagram!)[0]).toMatchObject({ text: 'Valley fold in half.', source: { kind: 'cp' } });
+    expect(stepsIn(state().diagram!)[0]).toMatchObject({
+      text: 'Valley fold in half.',
+      source: { kind: 'cp' },
+    });
   });
 
   it('drops what it captured when the diagram was replaced while it folded', async () => {
@@ -191,7 +215,8 @@ describe('captureDiagramStep', () => {
     const stepId = state().addDiagramStep()!;
     const refusal = {
       code: 'fold_same_parity',
-      message: 'WorkerOverlap(Setup(InitialHierarchy(SameParityAdjacentFaces { line: 10, first_face: 5, second_face: 6 })))',
+      message:
+        'WorkerOverlap(Setup(InitialHierarchy(SameParityAdjacentFaces { line: 10, first_face: 5, second_face: 6 })))',
     };
     bindings.runtime = fakeCaptureRuntime({
       fold: vi.fn(async () => {
@@ -199,7 +224,10 @@ describe('captureDiagramStep', () => {
       }),
     });
     const before = state().diagramHistory.past.length;
-    expect(await state().captureDiagramStep(stepId, flatRequest)).toEqual({ status: 'failed', ...refusal });
+    expect(await state().captureDiagramStep(stepId, flatRequest)).toEqual({
+      status: 'failed',
+      ...refusal,
+    });
     expect(stepsIn(state().diagram!)[0]!.source).toBeNull();
     expect(state().diagramHistory.past).toHaveLength(before);
     expect(state().oristudioCpFoldRuns).toEqual({});
@@ -207,7 +235,9 @@ describe('captureDiagramStep', () => {
 
   it('cannot link with no pattern open, or a step that is not there', async () => {
     const stepId = state().addDiagramStep()!;
-    expect(await state().captureDiagramStep('step-gone', linkRequest)).toEqual({ status: 'discarded' });
+    expect(await state().captureDiagramStep('step-gone', linkRequest)).toEqual({
+      status: 'discarded',
+    });
     useWorkspaceStore.setState({ oristudioCpDocument: null });
     expect(await state().captureDiagramStep(stepId, linkRequest)).toEqual({ status: 'no-pattern' });
   });
@@ -222,7 +252,11 @@ describe('captureDiagramStep', () => {
 
 describe('a capture kept as a bitmap', () => {
   const render = { mode: 'crease-pattern', rotationDeg: 0 } as const;
-  const overBudget = (scene = sheetWithCrease()) => ({ kind: 'over-budget' as const, scene, paperScale: 1.47 });
+  const overBudget = (scene = sheetWithCrease()) => ({
+    kind: 'over-budget' as const,
+    scene,
+    paperScale: 1.47,
+  });
 
   // Each capture minted a random id, so the same capture again was a new
   // picture: another undo step and another multi-megabyte bitmap each time.
@@ -235,10 +269,14 @@ describe('a capture kept as a bitmap', () => {
     const source = step.source?.kind === 'cp' ? step.source : null;
     if (!source) throw new Error('linked');
     const document = insertSteps(createDiagram({ title: 'Big' }), [step], 0);
-    const withAsset = setLinkedPicture(document, 'step-a', { source, picture: first.picture, asset: first.asset });
-    expect(setLinkedPicture(withAsset, 'step-a', { source, picture: again.picture, asset: again.asset })).toBe(
-      withAsset
-    );
+    const withAsset = setLinkedPicture(document, 'step-a', {
+      source,
+      picture: first.picture,
+      asset: first.asset,
+    });
+    expect(
+      setLinkedPicture(withAsset, 'step-a', { source, picture: again.picture, asset: again.asset })
+    ).toBe(withAsset);
   });
 
   it('is another picture when it draws something else', async () => {

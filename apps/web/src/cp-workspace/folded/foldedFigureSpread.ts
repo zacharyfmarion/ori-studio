@@ -21,7 +21,11 @@ import type { LayerSpreadOptions } from './foldedLayerSpread';
 import type { FoldedFigureSpreadStatus } from './foldedFigureSpreadStatus';
 import { foldedFigureHasLayerOrder } from './foldedFigureState';
 
-export interface SpatialSpread { readonly kind: 'spatial'; readonly version: 1; readonly amount: number }
+export interface SpatialSpread {
+  readonly kind: 'spatial';
+  readonly version: 1;
+  readonly amount: number;
+}
 export type FoldedFigureSpread =
   | SpatialSpread
   | {
@@ -67,7 +71,8 @@ export function foldedFigureSpreadLook(style: OristudioCpFoldedFigureDisplayStyl
  * A spread set on such a figure is kept, never cleared: switching back to
  * Paper, or folding again, shows it.
  */
-export type FoldedFigureSpreadBlock = 'newer' | 'no-layer-order' | 'look' | 'spatial-look' | 'recipe' | 'refold' | 'unavailable';
+export type FoldedFigureSpreadBlock =
+  'newer' | 'no-layer-order' | 'look' | 'spatial-look' | 'recipe' | 'refold' | 'unavailable';
 
 export function foldedFigureSpreadBlock(
   figure: OristudioCpFoldedFigureEntry,
@@ -84,7 +89,8 @@ export function foldedFigureSpreadBlock(
   if (figure.spread?.kind === 'spatial') return 'recipe';
   if (foldedFigureHasLayerOrder(figure) === false) return 'no-layer-order';
   if (!foldedFigureSpreadLook(figure.displayStyle)) return 'look';
-  if (figure.status === 'error' || (figure.handle == null && figure.spreadScene == null)) return 'refold';
+  if (figure.status === 'error' || (figure.handle == null && figure.spreadScene == null))
+    return 'refold';
   if (status === 'unavailable') return 'unavailable';
   return null;
 }
@@ -112,7 +118,9 @@ export function foldedFigureSavesLiveSpreadScene(
  * fold's, which supersedes it, and its spread stays. The very entry when it
  * carries none.
  */
-export function withoutSavedSpreadScene<T extends Pick<OristudioCpFoldedFigureEntry, 'spreadScene'>>(figure: T): T {
+export function withoutSavedSpreadScene<
+  T extends Pick<OristudioCpFoldedFigureEntry, 'spreadScene'>,
+>(figure: T): T {
   if (figure.spreadScene == null) return figure;
   const { spreadScene: _superseded, ...rest } = figure;
   return rest as T;

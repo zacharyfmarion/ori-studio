@@ -1,4 +1,14 @@
-import { Undo2, BookImage, Download, Images, RotateCcwSquare, RotateCw, Send, Trash2, Upload } from 'lucide-react';
+import {
+  Undo2,
+  BookImage,
+  Download,
+  Images,
+  RotateCcwSquare,
+  RotateCw,
+  Send,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type { FoldActionIcon as FoldActionIconName } from '../../fold/foldActions';
 import { FoldKindMark } from './FoldKindMark';
 

@@ -29,7 +29,10 @@ const GLYPH_PX = 12;
 function shapeTitle(t: TFunction, shape: CpDiagnosticMarkerShape): string | null {
   switch (shape) {
     case 'triangle':
-      return t('panels:creasePattern.foldability.shape.triangle', 'Incorrect (odd) number of folds');
+      return t(
+        'panels:creasePattern.foldability.shape.triangle',
+        'Incorrect (odd) number of folds'
+      );
     case 'square':
       return t('panels:creasePattern.foldability.shape.square', 'Incorrect fold types');
     case 'circle':

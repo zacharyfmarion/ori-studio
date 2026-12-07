@@ -6,10 +6,16 @@ import { foldImportNotice, type FoldImportLocalCode } from './foldImportRefusal'
 
 /** `t` as the catalog reads it: the English default, its placeholders filled (a format, `{{n, number}}`, left unapplied). */
 const t = ((_key: string, english: string, values?: Record<string, unknown>) =>
-  english.replace(/\{\{(\w+)(?:, *\w+)?\}\}/g, (_match, name: string) => String(values?.[name] ?? ''))) as unknown as TFunction;
+  english.replace(/\{\{(\w+)(?:, *\w+)?\}\}/g, (_match, name: string) =>
+    String(values?.[name] ?? '')
+  )) as unknown as TFunction;
 
 const engine = (refusal: Record<string, unknown>) =>
-  foldImportNotice(t, { kind: 'engine', refused: { refusal: refusal as FoldRefusalBody } }, { searchLonger: vi.fn() });
+  foldImportNotice(
+    t,
+    { kind: 'engine', refused: { refusal: refusal as FoldRefusalBody } },
+    { searchLonger: vi.fn() }
+  );
 
 describe('an import that did not land, as the dialog says it', () => {
   it('words every refusal the engine and the bridge can give', () => {
@@ -25,7 +31,9 @@ describe('an import that did not land, as the dialog says it', () => {
     expect(engine({ code: 'import_unreadable', format: 'cp' }).text).toBe(
       'The file could not be read as a .cp crease pattern.'
     );
-    expect(engine({ code: 'import_shape_mismatch', expected: [1, 1], found: [1, Math.SQRT1_2] }).text).toBe(
+    expect(
+      engine({ code: 'import_shape_mismatch', expected: [1, 1], found: [1, Math.SQRT1_2] }).text
+    ).toBe(
       'This sequence folds a 1 : 1 sheet, and the pattern is on a 1 : 1.414 sheet. Import it into an empty sequence instead.'
     );
     // Without the sheets, it still says what to do.
@@ -45,7 +53,12 @@ describe('an import that did not land, as the dialog says it', () => {
   });
 
   it('names how deep a pattern stacked past the cap stacks, with nothing to retry', () => {
-    const notice = engine({ code: 'import_stacked_too_deep', deepest: 290, triples: 4_022_880, limit: 4_000_000 });
+    const notice = engine({
+      code: 'import_stacked_too_deep',
+      deepest: 290,
+      triples: 4_022_880,
+      limit: 4_000_000,
+    });
     expect(notice).toMatchObject({
       code: 'import_stacked_too_deep',
       title: 'Layers stacked too deep',
@@ -55,11 +68,46 @@ describe('an import that did not land, as the dialog says it', () => {
     expect(engine({ code: 'import_stacked_too_deep' }).title).toBe('Could not import');
   });
 
+  it('says why a pattern that folds in 3D did not land, with nothing to retry and never a flat guess', () => {
+    // Every admission check refuses as this one code: the text gives examples, and claims no cause.
+    const notFoldable = engine({
+      code: 'import_not_foldable_3d',
+      reason: 'open_in_one_plane',
+      points: [],
+    });
+    expect(notFoldable).toMatchObject({
+      title: 'Does not fold in 3D',
+      text: 'Folded to their angles, the creases don’t make a shape paper can take — for example, they don’t meet up around a vertex, or the paper would pass through itself. Nothing was imported.',
+      actions: [],
+    });
+    expect(
+      engine({ code: 'import_not_foldable_3d', reason: 'vertex_closure', points: [[0, 0]] }).text
+    ).toBe(notFoldable.text);
+    const why = (value: string) => engine({ code: 'import_3d_no_order', why: value });
+    expect(why('gave_up')).toMatchObject({
+      title: 'No layer order found',
+      text: 'Working out how the layers stack in 3D took longer than an import is given, so nothing was imported.',
+      actions: [],
+    });
+    expect(why('refused').text).toBe(
+      'Every way of stacking these layers that was found passes paper through paper, so nothing was imported.'
+    );
+    // `none` is also Edit's search failing to start: it says no stacking was found, not that none exists.
+    expect(why('none').text).toBe(
+      'No way was found to stack these layers in 3D without passing through each other, so nothing was imported.'
+    );
+    // A reason a newer engine added: said as no stacking found.
+    expect(why('other').text).toBe(why('none').text);
+  });
+
   it('offers to search longer when the layer-order search ran out, and nothing else', () => {
     const searchLonger = vi.fn();
     const notice = foldImportNotice(
       t,
-      { kind: 'engine', refused: { refusal: { code: 'import_budget_exceeded' } as FoldRefusalBody } },
+      {
+        kind: 'engine',
+        refused: { refusal: { code: 'import_budget_exceeded' } as FoldRefusalBody },
+      },
       { searchLonger }
     );
     expect(notice.actions.map((action) => action.label)).toEqual(['Search longer']);
@@ -78,13 +126,23 @@ describe('an import that did not land, as the dialog says it', () => {
       'changed',
     ];
     for (const code of codes) {
-      const notice = foldImportNotice(t, { kind: 'local', code, name: 'crane.svg' }, { searchLonger: vi.fn() });
+      const notice = foldImportNotice(
+        t,
+        { kind: 'local', code, name: 'crane.svg' },
+        { searchLonger: vi.fn() }
+      );
       expect(notice.code).toBe(code);
       expect(notice.title.length).toBeGreaterThan(0);
       expect(notice.actions).toEqual([]);
     }
     expect(
-      foldImportNotice(t, { kind: 'local', code: 'unsupported_file', name: 'crane.svg' }, { searchLonger: vi.fn() }).text
-    ).toBe('crane.svg is not a crease pattern Fold can import. Use a .cp, .fold, .ori or .orh file.');
+      foldImportNotice(
+        t,
+        { kind: 'local', code: 'unsupported_file', name: 'crane.svg' },
+        { searchLonger: vi.fn() }
+      ).text
+    ).toBe(
+      'crane.svg is not a crease pattern Fold can import. Use a .cp, .fold, .ori or .orh file.'
+    );
   });
 });

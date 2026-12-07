@@ -2,7 +2,7 @@ import type { Point as Pair, SpreadInput, Triangle } from '@oristudio/layer-spre
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { foldedDisplayLayers, namedFaces } from './foldedDisplayLayers';
-import { triangulateSpreadFace } from './triangulateSpreadFace';
+import { triangulateSpreadFace } from '../../paper3d/triangulateSpreadFace';
 
 export interface ConnectedSpreadSource {
   input: SpreadInput;
@@ -17,7 +17,10 @@ export interface ConnectedSpreadSource {
  * The first material edge defines the frame, never a visible/selected face.
  * It only names coordinates; the reference plane still uses the whole surface.
  */
-export function connectedSpreadSource(scene: OristudioCpFoldedPaperScene, yUp = false): ConnectedSpreadSource {
+export function connectedSpreadSource(
+  scene: OristudioCpFoldedPaperScene,
+  yUp = false
+): ConnectedSpreadSource {
   if (scene.faces.length > 10_000 || scene.subfaces.length > 200_000)
     throw new Error('Layer spread model exceeds its preparation budget');
   if (!scene.faces.length || !namedFaces(scene).every(Boolean))
@@ -57,7 +60,8 @@ export function connectedSpreadSource(scene: OristudioCpFoldedPaperScene, yUp = 
   const center: Pair = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2];
   // Quantization removes camera roundoff from the solve key, far below the
   // Float32 mesh precision used by the numerical preparation.
-  const normalize = (p: Pair): Pair => p.map((v, k) => Math.round(((v - center[k]!) / unit) * 1e9) / 1e9) as Pair;
+  const normalize = (p: Pair): Pair =>
+    p.map((v, k) => Math.round(((v - center[k]!) / unit) * 1e9) / 1e9) as Pair;
   const xy = vertices.map((v) => normalize(material.get(v)!));
   const faces = scene.faces.map((f) => f.points.map((v) => index.get(v)!));
   const triangles: Triangle[] = [],
@@ -83,7 +87,9 @@ export function connectedSpreadSource(scene: OristudioCpFoldedPaperScene, yUp = 
       cy += (p[1] + q[1]) * cross;
     }
     if (Math.abs(twice) < 2e-14) return [];
-    const stack = scene.flipped ? [...cell.faces_top_to_bottom].reverse() : cell.faces_top_to_bottom;
+    const stack = scene.flipped
+      ? [...cell.faces_top_to_bottom].reverse()
+      : cell.faces_top_to_bottom;
     for (let i = 0; i < stack.length; i++)
       for (let j = i + 1; j < stack.length; j++) {
         const pair: Pair = [stack[j]!, stack[i]!];
@@ -92,7 +98,13 @@ export function connectedSpreadSource(scene: OristudioCpFoldedPaperScene, yUp = 
         if (old && old[0] !== pair[0]) throw new Error('Conflicting material layer order');
         orders.set(key, pair);
       }
-    return [{ faces: [...stack], point: [cx / (3 * twice), cy / (3 * twice)] as Pair, area: Math.abs(twice) / 2 }];
+    return [
+      {
+        faces: [...stack],
+        point: [cx / (3 * twice), cy / (3 * twice)] as Pair,
+        area: Math.abs(twice) / 2,
+      },
+    ];
   });
   return {
     input: {
@@ -107,7 +119,10 @@ export function connectedSpreadSource(scene: OristudioCpFoldedPaperScene, yUp = 
     vertices,
     back: scene.flipped,
     frame: {
-      origin: [a.x + ux[0] * center[0] + uy[0] * center[1], a.y + ux[1] * center[0] + uy[1] * center[1]],
+      origin: [
+        a.x + ux[0] * center[0] + uy[0] * center[1],
+        a.y + ux[1] * center[0] + uy[1] * center[1],
+      ],
       ex: [ux[0] * unit, ux[1] * unit],
       ey: [uy[0] * unit, uy[1] * unit],
     },

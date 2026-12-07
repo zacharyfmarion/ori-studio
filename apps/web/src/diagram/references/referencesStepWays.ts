@@ -12,7 +12,12 @@
  * Pure: no store, no worker.
  */
 import type { TFunction } from 'i18next';
-import { stepWays, waySignature, withWayChoice, wayChoicesOfSheet } from '../../cp-workspace/references/referencesWays';
+import {
+  stepWays,
+  waySignature,
+  withWayChoice,
+  wayChoicesOfSheet,
+} from '../../cp-workspace/references/referencesWays';
 import type { ReferencesCachedPlan } from '../../cp-workspace/references/referencesPlanCache';
 import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
 import {
@@ -37,7 +42,11 @@ export interface ReferencesStepWay {
 export type ReferencesStepWays =
   /** One way only, or a card the plan no longer has: nothing to choose. */
   | { status: 'none' }
-  | { status: 'ready'; ways: ReferencesStepWay[]; /** The way the step shows now. */ current: number };
+  | {
+      status: 'ready';
+      ways: ReferencesStepWay[];
+      /** The way the step shows now. */ current: number;
+    };
 
 /**
  * The ways a References step's card can be folded, from its plan: each
@@ -63,10 +72,14 @@ export function referencesStepWays(
   if (!line) return { status: 'none' };
   const base = wayChoicesOfSheet(pattern.listing.ways, PLAN_SHEET);
   // The card a picture shows, either side, its marks in it or lifted from it (17d).
-  const keyOf = (picture: Pick<DiagramStepDiagramPicture, 'key'>) => stepDiagramCardKey(picture.key);
+  const keyOf = (picture: Pick<DiagramStepDiagramPicture, 'key'>) =>
+    stepDiagramCardKey(picture.key);
 
   for (const landmarksFirst of [false, true]) {
-    const { cards, strip } = planCards(t, plan, pattern, geometry, revision, { landmarksFirst, planWays: base });
+    const { cards, strip } = planCards(t, plan, pattern, geometry, revision, {
+      landmarksFirst,
+      planWays: base,
+    });
     const onLine = cards
       .filter((card) => card.kind === 'fold' && sameLine(card.step?.card.line ?? null, line))
       .sort((a, b) => Number(b.number === source.card) - Number(a.number === source.card));
@@ -86,13 +99,20 @@ export function referencesStepWays(
       if (!step || ways.length === 0) return null;
       const drawn = ways.flatMap((way, wayIndex): ReferencesStepWay[] => {
         const choices = withWayChoice(base, componentOf(strip, index), step, wayIndex);
-        const under = planCards(t, plan, pattern, geometry, revision, { landmarksFirst, planWays: choices }).cards[index];
+        const under = planCards(t, plan, pattern, geometry, revision, {
+          landmarksFirst,
+          planWays: choices,
+        }).cards[index];
         if (!under?.step || !sameLine(under.step.card.line, line)) return [];
         const { picture } = under.step;
         return [
           {
             signature: waySignature(way.witness),
-            picture: { ...picture, mirrored: shown.mirrored, key: stepDiagramKey(picture.key, shown.mirrored) },
+            picture: {
+              ...picture,
+              mirrored: shown.mirrored,
+              key: stepDiagramKey(picture.key, shown.mirrored),
+            },
             sentence: under.sentence,
           },
         ];

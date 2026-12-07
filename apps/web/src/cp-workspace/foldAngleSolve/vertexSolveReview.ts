@@ -108,12 +108,13 @@ function mayCommitUnseen(
 /** What to do with a kernel preview of the three picked creases. */
 export function outcomeForPreview(
   lineIds: readonly number[],
-  preview: OristudioCpCommandPreview | null | undefined
+  preview: OristudioCpCommandPreview | null | undefined,
+  requireReview = false
 ): VertexSolveOutcome {
   if (!preview) return { kind: 'none', reason: null };
   if (preview.unavailable) return { kind: 'none', reason: preview.unavailable };
   const isFamily = preview.candidate_is_family === true;
-  const count = isFamily ? 0 : preview.candidate_count ?? 0;
+  const count = isFamily ? 0 : (preview.candidate_count ?? 0);
   // Neither a branch nor a family member. The kernel says why through
   // `unavailable`, handled above, so reaching here means the preview never ran —
   // a stale response or a document that changed underneath it.
@@ -123,7 +124,7 @@ export function outcomeForPreview(
   const leavesUndecided = preview.candidate_leaves_undecided === true;
   // Nothing to apply: this *is* the document. Offering it as a one-click change
   // would be offering a no-op, so it holds for review with the alternatives.
-  if (mayCommitUnseen(count, isCurrent, contradictsHint, leavesUndecided)) {
+  if (!requireReview && mayCommitUnseen(count, isCurrent, contradictsHint, leavesUndecided)) {
     return { kind: 'apply' };
   }
   return {

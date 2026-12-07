@@ -131,6 +131,7 @@
     "refreshAllMessage": "刷新可作为一次更改撤销，但之前撤销的操作将无法重做。",
     "refreshAllTitle": "刷新 {{total}} 个步骤？",
     "replacePictureTitle": "替换图片",
+    "titleBlockPatternTitle": "上传折痕图",
     "uploadPicturesTitle": "上传图片",
     "uploadPictureTitle": "上传图片"
   },
@@ -306,14 +307,19 @@
     "title": "导出折叠序列"
   },
   "foldImport": {
+    "batch": {
+      "stopped": "已在 {{name}} 处停止（第 {{number}} 个文件，共 {{total}} 个）。"
+    },
     "browse": "或点击浏览",
     "browseTouch": "或轻点浏览",
     "collapseTitle": "从展开图收拢",
     "drop": "拖放 .cp、.fold、.ori 或 .orh 文件",
+    "dropFiles": "拖放 .cp、.fold、.ori 或 .orh 文件（可多选）",
     "editFigure": "编辑中的折叠模型",
     "editFigureNote": "编辑折出的折痕图，以及它找到的层序",
     "fix": {
-      "searchLonger": "继续搜索"
+      "searchLonger": "继续搜索",
+      "skipFile": "跳过此文件"
     },
     "fromEdit": "来自编辑",
     "pickTitle": "导入折痕图",
@@ -348,6 +354,10 @@
         "text": "编辑中的折叠模型没有说明每一层如何放置。请在编辑中重新折叠，然后从它开始。",
         "title": "折叠模型不完整"
       },
+      "fileTooLarge": {
+        "text": "{{name}} 超过 64 MiB，太大，无法导入。",
+        "title": "文件过大"
+      },
       "foldedForm": {
         "text": "此 FOLD 文件描述的是已经折好的纸。请改为导入平整的折痕图。",
         "title": "是折叠形态，而不是折痕图"
@@ -355,6 +365,9 @@
       "layerOrder": {
         "text": "无法应用此层序。没有导入任何内容。",
         "title": "无法应用此层序"
+      },
+      "needsUp": {
+        "text": "导入时以翘起的纸面为基准。请选择该纸面的哪一侧朝上。"
       },
       "noFigure": {
         "text": "请先在编辑中把折痕图折平，然后从它的折叠模型开始。",
@@ -368,6 +381,12 @@
         "text": "按照折痕图的山折和谷折，各层无法在不相互穿透的情况下叠放。",
         "title": "没有符合的层序"
       },
+      "noOrder3d": {
+        "gaveUp": "找出各层在 3D 中如何叠放所用的时间超出了导入的时限，因此未导入任何内容。",
+        "none": "未找到能在 3D 中叠放这些层而不相互穿透的方式，因此未导入任何内容。",
+        "refused": "找到的每种叠放方式都会让纸穿过纸，因此未导入任何内容。",
+        "title": "未找到层序"
+      },
       "noProjectCp": {
         "text": "请在编辑工作区打开或创建源展开图，然后重试。已保存的收拢步骤保持不变。",
         "title": "源展开图不可用"
@@ -379,6 +398,10 @@
       "notFlat": {
         "text": "沿其山折和谷折折叠后，折痕图无法平放。",
         "title": "无法折平"
+      },
+      "notFoldable3d": {
+        "text": "按各自的角度折叠时，折痕无法构成纸张能形成的形状，例如折痕无法在顶点周围闭合，或者纸张会穿过自身。未导入任何内容。",
+        "title": "无法以 3D 折叠"
       },
       "orderOpen": {
         "text": "编辑中的折叠模型没有确定层序。请在编辑中折到唯一一个解，然后再从它开始。",
@@ -435,6 +458,7 @@
     "title": "导入折痕图",
     "updateTitle": "从展开图更新",
     "working": {
+      "batch": "正在导入 {{name}}（第 {{number}} 个，共 {{total}} 个）…",
       "figure": "正在导入编辑中的折叠模型…",
       "file": "正在导入 {{name}}…",
       "projectCp": "正在求解项目展开图…",
@@ -541,6 +565,7 @@
     "foldedLoading": "正在加载折叠图",
     "foldedPane": "折叠图",
     "hint": {
+      "adding": "正在添加：{{sentence}}…",
       "addTimedOut": "未能及时添加。没有任何改动。",
       "allSettled": "已没有可选的：所有重叠都已确定",
       "attentionChecking": "正在检查保存的约束…",
@@ -558,7 +583,7 @@
       "faceAlone": "{{face}} · 没有可选的：它不与其他面重叠",
       "faceChoices_other": "{{face}} · 有 {{count}} 个面可选",
       "faceSettled": "{{face}} · 已没有可选的：与它重叠的都已确定",
-      "moreObjects": "再选面即可添加，选已选中的面即可移除。",
+      "moreObjects": "按住 Shift 点击可再选面，或移除一个。",
       "onlyObject": "{{face}} 是唯一可选的面",
       "pickFace_other": "选择一个面 · {{count}} 个面有可选项",
       "pickObject_other": "从 {{count}} 个标注的面中选择一个",
@@ -567,12 +592,17 @@
       "redoTimedOut": "未能及时重做。没有任何改动。",
       "removeTimedOut": "未能及时删除。没有任何改动。",
       "replaceSubject_other": "选择一个面替换 {{face}} · {{count}} 个面有可选项",
+      "shiftPicksSeveral": "{{hint}} · 按住 Shift 点击可选多个",
       "stepTimedOutNext": "未能及时找到下一个解。",
       "stepTimedOutPrevious": "未能及时找到上一个解。",
       "subjectAlone": "{{face}} 没有可选的：它不与其他面重叠。请选择另一个面。",
       "subjectSettled": "{{face}} 已没有可选的：与它重叠的都已确定。请选择另一个面。",
       "timedOut": "未能及时检查：{{sentence}}。",
       "undoTimedOut": "未能及时撤销。没有任何改动。"
+    },
+    "hold": {
+      "pin": "指定固定面",
+      "tip": "选取保持不动的面"
     },
     "keepTrying": "继续尝试",
     "list": {
@@ -773,9 +803,12 @@
     "objExpired": "此模拟快照已不可用。请关闭此对话框并重新导出。",
     "objHint": "带有基于展开纸张的 UV 坐标的 3D 网格，可在您的 3D 软件中添加纹理。",
     "objMeshUnavailable": "此模拟没有可导出的有效网格。",
+    "objNeedsRefold": "无法按当前绘制的样子从文件重建此模型，因此没有可导出的网格。请重新折叠它的折痕后再导出。",
     "objPreview": "捕获的形态 · OBJ 包含完整网格和 UV",
     "objPreviewEmpty": "无图像预览。仍可导出捕获的 3D 网格。",
+    "objPreviewFailed": "无法以 3D 显示此模型。仍可导出它的 OBJ。",
     "objSheetUnavailable": "OBJ 需要在模拟器纸张平面内展开的纸张，才能生成纹理坐标。",
+    "objSpreadPreview": "拖动以旋转 · OBJ 包含完整网格和 UV",
     "padding": "边距",
     "page": "页面",
     "pageMm": "{{width}} × {{height}} mm",

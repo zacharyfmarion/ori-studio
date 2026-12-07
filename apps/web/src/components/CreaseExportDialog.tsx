@@ -21,6 +21,11 @@ import {
   type CreaseExportTheme,
 } from '../lib/creaseExport';
 import { cpThumbnailSvg, type CpSegment } from '../lib/creasePatternSegmentation';
+import {
+  FOLD_ANGLE_ANCHOR_FALLBACK,
+  foldAngleCssInks,
+} from '../cp-workspace/foldAngle/foldAngleRamp';
+import { parseCssColor } from '../cp-workspace/renderer/cssColor';
 import { hasNonClassicCreases, isFlatFoldableFold } from '../lib/creaseExportFold';
 import {
   ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS,
@@ -32,8 +37,14 @@ import {
 } from '../lib/creasePatternViewport';
 import type { FoldDocument } from '../engine/types';
 import { useFoldedFigurePreview } from '../cp-workspace/folded/useFoldedFigurePreview';
-import { useExportLayerOrder, useExportLayerOrderLookup } from '../cp-workspace/export/useExportLayerOrder';
-import { exportFigureSpreads, useExportFoldedSpread } from '../cp-workspace/export/useExportFoldedSpread';
+import {
+  useExportLayerOrder,
+  useExportLayerOrderLookup,
+} from '../cp-workspace/export/useExportLayerOrder';
+import {
+  exportFigureSpreads,
+  useExportFoldedSpread,
+} from '../cp-workspace/export/useExportFoldedSpread';
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import { LayerSpreadRows } from './paper/LayerSpreadRows';
 import {
@@ -55,13 +66,7 @@ import { IconButton } from './ui/IconButton';
 import { ColorRow, SegmentedRow } from './ui/fieldRows';
 import { SegmentedControl } from './ui/SegmentedControl';
 import { Slider } from './ui/Slider';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from './ui/Select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/Select';
 import { Toggle } from './ui/Toggle';
 import styles from './CreaseExportDialog.module.css';
 
@@ -231,7 +236,8 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
     onError: () => setOptions((current) => ({ ...current, includeFoldedFigure: false })),
   });
   const { figure: foldedFigure, scene: foldedScene, transform: foldedTransform } = folded;
-  const patternIndex = segmentId === null ? -1 : dialog.segments.findIndex((entry) => entry.id === segmentId);
+  const patternIndex =
+    segmentId === null ? -1 : dialog.segments.findIndex((entry) => entry.id === segmentId);
   const editLayerOrderRef = useRef<HTMLButtonElement | null>(null);
   const layerOrder = useExportLayerOrder({
     surface: 'crease_export',
@@ -241,14 +247,21 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
     settings: foldedSettings,
     style: paper.style,
     // A spread figure opens the dialog on X-ray, so its stepper walks the orders the spread tells apart (D5).
-    xray: exportFigureSpreads(includeFoldedFigure && canFold, folded, foldedSettings.spread ?? null),
+    xray: exportFigureSpreads(
+      includeFoldedFigure && canFold,
+      folded,
+      foldedSettings.spread ?? null
+    ),
     // One pattern of several by its label, as the pattern list names it; else the document.
     name:
       multiPattern && patternIndex >= 0
         ? t('dialogs:export.patternN', 'Pattern {{index}}', { index: patternIndex + 1 })
         : (layerOrderHost?.documentName ?? ''),
     setFoldCase: (foldCase) =>
-      setOptions((current) => ({ ...current, foldedFigure: { ...current.foldedFigure, foldCase } })),
+      setOptions((current) => ({
+        ...current,
+        foldedFigure: { ...current.foldedFigure, foldCase },
+      })),
     scope: dialog.id,
     editRef: editLayerOrderRef,
     t,
@@ -302,7 +315,10 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
   // A new style re-seeds Front and Back from its paper; editing them after
   // pins over it, as it always has.
   const pickFoldedStyle = (foldedFigureStyle: PaperExportStyleChoice) => {
-    const style = creaseExportFigureStyle(useSettingsStore.getState().paperStyle, foldedFigureStyle);
+    const style = creaseExportFigureStyle(
+      useSettingsStore.getState().paperStyle,
+      foldedFigureStyle
+    );
     setOptions((current) => ({
       ...current,
       foldedFigureStyle,
@@ -372,7 +388,7 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(page.svg)}`;
   }, [artwork, caption]);
 
-  const patterns = usePatternOptions(dialog.fold, dialog.segments, palette, t);
+  const patterns = usePatternOptions(dialog.fold, dialog.segments, palette, foldAngleDisplay, t);
 
   // Stepped aside while the Layer order dialog it opened is up: that dialog is
   // workspace-sized and over this one anyway, and a dialog hidden rather than
@@ -472,7 +488,12 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
             aria-label={t('dialogs:export.preview', 'Export preview')}
             aria-busy={previewBusy || undefined}
           >
-            <img className={styles.previewImage} data-busy={previewBusy || undefined} src={previewSrc} alt="" />
+            <img
+              className={styles.previewImage}
+              data-busy={previewBusy || undefined}
+              src={previewSrc}
+              alt=""
+            />
           </div>
           <div className="export-modal__controls">
             <ExportSection
@@ -679,7 +700,10 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
                   <SegmentedRow
                     label={t('dialogs:export.foldedSide', 'Side')}
                     value={foldedSettings.side}
-                    options={FOLDED_FIGURE_SIDES.map((value) => ({ id: value, label: foldedSideLabel(t, value) }))}
+                    options={FOLDED_FIGURE_SIDES.map((value) => ({
+                      id: value,
+                      label: foldedSideLabel(t, value),
+                    }))}
                     onChange={(side) => patchFolded({ side: side as FoldedFigureSide })}
                   />
                   <ColorRow
@@ -754,7 +778,6 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
                   onChange={(event) => patchCaption({ description: event.currentTarget.value })}
                 />
               </div>
-          
             </ExportSection>
           </div>
           <footer className="simple-modal__footer">
@@ -775,6 +798,7 @@ function usePatternOptions(
   fold: FoldDocument,
   segments: CpSegment[],
   palette: CreaseExportPalette,
+  foldAngleDisplay: CreaseExportOptions['foldAngleDisplay'],
   t: ReturnType<typeof useTranslation>['t']
 ): PatternOption[] {
   return useMemo(() => {
@@ -783,6 +807,11 @@ function usePatternOptions(
       size: THUMBNAIL_SIZE,
       strokes: thumbnailStrokes(palette),
       background: palette.canvas,
+      // The export's own encoding, in the style the dialog will export in.
+      foldAngleInk: foldAngleCssInks({
+        display: foldAngleDisplay,
+        anchor: parseCssColor(palette.foldAngleAnchor) ?? FOLD_ANGLE_ANCHOR_FALLBACK,
+      }),
     };
     return [
       {
@@ -796,5 +825,5 @@ function usePatternOptions(
         svg: cpThumbnailSvg(fold, [segment], thumbnailOptions),
       })),
     ];
-  }, [fold, segments, palette, t]);
+  }, [fold, segments, palette, foldAngleDisplay, t]);
 }

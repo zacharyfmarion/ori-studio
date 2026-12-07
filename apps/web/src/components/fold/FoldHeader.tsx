@@ -7,7 +7,10 @@ import { stepCountLabel } from '../../fold/sequence/foldSequenceWords';
 import { useFitLevel } from '../../hooks/useFitLevel';
 import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { ViewportToolbarOverflowMenu } from '../panels/ViewportToolbarOverflowMenu';
-import type { ViewportToolbarAction, ViewportToolbarOverflowGroup } from '../panels/viewportToolbarLayout';
+import type {
+  ViewportToolbarAction,
+  ViewportToolbarOverflowGroup,
+} from '../panels/viewportToolbarLayout';
 import { Button } from '../ui/Button';
 import { SplitButton } from '../ui/SplitButton';
 import { TouchHistoryButtons } from '../ui/TouchHistoryButtons';
@@ -49,7 +52,10 @@ function CommandButton({
 }
 
 /** A catalog command as a row of the phone's `⋯` menu. */
-function commandRow(command: FoldCommand | undefined, opensDialog: boolean): ViewportToolbarAction | null {
+function commandRow(
+  command: FoldCommand | undefined,
+  opensDialog: boolean
+): ViewportToolbarAction | null {
   return command
     ? {
         kind: 'action',
@@ -99,18 +105,16 @@ function menuVerbGroups(
             disabled: sendToEditButton.disabled,
             onSelect: sendToEditButton.run,
           },
-          ...sendToEditButton.actions.map(
-            (variant): ViewportToolbarAction => ({
-              kind: 'action',
-              id: `${sendToEdit.id}-${variant.id}`,
-              // A variant names the verb itself ("Send to Edit (include circles)").
-              label: variant.label,
-              title: variant.title,
-              icon: <FoldActionIcon icon={sendToEdit.icon} />,
-              disabled: sendToEditButton.disabled || variant.disabled,
-              onSelect: variant.onSelect,
-            })
-          ),
+          ...sendToEditButton.actions.map((variant): ViewportToolbarAction => ({
+            kind: 'action',
+            id: `${sendToEdit.id}-${variant.id}`,
+            // A variant names the verb itself ("Send to Edit (include circles)").
+            label: variant.label,
+            title: variant.title,
+            icon: <FoldActionIcon icon={sendToEdit.icon} />,
+            disabled: sendToEditButton.disabled || variant.disabled,
+            onSelect: variant.onSelect,
+          })),
         ]
       : [commandRow(sendToEdit, false)];
   const groups: { id: string; items: (ViewportToolbarAction | null)[] }[] = [
@@ -121,12 +125,18 @@ function menuVerbGroups(
     {
       id: 'out',
       items: exports
-        ? [commandRow(foldCommand(actions, 'export-fold'), true), commandRow(foldCommand(actions, 'export-steps'), true)]
+        ? [
+            commandRow(foldCommand(actions, 'export-fold'), true),
+            commandRow(foldCommand(actions, 'export-steps'), true),
+          ]
         : [],
     },
   ];
   return groups
-    .map((group) => ({ id: group.id, items: group.items.filter((item): item is ViewportToolbarAction => item !== null) }))
+    .map((group) => ({
+      id: group.id,
+      items: group.items.filter((item): item is ViewportToolbarAction => item !== null),
+    }))
     .filter((group) => group.items.length > 0);
 }
 

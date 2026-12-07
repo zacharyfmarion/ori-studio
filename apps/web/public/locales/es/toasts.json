@@ -31,6 +31,7 @@
       "needsPose": "Un paso plegado a medias en el simulador se captura en Pose: ábrelo con Ajustar pose.",
       "noLayerOrder": "No se pudieron ordenar sus capas, así que el paso muestra el papel plegado en transparencia.",
       "noPattern": "Primero abre un patrón de pliegues en Editar.",
+      "orderNotKept": "No se pudo mantener el orden de capas de este paso en la cara que su hoja fija ahora, así que el paso no cambió.",
       "readOnly": "Este diagrama se creó con una versión más reciente de Ori Studio y se abre en modo de solo lectura.",
       "refused": "Este patrón no se puede plegar",
       "spreadFailed": "No se pudieron separar sus capas con Predeterminado, así que el paso las muestra sin separar. Prueba con Afín o Profundidad.",
@@ -44,6 +45,10 @@
       "missing": "Ese paso ya no está en la secuencia de Plegar o ya no se puede plegar.",
       "notShown": "Plegar muestra otra secuencia, así que este paso no se puede capturar ahora.",
       "openDiagram": "Abrir Diagrama",
+      "placed": "En ese paso el papel se levanta fuera del plano, y un diagrama todavía no puede representarlo.",
+      "placedLeftOut_one": "En el paso {{steps}} el papel se levanta fuera del plano, y un paso combinado todavía no puede representarlo, así que se dejó fuera.",
+      "placedLeftOut_many": "En los pasos {{steps}} el papel se levanta fuera del plano, y un paso combinado todavía no puede representarlo, así que se dejaron fuera.",
+      "placedLeftOut_other": "En los pasos {{steps}} el papel se levanta fuera del plano, y un paso combinado todavía no puede representarlo, así que se dejaron fuera.",
       "sent_one": "Se añadió un paso al Diagrama",
       "sent_many": "Se añadieron {{count}} pasos al Diagrama",
       "sent_other": "Se añadieron {{count}} pasos al Diagrama",
@@ -65,6 +70,7 @@
       "copyNotFolded": "La copia no se pudo mostrar plegada, porque las restricciones de capas de este paso necesitan atención.",
       "copyNotFoldedChosenOrder": "La copia no se pudo mostrar plegada, porque el orden de capas elegido para este paso necesita atención.",
       "folds3d": "Los pliegues de este paso ahora se pliegan en 3D, y el orden de capas funciona con pliegues planos. Actualiza el paso para verlo.",
+      "holdRefused": "No se pudo plegar el paso con esa cara fija, así que no cambió nada.",
       "lost": "El orden de capas se detuvo inesperadamente, así que este paso no cambió.",
       "lostLoadOffline": "No se pudo cargar el orden de capas sin conexión, así que este paso no cambió. Vuelve a conectarte y recarga Ori Studio para intentarlo de nuevo.",
       "lostLoadReload": "No se pudo cargar el orden de capas, así que este paso no cambió. Recarga Ori Studio para intentarlo de nuevo.",
@@ -123,6 +129,11 @@
     "refreshedAll_one": "Se actualizó 1 paso",
     "refreshedAll_many": "Se actualizaron {{count}} pasos",
     "refreshedAll_other": "Se actualizaron {{count}} pasos",
+    "titleBlockPattern": {
+      "noFolds": "Este patrón de pliegues no tiene pliegues de montaña ni de valle que mostrar.",
+      "trimmed": "Este patrón de pliegues tiene más líneas de las que guarda un diagrama, así que se omitieron sus pliegues más cortos.",
+      "unreadable": "No se pudo leer este archivo como patrón de pliegues."
+    },
     "uploadFailed_one": "No se pudo añadir una imagen",
     "uploadFailed_many": "No se pudieron añadir {{count}} imágenes",
     "uploadFailed_other": "No se pudieron añadir {{count}} imágenes",
@@ -164,6 +175,7 @@
     "failed": "No se pudo exportar esta figura plegada"
   },
   "foldIo": {
+    "imported3dFirstOrder": "Importado en 3D con el primer orden de capas encontrado. Otros órdenes de capas también podrían plegar este patrón.",
     "noStep": "Todavía no hay ningún paso que exportar.",
     "pathBroken": "Un paso de esta secuencia ya no se puede plegar, así que los pasos no se pueden enviar ni exportar.",
     "sheetOnScreen": "Ve a un paso para exportarlo.",

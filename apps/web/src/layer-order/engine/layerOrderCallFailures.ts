@@ -35,6 +35,8 @@ export interface LayerOrderEngineTrapped extends WasmErrorEnvelope {
 
 export function isLayerOrderEngineTrapped(error: unknown): error is LayerOrderEngineTrapped {
   return (
-    !!error && typeof error === 'object' && (error as { code?: unknown }).code === LAYER_ORDER_CALL_FAILURES.trapped
+    !!error &&
+    typeof error === 'object' &&
+    (error as { code?: unknown }).code === LAYER_ORDER_CALL_FAILURES.trapped
   );
 }

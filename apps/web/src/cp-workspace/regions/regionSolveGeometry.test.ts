@@ -220,7 +220,12 @@ describe('solvedRegionSegments', () => {
       segment(300.2, 100, 300.2, 500),
     ];
     const edges = [...SQUARE_EDGES, [4, 6], [7, 8]] as const;
-    const placed = solvedRegionSegments(owned, partialVertexPositions([moved([0.5, 0], [0.6, 0], 4)]), edges, FRAME);
+    const placed = solvedRegionSegments(
+      owned,
+      partialVertexPositions([moved([0.5, 0], [0.6, 0], 4)]),
+      edges,
+      FRAME
+    );
 
     expect(placed.ok).toBe(true);
     if (!placed.ok) return;
@@ -274,11 +279,7 @@ describe('solvedRegionSegments', () => {
     // came back as an angle violation on a pattern just called foldable.
     //
     // Vertex 5 here is that vertex: a mid-crease point the report would omit.
-    const owned = [
-      ...paperSquare(),
-      segment(300, 100, 300, 300),
-      segment(300, 300, 300, 500),
-    ];
+    const owned = [...paperSquare(), segment(300, 100, 300, 300), segment(300, 300, 300, 500)];
     const edges = [...SQUARE_EDGES, [5, 6]] as const;
     const solved = solvedVertexPositions([
       { x: 0, y: 0 },
@@ -301,7 +302,9 @@ describe('solvedRegionSegments', () => {
   });
 
   it('refuses when the region holds no creases', () => {
-    expect(solvedRegionSegments([], partialVertexPositions([moved([0.5, 0], [0.51, 0])]), [], FRAME)).toEqual({
+    expect(
+      solvedRegionSegments([], partialVertexPositions([moved([0.5, 0], [0.51, 0])]), [], FRAME)
+    ).toEqual({
       ok: false,
       refusal: 'no_pattern',
     });

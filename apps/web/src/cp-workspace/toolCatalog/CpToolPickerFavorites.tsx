@@ -6,7 +6,10 @@
 import { useTranslation } from 'react-i18next';
 import { trackCpToolFavoritesReordered } from '../../analytics';
 import { ToolPickerFavorites } from '../../components/ui/tools/ToolPickerFavorites';
-import type { OristudioCpActionDefinition, OristudioCpActionId } from '../../lib/oristudioCpActions';
+import type {
+  OristudioCpActionDefinition,
+  OristudioCpActionId,
+} from '../../lib/oristudioCpActions';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
 import {
   CP_TOOLBAR_FAVORITE_LIMIT,

@@ -53,6 +53,7 @@ fn sample(name: &str) -> (Bridge, u32) {
     };
     let target = Target::Empty {
         start_side: oristudio_fold::StartSide::Front,
+        held: None,
     };
     let opened = match imports.open(&bridge, file, text.as_bytes(), target, &Limits::default()) {
         Ok(Outcome::Ok(opened)) => opened,
@@ -149,7 +150,7 @@ fn refused(bridge: &mut Bridge, state: u32, step: &Value, chosen: Value) -> Valu
 }
 
 fn state(bridge: &Bridge, handle: u32) -> &State {
-    bridge.state(handle).unwrap_or_else(|e| panic!("{e}"))
+    bridge.flat_state(handle).unwrap_or_else(|e| panic!("{e}"))
 }
 
 fn ok(outcome: Outcome<impl Serialize>) -> Value {

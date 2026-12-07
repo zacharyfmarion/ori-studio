@@ -1,5 +1,6 @@
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import type { HeldSpotEntry } from '../held/heldSpots';
 import { registerCanvasSessionEnder } from '../canvasObjects/canvasSessions';
 import { createGestureBracket } from '../canvasObjects/gestureBracket';
 import {
@@ -15,6 +16,12 @@ import { foldedFigureListsEqual } from './foldedFigureState';
 interface FoldedFigureSnapshot {
   figures: readonly OristudioCpFoldedFigureEntry[];
   activeId: string | null;
+  /**
+   * The sheets' held spots: a pick changes them with the figures it holds
+   * again, so they are the same entry (`implementation-plans/hold-still-face.md`,
+   * build decision 7), and a pick on a sheet with no flat figure still records.
+   */
+  heldSpots: readonly HeldSpotEntry[];
   /** Which generation of handles `figures` hold (`foldedFigureHandleEpoch`). */
   epoch: number;
 }
@@ -51,16 +58,22 @@ export const foldedFigureGesture = createGestureBracket<FoldedFigureSnapshot>({
       // A figure a press marked `loading` outside any bracket, as it was
       // before the press: an undo must never put back a figure that waits.
       figures: foldedFiguresAtRest(state.oristudioCpFoldedFigures),
-      activeId: foldedSelectionAtRest(state.oristudioCpActiveFoldedFigureId, state.oristudioCpFoldedFigures),
+      activeId: foldedSelectionAtRest(
+        state.oristudioCpActiveFoldedFigureId,
+        state.oristudioCpFoldedFigures
+      ),
+      heldSpots: state.oristudioCpHeldSpots,
       epoch: foldedFigureHandleEpoch(),
     };
   },
   unchanged: (before, now) =>
-    foldedFigureListsEqual(before.figures, now.figures) && before.activeId === now.activeId,
+    foldedFigureListsEqual(before.figures, now.figures) &&
+    before.activeId === now.activeId &&
+    before.heldSpots === now.heldSpots,
   record: (before, label) =>
     useWorkspaceStore
       .getState()
-      .recordFoldedFigureHistory([...before.figures], label, before.activeId),
+      .recordFoldedFigureHistory([...before.figures], label, before.activeId, before.heldSpots),
   hold: (before) => {
     // Only a handle something already holds: one nothing owns is not the
     // bracket's to keep alive, or to free when it lets go.

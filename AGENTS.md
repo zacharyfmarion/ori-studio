@@ -305,6 +305,10 @@ composes a genuinely large surface is fine.
 ## Build commands
 
 ```bash
+# Code formatting (run from the repo root after npm ci)
+npm run format         # rustfmt the workspace and run Prettier on changed files
+npm run format:check   # check the same files without writing
+
 # Rust workspace
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
@@ -407,6 +411,10 @@ in `implementation-plans/angle-restricted-endpoint-snap.md`.)
   the DOM starts with `// @vitest-environment jsdom`.
 - Desktop shell changes need `npm run check:desktop`; run the Tauri dev app when
   menu, dialog, filesystem, or window behavior changes.
+- Changes to how diagram pictures are captured, painted, laid out or marked out
+  of date need `npm run diagram-corpus` (Node 22) before the PR; put its one-line
+  summary in the PR and nothing else from it (`tests/corpus/README.md`,
+  "Diagram corpus").
 - Docs-only and workflow-only changes can usually be validated with
   `git diff --check`.
 

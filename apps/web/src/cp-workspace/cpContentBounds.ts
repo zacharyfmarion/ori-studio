@@ -272,10 +272,7 @@ export function cpPlacedObjectBounds(
 }
 
 /** The box containing both, or whichever one is not null. */
-export function unionBounds(
-  a: UserBounds | null,
-  b: UserBounds | null
-): UserBounds | null {
+export function unionBounds(a: UserBounds | null, b: UserBounds | null): UserBounds | null {
   if (!a) return b;
   if (!b) return a;
   return {

@@ -22,7 +22,12 @@ describe('buildDiagramPageActions', () => {
   });
 
   it('offers nothing on a grid, whose pages are never packed', () => {
-    expect(buildDiagramPageActions({ ...FLOW, flow: false }, { t, repackPage: vi.fn(), repackAll: vi.fn() })).toEqual([]);
+    expect(
+      buildDiagramPageActions(
+        { ...FLOW, flow: false },
+        { t, repackPage: vi.fn(), repackAll: vi.fn() }
+      )
+    ).toEqual([]);
   });
 
   it('holds each back, and says why, only where nothing may change', () => {

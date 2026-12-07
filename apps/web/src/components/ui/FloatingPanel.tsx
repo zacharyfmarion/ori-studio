@@ -136,7 +136,10 @@ export const FloatingPanelBody = forwardRef<HTMLDivElement, FloatingPanelBodyPro
  * window must never hide however much it holds above — Fold's refusal and
  * its Cancel / fold buttons. The body's last child.
  */
-export function FloatingPanelDock({ children, ...props }: Omit<HTMLAttributes<HTMLDivElement>, 'className'>) {
+export function FloatingPanelDock({
+  children,
+  ...props
+}: Omit<HTMLAttributes<HTMLDivElement>, 'className'>) {
   return (
     <div className={styles.dock} {...props}>
       {children}

@@ -89,9 +89,7 @@ export interface PrecreaseWay {
 }
 
 /** How much of a folded line is creased. */
-export type PrecreaseExtent =
-  | { kind: 'full' }
-  | { kind: 'pinches'; spans: PrecreasePlanSegment[] };
+export type PrecreaseExtent = { kind: 'full' } | { kind: 'pinches'; spans: PrecreasePlanSegment[] };
 
 /**
  * `cp` realises crease the pattern contains; `aux` is a helper line it does
@@ -544,11 +542,7 @@ export interface PrecreaseTotals {
 }
 
 export type PrecreaseStatus =
-  | 'complete'
-  | 'partial_unsolved'
-  | 'partial_off_lattice'
-  | 'refused_sheet'
-  | 'invalid_input';
+  'complete' | 'partial_unsolved' | 'partial_off_lattice' | 'refused_sheet' | 'invalid_input';
 
 export type PrecreaseFindingReason = 'unsolved' | 'off_lattice';
 
@@ -771,7 +765,11 @@ export function decodeRemaining(
   values: Float64Array
 ): { line: PrecreasePlanLine; segment: PrecreasePlanSegment }[] {
   const out: { line: PrecreasePlanLine; segment: PrecreasePlanSegment }[] = [];
-  for (let i = 0; i + PRECREASE_REMAINING_STRIDE <= values.length; i += PRECREASE_REMAINING_STRIDE) {
+  for (
+    let i = 0;
+    i + PRECREASE_REMAINING_STRIDE <= values.length;
+    i += PRECREASE_REMAINING_STRIDE
+  ) {
     out.push({
       line: { n: [values[i], values[i + 1]], d: values[i + 2] },
       segment: [

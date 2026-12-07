@@ -33,20 +33,32 @@ afterEach(() => {
   host = null;
 });
 
-const trigger = () => [...(host?.querySelectorAll('button') ?? [])].find((button) => button.textContent === 'Import')!;
+const trigger = () =>
+  [...(host?.querySelectorAll('button') ?? [])].find((button) => button.textContent === 'Import')!;
 const rows = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 const open = () =>
   act(() => trigger().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })));
-const choose = (name: string) => act(() => rows().find((row) => row.textContent === name)?.click());
+const choose = (name: string) =>
+  act(() =>
+    rows()
+      .find((row) => row.textContent === name)
+      ?.click()
+  );
 
 describe('DiagramImportMenu', () => {
   it('offers files, References and Fold, each with its verb’s icon, and says which was chosen and where', () => {
     const onChoose = vi.fn();
     act(() =>
-      root?.render(<DiagramImportMenu from="empty_state" patternOpen foldSteps onChoose={onChoose} />)
+      root?.render(
+        <DiagramImportMenu from="empty_state" patternOpen foldSteps onChoose={onChoose} />
+      )
     );
     open();
-    expect(rows().map((row) => row.textContent)).toEqual(['From File (CP, Defox)…', 'From References…', 'From Fold…']);
+    expect(rows().map((row) => row.textContent)).toEqual([
+      'From File (CP, Defox)…',
+      'From References…',
+      'From Fold…',
+    ]);
     expect(rows().every((row) => row.querySelector('svg') !== null)).toBe(true);
     expect(rows().some((row) => row.hasAttribute('data-disabled'))).toBe(false);
     choose('From Fold…');
@@ -57,7 +69,16 @@ describe('DiagramImportMenu', () => {
   it('counts a card’s choice as the card’s, its trigger one of the card’s pointer shortcuts', () => {
     const onChoose = vi.fn();
     act(() =>
-      root?.render(<DiagramImportMenu from="card" pointerOnly size="sm" patternOpen foldSteps={false} onChoose={onChoose} />)
+      root?.render(
+        <DiagramImportMenu
+          from="card"
+          pointerOnly
+          size="sm"
+          patternOpen
+          foldSteps={false}
+          onChoose={onChoose}
+        />
+      )
     );
     expect(trigger().tabIndex).toBe(-1);
     expect(trigger().getAttribute('aria-hidden')).toBe('true');
@@ -68,7 +89,11 @@ describe('DiagramImportMenu', () => {
   });
 
   it('holds References with no crease pattern open and Fold with no step to take, saying why', () => {
-    act(() => root?.render(<DiagramImportMenu from="card" patternOpen={false} foldSteps={false} onChoose={vi.fn()} />));
+    act(() =>
+      root?.render(
+        <DiagramImportMenu from="card" patternOpen={false} foldSteps={false} onChoose={vi.fn()} />
+      )
+    );
     open();
     const [, references, fold] = rows();
     expect(references!.hasAttribute('data-disabled')).toBe(true);

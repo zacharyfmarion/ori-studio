@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AUX_LINES_KEY, auxLinesOf } from '@treemaker/origami-simulator';
 import {
   foldArtifactsFromFold,
   parseImportedCreasePattern,
@@ -87,18 +88,14 @@ describe('crease pattern import', () => {
     const keys = fold.edges_vertices.map(([a, b]) => `${a}:${b}`);
     expect(fold.vertices_coords.length).toBeGreaterThan(10);
     expect([...keys].sort()).not.toEqual(keys);
-    expect(keys).toEqual([...keys].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
+    expect(keys).toEqual(
+      [...keys].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    );
   });
 
   it('parses ORIPA CP lines and infers simulatable faces', () => {
     const result = parseImportedCreasePattern(
-      [
-        '1 0 0 1 0',
-        '1 1 0 1 1',
-        '1 1 1 0 1',
-        '1 0 1 0 0',
-        '2 0 0 1 1',
-      ].join('\n'),
+      ['1 0 0 1 0', '1 1 0 1 1', '1 1 1 0 1', '1 0 1 0 0', '2 0 0 1 1'].join('\n'),
       { format: 'cp', filename: 'square.cp', path: null }
     );
 
@@ -107,6 +104,54 @@ describe('crease pattern import', () => {
     expect(result.document.stats.faces).toBe(2);
     expect(result.project.creases.some((crease) => crease.fold === 'mountain')).toBe(true);
     expect(result.foldArtifacts.simulation_model?.fold.faces_vertices).toHaveLength(2);
+  });
+
+  describe('a read-only import simulates its aux lines as drawn on the paper', () => {
+    /** A square, its valley diagonal, and one F line across both halves. */
+    const squareWithAuxLine = (fileCreator: string) =>
+      JSON.stringify({
+        file_creator: fileCreator,
+        vertices_coords: [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+          [0, 0.5],
+          [1, 0.5],
+        ],
+        edges_vertices: [
+          [0, 1],
+          [1, 5],
+          [5, 2],
+          [2, 3],
+          [3, 4],
+          [4, 0],
+          [0, 2],
+          [4, 5],
+        ],
+        edges_assignment: ['B', 'B', 'B', 'B', 'B', 'B', 'V', 'F'],
+      });
+    const source = { format: 'fold' as const, filename: 'square.fold', path: null };
+
+    it('leaves the line out of the paper and carries it beside it', () => {
+      const result = parseImportedCreasePattern(squareWithAuxLine('oriedita'), source);
+      const simulation = result.foldArtifacts.simulation_model!.fold;
+
+      // In the two halves face inference split it into where it crosses the valley.
+      expect(auxLinesOf(simulation)).toHaveLength(2);
+      // The border points the line ended on merge away: the valley's two halves.
+      expect(simulation.faces_vertices).toHaveLength(2);
+      // The pattern itself is unchanged, the line included.
+      expect(result.document.fold.edges_assignment).toContain('F');
+    });
+
+    it('builds the line in where the file means facets', () => {
+      const result = parseImportedCreasePattern(squareWithAuxLine('Origami Simulator'), source);
+      const simulation = result.foldArtifacts.simulation_model!.fold;
+
+      expect(simulation[AUX_LINES_KEY]).toBeUndefined();
+      expect(simulation.faces_vertices.length).toBeGreaterThan(2);
+    });
   });
 
   it('keeps a line-only CP document when no faces can be inferred', () => {
@@ -273,9 +318,11 @@ describe('crease pattern import', () => {
     // faces owes. cp(30) satisfied it either way.
     const cp = (count: number) => {
       let seed = 987654321;
-      const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-      return Array.from({ length: count }, (_, i) =>
-        `${i % 3 === 0 ? 1 : 2} ${rand().toFixed(6)} ${rand().toFixed(6)} ${rand().toFixed(6)} ${rand().toFixed(6)}`
+      const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+      return Array.from(
+        { length: count },
+        (_, i) =>
+          `${i % 3 === 0 ? 1 : 2} ${rand().toFixed(6)} ${rand().toFixed(6)} ${rand().toFixed(6)} ${rand().toFixed(6)}`
       ).join('\n');
     };
 
@@ -331,9 +378,7 @@ describe('crease pattern import', () => {
     } as unknown as Parameters<typeof segmentationFoldArtifactsFromFold>[0];
 
     const { fold: inferred } = segmentationFoldArtifactsFromFold(fold);
-    const colors = (inferred as unknown as Record<string, number[]>)[
-      'oristudio:edges_line_colors'
-    ];
+    const colors = (inferred as unknown as Record<string, number[]>)['oristudio:edges_line_colors'];
     expect(colors).toHaveLength(inferred.edges_vertices.length);
 
     // Every rebuilt edge must carry the colour of the source edge with the same
@@ -451,13 +496,7 @@ describe('coincident endpoints merge to one vertex', () => {
 
   const squareWithDiagonals = (centre: [number, number]) =>
     ({
-      vertices_coords: [
-        [-200, 200],
-        [200, 200],
-        [200, -200],
-        [-200, -200],
-        centre,
-      ],
+      vertices_coords: [[-200, 200], [200, 200], [200, -200], [-200, -200], centre],
       edges_vertices: [
         [0, 1],
         [1, 2],
@@ -673,10 +712,7 @@ describe('non-180 fold angles survive import', () => {
         edges_assignment: ['B', 'M', 'V', 'B', 'F'],
       });
 
-      const typeByEdge = (fold: {
-        edges_vertices: number[][];
-        edges_assignment?: string[];
-      }) =>
+      const typeByEdge = (fold: { edges_vertices: number[][]; edges_assignment?: string[] }) =>
         Object.fromEntries(
           fold.edges_vertices.map((edge, index) => [
             [...edge].sort((a, b) => a - b).join('-'),
@@ -684,12 +720,12 @@ describe('non-180 fold angles survive import', () => {
           ])
         );
 
-      const control = typeByEdge(parseImportedCreasePattern(
-        JSON.stringify(withEdge([1, 2])), source
-      ).document.fold);
-      const dropped = typeByEdge(parseImportedCreasePattern(
-        JSON.stringify(withEdge([1, 999])), source
-      ).document.fold);
+      const control = typeByEdge(
+        parseImportedCreasePattern(JSON.stringify(withEdge([1, 2])), source).document.fold
+      );
+      const dropped = typeByEdge(
+        parseImportedCreasePattern(JSON.stringify(withEdge([1, 999])), source).document.fold
+      );
 
       // Every edge that survived must keep the crease type it had in the control.
       for (const [edge, assignment] of Object.entries(dropped)) {
@@ -715,7 +751,10 @@ describe('non-180 fold angles survive import', () => {
     const source = { format: 'fold' as const, filename: 'cycle.fold', path: null };
 
     // A frame whose parent is itself, and a two-frame cycle.
-    const selfParent = { ...geometry, file_frames: [{ frame_parent: 1, frame_inherit: true, ...geometry }] };
+    const selfParent = {
+      ...geometry,
+      file_frames: [{ frame_parent: 1, frame_inherit: true, ...geometry }],
+    };
     const twoFrameCycle = {
       ...geometry,
       file_frames: [
@@ -775,13 +814,7 @@ describe('creases meeting end to end at a shared vertex', () => {
       index.set(key, coords.length - 1);
       return coords.length - 1;
     };
-    const edges = [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 0],
-      ...creases.map(([a, b]) => [id(a!), id(b!)]),
-    ];
+    const edges = [[0, 1], [1, 2], [2, 3], [3, 0], ...creases.map(([a, b]) => [id(a!), id(b!)])];
     return {
       vertices_coords: coords,
       edges_vertices: edges,
@@ -819,9 +852,7 @@ describe('creases meeting end to end at a shared vertex', () => {
       [-160, -100],
       [-120, -140],
     ];
-    const inferred = segmentationFoldArtifactsFromFold(
-      sheetWith([inLine, outLine, crossing])
-    ).fold;
+    const inferred = segmentationFoldArtifactsFromFold(sheetWith([inLine, outLine, crossing])).fold;
 
     // The crossing cuts `inLine` and is cut by it: 4 borders + 2 halves of
     // `inLine` + `outLine` + 2 halves of the crossing.

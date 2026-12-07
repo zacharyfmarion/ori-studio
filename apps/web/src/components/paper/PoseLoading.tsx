@@ -6,8 +6,12 @@ import styles from './PoseLoading.module.css';
 export function PoseLoading() {
   const { t } = useTranslation();
   return (
-    <div className={styles.veil} onPointerDown={(event) => event.stopPropagation()}
-      onWheel={(event) => event.stopPropagation()} data-pose-loading="">
+    <div
+      className={styles.veil}
+      onPointerDown={(event) => event.stopPropagation()}
+      onWheel={(event) => event.stopPropagation()}
+      data-pose-loading=""
+    >
       <div className={styles.label} role="status">
         <PictureLoading />
         <span>{t('panels:diagram.pose.preparing', 'Preparing pose…')}</span>

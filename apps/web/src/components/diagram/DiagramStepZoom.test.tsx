@@ -26,7 +26,9 @@ import { PHONE_MEDIA_QUERY } from '../../platform/phoneLayout';
 
 const tracked = vi.hoisted(() => ({ trackDiagramEnlargementChanged: vi.fn() }));
 /** What the pages lay each enlarged step out at, as the Diagram panel publishes it. */
-const printed = vi.hoisted(() => ({ zoom: null as { asked: number | null; printed: number; reduced: boolean } | null }));
+const printed = vi.hoisted(() => ({
+  zoom: null as { asked: number | null; printed: number; reduced: boolean } | null,
+}));
 vi.mock('../../diagram/pages/printedFrames', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../diagram/pages/printedFrames')>()),
   usePrintedZoom: (stepId: string | null) => (stepId === null ? null : printed.zoom),
@@ -59,10 +61,13 @@ function phoneLayout(phone: boolean) {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('ResizeObserver', class {
-    observe() {}
-    disconnect() {}
-  });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  );
   printed.zoom = null;
   tracked.trackDiagramEnlargementChanged.mockClear();
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
@@ -94,7 +99,11 @@ function install({ area = true, faces = true } = {}) {
   const document = insertSteps(
     createDiagram({ title: 'Crane' }),
     [
-      { ...s, annotations: area ? [headArea(craneStep('S.none'))] : [], annotatedPictureKey: s.picture!.key },
+      {
+        ...s,
+        annotations: area ? [headArea(craneStep('S.none'))] : [],
+        annotatedPictureKey: s.picture!.key,
+      },
       { ...craneStep('C.none', { faces }), id: 'step-2' },
     ],
     0
@@ -115,7 +124,13 @@ async function enlarge() {
   });
 }
 
-const reset: DiagramLinkedPoseAction = { id: 'reset', label: 'Reset Pose', disabled: false, waiting: false, run: () => {} };
+const reset: DiagramLinkedPoseAction = {
+  id: 'reset',
+  label: 'Reset Pose',
+  disabled: false,
+  waiting: false,
+  run: () => {},
+};
 
 function linkedPose(): DiagramLinkedPose {
   return {
@@ -124,15 +139,20 @@ function linkedPose(): DiagramLinkedPose {
     layerOrder: null,
     layerOrderEdit: null,
     editLayerOrder: async () => false,
-    spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
+    spatial: null,
+    connected: null,
+    connectedPreparing: false,
+    connectedSpread: null,
+    setPresentation: async () => {},
+    onReveal: () => {},
     onCamera: () => {},
     registerLiveView: () => () => {},
-    rotateTo: () => {},
+    turn: null,
     showAs: async () => true,
     setSide: async () => true,
     setFlipCreases: async () => true,
     simulate: async () => {},
-    wantsRest: () => false,
+    wantsSave: () => false,
     spread: null,
     preview: null,
   };
@@ -180,20 +200,34 @@ function panel() {
   );
 }
 
-const enlargedSwitch = () => host!.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Enlarged"]');
+const enlargedSwitch = () =>
+  host!.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Enlarged"]');
 /** The Step pane's Enlarged section, by its group's name. */
-const enlargedSection = () => host!.querySelector<HTMLElement>('[role="group"][aria-label="Enlarged"]');
+const enlargedSection = () =>
+  host!.querySelector<HTMLElement>('[role="group"][aria-label="Enlarged"]');
 const buttonNamed = (name: string) =>
-  [...(host?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((candidate) => candidate.textContent?.trim() === name);
-const zoomAction = (id: string) => host?.querySelector<HTMLButtonElement>(`[data-zoom-action="${id}"]`) ?? null;
+  [...(host?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+    (candidate) => candidate.textContent?.trim() === name
+  );
+const zoomAction = (id: string) =>
+  host?.querySelector<HTMLButtonElement>(`[data-zoom-action="${id}"]`) ?? null;
 /** One of the Step pane's verbs in a list, by its id: Update, Update All. */
-const listAction = (id: string) => host?.querySelector<HTMLButtonElement>(`[data-action="${id}"]`) ?? null;
+const listAction = (id: string) =>
+  host?.querySelector<HTMLButtonElement>(`[data-action="${id}"]`) ?? null;
 
 /** The head's area moved by hand on its step, as a drag in Annotate moves it: one undo step. */
 function moveArea(areaStep: string) {
   act(() => {
     state().editDiagramAnnotations(areaStep, 'Move annotation', (list) =>
-      list.map((mark) => (mark.kind === 'zoom' ? { ...mark, from: [mark.from[0] + 0.03, mark.from[1]], to: [mark.from[0] + 0.03, mark.from[1]] } : mark))
+      list.map((mark) =>
+        mark.kind === 'zoom'
+          ? {
+              ...mark,
+              from: [mark.from[0] + 0.03, mark.from[1]],
+              to: [mark.from[0] + 0.03, mark.from[1]],
+            }
+          : mark
+      )
     );
   });
 }
@@ -210,7 +244,9 @@ describe('Enlarged is not Pose’s (review of #436)', () => {
   it('is not on Pose’s toolbar, on a linked step or any other', () => {
     install();
     detail(true);
-    expect(host!.querySelector('[role="toolbar"]')!.querySelector('button[aria-label="Reset Pose"]')).not.toBeNull();
+    expect(
+      host!.querySelector('[role="toolbar"]')!.querySelector('button[aria-label="Reset Pose"]')
+    ).not.toBeNull();
     expect(host!.querySelector('button[aria-label="Enlarged"]')).toBeNull();
     expect(zoomAction('enlarged')).toBeNull();
     detail(false);
@@ -249,7 +285,9 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
     expect(enlargedSection()!.contains(enlargedSwitch())).toBe(false);
     expect(enlargedSection()!.parentElement!.contains(enlargedSwitch())).toBe(true);
     expect(enlargedSection()!.parentElement!.textContent).toBe('Enlarged');
-    expect([...host!.querySelectorAll('[data-field-label]')].map((label) => label.textContent)).not.toContain('Enlarged');
+    expect(
+      [...host!.querySelectorAll('[data-field-label]')].map((label) => label.textContent)
+    ).not.toContain('Enlarged');
     const was = past();
     await act(async () => {
       enlargedSwitch()!.click();
@@ -287,7 +325,9 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
       panel();
       expect(state().diagramDetail).not.toBeNull();
       expect(host!.querySelector('[data-step-enlarged]')).toBeNull();
-      expect(host!.querySelector('[data-step-zoom-status]')!.textContent).toContain('FromStep 1’s area');
+      expect(host!.querySelector('[data-step-zoom-status]')!.textContent).toContain(
+        'FromStep 1’s area'
+      );
     }
   });
 
@@ -308,8 +348,8 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
     const areaStep = install();
     await enlarge();
     annotate();
-    const from = [...host!.querySelectorAll<HTMLButtonElement>('[data-step-enlarged] button')].find((each) =>
-      each.textContent?.includes('Step 1’s area')
+    const from = [...host!.querySelectorAll<HTMLButtonElement>('[data-step-enlarged] button')].find(
+      (each) => each.textContent?.includes('Step 1’s area')
     )!;
     expect(from.textContent).toBe('FromStep 1’s area');
     act(() => from.click());
@@ -325,20 +365,35 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
     act(() => buttonNamed('Fixed')!.click());
     expect(step().zoom!.scale).toBe(1.25);
     expect(past()).toBe(was + 1);
-    expect(tracked.trackDiagramEnlargementChanged.mock.calls.at(-1)).toEqual(['frame', 'size', 'fixed', 1.25]);
+    expect(tracked.trackDiagramEnlargementChanged.mock.calls.at(-1)).toEqual([
+      'frame',
+      'size',
+      'fixed',
+      1.25,
+    ]);
     expect(host!.textContent).toContain('Times the area');
-    expect(host!.querySelector('[data-step-enlarged] [data-readout]')!.textContent).toBe('Prints at 1.25 × the area’s printed size.');
+    expect(host!.querySelector('[data-step-enlarged] [data-readout]')!.textContent).toBe(
+      'Prints at 1.25 × the area’s printed size.'
+    );
     act(() => buttonNamed('Fill')!.click());
     expect(step().zoom!.scale).toBeUndefined();
     expect(past()).toBe(was + 2);
-    expect(tracked.trackDiagramEnlargementChanged.mock.calls.at(-1)).toEqual(['frame', 'size', 'fill', undefined]);
+    expect(tracked.trackDiagramEnlargementChanged.mock.calls.at(-1)).toEqual([
+      'frame',
+      'size',
+      'fill',
+      undefined,
+    ]);
   });
 
   it('picks the frame’s anchor on the canvas, and resets it to the rule as one undo step', async () => {
     install();
     await enlarge();
     annotate();
-    expect(host!.querySelector('[data-step-enlarged] [title="The backmost face outside the frame"]')!.textContent).toBe('Auto');
+    expect(
+      host!.querySelector('[data-step-enlarged] [title="The backmost face outside the frame"]')!
+        .textContent
+    ).toBe('Auto');
     expect(state().diagramSelectedAnnotationId).toBeNull();
     act(() => zoomAction('pick-anchor')!.click());
     expect(state().diagramAnchorPick).toEqual({ stepId: 'step-2', target: ZOOM_FRAME_ID });
@@ -352,7 +407,9 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
     // A face picked, as a click on the canvas in the pick mode picks it.
     const picked = pickedAnchor(step(), step().zoom!.frame!.centre)!;
     act(() => {
-      state().editDiagramStepZoom('step-2', 'Pick anchor', (document) => setFrameAnchor(document, 'step-2', picked));
+      state().editDiagramStepZoom('step-2', 'Pick anchor', (document) =>
+        setFrameAnchor(document, 'step-2', picked)
+      );
       state().setDiagramAnchorPick(null);
     });
     expect(step().zoom!.imprint!.picked).toBe(true);
@@ -361,7 +418,11 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
     act(() => zoomAction('reset-anchor')!.click());
     expect(step().zoom!.imprint!.picked).toBeUndefined();
     expect(past()).toBe(was + 1);
-    expect(tracked.trackDiagramEnlargementChanged.mock.calls.at(-1)).toEqual(['frame', 'anchor', 'auto']);
+    expect(tracked.trackDiagramEnlargementChanged.mock.calls.at(-1)).toEqual([
+      'frame',
+      'anchor',
+      'auto',
+    ]);
   });
 
   it('offers no Pick on a phone, whose Annotate has no canvas to pick on, and still Reset', async () => {
@@ -369,11 +430,16 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
     await enlarge();
     phoneLayout(true);
     annotate();
-    expect(host!.querySelector('[data-step-enlarged] [title="The backmost face outside the frame"]')!.textContent).toBe('Auto');
+    expect(
+      host!.querySelector('[data-step-enlarged] [title="The backmost face outside the frame"]')!
+        .textContent
+    ).toBe('Auto');
     expect(zoomAction('pick-anchor')).toBeNull();
     const picked = pickedAnchor(step(), step().zoom!.frame!.centre)!;
     act(() => {
-      state().editDiagramStepZoom('step-2', 'Pick anchor', (document) => setFrameAnchor(document, 'step-2', picked));
+      state().editDiagramStepZoom('step-2', 'Pick anchor', (document) =>
+        setFrameAnchor(document, 'step-2', picked)
+      );
     });
     expect(zoomAction('pick-anchor')).toBeNull();
     expect(zoomAction('reset-anchor')).not.toBeNull();
@@ -419,11 +485,19 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
   it('says the area was deleted, naming its step, and offers no Update (review fix 4)', async () => {
     const areaStep = install();
     await enlarge();
-    act(() => state().editDiagramAnnotations(areaStep, 'Delete annotation', (list) => list.filter((mark) => mark.kind !== 'zoom')));
+    act(() =>
+      state().editDiagramAnnotations(areaStep, 'Delete annotation', (list) =>
+        list.filter((mark) => mark.kind !== 'zoom')
+      )
+    );
     annotate();
     expect(enlargedSection()!.textContent).toContain('FromStep 1’s area was deleted');
     // Nowhere to go: the row is not a button.
-    expect([...enlargedSection()!.querySelectorAll('button')].some((each) => each.textContent?.includes('area was deleted'))).toBe(false);
+    expect(
+      [...enlargedSection()!.querySelectorAll('button')].some((each) =>
+        each.textContent?.includes('area was deleted')
+      )
+    ).toBe(false);
     expect(listAction('update-enlarged')).toBeNull();
     expect(step().zoom!.frame).toBeDefined();
   });
@@ -432,7 +506,9 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
     const areaStep = install();
     annotate(areaStep);
     expect(enlargedSwitch()!.disabled).toBe(true);
-    expect(switchRow().title).toBe('This step holds the enlarge area: turn Enlarged on in a later step to enlarge it');
+    expect(switchRow().title).toBe(
+      'This step holds the enlarge area: turn Enlarged on in a later step to enlarge it'
+    );
     expect(enlargedSection()!.textContent).toBe('No step is enlarged from it');
     await enlarge();
     annotate(areaStep);
@@ -444,7 +520,9 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
     expect(enlargedSection()!.textContent).toBe('Enlarged on step 2Out of date: step 2Update All');
     const updateAll = listAction('update-all')!;
     expect(updateAll.textContent).toBe('Update All');
-    expect(updateAll.title).toBe('Place the frame again on each step enlarged from this area that is out of date, from the area as it is now');
+    expect(updateAll.title).toBe(
+      'Place the frame again on each step enlarged from this area that is out of date, from the area as it is now'
+    );
     const was = past();
     await clickAndSettle(updateAll);
     expect(past()).toBe(was + 1);
@@ -463,7 +541,12 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
       const document = state().diagram!;
       const { areaWas: _was, ...zoom } = step().zoom!;
       state().installDiagram({
-        document: { ...document, steps: document.steps.map((entry) => (entry.id === 'step-2' ? { ...entry, zoom } : entry)) },
+        document: {
+          ...document,
+          steps: document.steps.map((entry) =>
+            entry.id === 'step-2' ? { ...entry, zoom } : entry
+          ),
+        },
         readOnly: false,
         raw: null,
       } as never);
@@ -501,7 +584,9 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
       await Promise.resolve();
     });
     expect(listAction('update-enlarged')!.getAttribute('aria-disabled')).toBeNull();
-    expect(listAction('update-enlarged')!.title).toBe('Place the frame again from step 1’s area as it is now');
+    expect(listAction('update-enlarged')!.title).toBe(
+      'Place the frame again from step 1’s area as it is now'
+    );
   });
 
   it('holds the switch and the rows on a diagram that cannot change', async () => {
@@ -519,7 +604,12 @@ describe('Enlarged in Annotate’s Step pane (review of #436)', () => {
 /** The read-only section with the step's verbs, as the Step pane composes it. */
 function StatusOf({ stepId }: { stepId: string }) {
   const actions = useDiagramStepActions(stepId);
-  return <DiagramStepZoomStatus step={stepById(useWorkspaceStore.getState().diagram!, stepId)!} actions={actions} />;
+  return (
+    <DiagramStepZoomStatus
+      step={stepById(useWorkspaceStore.getState().diagram!, stepId)!}
+      actions={actions}
+    />
+  );
 }
 
 describe('the Step pane on an enlarged step, out of the step detail', () => {
@@ -535,7 +625,9 @@ describe('the Step pane on an enlarged step, out of the step detail', () => {
     status();
     expect(host!.textContent).toContain('FromStep 1’s area');
     expect(host!.textContent).toContain('SizeFill');
-    const row = [...host!.querySelectorAll('button')].find((each) => each.textContent?.includes('Step 1’s area'))!;
+    const row = [...host!.querySelectorAll('button')].find((each) =>
+      each.textContent?.includes('Step 1’s area')
+    )!;
     act(() => row.click());
     expect(state().diagramSelectedStepId).toBe(areaStep);
   });
@@ -550,7 +642,11 @@ describe('the Step pane on an enlarged step, out of the step detail', () => {
     status();
     expect(host!.textContent).not.toContain('Out of date');
     expect(listAction('update-enlarged')).toBeNull();
-    act(() => state().editDiagramAnnotations(areaStep, 'Delete annotation', (list) => list.filter((mark) => mark.kind !== 'zoom')));
+    act(() =>
+      state().editDiagramAnnotations(areaStep, 'Delete annotation', (list) =>
+        list.filter((mark) => mark.kind !== 'zoom')
+      )
+    );
     status();
     expect(host!.textContent).toContain('FromStep 1’s area was deleted');
     expect(listAction('update-enlarged')).toBeNull();
@@ -594,7 +690,11 @@ describe('the Step pane on an enlarged step, out of the step detail', () => {
     install({ faces: false });
     await enlarge();
     status();
-    expect(host!.textContent).toContain('Refresh step 2, then Update from step 1’s area, to anchor the frame to its paper.');
-    expect(host!.textContent).toContain('Refresh step 1, then Update from step 1’s area, to anchor the frame to its paper.');
+    expect(host!.textContent).toContain(
+      'Refresh step 2, then Update from step 1’s area, to anchor the frame to its paper.'
+    );
+    expect(host!.textContent).toContain(
+      'Refresh step 1, then Update from step 1’s area, to anchor the frame to its paper.'
+    );
   });
 });

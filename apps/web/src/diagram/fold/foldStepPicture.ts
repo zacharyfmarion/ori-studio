@@ -21,7 +21,8 @@ import type { PreparedConnectedSpread } from '../../layer-spread/connectedScene'
  *   mirrored, every stack read from the other end, every face's other side
  *   up. Then `flatScenePicture`, with its faces on the paper.
  * - **Marks.** Before a fold, its line and its arrow, from the engine's
- *   picture of the step (`FoldActionGeometry`), as the Diagram's own
+ *   picture of the step (`FoldActionGeometry`) — before a collapse, every
+ *   mountain and valley it folds — as the Diagram's own
  *   annotations, tagged as the source's (`imported: 'untouched'`) so a
  *   refresh brings the step's own again and the author's stay. Drawn on the
  *   folded picture, which is in the frame they are given in.
@@ -31,16 +32,26 @@ import type { PreparedConnectedSpread } from '../../layer-spread/connectedScene'
 
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import { creasePatternPaperScene } from '../../fold/canvas/foldPaneScenes';
-import type { FoldScene } from '../../fold/engine/foldEngineWire';
-import { foldStateFrame } from '../../fold/sequence/foldStateFrame';
+import { flatSceneOf, type FoldScene, type FoldStateScene } from '../../fold/engine/foldEngineWire';
+import { foldStatePatternThumbnail } from '../../fold/sequence/foldStateFrame';
 import { ORIEDITA_PAPER_SIZE } from '../../lib/creasePatternViewport';
 import { DIAGRAM_PUSH_INK } from '../../lib/stepDiagram/diagramInk';
 import { INK_UNITS } from '../annotate/canvasInk';
 import { turnClockwise, type Point } from '../../lib/geometry';
 import type { PaperLineRole, PaperScene, ScenePoint } from '../../lib/paper/paperScene';
-import { storedSheetThumbnail, type SheetThumbnail } from '../../cp-workspace/sheets/sheetThumbnail';
+import {
+  storedSheetThumbnail,
+  type SheetThumbnail,
+} from '../../cp-workspace/sheets/sheetThumbnail';
 import { withCarriedAnnotations } from '../annotate/annotationCarry';
-import { arrowApex, createAnnotation, MAX_BEHIND_LAYERS, type PictureFrame, type PicturePoint } from '../annotate/annotationModel';
+import {
+  arrowApex,
+  bendAwayFrom,
+  createAnnotation,
+  MAX_BEHIND_LAYERS,
+  type PictureFrame,
+  type PicturePoint,
+} from '../annotate/annotationModel';
 import { flatScenePicture, storeScene, type CapturedPicture } from '../capture/captureFolded';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import {
@@ -58,7 +69,7 @@ import {
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { storedAnnotations } from '../document/diagramFile';
-import { storedScene } from '../pictures/pictureFrame';
+import { storedScene } from '../pictures/storedScene';
 import { repeatCalloutMark, type FoldRepeatCallout } from './foldRepeatCallout';
 import type { FoldStepAction } from './foldStepMarkPlan';
 
@@ -82,7 +93,10 @@ function seenFrom(side: 'front' | 'back'): (point: Point) => Point {
  * every face showing its other side — as the kernel's back pass is. Where
  * each point lies on the sheet is the paper's, whichever side shows.
  */
-export function foldScenePattern(scene: FoldScene, side: 'front' | 'back'): OristudioCpFoldedPaperScene {
+export function foldScenePattern(
+  scene: FoldScene,
+  side: 'front' | 'back'
+): OristudioCpFoldedPaperScene {
   const look = seenFrom(side);
   const place = (point: Point): Point => look(sheetToPattern(point));
   const back = side === 'back';
@@ -94,20 +108,30 @@ export function foldScenePattern(scene: FoldScene, side: 'front' | 'back'): Oris
       outline: face.outline.map(place),
       points: [...face.points],
       front_up: back ? !face.front_up : face.front_up,
-      edges: face.edges.map((edge) => ({ from: place(edge.from), to: place(edge.to), kind: edge.kind })),
+      edges: face.edges.map((edge) => ({
+        from: place(edge.from),
+        to: place(edge.to),
+        kind: edge.kind,
+      })),
     })),
     subfaces: scene.subfaces.map((subface) => ({
       polygon: subface.polygon.map(place),
-      faces_top_to_bottom: back ? [...subface.faces_top_to_bottom].reverse() : [...subface.faces_top_to_bottom],
+      faces_top_to_bottom: back
+        ? [...subface.faces_top_to_bottom].reverse()
+        : [...subface.faces_top_to_bottom],
     })),
-    aux_lines: scene.aux_lines.map((line) => ({ from: place(line.from), to: place(line.to), face: line.face })),
+    aux_lines: scene.aux_lines.map((line) => ({
+      from: place(line.from),
+      to: place(line.to),
+      face: line.face,
+    })),
     sheet_points: scene.sheet_points.map(sheetToPattern),
   };
 }
 
-/** The step's own state, whose creases its crease pattern and thumbnail draw. */
+/** The step's own state, whose creases its crease pattern and thumbnail draw: flat or 3D, whose creases are read alike. */
 export interface FoldStepOwnState {
-  scene: FoldScene;
+  scene: FoldStateScene;
   /** How many steps led to it (`FoldStateSummary.step`): what its creases' `made_at` counts. */
   step: number;
   /** The sheet's outline, counter-clockwise, in sheet coordinates. */
@@ -124,14 +148,18 @@ export interface FoldStepOwnState {
 }
 
 export interface FoldStepPictureInput {
-  /** The state the picture shows: the step's parent's for `before`, its own for `after`. */
-  shown: FoldScene;
+  /**
+   * The state the picture shows: the step's parent's for `before`, its own for
+   * `after`. A flat state is drawn flat here; a 3D one in 3D
+   * (`foldStep3dPicture.ts`).
+   */
+  shown: FoldStateScene;
   own: FoldStepOwnState;
   moment: DiagramFoldMoment;
   /**
    * What the step does — a run's first — on the state it folds from, its
-   * marks placed by its references (`foldStepMarkPlan.ts`); null for a turn,
-   * a rotation or an import.
+   * marks placed by its references (`foldStepMarkPlan.ts`), or a collapse's
+   * creases; null for a turn or a rotation.
    */
   action: FoldStepAction | null;
   /** Repeat's affected material in the starting pose, with localized callout words. */
@@ -154,7 +182,7 @@ export interface FoldStepPicture {
 
 /** The step's crease pattern as a thumbnail, as the Fold strip draws it. */
 export function foldStepThumbnail(own: FoldStepOwnState): SheetThumbnail {
-  return foldStateFrame(own.scene).pattern ?? storedSheetThumbnail(null);
+  return foldStatePatternThumbnail(own.scene) ?? storedSheetThumbnail(null);
 }
 
 /** The middle of the sheet's box, in pattern units: what a crease pattern is turned about. */
@@ -174,7 +202,10 @@ function sheetMiddle(sheet: FoldStepOwnState['sheet']): Point {
  * mirrored about the sheet's vertical middle before it is turned, and every
  * mountain drawn as a valley and every valley as a mountain.
  */
-function creasePatternPicture(input: FoldStepPictureInput, render: Extract<DiagramCpRender, { mode: 'crease-pattern' }>): CapturedPicture {
+function creasePatternPicture(
+  input: FoldStepPictureInput,
+  render: Extract<DiagramCpRender, { mode: 'crease-pattern' }>
+): CapturedPicture {
   const { own, moment } = input;
   const middle = sheetMiddle(own.sheet);
   const turn = turnClockwise(render.rotationDeg);
@@ -243,9 +274,16 @@ function paperTest(scene: PaperScene, longer: number): (point: PicturePoint) => 
 /** How close to a line, in picture units, an arrow's arc runs along it rather than past it. */
 const ALONG_A_LINE = 0.012;
 
-function distanceToSegment([x, y]: PicturePoint, [ax, ay]: PicturePoint, [bx, by]: PicturePoint): number {
+function distanceToSegment(
+  [x, y]: PicturePoint,
+  [ax, ay]: PicturePoint,
+  [bx, by]: PicturePoint
+): number {
   const length2 = (bx - ax) ** 2 + (by - ay) ** 2;
-  const t = length2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length2)) : 0;
+  const t =
+    length2 > 0
+      ? Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length2))
+      : 0;
   return Math.hypot(x - (ax + (bx - ax) * t), y - (ay + (by - ay) * t));
 }
 
@@ -271,8 +309,16 @@ function bowedOverPaper(
     const out: PicturePoint = [apex[0] - middle[0], apex[1] - middle[1]];
     const length = Math.hypot(out[0], out[1]);
     if (!(length > 0) || !(chord > 0)) return 0;
-    const beside = (end: PicturePoint): PicturePoint => [end[0] + (out[0] / length) * chord * 0.12, end[1] + (out[1] / length) * chord * 0.12];
-    const kept = [apex, [middle[0] + out[0] * 1.6, middle[1] + out[1] * 1.6] as PicturePoint, beside(from), beside(to)].filter(onPaper).length;
+    const beside = (end: PicturePoint): PicturePoint => [
+      end[0] + (out[0] / length) * chord * 0.12,
+      end[1] + (out[1] / length) * chord * 0.12,
+    ];
+    const kept = [
+      apex,
+      [middle[0] + out[0] * 1.6, middle[1] + out[1] * 1.6] as PicturePoint,
+      beside(from),
+      beside(to),
+    ].filter(onPaper).length;
     // The arc, near enough: the parabola through its ends and its apex.
     const control: PicturePoint = [2 * apex[0] - middle[0], 2 * apex[1] - middle[1]];
     let along = 0;
@@ -325,7 +371,7 @@ export function foldStepMarks(
   captured: CapturedPicture,
   render: Extract<DiagramCpRender, { mode: 'folded-flat' }>,
   newId: DiagramIdFactory = randomDiagramId,
-  repeat?: FoldRepeatCallout,
+  repeat?: FoldRepeatCallout
 ): KnownDiagramAnnotation[] {
   const scene = capturedScene(captured);
   if (!scene) return [];
@@ -337,7 +383,10 @@ export function foldStepMarks(
   const turn = turnClockwise(render.rotationDeg);
   const toPicture = (point: Point): PicturePoint => {
     const turned = turn(look(sheetToPattern(point)));
-    return [(turned.x * CAPTURE_PX_PER_UNIT - minX) / longer, (turned.y * CAPTURE_PX_PER_UNIT - minY) / longer];
+    return [
+      (turned.x * CAPTURE_PX_PER_UNIT - minX) / longer,
+      (turned.y * CAPTURE_PX_PER_UNIT - minY) / longer,
+    ];
   };
   if (repeat) {
     const callout = repeatCalloutMark(repeat, frame, toPicture, render.side, newId);
@@ -351,7 +400,12 @@ export function foldStepMarks(
     createAnnotation(kind, toPicture(from), toPicture(to), frame, newId);
   const onPaper = paperTest(scene, longer);
   const marks: KnownDiagramAnnotation[] = [];
-  const spans = action.spans.length > 0 ? action.spans : action.line ? [{ from: action.line[0], to: action.line[1], hidden: false }] : [];
+  const spans =
+    action.spans.length > 0
+      ? action.spans
+      : action.line
+        ? [{ from: action.line[0], to: action.line[1], hidden: false }]
+        : [];
   // Only the stretches the viewer sees: one under a layer that stays is not drawn.
   for (const span of spans) {
     if (span.hidden) continue;
@@ -359,39 +413,65 @@ export function foldStepMarks(
     marks.push(mark(spanValley ? 'valley-line' : 'mountain-line', span.from, span.to));
   }
   // A pinch's line where it is not creased, dotted.
-  for (const stretch of action.uncreased ?? []) marks.push(mark('uncreased-line', stretch.from, stretch.to));
+  for (const stretch of action.uncreased ?? [])
+    marks.push(mark('uncreased-line', stretch.from, stretch.to));
   // The points it names — a crease's ends, the points a fold brings together — as the Diagram's point circles.
   for (const ring of action.rings ?? []) {
     const circle = mark('circle', ring.at, ring.at);
     const behind = back ? 0 : Math.min(ring.behind, MAX_BEHIND_LAYERS);
     marks.push(behind > 0 ? { ...circle, behind: { from: behind } } : circle);
   }
-  if (action.grip) {
-    const { at, image, hidden_at: over, hidden_image: overImage } = action.grip;
+  const lines = marks
+    .filter((each) => each.kind.endsWith('-line'))
+    .map((each) => [each.from, each.to] as const);
+  const grips = [action.grip, action.secondGrip];
+  for (const [index, grip] of grips.entries()) {
+    if (!grip) continue;
+    const { at, image, hidden_at: over, hidden_image: overImage } = grip;
     const kind: DiagramAnnotationKind =
-      action.kind === 'precrease' ? 'fold-unfold-arrow' : valley ? 'valley-arrow' : 'mountain-arrow';
-    const lines = marks.filter((each) => each.kind.endsWith('-line')).map((each) => [each.from, each.to] as const);
-    const arrow = bowedOverPaper(mark(kind, at, image), onPaper, lines);
+      action.kind === 'precrease'
+        ? 'fold-unfold-arrow'
+        : valley
+          ? 'valley-arrow'
+          : 'mountain-arrow';
+    const drawn = mark(kind, at, image);
+    // The paired Axiom 6 arrows bow apart so each alignment can be followed on its own.
+    const other = grips[1 - index];
+    const arrow = other
+      ? { ...drawn, bend: bendAwayFrom(drawn.from, drawn.to, toPicture(other.at)) }
+      : bowedOverPaper(drawn, onPaper, lines);
     const from = back ? 0 : Math.min(over, MAX_BEHIND_LAYERS);
     const to = back || overImage === null ? 0 : Math.min(overImage, MAX_BEHIND_LAYERS);
-    marks.push(from > 0 || to > 0 ? { ...arrow, behind: { ...(from > 0 ? { from } : {}), ...(to > 0 ? { to } : {}) } } : arrow);
+    marks.push(
+      from > 0 || to > 0
+        ? { ...arrow, behind: { ...(from > 0 ? { from } : {}), ...(to > 0 ? { to } : {}) } }
+        : arrow
+    );
   }
   if (action.push) {
     const tip = toPicture(action.push.toward);
-    marks.push(createAnnotation('push-arrow', pushTail(toPicture(action.push.at), tip), tip, frame, newId));
+    marks.push(
+      createAnnotation('push-arrow', pushTail(toPicture(action.push.at), tip), tip, frame, newId)
+    );
   }
   if (action.pleat) {
     const kinks = Math.min(5, Math.max(1, Math.round(action.pleat.kinks))) as DiagramPleatKinks;
-    marks.push({ ...mark('pleat-arrow', action.pleat.from, action.pleat.to), ...(kinks > 1 ? { kinks } : {}) });
+    marks.push({
+      ...mark('pleat-arrow', action.pleat.from, action.pleat.to),
+      ...(kinks > 1 ? { kinks } : {}),
+    });
   }
   // As the file holds them, every one Fold's own.
-  return storedAnnotations(marks.map((annotation) => ({ ...annotation, imported: 'untouched' as const })));
+  return storedAnnotations(
+    marks.map((annotation) => ({ ...annotation, imported: 'untouched' as const }))
+  );
 }
 
 /**
  * A Fold step's picture in `render`'s pose, its marks, and its thumbnail.
- * `render` is a crease pattern or a flat fold; the marks are a flat fold's,
- * before the step, when it folds.
+ * `render` is a crease pattern, of a flat state or a 3D one, or a flat fold
+ * of a flat state; the marks are a flat fold's, before the step, when it
+ * folds. A 3D state in 3D is `foldStep3dPicture`'s.
  *
  * A spread picture's marks are placed on the picture as it lies flat — the
  * engine says where the fold's line and arrow are on the paper unspread — and
@@ -411,15 +491,27 @@ export function foldStepPicture(
   if (render.mode === 'crease-pattern') {
     return { captured: creasePatternPicture(input, render), marks: [], thumbnail };
   }
-  if (render.mode !== 'folded-flat') throw new Error(`A Fold step is not shown ${render.mode}`);
-  const pattern = foldScenePattern(input.shown, render.side);
-  const captured = capturedOverride ?? flatScenePicture(pattern, render.rotationDeg, render.spread, { connected, presentation: render.presentation });
+  if (render.mode !== 'folded-flat')
+    throw new Error(`A Fold step is not shown ${render.mode} here`);
+  // A 3D state is never drawn flat (`foldStep3dPicture.ts` draws it).
+  const shown = flatSceneOf(input.shown);
+  if (!shown) throw new Error('A 3D Fold state is not shown flat');
+  const pattern = foldScenePattern(shown, render.side);
+  const captured =
+    capturedOverride ??
+    flatScenePicture(pattern, render.rotationDeg, render.spread, {
+      connected,
+      presentation: render.presentation,
+    });
   const merged = input.merged ?? [];
   if (input.moment !== 'before' || (!input.action && !input.repeat && merged.length === 0)) {
     return { captured, marks: [], thumbnail };
   }
   // A run's later steps' lines and arrows join the first's, on the one picture.
-  const marksOn = (picture: CapturedPicture, pose: Extract<DiagramCpRender, { mode: 'folded-flat' }>) => [
+  const marksOn = (
+    picture: CapturedPicture,
+    pose: Extract<DiagramCpRender, { mode: 'folded-flat' }>
+  ) => [
     ...foldStepMarks(input.action, picture, pose, newId, input.repeat),
     ...merged.flatMap((action) => foldStepMarks(action, picture, pose, newId)),
   ];
@@ -427,7 +519,11 @@ export function foldStepPicture(
   const { spread: _spread, ...flatRender } = render;
   const flat = flatScenePicture(pattern, render.rotationDeg);
   const marks = marksOn(flat, flatRender);
-  return { captured, marks: marksCarriedOntoSpread(marks, { flat, flatRender }, { captured, render }, thumbnail), thumbnail };
+  return {
+    captured,
+    marks: marksCarriedOntoSpread(marks, { flat, flatRender }, { captured, render }, thumbnail),
+    thumbnail,
+  };
 }
 
 /**
@@ -453,7 +549,17 @@ function marksCarriedOntoSpread(
   const step = (render: DiagramCpRender, picture: DiagramScenePicture): DiagramStep => ({
     id: 'step-carry',
     revision: 0,
-    source: { kind: 'fold-step', sequence: '', step: '', moment: 'before', path: '', state: '', engine: 0, thumbnail, render },
+    source: {
+      kind: 'fold-step',
+      sequence: '',
+      step: '',
+      moment: 'before',
+      path: '',
+      state: '',
+      engine: 0,
+      thumbnail,
+      render,
+    },
     picture,
     annotations: marks,
     annotatedPictureKey: picture.key,

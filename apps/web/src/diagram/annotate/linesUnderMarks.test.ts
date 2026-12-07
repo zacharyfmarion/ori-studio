@@ -8,7 +8,7 @@ import {
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { diagramSurfaceStyle } from '../pictures/diagramPaperStyle';
-import { storedScene } from '../pictures/pictureFrame';
+import { storedScene } from '../pictures/storedScene';
 import { storedSceneUnderMarks } from '../pictures/sceneUnderMarks';
 import { hidesLinesUnder, linesUnderMarks, markLineCover } from './linesUnderMarks';
 import { annotation, FLAT, IN_3D, NO_ASSETS, sceneStep, uploadStep } from './pictureSnap.fixtures';
@@ -30,19 +30,37 @@ function withMarks(step: DiagramStep, ...marks: KnownDiagramAnnotation[]): Diagr
   return { ...step, annotations: marks };
 }
 
-const valleyAlongPrecrease = annotation({ id: 'along', kind: 'valley-line', from: [0, 0.5], to: [1, 0.5] });
+const valleyAlongPrecrease = annotation({
+  id: 'along',
+  kind: 'valley-line',
+  from: [0, 0.5],
+  to: [1, 0.5],
+});
 
 describe('linesUnderMarks', () => {
   it('finds a line mark snapped along a line of the picture, in picture units', () => {
-    const covering = linesUnderMarks(withMarks(sceneStep(PATTERN_ITEMS), valleyAlongPrecrease), NO_ASSETS, style);
-    expect(covering?.lines).toEqual([[[0, 0.5], [1, 0.5]]]);
+    const covering = linesUnderMarks(
+      withMarks(sceneStep(PATTERN_ITEMS), valleyAlongPrecrease),
+      NO_ASSETS,
+      style
+    );
+    expect(covering?.lines).toEqual([
+      [
+        [0, 0.5],
+        [1, 0.5],
+      ],
+    ]);
     expect(covering?.tolerance).toBeGreaterThan(0);
   });
 
   it('finds one along part of a line, or along the whole of one and past it', () => {
     const half = annotation({ id: 'half', kind: 'mountain-line', from: [0.5, 0.5], to: [1, 1] });
     const past = annotation({ id: 'past', kind: 'hidden-line', from: [-0.2, 0.5], to: [1.2, 0.5] });
-    const covering = linesUnderMarks(withMarks(sceneStep(PATTERN_ITEMS), half, past), NO_ASSETS, style);
+    const covering = linesUnderMarks(
+      withMarks(sceneStep(PATTERN_ITEMS), half, past),
+      NO_ASSETS,
+      style
+    );
     expect(covering?.lines).toHaveLength(2);
   });
 
@@ -50,41 +68,70 @@ describe('linesUnderMarks', () => {
     // Far enough off that the paper shows between the two inks.
     const off = annotation({ id: 'off', kind: 'valley-line', from: [0, 0.51], to: [1, 0.51] });
     const across = annotation({ id: 'across', kind: 'valley-line', from: [0.3, 0], to: [0.3, 1] });
-    const onward = annotation({ id: 'onward', kind: 'valley-line', from: [1, 0.5], to: [1.3, 0.5] });
+    const onward = annotation({
+      id: 'onward',
+      kind: 'valley-line',
+      from: [1, 0.5],
+      to: [1.3, 0.5],
+    });
     const step = withMarks(sceneStep(PATTERN_ITEMS), off, across, onward);
     expect(linesUnderMarks(step, NO_ASSETS, style)).toBeNull();
   });
 
   it('counts every drawn line kind, and no other mark', () => {
-    for (const kind of ['valley-line', 'mountain-line', 'hidden-line', 'solid-line', 'uncreased-line'] as const) {
+    for (const kind of [
+      'valley-line',
+      'mountain-line',
+      'hidden-line',
+      'solid-line',
+      'uncreased-line',
+    ] as const) {
       expect(hidesLinesUnder(annotation({ kind, from: [0, 0.5], to: [1, 0.5] }))).toBe(true);
     }
-    const others = (['valley-arrow', 'fold-unfold-arrow', 'divisions', 'callout', 'circle'] as const).map((kind) =>
-      annotation({ id: kind, kind, from: [0, 0.5], to: [1, 0.5] })
-    );
-    expect(linesUnderMarks(withMarks(sceneStep(PATTERN_ITEMS), ...others), NO_ASSETS, style)).toBeNull();
+    const others = (
+      ['valley-arrow', 'fold-unfold-arrow', 'divisions', 'callout', 'circle'] as const
+    ).map((kind) => annotation({ id: kind, kind, from: [0, 0.5], to: [1, 0.5] }));
+    expect(
+      linesUnderMarks(withMarks(sceneStep(PATTERN_ITEMS), ...others), NO_ASSETS, style)
+    ).toBeNull();
     expect(hidesLinesUnder({ ...valleyAlongPrecrease, hidden: true })).toBe(false);
     expect(hidesLinesUnder({ id: 'newer', unknown: { kind: 'future' } } as never)).toBe(false);
   });
 
   it('reads a flat fold and a picture taken through a camera alike', () => {
-    const alongValley = annotation({ id: 'diagonal', kind: 'valley-line', from: [0, 0], to: [1, 1] });
+    const alongValley = annotation({
+      id: 'diagonal',
+      kind: 'valley-line',
+      from: [0, 0],
+      to: [1, 1],
+    });
     for (const render of [FLAT, IN_3D]) {
-      const covering = linesUnderMarks(withMarks(sceneStep(PATTERN_ITEMS, render), alongValley), NO_ASSETS, style);
+      const covering = linesUnderMarks(
+        withMarks(sceneStep(PATTERN_ITEMS, render), alongValley),
+        NO_ASSETS,
+        style
+      );
       expect(covering?.lines).toHaveLength(1);
     }
   });
 
   it('hides an edge under a mark along it, and a side of a face’s own outline in either pen', () => {
     const alongTop = annotation({ id: 'top', kind: 'valley-line', from: [0, 0], to: [1, 0] });
-    expect(linesUnderMarks(withMarks(sceneStep(PATTERN_ITEMS), alongTop), NO_ASSETS, style)?.lines).toEqual([
-      [[0, 0], [1, 0]],
+    expect(
+      linesUnderMarks(withMarks(sceneStep(PATTERN_ITEMS), alongTop), NO_ASSETS, style)?.lines
+    ).toEqual([
+      [
+        [0, 0],
+        [1, 0],
+      ],
     ]);
     expect(markLineCover(alongTop, sceneStep(PATTERN_ITEMS), NO_ASSETS, style)).toBe('whole');
     // A flat fold strokes a face's outline itself where its sides share a pen: the edge's, or the precreases'.
     for (const outline of ['edge', 'aux'] as const) {
       const outlined = sceneStep([face([SQUARE], { outline })]);
-      expect(linesUnderMarks(withMarks(outlined, alongTop), NO_ASSETS, style)?.lines).toHaveLength(1);
+      expect(linesUnderMarks(withMarks(outlined, alongTop), NO_ASSETS, style)?.lines).toHaveLength(
+        1
+      );
       expect(markLineCover({ ...alongTop, to: [0.5, 0] }, outlined, NO_ASSETS, style)).toBe('part');
     }
   });
@@ -120,15 +167,17 @@ describe('linesUnderMarks', () => {
     ]);
     const mark = annotation({ id: 'centre', kind: 'valley-line', from: [0.5, 0], to: [0.5, 1] });
     const covering = linesUnderMarks(withMarks(step, mark), NO_ASSETS, style);
-    const left = storedSceneUnderMarks(storedScene(step.picture as DiagramScenePicture)!, covering).items.filter(
-      (item) => item.kind === 'line'
-    );
+    const left = storedSceneUnderMarks(
+      storedScene(step.picture as DiagramScenePicture)!,
+      covering
+    ).items.filter((item) => item.kind === 'line');
     expect(left.map((item) => item.kind === 'line' && item.a)).toEqual([[51, 0]]);
   });
 
   it('reaches as far off a mark as the style’s pens make a line read as one with it', () => {
     const tolerance = (drawnIn: DiagramStyle) =>
-      linesUnderMarks(withMarks(sceneStep(PATTERN_ITEMS), valleyAlongPrecrease), NO_ASSETS, drawnIn)?.tolerance ?? 0;
+      linesUnderMarks(withMarks(sceneStep(PATTERN_ITEMS), valleyAlongPrecrease), NO_ASSETS, drawnIn)
+        ?.tolerance ?? 0;
     // The Diagram style's 0.75 pt fold line and half its 0.5 pt edge, on a 50 mm frame.
     expect(tolerance(style)).toBeCloseTo(0.00706, 4);
     const step = sceneStep([face([SQUARE]), line('aux', [50.9, 0], [50.9, 100])]);
@@ -154,7 +203,9 @@ describe('linesUnderMarks', () => {
     expect(cover({ ...valleyAlongPrecrease, from: [-0.1, 0.5], to: [1.1, 0.5] })).toBe('whole');
     expect(cover({ ...valleyAlongPrecrease, to: [0.5, 0.5] })).toBe('part');
     // Half the diagonal valley, from its end: a stretch, whatever line kind takes it.
-    expect(cover({ ...valleyAlongPrecrease, kind: 'mountain-line', from: [0, 0], to: [0.5, 0.5] })).toBe('part');
+    expect(
+      cover({ ...valleyAlongPrecrease, kind: 'mountain-line', from: [0, 0], to: [0.5, 0.5] })
+    ).toBe('part');
     expect(cover({ ...valleyAlongPrecrease, from: [0, 0.51], to: [1, 0.51] })).toBe('none');
     // A mark that hides nothing takes nothing, wherever it lies.
     expect(cover({ ...valleyAlongPrecrease, kind: 'valley-arrow' })).toBe('none');
@@ -163,8 +214,13 @@ describe('linesUnderMarks', () => {
   it('keys the marks by what they hide: their order and way round are not in it', () => {
     const step = sceneStep(PATTERN_ITEMS);
     const diagonal = annotation({ id: 'diagonal', kind: 'valley-line', from: [0, 0], to: [1, 1] });
-    const reversed = { ...valleyAlongPrecrease, from: valleyAlongPrecrease.to, to: valleyAlongPrecrease.from };
-    const key = (...marks: KnownDiagramAnnotation[]) => linesUnderMarks(withMarks(step, ...marks), NO_ASSETS, style)?.key;
+    const reversed = {
+      ...valleyAlongPrecrease,
+      from: valleyAlongPrecrease.to,
+      to: valleyAlongPrecrease.from,
+    };
+    const key = (...marks: KnownDiagramAnnotation[]) =>
+      linesUnderMarks(withMarks(step, ...marks), NO_ASSETS, style)?.key;
     expect(key(valleyAlongPrecrease, diagonal)).toBe(key(diagonal, reversed));
     expect(key(valleyAlongPrecrease)).not.toBe(key(valleyAlongPrecrease, diagonal));
   });

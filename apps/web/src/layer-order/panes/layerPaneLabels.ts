@@ -125,7 +125,8 @@ export function paneLetters(
   for (const face of kept) if (!tones.has(face)) tones.set(face, 'plain');
   const labels: LayerPaneLabel[] = [];
   for (const [face, tone] of tones) if (tone !== 'plain') labels.push({ face, tone, keep: true });
-  for (const [face, tone] of tones) if (tone === 'plain') labels.push({ face, tone, keep: face === marks.pointed });
+  for (const [face, tone] of tones)
+    if (tone === 'plain') labels.push({ face, tone, keep: face === marks.pointed });
   const pastCap = offered.filter((face) => !keptSet.has(face) && !tones.has(face));
   return { labels, pastCap };
 }
@@ -178,7 +179,11 @@ export const LABEL_FONT_PX = 10.5;
 export const LABEL_UNDER_FONT_PX = 9.5;
 
 /** A chip's box, CSS px: what the chip is drawn at and what placing it keeps clear. */
-export function labelSize(text: string, under: boolean, dot: boolean): { width: number; height: number } {
+export function labelSize(
+  text: string,
+  under: boolean,
+  dot: boolean
+): { width: number; height: number } {
   const font = under ? LABEL_UNDER_FONT_PX : LABEL_FONT_PX;
   return { width: (text.length * 0.66 + 1) * font + (dot ? 8 : 0), height: 1.55 * font };
 }
@@ -221,7 +226,8 @@ function runThrough(ring: readonly Point[], horizontal: boolean, p: Point): numb
   const along = horizontal ? p.x : p.y;
   const crossings = lineCrossings(ring, horizontal, horizontal ? p.y : p.x);
   for (let c = 0; c + 1 < crossings.length; c += 2) {
-    if (crossings[c]! <= along && along <= crossings[c + 1]!) return crossings[c + 1]! - crossings[c]!;
+    if (crossings[c]! <= along && along <= crossings[c + 1]!)
+      return crossings[c + 1]! - crossings[c]!;
   }
   return 0;
 }
@@ -249,7 +255,8 @@ export function ringSpots(ring: readonly Point[], count: number): Point[] {
   for (let k = 1; k <= SPOT_LINES; k += 1) {
     const y = top + (k * height) / (SPOT_LINES + 1);
     const across = lineCrossings(ring, true, y);
-    for (let c = 0; c + 1 < across.length; c += 2) consider({ x: (across[c]! + across[c + 1]!) / 2, y });
+    for (let c = 0; c + 1 < across.length; c += 2)
+      consider({ x: (across[c]! + across[c + 1]!) / 2, y });
     const x = left + (k * width) / (SPOT_LINES + 1);
     const down = lineCrossings(ring, false, x);
     for (let c = 0; c + 1 < down.length; c += 2) consider({ x, y: (down[c]! + down[c + 1]!) / 2 });
@@ -285,7 +292,9 @@ const SPOTS_PER_REGION = 3;
  * ring, the ring the region. Worked out for a face the first time it is asked
  * for, and kept.
  */
-export function patternLabelIndex(rings: readonly (readonly Point[])[]): (face: LayerFace) => LayerLabelSpots | null {
+export function patternLabelIndex(
+  rings: readonly (readonly Point[])[]
+): (face: LayerFace) => LayerLabelSpots | null {
   const cache = new Map<LayerFace, LayerLabelSpots | null>();
   return (face) => {
     let spots = cache.get(face);
@@ -293,7 +302,11 @@ export function patternLabelIndex(rings: readonly (readonly Point[])[]): (face: 
       const ring = rings[face];
       spots =
         ring && ring.length >= 3
-          ? { visible: true, spots: ringSpots(ring, PATTERN_TRIES).map((at) => ({ at, region: ring })), outline: ring }
+          ? {
+              visible: true,
+              spots: ringSpots(ring, PATTERN_TRIES).map((at) => ({ at, region: ring })),
+              outline: ring,
+            }
           : null;
       cache.set(face, spots);
     }
@@ -309,7 +322,9 @@ export function patternLabelIndex(rings: readonly (readonly Point[])[]): (face: 
  * others. The spots each face is in
  * are gathered once per scene; a face's letter spots, the first time asked.
  */
-export function foldedLabelIndex(scene: OristudioCpFoldedPaperScene): (face: LayerFace) => LayerLabelSpots | null {
+export function foldedLabelIndex(
+  scene: OristudioCpFoldedPaperScene
+): (face: LayerFace) => LayerLabelSpots | null {
   const onTop = new Map<LayerFace, number[]>();
   const under = new Map<LayerFace, number[]>();
   scene.subfaces.forEach((subface, spot) => {
@@ -346,7 +361,11 @@ export function foldedLabelIndex(scene: OristudioCpFoldedPaperScene): (face: Lay
     if (shown && shown.length > 0) {
       spots = { visible: true, spots: largest(shown, VISIBLE_TRIES), outline };
     } else if (outline.length >= 3 || under.has(face)) {
-      spots = { visible: false, spots: [...within(outline), ...largest(under.get(face), HIDDEN_TRIES)], outline };
+      spots = {
+        visible: false,
+        spots: [...within(outline), ...largest(under.get(face), HIDDEN_TRIES)],
+        outline,
+      };
     } else {
       spots = null;
     }
@@ -452,7 +471,20 @@ export function labelLineIndex(segments: readonly LayerPaneSegment[]): LayerLabe
     }
   });
   const seen = new Uint32Array(lines.length);
-  return { ends, minX, minY, maxX, maxY, columns, rows, cellWidth, cellHeight, cells, seen, looks: { stamp: 0 } };
+  return {
+    ends,
+    minX,
+    minY,
+    maxX,
+    maxY,
+    columns,
+    rows,
+    cellWidth,
+    cellHeight,
+    cells,
+    seen,
+    looks: { stamp: 0 },
+  };
 }
 
 /**
@@ -517,7 +549,10 @@ function segmentExit(
  * takes the box back to the frame to find the cells it covers. Null when
  * `project` folds the plane flat.
  */
-function lineClearance(lines: LayerLabelLines, project: (point: Point) => Point): LineClearance | null {
+function lineClearance(
+  lines: LayerLabelLines,
+  project: (point: Point) => Point
+): LineClearance | null {
   const o = project({ x: 0, y: 0 });
   const ex = project({ x: 1, y: 0 });
   const ey = project({ x: 0, y: 1 });
@@ -535,8 +570,14 @@ function lineClearance(lines: LayerLabelLines, project: (point: Point) => Point)
     const fMaxX = px * (px > 0 ? maxX : minX) + qx * (qx > 0 ? maxY : minY) + rx;
     const fMinY = py * (py > 0 ? minX : maxX) + qy * (qy > 0 ? minY : maxY) + ry;
     const fMaxY = py * (py > 0 ? maxX : minX) + qy * (qy > 0 ? maxY : minY) + ry;
-    if (fMaxX < lines.minX || fMinX > lines.maxX || fMaxY < lines.minY || fMinY > lines.maxY) return 0;
-    const [cx, cy, hw, hh] = [(minX + maxX) / 2, (minY + maxY) / 2, (maxX - minX) / 2, (maxY - minY) / 2];
+    if (fMaxX < lines.minX || fMinX > lines.maxX || fMaxY < lines.minY || fMinY > lines.maxY)
+      return 0;
+    const [cx, cy, hw, hh] = [
+      (minX + maxX) / 2,
+      (minY + maxY) / 2,
+      (maxX - minX) / 2,
+      (maxY - minY) / 2,
+    ];
     // A new stamp for this look; when the count wraps, every segment is unseen again.
     looks.stamp = (looks.stamp + 1) >>> 0;
     if (looks.stamp === 0) {
@@ -636,7 +677,12 @@ interface Box {
 }
 
 /** Whether a chip of `size` centred at `at` lies inside `region` (CSS px), `room` in from its edge. */
-export function chipFits(at: Point, size: { width: number; height: number }, region: readonly Point[], room: number): boolean {
+export function chipFits(
+  at: Point,
+  size: { width: number; height: number },
+  region: readonly Point[],
+  room: number
+): boolean {
   const halfW = size.width / 2 + room;
   const halfH = size.height / 2 + room;
   const corners: Point[] = [
@@ -654,7 +700,14 @@ export function chipFits(at: Point, size: { width: number; height: number }, reg
 }
 
 /** Whether the segment `a`–`b` passes through the open box. */
-function segmentCrossesBox(a: Point, b: Point, minX: number, minY: number, maxX: number, maxY: number): boolean {
+function segmentCrossesBox(
+  a: Point,
+  b: Point,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number
+): boolean {
   return segmentCrossesBoxAt(a.x, a.y, b.x, b.y, minX, minY, maxX, maxY);
 }
 
@@ -690,7 +743,11 @@ function segmentCrossesBoxAt(
 }
 
 /** Whether a chip of `size` centred at `at` lies inside `frame`, the pane's box, CSS px. */
-function chipInFrame(at: Point, size: { width: number; height: number }, frame: { width: number; height: number }): boolean {
+function chipInFrame(
+  at: Point,
+  size: { width: number; height: number },
+  frame: { width: number; height: number }
+): boolean {
   return (
     at.x - size.width / 2 >= 0 &&
     at.y - size.height / 2 >= 0 &&
@@ -792,7 +849,10 @@ function besideSpots(
   const gap = half.face + LABEL_OFF_GAP_PX;
   const linesGap = half.lines + LABEL_OFF_GAP_PX;
   const [halfW, halfH] = [size.width / 2 + linesGap, size.height / 2 + linesGap];
-  const at = ([dx, dy]: readonly [number, number], reach: number) => ({ x: from.x + dx * reach, y: from.y + dy * reach });
+  const at = ([dx, dy]: readonly [number, number], reach: number) => ({
+    x: from.x + dx * reach,
+    y: from.y + dy * reach,
+  });
   const touches = (way: readonly [number, number], reach: number) =>
     boxTouchesRing({ ...at(way, reach), ...size }, outline, gap);
   // Out of the face each way, in steps.
@@ -804,7 +864,8 @@ function besideSpots(
   }
   const any = [...ways].sort((a, b) => a.reach - b.reach).map(({ way, reach }) => at(way, reach));
   // On out past the lines, the nearest way first: a way's reach only grows, so the first clear is the nearest.
-  const furthest = (way: { out: number }) => Math.min(BESIDE_REACH_PX, way.out + BESIDE_CLEAR_REACH_CHIPS * size.height);
+  const furthest = (way: { out: number }) =>
+    Math.min(BESIDE_REACH_PX, way.out + BESIDE_CLEAR_REACH_CHIPS * size.height);
   const clear: Point[] = [];
   const budget = { left: BESIDE_CLEAR_BUDGET };
   while (ways.length > 0 && budget.left > 0) {
@@ -812,7 +873,16 @@ function besideSpots(
     const p = at(next.way, next.reach);
     const room = furthest(next) - next.reach;
     const crossed = clearance
-      ? clearance(p.x - halfW, p.y - halfH, p.x + halfW, p.y + halfH, next.way[0], next.way[1], room, budget)
+      ? clearance(
+          p.x - halfW,
+          p.y - halfH,
+          p.x + halfW,
+          p.y + halfH,
+          next.way[0],
+          next.way[1],
+          room,
+          budget
+        )
       : 0;
     // A convex face, left behind, stays behind; the check is only for a face that isn't.
     if (crossed === 0 && (next.reach === next.out || !touches(next.way, next.reach))) {
@@ -863,7 +933,8 @@ export function placeLabels(
 ): LayerPlacedLabel[] {
   const room = linePx / 2 + LABEL_EDGE_ROOM_PX;
   const clearance = lines ? lineClearance(lines, project) : null;
-  const rank = ({ face, keep }: LayerPaneLabel) => (keep ? 0 : 2) + (spotsOf(face)?.visible === false ? 1 : 0);
+  const rank = ({ face, keep }: LayerPaneLabel) =>
+    (keep ? 0 : 2) + (spotsOf(face)?.visible === false ? 1 : 0);
   const ordered = labels
     .map((label, order) => ({ label, order, rank: rank(label) }))
     .sort((a, b) => a.rank - b.rank || a.order - b.order)
@@ -900,7 +971,13 @@ export function placeLabels(
         : NO_BESIDE;
       const onScreen = (points: readonly Point[]) => points.filter(shown);
       const beside = around.wanted ?? onScreen(around.any).find((p) => clear(box(p)));
-      at = beside ?? inside[0] ?? onScreen(around.clear)[0] ?? onScreen(around.any)[0] ?? around.any[0] ?? null;
+      at =
+        beside ??
+        inside[0] ??
+        onScreen(around.clear)[0] ??
+        onScreen(around.any)[0] ??
+        around.any[0] ??
+        null;
       off = at !== null && (beside !== undefined || inside.length === 0);
     }
     if (!at) continue;

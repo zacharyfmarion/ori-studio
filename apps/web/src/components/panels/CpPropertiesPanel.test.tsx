@@ -113,7 +113,9 @@ describe('CpPropertiesPanel', () => {
     setRange(slider, '0.25', 'change');
     expect(annotationGesture.openOwner()).toBeNull();
     expect(useWorkspaceStore.getState().oristudioCpHistoryPast.length).toBe(before + 1);
-    expect(useWorkspaceStore.getState().oristudioCpHistoryPast.at(-1)?.label).toBe('Adjust opacity');
+    expect(useWorkspaceStore.getState().oristudioCpHistoryPast.at(-1)?.label).toBe(
+      'Adjust opacity'
+    );
   });
 
   it('shows a text sheet with the box-level fields and steps the size as one entry', async () => {
@@ -121,7 +123,9 @@ describe('CpPropertiesPanel', () => {
     expect(text(TITLE)).toBe('Text');
     // The content's formatting is the editing toolbar's, per selection.
     expect(labels()).toEqual(['Size', 'Opacity']);
-    const step = [...(host?.querySelectorAll<HTMLButtonElement>('button[data-direction]') ?? [])].at(-1);
+    const step = [
+      ...(host?.querySelectorAll<HTMLButtonElement>('button[data-direction]') ?? []),
+    ].at(-1);
     const before = useWorkspaceStore.getState().oristudioCpHistoryPast.length;
     const fontSize = TEXT.fontSize;
     await act(async () => step?.click());
@@ -168,9 +172,11 @@ describe('CpPropertiesPanel', () => {
     // for H3a: laid out as the Step pane, Render as over its control (so no
     // row label), then Pose, Appearance and Placement. Re-pinned for the
     // figure's spread: its own section after Pose, Spread layers while off.
+    // Re-pinned for the held face: its row in Pose after Side (D9).
     expect(labels()).toEqual([
       'Rotation',
       'Side',
+      'Held face',
       'Layer order',
       'Spread layers',
       'Front color',
@@ -185,7 +191,8 @@ describe('CpPropertiesPanel', () => {
     ]);
     const renderAs = [...(host?.querySelectorAll('[role="group"]') ?? [])].find(
       (group) =>
-        document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent === 'Render as'
+        document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ===
+        'Render as'
     );
     expect(renderAs).toBeDefined();
     // Not ready: the appearance is offered, disabled, with the reason; the

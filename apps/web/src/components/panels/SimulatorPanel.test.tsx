@@ -9,12 +9,9 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { TooltipProvider } from '../ui/Tooltip';
 import { SimulatorPanel } from './SimulatorPanel';
 import { createSimulatorSession } from '../../simulator/simulatorSession';
-import {
-  handleShortcutRuntimeKeyDown,
-  runSimulatorCommand,
-} from '../../keyboard/shortcutRuntime';
+import { handleShortcutRuntimeKeyDown, runSimulatorCommand } from '../../keyboard/shortcutRuntime';
 import { announceUprightSet } from '../../lib/uprightFeedback';
-import { setUprightView } from '../../lib/simulatorOrbit';
+import { setUprightView } from '../../paper3d/orbit/simulatorOrbit';
 import { PHONE_MEDIA_QUERY } from '../../platform/phoneLayout';
 import { useLayoutStore } from '../../store/layoutStore';
 import { usePaperExportUiStore } from '../../store/paperExportUiStore';
@@ -42,8 +39,8 @@ function asPromiseClient<T extends object>(session: T): T {
 // The toast and the analytics event are the verb's outward sign — the picture
 // does not move on the press — and the orbit it takes is what it changes.
 vi.mock('../../lib/uprightFeedback', () => ({ announceUprightSet: vi.fn() }));
-vi.mock('../../lib/simulatorOrbit', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../lib/simulatorOrbit')>();
+vi.mock('../../paper3d/orbit/simulatorOrbit', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../paper3d/orbit/simulatorOrbit')>();
   return { ...actual, setUprightView: vi.fn(actual.setUprightView) };
 });
 
@@ -64,6 +61,10 @@ async function flushSimulator(): Promise<void> {
     });
   }
 }
+
+/** The view cube, by role and name; its scene by the attribute it carries for lookups. */
+const VIEW_CUBE = '[role="group"][aria-label="View cube"]';
+const VIEW_CUBE_SCENE = `${VIEW_CUBE} [data-view-cube-scene]`;
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -108,9 +109,7 @@ describe('SimulatorPanel', () => {
     await flushSimulator();
 
     expect(rendered.querySelector('[aria-label="Fold percent"]')).not.toBeNull();
-    expect(rendered.querySelector('.simulator-canvas')?.getAttribute('data-lighting')).toBe(
-      'true'
-    );
+    expect(rendered.querySelector('.simulator-canvas')?.getAttribute('data-lighting')).toBe('true');
     expect(putImageDataMock).toHaveBeenCalled();
     // Re-pinned: one `fill` per frame was the lit frame's drop shadow, which
     // neither the GPU renderer nor the export drew. The paper itself goes
@@ -187,12 +186,12 @@ describe('SimulatorPanel', () => {
     const rendered = renderPanel({ foldArtifacts: { fold: simpleFold() } });
     await flushSimulator();
 
-    const cube = rendered.querySelector('.simulator-view-cube');
+    const cube = rendered.querySelector(VIEW_CUBE);
     expect(cube).not.toBeNull();
     // The cube has no opening view of its own — the viewport points it at the
     // live camera as the handle attaches — so an unset transform here would mean
     // the cube renders square-on until the user drags.
-    const scene = cube?.querySelector<HTMLElement>('.simulator-view-cube__scene');
+    const scene = rendered.querySelector<HTMLElement>(VIEW_CUBE_SCENE);
     expect(scene?.style.transform).toMatch(/^matrix3d\(/);
     expect(cube?.getAttribute('data-interactive')).toBe('true');
   });
@@ -200,20 +199,22 @@ describe('SimulatorPanel', () => {
   it('drops the cube when the options pane turns it off', async () => {
     const rendered = renderPanel({ foldArtifacts: { fold: simpleFold() } });
     await flushSimulator();
-    expect(rendered.querySelector('.simulator-view-cube')).not.toBeNull();
+    expect(rendered.querySelector(VIEW_CUBE)).not.toBeNull();
 
     act(() => {
       useWorkspaceStore.getState().setSimulatorSetting('showViewCube', false);
     });
 
-    expect(rendered.querySelector('.simulator-view-cube')).toBeNull();
+    expect(rendered.querySelector(VIEW_CUBE)).toBeNull();
   });
 
   it('keeps the cube out of the way while there is nothing to look at', () => {
     const rendered = renderPanel({});
 
-    expect(rendered.querySelector('.simulator-view-cube')?.getAttribute('data-interactive')).toBeNull();
-    const spots = rendered.querySelectorAll<HTMLButtonElement>('.simulator-view-cube__spot');
+    const cube = rendered.querySelector(VIEW_CUBE);
+    expect(cube).not.toBeNull();
+    expect(cube?.getAttribute('data-interactive')).toBeNull();
+    const spots = cube?.querySelectorAll<HTMLButtonElement>('button[data-viewpoint]') ?? [];
     expect(spots).toHaveLength(54);
     expect(Array.from(spots).every((spot) => spot.disabled)).toBe(true);
   });
@@ -305,8 +306,9 @@ describe('SimulatorPanel', () => {
  * the simulator with a Back button where the title was.
  */
 describe('SimulatorPanel patterns', () => {
-  const cards = (rendered: HTMLElement) =>
-    [...rendered.querySelectorAll<HTMLButtonElement>('.sheet-card')];
+  const cards = (rendered: HTMLElement) => [
+    ...rendered.querySelectorAll<HTMLButtonElement>('.sheet-card'),
+  ];
 
   it('lists a document with more than one pattern and hides the rail for one', async () => {
     const rendered = renderPanel({ foldArtifacts: { fold: twoSquaresFold() } });
@@ -397,7 +399,9 @@ describe('SimulatorPanel patterns', () => {
       expect(rendered.querySelector('.segments-sidebar')).toBeNull();
       expect(rendered.querySelector('.simulator-panel')).not.toBeNull();
       expect(rendered.querySelector('.simulator-panel__back')).toBeNull();
-      expect(rendered.querySelector('.simulator-panel .panel-title')?.textContent).toBe('Simulator');
+      expect(rendered.querySelector('.simulator-panel .panel-title')?.textContent).toBe(
+        'Simulator'
+      );
     } finally {
       vi.unstubAllGlobals();
     }
@@ -447,8 +451,7 @@ describe('SimulatorPanel restart', () => {
       await flushSimulator();
       // The view cube is turned by the camera, so its transform is the camera as
       // far as the DOM can see it.
-      const cube = () =>
-        rendered.querySelector<HTMLElement>('.simulator-view-cube__scene')?.style.transform;
+      const cube = () => rendered.querySelector<HTMLElement>(VIEW_CUBE_SCENE)?.style.transform;
       const opening = cube();
       expect(opening).toMatch(/^matrix3d\(/);
 
@@ -574,7 +577,8 @@ describe('SimulatorPanel tools', () => {
 
   function toolsPill(rendered: HTMLElement) {
     return [...rendered.querySelectorAll<HTMLButtonElement>('.panel-toolbar button')].find(
-      (button) => button.getAttribute('aria-haspopup') === 'dialog' && button.textContent?.includes('Tools')
+      (button) =>
+        button.getAttribute('aria-haspopup') === 'dialog' && button.textContent?.includes('Tools')
     );
   }
 
@@ -606,7 +610,9 @@ describe('SimulatorPanel tools', () => {
       act(() => pill?.click());
       const sheet = document.querySelector('[role="dialog"][aria-label="Tools"]');
       expect(sheet).not.toBeNull();
-      const rows = [...(sheet?.querySelectorAll('[data-tool-label]') ?? [])].map((row) => row.textContent);
+      const rows = [...(sheet?.querySelectorAll('[data-tool-label]') ?? [])].map(
+        (row) => row.textContent
+      );
       expect(rows).toEqual(['Orbit', 'Pin', 'Pull']);
 
       act(() =>

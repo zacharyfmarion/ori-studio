@@ -1,4 +1,8 @@
-import type { SimulatorGestureEngine, SimulatorGestureOutput, SimulatorPointerInput } from '../types';
+import type {
+  SimulatorGestureEngine,
+  SimulatorGestureOutput,
+  SimulatorPointerInput,
+} from '../types';
 
 export interface PullGestureState {
   /** A press is down and pulling. */

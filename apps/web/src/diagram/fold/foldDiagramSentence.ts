@@ -1,8 +1,6 @@
 /**
- * A Fold step's instruction as a Diagram step says it: the fold's kind and
- * nothing more — "Valley fold.", "Fold and unfold.", "Inside reverse fold."
- * — in the words published diagrams use (Lang's diagramming conventions,
- * the Yoshizawa–Randlett names), never a letter.
+ * A Fold step's instruction as a Diagram step says it. Most steps name the
+ * fold alone. Axiom 6 also names the points and lines its two arrows connect.
  *
  * Fold's own strip names what a step brings together by the letters Fold's
  * canvas draws on its references (`fold/stepSentence`). A Diagram step's
@@ -17,13 +15,67 @@
  * Pure and React-free.
  */
 import type { TFunction } from 'i18next';
-import { foldStepSentence, type FoldSentenceStep } from '../../fold/stepSentence';
+import type { FoldStateFrame } from '../../fold/sequence/foldStateFrame';
+import {
+  foldStepSentence,
+  type FoldSentenceLine,
+  type FoldSentenceStep,
+} from '../../fold/stepSentence';
+import { foldAngleText } from '../../fold/stepSentenceAngle';
+import { entirelyPrecreased } from './foldCreaseCoverage';
+
+/** An Axiom 6 step entirely on existing creases takes the ordinary fold instruction. */
+export function diagramCreaseWords(
+  step: FoldSentenceStep,
+  before: FoldStateFrame | null,
+  after: FoldStateFrame | null
+): FoldSentenceStep {
+  if (
+    (step.op === 'fold' || step.op === 'precrease') &&
+    pointsOntoLines(step.line) &&
+    before &&
+    after &&
+    entirelyPrecreased(before, after)
+  ) {
+    return { ...step, line: { via: 'crease' } };
+  }
+  return step;
+}
+
+function pointsOntoLines(line: FoldSentenceLine): boolean {
+  return (
+    line.via === 'axiom' &&
+    line.axiom === 6 &&
+    (!line.moving || (line.moving.includes(0) && line.moving.includes(2)))
+  );
+}
+
+function alignmentSentence(t: TFunction, direction: 'valley' | 'mountain'): string {
+  return direction === 'valley'
+    ? t(
+        'panels:diagram.fold.instruction.valleyPointsOntoLines',
+        'Valley fold the points onto the two indicated lines.'
+      )
+    : t(
+        'panels:diagram.fold.instruction.mountainPointsOntoLines',
+        'Mountain fold the points onto the two indicated lines.'
+      );
+}
+
+function then(t: TFunction, first: string, next: string): string {
+  return t('panels:diagram.fold.instruction.then', '{{first}} {{next}}', { first, next });
+}
 
 /** A precrease as an instruction says it: the whole line or a segment folded and unfolded, or a pinch. */
 type PrecreaseWords = 'valley' | 'mountain' | 'pinch';
 
 function precreaseWords(step: Extract<FoldSentenceStep, { op: 'precrease' }>): PrecreaseWords {
   return step.extent?.kind === 'pinch' ? 'pinch' : step.direction;
+}
+
+/** A precrease whose words name the points it brings onto lines (Axiom 6), not just the fold. */
+function namesAlignment(step: Extract<FoldSentenceStep, { op: 'precrease' }>): boolean {
+  return precreaseWords(step) !== 'pinch' && pointsOntoLines(step.line);
 }
 
 function precreaseSentence(t: TFunction, words: PrecreaseWords): string {
@@ -38,14 +90,54 @@ function precreaseSentence(t: TFunction, words: PrecreaseWords): string {
 }
 
 /** The same precrease made on both sides, said once: a merged step's words. */
-function bothSidesSentence(t: TFunction, words: PrecreaseWords): string {
-  switch (words) {
+function bothSidesSentence(
+  t: TFunction,
+  step: Extract<FoldSentenceStep, { op: 'precrease' }>
+): string {
+  if (namesAlignment(step)) {
+    return then(
+      t,
+      foldDiagramSentence(t, step),
+      t('panels:diagram.fold.instruction.repeatEarlier', 'Repeat on the other side.')
+    );
+  }
+  switch (precreaseWords(step)) {
     case 'valley':
-      return t('panels:diagram.fold.instruction.precreaseBothSides', 'Fold and unfold on both sides.');
+      return t(
+        'panels:diagram.fold.instruction.precreaseBothSides',
+        'Fold and unfold on both sides.'
+      );
     case 'mountain':
-      return t('panels:diagram.fold.instruction.mountainPrecreaseBothSides', 'Mountain fold and unfold on both sides.');
+      return t(
+        'panels:diagram.fold.instruction.mountainPrecreaseBothSides',
+        'Mountain fold and unfold on both sides.'
+      );
     case 'pinch':
       return t('panels:diagram.fold.instruction.pinchBothSides', 'Make a pinch on both sides.');
+  }
+}
+
+/** The same precrease made in `count` places, three or more, said once. */
+function allPlacesSentence(t: TFunction, words: PrecreaseWords, count: number): string {
+  switch (words) {
+    case 'valley':
+      return t('panels:diagram.fold.instruction.precreaseAllPlaces', {
+        count,
+        defaultValue_one: 'Fold and unfold in {{count}} place.',
+        defaultValue_other: 'Fold and unfold in all {{count}} places.',
+      });
+    case 'mountain':
+      return t('panels:diagram.fold.instruction.mountainPrecreaseAllPlaces', {
+        count,
+        defaultValue_one: 'Mountain fold and unfold in {{count}} place.',
+        defaultValue_other: 'Mountain fold and unfold in all {{count}} places.',
+      });
+    case 'pinch':
+      return t('panels:diagram.fold.instruction.pinchAllPlaces', {
+        count,
+        defaultValue_one: 'Make a pinch in {{count}} place.',
+        defaultValue_other: 'Make a pinch in all {{count}} places.',
+      });
   }
 }
 
@@ -72,7 +164,11 @@ function vertexSentence(t: TFunction, step: Extract<FoldSentenceStep, { op: 'ver
         ? t('panels:diagram.fold.instruction.rabbitEarBehind', 'Rabbit-ear fold behind.')
         : t('panels:diagram.fold.instruction.rabbitEar', 'Rabbit-ear fold.');
     case 'swivel': {
-      const inside = step.form !== undefined && 'swivel' in step.form && 'inside' in step.form && step.form.inside === true;
+      const inside =
+        step.form !== undefined &&
+        'swivel' in step.form &&
+        'inside' in step.form &&
+        step.form.inside === true;
       if (inside) {
         return behind
           ? t('panels:diagram.fold.instruction.insideSwivelBehind', 'Inside swivel fold behind.')
@@ -88,16 +184,45 @@ function vertexSentence(t: TFunction, step: Extract<FoldSentenceStep, { op: 'ver
 /** One Fold step's instruction in the Diagram, in the reader's language. */
 export function foldDiagramSentence(t: TFunction, step: FoldSentenceStep): string {
   switch (step.op) {
-    case 'fold':
-      if (step.inserted) return foldDiagramSentence(t, { op: 'tuck', direction: step.direction, line: step.line });
+    case 'fold': {
+      if (step.inserted)
+        return foldDiagramSentence(t, { op: 'tuck', direction: step.direction, line: step.line });
+      const angle = step.angle;
+      // Short of flat: where it stops, never where it would land.
+      if (angle?.change === 'partial') {
+        return step.direction === 'valley'
+          ? t('panels:diagram.fold.instruction.valleyToAngle', 'Valley fold to {{angle}}.', {
+              angle: foldAngleText(angle.degrees),
+            })
+          : t('panels:diagram.fold.instruction.mountainToAngle', 'Mountain fold to {{angle}}.', {
+              angle: foldAngleText(angle.degrees),
+            });
+      }
+      // A fold that stands, set to another angle: Fold's own words name nothing a picture letters.
+      if (angle && angle.change !== 'none') return foldStepSentence(t, step);
+      if (pointsOntoLines(step.line)) return alignmentSentence(t, step.direction);
       return step.direction === 'valley'
         ? t('panels:diagram.fold.instruction.valley', 'Valley fold.')
         : t('panels:diagram.fold.instruction.mountain', 'Mountain fold.');
+    }
     case 'precrease':
+      if (namesAlignment(step)) {
+        return then(
+          t,
+          alignmentSentence(t, step.direction),
+          t('panels:diagram.fold.instruction.unfold', 'Unfold.')
+        );
+      }
       return precreaseSentence(t, precreaseWords(step));
     case 'unfold':
       return t('panels:diagram.fold.instruction.unfold', 'Unfold.');
     case 'repeat':
+      // A range that ends before the step it is added after is no "last" steps of the Diagram's, whose
+      // numbers are its own: the diagrammer's words without a count.
+      if (step.earlier)
+        return step.behind
+          ? t('panels:diagram.fold.instruction.repeatEarlierBehind', 'Repeat behind.')
+          : t('panels:diagram.fold.instruction.repeatEarlier', 'Repeat on the other side.');
       // The diagrammer's standard words for the steps folded again on the back.
       if (step.behind)
         return t('panels:diagram.fold.instruction.repeatBehind', {
@@ -114,10 +239,16 @@ export function foldDiagramSentence(t: TFunction, step: FoldSentenceStep): strin
       return step.sheet
         ? t('panels:diagram.fold.instruction.unfoldAll', 'Unfold completely.')
         : step.number !== undefined
-          ? t('panels:diagram.fold.instruction.unfoldToStep', 'Unfold to step {{number}}.', { number: step.number })
+          ? t('panels:diagram.fold.instruction.unfoldToStep', 'Unfold to step {{number}}.', {
+              number: step.number,
+            })
           : t('panels:diagram.fold.instruction.unfold', 'Unfold.');
     case 'cp-jump':
+    case 'collapse':
       return t('panels:diagram.fold.instruction.collapse', 'Collapse.');
+    // Only the layer order changes: no crease, so no arrow, and the diagrammer's words for it.
+    case 'adjust-order':
+      return t('panels:diagram.fold.instruction.adjustOrder', 'Rearrange the layers.');
     case 'reverse':
       return step.kind === 'inside'
         ? t('panels:diagram.fold.instruction.insideReverse', 'Inside reverse fold.')
@@ -147,29 +278,68 @@ export function foldDiagramSentence(t: TFunction, step: FoldSentenceStep): strin
   }
 }
 
+/** A fold whose words say its angle: "Valley fold on both sides." would drop it, so the step's own words are said for each. */
+function saysAngle(step: Extract<FoldSentenceStep, { op: 'fold' }>): boolean {
+  return step.angle !== undefined && step.angle.change !== 'none';
+}
+
+/** One step's words, said for both sides of a merged step. */
+function bothSidesWords(t: TFunction, step: FoldSentenceStep): string {
+  if (step.op === 'precrease') return bothSidesSentence(t, step);
+  if (step.op === 'fold' && !step.inserted && !saysAngle(step)) {
+    return step.direction === 'valley'
+      ? t('panels:diagram.fold.instruction.valleyBothSides', 'Valley fold on both sides.')
+      : t('panels:diagram.fold.instruction.mountainBothSides', 'Mountain fold on both sides.');
+  }
+  return t('panels:diagram.fold.instruction.doBothSides', '{{sentence}} Do this on both sides.', {
+    sentence: foldDiagramSentence(t, step),
+  });
+}
+
+/** One step's words, said for every one of a merged step's `count` places, three or more. */
+function allPlacesWords(t: TFunction, step: FoldSentenceStep, count: number): string {
+  // An Axiom 6 precrease keeps its own words, said once for every place.
+  if (step.op === 'precrease' && !namesAlignment(step))
+    return allPlacesSentence(t, precreaseWords(step), count);
+  if (step.op === 'fold' && !step.inserted && !saysAngle(step)) {
+    return step.direction === 'valley'
+      ? t('panels:diagram.fold.instruction.valleyAllPlaces', {
+          count,
+          defaultValue_one: 'Valley fold in {{count}} place.',
+          defaultValue_other: 'Valley fold in all {{count}} places.',
+        })
+      : t('panels:diagram.fold.instruction.mountainAllPlaces', {
+          count,
+          defaultValue_one: 'Mountain fold in {{count}} place.',
+          defaultValue_other: 'Mountain fold in all {{count}} places.',
+        });
+  }
+  return t('panels:diagram.fold.instruction.doAllPlaces', {
+    count,
+    sentence: foldDiagramSentence(t, step),
+    defaultValue_one: '{{sentence}} Do this in {{count}} place.',
+    defaultValue_other: '{{sentence}} Do this in all {{count}} places.',
+  });
+}
+
 /**
- * A merged step's instruction (`foldPrecreaseMerge.ts`): the steps it is
- * made from — every step of the run but its mirror, the last — said once for
- * both sides, "Fold and unfold on both sides." A run of more than one kind
- * says each kind once, in the run's order. Only precreases merge today; a
- * valley or mountain fold would say "Valley fold on both sides.", and any
- * other step its own words.
+ * A merged step's instruction: the steps it is made from, said once for the
+ * places it folds — "Fold and unfold on both sides.", "Valley fold in all 4
+ * places." `count` is how many places: two for a precrease and its Repeat,
+ * whose words are the steps before the Repeat (`foldPrecreaseMerge.ts`); the
+ * run's length for steps that mirror or turn each other, whose words are its
+ * first step's (`foldStepMerge.ts`). A run of more than one kind says each
+ * kind once, in the run's order.
  */
-export function foldDiagramMergedSentence(t: TFunction, steps: readonly FoldSentenceStep[]): string {
+export function foldDiagramMergedSentence(
+  t: TFunction,
+  steps: readonly FoldSentenceStep[],
+  count = 2
+): string {
   const said: string[] = [];
   for (const step of steps) {
-    const words =
-      step.op === 'precrease'
-        ? bothSidesSentence(t, precreaseWords(step))
-        : step.op === 'fold' && !step.inserted
-          ? step.direction === 'valley'
-            ? t('panels:diagram.fold.instruction.valleyBothSides', 'Valley fold on both sides.')
-            : t('panels:diagram.fold.instruction.mountainBothSides', 'Mountain fold on both sides.')
-          : foldDiagramSentence(t, step);
+    const words = count > 2 ? allPlacesWords(t, step, count) : bothSidesWords(t, step);
     if (!said.includes(words)) said.push(words);
   }
-  return said.reduce(
-    (all, next) => (all === '' ? next : t('panels:diagram.fold.instruction.then', '{{first}} {{next}}', { first: all, next })),
-    ''
-  );
+  return said.reduce((all, next) => (all === '' ? next : then(t, all, next)), '');
 }

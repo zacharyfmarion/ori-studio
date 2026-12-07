@@ -9,9 +9,18 @@ import {
   normalizeDiagramExportSettings,
   type DiagramExportSettings,
 } from '../diagram/export/diagramExportSettings';
-import { DEFAULT_DIAGRAM_LINE_TYPE, isDiagramLineType, type DiagramLineType } from '../diagram/annotate/lineTypes';
+import {
+  DEFAULT_DIAGRAM_LINE_TYPE,
+  isDiagramLineType,
+  type DiagramLineType,
+} from '../diagram/annotate/lineTypes';
 import { isAnnotationColor } from '../diagram/annotate/annotationColors';
-import { PLAIN_TEXT_STYLE, readTextStyle, sameTextStyle, type TextStyle } from '../diagram/annotate/textStyle';
+import {
+  PLAIN_TEXT_STYLE,
+  readTextStyle,
+  sameTextStyle,
+  type TextStyle,
+} from '../diagram/annotate/textStyle';
 import { circleDrawingMode, type CircleDrawingMode } from '../diagram/annotate/circleDrawing';
 import { isStarFill, type DiagramStarFill } from '../diagram/annotate/starFill';
 import {
@@ -221,7 +230,8 @@ export function readCreasePatternFoldedFigure(stored: unknown): {
   style: PaperExportStyleChoice;
   spread: LayerSpreadOptions | null;
 } {
-  const record = stored && typeof stored === 'object' ? (stored as { style?: unknown; spread?: unknown }) : null;
+  const record =
+    stored && typeof stored === 'object' ? (stored as { style?: unknown; spread?: unknown }) : null;
   const style = record?.style;
   const spread = readLayerSpread(record?.spread);
   return {
@@ -491,16 +501,24 @@ export const useSettingsStore = create<SettingsState>()(
       referencesShowAuxCreases: readOptionalBoolean(REFERENCES_SHOW_AUX_CREASES_KEY),
       paperStyle: readPaperStyleSettings(),
       paperExport: readPaperExportMemory(),
-      creasePatternFoldedFigureStyle: readCreasePatternFoldedFigure(readJson<unknown>(CP_FOLDED_FIGURE_KEY, null)).style,
-      creasePatternFoldedFigureSpread: readCreasePatternFoldedFigure(readJson<unknown>(CP_FOLDED_FIGURE_KEY, null)).spread,
+      creasePatternFoldedFigureStyle: readCreasePatternFoldedFigure(
+        readJson<unknown>(CP_FOLDED_FIGURE_KEY, null)
+      ).style,
+      creasePatternFoldedFigureSpread: readCreasePatternFoldedFigure(
+        readJson<unknown>(CP_FOLDED_FIGURE_KEY, null)
+      ).spread,
       diagramExport: normalizeDiagramExportSettings(readJson<unknown>(DIAGRAM_EXPORT_KEY, null)),
       diagramAnnotateSnap: readBoolean(DIAGRAM_ANNOTATE_SNAP_KEY, true),
       diagramAnnotateLineType: readDiagramAnnotateLineType(),
       diagramAnnotateLineColor: readDiagramAnnotateLineColor(),
-      diagramAnnotateTextStyle: readTextStyle(readJson<unknown>(DIAGRAM_ANNOTATE_TEXT_STYLE_KEY, null)),
+      diagramAnnotateTextStyle: readTextStyle(
+        readJson<unknown>(DIAGRAM_ANNOTATE_TEXT_STYLE_KEY, null)
+      ),
       diagramAnnotateStarFill: readDiagramAnnotateStarFill(),
       diagramAnnotateCircleMode: circleDrawingMode(readString(DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY)),
-      diagramReferencesMarks: normalizePaperExportMarks(readJson<unknown>(DIAGRAM_REFERENCES_MARKS_KEY, null)),
+      diagramReferencesMarks: normalizePaperExportMarks(
+        readJson<unknown>(DIAGRAM_REFERENCES_MARKS_KEY, null)
+      ),
       diagramFoldMergePrecreases: readBoolean(DIAGRAM_FOLD_MERGE_PRECREASES_KEY, true),
       openSettings: (tab) => set({ isSettingsOpen: true, settingsInitialTab: tab ?? null }),
       closeSettings: () => set({ isSettingsOpen: false, settingsInitialTab: null }),
@@ -571,7 +589,11 @@ export const useSettingsStore = create<SettingsState>()(
         set({ diagramAnnotateLineType: value });
       },
       setDiagramAnnotateLineColor: (value) => {
-        if (get().diagramAnnotateLineColor === value || (value !== null && !isAnnotationColor(value))) return;
+        if (
+          get().diagramAnnotateLineColor === value ||
+          (value !== null && !isAnnotationColor(value))
+        )
+          return;
         if (value === null) removeKey(DIAGRAM_ANNOTATE_LINE_COLOR_KEY);
         else writeString(DIAGRAM_ANNOTATE_LINE_COLOR_KEY, value);
         // No event, as for the type: the lines drawn in each colour are
@@ -607,7 +629,10 @@ export const useSettingsStore = create<SettingsState>()(
         const next = normalizePaperExportMarks(value);
         const was = get().diagramReferencesMarks;
         if (next.letters === was.letters && next.highlights === was.highlights) return;
-        if (next.letters === DEFAULT_PAPER_EXPORT_MARKS.letters && next.highlights === DEFAULT_PAPER_EXPORT_MARKS.highlights) {
+        if (
+          next.letters === DEFAULT_PAPER_EXPORT_MARKS.letters &&
+          next.highlights === DEFAULT_PAPER_EXPORT_MARKS.highlights
+        ) {
           removeKey(DIAGRAM_REFERENCES_MARKS_KEY);
         } else writeJson(DIAGRAM_REFERENCES_MARKS_KEY, next);
         // No event: what is pulled under it is counted (`diagram steps pulled from references`' `letters` and `reference_lines`).
@@ -733,7 +758,10 @@ export const useSettingsStore = create<SettingsState>()(
       },
       rememberCreasePatternFoldedFigure: ({ style, spread }) => {
         // `{ style }` alone with no spread: the bytes every build before it wrote.
-        writeJson(CP_FOLDED_FIGURE_KEY, spread ? { style, spread: writeLayerSpread(spread) } : { style });
+        writeJson(
+          CP_FOLDED_FIGURE_KEY,
+          spread ? { style, spread: writeLayerSpread(spread) } : { style }
+        );
         set({ creasePatternFoldedFigureStyle: style, creasePatternFoldedFigureSpread: spread });
       },
       rememberDiagramExport: (settings) => {

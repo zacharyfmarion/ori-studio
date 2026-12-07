@@ -4,9 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import type { SimulatorPullStart } from './pickQuery';
 import { EMPTY_PIN_SET, type PinSet } from './tools/pinSet';
-import type { SimulatorHandChange, SimulatorToolSnapshot, SimulatorToolState } from './tools/toolState';
+import type {
+  SimulatorHandChange,
+  SimulatorToolSnapshot,
+  SimulatorToolState,
+} from './tools/toolState';
 import type { SimulatorGesture } from './tools/types';
-import type { SimulatorFrameView, SimulatorModelView, SimulatorPinOutcome } from './useSimulatorRuntime';
+import type {
+  SimulatorFrameView,
+  SimulatorModelView,
+  SimulatorPinOutcome,
+} from './useSimulatorRuntime';
 import type { SimulatorViewportHandle } from './SimulatorViewport';
 import type { SimulatorRuntime } from './useSimulatorRuntime';
 import {
@@ -43,7 +51,12 @@ const BOX: SimulatorGesture = {
   shift: false,
   touch: false,
 };
-const CLICK: SimulatorGesture = { kind: 'click', point: { x: 5, y: 5 }, shift: false, touch: false };
+const CLICK: SimulatorGesture = {
+  kind: 'click',
+  point: { x: 5, y: 5 },
+  shift: false,
+  touch: false,
+};
 const SHIFT_CLICK: SimulatorGesture = { ...CLICK, shift: true };
 
 /** What a Diagram step would scope its pins by. */
@@ -70,7 +83,10 @@ function fakeRuntime(extra: Partial<SimulatorToolsRuntime> = {}): SimulatorTools
     model: model(),
     gpuActive: true,
     pickFaces: vi.fn(async () => [] as number[]),
-    setPinnedFaces: vi.fn(async (): Promise<SimulatorPinOutcome | null> => ({ applied: 1, dropped: 0 })),
+    setPinnedFaces: vi.fn(async (): Promise<SimulatorPinOutcome | null> => ({
+      applied: 1,
+      dropped: 0,
+    })),
     beginPull: vi.fn(async (): Promise<SimulatorPullStart | null> => 'pulling'),
     movePull: vi.fn(),
     endPull: vi.fn(async () => ({ movedCreases: 4 })),
@@ -84,7 +100,10 @@ function fakeRuntime(extra: Partial<SimulatorToolsRuntime> = {}): SimulatorTools
  * pins, per step. Counts what the binding asks of it.
  */
 function fakeToolState(initialTool: SimulatorToolSnapshot['activeToolId'] = 'pin') {
-  let snapshot: SimulatorToolSnapshot = { activeToolId: initialTool, options: { pinThroughLayers: true } };
+  let snapshot: SimulatorToolSnapshot = {
+    activeToolId: initialTool,
+    options: { pinThroughLayers: true },
+  };
   const pins = new Map<string, PinSet>();
   const listeners = new Set<() => void>();
   const writes: { scope: string; faces: PinSet }[] = [];
@@ -244,8 +263,18 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
     render(options(state.port, { runtime }));
     await settle();
 
-    act(() => tools().runGesture({ kind: 'pull', phase: 'begin', point: { x: 1, y: 1 }, touch: false }, SURFACE));
-    act(() => tools().runGesture({ kind: 'pull', phase: 'end', point: { x: 9, y: 9 }, touch: false }, SURFACE));
+    act(() =>
+      tools().runGesture(
+        { kind: 'pull', phase: 'begin', point: { x: 1, y: 1 }, touch: false },
+        SURFACE
+      )
+    );
+    act(() =>
+      tools().runGesture(
+        { kind: 'pull', phase: 'end', point: { x: 9, y: 9 }, touch: false },
+        SURFACE
+      )
+    );
     await settle();
     act(() => tools().verbs.selectTool('pin', 'rail'));
     act(() => tools().runGesture(BOX, SURFACE));
@@ -260,7 +289,8 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
       'simulator pins cleared',
       'simulator solver recovered',
     ]);
-    for (const entry of tracked) expect(entry.properties).toMatchObject({ surface: 'diagram-pose' });
+    for (const entry of tracked)
+      expect(entry.properties).toMatchObject({ surface: 'diagram-pose' });
   });
 
   it('applies two quick picks in the order they were made, however slowly each is answered', async () => {
@@ -360,7 +390,10 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
 
   it('reports nothing for a pick with no frame to answer from, or a model that went', async () => {
     const state = fakeToolState();
-    const runtime = fakeRuntime({ pickFaces: vi.fn(async () => null), setPinnedFaces: vi.fn(async () => null) });
+    const runtime = fakeRuntime({
+      pickFaces: vi.fn(async () => null),
+      setPinnedFaces: vi.fn(async () => null),
+    });
     render(options(state.port, { runtime }));
 
     act(() => tools().runGesture(BOX, SURFACE));
@@ -532,12 +565,26 @@ describe('useSimulatorToolBinding renders', () => {
 describe('the helpers a host composes', () => {
   it('hands the tools the runtime’s own calls, and nothing else of it', () => {
     const calls = fakeRuntime();
-    const runtime = { ...calls, status: 'ready', reset: vi.fn(), setCamera: vi.fn() } as unknown as SimulatorRuntime;
+    const runtime = {
+      ...calls,
+      status: 'ready',
+      reset: vi.fn(),
+      setCamera: vi.fn(),
+    } as unknown as SimulatorRuntime;
 
     const picked = simulatorToolsRuntime(runtime);
 
     expect(Object.keys(picked).sort()).toEqual(
-      ['beginPull', 'endPull', 'gpuActive', 'model', 'movePull', 'pickFaces', 'releasePose', 'setPinnedFaces'].sort()
+      [
+        'beginPull',
+        'endPull',
+        'gpuActive',
+        'model',
+        'movePull',
+        'pickFaces',
+        'releasePose',
+        'setPinnedFaces',
+      ].sort()
     );
     for (const key of Object.keys(picked) as (keyof SimulatorToolsRuntime)[]) {
       expect(picked[key]).toBe(calls[key]);
@@ -560,7 +607,12 @@ describe('the helpers a host composes', () => {
     // The same three, render after render.
     expect(made).toBe(first);
     const hooks = first;
-    const query = { region: { kind: 'point' as const, x: 1, y: 2 }, cssWidth: 10, cssHeight: 10, depth: 'visible' as const };
+    const query = {
+      region: { kind: 'point' as const, x: 1, y: 2 },
+      cssWidth: 10,
+      cssHeight: 10,
+      depth: 'visible' as const,
+    };
 
     // No viewport yet: nothing drawn, nothing to pick or cancel.
     expect(hooks.pickDrawn(query)).toBeNull();

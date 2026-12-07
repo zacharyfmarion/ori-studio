@@ -60,7 +60,10 @@ const placeable = (step: DiagramStep, readOnly: boolean, phone: boolean) =>
  */
 export function usePageLayers() {
   // The step a disclosure opened, or none, while the selection it was used under lasts.
-  const [disclosed, setDisclosed] = useState<{ open: string | null; selection: string | null } | null>(null);
+  const [disclosed, setDisclosed] = useState<{
+    open: string | null;
+    selection: string | null;
+  } | null>(null);
   const current = useCurrentDiagramPage();
   const document = useWorkspaceStore((state) => state.diagram);
   const selectedId = useWorkspaceStore((state) => state.diagramSelectedStepId);
@@ -72,7 +75,9 @@ export function usePageLayers() {
   const rows = useMemo((): readonly PageLayerRow[] => {
     if (!document || !current) return [];
     const steps = stepsOf(document);
-    const cells = new Map(pages?.layout.pages.flatMap((page) => page.cells).map((cell) => [cell.stepId, cell] as const));
+    const cells = new Map(
+      pages?.layout.pages.flatMap((page) => page.cells).map((cell) => [cell.stepId, cell] as const)
+    );
     return current.page.steps.map((index) => {
       const step = steps[index]!;
       const selected = step.id === selectedId;
@@ -114,7 +119,8 @@ export function usePageLayers() {
       store.selectDiagramStep(stepId);
       const step = store.diagram ? stepById(store.diagram, stepId) : null;
       // On a step the pages cannot place by hand, as there: the step alone.
-      if (step && placeable(step, store.diagramReadOnly, phone)) store.selectDiagramPagesPart('frame');
+      if (step && placeable(step, store.diagramReadOnly, phone))
+        store.selectDiagramPagesPart('frame');
     },
     /**
      * Select part `chosen` of step `stepId`, as a second press on it on the

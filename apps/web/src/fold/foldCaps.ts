@@ -8,11 +8,17 @@
  * Pure: no DOM, no store.
  */
 import type { TFunction } from 'i18next';
-import { foldFaceCapWords, foldFaceCountOf, type FoldFaceCapSubject, type FoldFaceCount } from './foldFaceCap';
+import {
+  foldFaceCapWords,
+  foldFaceCountOf,
+  type FoldFaceCapSubject,
+  type FoldFaceCount,
+} from './foldFaceCap';
 import { foldStackCapWords, foldStackDepthOf, type FoldStackDepth } from './foldStackCap';
 
 /** A refusal of one of the caps, with its counts. */
-export type FoldCap = ({ readonly kind: 'faces' } & FoldFaceCount) | ({ readonly kind: 'stack' } & FoldStackDepth);
+export type FoldCap =
+  ({ readonly kind: 'faces' } & FoldFaceCount) | ({ readonly kind: 'stack' } & FoldStackDepth);
 
 /** What is over a cap: a crease pattern being imported, a stored step, or the fold being made. */
 export type FoldCapSubject = FoldFaceCapSubject;
@@ -26,6 +32,12 @@ export function foldCapOf(refusal: { readonly code: string }): FoldCap | null {
 }
 
 /** A refusal of a cap as a notice says it: its counts, in plain words. */
-export function foldCapWords(t: TFunction, cap: FoldCap, subject: FoldCapSubject): { title: string; text: string } {
-  return cap.kind === 'faces' ? foldFaceCapWords(t, cap, subject) : foldStackCapWords(t, cap, subject);
+export function foldCapWords(
+  t: TFunction,
+  cap: FoldCap,
+  subject: FoldCapSubject
+): { title: string; text: string } {
+  return cap.kind === 'faces'
+    ? foldFaceCapWords(t, cap, subject)
+    : foldStackCapWords(t, cap, subject);
 }

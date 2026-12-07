@@ -30,7 +30,8 @@ export type CpDetectStatus =
   | 'recognized';
 
 export type CpDetectExecutionProvider = 'auto' | 'webgpu' | 'wasm';
-export type CpDetectJunctionSource = 'dense-model' | 'line-arrangement' | 'vertex-refiner-v3' | 'pixel-vertex-v1';
+export type CpDetectJunctionSource =
+  'dense-model' | 'line-arrangement' | 'vertex-refiner-v3' | 'pixel-vertex-v1';
 export type CpDetectLineEvidenceSource = 'source-image' | 'dense-model' | 'pixel-vertex-v1';
 export type CpDetectVertexRefinerProposalMode = 'full-coverage' | 'dense-junction-regions';
 
@@ -242,7 +243,8 @@ export interface CpDetectWorkerRunOptions {
   vertexRefinerBatchSize?: number;
   threshold?: number;
   executionProvider?: CpDetectExecutionProvider;
-  decoderBackend?: 'legacy_v2_decoder' | 'constraint_compiler_v1' | 'legacy_candidate_exact_solve_v1';
+  decoderBackend?:
+    'legacy_v2_decoder' | 'constraint_compiler_v1' | 'legacy_candidate_exact_solve_v1';
   exactSolveTimeoutSeconds?: number;
 }
 

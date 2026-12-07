@@ -33,7 +33,13 @@ describe('ToolHintWindow', () => {
   const render = (el: HTMLElement | null = container) =>
     act(() =>
       root.render(
-        <ToolHintWindow container={el} collapseKey={STORAGE_KEYS.cpToolHintCollapsed} title="Solve Fold Angles" meta="Instructions" ariaLabel="Tool options">
+        <ToolHintWindow
+          container={el}
+          collapseKey={STORAGE_KEYS.cpToolHintCollapsed}
+          title="Solve Fold Angles"
+          meta="Instructions"
+          ariaLabel="Tool options"
+        >
           <p className="probe-body">Pick three creases</p>
         </ToolHintWindow>
       )
@@ -155,7 +161,8 @@ describe('ToolHintWindow', () => {
         </ToolHintWindow>
       )
     );
-  const toggle = () => act(() => windowEl()?.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click());
+  const toggle = () =>
+    act(() => windowEl()?.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click());
   const open = () => document.querySelector('.probe-body') !== null;
 
   it('starts collapsed when told to, and keeps a choice once made', () => {
@@ -228,7 +235,14 @@ describe('ToolHintWindow', () => {
     const show = (el: HTMLElement | null) =>
       act(() =>
         root.render(
-          <ToolHintWindow container={el} collapseKey={STORAGE_KEYS.cpToolHintCollapsed} title="Valley fold" meta="1 setting" ariaLabel="Tool options" onFrame={onFrame}>
+          <ToolHintWindow
+            container={el}
+            collapseKey={STORAGE_KEYS.cpToolHintCollapsed}
+            title="Valley fold"
+            meta="1 setting"
+            ariaLabel="Tool options"
+            onFrame={onFrame}
+          >
             <p />
           </ToolHintWindow>
         )

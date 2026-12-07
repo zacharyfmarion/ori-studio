@@ -23,20 +23,29 @@ import { FieldRow } from '../ui/fieldRows/FieldRow';
 import { NumberRow } from '../ui/fieldRows/NumberRow';
 import { SegmentedRow } from '../ui/fieldRows/SegmentedRow';
 import { SelectRow } from '../ui/fieldRows/SelectRow';
+import { SliderRow } from '../ui/fieldRows/SliderRow';
 import { TextRow } from '../ui/fieldRows/TextRow';
 import { ToggleRow } from '../ui/fieldRows/ToggleRow';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { ToolHintInstructions } from '../ui/tools/ToolHintInstructions';
 import { ToolHintWindow } from '../ui/tools/ToolHintWindow';
 import { FoldCrossSectionPicker } from './FoldCrossSectionPicker';
+import { FoldCreaseCollapseControls } from './creaseCollapse/FoldCreaseCollapseControls';
 import { FoldFlapChips } from './FoldFlapChips';
 import { FoldKindMark } from './FoldKindMark';
 import { FoldRefusalNotice } from './FoldRefusalNotice';
-import { FoldChoiceStepperRow, FoldReverseChoices, FoldReverseKindControl } from './reverse/FoldReverseControls';
+import {
+  FoldChoiceStepperRow,
+  FoldReverseChoices,
+  FoldReverseKindControl,
+} from './reverse/FoldReverseControls';
 import { FoldSinkChoices, FoldSinkLine } from './sink/FoldSinkControls';
 import { hasVertexChoices } from '../../fold/tools/vertex/vertexToolWindow';
 import { FoldVertexChoices, FoldVertexDirection } from './vertex/FoldVertexControls';
 import styles from './FoldToolWindow.module.css';
+
+/** The Locate line list's menu: as tall as the window allows, not the shared cap (`SelectContent.fit`). */
+const LINE_MODE_CONTENT = { fit: 'available' } as const;
 
 /**
  * A choice of a few named ways, under a heading of its own so their names
@@ -127,27 +136,47 @@ export function FoldToolWindow({
   const { t } = useTranslation();
   const phone = useIsPhoneLayout();
   if (!model) return null;
-  if (resolution?.active) return (
-    <ToolHintWindow container={container} collapseKey={STORAGE_KEYS.foldToolHintCollapsed}
-      title={t('tools:fold.order.choose', 'Choose layer order')} meta=""
-      ariaLabel={t('tools:fold.order.choose', 'Choose layer order')} collapsible={false} height={phone ? 'capped' : 'default'} onFrame={onFrame}
-      {...(tool !== undefined ? { startKey: `${tool}:order` } : {})}>
-      <FoldOrderChooser index={resolution.index} count={resolution.count} exact={resolution.exact}
-        error={resolution.failed} movingVaries={resolution.movingVaries}
-        ready={orderReady && !resolution.waiting && !resolution.failed} waiting={resolution.waiting}
-        searching={resolution.searching} searched={resolution.searched}
-        onStep={resolution.step} onBack={resolution.back} onAccept={acceptOrder ?? (() => {})}
-        onSearch={!resolution.exact && resolution.canSearch ? resolution.search : undefined}
-        onStop={resolution.searching ? resolution.stop : undefined} />
-      {inspection && <FoldOrderStacks inspection={inspection} />}
-    </ToolHintWindow>
-  );
+  if (resolution?.active)
+    return (
+      <ToolHintWindow
+        container={container}
+        collapseKey={STORAGE_KEYS.foldToolHintCollapsed}
+        title={t('tools:fold.order.choose', 'Choose layer order')}
+        meta=""
+        ariaLabel={t('tools:fold.order.choose', 'Choose layer order')}
+        collapsible={false}
+        height={phone ? 'capped' : 'default'}
+        onFrame={onFrame}
+        {...(tool !== undefined ? { startKey: `${tool}:order` } : {})}
+      >
+        <FoldOrderChooser
+          index={resolution.index}
+          count={resolution.count}
+          exact={resolution.exact}
+          error={resolution.failed}
+          movingVaries={resolution.movingVaries}
+          ready={orderReady && !resolution.waiting && !resolution.failed}
+          waiting={resolution.waiting}
+          searching={resolution.searching}
+          searched={resolution.searched}
+          onStep={resolution.step}
+          onBack={resolution.back}
+          onAccept={acceptOrder ?? (() => {})}
+          onSearch={!resolution.exact && resolution.canSearch ? resolution.search : undefined}
+          onStop={resolution.searching ? resolution.stop : undefined}
+        />
+        {inspection && <FoldOrderStacks inspection={inspection} />}
+      </ToolHintWindow>
+    );
   const titled = (label: string, shortcut: FoldShortcutId) => {
     const key = keyLabel?.(shortcut);
     return key ? `${label} (${key})` : label;
   };
   // The tool's own key beside its name, so a key that took another tool is seen at once. Not on a phone: no keys.
-  const toolShortcut = tool !== undefined && tool in FOLD_TOOL_SHORTCUTS ? FOLD_TOOL_SHORTCUTS[tool as FoldToolId] : undefined;
+  const toolShortcut =
+    tool !== undefined && tool in FOLD_TOOL_SHORTCUTS
+      ? FOLD_TOOL_SHORTCUTS[tool as FoldToolId]
+      : undefined;
   const toolKey = !phone && toolShortcut ? keyLabel?.(toolShortcut) : undefined;
   const windowTitle = toolKey ? `${model.title} · ${toolKey}` : model.title;
   const {
@@ -157,6 +186,7 @@ export function FoldToolWindow({
     secondLine,
     kind,
     extent,
+    foldAngle,
     movingSide,
     layers,
     refusal,
@@ -168,6 +198,7 @@ export function FoldToolWindow({
     rotate,
     steps,
     repeat,
+    creaseCollapse,
     footer,
   } = model;
 
@@ -203,7 +234,7 @@ export function FoldToolWindow({
           </p>
         ))}
       </div>
-      {/* The sequence tools: the step Unfold to step returns to, or the range Repeat starts with, then Repeat's axis. */}
+      {/* The sequence tools: the step Unfold to step returns to, or the steps Repeat starts and ends with, then Repeat's axis. */}
       {(steps || repeat) && (
         <div className={styles.section} data-fold-sequence="">
           {steps && (
@@ -214,6 +245,16 @@ export function FoldToolWindow({
               disabled={steps.disabled}
               divider={false}
               onChange={steps.set}
+            />
+          )}
+          {repeat?.end && (
+            <SelectRow
+              label={repeat.end.label}
+              value={repeat.end.value}
+              options={repeat.end.options}
+              disabled={repeat.end.disabled}
+              divider={false}
+              onChange={repeat.end.set}
             />
           )}
           {repeat && (
@@ -271,7 +312,12 @@ export function FoldToolWindow({
               <p className={styles.note}>{divide.ratio.readout}</p>
             </>
           )}
-          <Button size="sm" variant="secondary" disabled={divide.clear.disabled} onClick={divide.clear.run}>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={divide.clear.disabled}
+            onClick={divide.clear.run}
+          >
             {divide.clear.label}
           </Button>
         </div>
@@ -285,6 +331,8 @@ export function FoldToolWindow({
             disabled={lineMode.disabled}
             divider={false}
             onChange={lineMode.set}
+            // Every construction in view: nine options outgrow the shared 220px cap, which hid the last one and a half behind a scroll.
+            contentProps={LINE_MODE_CONTENT}
           />
           {/* A crimp's second line, located after the first: a select as the first's is, the names too long for a segment. */}
           {secondLine && (
@@ -301,8 +349,14 @@ export function FoldToolWindow({
       )}
       {freeLineSnap && (
         <div className={styles.section}>
-          <ToggleRow label={freeLineSnap.label} help={freeLineSnap.help} checked={freeLineSnap.checked}
-            disabled={freeLineSnap.disabled} divider={false} onChange={freeLineSnap.set} />
+          <ToggleRow
+            label={freeLineSnap.label}
+            help={freeLineSnap.help}
+            checked={freeLineSnap.checked}
+            disabled={freeLineSnap.disabled}
+            divider={false}
+            onChange={freeLineSnap.set}
+          />
         </div>
       )}
       {/* How Repeat is saved, and how many operations it repeats. */}
@@ -336,6 +390,12 @@ export function FoldToolWindow({
           />
         </div>
       )}
+      {/* Collapse's letter in hand, and what is set: its status line keeps its room. */}
+      {creaseCollapse && (
+        <div className={styles.section}>
+          <FoldCreaseCollapseControls controls={creaseCollapse} />
+        </div>
+      )}
       {kind && (
         <div className={styles.section}>
           <FieldRow label={kind.label} kind="segmented" divider={false} disabled={kind.disabled}>
@@ -349,8 +409,9 @@ export function FoldToolWindow({
                 value: option.value,
                 label: option.label,
                 icon: <FoldKindMark kind={option.value} />,
-                // A letter names nothing to someone who has not met it.
-                tooltip: option.label,
+                // A letter names nothing to someone who has not met it; a kind that cannot fold here says why.
+                tooltip: option.reason ? `${option.label} - ${option.reason}` : option.label,
+                disabled: option.disabled,
               }))}
               onChange={kind.set}
             />
@@ -359,6 +420,29 @@ export function FoldToolWindow({
       )}
       {/* A precrease's extent: the whole line, a segment or a pinch, under a heading of its own so the three names fit. */}
       {extent && <ChoiceSegments<FoldExtentMode> choice={extent} section="extent" />}
+      {/* A valley's or mountain's fold angle, in the slot Extent fills for Precrease: switching them moves nothing above. */}
+      {foldAngle && (
+        <div className={styles.section} data-fold-angle="">
+          <SliderRow
+            label={foldAngle.label}
+            value={foldAngle.value}
+            min={foldAngle.min}
+            max={foldAngle.max}
+            step={foldAngle.step}
+            bigStep={foldAngle.bigStep}
+            range={foldAngle.range}
+            blocked={foldAngle.blocked}
+            detents={foldAngle.detents}
+            format={foldAngle.format}
+            exact={foldAngle.exact}
+            disabled={foldAngle.disabled}
+            divider={false}
+            onCommit={foldAngle.set}
+            onDrag={foldAngle.drag}
+            onEnter={foldAngle.commit}
+          />
+        </div>
+      )}
       {/* Rotate's amount — a part of a turn, or an exact angle — then which way the model turns. */}
       {rotate && (
         <div className={styles.section} data-fold-rotate="">
@@ -417,14 +501,20 @@ export function FoldToolWindow({
           <SelectRow
             label={model.reversePreference.label}
             value={model.reversePreference.value}
-            options={model.reversePreference.options.map((option) => ({ id: option.value, label: option.short }))}
+            options={model.reversePreference.options.map((option) => ({
+              id: option.value,
+              label: option.short,
+            }))}
             disabled={model.reversePreference.disabled}
             divider={false}
             onChange={(value) => {
-              if (value === 'auto' || value === 'inside' || value === 'outside') model.reversePreference?.set(value);
+              if (value === 'auto' || value === 'inside' || value === 'outside')
+                model.reversePreference?.set(value);
             }}
           />
-          {model.reversePreference.note && <p className={styles.note}>{model.reversePreference.note}</p>}
+          {model.reversePreference.note && (
+            <p className={styles.note}>{model.reversePreference.note}</p>
+          )}
         </div>
       )}
       {compound?.kind && (
@@ -449,7 +539,12 @@ export function FoldToolWindow({
       )}
       {movingSide && (
         <div className={styles.section}>
-          <FieldRow label={movingSide.label} kind="static" divider={false} disabled={movingSide.disabled}>
+          <FieldRow
+            label={movingSide.label}
+            kind="static"
+            divider={false}
+            disabled={movingSide.disabled}
+          >
             <Button
               size="sm"
               variant="secondary"
@@ -474,11 +569,25 @@ export function FoldToolWindow({
               model={layers.picker}
               disabled={layers.disabled}
               onToggle={layers.toggle}
+              {...(layers.toggleLayer ? { onToggleLayer: layers.toggleLayer } : {})}
               onHover={layers.hover}
+              {...(layers.hoverLayer ? { onHoverLayer: layers.hoverLayer } : {})}
             />
           ) : (
             <p className={styles.note} role="status">
               {layers.finding}
+            </p>
+          )}
+          {/* Why layers picked as one crease together, while a pick joins several. */}
+          {layers.joined && (
+            <p className={styles.note} data-fold-layers-joined="">
+              {layers.joined}
+            </p>
+          )}
+          {/* A precrease on a 3D state: why its picks crease whole flaps. */}
+          {layers.flatOnly && (
+            <p className={styles.note} data-fold-layers-flat-only="">
+              {layers.flatOnly}
             </p>
           )}
           {layers.picker && <p className={styles.note}>{layers.help}</p>}
@@ -501,7 +610,13 @@ export function FoldToolWindow({
           {tuck.note && <p className={styles.note}>{tuck.note}</p>}
           {tuck.target && <FoldChoiceStepperRow stepper={tuck.target} />}
           {tuck.additional?.map((item) => (
-            <ToggleRow key={item.label} label={item.label} checked={item.checked} disabled={item.disabled} onChange={item.toggle} />
+            <ToggleRow
+              key={item.label}
+              label={item.label}
+              checked={item.checked}
+              disabled={item.disabled}
+              onChange={item.toggle}
+            />
           ))}
           {!resolution && tuck.order && <FoldChoiceStepperRow stepper={tuck.order} />}
         </div>
@@ -524,16 +639,18 @@ export function FoldToolWindow({
           )}
           {footer && (
             <div className={styles.section} data-footer="">
-              <div className={styles.footer}>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  title={titled(footer.cancel.label, footer.cancel.shortcut)}
-                  disabled={footer.cancel.disabled}
-                  onClick={footer.cancel.run}
-                >
-                  {footer.cancel.label}
-                </Button>
+              <div className={styles.footer} data-single={footer.cancel ? undefined : ''}>
+                {footer.cancel && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    title={titled(footer.cancel.label, footer.cancel.shortcut)}
+                    disabled={footer.cancel.disabled}
+                    onClick={footer.cancel.run}
+                  >
+                    {footer.cancel.label}
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="primary"

@@ -20,7 +20,10 @@ export function useFoldSpreadView(source: DiagramFoldStepSource | null, live: bo
           source.render.side,
         ])
       : null;
-  const [read, setRead] = useState<{ key: string; scene: OristudioCpFoldedPaperScene | null } | null>(null);
+  const [read, setRead] = useState<{
+    key: string;
+    scene: OristudioCpFoldedPaperScene | null;
+  } | null>(null);
   useEffect(() => {
     if (!live || !key || !source) return;
     let current = true;
@@ -31,12 +34,17 @@ export function useFoldSpreadView(source: DiagramFoldStepSource | null, live: bo
         try {
           const result = await fold.readFoldStepCapture(session, source, t);
           if (!current) return;
-          if (result.status !== 'ready' || source.render.mode !== 'folded-flat') {
+          // A state that went 3D since has no flat layers to spread: its next capture draws it in 3D.
+          const shown =
+            result.status === 'ready' && !result.input.picture.shown.spatial
+              ? result.input.picture.shown
+              : null;
+          if (!shown || source.render.mode !== 'folded-flat') {
             setRead({ key, scene: null });
             return;
           }
           const { foldScenePattern } = await import('./foldStepPicture');
-          if (current) setRead({ key, scene: foldScenePattern(result.input.picture.shown, source.render.side) });
+          if (current) setRead({ key, scene: foldScenePattern(shown, source.render.side) });
         } finally {
           release();
         }

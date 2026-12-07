@@ -35,7 +35,10 @@ describe('lazyModule', () => {
 
   it('with reload off, imports plainly: a chunk that is not there fails the load and never reloads the page', async () => {
     const missing = new TypeError('Failed to fetch dynamically imported module: /src/x.ts');
-    const importer = vi.fn<() => Promise<{ value: number }>>().mockRejectedValueOnce(missing).mockResolvedValueOnce({ value: 4 });
+    const importer = vi
+      .fn<() => Promise<{ value: number }>>()
+      .mockRejectedValueOnce(missing)
+      .mockResolvedValueOnce({ value: 4 });
     const chunk = lazyModule(importer, { reload: false });
     await expect(chunk.load()).rejects.toBe(missing);
     expect(importMocks.importOrReload).not.toHaveBeenCalled();

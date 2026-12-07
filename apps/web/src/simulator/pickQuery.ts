@@ -49,8 +49,18 @@ export function pickFacesInFrame(
   const drawn = { width: camera.width, height: camera.height };
   const { region } = query;
   if (region.kind === 'point') {
-    const at = scaleRect({ left: region.x, right: region.x, top: region.y, bottom: region.y }, css, drawn);
-    const face = frontmostFaceAt(positions, topology, camera, { x: at.left, y: at.top }, { perspective });
+    const at = scaleRect(
+      { left: region.x, right: region.x, top: region.y, bottom: region.y },
+      css,
+      drawn
+    );
+    const face = frontmostFaceAt(
+      positions,
+      topology,
+      camera,
+      { x: at.left, y: at.top },
+      { perspective }
+    );
     return face === null ? [] : [face];
   }
   const rect = scaleRect(region, css, drawn);
@@ -106,7 +116,10 @@ export function pullRayInFrame(
 }
 
 /** Whether a hit can be pulled, given the nodes the pins hold (null: nothing pinned). */
-export function pullStartFor(hit: SurfaceHit | null, pinnedNodes: Uint8Array | null): SimulatorPullStart {
+export function pullStartFor(
+  hit: SurfaceHit | null,
+  pinnedNodes: Uint8Array | null
+): SimulatorPullStart {
   if (!pinnedNodes) return 'no-pins';
   if (!hit) return 'missed';
   return hit.nodes.every((node) => pinnedNodes[node]) ? 'pinned-face' : 'pulling';

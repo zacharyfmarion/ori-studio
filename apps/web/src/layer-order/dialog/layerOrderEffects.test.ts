@@ -36,6 +36,7 @@ const REQUEST: LayerOrderRequest = {
     xray: false,
     lineStyle: 'color',
     lineWidth: 1,
+    foldAngleDisplay: 'opacity',
   },
   shown: fakeLayerOrderScene(FAKE_LAYER_ORDER_FIGURE, [0, 1, 2, 3], 'front'),
 };
@@ -129,7 +130,10 @@ describe('the inspector’s effect runner', () => {
     expect(h.backend.calls).toContain('commitPreview');
     // Face 3 shows its back from the front: in front of it is its back side, FOLD's -1.
     expect(h.state().rows.committed.map((row) => row.constraint)).toEqual([[2, 3, -1]]);
-    expect(h.track.mock.calls.at(-1)![0]).toMatchObject({ event: 'layer constraint added', properties: { object_count_bucket: '<=1' } });
+    expect(h.track.mock.calls.at(-1)![0]).toMatchObject({
+      event: 'layer constraint added',
+      properties: { object_count_bucket: '<=1' },
+    });
   });
 
   it('drops an answer the model no longer waits on: a preview the sentence moved past', async () => {
@@ -204,7 +208,11 @@ describe('the inspector’s effect runner', () => {
   it('asks nothing for a count slice: the runtime slices between calls', async () => {
     const h = await harness();
     const calls = h.backend.calls.length;
-    runLayerOrderEffects([{ type: 'solutions_slice', generation: 1, by: { picture: 'front' }, limits: FAKE_LIMITS }], h.state(), h.host);
+    runLayerOrderEffects(
+      [{ type: 'solutions_slice', generation: 1, by: { picture: 'front' }, limits: FAKE_LIMITS }],
+      h.state(),
+      h.host
+    );
     runLayerOrderEffects([{ type: 'flash', n: 1 }], h.state(), h.host);
     await settle();
     expect(h.backend.calls.length).toBe(calls);
@@ -220,18 +228,32 @@ describe('the inspector’s effect runner', () => {
     expect(h.failed).toHaveBeenCalledWith(expect.any(WebAssembly.RuntimeError), 'preview');
     h.host.dispatch({ type: 'cancel', at: 5_000 });
     expect(h.close).toHaveBeenCalledTimes(1);
-    expect(h.track.mock.calls.at(-1)![0]).toMatchObject({ event: 'layer order dialog closed', properties: { outcome: 'cancelled' } });
+    expect(h.track.mock.calls.at(-1)![0]).toMatchObject({
+      event: 'layer order dialog closed',
+      properties: { outcome: 'cancelled' },
+    });
   });
 
   it('restores a record that ran out again on the session already open (D10’s Keep trying)', async () => {
     const h = await harness();
-    const restoring: LayerOrderDialogState = { ...h.state(), settle: { kind: 'restoring', request: 99, limits: FAKE_LIMITS } };
-    const engine = { ...h.host.engine, restoreRecord: vi.fn(h.host.engine.restoreRecord) } as LayerOrderSessionEngine;
+    const restoring: LayerOrderDialogState = {
+      ...h.state(),
+      settle: { kind: 'restoring', request: 99, limits: FAKE_LIMITS },
+    };
+    const engine = {
+      ...h.host.engine,
+      restoreRecord: vi.fn(h.host.engine.restoreRecord),
+    } as LayerOrderSessionEngine;
     const reopen = vi.fn();
     runLayerOrderEffects(
       [{ type: 'open', request: 99, how: 'restore', limits: FAKE_LIMITS }],
       restoring,
-      { ...h.host, engine, reopen, request: { ...REQUEST, record: { faces: [], constraints: [], order: [] } } }
+      {
+        ...h.host,
+        engine,
+        reopen,
+        request: { ...REQUEST, record: { faces: [], constraints: [], order: [] } },
+      }
     );
     await settle();
     expect(reopen).not.toHaveBeenCalled();

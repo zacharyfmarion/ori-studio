@@ -112,7 +112,8 @@ const iconButton = (label: string) =>
   container?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) as HTMLButtonElement;
 const display = () => useSettingsStore.getState().paperStyle.display;
 const exported = () => useSettingsStore.getState().paperStyle.export;
-const styleSwitches = (within: ParentNode) => Array.from(within.querySelectorAll('[role="switch"]'));
+const styleSwitches = (within: ParentNode) =>
+  Array.from(within.querySelectorAll('[role="switch"]'));
 
 beforeEach(() => {
   tracked.length = 0;
@@ -138,13 +139,10 @@ describe('PaperSettings', () => {
       'Display style'
     );
     expect(
-      Array.from(rendered.querySelectorAll('[data-testid^="settings-paper-preset-"]')).map(
-        (row) => row.getAttribute('data-testid')
+      Array.from(rendered.querySelectorAll('[data-testid^="settings-paper-preset-"]')).map((row) =>
+        row.getAttribute('data-testid')
       )
-    ).toEqual([
-      'settings-paper-preset-builtin:default',
-      'settings-paper-preset-builtin:diagram',
-    ]);
+    ).toEqual(['settings-paper-preset-builtin:default', 'settings-paper-preset-builtin:diagram']);
     // Two paper swatches and one per pen.
     expect(rendered.querySelectorAll('input[type="color"]')).toHaveLength(9);
     expect(input('Front').value).toBe(DEFAULT_PAPER_STYLE.paper.front);
@@ -154,9 +152,9 @@ describe('PaperSettings', () => {
     expect(dashTrigger('Mountain folds dash').textContent).toBe('Solid');
     expect(dashTrigger('Mountain diagram creases dash').textContent).toBe('Dash-dot');
     // The light is aimed on the disc, which says where it is aimed.
-    expect(
-      rendered.querySelector('.settings-paper-light__disc')?.getAttribute('aria-label')
-    ).toBe('Light direction: azimuth 322°, elevation 43°');
+    expect(rendered.querySelector('.settings-paper-light__disc')?.getAttribute('aria-label')).toBe(
+      'Light direction: azimuth 322°, elevation 43°'
+    );
     // Erode, as a percentage of the sheet.
     expect(input('Erode').value).toBe('0');
     // The aux toggle, the simulations' folds-as-edges switch and the light
@@ -218,8 +216,17 @@ describe('PaperSettings', () => {
         card.getAttribute('data-testid')?.replace('settings-paper-pen-', '')
       );
     };
-    expect(pensUnder('Lines')).toEqual(['Edges', 'Mountain folds', 'Valley folds', 'Auxiliary creases']);
-    expect(pensUnder('Steps')).toEqual(['Mountain diagram creases', 'Valley diagram creases', 'Arrows']);
+    expect(pensUnder('Lines')).toEqual([
+      'Edges',
+      'Mountain folds',
+      'Valley folds',
+      'Auxiliary creases',
+    ]);
+    expect(pensUnder('Steps')).toEqual([
+      'Mountain diagram creases',
+      'Valley diagram creases',
+      'Arrows',
+    ]);
   });
 
   it('edits a diagram-crease pen on its own field, leaving the fold pen alone', () => {
@@ -253,7 +260,9 @@ describe('PaperSettings', () => {
     blur(input('Valley folds width'));
     expect(display().valleyFolds.width).toBe(1.5);
 
-    act(() => findButton('Round', rendered.querySelector('[aria-label="Valley folds cap"]')!).click());
+    act(() =>
+      findButton('Round', rendered.querySelector('[aria-label="Valley folds cap"]')!).click()
+    );
     expect(display().valleyFolds.cap).toBe('round');
 
     act(() => dashTrigger('Valley folds dash').click());
@@ -316,7 +325,9 @@ describe('PaperSettings', () => {
     // Solid by default; the multiples resolve against the pen's own width:
     // 8 2 1 2 at 1.1 px.
     expect(sample('Mountain folds').getAttribute('stroke-dasharray')).toBeNull();
-    expect(sample('Mountain diagram creases').getAttribute('stroke-dasharray')).toBe('8.8 2.2 1.1 2.2');
+    expect(sample('Mountain diagram creases').getAttribute('stroke-dasharray')).toBe(
+      '8.8 2.2 1.1 2.2'
+    );
     // A step's diagram creases, drawn at their own pens the same way.
     expect(sample('Valley diagram creases').getAttribute('stroke')).toBe(
       DEFAULT_PAPER_STYLE.valleyDiagramCreases.color
@@ -360,9 +371,9 @@ describe('PaperSettings', () => {
     expect(input('Edges width').disabled).toBe(true);
     expect(dashTrigger('Edges dash').disabled).toBe(true);
     expect(input('Erode').disabled).toBe(true);
-    expect(
-      rendered.querySelector<HTMLButtonElement>('.settings-paper-light__disc')?.disabled
-    ).toBe(true);
+    expect(rendered.querySelector<HTMLButtonElement>('.settings-paper-light__disc')?.disabled).toBe(
+      true
+    );
     expect(styleSwitches(rendered).map((element) => element.hasAttribute('disabled'))).toEqual([
       true,
       true,
@@ -397,7 +408,10 @@ describe('PaperSettings', () => {
     act(() => findButton('Follow display').click());
     expect(exported()).toBeNull();
     expect(banner().hasAttribute('data-linked')).toBe(true);
-    expect(tracked.at(-1)).toEqual({ event: 'paperExportLinkChanged', properties: { linked: true } });
+    expect(tracked.at(-1)).toEqual({
+      event: 'paperExportLinkChanged',
+      properties: { linked: true },
+    });
   });
 
   /** The display slot has no banner at all: it is nobody's copy. */
@@ -411,9 +425,9 @@ describe('PaperSettings', () => {
     // The default style is the first built-in, with nothing recorded yet.
     expect(chip().textContent).toBe('Default');
     expect(chip().getAttribute('data-state')).toBe('preset');
-    const slotActions = Array.from(rendered.querySelectorAll('.settings-paper__slot-row button')).map(
-      (button) => button.textContent
-    );
+    const slotActions = Array.from(
+      rendered.querySelectorAll('.settings-paper__slot-row button')
+    ).map((button) => button.textContent);
     expect(slotActions).not.toContain('Revert');
     expect(slotActions).not.toContain('Update');
 
@@ -434,9 +448,9 @@ describe('PaperSettings', () => {
   it('offers Update beside Revert for a changed saved preset, and not for a built-in', () => {
     render();
     const buttons = () =>
-      Array.from(container!.querySelectorAll<HTMLButtonElement>('.settings-paper__slot-row button')).map(
-        (button) => button.textContent
-      );
+      Array.from(
+        container!.querySelectorAll<HTMLButtonElement>('.settings-paper__slot-row button')
+      ).map((button) => button.textContent);
     act(() => presetCard('builtin:diagram').click());
     typeInto(input('Erode'), '2.5');
     expect(buttons()).toContain('Revert');
@@ -465,9 +479,7 @@ describe('PaperSettings', () => {
 
   it('draws a thumbnail of each preset’s own style on its card', () => {
     const rendered = render();
-    const cards = Array.from(
-      rendered.querySelectorAll('[data-testid^="settings-paper-preset-"]')
-    );
+    const cards = Array.from(rendered.querySelectorAll('[data-testid^="settings-paper-preset-"]'));
     expect(cards).toHaveLength(2);
     for (const card of cards) {
       // The square, its four creases and the two faces of the little figure.
@@ -544,7 +556,9 @@ describe('PaperSettings', () => {
     await act(async () => presetCard('builtin:diagram').click());
     expect(display()).toEqual(builtInPaperPreset('diagram').style);
     expect(
-      tracked.filter((entry) => entry.event === 'paperPresetUnsavedChanges').map((entry) => entry.properties)
+      tracked
+        .filter((entry) => entry.event === 'paperPresetUnsavedChanges')
+        .map((entry) => entry.properties)
     ).toEqual([
       { slot: 'display', choice: 'cancel' },
       { slot: 'display', choice: 'discard' },

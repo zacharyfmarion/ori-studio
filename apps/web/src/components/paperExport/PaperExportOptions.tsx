@@ -29,6 +29,8 @@ import { SegmentedControl } from '../ui/SegmentedControl';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/Select';
 import { Toggle } from '../ui/Toggle';
 import { PaperStylePicker } from './PaperStylePicker';
+import { ObjSpreadRows } from './ObjSpreadRows';
+import type { PaperObjSpreadBinding } from '../../paperExport/usePaperObjSpread';
 import type { PaperObjExport } from '../../paperExport/paperExportTarget';
 import { objExportUnavailableMessage } from '../../paperExport/saveObjExport';
 
@@ -52,6 +54,7 @@ export function PaperExportOptions({
   fixed,
   styleHint,
   obj,
+  objSpread = null,
 }: {
   draft: PaperExportSettings;
   patch: (next: Partial<PaperExportSettings>) => void;
@@ -68,6 +71,8 @@ export function PaperExportOptions({
   /** Under the style picker: what of the style the picture keeps of its own, or cannot take. */
   styleHint: string | null;
   obj?: PaperObjExport;
+  /** The spread an OBJ is written with, for a mesh whose layers can spread (`PaperExportDialogBinding.objSpread`). */
+  objSpread?: PaperObjSpreadBinding | null;
 }) {
   const { t } = useTranslation();
   const png = draft.format === 'png';
@@ -112,14 +117,24 @@ export function PaperExportOptions({
     return (
       <>
         {formatSection}
+        {draft.format === 'obj' && objSpread && (
+          <section className="export-modal__section">
+            <ObjSpreadRows binding={objSpread} />
+          </section>
+        )}
         <section className="export-modal__section">
           <small className="export-modal__hint">
-            {draft.format === 'obj' ? (obj?.unavailableReason
-              ? objExportUnavailableMessage(obj.unavailableReason, t)
-              : t('dialogs:paperExport.objHint', '3D mesh with UV coordinates from the unfolded paper, ready for texturing in your 3D software.')) : t(
-              'dialogs:paperExport.fixedHint',
-              'This figure is exported as it was saved: its style and page are the ones it was drawn with. Fold it again to export it in a style, at a size and on a page of your choosing.'
-            )}
+            {draft.format === 'obj'
+              ? obj?.unavailableReason
+                ? objExportUnavailableMessage(obj.unavailableReason, t)
+                : t(
+                    'dialogs:paperExport.objHint',
+                    '3D mesh with UV coordinates from the unfolded paper, ready for texturing in your 3D software.'
+                  )
+              : t(
+                  'dialogs:paperExport.fixedHint',
+                  'This figure is exported as it was saved: its style and page are the ones it was drawn with. Fold it again to export it in a style, at a size and on a page of your choosing.'
+                )}
           </small>
         </section>
       </>
@@ -207,9 +222,7 @@ export function PaperExportOptions({
           </small>
         </div>
         <div className="export-modal__field-row">
-          <span className="export-modal__label">
-            {t('dialogs:paperExport.padding', 'Margin')}
-          </span>
+          <span className="export-modal__label">{t('dialogs:paperExport.padding', 'Margin')}</span>
           <NumberField
             label={t('dialogs:paperExport.padding', 'Margin')}
             value={draft.paddingMm}
@@ -286,9 +299,7 @@ export function PaperExportOptions({
         <span className="export-modal__label">{t('dialogs:paperExport.page', 'Page')}</span>
         <div className="export-modal__toggle-row">
           <div className="export-modal__toggle-copy">
-            <span>
-              {t('dialogs:paperExport.transparent', 'Transparent background')}
-            </span>
+            <span>{t('dialogs:paperExport.transparent', 'Transparent background')}</span>
           </div>
           <Toggle
             checked={draft.background === null}

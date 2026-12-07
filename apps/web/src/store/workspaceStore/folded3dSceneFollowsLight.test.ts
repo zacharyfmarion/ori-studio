@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaperScene } from '@treemaker/origami-simulator';
-import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from '../../cp-workspace/folded/folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from '../../paper3d/folded3dCamera';
 import {
   resetFolded3dRenderModels,
   setFolded3dRenderModel,
@@ -35,10 +35,7 @@ import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { useSettingsStore } from '../settingsStore';
 import { useWorkspaceStore } from './store';
 
-const FIXTURES = join(
-  dirname(fileURLToPath(import.meta.url)),
-  '../../cp-workspace/folded/__fixtures__'
-);
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../paper3d/__fixtures__');
 const RENDER_MODEL: OristudioCpFolded3dRenderModel = JSON.parse(
   readFileSync(join(FIXTURES, 'hinge_90.rendermodel.json'), 'utf8')
 );
@@ -66,7 +63,9 @@ const TOLERANCES = {
   overlap_area_relative: 1e-9,
 };
 
-function spatial(overrides: Partial<OristudioCpFoldedFigureEntry> = {}): OristudioCpFoldedFigureEntry {
+function spatial(
+  overrides: Partial<OristudioCpFoldedFigureEntry> = {}
+): OristudioCpFoldedFigureEntry {
   const folded3d = {
     model: MODEL,
     diagnostics: { tolerances: TOLERANCES },
@@ -106,8 +105,9 @@ const stored = (): OristudioCpFoldedFigureEntry => {
 
 /** The distinct shades the picture's faces carry — every one 1 when it is unlit. */
 const shades = (scene: PaperScene | null | undefined): number[] =>
-  [...new Set((scene?.items ?? []).flatMap((item) => (item.kind === 'face' ? [item.shade] : [])))]
-    .sort((a, b) => a - b);
+  [
+    ...new Set((scene?.items ?? []).flatMap((item) => (item.kind === 'face' ? [item.shade] : []))),
+  ].sort((a, b) => a - b);
 
 const unlit = { ...DEFAULT_PAPER_STYLE.light, enabled: false };
 
@@ -156,7 +156,9 @@ describe('a 3D figure’s stored picture follows the light', () => {
     const before = stored().scene;
     useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#ff0000');
     expect(stored().scene).toBe(before);
-    useWorkspaceStore.getState().setOristudioCpFoldedFigureAppearance('spatial-1', 'paper.back', '#0000ff');
+    useWorkspaceStore
+      .getState()
+      .setOristudioCpFoldedFigureAppearance('spatial-1', 'paper.back', '#0000ff');
     expect(stored().scene).toBe(before);
   });
 

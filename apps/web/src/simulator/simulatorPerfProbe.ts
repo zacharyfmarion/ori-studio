@@ -90,8 +90,7 @@ export interface SimulatorProbeSnapshot {
  */
 function engineTag(): string {
   const tauri =
-    typeof window !== 'undefined' &&
-    ('__TAURI_INTERNALS__' in window || '__TAURI__' in window);
+    typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window);
   const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
   const engine = /\bChrome\//.test(ua)
     ? 'chromium'

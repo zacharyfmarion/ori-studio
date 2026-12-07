@@ -1,5 +1,5 @@
 import type { CameraUniforms, PaperScene } from '@treemaker/origami-simulator';
-import type { Folded3dMesh } from '../cp-workspace/folded/folded3dMesh';
+import type { Folded3dMesh } from '../paper3d/folded3dMesh';
 import type { PaperStyle } from '../lib/paper/paperStyle';
 
 export interface SpatialCaptureRequest {
@@ -25,10 +25,9 @@ export async function captureSpatialScene(
         reject(new DOMException('Capture cancelled', 'AbortError'));
         return;
       }
-      const worker = new Worker(
-        new URL('./spatialCapture.worker.ts', import.meta.url),
-        { type: 'module' }
-      );
+      const worker = new Worker(new URL('./spatialCapture.worker.ts', import.meta.url), {
+        type: 'module',
+      });
       let settled = false;
       const finish = (error: Error | null, scene: PaperScene | null = null) => {
         if (settled) return;
@@ -39,8 +38,7 @@ export async function captureSpatialScene(
         if (error) reject(error);
         else resolve(scene);
       };
-      const abort = () =>
-        finish(new DOMException('Capture cancelled', 'AbortError'));
+      const abort = () => finish(new DOMException('Capture cancelled', 'AbortError'));
       const timer = setTimeout(
         () => finish(raster ? new Error('Spatial capture timed out') : null),
         12_000

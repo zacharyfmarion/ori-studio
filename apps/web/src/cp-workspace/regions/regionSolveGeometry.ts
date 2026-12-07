@@ -262,9 +262,7 @@ export function pinnedFoldVertexIds(
  * reason: it crossed a JSON boundary, and a malformed one has to come back as a
  * refusal rather than an exception.
  */
-export function foldVerticesCoords(
-  foldJson: string
-): (readonly [number, number])[] | null {
+export function foldVerticesCoords(foldJson: string): (readonly [number, number])[] | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(foldJson);
@@ -308,5 +306,3 @@ export function foldEdgesVertices(foldJson: string): (readonly [number, number])
   }
   return out;
 }
-
-

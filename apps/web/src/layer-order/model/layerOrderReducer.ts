@@ -16,6 +16,14 @@
  * commits that list as one undo step; a one-object sentence is the same
  * check it always was.
  *
+ * A plain click on one of the subject's faces adds without Add (`clickAdd`):
+ * the click completes the sentence, and the sentence is added the moment its
+ * check fits, exactly as Add would add it.
+ *
+ * While the Hold still pin is pressed (`hold_armed`), a pick on a pane holds
+ * its face still instead, and never touches the sentence: one undo step, the
+ * pose started over, the pin let go. Its rules are `layerOrderHold.ts`'s.
+ *
  * **Every action is one undo step** (plan, "The inspector's behaviour";
  * `LayerUndoEntry`): each edit to the sentence, Add, a row's trash, Clear all
  * and a solution step. Undo of a sentence edit brings the sentence back with
@@ -71,7 +79,24 @@ import {
   undoTarget,
   type LayerHistoryMove,
 } from './layerOrderHistory';
-import { rowGroupByKey, rowGroupsOf, rowParts, withoutRow, type LayerRowKey } from './layerOrderRowGroups';
+import {
+  armedAsOpened,
+  armedHold,
+  heldMoveOf,
+  heldPutBack,
+  heldViewOf,
+  holdPoseOf,
+  previewedHold,
+  sameHeld,
+  sameTurn,
+} from './layerOrderHold';
+import {
+  rowGroupByKey,
+  rowGroupsOf,
+  rowParts,
+  withoutRow,
+  type LayerRowKey,
+} from './layerOrderRowGroups';
 import {
   EMPTY_SENTENCE,
   activateSlot,
@@ -79,6 +104,7 @@ import {
   candidatesOf,
   clearSentence,
   clearSlot,
+  clickFace,
   constraintKey,
   groundClick,
   keepOpenObjects,
@@ -93,11 +119,14 @@ import {
 } from './layerOrderSentence';
 import {
   LAYER_TURN_STEP_DEG,
+  wrapTurn,
   type LayerCarriedRow,
   type LayerClash,
   type LayerExplainState,
   type LayerCommitAsk,
   type LayerCommittedRow,
+  type LayerHeld,
+  type LayerHoldState,
   type LayerOrderAction,
   type LayerOrderDialogInit,
   type LayerOrderDialogState,
@@ -118,15 +147,22 @@ const NO_ROWS: LayerRows = { committed: [], carried: [] };
  * open): the previews, and the session's own (`lastPreview`). A step keeps
  * the can't-fits ({@link cantFitsOnly}).
  */
-const NO_PREVIEWS = { previews: {}, lastPreview: null } satisfies Pick<LayerOrderDialogState, 'previews' | 'lastPreview'>;
+const NO_PREVIEWS = { previews: {}, lastPreview: null } satisfies Pick<
+  LayerOrderDialogState,
+  'previews' | 'lastPreview'
+>;
 
 /**
  * The previews a step leaves: a can't-fit, with its explain, is the list's and
  * the creases', whatever order is on screen; a fit carries the stacks it
  * would show, which a step has moved past, and goes.
  */
-function cantFitsOnly(previews: LayerOrderDialogState['previews']): LayerOrderDialogState['previews'] {
-  return Object.fromEntries(Object.entries(previews).filter(([, entry]) => entry.kind === 'cant_fit'));
+function cantFitsOnly(
+  previews: LayerOrderDialogState['previews']
+): LayerOrderDialogState['previews'] {
+  return Object.fromEntries(
+    Object.entries(previews).filter(([, entry]) => entry.kind === 'cant_fit')
+  );
 }
 
 function openLimits(how: LayerOrderDialogState['how']): LayerOrderLimits {
@@ -160,21 +196,51 @@ export function initLayerOrderDialog(init: LayerOrderDialogInit): LayerOrderStep
     settle: { kind: 'settled' },
     reviewRows: null,
     sentence: EMPTY_SENTENCE,
+    clickAdd: null,
     pointedVerb: null,
     ...NO_PREVIEWS,
     blocked: null,
     solutions: freshSolutions(true, 0),
     hover: { face: null, slot: null, row: null, reason: false },
-    view: { side: init.side ?? 'front', xray: init.xray, openSpots: false, turnDeg: wrapTurn(init.turnDeg ?? 0) },
+    view: {
+      side: init.side ?? 'front',
+      xray: init.xray,
+      openSpots: false,
+      turnDeg: wrapTurn(init.turnDeg ?? 0),
+    },
     hostTurn: { side: init.side ?? 'front', deg: wrapTurn(init.turnDeg ?? 0) },
+    hold: initialHold(init),
     flash: null,
     baseline: null,
   };
   return { state, effects: [{ type: 'open', request: 1, how, limits }] };
 }
 
+/**
+ * The pin as the dialog opens, holding the host's face by its spot: null
+ * when the host offers none. It is let go, even for a host that asks for it
+ * pressed: nothing can be picked before the session opens (`armedAsOpened`).
+ */
+function initialHold(init: LayerOrderDialogInit): LayerHoldState | null {
+  if (!init.hold) return null;
+  const { face, spot, restTurnDeg, restSide, armed } = init.hold;
+  const held: LayerHeld = { face, spot };
+  return {
+    armed: false,
+    armOnOpen: armed,
+    preview: null,
+    held,
+    opened: held,
+    restTurnDeg: wrapTurn(restTurnDeg),
+    restSide,
+  };
+}
+
 /** One action: the next state, and the effects to run. */
-export function layerOrderReducer(state: LayerOrderDialogState, action: LayerOrderAction): LayerOrderStep {
+export function layerOrderReducer(
+  state: LayerOrderDialogState,
+  action: LayerOrderAction
+): LayerOrderStep {
   if (state.phase.kind === 'closed') return { state, effects: [] };
   const effects: LayerOrderEffect[] = [];
   const next = reduce(state, action, effects);
@@ -225,7 +291,10 @@ export function sentenceCandidates(
 }
 
 /** The list a sentence's preview checks: the committed constraints, then its candidates. */
-export function previewListOf(rows: LayerRows, candidates: readonly LayerConstraint[]): LayerConstraint[] {
+export function previewListOf(
+  rows: LayerRows,
+  candidates: readonly LayerConstraint[]
+): LayerConstraint[] {
   return [...committedConstraints(rows), ...candidates];
 }
 
@@ -289,7 +358,11 @@ function request(state: LayerOrderDialogState): [number, LayerOrderDialogState] 
 // ---------------------------------------------------------------------------
 // The reducer
 
-function reduce(state: LayerOrderDialogState, action: LayerOrderAction, effects: LayerOrderEffect[]): LayerOrderDialogState {
+function reduce(
+  state: LayerOrderDialogState,
+  action: LayerOrderAction,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
   switch (action.type) {
     case 'opened':
       return opened(state, action.request, action.facts, effects);
@@ -325,7 +398,10 @@ function reduce(state: LayerOrderDialogState, action: LayerOrderAction, effects:
           limits: LAYER_ORDER_COUNT_SLICE,
         });
       }
-      return { ...state, solutions: { ...positionedAt(solutions, action.position, action.by), count } };
+      return {
+        ...state,
+        solutions: { ...positionedAt(solutions, action.position, action.by), count },
+      };
     }
     case 'solutions_positioned':
       if (action.generation !== state.solutions.generation) return state;
@@ -334,20 +410,47 @@ function reduce(state: LayerOrderDialogState, action: LayerOrderAction, effects:
       return stepped(state, action, effects);
     case 'engine_lost': {
       // Try again opens as the session last did (Keep trying's limits included), not the defaults.
-      const limits = state.phase.kind === 'opening' ? state.phase.limits : (state.openedLimits ?? openLimits(state.how));
-      return { ...state, phase: { kind: 'failed', limits, unavailable: action.unavailable === true } };
+      const limits =
+        state.phase.kind === 'opening'
+          ? state.phase.limits
+          : (state.openedLimits ?? openLimits(state.how));
+      const lost = armedHold(state, false);
+      return {
+        ...lost,
+        phase: { kind: 'failed', limits, unavailable: action.unavailable === true },
+        clickAdd: null,
+      };
     }
 
-    case 'face_hovered':
-      return state.hover.face === action.face ? state : { ...state, hover: { ...state.hover, face: action.face } };
-    case 'face_picked':
-      if (!builderLive(state)) return state;
-      return edited(
-        state,
-        withSentence(state, pickFace(state.sentence, state.open, action.face, action.origin, state.figure?.letterRank))
-      );
+    case 'face_hovered': {
+      const hovered =
+        state.hover.face === action.face
+          ? state
+          : { ...state, hover: { ...state.hover, face: action.face } };
+      // Only the crease pattern previews a hold: the folded pane's would move the face under the pointer.
+      return action.origin === 'pattern' ? previewedHold(hovered, action.face) : hovered;
+    }
+    case 'face_picked': {
+      // The pin pressed: a pick on a pane holds its face, and never touches the sentence (D3).
+      if (state.hold?.armed && (action.origin === 'pattern' || action.origin === 'folded')) {
+        return heldPicked(state, action.face, effects);
+      }
+      // A plain click's add in flight takes no picks: its sentence is about to clear.
+      if (!builderLive(state) || state.clickAdd !== null) return state;
+      const { face, origin } = action;
+      const ranks = state.figure?.letterRank;
+      if (!action.adds)
+        return edited(
+          state,
+          withSentence(state, pickFace(state.sentence, state.open, face, origin, ranks))
+        );
+      const click = clickFace(state.sentence, state.open, face, origin, ranks);
+      const next = edited(state, withSentence(state, click.sentence));
+      return click.adds ? { ...next, clickAdd: 'checking' } : next;
+    }
     case 'ground_clicked':
-      if (!builderLive(state)) return state;
+      // The pin pressed: no paper holds nothing, and the sentence stays.
+      if (state.hold?.armed || !builderLive(state) || state.clickAdd !== null) return state;
       return edited(state, withSentence(state, groundClick(state.sentence)));
     case 'slot_activated':
       // Which slot the next pick fills is no edit: it changes no word of the sentence.
@@ -360,28 +463,40 @@ function reduce(state: LayerOrderDialogState, action: LayerOrderAction, effects:
       if (!builderLive(state)) return state;
       return edited(state, withSentence(state, removeObject(state.sentence, action.face)));
     case 'slot_hovered':
-      return state.hover.slot === action.slot ? state : { ...state, hover: { ...state.hover, slot: action.slot } };
+      return state.hover.slot === action.slot
+        ? state
+        : { ...state, hover: { ...state.hover, slot: action.slot } };
     case 'sentence_cleared':
       if (!builderLive(state)) return state;
       // Clear starts afresh: a sentence built again is reported again if it is blocked.
-      return { ...withoutStepRanOut(edited(state, withSentence(state, clearSentence(state.sentence)))), blocked: null };
+      return {
+        ...withoutStepRanOut(edited(state, withSentence(state, clearSentence(state.sentence)))),
+        blocked: null,
+      };
     case 'verb_pointed':
       return state.pointedVerb === action.verb ? state : { ...state, pointedVerb: action.verb };
-    case 'verb_set':
+    case 'verb_set': {
       if (!builderLive(state)) return state;
       // An edit like a pick: the line is the sentence's check now, a step's running out let go.
+      const sentence = setVerb(state.sentence, action.verb);
+      const next = { ...state, sentence, pointedVerb: null };
       return withoutStepRanOut(
-        edited(state, { ...state, sentence: setVerb(state.sentence, action.verb), pointedVerb: null })
+        edited(state, sentence === state.sentence ? next : letGoOfClick(next))
       );
+    }
     case 'reason_hovered':
-      return state.hover.reason === action.on ? state : { ...state, hover: { ...state.hover, reason: action.on } };
+      return state.hover.reason === action.on
+        ? state
+        : { ...state, hover: { ...state.hover, reason: action.on } };
     case 'add':
       return add(state, effects);
     case 'keep_trying':
       return keepTryingAgain(state, effects);
 
     case 'row_hovered':
-      return state.hover.row === action.key ? state : { ...state, hover: { ...state.hover, row: action.key } };
+      return state.hover.row === action.key
+        ? state
+        : { ...state, hover: { ...state.hover, row: action.key } };
     case 'row_clicked':
       return rowClicked(state, action.key);
     case 'row_removed':
@@ -393,26 +508,21 @@ function reduce(state: LayerOrderDialogState, action: LayerOrderAction, effects:
     case 'clear_all':
       return clearAll(state, effects);
 
-    case 'side_set': {
+    case 'side_set':
       if (state.view.side === action.side) return state;
-      // Round3 `setSide`: the flash and the hovered spot go; the sentence stays, and reads from the new side.
-      const next: LayerOrderDialogState = {
-        ...state,
-        view: { ...state.view, side: action.side },
-        flash: null,
-        pointedVerb: null,
-        hover: { ...state.hover, face: null },
-      };
-      return repositioned(state, next, effects);
-    }
+      return repositioned(state, onSide(state, action.side), effects);
     case 'xray_set':
       if (state.view.xray === action.on) return state;
       return repositioned(state, { ...state, view: { ...state.view, xray: action.on } }, effects);
     case 'open_spots_set':
-      return state.view.openSpots === action.on ? state : { ...state, view: { ...state.view, openSpots: action.on } };
+      return state.view.openSpots === action.on
+        ? state
+        : { ...state, view: { ...state.view, openSpots: action.on } };
     case 'turned':
       // A lens, as Side and X-ray are: nothing the engine answers changes, and nothing goes on the history.
       return { ...state, view: { ...state.view, turnDeg: turnedBy(state, action.direction) } };
+    case 'hold_armed':
+      return armedHold(state, action.on);
     case 'step':
       return step(state, action.direction, effects);
     case 'flash_ended':
@@ -429,10 +539,16 @@ function reduce(state: LayerOrderDialogState, action: LayerOrderAction, effects:
       // open the dialog reported.
       const { phase } = state;
       if (phase.kind === 'refused') {
-        effects.push({ type: 'track', fact: closedFact(state, 'refused', action.at, phase.refusal.code) });
+        effects.push({
+          type: 'track',
+          fact: closedFact(state, 'refused', action.at, phase.refusal.code),
+        });
       } else if (phase.kind === 'failed') {
         // A load failure is the browser's (offline, say), not the engine crashing.
-        effects.push({ type: 'track', fact: closedFact(state, phase.unavailable ? 'unavailable' : 'crashed', action.at) });
+        effects.push({
+          type: 'track',
+          fact: closedFact(state, phase.unavailable ? 'unavailable' : 'crashed', action.at),
+        });
       } else if (state.reportedOpen) {
         effects.push({ type: 'track', fact: closedFact(state, 'cancelled', action.at) });
       }
@@ -442,16 +558,62 @@ function reduce(state: LayerOrderDialogState, action: LayerOrderAction, effects:
   }
 }
 
-function withSentence(state: LayerOrderDialogState, sentence: LayerSentence): LayerOrderDialogState {
+function withSentence(
+  state: LayerOrderDialogState,
+  sentence: LayerSentence
+): LayerOrderDialogState {
   if (sentence === state.sentence) return state;
   // A pick closes the verb menu and lets go of the reason (Round3 `setSubject`, `setObject`), and of a
   // step's running out: the line is the sentence's now, and the message never comes back stale.
-  return withoutStepRanOut({ ...state, sentence, pointedVerb: null, hover: { ...state.hover, reason: false } });
+  return letGoOfClick(
+    withoutStepRanOut({
+      ...state,
+      sentence,
+      pointedVerb: null,
+      hover: { ...state.hover, reason: false },
+    })
+  );
+}
+
+/**
+ * Another edit of the sentence lets go of a plain click's add still waiting
+ * on its check: what it asked to add is no longer the sentence. One already
+ * committing lands whatever happens (`committed`).
+ */
+function letGoOfClick(state: LayerOrderDialogState): LayerOrderDialogState {
+  return state.clickAdd === 'checking' ? { ...state, clickAdd: null } : state;
+}
+
+/**
+ * The view turned to `side`, Round3 `setSide`: the flash and the hovered spot
+ * go; the sentence stays, and reads from the new side. So it says something
+ * else now, which a plain click waiting on its check did not ask to add.
+ */
+function onSide(
+  state: LayerOrderDialogState,
+  side: LayerOrderDialogState['view']['side']
+): LayerOrderDialogState {
+  if (state.view.side === side) return state;
+  return letGoOfClick({
+    ...state,
+    view: { ...state.view, side },
+    flash: null,
+    pointedVerb: null,
+    hover: { ...state.hover, face: null },
+  });
 }
 
 /** The solutions of a new generation: nothing counted, read or proved yet. */
 function freshSolutions(runs: boolean, generation: number): LayerOrderDialogState['solutions'] {
-  return { runs, generation, count: null, position: null, positionBy: null, step: { kind: 'idle' }, ended: NO_PROVED_ENDS };
+  return {
+    runs,
+    generation,
+    count: null,
+    position: null,
+    positionBy: null,
+    step: { kind: 'idle' },
+    ended: NO_PROVED_ENDS,
+  };
 }
 
 /** A step that ran out, said: let go, so the hint line is the builder's again (E9). */
@@ -488,13 +650,23 @@ function sentenceEntryOf(state: LayerOrderDialogState): LayerSentenceEntry {
 /** The list, the order on screen, the restore's settling and the sentence, as an entry holds them. */
 function listEntryOf(state: LayerOrderDialogState): Extract<LayerUndoEntry, { kind: 'list' }> {
   // A clash comes back to be explained again, if at all, not mid-explain.
-  const settle: LayerSettle = state.settle.kind === 'clash' ? { ...state.settle, explain: null } : state.settle;
-  return { kind: 'list', rows: state.rows, order: state.shownOrder, settle, ...sentenceEntryOf(state) };
+  const settle: LayerSettle =
+    state.settle.kind === 'clash' ? { ...state.settle, explain: null } : state.settle;
+  return {
+    kind: 'list',
+    rows: state.rows,
+    order: state.shownOrder,
+    settle,
+    ...sentenceEntryOf(state),
+  };
 }
 
 /** Two orders the engine said, packed, the same. */
 function sameOrder(a: LayerOrderBits | null, b: LayerOrderBits | null): boolean {
-  return a === b || (a !== null && b !== null && a.length === b.length && a.every((byte, i) => byte === b[i]));
+  return (
+    a === b ||
+    (a !== null && b !== null && a.length === b.length && a.every((byte, i) => byte === b[i]))
+  );
 }
 
 /**
@@ -503,9 +675,15 @@ function sameOrder(a: LayerOrderBits | null, b: LayerOrderBits | null): boolean 
  * is active, and a pick that changes nothing, are no step. It goes on at
  * once, even while a commit or a step is in flight (`landed`).
  */
-function edited(before: LayerOrderDialogState, after: LayerOrderDialogState): LayerOrderDialogState {
+function edited(
+  before: LayerOrderDialogState,
+  after: LayerOrderDialogState
+): LayerOrderDialogState {
   if (sameSentence(before.sentence, after.sentence)) return after;
-  return { ...after, history: recorded(after.history, { kind: 'sentence', ...sentenceEntryOf(before) }) };
+  return {
+    ...after,
+    history: recorded(after.history, { kind: 'sentence', ...sentenceEntryOf(before) }),
+  };
 }
 
 /**
@@ -515,7 +693,9 @@ function edited(before: LayerOrderDialogState, after: LayerOrderDialogState): La
  * still wait on it (D10).
  */
 function movedOn(state: LayerOrderDialogState): LayerOrderDialogState {
-  return state.commit.kind === 'timed_out' && state.commit.via !== 'settle' ? { ...state, commit: { kind: 'idle' } } : state;
+  return state.commit.kind === 'timed_out' && state.commit.via !== 'settle'
+    ? { ...state, commit: { kind: 'idle' } }
+    : state;
 }
 
 /**
@@ -525,7 +705,10 @@ function movedOn(state: LayerOrderDialogState): LayerOrderDialogState {
  * block reported; otherwise it brings back the one it had (D21's "once per
  * sentence").
  */
-function restoredSentence(state: LayerOrderDialogState, entry: LayerSentenceEntry): LayerOrderDialogState {
+function restoredSentence(
+  state: LayerOrderDialogState,
+  entry: LayerSentenceEntry
+): LayerOrderDialogState {
   const restored = withSentence(state, keepOpenObjects(entry.sentence, state.open));
   const key = blockedKeyOf(restored);
   const same = key !== null && key === blockedKeyOf(state);
@@ -563,10 +746,19 @@ function repositioned(
 // ---------------------------------------------------------------------------
 // Opening
 
-function reopen(state: LayerOrderDialogState, limits: LayerOrderLimits, effects: LayerOrderEffect[]): LayerOrderDialogState {
-  const [id, next] = request(state);
+function reopen(
+  state: LayerOrderDialogState,
+  limits: LayerOrderLimits,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
+  const [id, next] = request(armedHold(state, false));
   effects.push({ type: 'open', request: id, how: state.how, limits });
-  return { ...next, phase: { kind: 'opening', request: id, limits }, lastPreview: null };
+  return {
+    ...next,
+    phase: { kind: 'opening', request: id, limits },
+    lastPreview: null,
+    clickAdd: null,
+  };
 }
 
 function opened(
@@ -612,7 +804,8 @@ function opened(
   const generation = state.solutions.generation + 1;
 
   const next: LayerOrderDialogState = {
-    ...state,
+    // The history goes, so a hold the pin moved goes back with it, at the host's look.
+    ...heldPutBack(state),
     nextRowId,
     phase: { kind: 'open' },
     figure: {
@@ -620,6 +813,7 @@ function opened(
       frontUp: facts.frontUp,
       overlapping: overlappingFaces(facts.faces, facts.stacks.front),
       letterRank: letterRanksOf(facts.faces, facts.letterOrder),
+      holds: facts.holds,
     },
     openedOn: facts.openedOn,
     openedLimits: limits,
@@ -630,8 +824,12 @@ function opened(
     history: emptyHistory(),
     commit: { kind: 'idle' },
     settle,
-    reviewRows: reviewRowsFor(state.review, carried.map((row) => row.id)),
+    reviewRows: reviewRowsFor(
+      state.review,
+      carried.map((row) => row.id)
+    ),
     sentence: EMPTY_SENTENCE,
+    clickAdd: null,
     pointedVerb: null,
     ...NO_PREVIEWS,
     solutions: freshSolutions(runs, generation),
@@ -647,7 +845,8 @@ function opened(
       fact: dialogOpenedFact(state.surface, facts.faces, solutionsBucket(null, runs)),
     });
   }
-  return next;
+  // The session can offer the pin now: a host that asked for it pressed gets it pressed, once.
+  return armedAsOpened(next);
 }
 
 // ---------------------------------------------------------------------------
@@ -661,11 +860,19 @@ function askPreview(
   effects: LayerOrderEffect[]
 ): LayerOrderDialogState {
   const [id, asked] = request(state);
-  effects.push({ type: 'preview', request: id, constraints: previewListOf(asked.rows, candidates), limits });
+  effects.push({
+    type: 'preview',
+    request: id,
+    constraints: previewListOf(asked.rows, candidates),
+    limits,
+  });
   return {
     ...asked,
     lastPreview: id,
-    previews: { ...asked.previews, [candidatesKey(candidates)]: { kind: 'pending', request: id, candidates, limits } },
+    previews: {
+      ...asked.previews,
+      [candidatesKey(candidates)]: { kind: 'pending', request: id, candidates, limits },
+    },
   };
 }
 
@@ -694,7 +901,10 @@ function askExplain(
   });
   return {
     ...asked,
-    previews: { ...asked.previews, [candidatesKey(candidates)]: { ...entry, explain: { kind: 'pending', request: id, limits } } },
+    previews: {
+      ...asked.previews,
+      [candidatesKey(candidates)]: { ...entry, explain: { kind: 'pending', request: id, limits } },
+    },
   };
 }
 
@@ -706,7 +916,8 @@ function askExplain(
 function blockedKeyOf(state: LayerOrderDialogState): string | null {
   const { subject, verb } = state.sentence;
   if (subject === null) return null;
-  const fromFront = state.view.side === 'front' ? verb : verb === 'in_front_of' ? 'behind' : 'in_front_of';
+  const fromFront =
+    state.view.side === 'front' ? verb : verb === 'in_front_of' ? 'behind' : 'in_front_of';
   return `${subject}:${fromFront}`;
 }
 
@@ -716,21 +927,28 @@ function blockedKeyOf(state: LayerOrderDialogState): string | null {
  * step, undo and redo change neither, so the same sentence blocked again
  * after one is not counted again. The bucket is the objects at its block.
  */
-function reportBlocked(state: LayerOrderDialogState, effects: LayerOrderEffect[]): LayerOrderDialogState {
+function reportBlocked(
+  state: LayerOrderDialogState,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
   const key = blockedKeyOf(state);
   // The subject or the verb changed: the next block is a new sentence's.
-  const current = state.blocked !== null && state.blocked !== key ? { ...state, blocked: null } : state;
+  const current =
+    state.blocked !== null && state.blocked !== key ? { ...state, blocked: null } : state;
   const chosen = chosenPreview(current);
   if (chosen?.kind !== 'cant_fit' || key === null || current.blocked === key) return current;
-  effects.push({ type: 'track', fact: constraintBlockedFact(current.rows.committed.length, current.sentence.objects.length) });
+  effects.push({
+    type: 'track',
+    fact: constraintBlockedFact(current.rows.committed.length, current.sentence.objects.length),
+  });
   return { ...current, blocked: key };
 }
 
 /**
  * After every action: a complete sentence the order on screen has no preview
  * for gets one (the one the folded pane shows, with the menu's pointed verb),
- * a can't-fit on display is explained, and the sentence's block is reported
- * once.
+ * a can't-fit on display is explained, a plain click's add moves on, and the
+ * sentence's block is reported once.
  */
 function reconcile(state: LayerOrderDialogState, effects: LayerOrderEffect[]): LayerOrderStep {
   let next = state;
@@ -741,14 +959,48 @@ function reconcile(state: LayerOrderDialogState, effects: LayerOrderEffect[]): L
     }
     next = askExplain(next, effects);
   }
+  next = clickAdded(next, effects);
   return { state: reportBlocked(next, effects), effects };
 }
 
-function previewKeyFor(state: LayerOrderDialogState, match: (entry: LayerPreviewEntry) => boolean): string | null {
+/**
+ * A plain click's add waiting on its check (`clickAdd`), once nothing else is
+ * in flight: the sentence's check with its own verb is asked if it has none;
+ * a fit is added as Add adds it, with the check's token, and the add is then
+ * committing until it lands; a can't-fit or a check that ran out lets go, and
+ * the hint line says why, as it does for a sentence built for Add.
+ */
+function clickAdded(
+  state: LayerOrderDialogState,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
+  if (state.clickAdd !== 'checking') return state;
+  if (!builderLive(state)) return { ...state, clickAdd: null };
+  if (!quiet(state)) return state;
+  const candidates = sentenceCandidates(state);
+  if (!candidates) return { ...state, clickAdd: null };
+  const entry = state.previews[candidatesKey(candidates)];
+  if (!entry) return askPreview(state, candidates, LAYER_ORDER_LIMITS.preview, effects);
+  if (entry.kind === 'pending') return state;
+  if (entry.kind !== 'fits') return { ...state, clickAdd: null };
+  const added = add(state, effects);
+  return added.commit.kind === 'pending'
+    ? { ...added, clickAdd: 'adding' }
+    : { ...added, clickAdd: null };
+}
+
+function previewKeyFor(
+  state: LayerOrderDialogState,
+  match: (entry: LayerPreviewEntry) => boolean
+): string | null {
   return Object.keys(state.previews).find((key) => match(state.previews[key]!)) ?? null;
 }
 
-function previewed(state: LayerOrderDialogState, id: number, facts: LayerPreviewFacts): LayerOrderDialogState {
+function previewed(
+  state: LayerOrderDialogState,
+  id: number,
+  facts: LayerPreviewFacts
+): LayerOrderDialogState {
   const key = previewKeyFor(state, (entry) => entry.kind === 'pending' && entry.request === id);
   if (key === null) return state;
   const entry = state.previews[key] as Extract<LayerPreviewEntry, { kind: 'pending' }>;
@@ -769,7 +1021,12 @@ function previewed(state: LayerOrderDialogState, id: number, facts: LayerPreview
       // The creases alone refuse one of its constraints: nothing to explain. Otherwise the
       // explain is asked once the entry is on display (`askExplain`).
       const explain: LayerExplainState = candidate
-        ? { kind: 'done', constraints: [alone!], faces: [candidate[0], candidate[1]], minimal: true }
+        ? {
+            kind: 'done',
+            constraints: [alone!],
+            faces: [candidate[0], candidate[1]],
+            minimal: true,
+          }
         : { kind: 'none' };
       result = { kind: 'cant_fit', candidates, constraints: facts.constraints, explain };
       break;
@@ -784,17 +1041,26 @@ function previewed(state: LayerOrderDialogState, id: number, facts: LayerPreview
  * null when explain has more to find. A proof naming nothing means the only
  * candidate, as it always did with one object.
  */
-function aloneIndex(proof: readonly number[], committed: number, candidates: number): number | null {
+function aloneIndex(
+  proof: readonly number[],
+  committed: number,
+  candidates: number
+): number | null {
   if (proof.length === 0) return candidates === 1 ? committed : null;
   const index = proof[0]!;
   const one = proof.every((named) => named === index);
   return one && index >= committed && index < committed + candidates ? index : null;
 }
 
-function explained(state: LayerOrderDialogState, id: number, facts: LayerExplainFacts): LayerOrderDialogState {
+function explained(
+  state: LayerOrderDialogState,
+  id: number,
+  facts: LayerExplainFacts
+): LayerOrderDialogState {
   const key = previewKeyFor(
     state,
-    (entry) => entry.kind === 'cant_fit' && entry.explain.kind === 'pending' && entry.explain.request === id
+    (entry) =>
+      entry.kind === 'cant_fit' && entry.explain.kind === 'pending' && entry.explain.request === id
   );
   if (key !== null) {
     const entry = state.previews[key] as Extract<LayerPreviewEntry, { kind: 'cant_fit' }>;
@@ -814,24 +1080,37 @@ function explained(state: LayerOrderDialogState, id: number, facts: LayerExplain
       facts.verdict === 'clash'
         ? facts.constraints.map((index) => listRows[index]).filter((rowId) => rowId !== undefined)
         : settle.rows;
-    return { ...state, settle: { kind: 'clash', rows: clashing.filter((rowId) => live.has(rowId)), explain: null } };
+    return {
+      ...state,
+      settle: { kind: 'clash', rows: clashing.filter((rowId) => live.has(rowId)), explain: null },
+    };
   }
   return state;
 }
 
 /** The smallest clashing set explain found; when it couldn't (out of time, or no verdict), the check's own set, not minimal. */
-function clashOf(facts: LayerExplainFacts, checked: readonly number[], list: readonly LayerConstraint[]): LayerClash {
+function clashOf(
+  facts: LayerExplainFacts,
+  checked: readonly number[],
+  list: readonly LayerConstraint[]
+): LayerClash {
   if (facts.verdict === 'clash') {
     return { constraints: facts.constraints, faces: facts.faces, minimal: facts.minimal };
   }
-  const named = checked.map((index) => list[index]).filter((c): c is LayerConstraint => c !== undefined);
+  const named = checked
+    .map((index) => list[index])
+    .filter((c): c is LayerConstraint => c !== undefined);
   return { constraints: checked, faces: constraintFaces(named), minimal: false };
 }
 
 // ---------------------------------------------------------------------------
 // Commits: Add, remove, undo, redo, Clear all (Round3 `commit`)
 
-function ask(state: LayerOrderDialogState, commitAsk: LayerCommitAsk, effects: LayerOrderEffect[]): LayerOrderDialogState {
+function ask(
+  state: LayerOrderDialogState,
+  commitAsk: LayerCommitAsk,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
   const [id, next] = request(state);
   effects.push({
     type: 'commit',
@@ -846,10 +1125,21 @@ function ask(state: LayerOrderDialogState, commitAsk: LayerCommitAsk, effects: L
 }
 
 /** A change to the list only, with no new list to commit: carried rows, which the order never depends on. */
-function landNow(state: LayerOrderDialogState, rows: LayerRows, history: LayerOrderDialogState['history']): LayerOrderDialogState {
+function landNow(
+  state: LayerOrderDialogState,
+  rows: LayerRows,
+  history: LayerOrderDialogState['history']
+): LayerOrderDialogState {
   // The hovered row stays hovered while any of its constraints remains.
-  const stillThere = state.hover.row === null || rowGroupByKey(rowGroupsOf(rows, state.figure), state.hover.row) !== null;
-  return { ...state, rows, history, hover: stillThere ? state.hover : { ...state.hover, row: null } };
+  const stillThere =
+    state.hover.row === null ||
+    rowGroupByKey(rowGroupsOf(rows, state.figure), state.hover.row) !== null;
+  return {
+    ...state,
+    rows,
+    history,
+    hover: stillThere ? state.hover : { ...state.hover, row: null },
+  };
 }
 
 /** Each of `a`'s limits or `b`'s, whichever goes further. */
@@ -876,9 +1166,15 @@ function add(state: LayerOrderDialogState, effects: LayerOrderEffect[]): LayerOr
   const searchAfterTimeout = entry?.kind === 'timed_out' && ADD_AFTER_PREVIEW_TIMEOUT;
   if (!entry || (entry.kind !== 'fits' && !searchAfterTimeout)) return state;
   const held = entry.kind === 'fits' && entry.request === state.lastPreview;
-  const limits = held ? LAYER_ORDER_LIMITS.commit : widestLimits(LAYER_ORDER_LIMITS.commit, entry.limits);
+  const limits = held
+    ? LAYER_ORDER_LIMITS.commit
+    : widestLimits(LAYER_ORDER_LIMITS.commit, entry.limits);
   let nextRowId = state.nextRowId;
-  const added = entry.candidates.map((constraint): LayerCommittedRow => ({ kind: 'committed', id: nextRowId++, constraint }));
+  const added = entry.candidates.map((constraint): LayerCommittedRow => ({
+    kind: 'committed',
+    id: nextRowId++,
+    constraint,
+  }));
   const rows = { ...state.rows, committed: [...state.rows.committed, ...added] };
   return ask(
     { ...state, nextRowId, blocked: null },
@@ -899,21 +1195,28 @@ function add(state: LayerOrderDialogState, effects: LayerOrderEffect[]): LayerOr
 }
 
 /** A new undo step, `entry`, once what is asked lands. */
-function newEntry(state: LayerOrderDialogState, entry: LayerUndoEntry): { move: LayerHistoryMove<LayerUndoEntry>; at: number } {
+function newEntry(
+  state: LayerOrderDialogState,
+  entry: LayerUndoEntry
+): { move: LayerHistoryMove<LayerUndoEntry>; at: number } {
   return { move: { kind: 'record', entry }, at: state.history.past.length };
 }
 
 function committed(
-  state: LayerOrderDialogState,
+  before: LayerOrderDialogState,
   action: Extract<LayerOrderAction, { type: 'committed' }>,
   effects: LayerOrderEffect[]
 ): LayerOrderDialogState {
-  const { commit } = state;
-  if (commit.kind !== 'pending' || commit.request !== action.request) return state;
+  const { commit } = before;
+  if (commit.kind !== 'pending' || commit.request !== action.request) return before;
+  // A plain click's add is over once its commit answers, whatever it answers.
+  const byClick = commit.via === 'add' && before.clickAdd === 'adding';
+  const state: LayerOrderDialogState = byClick ? { ...before, clickAdd: null } : before;
   const { facts } = action;
   const { request: _request, kind: _kind, ...commitAsk } = commit;
 
-  if (facts.verdict === 'timed_out') return { ...state, commit: { kind: 'timed_out', ...commitAsk } };
+  if (facts.verdict === 'timed_out')
+    return { ...state, commit: { kind: 'timed_out', ...commitAsk } };
   if (facts.verdict === 'cant_fit') {
     if (commit.via !== 'settle') {
       // A list that fit once fits again with the creases unchanged; nothing to do but stay as we were.
@@ -921,16 +1224,29 @@ function committed(
     }
     // The rows still clash after a removal: mark the check's set, and find the smallest (D10).
     const [id, next] = request({ ...state, commit: { kind: 'idle' } });
-    const rows = facts.constraints.map((index) => commit.listRows[index]).filter((rowId) => rowId !== undefined);
-    effects.push({ type: 'explain', request: id, constraints: commit.constraints, limits: LAYER_ORDER_LIMITS.explain });
-    return { ...next, settle: { kind: 'clash', rows, explain: { request: id, listRows: commit.listRows } } };
+    const rows = facts.constraints
+      .map((index) => commit.listRows[index])
+      .filter((rowId) => rowId !== undefined);
+    effects.push({
+      type: 'explain',
+      request: id,
+      constraints: commit.constraints,
+      limits: LAYER_ORDER_LIMITS.explain,
+    });
+    return {
+      ...next,
+      settle: { kind: 'clash', rows, explain: { request: id, listRows: commit.listRows } },
+    };
   }
 
   const open = openIndexOf(facts.openPairs);
   // The sentence the commit was asked with is still on screen: an edit since is newer, and stays.
   const untouched = sameSentence(commit.sentence, state.sentence);
   const history = landed(state.history, commit.at, commit.move);
-  if ((commit.via === 'undo' || commit.via === 'redo') && sameCommitted(commit.rows.committed, state.rows.committed)) {
+  if (
+    (commit.via === 'undo' || commit.via === 'redo') &&
+    sameCommitted(commit.rows.committed, state.rows.committed)
+  ) {
     return orderPutBack(state, commit, facts, history, untouched, effects);
   }
   let sentence = state.sentence;
@@ -951,7 +1267,8 @@ function committed(
       shownOrder: facts.order,
       commit: { kind: 'idle' },
       // Undo and redo bring back the restore's settling on the other side of the entry (D10).
-      settle: commit.via === 'settle' ? { kind: 'settled' } : (commit.restore?.settle ?? state.settle),
+      settle:
+        commit.via === 'settle' ? { kind: 'settled' } : (commit.restore?.settle ?? state.settle),
       sentence,
       pointedVerb: commit.via === 'add' ? null : state.pointedVerb,
       ...NO_PREVIEWS,
@@ -967,7 +1284,14 @@ function committed(
   if (commit.via === 'add') {
     const { verb, subjectOrigin, objects } = commit.sentence;
     const objectOrigin = objectOriginOf(commit.sentence);
-    const fact = constraintAddedFact(verb, subjectOrigin ?? 'pattern', objectOrigin ?? 'pattern', objects.length);
+    const addedBy = byClick ? 'click' : 'button';
+    const fact = constraintAddedFact(
+      verb,
+      subjectOrigin ?? 'pattern',
+      objectOrigin ?? 'pattern',
+      objects.length,
+      addedBy
+    );
     effects.push({ type: 'track', fact });
   }
   return next;
@@ -998,13 +1322,23 @@ function orderPutBack(
       previews: cantFitsOnly(state.previews),
       lastPreview: null,
       // Another order on screen: nothing a step proved holds of it (E9).
-      solutions: { ...state.solutions, position: null, positionBy: null, step: { kind: 'idle' }, ended: NO_PROVED_ENDS },
+      solutions: {
+        ...state.solutions,
+        position: null,
+        positionBy: null,
+        step: { kind: 'idle' },
+        ended: NO_PROVED_ENDS,
+      },
     },
     commit.rows,
     history
   );
   if (commit.restore && untouched) next = restoredSentence(next, commit.restore);
-  effects.push({ type: 'solutions_position', generation: next.solutions.generation, by: currentStepBy(next) });
+  effects.push({
+    type: 'solutions_position',
+    generation: next.solutions.generation,
+    by: currentStepBy(next),
+  });
   return flashed(next, facts.changed, effects);
 }
 
@@ -1017,7 +1351,11 @@ function sameSentence(a: LayerSentence, b: LayerSentence): boolean {
   );
 }
 
-function flashed(state: LayerOrderDialogState, changed: LayerChangedSpots, effects: LayerOrderEffect[]): LayerOrderDialogState {
+function flashed(
+  state: LayerOrderDialogState,
+  changed: LayerChangedSpots,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
   if (!hasChangedSpots(changed)) return { ...state, flash: null };
   const n = state.flashes + 1;
   effects.push({ type: 'flash', n });
@@ -1029,8 +1367,13 @@ function flashed(state: LayerOrderDialogState, changed: LayerChangedSpots, effec
  * every constraint the row shows (D21), as one undo step, and the other rows
  * keep their places (`withoutRow`).
  */
-function rowRemoved(state: LayerOrderDialogState, key: LayerRowKey, effects: LayerOrderEffect[]): LayerOrderDialogState {
-  if (state.phase.kind !== 'open' || !quiet(state) || state.settle.kind === 'restoring') return state;
+function rowRemoved(
+  state: LayerOrderDialogState,
+  key: LayerRowKey,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
+  if (state.phase.kind !== 'open' || !quiet(state) || state.settle.kind === 'restoring')
+    return state;
   const { rows } = state;
   const target = withoutRow(rows, key, state.figure);
   if (target.committed.length < rows.committed.length) {
@@ -1074,10 +1417,15 @@ function settleAfterRemoval(
   effects: LayerOrderEffect[]
 ): LayerOrderDialogState {
   // A clashing set none of whose rows went still clashes: there is nothing to re-check.
-  if (state.settle.kind === 'clash' && !state.settle.rows.some((rowId) => removed.has(rowId))) return state;
+  if (state.settle.kind === 'clash' && !state.settle.rows.some((rowId) => removed.has(rowId)))
+    return state;
   const settle =
     state.settle.kind === 'clash'
-      ? { ...state.settle, rows: state.settle.rows.filter((rowId) => !removed.has(rowId)), explain: null }
+      ? {
+          ...state.settle,
+          rows: state.settle.rows.filter((rowId) => !removed.has(rowId)),
+          explain: null,
+        }
       : state.settle;
   const listed = state.rows.carried.filter(applicable);
   if (listed.length === 0) return { ...state, settle: { kind: 'settled' } };
@@ -1124,20 +1472,43 @@ export function canTravel(state: LayerOrderDialogState): boolean {
  * relative step back stuck or landed on another picture). With the same list
  * and the same order, all of it comes back at once.
  */
-function travel(state: LayerOrderDialogState, way: 'undo' | 'redo', effects: LayerOrderEffect[]): LayerOrderDialogState {
+function travel(
+  state: LayerOrderDialogState,
+  way: 'undo' | 'redo',
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
   if (!canTravel(state)) return state;
   const target = way === 'undo' ? undoTarget(state.history) : redoTarget(state.history);
   if (!target) return state;
   const at = state.history.past.length;
   if (target.kind === 'sentence') {
     const move = { kind: way, present: { kind: 'sentence', ...sentenceEntryOf(state) } } as const;
-    return restoredSentence({ ...movedOn(state), history: landed(state.history, at, move) }, target);
+    return restoredSentence(
+      { ...movedOn(state), history: landed(state.history, at, move) },
+      target
+    );
   }
-  const present: LayerUndoEntry = target.kind === 'list' ? listEntryOf(state) : { kind: 'step', order: state.shownOrder };
+  if (target.kind === 'held') {
+    // The held face and its pose come back at once: a hold asks nothing of the engine.
+    const { hold } = state;
+    if (!hold) return state;
+    const move = { kind: way, present: heldEntryOf(state, hold.held) } as const;
+    const next = {
+      ...movedOn(state),
+      hold: { ...hold, held: target.held },
+      history: landed(state.history, at, move),
+    };
+    return posed(state, next, target.side, target.turnDeg, effects);
+  }
+  const present: LayerUndoEntry =
+    target.kind === 'list' ? listEntryOf(state) : { kind: 'step', order: state.shownOrder };
   const move = { kind: way, present } as const;
   const rows = target.kind === 'list' ? target.rows : state.rows;
   const restore = target.kind === 'list' ? target : null;
-  if (sameCommitted(rows.committed, state.rows.committed) && (target.order === null || sameOrder(target.order, state.shownOrder))) {
+  if (
+    sameCommitted(rows.committed, state.rows.committed) &&
+    (target.order === null || sameOrder(target.order, state.shownOrder))
+  ) {
     // Nothing for the engine to do: carried rows, a sentence, a settling.
     const moved = landNow(movedOn(state), rows, landed(state.history, at, move));
     return restore ? restoredSentence({ ...moved, settle: restore.settle }, restore) : moved;
@@ -1162,11 +1533,15 @@ function travel(state: LayerOrderDialogState, way: 'undo' | 'redo', effects: Lay
 }
 
 /** Round3 `clearAll`: every row goes, carried ones included, as one entry undo puts back. */
-function clearAll(state: LayerOrderDialogState, effects: LayerOrderEffect[]): LayerOrderDialogState {
+function clearAll(
+  state: LayerOrderDialogState,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
   if (state.phase.kind !== 'open' || state.settle.kind !== 'settled' || !quiet(state)) return state;
   if (state.rows.committed.length === 0 && state.rows.carried.length === 0) return state;
   const entry = listEntryOf(state);
-  if (state.rows.committed.length === 0) return landNow(movedOn(state), NO_ROWS, recorded(state.history, entry));
+  if (state.rows.committed.length === 0)
+    return landNow(movedOn(state), NO_ROWS, recorded(state.history, entry));
   return ask(
     state,
     {
@@ -1197,7 +1572,10 @@ function rowClicked(state: LayerOrderDialogState, key: LayerRowKey): LayerOrderD
 // ---------------------------------------------------------------------------
 // Keep trying (D8, D10)
 
-function keepTryingAgain(state: LayerOrderDialogState, effects: LayerOrderEffect[]): LayerOrderDialogState {
+function keepTryingAgain(
+  state: LayerOrderDialogState,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
   const { phase, settle, commit } = state;
   if (phase.kind === 'refused') {
     if (phase.refusal.code !== 'session_timed_out') return state;
@@ -1208,7 +1586,11 @@ function keepTryingAgain(state: LayerOrderDialogState, effects: LayerOrderEffect
   if (commit.kind === 'timed_out') {
     const { kind: _kind, ...commitAsk } = commit;
     // A token commit can't run out, so this is a search: send it again, later.
-    return ask(state, { ...commitAsk, token: null, limits: keepTryingLimits(commit.limits) }, effects);
+    return ask(
+      state,
+      { ...commitAsk, token: null, limits: keepTryingLimits(commit.limits) },
+      effects
+    );
   }
   if (settle.kind === 'timed_out') {
     const [id, next] = request(state);
@@ -1219,7 +1601,8 @@ function keepTryingAgain(state: LayerOrderDialogState, effects: LayerOrderEffect
   // A step that ran out (E9), the newest on the line, before a sentence's check: the same way again,
   // later, going on from what it proved.
   const ranOut = state.solutions.step;
-  if (ranOut.kind === 'timed_out') return step(state, ranOut.direction, effects, keepTryingLimits(ranOut.limits));
+  if (ranOut.kind === 'timed_out')
+    return step(state, ranOut.direction, effects, keepTryingLimits(ranOut.limits));
   const entry = displayedPreview(state);
   if (entry?.kind === 'timed_out' && quiet(state)) {
     return askPreview(state, entry.candidates, keepTryingLimits(entry.limits), effects);
@@ -1247,12 +1630,25 @@ function step(
   if (state.phase.kind !== 'open' || state.settle.kind !== 'settled' || !quiet(state)) return state;
   const by = currentStepBy(state);
   const [id, next] = request(movedOn(state));
-  effects.push({ type: 'step', request: id, generation: state.solutions.generation, by, direction, limits });
-  const move: LayerHistoryMove<LayerUndoEntry> = { kind: 'record', entry: { kind: 'step', order: state.shownOrder } };
+  effects.push({
+    type: 'step',
+    request: id,
+    generation: state.solutions.generation,
+    by,
+    direction,
+    limits,
+  });
+  const move: LayerHistoryMove<LayerUndoEntry> = {
+    kind: 'record',
+    entry: { kind: 'step', order: state.shownOrder },
+  };
   const at = state.history.past.length;
   return {
     ...next,
-    solutions: { ...next.solutions, step: { kind: 'pending', request: id, direction, by, limits, move, at } },
+    solutions: {
+      ...next.solutions,
+      step: { kind: 'pending', request: id, direction, by, limits, move, at },
+    },
   };
 }
 
@@ -1274,7 +1670,11 @@ function stepped(
     return { ...state, solutions: { ...state.solutions, step: { kind: 'end', direction }, ended } };
   }
   if (facts.verdict === 'timed_out') {
-    const step = { kind: 'timed_out', direction: pending.direction, limits: pending.limits } as const;
+    const step = {
+      kind: 'timed_out',
+      direction: pending.direction,
+      limits: pending.limits,
+    } as const;
     return { ...state, solutions: { ...state.solutions, step } };
   }
   // The order on screen changed, and no constraint did: the fits go (the session's preview too), a
@@ -1304,6 +1704,67 @@ function stepped(
 }
 
 // ---------------------------------------------------------------------------
+// The Hold still pin (D2–D5; its rules in `layerOrderHold.ts`)
+
+/** The held face and the pose on screen, as an undo entry holds them. */
+function heldEntryOf(
+  state: LayerOrderDialogState,
+  held: LayerHeld
+): Extract<LayerUndoEntry, { kind: 'held' }> {
+  return { kind: 'held', held, side: state.view.side, turnDeg: state.view.turnDeg };
+}
+
+/**
+ * `next` posed at `side` and `turnDeg`, from `before`: turned to that side
+ * as Side turns the view (`onSide`), and the stepper's position read again
+ * when what it steps by changed.
+ */
+function posed(
+  before: LayerOrderDialogState,
+  next: LayerOrderDialogState,
+  side: LayerOrderDialogState['view']['side'],
+  turnDeg: number,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
+  return repositioned(before, onSide({ ...next, view: { ...next.view, turnDeg } }, side), effects);
+}
+
+/**
+ * A pick on a pane while the pin is pressed (D3): its face held still by the
+ * spot inside it, as one undo step, with the pose started over (D5): from
+ * the host's rest side of a fold from the face (its front, unless the host
+ * says otherwise), at the host's rest turn. The pin lets go. A face with no
+ * pose, or a pick while a change is in flight or a restore runs, holds
+ * nothing and the pin stays pressed; the face held already, at that pose,
+ * only lets the pin go.
+ */
+function heldPicked(
+  state: LayerOrderDialogState,
+  face: LayerFace,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
+  const { hold } = state;
+  const pose = holdPoseOf(state, face);
+  if (!hold || !pose || !canTravel(state)) return state;
+  const view = heldViewOf(pose, state.hostTurn.side, hold);
+  const held: LayerHeld = { face, spot: pose.spot };
+  const letGo: LayerHoldState = { ...hold, armed: false, preview: null };
+  if (
+    sameHeld(held, hold.held) &&
+    view.side === state.view.side &&
+    sameTurn(view.turnDeg, state.view.turnDeg)
+  ) {
+    return { ...state, hold: letGo };
+  }
+  const next: LayerOrderDialogState = movedOn({
+    ...state,
+    hold: { ...letGo, held },
+    history: recorded(state.history, heldEntryOf(state, hold.held)),
+  });
+  return posed(state, next, view.side, view.turnDeg, effects);
+}
+
+// ---------------------------------------------------------------------------
 // Apply and Cancel (spec §6.8; D10, D16)
 
 /** Why Apply waits, or null when it can apply. */
@@ -1321,16 +1782,25 @@ export function applyBlocker(
   return null;
 }
 
-function apply(state: LayerOrderDialogState, at: number, effects: LayerOrderEffect[]): LayerOrderDialogState {
+function apply(
+  state: LayerOrderDialogState,
+  at: number,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
   if (applyBlocker(state) !== null || !state.shown || !state.baseline) return state;
   const constraints = committedConstraints(state.rows);
   const keepCarried = state.rows.carried.map((row) => row.facts.index);
-  const unchanged = applyChangedNothing(state.baseline, { constraints, carried: keepCarried, stacks: state.shown });
+  // A hold the pin moved always writes (the plan's build decision 8): the host folds again from its
+  // face, seeded with the order on screen, and its turn is in that fold's terms.
+  const held = heldMoveOf(state);
+  const unchanged =
+    held === null &&
+    applyChangedNothing(state.baseline, { constraints, carried: keepCarried, stacks: state.shown });
   // A turn alone writes no record (D16): the host turns its picture, and that is all.
   effects.push({
     type: 'apply',
-    result: unchanged ? { kind: 'no_change' } : { kind: 'changed', constraints, keepCarried },
-    turnDeg: appliedTurn(state),
+    result: unchanged ? { kind: 'no_change' } : { kind: 'changed', constraints, keepCarried, held },
+    turnDeg: held ? held.turnDeg : appliedTurn(state),
   });
   effects.push({ type: 'track', fact: closedFact(state, unchanged ? 'unchanged' : 'applied', at) });
   return { ...state, phase: { kind: 'closed', outcome: 'applied' } };
@@ -1343,25 +1813,34 @@ function closedFact(
   refusal: LayerOrderRefusalCode | null = null
 ): LayerOrderFact {
   const { solutions, view } = state;
-  const count = solutions.count ? (view.xray ? solutions.count.orders : solutions.count[view.side]) : null;
+  const count = solutions.count
+    ? view.xray
+      ? solutions.count.orders
+      : solutions.count[view.side]
+    : null;
   return dialogClosedFact(
     outcome,
     state.rows.committed.length,
     solutionsBucket(count, solutions.runs),
     at - state.openedAt,
     refusal,
-    appliedTurn(state) !== null
+    rotatedAtClose(state)
   );
 }
 
 // ---------------------------------------------------------------------------
 // The turn
 
-/** An angle in degrees, in [0, 360). */
-function wrapTurn(degrees: number): number {
-  const wrapped = ((degrees % 360) + 360) % 360;
-  // A hair under a whole turn, from float drift, is no turn.
-  return wrapped > 360 - 1e-9 ? 0 : wrapped;
+/**
+ * Whether Rotate left the folded pane turned as the dialog closes: from the
+ * host's turn; or, with a hold the pin moved, from the rest turn a pick
+ * starts that hold's pose at (D5).
+ */
+function rotatedAtClose(state: LayerOrderDialogState): boolean {
+  const { hold } = state;
+  const held = heldMoveOf(state);
+  if (hold && held) return !sameTurn(held.turnDeg, hold.restTurnDeg);
+  return appliedTurn(state) !== null;
 }
 
 /**

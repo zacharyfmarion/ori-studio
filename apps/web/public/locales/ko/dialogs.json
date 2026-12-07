@@ -131,6 +131,7 @@
     "refreshAllMessage": "새로 고침은 한 번에 실행 취소할 수 있지만, 그 전에 실행 취소한 작업은 더 이상 다시 실행할 수 없습니다.",
     "refreshAllTitle": "{{total}}개 단계를 새로 고칠까요?",
     "replacePictureTitle": "그림 바꾸기",
+    "titleBlockPatternTitle": "전개도 업로드",
     "uploadPicturesTitle": "그림 업로드",
     "uploadPictureTitle": "그림 업로드"
   },
@@ -306,14 +307,19 @@
     "title": "접기 시퀀스 내보내기"
   },
   "foldImport": {
+    "batch": {
+      "stopped": "{{name}}에서 중단됨 ({{total}}개 중 {{number}}번째 파일)."
+    },
     "browse": "또는 클릭하여 찾아보기",
     "browseTouch": "또는 탭하여 찾아보기",
     "collapseTitle": "전개도에서 접기",
     "drop": ".cp, .fold, .ori, .orh 파일을 끌어다 놓으세요",
+    "dropFiles": ".cp, .fold, .ori, .orh 파일을 끌어다 놓으세요 (여러 개 가능)",
     "editFigure": "편집의 접힌 모델",
     "editFigureNote": "편집에서 접은 전개도와 찾아낸 층 순서",
     "fix": {
-      "searchLonger": "더 오래 찾기"
+      "searchLonger": "더 오래 찾기",
+      "skipFile": "이 파일 건너뛰기"
     },
     "fromEdit": "편집에서",
     "pickTitle": "전개도 가져오기",
@@ -348,6 +354,10 @@
         "text": "편집의 접힌 모델에 모든 층이 어떻게 놓이는지가 담겨 있지 않습니다. 편집에서 다시 접은 뒤 그것에서 시작하세요.",
         "title": "접힌 모델이 불완전합니다"
       },
+      "fileTooLarge": {
+        "text": "{{name}}은(는) 64MiB를 넘어 가져올 수 없습니다.",
+        "title": "파일이 너무 큽니다"
+      },
       "foldedForm": {
         "text": "이 FOLD 파일은 이미 접힌 종이를 나타냅니다. 대신 평평한 전개도를 가져오세요.",
         "title": "전개도가 아닌 접힌 형태"
@@ -355,6 +365,9 @@
       "layerOrder": {
         "text": "이 층 순서를 적용하지 못했습니다. 아무것도 가져오지 않았습니다.",
         "title": "이 층 순서를 적용하지 못했습니다"
+      },
+      "needsUp": {
+        "text": "이 패턴은 들려 있는 종이 면을 기준으로 가져옵니다. 그 면의 앞면과 뒷면 중 어느 쪽이 위로 향할지 선택하세요."
       },
       "noFigure": {
         "text": "먼저 편집에서 전개도를 평평하게 접은 뒤 그 접힌 모델에서 시작하세요.",
@@ -368,6 +381,12 @@
         "text": "전개도의 산접기와 골접기대로는 층이 서로를 뚫지 않고 쌓일 수 없습니다.",
         "title": "맞는 층 순서가 없습니다"
       },
+      "noOrder3d": {
+        "gaveUp": "3D에서 층이 어떻게 쌓이는지 찾는 데 가져오기에 주어진 시간보다 오래 걸려 아무것도 가져오지 않았습니다.",
+        "none": "이 층들을 서로 뚫지 않고 3D로 쌓는 방법을 찾지 못해 아무것도 가져오지 않았습니다.",
+        "refused": "찾은 층 쌓기 방법이 모두 종이가 종이를 뚫고 지나가서 아무것도 가져오지 않았습니다.",
+        "title": "층 순서를 찾지 못했습니다"
+      },
       "noProjectCp": {
         "text": "편집에서 원본 전개도를 열거나 만든 후 다시 시도하세요. 저장된 전개도 접기 단계는 변경되지 않습니다.",
         "title": "원본 전개도를 사용할 수 없음"
@@ -379,6 +398,10 @@
       "notFlat": {
         "text": "산접기와 골접기를 따라 접어도 전개도가 평평해지지 않습니다.",
         "title": "평평하게 접히지 않습니다"
+      },
+      "notFoldable3d": {
+        "text": "각도대로 접으면 종이가 이룰 수 있는 모양이 되지 않습니다. 예를 들어 꼭짓점 주위에서 접는 선이 맞물리지 않거나 종이가 자기 자신을 뚫고 지나갑니다. 아무것도 가져오지 않았습니다.",
+        "title": "3D로 접히지 않습니다"
       },
       "orderOpen": {
         "text": "편집의 접힌 모델은 층 순서를 정하지 않았습니다. 편집에서 해를 하나로 접은 뒤 다시 시작하세요.",
@@ -435,6 +458,7 @@
     "title": "전개도 가져오기",
     "updateTitle": "전개도에서 업데이트",
     "working": {
+      "batch": "{{name}} 가져오는 중 ({{number}}/{{total}})…",
       "figure": "편집의 접힌 모델을 가져오는 중…",
       "file": "{{name}} 가져오는 중…",
       "projectCp": "프로젝트 전개도 계산 중…",
@@ -541,6 +565,7 @@
     "foldedLoading": "접힌 도형을 불러오는 중",
     "foldedPane": "접힌 도형",
     "hint": {
+      "adding": "{{sentence}} 추가 중…",
       "addTimedOut": "제시간에 추가하지 못했습니다. 아무것도 바뀌지 않았습니다.",
       "allSettled": "고를 것이 없습니다: 모든 겹침이 정해졌습니다",
       "attentionChecking": "저장된 제약을 검사하는 중…",
@@ -558,7 +583,7 @@
       "faceAlone": "{{face}} · 고를 것 없음: 다른 면과 겹치지 않습니다",
       "faceChoices_other": "{{face}} · 고를 수 있는 면 {{count}}개",
       "faceSettled": "{{face}} · 고를 것 없음: 겹치는 면이 모두 정해졌습니다",
-      "moreObjects": "면을 더 선택하면 추가되고, 선택한 면을 다시 고르면 빠집니다.",
+      "moreObjects": "Shift를 누른 채 클릭하면 면을 더 선택하거나 뺄 수 있습니다.",
       "onlyObject": "고를 수 있는 면은 {{face}}뿐입니다",
       "pickFace_other": "면을 선택하세요 · 선택지가 있는 면 {{count}}개",
       "pickObject_other": "라벨이 붙은 면 {{count}}개 중 하나를 선택하세요",
@@ -567,12 +592,17 @@
       "redoTimedOut": "제시간에 다시 실행하지 못했습니다. 아무것도 바뀌지 않았습니다.",
       "removeTimedOut": "제시간에 제거하지 못했습니다. 아무것도 바뀌지 않았습니다.",
       "replaceSubject_other": "{{face}} 대신 면을 선택하세요 · 선택지가 있는 면 {{count}}개",
+      "shiftPicksSeveral": "{{hint}} · Shift를 누른 채 클릭하면 여러 개를 선택할 수 있습니다",
       "stepTimedOutNext": "다음 해답을 제시간에 찾지 못했습니다.",
       "stepTimedOutPrevious": "이전 해답을 제시간에 찾지 못했습니다.",
       "subjectAlone": "{{face}}에 대해 고를 것이 없습니다: 다른 면과 겹치지 않습니다. 다른 면을 선택하세요.",
       "subjectSettled": "{{face}}에 대해 더 고를 것이 없습니다: 겹치는 면이 모두 정해졌습니다. 다른 면을 선택하세요.",
       "timedOut": "{{sentence}}을(를) 제시간에 검사하지 못했습니다.",
       "undoTimedOut": "제시간에 실행 취소하지 못했습니다. 아무것도 바뀌지 않았습니다."
+    },
+    "hold": {
+      "pin": "고정 면 지정",
+      "tip": "제자리에 남을 면을 선택하세요"
     },
     "keepTrying": "계속 시도",
     "list": {
@@ -773,9 +803,12 @@
     "objExpired": "이 시뮬레이션 캡처를 더 이상 사용할 수 없습니다. 대화 상자를 닫고 다시 내보내세요.",
     "objHint": "펼친 종이를 기준으로 한 UV 좌표가 포함된 3D 메시입니다. 사용하는 3D 소프트웨어에서 텍스처를 적용할 수 있습니다.",
     "objMeshUnavailable": "이 시뮬레이션에는 내보낼 수 있는 유효한 메시가 없습니다.",
+    "objNeedsRefold": "이 모델은 파일에서 그려진 그대로 다시 만들 수 없어 내보낼 메시가 없습니다. 메시를 내보내려면 접힘선을 다시 접으세요.",
     "objPreview": "캡처한 형태 · OBJ에 전체 메시와 UV가 포함됩니다",
     "objPreviewEmpty": "이미지 미리보기가 없습니다. 캡처한 3D 메시는 내보낼 수 있습니다.",
+    "objPreviewFailed": "이 모델을 3D로 그릴 수 없습니다. OBJ는 그래도 내보낼 수 있습니다.",
     "objSheetUnavailable": "OBJ 텍스처 좌표를 만들려면 시뮬레이터의 종이 평면에 펼쳐진 종이가 필요합니다.",
+    "objSpreadPreview": "드래그해서 돌리기 · OBJ에 전체 메시와 UV가 포함됩니다",
     "padding": "여백",
     "page": "페이지",
     "pageMm": "{{width}} × {{height}} mm",

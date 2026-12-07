@@ -24,7 +24,14 @@ export function PagePlaceholder({
   children: ReactNode;
 } & HTMLAttributes<HTMLDivElement>) {
   return (
-    <div {...rest} className={styles.placeholder} data-kind={kind} data-words={words} aria-hidden="true" style={style}>
+    <div
+      {...rest}
+      className={styles.placeholder}
+      data-kind={kind}
+      data-words={words}
+      aria-hidden="true"
+      style={style}
+    >
       {children}
     </div>
   );

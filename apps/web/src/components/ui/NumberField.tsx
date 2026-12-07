@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { Minus, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -155,7 +163,11 @@ export function NumberField({
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => stepBy(direction)}
     >
-      {direction === 1 ? <Plus size={11} aria-hidden="true" /> : <Minus size={11} aria-hidden="true" />}
+      {direction === 1 ? (
+        <Plus size={11} aria-hidden="true" />
+      ) : (
+        <Minus size={11} aria-hidden="true" />
+      )}
     </button>
   );
 

@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handleShortcutRuntimeKeyDown, registerConditionalScopeExecutor } from '../../keyboard/shortcutRuntime';
-import { getResolvedShortcuts, shortcutLabelForAction, SHORTCUT_DEFINITIONS } from '../../keyboard/shortcuts';
+import { installFocusOriginTracker } from '../../keyboard/focusOrigin';
+import {
+  handleShortcutRuntimeKeyDown,
+  registerConditionalScopeExecutor,
+} from '../../keyboard/shortcutRuntime';
+import {
+  getResolvedShortcuts,
+  shortcutLabelForAction,
+  SHORTCUT_DEFINITIONS,
+} from '../../keyboard/shortcuts';
 import { FOLD_LINE_MODE_SHORTCUTS, FOLD_TOOL_SHORTCUTS } from '../tools/foldToolCatalog';
 import { registerFoldKeyHandler, runFoldKey } from '../sequence/foldKeys';
 import { registerFoldCanvasVerbs } from './foldCanvasCommands';
@@ -18,9 +26,14 @@ function verbs(roots = 1, extents = true): FoldCanvasVerbs {
     pick: vi.fn(),
     swapSide: vi.fn(() => true),
     toggleFlap: vi.fn(),
+    toggleLayer: vi.fn(),
     hoverFlap: vi.fn(),
+    hoverLayer: vi.fn(),
     includeFlaps: vi.fn(),
     foldOtherWay: vi.fn(),
+    setFoldAngle: vi.fn(),
+    dragFoldAngle: vi.fn(),
+    foldTo: vi.fn(),
     pickFlap: vi.fn(),
     useLine: vi.fn(),
     stepChoice: vi.fn(() => roots > 1),
@@ -141,6 +154,31 @@ describe('the Fold canvas’s keys', () => {
     expect(runFoldCanvasShortcut('fold.commit', document.body)).toBe(false);
   });
 
+  it('commits on Enter from a button a pointer pressed, and leaves Enter to one the keyboard reached', () => {
+    const bound = verbs();
+    release = registerFoldCanvasVerbs(bound);
+    const offOrigin = installFocusOriginTracker(window);
+    // The workspace rail's Fold, or the tool rail's Repeat: Chromium focuses the button pressed.
+    const rail = document.createElement('button');
+    const tabbed = document.createElement('button');
+    document.body.append(rail, tabbed);
+    try {
+      rail.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      rail.focus();
+      expect(focusLeavesEnterToFold(rail)).toBe(true);
+      expect(runFoldCanvasShortcut('fold.commit', rail)).toBe(true);
+      expect(bound.commit).toHaveBeenCalledTimes(1);
+      // Nothing to commit: the key goes on to the button, which presses.
+      vi.mocked(bound.commit).mockReturnValue(false);
+      expect(runFoldCanvasShortcut('fold.commit', rail)).toBe(false);
+      rail.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      tabbed.focus();
+      expect(focusLeavesEnterToFold(tabbed)).toBe(false);
+    } finally {
+      offOrigin();
+    }
+  });
+
   it('steps the chooser on Shift+arrows while it has several, and leaves the keys to a control that uses them', () => {
     const one = verbs(1);
     release = registerFoldCanvasVerbs(one);
@@ -158,7 +196,9 @@ describe('the Fold canvas’s keys', () => {
 
   it('binds the tool rows in the fold scope, one chord each', () => {
     const rows = SHORTCUT_DEFINITIONS.filter((definition) => definition.scope === 'fold');
-    const chords = rows.flatMap((row) => getResolvedShortcuts(row.id).map((chord) => JSON.stringify(chord)));
+    const chords = rows.flatMap((row) =>
+      getResolvedShortcuts(row.id).map((chord) => JSON.stringify(chord))
+    );
     expect(new Set(chords).size).toBe(chords.length);
     expect(getResolvedShortcuts('fold.lineFree')).toEqual([{ key: 'z' }]);
     expect(getResolvedShortcuts('fold.commit')).toEqual([{ key: 'enter' }]);
@@ -167,7 +207,11 @@ describe('the Fold canvas’s keys', () => {
   it('gives every rail tool, line mode and sequence verb a key under the left hand', () => {
     const key = (id: Parameters<typeof shortcutLabelForAction>[0]) => shortcutLabelForAction(id);
     // The folds, in the rail's order: A valley, S mountain; D precrease.
-    expect([key('fold.toolValley'), key('fold.toolMountain'), key('fold.toolPrecrease')]).toEqual(['A', 'S', 'D']);
+    expect([key('fold.toolValley'), key('fold.toolMountain'), key('fold.toolPrecrease')]).toEqual([
+      'A',
+      'S',
+      'D',
+    ]);
     expect(
       Object.fromEntries(
         (
@@ -216,7 +260,10 @@ describe('the Fold canvas’s keys', () => {
       'fold.toolRepeat': 'Shift+R',
     });
     // Every tool and line mode on the rail has a key.
-    for (const id of [...Object.values(FOLD_TOOL_SHORTCUTS), ...Object.values(FOLD_LINE_MODE_SHORTCUTS)]) {
+    for (const id of [
+      ...Object.values(FOLD_TOOL_SHORTCUTS),
+      ...Object.values(FOLD_LINE_MODE_SHORTCUTS),
+    ]) {
       expect(getResolvedShortcuts(id), id).not.toEqual([]);
     }
   });
@@ -224,10 +271,13 @@ describe('the Fold canvas’s keys', () => {
 
 describe('the fold scope’s shared executor', () => {
   const press = (key: string) =>
-    handleShortcutRuntimeKeyDown(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }), {
-      context: { activeEditingContext: 'fold' },
-      menu: () => undefined,
-    });
+    handleShortcutRuntimeKeyDown(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      {
+        context: { activeEditingContext: 'fold' },
+        menu: () => undefined,
+      }
+    );
 
   it('asks every Fold surface’s handler in turn, a second never replacing the first', () => {
     // The Fold panel's executor, as `useFoldKeyboard` registers it.
@@ -263,5 +313,7 @@ it('routes ordinary left/right to an active order decision before timeline handl
     bound.choosingOrder = () => false;
     expect(runFoldKey('fold.previousStep')).toBe(true);
     expect(timeline).toHaveBeenCalledExactlyOnceWith('fold.previousStep');
-  } finally { unbind(); }
+  } finally {
+    unbind();
+  }
 });

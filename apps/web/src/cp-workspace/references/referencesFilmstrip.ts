@@ -160,7 +160,7 @@ export function planEndingCard(
         badge: t('panels:references.flip.stoppedBadge', 'Stopped'),
         sentence: t(
           'panels:references.flip.pointCap',
-          'The plan stopped at the planner\'s point cap, with {{made}} of {{total}} creases made.',
+          "The plan stopped at the planner's point cap, with {{made}} of {{total}} creases made.",
           counts
         ),
       };
@@ -295,7 +295,11 @@ export function planFilmstrip(
           },
         ];
       case 'done': {
-        const ending = planEndingCard(t, stopReasons[view.component] ?? 'complete', sequence.totals);
+        const ending = planEndingCard(
+          t,
+          stopReasons[view.component] ?? 'complete',
+          sequence.totals
+        );
         return [
           {
             key: `done-${view.component}`,

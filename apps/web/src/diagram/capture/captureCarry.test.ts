@@ -17,8 +17,16 @@ import {
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { readDiagram, writeDiagram } from '../document/diagramFile';
-import { storedScene } from '../pictures/pictureFrame';
-import { cpDocument, fakeCaptureRuntime, movedLines, TWO_SQUARES, twoSquaresIndex } from './capture.fixtures';
+import { storedScene } from '../pictures/storedScene';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
+import {
+  BEFORE_HELD_FACES,
+  cpDocument,
+  fakeCaptureRuntime,
+  movedLines,
+  TWO_SQUARES,
+  twoSquaresIndex,
+} from './capture.fixtures';
 import { knownCreasesOf } from './captureCreases';
 import { captureStep } from './captureFolded';
 import { stepsIn } from '../document/diagramSteps.fixtures';
@@ -41,8 +49,11 @@ async function capture(render: DiagramCpRender) {
     scope,
     render,
     style: DEFAULT_DIAGRAM_STYLE,
+    hold: BEFORE_HELD_FACES,
+    heldSpots: NO_HELD_SPOTS,
   });
-  if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('no picture');
+  if (result.status !== 'captured' || result.captured.kind !== 'picture')
+    throw new Error('no picture');
   const picture = result.captured.picture as DiagramScenePicture;
   return { source: result.source, picture };
 }
@@ -71,13 +82,33 @@ async function annotatedAt(render: DiagramCpRender) {
   const { source, picture } = await capture(render);
   const scene = storedScene(picture)!;
   const at = inPicture(scene, mark(scene));
-  const arrow: KnownDiagramAnnotation = { id: 'a', kind: 'push-arrow', from: at, to: [at[0] + 0.1, at[1]] };
-  const sign: KnownDiagramAnnotation = { id: 's', kind: 'turn-over', from: at, to: at, axis: 'vertical' };
-  const step = { ...createStep(() => 'step-1'), source, picture, annotations: [arrow, sign], annotatedPictureKey: picture.key };
+  const arrow: KnownDiagramAnnotation = {
+    id: 'a',
+    kind: 'push-arrow',
+    from: at,
+    to: [at[0] + 0.1, at[1]],
+  };
+  const sign: KnownDiagramAnnotation = {
+    id: 's',
+    kind: 'turn-over',
+    from: at,
+    to: at,
+    axis: 'vertical',
+  };
+  const step = {
+    ...createStep(() => 'step-1'),
+    source,
+    picture,
+    annotations: [arrow, sign],
+    annotatedPictureKey: picture.key,
+  };
   return insertSteps(createDiagram(), [step], 0);
 }
 
-async function turnTo(document: DiagramDocument, render: DiagramCpRender): Promise<DiagramDocument> {
+async function turnTo(
+  document: DiagramDocument,
+  render: DiagramCpRender
+): Promise<DiagramDocument> {
   return setLinkedPicture(document, 'step-1', await capture(render));
 }
 
@@ -92,7 +123,8 @@ function expectOnMark(document: DiagramDocument) {
   expect(annotationsOutOfStep(step)).toBe(false);
 }
 
-const axis = (document: DiagramDocument) => (stepsIn(document)[0]!.annotations[1] as KnownDiagramAnnotation).axis;
+const axis = (document: DiagramDocument) =>
+  (stepsIn(document)[0]!.annotations[1] as KnownDiagramAnnotation).axis;
 
 describe('annotations on a linked crease pattern, turned', () => {
   it('stay on their crease at every 15° press, and come back with Reset', async () => {
@@ -126,7 +158,9 @@ describe('annotations on a linked crease pattern, its paper the back colour', ()
       const front = await annotatedAt({ ...PATTERN, rotationDeg });
       const back = await turnTo(front, { ...BACK, rotationDeg });
       const step = stepsIn(back)[0]!;
-      expect(step.source).toMatchObject({ render: { mode: 'crease-pattern', rotationDeg, side: 'back' } });
+      expect(step.source).toMatchObject({
+        render: { mode: 'crease-pattern', rotationDeg, side: 'back' },
+      });
       // Another picture — the other colour — with the marks on it untouched.
       expect(step.picture!.key).not.toBe(stepsIn(front)[0]!.picture!.key);
       expect(step.annotations).toEqual(stepsIn(front)[0]!.annotations);
@@ -140,7 +174,13 @@ describe('annotations on a linked crease pattern, its paper the back colour', ()
   it('keep their arcs as they were: nothing is mirrored', async () => {
     const front = await annotatedAt(PATTERN);
     const step = stepsIn(front)[0]!;
-    const fold: KnownDiagramAnnotation = { id: 'f', kind: 'valley-arrow', from: [0.2, 0.3], to: [0.6, 0.5], bend: 0.3 };
+    const fold: KnownDiagramAnnotation = {
+      id: 'f',
+      kind: 'valley-arrow',
+      from: [0.2, 0.3],
+      to: [0.6, 0.5],
+      bend: 0.3,
+    };
     const marked = insertSteps(createDiagram(), [{ ...step, annotations: [fold] }], 0);
     const back = await turnTo(marked, BACK);
     expect(stepsIn(back)[0]!.annotations).toEqual([fold]);
@@ -152,7 +192,10 @@ describe('annotations on a linked crease pattern, its paper the back colour', ()
     const read = stepsIn(readDiagram(JSON.parse(JSON.stringify(writeDiagram(back))))!.document)[0]!;
     expect(read.source).toMatchObject({ render: BACK });
     expect(read.picture).toEqual(stepsIn(back)[0]!.picture);
-    expect(storedScene(read.picture as DiagramScenePicture)!.items[0]).toMatchObject({ kind: 'face', side: 'back' });
+    expect(storedScene(read.picture as DiagramScenePicture)!.items[0]).toMatchObject({
+      kind: 'face',
+      side: 'back',
+    });
     expect(read.annotations).toEqual(stepsIn(front)[0]!.annotations);
     expect(annotationsOutOfStep(read)).toBe(false);
   });
@@ -178,8 +221,11 @@ describe('annotations on a linked flat model, turned', () => {
 
   it('stay where they were, out of step, on the other side or another layer order', async () => {
     const document = await annotatedAt(FLAT);
-    for (const render of [{ ...FLAT, side: 'back' as const, rotationDeg: 30 }, { ...FLAT, foldCase: 2, rotationDeg: 30 }]) {
-      const step = stepsIn((await turnTo(document, render)))[0]!;
+    for (const render of [
+      { ...FLAT, side: 'back' as const, rotationDeg: 30 },
+      { ...FLAT, foldCase: 2, rotationDeg: 30 },
+    ]) {
+      const step = stepsIn(await turnTo(document, render))[0]!;
       expect(step.annotations).toBe(stepsIn(document)[0]!.annotations);
       expect(annotationsOutOfStep(step)).toBe(true);
     }
@@ -200,8 +246,11 @@ describe('annotations on a linked crease pattern, after its pattern moved', () =
       known: knownCreasesOf(source),
       render: { mode: 'crease-pattern', rotationDeg: 30 },
       style: DEFAULT_DIAGRAM_STYLE,
+      hold: BEFORE_HELD_FACES,
+      heldSpots: NO_HELD_SPOTS,
     });
-    if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('no picture');
+    if (result.status !== 'captured' || result.captured.kind !== 'picture')
+      throw new Error('no picture');
     expect(result.source.scope).not.toEqual(source.scope);
     const turned = setLinkedPicture(document, 'step-1', {
       source: result.source,

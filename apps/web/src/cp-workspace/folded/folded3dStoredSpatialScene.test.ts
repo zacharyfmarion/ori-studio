@@ -3,12 +3,9 @@ import type { PaperScene } from '@treemaker/origami-simulator';
 import type { OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
 import fixture from '../../../../../tests/fixtures/fold-angle-3d/spread-strip.render.json';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
-import {
-  FOLDED_3D_LOCAL_CENTER,
-  folded3dLocalFrameSide,
-} from '../adapters/cpFoldedToScene';
-import { folded3dFrameRadius } from './folded3dCamera';
-import { folded3dMesh } from './folded3dMesh';
+import { FOLDED_3D_LOCAL_CENTER, folded3dLocalFrameSide } from '../adapters/cpFoldedToScene';
+import { folded3dFrameRadius } from '../../paper3d/folded3dCamera';
+import { folded3dMesh } from '../../paper3d/folded3dMesh';
 import {
   folded3dFigureScene,
   folded3dStoredSceneInCssPx,
@@ -80,13 +77,13 @@ it('refuses a positive spread when a refold no longer has a determined, closed s
   const figure = {
     displayStyle: 'Paper5',
     spread: { kind: 'spatial', version: 1, amount: 1 },
+    // Only the verdict is read before the refusal: a partial snapshot.
     folded3d: { verdict: { verdict: 'local_crossing', vertices: 1 } },
-  } as Folded3dSceneFigure;
+  } as unknown as Folded3dSceneFigure;
   await expect(
-    settledFolded3dFigureScene(
-      figure,
-      fixture as OristudioCpFolded3dRenderModel,
-      { style: DEFAULT_PAPER_STYLE, space: 'document' }
-    )
+    settledFolded3dFigureScene(figure, fixture as OristudioCpFolded3dRenderModel, {
+      style: DEFAULT_PAPER_STYLE,
+      space: 'document',
+    })
   ).rejects.toThrow('determined, closed fold');
 });

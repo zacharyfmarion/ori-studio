@@ -9,7 +9,10 @@ import { describe, expect, it } from 'vitest';
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import { cpModelToSvg } from '../../lib/creasePatternViewport';
 import type { Point } from '../../lib/geometry';
-import type { ConnectedPaperScene, PreparedConnectedSpread } from '../../layer-spread/connectedScene';
+import type {
+  ConnectedPaperScene,
+  PreparedConnectedSpread,
+} from '../../layer-spread/connectedScene';
 import { applyFoldedPlacementToPoint } from '../adapters/cpFoldedToScene';
 import { connectedSpreadSource } from './connectedSpreadSource';
 import {
@@ -131,7 +134,8 @@ describe('foldedFigureSpreadFrame', () => {
         const spreadOut = at(1);
         const moved = spreadOut.map(([x, y], v) => [x - flat[v]![0], y - flat[v]![1]] as const);
         // Every vertex moves along the reveal, on the page: never across it.
-        for (const [dx, dy] of moved) expect(Math.abs(dy)).toBeLessThan(1e-9 * Math.max(1, Math.abs(dx)));
+        for (const [dx, dy] of moved)
+          expect(Math.abs(dy)).toBeLessThan(1e-9 * Math.max(1, Math.abs(dx)));
         // The folded-over leaf's free corners are the ones lifted: forward from
         // the front, where that leaf is near, back from the back, where it is far.
         const lifted = moved.filter(([dx]) => Math.abs(dx) > 1e-9);
@@ -143,10 +147,20 @@ describe('foldedFigureSpreadFrame', () => {
   });
 
   it('tells frames apart by pivot and turn only', () => {
-    expect(sameSpreadFrame(foldedFigureSpreadFrame(PIVOT, 0.5), foldedFigureSpreadFrame({ ...PIVOT }, 0.5))).toBe(true);
-    expect(sameSpreadFrame(foldedFigureSpreadFrame(PIVOT, 0.5), foldedFigureSpreadFrame(PIVOT, 0.6))).toBe(false);
     expect(
-      sameSpreadFrame(foldedFigureSpreadFrame(PIVOT, 0), foldedFigureSpreadFrame({ x: PIVOT.x + 1, y: PIVOT.y }, 0))
+      sameSpreadFrame(
+        foldedFigureSpreadFrame(PIVOT, 0.5),
+        foldedFigureSpreadFrame({ ...PIVOT }, 0.5)
+      )
+    ).toBe(true);
+    expect(
+      sameSpreadFrame(foldedFigureSpreadFrame(PIVOT, 0.5), foldedFigureSpreadFrame(PIVOT, 0.6))
+    ).toBe(false);
+    expect(
+      sameSpreadFrame(
+        foldedFigureSpreadFrame(PIVOT, 0),
+        foldedFigureSpreadFrame({ x: PIVOT.x + 1, y: PIVOT.y }, 0)
+      )
     ).toBe(false);
   });
 });

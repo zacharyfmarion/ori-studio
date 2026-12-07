@@ -5,8 +5,7 @@ export interface IndexedBounds {
   maxY: number;
 }
 type Branch =
-  | { bounds: IndexedBounds; ids: number[] }
-  | { bounds: IndexedBounds; left: Branch; right: Branch };
+  { bounds: IndexedBounds; ids: number[] } | { bounds: IndexedBounds; left: Branch; right: Branch };
 /** Immutable broad-phase index. Callers still apply their exact geometric predicate. */
 export class BoundsIndex {
   private readonly root: Branch | null;
@@ -54,7 +53,12 @@ export class BoundsIndex {
     this.root = bounds.length ? build(0, bounds.length) : null;
   }
   at(x: number, y: number, epsilon = 0): number[] {
-    return this.intersecting({ minX: x - epsilon, minY: y - epsilon, maxX: x + epsilon, maxY: y + epsilon });
+    return this.intersecting({
+      minX: x - epsilon,
+      minY: y - epsilon,
+      maxX: x + epsilon,
+      maxY: y + epsilon,
+    });
   }
   intersecting(box: IndexedBounds): number[] {
     const result: number[] = [];

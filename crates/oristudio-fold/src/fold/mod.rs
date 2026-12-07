@@ -16,7 +16,10 @@
 //! ([`State::crease_line`]), the flap picked by a seed; turning over and
 //! rotating change the view. A precrease of part of its line — a segment or
 //! a pinch — goes through the same analysis and lands crease marks instead
-//! (`partial`, [`State::precrease_extent`]).
+//! (`partial`, [`State::precrease_extent`]). A precrease through chosen
+//! layers creases only the layers its seed names and those the paper joins
+//! to them on the line, whole or partial (`chosen`,
+//! [`State::precrease_chosen`]).
 //!
 //! # Inputs
 //!
@@ -26,10 +29,12 @@
 
 mod action;
 pub(crate) mod apply;
+mod chosen;
 pub(crate) mod closure;
+pub(crate) mod layers;
 pub(crate) mod line;
-mod partial;
-mod partial_existing;
+pub(crate) mod partial;
+pub(crate) mod partial_existing;
 pub mod placements;
 pub(crate) mod score;
 pub(crate) mod section;
@@ -44,7 +49,10 @@ use crate::view::Direction;
 
 pub(crate) use action::Within;
 pub use action::{ActionKind, FoldActionGeometry, FoldLineSpan, Grip, Pleat, Push};
+#[cfg(feature = "kernel")]
+pub(crate) use action::{Seen, action_along};
 pub use apply::Refold;
+pub use chosen::LayerGroup;
 pub use line::Snap;
 pub use section::{CrossSection, DepthChoice, RowOrder, SectionInterval, SectionRow};
 

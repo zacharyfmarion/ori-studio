@@ -133,6 +133,7 @@
     "refreshAllMessage": "Refreshing them is one change you can undo, but what you undid before it can no longer be redone.",
     "refreshAllTitle": "Refresh {{total}} steps?",
     "replacePictureTitle": "Replace picture",
+    "titleBlockPatternTitle": "Upload crease pattern",
     "uploadPicturesTitle": "Upload pictures",
     "uploadPictureTitle": "Upload picture"
   },
@@ -314,14 +315,19 @@
     "title": "Export Fold Sequence"
   },
   "foldImport": {
+    "batch": {
+      "stopped": "Stopped at {{name}}, file {{number}} of {{total}}."
+    },
     "browse": "or click to browse",
     "browseTouch": "or tap to browse",
     "collapseTitle": "Collapse from CP",
     "drop": "Drop a .cp, .fold, .ori or .orh file",
+    "dropFiles": "Drop .cp, .fold, .ori or .orh files",
     "editFigure": "Edit’s folded figure",
     "editFigureNote": "The crease pattern Edit folded, with the layer order it found",
     "fix": {
-      "searchLonger": "Search longer"
+      "searchLonger": "Search longer",
+      "skipFile": "Skip this file"
     },
     "fromEdit": "From Edit",
     "pickTitle": "Import Crease Pattern",
@@ -357,6 +363,10 @@
         "text": "Edit’s folded figure does not say how every layer lies. Fold it again in Edit, then start from it.",
         "title": "The folded figure is incomplete"
       },
+      "fileTooLarge": {
+        "text": "{{name}} is over 64 MiB, too large to import.",
+        "title": "File too large"
+      },
       "foldedForm": {
         "text": "This FOLD file describes paper already folded. Import the flat crease pattern instead.",
         "title": "A folded form, not a crease pattern"
@@ -364,6 +374,9 @@
       "layerOrder": {
         "text": "Fold couldn’t land this layer order. Nothing was imported.",
         "title": "Couldn’t land this layer order"
+      },
+      "needsUp": {
+        "text": "This import is anchored to a raised panel. Choose which side of that panel should face up."
       },
       "noFigure": {
         "text": "Fold the crease pattern flat in Edit first, then start from its folded figure.",
@@ -377,6 +390,12 @@
         "text": "The layers cannot be stacked without passing through each other, given the pattern’s mountains and valleys.",
         "title": "No layer order fits"
       },
+      "noOrder3d": {
+        "gaveUp": "Working out how the layers stack in 3D took longer than an import is given, so nothing was imported.",
+        "none": "No way was found to stack these layers in 3D without passing through each other, so nothing was imported.",
+        "refused": "Every way of stacking these layers that was found passes paper through paper, so nothing was imported.",
+        "title": "No layer order found"
+      },
       "noProjectCp": {
         "text": "Open or create the source crease pattern in Edit, then try again. The saved Collapse step is unchanged.",
         "title": "Source CP unavailable"
@@ -388,6 +407,10 @@
       "notFlat": {
         "text": "Folded along its mountains and valleys, the pattern does not lie flat.",
         "title": "Does not fold flat"
+      },
+      "notFoldable3d": {
+        "text": "Folded to their angles, the creases don’t make a shape paper can take — for example, they don’t meet up around a vertex, or the paper would pass through itself. Nothing was imported.",
+        "title": "Does not fold in 3D"
       },
       "orderOpen": {
         "text": "Edit’s folded figure leaves the layer order open. Fold it to one solution in Edit, then start from it again.",
@@ -445,6 +468,7 @@
     "title": "Import crease pattern",
     "updateTitle": "Update from CP",
     "working": {
+      "batch": "Importing {{name}} ({{number}} of {{total}})…",
       "figure": "Importing Edit’s folded figure…",
       "file": "Importing {{name}}…",
       "projectCp": "Resolving the project crease pattern…",
@@ -551,6 +575,7 @@
     "foldedLoading": "Loading the folded figure",
     "foldedPane": "Folded figure",
     "hint": {
+      "adding": "Adding {{sentence}}…",
       "addTimedOut": "Couldn’t add it in time. Nothing was changed.",
       "allSettled": "Nothing left to choose: every overlap is settled",
       "attentionChecking": "Checking the saved constraints…",
@@ -569,7 +594,7 @@
       "faceChoices_one": "{{face}} · {{count}} face to choose from",
       "faceChoices_other": "{{face}} · {{count}} faces to choose from",
       "faceSettled": "{{face}} · nothing left to choose: everything it overlaps is settled",
-      "moreObjects": "Pick more faces to add them, or a picked face to remove it.",
+      "moreObjects": "Shift-click to pick more faces or remove one.",
       "onlyObject": "{{face}} is the only face to choose",
       "pickFace_one": "Pick a face · {{count}} face has choices",
       "pickFace_other": "Pick a face · {{count}} faces have choices",
@@ -583,12 +608,17 @@
       "removeTimedOut": "Couldn’t remove it in time. Nothing was changed.",
       "replaceSubject_one": "Pick a face to replace {{face}} · {{count}} face has choices",
       "replaceSubject_other": "Pick a face to replace {{face}} · {{count}} faces have choices",
+      "shiftPicksSeveral": "{{hint}} · Shift-click to pick several",
       "stepTimedOutNext": "Couldn’t find the next solution in time.",
       "stepTimedOutPrevious": "Couldn’t find the previous solution in time.",
       "subjectAlone": "Nothing left to choose for {{face}}: it overlaps no other face. Pick another face.",
       "subjectSettled": "Nothing left to choose for {{face}}: everything it overlaps is settled. Pick another face.",
       "timedOut": "Couldn’t check {{sentence}} in time.",
       "undoTimedOut": "Couldn’t undo in time. Nothing was changed."
+    },
+    "hold": {
+      "pin": "Hold still",
+      "tip": "Pick the face that stays put"
     },
     "keepTrying": "Keep trying",
     "list": {
@@ -805,9 +835,12 @@
     "objExpired": "This captured simulation is no longer available. Close this dialog and export again.",
     "objHint": "3D mesh with UV coordinates from the unfolded paper, ready for texturing in your 3D software.",
     "objMeshUnavailable": "This simulation has no valid mesh to export.",
+    "objNeedsRefold": "This model can’t be rebuilt from its file as it’s drawn, so it has no mesh to export. Fold its creases again to export one.",
     "objPreview": "Captured pose · OBJ includes the complete mesh and UVs",
     "objPreviewEmpty": "No image preview. The captured 3D mesh can still be exported.",
+    "objPreviewFailed": "This model couldn’t be drawn in 3D. Its OBJ can still be exported.",
     "objSheetUnavailable": "OBJ needs an unfolded sheet in the simulator’s paper plane to create texture coordinates.",
+    "objSpreadPreview": "Drag to turn it · OBJ includes the complete mesh and UVs",
     "padding": "Margin",
     "page": "Page",
     "pageMm": "{{width}} × {{height}} mm",

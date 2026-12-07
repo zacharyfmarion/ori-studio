@@ -2,15 +2,19 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const io = vi.hoisted(() => ({
-  runFoldIoCommand: vi.fn<(command: unknown, fileService?: unknown) => Promise<boolean>>(async () => true),
+  runFoldIoCommand: vi.fn<(command: unknown, fileService?: unknown) => Promise<boolean>>(
+    async () => true
+  ),
   sendFoldStepsToDiagram: vi.fn<(scope: unknown) => Promise<boolean>>(async () => true),
 }));
 vi.mock('../fold/io/foldIoCommands', () => ({ runFoldIoCommand: io.runFoldIoCommand }));
-vi.mock('../diagram/fold/foldBrowserActions', () => ({ sendFoldStepsToDiagram: io.sendFoldStepsToDiagram }));
-const analytics = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock('../diagram/fold/foldBrowserActions', () => ({
+  sendFoldStepsToDiagram: io.sendFoldStepsToDiagram,
+}));
+const analytics = vi.hoisted(() => ({ trackCountedUse: vi.fn() }));
 vi.mock('../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../analytics')>()),
-  track: analytics.track,
+  trackCountedUse: analytics.trackCountedUse,
 }));
 // `handleMenuAction` asks the store's capabilities, which want Fold on screen
 // with a sequence to send. That gate is not what the modal tests below are about.
@@ -21,7 +25,12 @@ vi.mock('../store/workspaceStore/capabilities', async (importOriginal) => ({
 
 import { getMenuBarDef, type MenuItemDef } from '../menus/menuDefinition';
 import { loadFold } from '../workspaces/foldGateway';
-import { createMenuActionHandler, handleMenuAction, isMenuActionId, type MenuActionDependencies } from './menuActions';
+import {
+  createMenuActionHandler,
+  handleMenuAction,
+  isMenuActionId,
+  type MenuActionDependencies,
+} from './menuActions';
 
 // Fold's code loads on first use, and the dispatcher waits on it. Cold, beside
 // a full parallel run, that load outlasted the first test's timeout: load it once.
@@ -71,8 +80,13 @@ describe('Fold’s imports and hand-offs in the menu', () => {
       return io.runFoldIoCommand.mock.calls[0]?.[0];
     };
     expect(await ran('fold.import-cp')).toEqual({ kind: 'import-cp' });
-    expect(await ran('fold.import-sample-waterbomb-base')).toEqual({ kind: 'import-sample', sample: 'waterbomb-base' });
-    expect(await ran('fold.start-from-edit-folded-figure')).toEqual({ kind: 'start-from-edit-folded-figure' });
+    expect(await ran('fold.import-sample-waterbomb-base')).toEqual({
+      kind: 'import-sample',
+      sample: 'waterbomb-base',
+    });
+    expect(await ran('fold.start-from-edit-folded-figure')).toEqual({
+      kind: 'start-from-edit-folded-figure',
+    });
     expect(await ran('fold.send-to-edit')).toEqual({ kind: 'send-to-edit' });
     expect(await ran('fold.export-fold')).toEqual({ kind: 'export-fold' });
     expect(await ran('fold.export-step')).toEqual({ kind: 'export-steps', scope: 'this' });
@@ -92,7 +106,14 @@ describe('Fold’s imports and hand-offs in the menu', () => {
   it('runs none while its capability is disabled', async () => {
     io.runFoldIoCommand.mockClear();
     const handle = createMenuActionHandler({
-      capabilities: () => ({ 'fold.export-fold': { enabled: false, visible: true, label: 'Export FOLD...', reason: 'Fold a step first' } }),
+      capabilities: () => ({
+        'fold.export-fold': {
+          enabled: false,
+          visible: true,
+          label: 'Export FOLD...',
+          reason: 'Fold a step first',
+        },
+      }),
     } as unknown as MenuActionDependencies);
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     await expect(handle('fold.export-fold')).resolves.toBe(false);
@@ -117,7 +138,8 @@ describe('Fold’s imports and hand-offs behind a modal dialog', () => {
     'fold.send-to-diagram',
     'fold.send-path-to-diagram',
   ];
-  const runs = () => io.runFoldIoCommand.mock.calls.length + io.sendFoldStepsToDiagram.mock.calls.length;
+  const runs = () =>
+    io.runFoldIoCommand.mock.calls.length + io.sendFoldStepsToDiagram.mock.calls.length;
   let dialog: HTMLElement | null = null;
 
   /** What every modal the app marks a barrier renders (`useModalDialog`). */
@@ -132,7 +154,7 @@ describe('Fold’s imports and hand-offs behind a modal dialog', () => {
   beforeEach(() => {
     io.runFoldIoCommand.mockClear();
     io.sendFoldStepsToDiagram.mockClear();
-    analytics.track.mockClear();
+    analytics.trackCountedUse.mockClear();
   });
 
   afterEach(() => {
@@ -146,14 +168,17 @@ describe('Fold’s imports and hand-offs behind a modal dialog', () => {
     await expect(handleMenuAction(id)).resolves.toBe(false);
 
     expect(runs()).toBe(0);
-    expect(analytics.track).not.toHaveBeenCalled();
+    expect(analytics.trackCountedUse).not.toHaveBeenCalled();
   });
 
   it.each(HELD)('runs %s as before with no dialog open', async (id) => {
     await expect(handleMenuAction(id)).resolves.toBe(true);
 
     expect(runs()).toBe(1);
-    expect(analytics.track).toHaveBeenCalledWith('command invoked', expect.objectContaining({ command_id: id }));
+    expect(analytics.trackCountedUse).toHaveBeenCalledWith(
+      'command invoked',
+      expect.objectContaining({ command_id: id })
+    );
   });
 
   it('still exports over a dialog, as the File menu’s exports do', async () => {

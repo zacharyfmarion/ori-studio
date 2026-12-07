@@ -97,7 +97,10 @@ function rejectReasonText(t: TFunction, reason: KeyStrokeRejectReason): string {
         'Fires when the key is let go, which Ori Studio does not do.'
       );
     case 'alt-graph-not-supported':
-      return t('dialogs:orieditaImport.reason.altGraph', 'Uses AltGr, which Ori Studio cannot match.');
+      return t(
+        'dialogs:orieditaImport.reason.altGraph',
+        'Uses AltGr, which Ori Studio cannot match.'
+      );
     case 'shift-non-letter-unrepresentable':
       return t(
         'dialogs:orieditaImport.reason.shiftNonLetter',
@@ -330,10 +333,7 @@ function UnbindSection({
       </h3>
       <div className="settings-shortcuts__table">
         {evictions.map((eviction) => (
-          <div
-            key={eviction.evictedId}
-            className="settings-shortcuts__row oriedita-import__row"
-          >
+          <div key={eviction.evictedId} className="settings-shortcuts__row oriedita-import__row">
             <div className="oriedita-import__copy">
               <span className="oriedita-import__action">
                 {actionLabel(t, eviction.evictedId, eviction.evictedLabel)}
@@ -595,7 +595,7 @@ export function OrieditaImportDialog({ onClose }: { onClose: () => void }) {
                       )
                     : t(
                         'dialogs:orieditaImport.summary',
-                        "This applies the hotkeys you changed in Oriedita. Every other shortcut keeps the key it has now — to move the whole keyboard, turn on Oriedita defaults in Settings ▸ Shortcuts."
+                        'This applies the hotkeys you changed in Oriedita. Every other shortcut keeps the key it has now — to move the whole keyboard, turn on Oriedita defaults in Settings ▸ Shortcuts.'
                       )}
                 </p>
               </section>

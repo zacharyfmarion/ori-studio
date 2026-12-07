@@ -2,14 +2,30 @@ import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { DEFAULT_PAPER_EXPORT_SETTINGS } from '../../lib/paperExportSettings';
-import { paintPaperExport, paperExportPage, paperExportSceneInput } from '../../paperExport/paperExportSession';
+import {
+  paintPaperExport,
+  paperExportPage,
+  paperExportSceneInput,
+} from '../../paperExport/paperExportSession';
 import type { FoldSceneCrease } from '../engine/foldEngineWire';
-import { foldStepCreaseDiagram, foldStepIsNumbered, foldStepsExportTarget, type FoldStepPage } from './foldStepPages';
+import {
+  foldStepCreaseDiagram,
+  foldStepIsNumbered,
+  foldStepsExportTarget,
+  type FoldStepPage,
+} from './foldStepPages';
 
 const t = ((_key: string, english: string, values?: Record<string, unknown>) =>
-  english.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(values?.[name] ?? ''))) as unknown as TFunction;
+  english.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
+    String(values?.[name] ?? '')
+  )) as unknown as TFunction;
 
-const SQUARE: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+const SQUARE: [number, number][] = [
+  [0, 0],
+  [1, 0],
+  [1, 1],
+  [0, 1],
+];
 
 let id = 0;
 function crease(
@@ -20,7 +36,15 @@ function crease(
   to: [number, number]
 ): FoldSceneCrease {
   id += 1;
-  return { id, vertices: [0, 1], from: { x: from[0], y: from[1] }, to: { x: to[0], y: to[1] }, kind, letter, made_at: madeAt };
+  return {
+    id,
+    vertices: [0, 1],
+    from: { x: from[0], y: from[1] },
+    to: { x: to[0], y: to[1] },
+    kind,
+    letter,
+    made_at: madeAt,
+  };
 }
 
 /** A book fold made at step 1, a diagonal precrease at step 2, and step 3's valley. */
@@ -42,13 +66,18 @@ describe('a Fold step as a page', () => {
       { kind: 'line', from: [0, 0.5], to: [1, 0.5], style: 'valley' },
     ]);
     // At step 2 the precrease is the instruction, in its letter's pen.
-    expect(foldStepCreaseDiagram(CREASES, SQUARE, 2).primitives.at(-1)).toMatchObject({ style: 'valley', to: [1, 1] });
+    expect(foldStepCreaseDiagram(CREASES, SQUARE, 2).primitives.at(-1)).toMatchObject({
+      style: 'valley',
+      to: [1, 1],
+    });
   });
 
   it('draws every crease a Repeat made as its page’s instruction: all made since the state before it', () => {
     // A Repeat of steps 2 and 3, landing at step 3 from step 1.
     const instructions = foldStepCreaseDiagram(CREASES, SQUARE, 3, 1).primitives.filter(
-      (primitive) => primitive.kind === 'line' && (primitive.style === 'valley' || primitive.style === 'mountain')
+      (primitive) =>
+        primitive.kind === 'line' &&
+        (primitive.style === 'valley' || primitive.style === 'mountain')
     );
     expect(instructions).toEqual([
       { kind: 'line', from: [0, 0], to: [1, 1], style: 'valley' },
@@ -57,16 +86,32 @@ describe('a Fold step as a page', () => {
   });
 
   it('carries a polygon sheet’s outline, and not a rectangle’s', () => {
-    const rectangle: [number, number][] = [[0, 0], [1, 0], [1, 0.5], [0, 0.5]];
-    expect(foldStepCreaseDiagram([], rectangle, 0).sheet).toEqual({ width: 1, height: 0.5, centre: [0.5, 0.25] });
+    const rectangle: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 0.5],
+      [0, 0.5],
+    ];
+    expect(foldStepCreaseDiagram([], rectangle, 0).sheet).toEqual({
+      width: 1,
+      height: 0.5,
+      centre: [0.5, 0.25],
+    });
     // A square on its corner has four points too.
-    const diamond: [number, number][] = [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]];
+    const diamond: [number, number][] = [
+      [0.5, 0],
+      [1, 0.5],
+      [0.5, 1],
+      [0, 0.5],
+    ];
     expect(foldStepCreaseDiagram([], diamond, 0).sheet.outline).toEqual(diamond);
   });
 
   it('numbers every step but a turn or a rotation', () => {
     expect(foldStepIsNumbered({ kind: 'turn', axis: 'vertical' })).toBe(false);
-    expect(foldStepIsNumbered({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } })).toBe(false);
+    expect(
+      foldStepIsNumbered({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } })
+    ).toBe(false);
     expect(
       foldStepIsNumbered({ kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'sample' })
     ).toBe(true);
@@ -78,7 +123,13 @@ describe('the steps’ export target', () => {
     number,
     diagram: foldStepCreaseDiagram(CREASES, SQUARE, number),
   }));
-  const target = foldStepsExportTarget({ pages, current: 1, title: 'Crane', exportStyle: DEFAULT_PAPER_STYLE, t });
+  const target = foldStepsExportTarget({
+    pages,
+    current: 1,
+    title: 'Crane',
+    exportStyle: DEFAULT_PAPER_STYLE,
+    t,
+  });
 
   it('is Fold’s surface, a page per step named as References names its step pages', () => {
     expect(target.surface).toBe('fold');
@@ -96,13 +147,19 @@ describe('the steps’ export target', () => {
       title: 'Export all steps',
       zipStem: 'Crane steps',
     });
-    expect(foldStepsExportTarget({ pages, current: 0, title: '  ', exportStyle: DEFAULT_PAPER_STYLE, t }).fileStem).toBe(
-      'Untitled step 1'
-    );
+    expect(
+      foldStepsExportTarget({ pages, current: 0, title: '  ', exportStyle: DEFAULT_PAPER_STYLE, t })
+        .fileStem
+    ).toBe('Untitled step 1');
   });
 
   it('paints a step’s page in the fold pens, the instruction in the diagram-crease pens', async () => {
-    const input = paperExportSceneInput(target, DEFAULT_PAPER_STYLE, DEFAULT_PAPER_EXPORT_SETTINGS, 2);
+    const input = paperExportSceneInput(
+      target,
+      DEFAULT_PAPER_STYLE,
+      DEFAULT_PAPER_EXPORT_SETTINGS,
+      2
+    );
     const scene = await target.buildScene(input);
     expect(scene).not.toBeNull();
     const roles = scene!.items.flatMap((item) => (item.kind === 'line' ? [item.role] : []));

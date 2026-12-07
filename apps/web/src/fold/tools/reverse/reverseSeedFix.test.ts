@@ -13,10 +13,10 @@ const section: Pick<FoldCrossSection, 'from' | 'to' | 'rows' | 'flaps'> = {
     { faces: [2, 3], witness: [0.7, 0.6] },
   ],
   rows: [
-    { faces: [0], spans: [[0.1, 0.3]], flap: 0 },
-    { faces: [1], spans: [[0.1, 0.3]], flap: 0 },
-    { faces: [2], spans: [[0.6, 0.9]], flap: 1 },
-    { faces: [3], spans: [[0.6, 0.9]], flap: 1 },
+    { faces: [0], spans: [[0.1, 0.3]], flap: 0, witness: [0.2, 0.6], crossed: true },
+    { faces: [1], spans: [[0.1, 0.3]], flap: 0, witness: [0.2, 0.6], crossed: true },
+    { faces: [2], spans: [[0.6, 0.9]], flap: 1, witness: [0.7, 0.6], crossed: true },
+    { faces: [3], spans: [[0.6, 0.9]], flap: 1, witness: [0.7, 0.6], crossed: true },
   ],
 };
 const drawn = [
@@ -28,36 +28,105 @@ const refusal = (code: 'reverse_kind_infeasible' | 'reverse_no_opening' | 'rever
 
 describe('narrowerReverseFlaps', () => {
   it('is the drawn flaps when the fold took more and no opening or stacking let its tip turn', () => {
-    expect(narrowerReverseFlaps(refusal('reverse_kind_infeasible'), { scope: 'all' }, section, drawn)).toEqual([section.flaps[0]]);
-    expect(narrowerReverseFlaps(refusal('reverse_no_opening'), { scope: 'flaps', flaps: section.flaps }, section, drawn)).toEqual([
-      section.flaps[0],
-    ]);
+    expect(
+      narrowerReverseFlaps(refusal('reverse_kind_infeasible'), { scope: 'all' }, section, drawn)
+    ).toEqual([section.flaps[0]]);
+    expect(
+      narrowerReverseFlaps(
+        refusal('reverse_no_opening'),
+        { scope: 'flaps', flaps: section.flaps },
+        section,
+        drawn
+      )
+    ).toEqual([section.flaps[0]]);
   });
 
   it('is null for another refusal, no fewer flaps, a seed by depth, or nothing drawn', () => {
-    expect(narrowerReverseFlaps(refusal('reverse_tip_not_free'), { scope: 'all' }, section, drawn)).toBeNull();
-    expect(narrowerReverseFlaps(refusal('reverse_kind_infeasible'), { scope: 'flaps', flaps: [section.flaps[0]!] }, section, drawn)).toBeNull();
-    // Flaps the seed did not take are no narrower seed.
-    expect(narrowerReverseFlaps(refusal('reverse_kind_infeasible'), { scope: 'flaps', flaps: [section.flaps[1]!] }, section, drawn)).toBeNull();
     expect(
-      narrowerReverseFlaps(refusal('reverse_kind_infeasible'), { scope: 'depth', at: [0.2, 0.5], scene: { x: 0.2, y: 0.5 }, choice: 1 }, section, drawn)
+      narrowerReverseFlaps(refusal('reverse_tip_not_free'), { scope: 'all' }, section, drawn)
     ).toBeNull();
-    expect(narrowerReverseFlaps(refusal('reverse_kind_infeasible'), { scope: 'all' }, section, null)).toBeNull();
+    expect(
+      narrowerReverseFlaps(
+        refusal('reverse_kind_infeasible'),
+        { scope: 'flaps', flaps: [section.flaps[0]!] },
+        section,
+        drawn
+      )
+    ).toBeNull();
+    // Flaps the seed did not take are no narrower seed.
+    expect(
+      narrowerReverseFlaps(
+        refusal('reverse_kind_infeasible'),
+        { scope: 'flaps', flaps: [section.flaps[1]!] },
+        section,
+        drawn
+      )
+    ).toBeNull();
+    expect(
+      narrowerReverseFlaps(
+        refusal('reverse_kind_infeasible'),
+        { scope: 'depth', at: [0.2, 0.5], scene: { x: 0.2, y: 0.5 }, choice: 1 },
+        section,
+        drawn
+      )
+    ).toBeNull();
+    expect(
+      narrowerReverseFlaps(refusal('reverse_kind_infeasible'), { scope: 'all' }, section, null)
+    ).toBeNull();
     expect(narrowerReverseFlaps(null, { scope: 'all' }, section, drawn)).toBeNull();
   });
 });
 
 describe('findReverseSeedFix', () => {
-  const op: FoldOp = { kind: 'inside-reverse', line: { via: 'free', through: [[0, 0.5], [1, 0.5]] }, seed: { scope: 'flaps', at: [[0.2, 0.6]] } };
+  const op: FoldOp = {
+    kind: 'inside-reverse',
+    line: {
+      via: 'free',
+      through: [
+        [0, 0.5],
+        [1, 0.5],
+      ],
+    },
+    seed: { scope: 'flaps', at: [[0.2, 0.6]] },
+  };
   const flaps = [section.flaps[0]!];
-  const opening = (lower: number) => ({ lower: [lower], upper: [lower + 1], spine: [], across: [], lower_body: [], upper_body: [], stored: { flap: [lower] } });
+  const opening = (lower: number) => ({
+    lower: [lower],
+    upper: [lower + 1],
+    spine: [],
+    across: [],
+    lower_body: [],
+    upper_body: [],
+    stored: { flap: [lower] },
+  });
   const analysis = (choices: number) =>
-    ({ flaps: [{ index: 0, flap: flaps[0], openings: Array.from({ length: choices }, (_, k) => opening(k)), none: null, truncated: false }] }) as unknown as FoldReverseAnalysis;
-  const asked = (kinds: FoldReverseAsked['kinds'], choices = 1): FoldReverseAsked => ({ analysis: analysis(choices), kinds, opening: choices > 1, orders: [] });
+    ({
+      flaps: [
+        {
+          index: 0,
+          flap: flaps[0],
+          openings: Array.from({ length: choices }, (_, k) => opening(k)),
+          none: null,
+          truncated: false,
+        },
+      ],
+    }) as unknown as FoldReverseAnalysis;
+  const asked = (kinds: FoldReverseAsked['kinds'], choices = 1): FoldReverseAsked => ({
+    analysis: analysis(choices),
+    kinds,
+    opening: choices > 1,
+    orders: [],
+  });
 
   it('offers the flaps when the tip lands with the kind wanted, or any kind while the tools choose', async () => {
-    expect(await findReverseSeedFix(flaps, { op }, async () => asked(['outside']), null)).toEqual({ flaps, opening: 0, ways: 0 });
-    expect(await findReverseSeedFix(flaps, { op }, async () => asked(['outside']), 'inside')).toBeNull();
+    expect(await findReverseSeedFix(flaps, { op }, async () => asked(['outside']), null)).toEqual({
+      flaps,
+      opening: 0,
+      ways: 0,
+    });
+    expect(
+      await findReverseSeedFix(flaps, { op }, async () => asked(['outside']), 'inside')
+    ).toBeNull();
     expect(await findReverseSeedFix(flaps, { op }, async () => asked([]), null)).toBeNull();
     expect(await findReverseSeedFix(flaps, { op }, async () => null, null)).toBeNull();
   });

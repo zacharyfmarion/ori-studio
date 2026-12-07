@@ -83,7 +83,9 @@ export function SimulatorToolRail({
             >
               <Icon size={16} aria-hidden="true" />
             </IconButton>
-            {button.badge && <span className={styles.badge} data-tool-badge="" aria-hidden="true" />}
+            {button.badge && (
+              <span className={styles.badge} data-tool-badge="" aria-hidden="true" />
+            )}
           </span>
         );
       })}

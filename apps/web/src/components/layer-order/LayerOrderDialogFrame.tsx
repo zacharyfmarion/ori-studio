@@ -6,8 +6,14 @@ import type { FaceLetters } from '../../layer-order/engine/faceIndex';
 import type { LayerRefusal } from '../../layer-order/engine/layerOrderEngine';
 import { useLayerOrderLongOpen } from '../../layer-order/dialog/useLayerOrderLongOpen';
 import type { LayerOrderSessionStatus } from '../../layer-order/dialog/useLayerOrderSession';
+import type { LayerHoldControls } from '../../layer-order/model/layerOrderHold';
 import type { LayerPanesEvents } from '../../layer-order/panes/layerPaneInput';
-import type { LayerFaceMarks, LayerPanesStacks, LayerPanesView } from '../../layer-order/panes/layerPaneMarks';
+import type {
+  LayerFaceMarks,
+  LayerPaneHeld,
+  LayerPanesStacks,
+  LayerPanesView,
+} from '../../layer-order/panes/layerPaneMarks';
 import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
 import { Button } from '../ui/Button';
 import { ModalFrame } from '../ui/ModalFrame';
@@ -52,6 +58,13 @@ export interface LayerOrderPanesProps extends LayerPanesEvents {
   readonly marks?: LayerFaceMarks;
   /** The order the folded figure draws, per side: a preview's while one shows; absent for the session's own. */
   readonly stacks?: LayerPanesStacks | null;
+  /**
+   * The Hold still pin on the crease pattern pane's bar, when the host offers
+   * it: pressed, and whether it can be. Shown only with `onHoldToggle`.
+   */
+  readonly hold?: LayerHoldControls | null;
+  /** The face the fold holds still, dotted on the crease pattern (D4). */
+  readonly held?: LayerPaneHeld | null;
 }
 
 export interface LayerOrderDialogFrameProps {
@@ -77,6 +90,12 @@ export interface LayerOrderDialogFrameProps {
   /** A refusal's Keep trying, a loss's Try again. */
   readonly onRetry: () => void;
   readonly onCancel: () => void;
+  /**
+   * Escape: the inspector's to use (it clears the sentence being built). It
+   * never closes the dialog, so one stray key never throws away the
+   * constraints; with nothing to use it on, it does nothing.
+   */
+  readonly onEscape: () => void;
   readonly onApply: () => void;
   /**
    * Why Apply waits once the session is open, as a title (`applyWaitText`):
@@ -108,10 +127,11 @@ export interface LayerOrderDialogFrameProps {
  * as the whole screen (D6), one pane at a time, switched from the title row,
  * with the inspector under it, and the name gives way to the switch. While
  * the session opens the inspector says so; refused or lost, a notice stands
- * where the folded figure and the inspector would be. Cancel, Escape and the
- * close button close it; a press on the backdrop does not, so a stray press
- * never throws away the constraints. The frame is a shortcut barrier, so the
- * workspace's keys and its menus' Undo, Redo and view switches stay behind it.
+ * where the folded figure and the inspector would be. Cancel and the close
+ * button close it; Escape and a press on the backdrop do not, so a stray key
+ * or press never throws away the constraints: Escape is the inspector's
+ * (`onEscape`). The frame is a shortcut barrier, so the workspace's keys and
+ * its menus' Undo, Redo and view switches stay behind it.
  */
 export function LayerOrderDialogFrame({
   name,
@@ -127,6 +147,7 @@ export function LayerOrderDialogFrame({
   history,
   onRetry,
   onCancel,
+  onEscape,
   onApply,
   applyWaits = null,
   applying,
@@ -167,7 +188,10 @@ export function LayerOrderDialogFrame({
             onChange={onPhonePaneChange}
             options={[
               { value: 'folded', label: t('dialogs:layerOrder.pane.folded', 'Folded') },
-              { value: 'crease', label: t('dialogs:layerOrder.pane.creasePattern', 'Crease pattern') },
+              {
+                value: 'crease',
+                label: t('dialogs:layerOrder.pane.creasePattern', 'Crease pattern'),
+              },
             ]}
           />
         ) : undefined
@@ -183,12 +207,17 @@ export function LayerOrderDialogFrame({
       }
       tools={tools}
       onClose={onCancel}
+      onEscape={onEscape}
       closeOnBackdrop={false}
       returnFocus={returnFocus}
       history={history}
       footer={
         applyRefusal ? (
-          <p className={styles.footNote} data-layout={phonePane === null ? 'wide' : 'narrow'} role="alert">
+          <p
+            className={styles.footNote}
+            data-layout={phonePane === null ? 'wide' : 'narrow'}
+            role="alert"
+          >
             <CircleAlert size={14} className={styles.footIcon} aria-hidden="true" />
             {applyRefusalText(t, applyRefusal)}
           </p>
@@ -226,21 +255,32 @@ export function LayerOrderDialogFrame({
         </>
       }
     >
-      <div className={styles.body} data-layout={phonePane === null ? 'wide' : 'narrow'} data-session={status.kind}>
+      <div
+        className={styles.body}
+        data-layout={phonePane === null ? 'wide' : 'narrow'}
+        data-session={status.kind}
+      >
         <div className={styles.panes}>{panes}</div>
         {notice ? (
           <div className={styles.noticeArea}>
             <div className={styles.notice}>
               <Notice
                 tone={notice.tone}
-                actions={retryLabel ? [{ id: notice.retry ?? 'retry', label: retryLabel, run: onRetry }] : []}
+                actions={
+                  retryLabel
+                    ? [{ id: notice.retry ?? 'retry', label: retryLabel, run: onRetry }]
+                    : []
+                }
               >
                 <p className={styles.noticeText}>{notice.text}</p>
               </Notice>
             </div>
           </div>
         ) : (
-          <aside className={styles.inspector} aria-label={t('dialogs:layerOrder.details', 'Layer order details')}>
+          <aside
+            className={styles.inspector}
+            aria-label={t('dialogs:layerOrder.details', 'Layer order details')}
+          >
             {status.kind === 'ready' ? (
               inspector
             ) : (

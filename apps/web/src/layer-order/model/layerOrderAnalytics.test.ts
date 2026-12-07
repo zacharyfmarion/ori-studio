@@ -24,11 +24,21 @@ describe('the analytics facts', () => {
   it('each event carries only enums and bucketed counts', () => {
     expect(dialogOpenedFact('diagram_step', 340, 'pending')).toEqual({
       event: 'layer order dialog opened',
-      properties: { surface: 'diagram_step', face_count_bucket: '<=500', solutions_bucket: 'pending' },
+      properties: {
+        surface: 'diagram_step',
+        face_count_bucket: '<=500',
+        solutions_bucket: 'pending',
+      },
     });
-    expect(constraintAddedFact('behind', 'folded', 'list', 1)).toEqual({
+    expect(constraintAddedFact('behind', 'folded', 'list', 1, 'click')).toEqual({
       event: 'layer constraint added',
-      properties: { verb: 'behind', subject_origin: 'folded', object_origin: 'list', object_count_bucket: '<=1' },
+      properties: {
+        verb: 'behind',
+        subject_origin: 'folded',
+        object_origin: 'list',
+        object_count_bucket: '<=1',
+        added_by: 'click',
+      },
     });
     expect(constraintBlockedFact(3, 2)).toEqual({
       event: 'layer constraint blocked',
@@ -45,7 +55,9 @@ describe('the analytics facts', () => {
       },
     });
     // Rotate's turn, as a boolean: never the angle.
-    expect(dialogClosedFact('unchanged', 0, '<=10', 42_000, null, true).properties).toMatchObject({ rotated: true });
+    expect(dialogClosedFact('unchanged', 0, '<=10', 42_000, null, true).properties).toMatchObject({
+      rotated: true,
+    });
     expect(needsAttentionFact('edit_figure', 2)).toEqual({
       event: 'layer constraints need attention',
       properties: { surface: 'edit_figure', broken_count_bucket: '<=2' },
@@ -59,13 +71,20 @@ describe('the analytics facts', () => {
     [5, '<=5'],
     [6, '>5'],
     [40, '>5'],
-  ])('object_count_bucket buckets %i objects as %s: one, two, a few, many (D21)', (objects, bucket) => {
-    const property = { properties: { object_count_bucket: bucket } };
-    expect(constraintAddedFact('in_front_of', 'pattern', 'pattern', objects)).toMatchObject(property);
-    expect(constraintBlockedFact(0, objects)).toMatchObject(property);
-  });
+  ])(
+    'object_count_bucket buckets %i objects as %s: one, two, a few, many (D21)',
+    (objects, bucket) => {
+      const property = { properties: { object_count_bucket: bucket } };
+      expect(
+        constraintAddedFact('in_front_of', 'pattern', 'pattern', objects, 'button')
+      ).toMatchObject(property);
+      expect(constraintBlockedFact(0, objects)).toMatchObject(property);
+    }
+  );
 
   it('a clock that ran backwards buckets as no time, never a negative number', () => {
-    expect(dialogClosedFact('applied', 1, 'pending', -5).properties).toMatchObject({ elapsed_ms_bucket: '<=5000' });
+    expect(dialogClosedFact('applied', 1, 'pending', -5).properties).toMatchObject({
+      elapsed_ms_bucket: '<=5000',
+    });
   });
 });

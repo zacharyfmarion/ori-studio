@@ -1,12 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
-import { resetFoldedFigureHandles, setFoldedFigureHandleFree } from '../../cp-workspace/folded/foldedFigureHandles';
+import { NEW_LINK_HOLD } from './stepHold';
+import {
+  resetFoldedFigureHandles,
+  setFoldedFigureHandleFree,
+} from '../../cp-workspace/folded/foldedFigureHandles';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import type { DiagramCpSource, DiagramStep, KnownDiagramAnnotation } from '../document/diagramDocument';
+import type {
+  DiagramCpSource,
+  DiagramStep,
+  KnownDiagramAnnotation,
+} from '../document/diagramDocument';
 import { stepsIn } from '../document/diagramSteps.fixtures';
-import { storedScene } from '../pictures/pictureFrame';
+import { storedScene } from '../pictures/storedScene';
 import { cpDocument, fakeCaptureRuntime, twoSquaresIndex } from './capture.fixtures';
 import { chooseStepCreases } from './captureCreases';
 import type { CpCaptureRuntime } from './captureFolded';
@@ -47,7 +55,13 @@ const state = () => useWorkspaceStore.getState();
 const document = cpDocument();
 
 /** An arrow bulging one way on the left of the paper: nothing about it is symmetric. */
-const ARROW: KnownDiagramAnnotation = { id: 'a', kind: 'valley-arrow', from: [0.2, 0.3], to: [0.45, 0.6], bend: 0.3 };
+const ARROW: KnownDiagramAnnotation = {
+  id: 'a',
+  kind: 'valley-arrow',
+  from: [0.2, 0.3],
+  to: [0.45, 0.6],
+  bend: 0.3,
+};
 
 /** A step linked to the left square, shown as its crease pattern, marked with {@link ARROW}. */
 async function markedPattern(): Promise<string> {
@@ -57,12 +71,14 @@ async function markedPattern(): Promise<string> {
     render: { mode: 'crease-pattern', rotationDeg: 30 },
     kind: 'diagram-capture',
     label: 'Link pattern',
+    hold: NEW_LINK_HOLD,
   });
   state().editDiagramAnnotations(stepId, 'Add annotation', () => [ARROW]);
   return stepId;
 }
 
-const stepOf = (stepId: string): DiagramStep => stepsIn(state().diagram!).find((step) => step.id === stepId)!;
+const stepOf = (stepId: string): DiagramStep =>
+  stepsIn(state().diagram!).find((step) => step.id === stepId)!;
 const sourceOf = (stepId: string) => stepOf(stepId).source as DiagramCpSource;
 
 /** What a step's picture draws. */
@@ -74,7 +90,11 @@ beforeEach(async () => {
   await resetFoldedFigureHandles();
   useWorkspaceStore.setState(initialState, true);
   useWorkspaceStore.setState({
-    oristudioCpDocument: { handle: 1, document, geometry: null } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 1,
+      document,
+      geometry: null,
+    } as unknown as OristudioCpDocumentState,
   });
   bindings.runtime = fakeCaptureRuntime();
 });
@@ -87,9 +107,17 @@ describe('showCreasePatternSide', () => {
     expect(await showCreasePatternSide(stepId, 'back')).toBe(true);
     const back = stepOf(stepId);
     // The turn it had: nothing mirrored, so nothing turned the other way.
-    expect(sourceOf(stepId).render).toEqual({ mode: 'crease-pattern', rotationDeg: 30, side: 'back' });
+    expect(sourceOf(stepId).render).toEqual({
+      mode: 'crease-pattern',
+      rotationDeg: 30,
+      side: 'back',
+    });
     expect(sourceOf(stepId).fingerprint).toBe((front.source as DiagramCpSource).fingerprint);
-    expect(state().diagramHistory.past.slice(past).map((entry) => entry.label)).toEqual(['Adjust pose']);
+    expect(
+      state()
+        .diagramHistory.past.slice(past)
+        .map((entry) => entry.label)
+    ).toEqual(['Adjust pose']);
     // Its paper the back colour, and every line where it was, mountains and valleys as they were.
     const [seen, recoloured] = [sceneOf(front), sceneOf(back)];
     expect(recoloured.items[0]).toMatchObject({ kind: 'face', side: 'back' });
@@ -101,9 +129,13 @@ describe('showCreasePatternSide', () => {
     expect(back.picture!.key).not.toBe(front.picture!.key);
     expect(back.annotations).toEqual(front.annotations);
     expect(back.annotatedPictureKey).toBe(back.picture!.key);
-    expect(analytics.trackDiagramPicturePosed).toHaveBeenCalledExactlyOnceWith('paper_side', 'crease_pattern', {
-      side: 'back',
-    });
+    expect(analytics.trackDiagramPicturePosed).toHaveBeenCalledExactlyOnceWith(
+      'paper_side',
+      'crease_pattern',
+      {
+        side: 'back',
+      }
+    );
     expect(state().diagramCaptures).toEqual({});
 
     // Front again: exactly as it was.
@@ -113,7 +145,11 @@ describe('showCreasePatternSide', () => {
     expect(again.picture).toEqual(front.picture);
     expect(again.annotations).toEqual(front.annotations);
     expect(again.annotatedPictureKey).toBe(front.picture!.key);
-    expect(analytics.trackDiagramPicturePosed).toHaveBeenLastCalledWith('paper_side', 'crease_pattern', { side: 'front' });
+    expect(analytics.trackDiagramPicturePosed).toHaveBeenLastCalledWith(
+      'paper_side',
+      'crease_pattern',
+      { side: 'front' }
+    );
 
     // Undone, the back; undone again, the front exactly.
     state().undoDiagram();
@@ -135,7 +171,9 @@ describe('showCreasePatternSide', () => {
     useWorkspaceStore.setState({
       diagram: {
         ...state().diagram!,
-        steps: [{ ...step, source: { ...(step.source as DiagramCpSource), fingerprint: absolute } }],
+        steps: [
+          { ...step, source: { ...(step.source as DiagramCpSource), fingerprint: absolute } },
+        ],
       },
     });
     expect(await showCreasePatternSide(stepId, 'back')).toBe(true);
@@ -159,6 +197,7 @@ describe('showCreasePatternSide', () => {
       render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
       kind: 'diagram-capture',
       label: 'Link pattern',
+      hold: NEW_LINK_HOLD,
     });
     const linked = state().diagramHistory.past.length;
     // A flat fold's side is Pose's Turn Over, not this field's.
@@ -187,15 +226,20 @@ function openPose(verbs: Partial<DiagramLinkedPose>): DiagramLinkedPose {
     layerOrder: null,
     layerOrderEdit: null,
     editLayerOrder: async () => false,
-    spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
+    spatial: null,
+    connected: null,
+    connectedPreparing: false,
+    connectedSpread: null,
+    setPresentation: async () => {},
+    onReveal: () => {},
     onCamera: () => {},
     registerLiveView: () => () => {},
-    rotateTo: () => {},
+    turn: null,
     showAs: async () => true,
     setSide: async () => true,
     setFlipCreases: async () => true,
     simulate: async () => {},
-    wantsRest: () => false,
+    wantsSave: () => false,
     spread: null,
     preview: null,
     ...verbs,
@@ -212,7 +256,8 @@ describe('flipCreasePatternCreases', () => {
     return stepId;
   }
 
-  const roles = (step: DiagramStep) => sceneOf(step).items.flatMap((item) => (item.kind === 'line' ? [item.role] : []));
+  const roles = (step: DiagramStep) =>
+    sceneOf(step).items.flatMap((item) => (item.kind === 'line' ? [item.role] : []));
   /** A scene point in its picture's units, as marks are kept. */
   const inPicture = (step: DiagramStep, [x, y]: readonly [number, number]): [number, number] => {
     const { minX, minY, maxX, maxY } = sceneOf(step).bounds;
@@ -226,7 +271,9 @@ describe('flipCreasePatternCreases', () => {
   it('turns the paper over as one pose: mirrored as it is shown, its folds and marks named from the back, counted as on or off', async () => {
     const stepId = await markedBack();
     // A valley line laid on the pattern's mountain crease, end to end: on known points of the paper.
-    const crease = sceneOf(stepOf(stepId)).items.find((item) => item.kind === 'line' && item.role === 'diagram-mountain');
+    const crease = sceneOf(stepOf(stepId)).items.find(
+      (item) => item.kind === 'line' && item.role === 'diagram-mountain'
+    );
     if (crease?.kind !== 'line') throw new Error('the mountain crease');
     const onCrease: KnownDiagramAnnotation = {
       id: 'on-crease',
@@ -240,16 +287,27 @@ describe('flipCreasePatternCreases', () => {
     expect(await flipCreasePatternCreases(stepId, true)).toBe(true);
     const over = stepOf(stepId);
     // Its turn run the other way, as a flat fold's Turn Over runs it.
-    expect(sourceOf(stepId).render).toEqual({ mode: 'crease-pattern', rotationDeg: 330, side: 'back', flipCreases: true });
+    expect(sourceOf(stepId).render).toEqual({
+      mode: 'crease-pattern',
+      rotationDeg: 330,
+      side: 'back',
+      flipCreases: true,
+    });
     expect(sourceOf(stepId).fingerprint).toBe((back.source as DiagramCpSource).fingerprint);
-    expect(state().diagramHistory.past.slice(past).map((entry) => entry.label)).toEqual(['Adjust pose']);
+    expect(
+      state()
+        .diagramHistory.past.slice(past)
+        .map((entry) => entry.label)
+    ).toEqual(['Adjust pose']);
     // Every mountain a valley and every valley a mountain; the paper's back colour as it was.
     expect(roles(back)).toEqual(['aux', 'diagram-mountain', 'edge', 'edge', 'edge', 'edge']);
     expect(roles(over)).toEqual(['aux', 'diagram-valley', 'edge', 'edge', 'edge', 'edge']);
     expect(sceneOf(over).items[0]).toMatchObject({ kind: 'face', side: 'back' });
     // The picture mirrored side to side as it is shown: every line's ends, in its frame.
     const [seen, shown] = [sceneOf(back), sceneOf(over)];
-    const width = (seen.bounds.maxX - seen.bounds.minX) / Math.max(seen.bounds.maxX - seen.bounds.minX, seen.bounds.maxY - seen.bounds.minY);
+    const width =
+      (seen.bounds.maxX - seen.bounds.minX) /
+      Math.max(seen.bounds.maxX - seen.bounds.minX, seen.bounds.maxY - seen.bounds.minY);
     shown.items.forEach((item, index) => {
       const was = seen.items[index]!;
       if (item.kind !== 'line' || was.kind !== 'line') return;
@@ -265,13 +323,19 @@ describe('flipCreasePatternCreases', () => {
     expect(arrow).toMatchObject({ kind: 'mountain-arrow', bend: -0.3 });
     near(arrow!.from, [width - ARROW.from[0], ARROW.from[1]]);
     near(arrow!.to, [width - ARROW.to[0], ARROW.to[1]]);
-    const flippedCrease = shown.items.find((item) => item.kind === 'line' && item.role === 'diagram-valley');
+    const flippedCrease = shown.items.find(
+      (item) => item.kind === 'line' && item.role === 'diagram-valley'
+    );
     if (flippedCrease?.kind !== 'line') throw new Error('the crease, a valley now');
     expect(line!.kind).toBe('mountain-line');
     near(line!.from, inPicture(over, flippedCrease.a));
     near(line!.to, inPicture(over, flippedCrease.b));
     expect(over.annotatedPictureKey).toBe(over.picture!.key);
-    expect(analytics.trackDiagramPicturePosed).toHaveBeenCalledExactlyOnceWith('flip_creases_on', 'crease_pattern', {});
+    expect(analytics.trackDiagramPicturePosed).toHaveBeenCalledExactlyOnceWith(
+      'flip_creases_on',
+      'crease_pattern',
+      {}
+    );
     expect(state().diagramCaptures).toEqual({});
 
     // Off again: the render, turn and picture exactly as they were, every mark back where and as it was drawn.
@@ -287,7 +351,11 @@ describe('flipCreasePatternCreases', () => {
       near(mark.to, to);
     });
     expect(off.annotatedPictureKey).toBe(back.picture!.key);
-    expect(analytics.trackDiagramPicturePosed).toHaveBeenLastCalledWith('flip_creases_off', 'crease_pattern', {});
+    expect(analytics.trackDiagramPicturePosed).toHaveBeenLastCalledWith(
+      'flip_creases_off',
+      'crease_pattern',
+      {}
+    );
 
     // Undone, turned over; undone again, the back exactly.
     state().undoDiagram();
@@ -306,9 +374,20 @@ describe('flipCreasePatternCreases', () => {
     const over = stepOf(stepId);
     expect(await showCreasePatternSide(stepId, 'front')).toBe(true);
     // Kept, and inert: the front's picture at the turn it had, mountains and valleys as they are, its marks as drawn.
-    expect(sourceOf(stepId).render).toEqual({ mode: 'crease-pattern', rotationDeg: 30, flipCreases: true });
+    expect(sourceOf(stepId).render).toEqual({
+      mode: 'crease-pattern',
+      rotationDeg: 30,
+      flipCreases: true,
+    });
     expect(stepOf(stepId).picture).toEqual(unflipped.picture);
-    expect(roles(stepOf(stepId))).toEqual(['aux', 'diagram-mountain', 'edge', 'edge', 'edge', 'edge']);
+    expect(roles(stepOf(stepId))).toEqual([
+      'aux',
+      'diagram-mountain',
+      'edge',
+      'edge',
+      'edge',
+      'edge',
+    ]);
     expect((stepOf(stepId).annotations[0] as KnownDiagramAnnotation).kind).toBe('valley-arrow');
     near((stepOf(stepId).annotations[0] as KnownDiagramAnnotation).from, ARROW.from);
     expect(await showCreasePatternSide(stepId, 'back')).toBe(true);
@@ -338,11 +417,16 @@ describe('flipCreasePatternCreases', () => {
       render: { mode: 'folded-flat', side: 'back', rotationDeg: 0, foldCase: 1 },
       kind: 'diagram-capture',
       label: 'Link pattern',
+      hold: NEW_LINK_HOLD,
     });
     const linked = state().diagramHistory.past.length;
     expect(await flipCreasePatternCreases(flat, true)).toBe(false);
     expect(state().diagramHistory.past.length).toBe(linked);
-    expect(analytics.trackDiagramPicturePosed).toHaveBeenCalledExactlyOnceWith('paper_side', 'crease_pattern', { side: 'back' });
+    expect(analytics.trackDiagramPicturePosed).toHaveBeenCalledExactlyOnceWith(
+      'paper_side',
+      'crease_pattern',
+      { side: 'back' }
+    );
   });
 
   it('goes through the open step’s Pose, whose controller holds the step', async () => {

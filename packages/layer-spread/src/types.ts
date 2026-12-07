@@ -32,6 +32,10 @@ export interface SpreadSolution {
     variables: number;
     constraints: number;
     overlap_regions: number;
+    /** How many places apart two layers may lie and still be kept from crossing
+     * directly: 8, or 1 on a model too large for that, whose deep stacks then
+     * open less. A hand-built solution has none. */
+    reach?: number;
     crossing_weight: number;
     opening_scale: number;
     max_relative_warp: number;
@@ -57,6 +61,10 @@ export interface ProjectedSpread {
 export interface Visibility {
   /** Spatial stacks resolve cycles independently, then share physical depth. */
   planeOf?: number[];
+  /** Per plane of `planeOf`, whether its direct blockers close a cycle. A
+   * plane without one has no point that every face covering it masks, so the
+   * vector capture's all-masked fallback has nothing to find there. */
+  planeCyclic?: boolean[];
   /** Global topological depth bands for acyclic stacks; null for cycles.
    * Faces in the same band use physical depth and triangle order. */
   ranks: number[] | null;

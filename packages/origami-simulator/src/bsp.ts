@@ -108,7 +108,8 @@ export interface BuildBspOptions {
    * only sometimes helps: a face drawn after a crease it merely touches paints
    * over part of the stroke, and the crease then reads as a thin line. Across
    * three views that stayed where it was, so treat this as the tie-break it is
-   * rather than a fix for that.
+   * rather than a fix for that. The fix is after the tree: `lineDrawOrder.ts`
+   * moves each line past the faces that only touch it.
    */
   edgeInk?: number;
   /** Which side of a plane is the near one. Defaults to the far side of `+depth`. */
@@ -152,12 +153,7 @@ const DEFAULT_EYE: Vec3 = [0, 0, Number.MAX_SAFE_INTEGER];
  * normal's screen length converts a plane distance into the screen distance to
  * the plane's trace, and it is the trace that the ink can straddle.
  */
-function toleranceFor(
-  item: BspItem,
-  plane: Plane,
-  edgeInk: number,
-  coplanarEps: number
-): number {
+function toleranceFor(item: BspItem, plane: Plane, edgeInk: number, coplanarEps: number): number {
   if (item.kind !== 1 || edgeInk <= 0) return coplanarEps;
   return Math.max(coplanarEps, edgeInk * Math.hypot(plane.n[0], plane.n[1]));
 }
@@ -173,12 +169,7 @@ function toleranceFor(
  * and into the children — the exact stack the caller passed a tolerance to keep
  * together.
  */
-function straddlesAsInk(
-  item: BspItem,
-  edgeInk: number,
-  eps: number,
-  coplanarEps: number
-): boolean {
+function straddlesAsInk(item: BspItem, edgeInk: number, eps: number, coplanarEps: number): boolean {
   return item.kind === 1 && edgeInk > 0 && eps > coplanarEps;
 }
 

@@ -68,9 +68,7 @@ export function normalizeCpLineage(value: unknown): OristudioCpLineage {
   };
 }
 
-export function markCpLineageEdited(
-  lineage: OristudioCpLineage | null
-): OristudioCpLineage | null {
+export function markCpLineageEdited(lineage: OristudioCpLineage | null): OristudioCpLineage | null {
   if (!lineage) return lineage;
   return {
     ...lineage,

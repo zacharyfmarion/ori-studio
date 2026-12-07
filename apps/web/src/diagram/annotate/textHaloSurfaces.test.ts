@@ -40,19 +40,61 @@ const WHITE = '#ffffff';
  * sheet, 1 is 0.75, and the sheet's edge is at 1.5.
  */
 const LABELS: KnownDiagramAnnotation[] = [
-  { id: 'mid', kind: 'label', from: [0.5, 0.5], to: [0.5, 0.5], text: 'MID', halo: true, bold: true, sizePt: 9 },
-  { id: 'edge', kind: 'label', from: [1.25, 0.5], to: [1.25, 0.5], text: 'EDGE', halo: true, sizePt: 9 },
-  { id: 'across', kind: 'label', from: [1, 0.25], to: [1, 0.25], text: 'ACROSS', halo: true, sizePt: 9 },
-  { id: 'rim', kind: 'label', from: [1.5, 0.75], to: [1.5, 0.75], text: 'RIM', halo: true, sizePt: 9 },
+  {
+    id: 'mid',
+    kind: 'label',
+    from: [0.5, 0.5],
+    to: [0.5, 0.5],
+    text: 'MID',
+    halo: true,
+    bold: true,
+    sizePt: 9,
+  },
+  {
+    id: 'edge',
+    kind: 'label',
+    from: [1.25, 0.5],
+    to: [1.25, 0.5],
+    text: 'EDGE',
+    halo: true,
+    sizePt: 9,
+  },
+  {
+    id: 'across',
+    kind: 'label',
+    from: [1, 0.25],
+    to: [1, 0.25],
+    text: 'ACROSS',
+    halo: true,
+    sizePt: 9,
+  },
+  {
+    id: 'rim',
+    kind: 'label',
+    from: [1.5, 0.75],
+    to: [1.5, 0.75],
+    text: 'RIM',
+    halo: true,
+    sizePt: 9,
+  },
 ];
 
 /** The middle half of the sheet, enlarged: its window x 0.25 to 0.75. */
-const MIDDLE: DiagramStepZoom = { from: 'area-1', shape: 'circle', frame: { centre: [0.5, 0.5], radius: 0.25 } };
+const MIDDLE: DiagramStepZoom = {
+  from: 'area-1',
+  shape: 'circle',
+  frame: { centre: [0.5, 0.5], radius: 0.25 },
+};
 
 /** A back References step with the two labels on it, enlarged when `zoom` is given. */
 function backStep(zoom: DiagramStepZoom | null): DiagramDocument {
   const sent = referencesStep('step-back', { side: 'back' });
-  const step = { ...sent, annotations: LABELS, annotatedPictureKey: sent.picture!.key, ...(zoom ? { zoom } : {}) };
+  const step = {
+    ...sent,
+    annotations: LABELS,
+    annotatedPictureKey: sent.picture!.key,
+    ...(zoom ? { zoom } : {}),
+  };
   return insertSteps(createDiagram({ title: 'Halo' }), [step], 0);
 }
 
@@ -76,12 +118,15 @@ function halos(svg: string): Record<string, string[]> {
     if (!LABELS.some((label) => label.text === name)) continue;
     const stroke = / stroke="([^"]*)"/.exec(element)?.[1] ?? 'none';
     const pattern = /^url\(#(.*)\)$/.exec(stroke)?.[1];
-    (found[name] ??= []).push(pattern === undefined ? stroke : (patterns.get(pattern) ?? `missing ${pattern}`));
+    (found[name] ??= []).push(
+      pattern === undefined ? stroke : (patterns.get(pattern) ?? `missing ${pattern}`)
+    );
   }
   return found;
 }
 
-const decoded = (url: string | null) => Buffer.from(url!.replace('data:image/svg+xml;base64,', ''), 'base64').toString('utf8');
+const decoded = (url: string | null) =>
+  Buffer.from(url!.replace('data:image/svg+xml;base64,', ''), 'base64').toString('utf8');
 
 /** The step as a page, its step file and its card draw it. */
 function surfaces(document: DiagramDocument) {
@@ -98,7 +143,13 @@ function surfaces(document: DiagramDocument) {
   const zoomed = zoomedSource(step, document.assets);
   const card = zoomed
     ? zoomedStepUrl(zoomed, step.annotations, document.style, false)
-    : annotatedStepUrl(stepPictureSource(step, document.assets)!, step.annotations, document.style, 1, false);
+    : annotatedStepUrl(
+        stepPictureSource(step, document.assets)!,
+        step.annotations,
+        document.style,
+        1,
+        false
+      );
   return {
     page: halos(pages.layout.pages.map((_, index) => pages.compose(index).svg).join('')),
     file: halos(files.compose(0).svg),

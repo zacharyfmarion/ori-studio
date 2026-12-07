@@ -38,7 +38,8 @@ export function useDiagramPageSetup() {
   // A diagram not made yet takes the author's language's, as its first edit will.
   const hanStyle = useWorkspaceStore(
     (state) =>
-      state.diagram?.hanStyle ?? defaultHanStyle(typeof document === 'undefined' ? null : document.documentElement.lang)
+      state.diagram?.hanStyle ??
+      defaultHanStyle(typeof document === 'undefined' ? null : document.documentElement.lang)
   );
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const steps = useWorkspaceStore((state) => (state.diagram ? stepsOf(state.diagram) : NO_STEPS));
@@ -58,7 +59,8 @@ export function useDiagramPageSetup() {
     }
   }, []);
   const setHanStyle = useCallback((next: DiagramHanStyle) => {
-    if (useWorkspaceStore.getState().setDiagramHanStyle(next)) trackDiagramPageSetupChanged('han_style');
+    if (useWorkspaceStore.getState().setDiagramHanStyle(next))
+      trackDiagramPageSetupChanged('han_style');
   }, []);
 
   return {

@@ -391,6 +391,16 @@ pub struct CommandDiagnosticBigLittleBigSegment {
     pub violating: bool,
 }
 
+/// Details of the existing fold replaced by a mixed vertex solve. The preview's
+/// segments are the adjusted crease followed by the clipped new crease.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MixedFoldPreview {
+    pub adjusted_line_id: usize,
+    pub previous_degrees: Option<f64>,
+    pub additional_family: bool,
+    pub self_crossing: bool,
+}
+
 /// Transient candidate geometry for active construction tools.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CommandPreview {
@@ -422,6 +432,8 @@ pub struct CommandPreview {
     /// `candidate_is_family` marks that case instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidate_count: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mixed_fold: Option<MixedFoldPreview>,
     /// Whether the previewed solution is one arbitrary member of a continuous
     /// family rather than a branch in its own right.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -798,6 +810,7 @@ pub enum OperationId {
     CreaseSetLineColor,
     CreaseSetFoldAngle,
     VertexSolveFoldAngles,
+    VertexAddCreaseAdjustFold,
     BackgroundChangePosition,
     LineSegmentDivision,
     LineSegmentRatioSet,
@@ -1153,6 +1166,14 @@ const OPERATION_DESCRIPTORS: &[OperationDescriptor] = &[
         native CreaseSetFoldAngle,
         "OriStudioSetFoldAngle",
         "operations::color::set_fold_magnitude_for_indices",
+        Kernel,
+        8,
+        UnitTested
+    ),
+    descriptor!(
+        native VertexAddCreaseAdjustFold,
+        "OriStudioAddCreaseAdjustFold",
+        "operations::native::mixed_fold::apply",
         Kernel,
         8,
         UnitTested
@@ -2219,6 +2240,9 @@ fn dispatch_command(
                 &line_indices,
                 magnitude,
             )
+        }
+        OperationId::VertexAddCreaseAdjustFold => {
+            operations::native::mixed_fold::apply(&mut document.crease_pattern, &command)?
         }
         OperationId::VertexSolveFoldAngles => {
             let solved = vertex_angle_solutions(document, &command)?;
@@ -4511,6 +4535,11 @@ pub fn preview_command(
                 );
             }
         }
+        OperationId::VertexAddCreaseAdjustFold => operations::native::mixed_fold::preview(
+            &document.crease_pattern,
+            &command,
+            &mut preview,
+        )?,
         OperationId::VertexSolveFoldAngles => {
             // Fewer than three creases picked is the *normal* state for the
             // first two steps, not a failure — the tool is still collecting, and

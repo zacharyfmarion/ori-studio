@@ -8,11 +8,11 @@
  *   order on screen (the stack hit index, `stackHitIndex.ts`). Off the paper,
  *   none.
  * - **The events** carry the face, the pane it came from (the inspector
- *   model's pick origin, `pattern` or `folded`) and how it came: by a
- *   pointer, or a finger's tap. A tap has no hover before it, so its
- *   inspector stands the tap in for both: it shows the face's hint and picks
- *   it (D6). Inert faces are picked too; what a pick does with one is the
- *   inspector's.
+ *   model's pick origin, `pattern` or `folded`), how it came (by a pointer, or
+ *   a finger's tap) and whether Shift was held. A tap has no hover before it,
+ *   so its inspector stands the tap in for both: it shows the face's hint and
+ *   picks it (D6). Inert faces are picked too; what a pick does with one, and
+ *   what Shift changes, is the inspector's.
  * - **A double tap fits** both panes (D6, `Round4-Phone`): a second tap soon
  *   after and near the first is the fit, and picks nothing; the first one
  *   has already picked.
@@ -44,6 +44,8 @@ export interface LayerPaneFacePick {
   readonly face: LayerFace;
   readonly origin: LayerPaneId;
   readonly input: LayerPaneInput;
+  /** Shift was held as the press ended: the inspector picks without adding (a plain click adds). */
+  readonly shift: boolean;
 }
 
 /** The face under the pointer, or a finger, on a pane: null once there is none. */
@@ -77,6 +79,11 @@ export interface LayerPanesEvents {
    * seen. Left out, the folded pane's bar offers no Rotate.
    */
   readonly onTurn?: (direction: 'left' | 'right') => void;
+  /**
+   * The crease pattern pane's Hold still pin, pressed (it arms or lets go of a
+   * pick of the face that stays put). Left out, the bar offers no pin.
+   */
+  readonly onHoldToggle?: () => void;
 }
 
 /** A pointer type as the events name it: a finger taps; a mouse and a pen point. */
@@ -100,7 +107,11 @@ export const DOUBLE_TAP_SLOP_PX = 24;
 export function isDoubleTap(previous: LayerPaneTap | null, next: LayerPaneTap): boolean {
   if (!previous) return false;
   const gap = next.at - previous.at;
-  return gap >= 0 && gap <= DOUBLE_TAP_MS && Math.hypot(next.x - previous.x, next.y - previous.y) <= DOUBLE_TAP_SLOP_PX;
+  return (
+    gap >= 0 &&
+    gap <= DOUBLE_TAP_MS &&
+    Math.hypot(next.x - previous.x, next.y - previous.y) <= DOUBLE_TAP_SLOP_PX
+  );
 }
 
 /** The flash's one fade, ms (Round3:172-176). */

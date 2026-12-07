@@ -26,6 +26,7 @@ import { folded3dAuxLinesOf } from './folded3dAuxLines';
 import { folded3dRenderModel } from './folded3dRenderModels';
 import { foldedFlatFigureExportsScene } from './foldedFlatFigureExport';
 import { foldedFigureExportPicture, foldedFigureExportTarget } from './foldedFigureExportTarget';
+import { foldedFigureObjScene } from './foldedFigureObjScene';
 import { foldedFigureWantsSpread, sameFoldedPaperScene } from './foldedFlatSpreadScene';
 
 /**
@@ -69,14 +70,18 @@ export async function openFoldedFigureExport(figureId: string, t: TFunction): Pr
       cssPerUserUnit: foldedFigureCssPerUserUnit(),
     });
     if (!picture) {
-      toast.error(t('toasts:foldedFigureExport.empty', 'This folded model has nothing to export yet'));
+      toast.error(
+        t('toasts:foldedFigureExport.empty', 'This folded model has nothing to export yet')
+      );
       return;
     }
     const { workspaceTitle } = store.getState();
     const target = foldedFigureExportTarget({
       figure,
       picture,
-      title: t('dialogs:paperExport.titleFoldedFigure', 'Export {{title}}', { title: figure.title }),
+      title: t('dialogs:paperExport.titleFoldedFigure', 'Export {{title}}', {
+        title: figure.title,
+      }),
       fileStem: `${workspaceTitle} ${figure.title}`,
       // Read rather than subscribed: the style matters at the moment of export.
       exportStyle: exportPaperStyle(useSettingsStore.getState().paperStyle, figure.appearance),
@@ -84,6 +89,8 @@ export async function openFoldedFigureExport(figureId: string, t: TFunction): Pr
         'dialogs:paperExport.storedSceneHint',
         'Shaded as it was when it was folded: fold it again to light it in another style.'
       ),
+      // A fixed picture's mesh, where it has a fold to read: asked for only if OBJ is.
+      objScene: picture.kind === 'fixed' ? foldedFigureObjScene(figure) : null,
     });
     usePaperExportUiStore.getState().open({ target, format: null, scope: 'this', returnFocus });
   } catch (cause) {

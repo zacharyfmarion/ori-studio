@@ -11,6 +11,7 @@
 
 import { toast } from 'sonner';
 import { trackFoldSequenceSentToEdit } from '../../analytics/trackFoldIo';
+import { openSentFoldedFigure } from '../../cp-workspace/folded/openSentFoldedFigure';
 import i18n from '../../i18n';
 import { exportPaperStyle } from '../../lib/paperStyleSettings';
 import type { PaperExportScope } from '../../paperExport/paperExportTarget';
@@ -49,7 +50,10 @@ function blockedMessage(why: FoldHandOffBlock): string {
         'A step of this sequence no longer folds, so the steps cannot be sent or exported.'
       );
     case 'unavailable':
-      return t('toasts:foldIo.unavailable', 'The fold engine stopped before it finished. Try again.');
+      return t(
+        'toasts:foldIo.unavailable',
+        'The fold engine stopped before it finished. Try again.'
+      );
     case 'no-step':
       return t('toasts:foldIo.noStep', 'There is no step to export yet.');
     case 'sheet-on-screen':
@@ -79,6 +83,7 @@ export function foldHandOffDeps(fileService: FileService = getFileService()): Fo
       if (sent) useLayoutStore.getState().activatePanel('crease-pattern');
       return sent;
     },
+    openSentFigure: (sent) => openSentFoldedFigure(sent, i18n.t.bind(i18n)),
     sentToEdit: trackFoldSequenceSentToEdit,
     fileService: () => fileService,
     exportStyle: () => exportPaperStyle(useSettingsStore.getState().paperStyle),
@@ -88,7 +93,10 @@ export function foldHandOffDeps(fileService: FileService = getFileService()): Fo
 }
 
 /** Run a Fold io verb; whether it did what it says. */
-export async function runFoldIoCommand(command: FoldIoCommand, fileService?: FileService): Promise<boolean> {
+export async function runFoldIoCommand(
+  command: FoldIoCommand,
+  fileService?: FileService
+): Promise<boolean> {
   const imports = useFoldImportUiStore.getState();
   switch (command.kind) {
     case 'import-cp':

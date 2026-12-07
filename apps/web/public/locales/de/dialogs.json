@@ -133,6 +133,7 @@
     "refreshAllMessage": "Das Aktualisieren lässt sich als eine Änderung rückgängig machen, aber was du davor rückgängig gemacht hast, kann nicht mehr wiederholt werden.",
     "refreshAllTitle": "{{total}} Schritte aktualisieren?",
     "replacePictureTitle": "Bild ersetzen",
+    "titleBlockPatternTitle": "Faltmuster hochladen",
     "uploadPicturesTitle": "Bilder hochladen",
     "uploadPictureTitle": "Bild hochladen"
   },
@@ -314,14 +315,19 @@
     "title": "Faltfolge exportieren"
   },
   "foldImport": {
+    "batch": {
+      "stopped": "Angehalten bei {{name}}, Datei {{number}} von {{total}}."
+    },
     "browse": "oder zum Durchsuchen klicken",
     "browseTouch": "oder zum Durchsuchen tippen",
     "collapseTitle": "Aus CP zusammenfalten",
     "drop": "Eine .cp-, .fold-, .ori- oder .orh-Datei hier ablegen",
+    "dropFiles": ".cp-, .fold-, .ori- oder .orh-Dateien hier ablegen",
     "editFigure": "Gefaltetes Modell aus Bearbeiten",
     "editFigureNote": "Das Faltmuster, das Bearbeiten gefaltet hat, mit der gefundenen Lagenfolge",
     "fix": {
-      "searchLonger": "Länger suchen"
+      "searchLonger": "Länger suchen",
+      "skipFile": "Diese Datei überspringen"
     },
     "fromEdit": "Aus Bearbeiten",
     "pickTitle": "Faltmuster importieren",
@@ -357,6 +363,10 @@
         "text": "Das gefaltete Modell aus Bearbeiten sagt nicht, wie jede Lage liegt. Falte es in Bearbeiten erneut und gehe dann davon aus.",
         "title": "Das gefaltete Modell ist unvollständig"
       },
+      "fileTooLarge": {
+        "text": "{{name}} ist größer als 64 MiB und zu groß zum Importieren.",
+        "title": "Datei zu groß"
+      },
       "foldedForm": {
         "text": "Diese FOLD-Datei beschreibt bereits gefaltetes Papier. Importiere stattdessen das flache Faltmuster.",
         "title": "Eine gefaltete Form, kein Faltmuster"
@@ -364,6 +374,9 @@
       "layerOrder": {
         "text": "Diese Lagenfolge ließ sich nicht übernehmen. Es wurde nichts importiert.",
         "title": "Diese Lagenfolge ließ sich nicht übernehmen"
+      },
+      "needsUp": {
+        "text": "Ein aufgerichteter Teil des Papiers dient beim Import als Auflage. Wähle, welche Seite dieses Teils nach oben zeigen soll."
       },
       "noFigure": {
         "text": "Falte das Faltmuster zuerst in Bearbeiten flach und gehe dann von seinem gefalteten Modell aus.",
@@ -377,6 +390,12 @@
         "text": "Bei den Berg- und Talfalten des Musters lassen sich die Lagen nicht stapeln, ohne einander zu durchdringen.",
         "title": "Keine Lagenfolge passt"
       },
+      "noOrder3d": {
+        "gaveUp": "Herauszufinden, wie die Lagen in 3D übereinanderliegen, dauerte länger, als ein Import Zeit hat. Es wurde nichts importiert.",
+        "none": "Es wurde keine Möglichkeit gefunden, diese Lagen in 3D zu stapeln, ohne dass sie einander durchdringen. Es wurde nichts importiert.",
+        "refused": "Jede gefundene Art, diese Lagen zu stapeln, führt Papier durch Papier. Es wurde nichts importiert.",
+        "title": "Keine Lagenfolge gefunden"
+      },
       "noProjectCp": {
         "text": "Öffne oder erstelle das Quell-Faltmuster in Bearbeiten und versuche es erneut. Der gespeicherte Zusammenfalten-Schritt bleibt unverändert.",
         "title": "Quell-CP nicht verfügbar"
@@ -388,6 +407,10 @@
       "notFlat": {
         "text": "Entlang seiner Berg- und Talfalten gefaltet, liegt das Muster nicht flach.",
         "title": "Lässt sich nicht flach falten"
+      },
+      "notFoldable3d": {
+        "text": "Auf ihre Winkel gefaltet, ergeben die Falten keine Form, die Papier annehmen kann – zum Beispiel schließen sie sich um einen Eckpunkt nicht, oder das Papier würde sich selbst durchdringen. Es wurde nichts importiert.",
+        "title": "Lässt sich nicht in 3D falten"
       },
       "orderOpen": {
         "text": "Das gefaltete Modell aus Bearbeiten lässt die Lagenfolge offen. Falte es in Bearbeiten zu einer Lösung und gehe dann erneut davon aus.",
@@ -445,6 +468,7 @@
     "title": "Faltmuster importieren",
     "updateTitle": "Aus CP aktualisieren",
     "working": {
+      "batch": "{{name}} wird importiert ({{number}} von {{total}})…",
       "figure": "Gefaltetes Modell aus Bearbeiten wird importiert…",
       "file": "{{name}} wird importiert…",
       "projectCp": "Faltmuster des Projekts wird gelöst…",
@@ -551,6 +575,7 @@
     "foldedLoading": "Gefaltete Figur wird geladen",
     "foldedPane": "Gefaltete Figur",
     "hint": {
+      "adding": "{{sentence}} wird hinzugefügt…",
       "addTimedOut": "Konnte nicht rechtzeitig hinzugefügt werden. Es wurde nichts geändert.",
       "allSettled": "Nichts mehr zu wählen: jede Überlappung ist entschieden",
       "attentionChecking": "Gespeicherte Vorgaben werden geprüft…",
@@ -569,7 +594,7 @@
       "faceChoices_one": "{{face}} · {{count}} Fläche zur Auswahl",
       "faceChoices_other": "{{face}} · {{count}} Flächen zur Auswahl",
       "faceSettled": "{{face}} · nichts mehr zu wählen: alles, was sie überlappt, ist entschieden",
-      "moreObjects": "Wähle weitere Flächen, um sie hinzuzufügen, oder eine gewählte, um sie zu entfernen.",
+      "moreObjects": "Klicke mit Umschalt, um weitere Flächen zu wählen oder eine zu entfernen.",
       "onlyObject": "{{face}} ist die einzige wählbare Fläche",
       "pickFace_one": "Wähle eine Fläche · {{count}} Fläche hat eine Wahl",
       "pickFace_other": "Wähle eine Fläche · {{count}} Flächen haben eine Wahl",
@@ -583,12 +608,17 @@
       "removeTimedOut": "Konnte nicht rechtzeitig entfernt werden. Es wurde nichts geändert.",
       "replaceSubject_one": "Wähle eine Fläche statt {{face}} · {{count}} Fläche hat eine Wahl",
       "replaceSubject_other": "Wähle eine Fläche statt {{face}} · {{count}} Flächen haben eine Wahl",
+      "shiftPicksSeveral": "{{hint}} · Klicke mit Umschalt, um mehrere zu wählen",
       "stepTimedOutNext": "Die nächste Lösung konnte nicht rechtzeitig gefunden werden.",
       "stepTimedOutPrevious": "Die vorherige Lösung konnte nicht rechtzeitig gefunden werden.",
       "subjectAlone": "Für {{face}} ist nichts zu wählen: sie überlappt keine andere Fläche. Wähle eine andere Fläche.",
       "subjectSettled": "Für {{face}} ist nichts mehr zu wählen: alles, was sie überlappt, ist entschieden. Wähle eine andere Fläche.",
       "timedOut": "{{sentence}} konnte nicht rechtzeitig geprüft werden.",
       "undoTimedOut": "Konnte nicht rechtzeitig rückgängig gemacht werden. Es wurde nichts geändert."
+    },
+    "hold": {
+      "pin": "Fläche festhalten",
+      "tip": "Wähle die Fläche, die an ihrem Platz bleibt"
     },
     "keepTrying": "Weiter versuchen",
     "list": {
@@ -805,9 +835,12 @@
     "objExpired": "Diese Momentaufnahme der Simulation ist nicht mehr verfügbar. Schließe diesen Dialog und exportiere erneut.",
     "objHint": "3D-Netz mit UV-Koordinaten des entfalteten Papiers, bereit zum Texturieren in deiner 3D-Software.",
     "objMeshUnavailable": "Diese Simulation enthält kein gültiges Netz zum Exportieren.",
+    "objNeedsRefold": "Dieses Modell lässt sich aus seiner Datei nicht so wiederherstellen, wie es gezeichnet ist, daher hat es kein Netz zum Exportieren. Falte seine Linien erneut, um eines zu exportieren.",
     "objPreview": "Erfasste Form · OBJ enthält das vollständige Netz und UVs",
     "objPreviewEmpty": "Keine Bildvorschau. Das erfasste 3D-Netz kann trotzdem exportiert werden.",
+    "objPreviewFailed": "Dieses Modell konnte nicht in 3D gezeichnet werden. Sein OBJ kann trotzdem exportiert werden.",
     "objSheetUnavailable": "OBJ benötigt ein entfaltetes Blatt in der Papierebene des Simulators, um Texturkoordinaten zu erstellen.",
+    "objSpreadPreview": "Zum Drehen ziehen · OBJ enthält das vollständige Netz und UVs",
     "padding": "Rand",
     "page": "Seite",
     "pageMm": "{{width}} × {{height}} mm",

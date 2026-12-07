@@ -13,6 +13,7 @@ import { PICTURE_REACH, withinReach, type PicturePoint } from '../annotate/annot
 import {
   isKnownAnnotation,
   isLockedStep,
+  isPosedSource,
   isTurn,
   showAsOf,
   stepById,
@@ -21,6 +22,7 @@ import {
   type DiagramCpRender,
   type DiagramDocument,
   type DiagramLayerSpread,
+  type DiagramPosedSource,
   type DiagramShowAs,
   type DiagramStep,
   type DiagramStepZoom,
@@ -50,12 +52,14 @@ export type ZoomImprint = NonNullable<DiagramStepZoom['imprint']>;
 
 /** Where a capture is taken from: an area drawn on an earlier step, or an earlier enlarged step's frame. */
 export type ZoomSource =
-  { step: DiagramStep; area: KnownDiagramAnnotation } | { step: DiagramStep; zoom: DiagramStepZoom };
+  | { step: DiagramStep; area: KnownDiagramAnnotation }
+  | { step: DiagramStep; zoom: DiagramStepZoom };
 
 /** A step's enlarge areas, in their order. */
 export function zoomAreas(step: DiagramStep): KnownDiagramAnnotation[] {
   return step.annotations.filter(
-    (annotation): annotation is KnownDiagramAnnotation => isKnownAnnotation(annotation) && annotation.kind === 'zoom'
+    (annotation): annotation is KnownDiagramAnnotation =>
+      isKnownAnnotation(annotation) && annotation.kind === 'zoom'
   );
 }
 
@@ -116,7 +120,9 @@ export function areaWasOf(stepId: string, area: KnownDiagramAnnotation): Diagram
   return {
     stepId,
     outline: zoomOutlineOf(area),
-    ...(area.anchor !== undefined ? { anchor: [area.anchor[0], area.anchor[1]] as [number, number] } : {}),
+    ...(area.anchor !== undefined
+      ? { anchor: [area.anchor[0], area.anchor[1]] as [number, number] }
+      : {}),
     ...(area.scale !== undefined ? { scale: area.scale } : {}),
     ...(area.edge !== undefined ? { edge: area.edge } : {}),
   };
@@ -163,7 +169,8 @@ export function anchorOf(
   picked?: PicturePoint
 ): { face: number; on: PicturePoint; picked: boolean } | null {
   const pickedFace = picked ? faceAt(faces, picked) : null;
-  if (picked && pickedFace !== null) return { face: pickedFace, on: [picked[0], picked[1]], picked: true };
+  if (picked && pickedFace !== null)
+    return { face: pickedFace, on: [picked[0], picked[1]], picked: true };
   if (faces.kind === 'crease-pattern') {
     const placement = facePlacement(faces, 0);
     return placement
@@ -184,7 +191,11 @@ export function anchorOf(
  * the paper through its anchor face, with the anchor's point. Null when the
  * step has no faces.
  */
-export function imprintOn(step: DiagramStep, frame: DiagramZoomOutline, picked?: PicturePoint): ZoomImprint | null {
+export function imprintOn(
+  step: DiagramStep,
+  frame: DiagramZoomOutline,
+  picked?: PicturePoint
+): ZoomImprint | null {
   const faces = paperFacesOf(step);
   if (!faces) return null;
   const drawn = toScene(faces, frame);
@@ -224,7 +235,9 @@ export type ZoomPlaced = 'face' | 'sheet' | 'picture' | null;
  */
 export function heldFrame(frame: DiagramZoomOutline): DiagramZoomOutline {
   const centre = withinReach(frame.centre, PICTURE_REACH);
-  return centre[0] === frame.centre[0] && centre[1] === frame.centre[1] ? frame : { ...frame, centre };
+  return centre[0] === frame.centre[0] && centre[1] === frame.centre[1]
+    ? frame
+    : { ...frame, centre };
 }
 
 /**
@@ -287,7 +300,8 @@ export function capture(
     ...(taken.edge !== undefined ? { edge: taken.edge } : {}),
     ...(taken.areaWas ? { areaWas: taken.areaWas } : {}),
   };
-  const anchor = placed === 'face' || placed === 'sheet' ? (imprint?.picked ? 'picked' : 'auto') : 'none';
+  const anchor =
+    placed === 'face' || placed === 'sheet' ? (imprint?.picked ? 'picked' : 'auto') : 'none';
   return { zoom, placed, anchor };
 }
 
@@ -297,7 +311,9 @@ export function capture(
  * with its provenance, wherever it sits now, in the diagram's order.
  */
 export function stepsFrom(document: DiagramDocument, areaId: string): string[] {
-  return document.steps.filter((entry) => !isTurn(entry) && entry.zoom?.from === areaId).map((entry) => entry.id);
+  return document.steps
+    .filter((entry) => !isTurn(entry) && entry.zoom?.from === areaId)
+    .map((entry) => entry.id);
 }
 
 /**
@@ -339,7 +355,8 @@ export function seededZoom(document: DiagramDocument, stepId: string): DiagramSt
 function runOrigin(document: DiagramDocument, stepId: string): ZoomSource | null {
   let source = captureSource(document, stepId);
   // Each step's capture source is earlier than it: this walks back, and ends.
-  while (source && 'zoom' in source && !source.step.picture) source = captureSource(document, source.step.id);
+  while (source && 'zoom' in source && !source.step.picture)
+    source = captureSource(document, source.step.id);
   return source;
 }
 
@@ -367,6 +384,13 @@ export function runShowAs(document: DiagramDocument, stepId: string): DiagramSho
   return source?.kind === 'cp' ? showAsOf(source.render) : null;
 }
 
+/** An enlarged step's first pose ({@link firstLinkPose}), and the source of the step it is taken from. */
+export interface FirstLinkPose {
+  readonly render: DiagramCpRender;
+  /** The step its frame comes from: the run's source, or the step its area is on. */
+  readonly from: DiagramPosedSource;
+}
+
 /**
  * The pose an enlarged step's first link starts in (16h), linked shown as
  * `way`: the turn of the step its frame comes from ({@link runOrigin}) — the
@@ -380,29 +404,40 @@ export function runShowAs(document: DiagramDocument, stepId: string): DiagramSho
  * is linked another way starts whole (review fix 3), and so at no turn, as a
  * whole step's first link always does. A step that starts a run keeps its
  * frame however it is linked, and its link takes this turn to its own way
- * (`renderToShowAs`). Null for a step linked already, one not enlarged, one
- * continuing a run linked another way, or one whose source is not a linked
- * crease pattern or flat fold.
+ * (`renderToShowAs`). With the pose, the source it is taken from, whose
+ * held face the turn belongs to (`linkDiagramStep`). Null for a step linked
+ * already, one not enlarged, one continuing a run linked another way, or one
+ * whose source is not a linked crease pattern or flat fold.
  */
 export function firstLinkPose(
   document: DiagramDocument,
   stepId: string,
   way: DiagramShowAs,
   spread?: DiagramLayerSpread
-): DiagramCpRender | null {
+): FirstLinkPose | null {
   const step = stepById(document, stepId);
   // A Fold step's pose is a linked pattern's (`posedRenderOf`): either starts the run's turn.
   if (!step?.zoom || posedRenderOf(step.source)) return null;
   const origin = runOrigin(document, stepId);
-  const render = posedRenderOf(origin?.step.source);
-  if (!origin || !render) return null;
+  const from = origin?.step.source;
+  if (!origin || !isPosedSource(from)) return null;
+  const { render } = from;
   if ('zoom' in origin && showAsOf(render) !== way) return null;
   switch (render.mode) {
     case 'crease-pattern':
       // Its side and Flip creases too: a pattern turned over faces the other way.
-      return render;
+      return { render, from };
     case 'folded-flat':
-      return { mode: 'folded-flat', side: render.side, rotationDeg: render.rotationDeg, foldCase: 1, ...(spread ? { spread } : {}) };
+      return {
+        render: {
+          mode: 'folded-flat',
+          side: render.side,
+          rotationDeg: render.rotationDeg,
+          foldCase: 1,
+          ...(spread ? { spread } : {}),
+        },
+        from,
+      };
     case 'folded-3d':
     case 'simulated':
     case 'defox':

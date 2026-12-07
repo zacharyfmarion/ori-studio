@@ -56,18 +56,8 @@ function DownloadMenu() {
         tooltipSide="bottom"
         icon={<Download size={15} />}
       />
-      <MenuContent
-        side="bottom"
-        align="end"
-        sideOffset={6}
-        collisionPadding={8}
-        loop
-      >
-        <DesktopDownloadMenuItems
-          builds={builds}
-          fallbackUrl={fallbackUrl}
-          surface="toolbar"
-        />
+      <MenuContent side="bottom" align="end" sideOffset={6} collisionPadding={8} loop>
+        <DesktopDownloadMenuItems builds={builds} fallbackUrl={fallbackUrl} surface="toolbar" />
       </MenuContent>
     </DropdownMenu.Root>
   );

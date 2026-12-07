@@ -3,18 +3,34 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Point } from '../../../lib/geometry';
 import { transformLine } from '../../canvas/foldCanvasGeometry';
-import { foldPickIndex, resolveFoldPick, sheetToScene, type FoldPick, type FoldPickIndex } from '../../canvas/foldPicking';
+import {
+  foldPickIndex,
+  resolveFoldPick,
+  sheetToScene,
+  type FoldPick,
+  type FoldPickIndex,
+} from '../../canvas/foldPicking';
 import { createFoldReplayer } from '../../document/foldReplay';
 import { sequenceOf, step } from '../../document/foldSequence.fixtures';
 import type { FoldChoices, FoldSinkOp, SheetPoint } from '../../document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../../engine/foldEngineCompoundCalls';
-import type { FoldCompoundAnalysisOf, FoldCompoundReport } from '../../engine/foldEngineCompoundWire';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from '../../engine/foldEngineCompoundCalls';
+import type {
+  FoldCompoundAnalysisOf,
+  FoldCompoundReport,
+} from '../../engine/foldEngineCompoundWire';
 import { createFoldEngineIoCalls, type FoldEngineIoCalls } from '../../engine/foldEngineIoCalls';
 import { FOLD_SAMPLES, foldSampleSource } from '../../engine/foldEngineIoSamples';
 import { createFoldEnginePort, type FoldEngineSource } from '../../engine/foldEnginePort';
-import { createFoldEngineSinkCalls, type FoldEngineSinkCalls } from '../../engine/foldEngineSinkCalls';
+import {
+  createFoldEngineSinkCalls,
+  type FoldEngineSinkCalls,
+} from '../../engine/foldEngineSinkCalls';
 import type { FoldFix, FoldEngineOutcome, FoldEngineRefused } from '../../engine/foldEngineWire';
+import { flatScene } from '../../engine/foldFlatScenes.fixtures';
 import { freeLineThrough, movingPoint } from '../foldStepBuilder';
 import { lineModeInput, nextStep } from '../foldToolRegistry';
 import type { FoldSinkToolId } from '../foldToolCatalog';
@@ -67,7 +83,9 @@ function refused<T>(outcome: FoldEngineOutcome<T>): FoldEngineRefused {
   return outcome;
 }
 
-function sinkReport(report: FoldCompoundReport | undefined): Extract<FoldCompoundReport, { family: 'sink' }> {
+function sinkReport(
+  report: FoldCompoundReport | undefined
+): Extract<FoldCompoundReport, { family: 'sink' }> {
   if (report?.family !== 'sink') throw new Error(`no sink report: ${JSON.stringify(report)}`);
   return report;
 }
@@ -76,12 +94,14 @@ function sinkReport(report: FoldCompoundReport | undefined): Extract<FoldCompoun
 function squareBase({ io }: Engine) {
   const sample = FOLD_SAMPLES.find((each) => each.id === 'preliminary-base');
   if (!sample) throw new Error('no square base sample');
-  const opened = landed(io.importCp(foldSampleSource(sample), { kind: 'empty', startSide: 'front' }));
+  const opened = landed(
+    io.importCp(foldSampleSource(sample), { kind: 'empty', startSide: 'front' })
+  );
   return landed(io.importPick(opened.import, []));
 }
 
 const indexOf = (calls: FoldEngineCalls, state: number): FoldPickIndex =>
-  foldPickIndex(calls.scene(state), calls.landmarks(state, []), []);
+  foldPickIndex(flatScene(calls.scene(state)), calls.landmarks(state, []), []);
 
 const RADII = { point: 0.02, line: 0.02 };
 
@@ -97,7 +117,13 @@ function freeLine(index: FoldPickIndex, from: Point, to: Point): FoldPick[] {
   const model = lineModeInput('free');
   return [from, to].map((point, k) => {
     const click = nextStep(model, k);
-    const pick = click && resolveFoldPick(index, 'folded', point, RADII, { snap: click.snap, edges: click.edges, free: false });
+    const pick =
+      click &&
+      resolveFoldPick(index, 'folded', point, RADII, {
+        snap: click.snap,
+        edges: click.edges,
+        free: false,
+      });
     if (!pick) throw new Error(`nothing to pick at ${point.x}, ${point.y}`);
     return pick;
   });
@@ -119,7 +145,11 @@ function ring(index: FoldPickIndex, f: number): [Point, Point] {
 }
 
 /** A sink tool's intent along a free line, nothing chosen yet. */
-function intent(tool: FoldSinkToolId, picks: FoldPick[], made: Partial<FoldSinkIntent> = {}): FoldSinkIntent {
+function intent(
+  tool: FoldSinkToolId,
+  picks: FoldPick[],
+  made: Partial<FoldSinkIntent> = {}
+): FoldSinkIntent {
   return {
     tool,
     lineMode: 'free',
@@ -134,14 +164,21 @@ function intent(tool: FoldSinkToolId, picks: FoldPick[], made: Partial<FoldSinkI
   };
 }
 
-function built(intended: FoldSinkIntent, index: FoldPickIndex): { op: FoldSinkOp; choices?: FoldChoices } {
+function built(
+  intended: FoldSinkIntent,
+  index: FoldPickIndex
+): { op: FoldSinkOp; choices?: FoldChoices } {
   const made = buildSinkStep(intended, index);
   if (made.status !== 'built') throw new Error(`not built: ${JSON.stringify(made)}`);
   return { op: made.op as FoldSinkOp, ...(made.choices ? { choices: made.choices } : {}) };
 }
 
 /** The compound question, which a sink op's family answers. */
-function pointOf({ compound }: Engine, state: number, op: FoldSinkOp): FoldCompoundAnalysisOf<'sink'> {
+function pointOf(
+  { compound }: Engine,
+  state: number,
+  op: FoldSinkOp
+): FoldCompoundAnalysisOf<'sink'> {
   const answer = landed(compound.compoundAnalysis(state, { ...op, kind: 'open-sink' }));
   if (answer.family !== 'sink') throw new Error(`answered for ${answer.family}`);
   return answer;
@@ -175,7 +212,10 @@ describe.skipIf(!available)('the sink tools over the real bridge', () => {
       step('fstep-1', null, base.op, { expect: base.fingerprint }),
       step('fstep-2', 'fstep-1', op, { expect: sunk.fingerprint }),
     ]);
-    const done = await createFoldReplayer(createFoldEnginePort(source, e.version)).run({ loadId: 1, sequence });
+    const done = await createFoldReplayer(createFoldEnginePort(source, e.version)).run({
+      loadId: 1,
+      sequence,
+    });
     expect(done?.steps.get('fstep-2')?.status).toBe('ok');
   });
 
@@ -186,7 +226,10 @@ describe.skipIf(!available)('the sink tools over the real bridge', () => {
     const picks = freeLine(index, ...ring(index, 0.3));
     const { op } = built(intent('closed-sink', picks), index);
     // Two pockets and none chosen: the step asks for one.
-    expect(refused(e.calls.step(base.state, op)).refusal).toEqual({ code: 'choice_needed', choice: 'pocket' });
+    expect(refused(e.calls.step(base.state, op)).refusal).toEqual({
+      code: 'choice_needed',
+      choice: 'pocket',
+    });
     const { pockets } = pointOf(e, base.state, op).analysis;
     expect(pockets).toHaveLength(2);
     expect(new Set(pocketNames(pockets, false))).toEqual(new Set(['front', 'back']));
@@ -237,7 +280,9 @@ describe.skipIf(!available)('the sink tools over the real bridge', () => {
     const closed: FoldSinkOp = { ...op, kind: 'closed-sink' };
     const [pocket] = pointOf(e, base.state, closed).analysis.pockets;
     if (!pocket) throw new Error('no pocket');
-    const sunk = landed(e.calls.step(base.state, closed, { pocket: [pocket.stored.above, pocket.stored.below] }));
+    const sunk = landed(
+      e.calls.step(base.state, closed, { pocket: [pocket.stored.above, pocket.stored.below] })
+    );
     expect(sinkReport(sunk.compound).step).toBe('closed');
   });
 
@@ -252,14 +297,27 @@ describe.skipIf(!available)('the sink tools over the real bridge', () => {
     index = indexOf(e.calls, sunk);
     const ringAt = onPane(index, at(at(C, [0, 0], 0.3), at(C, [0, 0.5], 0.6), 0.5));
     const click = nextStep(lineModeInput('crease'), 0);
-    const crease = click && resolveFoldPick(index, 'folded', ringAt, RADII, { snap: click.snap, edges: click.edges, free: false });
+    const crease =
+      click &&
+      resolveFoldPick(index, 'folded', ringAt, RADII, {
+        snap: click.snap,
+        edges: click.edges,
+        free: false,
+      });
     if (!crease) throw new Error('no ring crease under the click');
     const unnamed = built({ ...intent('unsink', [crease]), lineMode: 'crease' }, index);
     // The side with the paper on it, every layer there: the point and the paper round it.
-    expect(unnamed.op).toMatchObject({ kind: 'unsink', line: { via: 'crease' }, seed: { scope: 'all' } });
+    expect(unnamed.op).toMatchObject({
+      kind: 'unsink',
+      line: { via: 'crease' },
+      seed: { scope: 'all' },
+    });
     const { points } = landed(e.sinks.sunkPoints(sunk, unnamed.op));
     expect(points).toHaveLength(1);
-    const named = built({ ...intent('unsink', [crease], { sunk: points[0]! }), lineMode: 'crease' }, index);
+    const named = built(
+      { ...intent('unsink', [crease], { sunk: points[0]! }), lineMode: 'crease' },
+      index
+    );
     expect(named.op.seed).toEqual({ scope: 'flaps', at: [points[0]!.witness] });
     expect(named.op.moving).toBeUndefined();
     const back = landed(e.calls.step(sunk, named.op, named.choices));

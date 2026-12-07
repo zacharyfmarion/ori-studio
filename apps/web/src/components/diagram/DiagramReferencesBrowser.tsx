@@ -12,7 +12,10 @@ import {
 import type { BrowserPattern } from '../../diagram/references/referencesBrowserPlans';
 import { selectable, type BrowserStep } from '../../diagram/references/referencesBrowserSelection';
 import type { PullSelection } from '../../diagram/references/usePullSelection';
-import { useReferencesBrowser, type ReferencesBrowser } from '../../diagram/references/useReferencesBrowser';
+import {
+  useReferencesBrowser,
+  type ReferencesBrowser,
+} from '../../diagram/references/useReferencesBrowser';
 import { useReferencesBrowserPhoneFlow } from '../../diagram/references/useReferencesBrowserPhoneFlow';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -62,8 +65,10 @@ const LIST_KEYS: Readonly<Record<string, BrowserStep>> = {
  * References' plans, or a Fold sequence (fold-workspace plan D17): what is
  * chosen, whether it can be added and the verbs that choose and add.
  */
-export interface PullBrowserList
-  extends Pick<PullSelection, 'selection' | 'move' | 'extend' | 'toggle' | 'selectAll' | 'clear'> {
+export interface PullBrowserList extends Pick<
+  PullSelection,
+  'selection' | 'move' | 'extend' | 'toggle' | 'selectAll' | 'clear'
+> {
   /** The list's cards are there to choose from. */
   ready: boolean;
   /** How many entries the selection adds. */
@@ -92,7 +97,10 @@ export interface PullBrowserDialog {
  * it was opened from — or, from a menu with nothing to go back to (a step's
  * context menu), to the card of the step it was opened for.
  */
-export function usePullBrowserDialog(list: Pick<PullBrowserList, 'close' | 'ready'>, anchor: DiagramPullAnchor): PullBrowserDialog {
+export function usePullBrowserDialog(
+  list: Pick<PullBrowserList, 'close' | 'ready'>,
+  anchor: DiagramPullAnchor
+): PullBrowserDialog {
   const [returnFocus] = useState(() => dialogOpener() ?? stepCard(anchor));
   const { rootRef, documentRef, keepFocus } = useModalDialog(list.close, returnFocus);
   // Onto the cards the first time there are some, unless the reader has
@@ -105,7 +113,9 @@ export function usePullBrowserDialog(list: Pick<PullBrowserList, 'close' | 'read
     const timer = window.setTimeout(() => {
       onCards.current = true;
       if (document.activeElement === documentRef.current) {
-        documentRef.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus({ preventScroll: true });
+        documentRef.current
+          ?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')
+          ?.focus({ preventScroll: true });
       }
     }, 0);
     return () => window.clearTimeout(timer);
@@ -158,7 +168,9 @@ export function PullBrowserFrame({
   const { rootRef, documentRef, keepFocus } = dialog;
   const focusCard = (index: number | null) => {
     if (index === null) return;
-    documentRef.current?.querySelector<HTMLElement>(`[role="option"][data-card-index="${index}"]`)?.focus();
+    documentRef.current
+      ?.querySelector<HTMLElement>(`[role="option"][data-card-index="${index}"]`)
+      ?.focus();
   };
   return (
     <div
@@ -227,7 +239,13 @@ export function PullBrowserFrame({
 }
 
 /** Why a pull browser's list has no cards, and the way to some: the frame's message. */
-export function PullBrowserMessage({ text, action }: { text: string; action?: { label: string; run: () => void } }) {
+export function PullBrowserMessage({
+  text,
+  action,
+}: {
+  text: string;
+  action?: { label: string; run: () => void };
+}) {
   return (
     <div className={styles.message}>
       <p>{text}</p>
@@ -257,7 +275,13 @@ export function PullBrowserGrid({ label, children }: { label: string; children: 
  * where the browser was opened for — after a step, at the end, into an empty
  * step, or in place of a References step's card.
  */
-export function DiagramReferencesBrowser({ state, style }: { state: DiagramReferencesBrowserState; style: DiagramStyle }) {
+export function DiagramReferencesBrowser({
+  state,
+  style,
+}: {
+  state: DiagramReferencesBrowserState;
+  style: DiagramStyle;
+}) {
   const { t } = useTranslation();
   const browser = useReferencesBrowser(state);
   const list: PullBrowserList = {
@@ -283,7 +307,9 @@ export function DiagramReferencesBrowser({ state, style }: { state: DiagramRefer
   // The patterns down the left, once there are some to list: until then, and
   // in Find, the list's message has the room.
   const railShown =
-    state.mode === 'sequence' && browser.patterns.status === 'ready' && browser.patterns.patterns.length > 0;
+    state.mode === 'sequence' &&
+    browser.patterns.status === 'ready' &&
+    browser.patterns.patterns.length > 0;
 
   return (
     <PullBrowserFrame
@@ -332,13 +358,25 @@ export function DiagramReferencesBrowser({ state, style }: { state: DiagramRefer
 const NO_PATTERNS: readonly BrowserPattern[] = [];
 
 /** The patterns with a plan, and the way to plan more. */
-function PatternRail({ browser, onOpen }: { browser: ReferencesBrowser; onOpen: (id: string) => void }) {
+function PatternRail({
+  browser,
+  onOpen,
+}: {
+  browser: ReferencesBrowser;
+  onOpen: (id: string) => void;
+}) {
   const { t } = useTranslation();
   const geometry = useWorkspaceStore((store) => store.oristudioCpDocument?.geometry ?? null);
   const { patterns, pattern: shown } = browser;
   const listed = patterns.status === 'ready' ? patterns.patterns : NO_PATTERNS;
   const thumbnails = useMemo(
-    () => new Map(listed.map((entry) => [entry.id, geometry ? sheetThumbnail(geometry, entry.component) : null])),
+    () =>
+      new Map(
+        listed.map((entry) => [
+          entry.id,
+          geometry ? sheetThumbnail(geometry, entry.component) : null,
+        ])
+      ),
     [listed, geometry]
   );
   return (
@@ -354,14 +392,20 @@ function PatternRail({ browser, onOpen }: { browser: ReferencesBrowser; onOpen: 
             aria-current={entry.id === shown?.id || undefined}
             onClick={() => onOpen(entry.id)}
           >
-            <span className={styles.patternThumb}>{thumbnail && <PatternThumbnail thumbnail={thumbnail} />}</span>
+            <span className={styles.patternThumb}>
+              {thumbnail && <PatternThumbnail thumbnail={thumbnail} />}
+            </span>
             <span className={styles.patternText}>
               <span className={styles.patternName}>
-                {t('panels:diagram.references.pattern', 'Pattern {{number}}', { number: entry.number })}
+                {t('panels:diagram.references.pattern', 'Pattern {{number}}', {
+                  number: entry.number,
+                })}
               </span>
               <span className={styles.patternNote}>
                 {used > 0
-                  ? t('panels:diagram.references.patternInDiagram', '{{count}} in diagram', { count: used })
+                  ? t('panels:diagram.references.patternInDiagram', '{{count}} in diagram', {
+                      count: used,
+                    })
                   : t('panels:diagram.references.patternPlanned', 'Planned')}
               </span>
             </span>
@@ -380,9 +424,13 @@ function PlannedWith({ settings }: { settings: ReferencesPlanSettings }) {
   const { t } = useTranslation();
   const used = [
     settings.precreaseGrid && t('panels:references.settings.precreaseGrid', 'Precrease grid'),
-    settings.precreaseGrid && settings.gridWhereNeeded && t('panels:references.settings.gridWhereNeeded', 'Only where needed'),
-    settings.allowDanglingFolds && t('panels:references.settings.allowDangling', 'Allow dangling folds'),
-    settings.mergeSymmetricSteps && t('panels:references.settings.mergeSymmetric', 'Merge symmetric steps'),
+    settings.precreaseGrid &&
+      settings.gridWhereNeeded &&
+      t('panels:references.settings.gridWhereNeeded', 'Only where needed'),
+    settings.allowDanglingFolds &&
+      t('panels:references.settings.allowDangling', 'Allow dangling folds'),
+    settings.mergeSymmetricSteps &&
+      t('panels:references.settings.mergeSymmetric', 'Merge symmetric steps'),
   ].filter((label): label is string => typeof label === 'string');
   return (
     <p className={styles.settings}>
@@ -394,7 +442,9 @@ function PlannedWith({ settings }: { settings: ReferencesPlanSettings }) {
           </span>
         ))
       ) : (
-        <span className={styles.setting}>{t('panels:diagram.references.noOptions', 'No options')}</span>
+        <span className={styles.setting}>
+          {t('panels:diagram.references.noOptions', 'No options')}
+        </span>
       )}
     </p>
   );
@@ -412,12 +462,23 @@ function BrowserCards({ browser, style }: { browser: ReferencesBrowser; style: D
     run: browser.openReferences,
   };
   if (patterns.status === 'no-pattern') {
-    return message(t('panels:diagram.references.noPattern', 'Open a crease pattern in Edit to take steps from References.'));
+    return message(
+      t(
+        'panels:diagram.references.noPattern',
+        'Open a crease pattern in Edit to take steps from References.'
+      )
+    );
   }
   // Find needs the patterns too: an answer is added on the sheet it is for.
-  if (patterns.status === 'finding') return message(t('panels:diagram.references.finding', 'Finding the patterns…'));
+  if (patterns.status === 'finding')
+    return message(t('panels:diagram.references.finding', 'Finding the patterns…'));
   if (patterns.status === 'failed') {
-    return message(t('panels:diagram.references.failed', 'The patterns couldn’t be found. Try again in a moment.'));
+    return message(
+      t(
+        'panels:diagram.references.failed',
+        'The patterns couldn’t be found. Try again in a moment.'
+      )
+    );
   }
   if (state.mode === 'sequence') {
     if (patterns.patterns.length === 0) {
@@ -435,18 +496,27 @@ function BrowserCards({ browser, style }: { browser: ReferencesBrowser; style: D
       return message(t('panels:diagram.references.loading', 'Reading the plan…'));
     case 'unreadable':
       return message(
-        t('panels:diagram.references.unreadable', 'This plan can’t be read here. Plan it again in References.'),
+        t(
+          'panels:diagram.references.unreadable',
+          'This plan can’t be read here. Plan it again in References.'
+        ),
         openReferences
       );
     case 'stale':
       return message(
-        t('panels:diagram.references.findStale', 'The pattern changed since this target was picked. Pick it again in References’ Find.'),
+        t(
+          'panels:diagram.references.findStale',
+          'The pattern changed since this target was picked. Pick it again in References’ Find.'
+        ),
         openReferences
       );
     case 'none':
       return message(
         state.mode === 'find'
-          ? t('panels:diagram.references.findNone', 'Pick a target in References’ Find, and its steps appear here.')
+          ? t(
+              'panels:diagram.references.findNone',
+              'Pick a target in References’ Find, and its steps appear here.'
+            )
           : t('panels:diagram.references.loading', 'Reading the plan…'),
         state.mode === 'find' ? openReferences : undefined
       );
@@ -514,7 +584,12 @@ function BrowserFooter({
       <Button size="sm" variant="ghost" className={styles.cancel} onClick={list.close}>
         {t('dialogs:common.cancel', 'Cancel')}
       </Button>
-      <Button size="sm" variant="primary" disabled={list.pullableCount === 0 || list.pulling} onClick={list.add}>
+      <Button
+        size="sm"
+        variant="primary"
+        disabled={list.pullableCount === 0 || list.pulling}
+        onClick={list.add}
+      >
         {list.pulling ? t('panels:diagram.references.adding', 'Adding…') : label}
       </Button>
     </div>
@@ -525,7 +600,8 @@ function BrowserFooter({
 function browserTitle(browser: ReferencesBrowser, t: TFunction): string {
   const { anchor } = browser.state;
   const number = browser.anchorNumber;
-  if (number === null || anchor.kind === 'end') return t('panels:diagram.references.titleEnd', 'Add from References');
+  if (number === null || anchor.kind === 'end')
+    return t('panels:diagram.references.titleEnd', 'Add from References');
   if (anchor.kind === 'after' || !browser.anchorTakesFirst) {
     return t('panels:diagram.references.titleAfter', 'Add after step {{number}}', { number });
   }

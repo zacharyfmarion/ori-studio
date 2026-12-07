@@ -109,6 +109,12 @@
   background: var(--status-danger);
 }
 
+/* A layer a precrease cannot crease here (the line only runs along it, or
+   misses it within the extent): not offered, and fainter than one left behind. */
+.row[data-unavailable] .bar {
+  opacity: 0.45;
+}
+
 .tag {
   overflow: hidden;
   color: var(--text-tertiary);
@@ -121,6 +127,18 @@
 .row[data-state='picked'] .tag,
 .row[data-state='added'] .tag {
   color: var(--text-secondary);
+}
+
+/* A flap the fold cannot land without: a dot before its name, in the
+   name's ink. It still moves, so its bar keeps the picked ink. */
+.locked {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
 }
 
 /* Over the bars' column only, so a bracket's x is the bar's. */

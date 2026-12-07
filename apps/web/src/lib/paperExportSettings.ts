@@ -93,15 +93,23 @@ export function paperPageOf(settings: Pick<PaperExportSettings, keyof PaperPage>
  * page field by field through `normalizePaperPage`, the density clamped, and
  * each mark on its own.
  */
-export function normalizePaperExportSettings(source: unknown, kind?: PaperExportKind): PaperExportSettings {
+export function normalizePaperExportSettings(
+  source: unknown,
+  kind?: PaperExportKind
+): PaperExportSettings {
   if (!source || typeof source !== 'object') return DEFAULT_PAPER_EXPORT_SETTINGS;
   const { pngDpi, format, style, marks } = source as Record<string, unknown>;
   return {
     ...normalizePaperPage(source),
     pngDpi: typeof pngDpi === 'number' ? clampPaperPngDpi(pngDpi) : DEFAULT_PAPER_PNG_DPI,
-    format: format === 'svg' || format === 'png' || (format === 'obj' && kind === 'simulation')
-      ? format : DEFAULT_PAPER_EXPORT_SETTINGS.format,
-    style: typeof style === 'string' && style.length > 0 ? style : DEFAULT_PAPER_EXPORT_SETTINGS.style,
+    format:
+      format === 'svg' ||
+      format === 'png' ||
+      (format === 'obj' && kind !== undefined && PAPER_EXPORT_OBJ_KINDS.includes(kind))
+        ? format
+        : DEFAULT_PAPER_EXPORT_SETTINGS.format,
+    style:
+      typeof style === 'string' && style.length > 0 ? style : DEFAULT_PAPER_EXPORT_SETTINGS.style,
     marks: normalizePaperExportMarks(marks),
   };
 }
@@ -132,7 +140,14 @@ export function paperExportFromSimulatorSettings(source: unknown): PaperExportSe
  */
 export type PaperExportKind = 'simulation' | 'folded-figure' | 'step';
 
-export const PAPER_EXPORT_KINDS: readonly PaperExportKind[] = ['simulation', 'folded-figure', 'step'];
+export const PAPER_EXPORT_KINDS: readonly PaperExportKind[] = [
+  'simulation',
+  'folded-figure',
+  'step',
+];
+
+/** The kinds whose pictures have a 3D mesh to write as OBJ, so remember it as their format: a step has none. */
+export const PAPER_EXPORT_OBJ_KINDS: readonly PaperExportKind[] = ['simulation', 'folded-figure'];
 
 /** What every kind last exported with. */
 export type PaperExportMemory = Readonly<Record<PaperExportKind, PaperExportSettings>>;
@@ -196,7 +211,9 @@ export function normalizePaperExportMemory(
     for (const kind of PAPER_EXPORT_KINDS) {
       const options = stored[kind];
       memory[kind] =
-        options && typeof options === 'object' ? normalizePaperExportSettings(options, kind) : defaults[kind];
+        options && typeof options === 'object'
+          ? normalizePaperExportSettings(options, kind)
+          : defaults[kind];
     }
     return memory;
   }

@@ -154,7 +154,10 @@ export function setAlternateLinks(
   html: string,
   links: ReadonlyArray<{ hreflang: string; href: string }>
 ): string {
-  const stripped = html.replace(/[ \t]*<link rel="alternate" hreflang="[^"]*" href="[^"]*" \/>\n?/g, '');
+  const stripped = html.replace(
+    /[ \t]*<link rel="alternate" hreflang="[^"]*" href="[^"]*" \/>\n?/g,
+    ''
+  );
   if (links.length === 0 || !stripped.includes('</head>')) return stripped;
   const tags = links
     .map(

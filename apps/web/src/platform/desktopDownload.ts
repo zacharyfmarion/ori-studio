@@ -14,7 +14,8 @@ import type { DownloadOs } from './downloadOs';
 export const RELEASES_LATEST_URL = `${REPOSITORY_URL}/releases/latest`;
 
 /** The GitHub API endpoint naming the newest armed release. */
-export const LATEST_RELEASE_API_URL = 'https://api.github.com/repos/zacharyfmarion/ori-studio/releases/latest';
+export const LATEST_RELEASE_API_URL =
+  'https://api.github.com/repos/zacharyfmarion/ori-studio/releases/latest';
 
 export { detectDownloadOs, type DownloadOs } from './downloadOs';
 

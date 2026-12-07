@@ -1,4 +1,11 @@
-import type { ConnectedSpread, Point, Point3, SpreadInput, SpreadSolution, Triangle } from './types.js';
+import type {
+  ConnectedSpread,
+  Point,
+  Point3,
+  SpreadInput,
+  SpreadSolution,
+  Triangle,
+} from './types.js';
 
 /** The amount past which the no-stretch shift stops growing. Its second-order
  * form overshoots once faces are steep, so it holds at the nominal opening. */
@@ -13,7 +20,12 @@ export function shiftScale(amount: number): number {
 
 /** Canonical XY with the paper kept its true size: lifted faces draw
  * shortened along their slope instead of stretched. No solve per amount. */
-export function shiftedXY(input: SpreadInput, solution: SpreadSolution, amount: number, back: boolean): Point[] {
+export function shiftedXY(
+  input: SpreadInput,
+  solution: SpreadSolution,
+  amount: number,
+  back: boolean
+): Point[] {
   const shift = solution.shifts?.[back ? 1 : 0];
   const scale = shiftScale(amount);
   if (!shift || shift.length !== 2 * input.xy.length || scale === 0) return input.xy;
@@ -25,7 +37,7 @@ export function diagramPositions(
   input: SpreadInput,
   solution: SpreadSolution,
   spread: ConnectedSpread,
-  back: boolean,
+  back: boolean
 ): Point3[] {
   const [a, b, c] = solution.references[back ? 1 : 0].plane;
   const sign = back ? -1 : 1;
@@ -39,7 +51,12 @@ export function diagramPositions(
   });
 }
 
-export function spatialPositions(input: SpreadInput, solution: SpreadSolution, amount: number, back = false): Point3[] {
+export function spatialPositions(
+  input: SpreadInput,
+  solution: SpreadSolution,
+  amount: number,
+  back = false
+): Point3[] {
   const xy = shiftedXY(input, solution, amount, back);
   return xy.map(([x, y], v) => [x, y, amount * solution.heights[v]]);
 }
@@ -49,7 +66,7 @@ export function barycentric(
   a: readonly number[],
   b: readonly number[],
   c: readonly number[],
-  p: readonly number[],
+  p: readonly number[]
 ): Point3 | null {
   const x = b[0] - a[0],
     y = b[1] - a[1],
@@ -65,10 +82,16 @@ export function barycentric(
 }
 
 export function interpolate(ids: Triangle, weights: Point3, positions: readonly Point3[]): Point3 {
-  return [0, 1, 2].map((axis) => weights.reduce((s, w, k) => s + w * positions[ids[k]][axis], 0)) as Point3;
+  return [0, 1, 2].map((axis) =>
+    weights.reduce((s, w, k) => s + w * positions[ids[k]][axis], 0)
+  ) as Point3;
 }
 
-export function faceWeights(input: SpreadInput, face: number, point: Point): { ids: Triangle; weights: Point3 } | null {
+export function faceWeights(
+  input: SpreadInput,
+  face: number,
+  point: Point
+): { ids: Triangle; weights: Point3 } | null {
   let best: { ids: Triangle; weights: Point3; minimum: number } | null = null;
   for (let t = 0; t < input.triangles.length; t++) {
     if (input.triangleFaces[t] !== face) continue;
@@ -88,7 +111,7 @@ export function faceLineSegments(
   input: SpreadInput,
   face: number,
   a: Point,
-  b: Point,
+  b: Point
 ): Array<{ lo: number; hi: number; ids: Triangle; wa: Point3; wb: Point3 }> {
   const cuts = [0, 1],
     dx = b[0] - a[0],

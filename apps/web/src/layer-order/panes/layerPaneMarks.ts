@@ -30,10 +30,13 @@
  * | A spot a preview changes | – | picked rung |
  * | Undecided spots | – | faint, while the view's Undecided is on |
  * | A crease a notice names | a 2 px line each side of it, clear of its colour | the same, along the folded edge |
+ * | The face held still (Hold still's) | a dot inside it | – |
  *
  * While a subject is being chosen, the faint tint of every face with a choice
  * is on the crease pattern only (spec §6.4): on the folded paper it would
- * tint most of the figure and say nothing. A face in a clash is drawn
+ * tint most of the figure and say nothing. While the Hold still pin picks
+ * (`hold`), every face is on offer and none is tinted for it: only the face
+ * pointed at shows, on either pane. A face in a clash is drawn
  * as the clash and not as a pick, so an object the clash names turns danger
  * while the subject and the other objects stay violet (D21).
  *
@@ -74,6 +77,36 @@ export interface LayerPanesView {
    * dialog opens, then wherever Rotate has moved it.
    */
   readonly turnDeg: number;
+  /**
+   * The face held still (the Hold still pin) shows its front from the
+   * session's back: {@link side} is the session's, and what it reads as is
+   * the other one ({@link sideSeen}), so Side reads Front with the held
+   * face's front toward you. Left out: no.
+   */
+  readonly turnedOver?: boolean;
+}
+
+/** The side `view` shows as the Side control and the panes' words read it: from the held face's front. */
+export function sideSeen(view: LayerPanesView): LayerSide {
+  return view.turnedOver ? otherSide(view.side) : view.side;
+}
+
+/** The session's side that shows `seen` as {@link sideSeen} reads it. */
+export function engineSideOf(view: LayerPanesView, seen: LayerSide): LayerSide {
+  return view.turnedOver ? otherSide(seen) : seen;
+}
+
+function otherSide(side: LayerSide): LayerSide {
+  return side === 'front' ? 'back' : 'front';
+}
+
+/**
+ * The face the fold holds still, for the crease pattern pane's dot (D4),
+ * which sits in its middle (`heldDotAt`), wherever the spot that holds it
+ * lies.
+ */
+export interface LayerPaneHeld {
+  readonly face: LayerFace;
 }
 
 /**
@@ -92,8 +125,11 @@ export interface LayerSidesSpots {
   readonly back: readonly number[];
 }
 
-/** The slot a face pick fills now: what the pickable faces are offered as. */
-export type LayerPanePicking = 'subject' | 'object';
+/**
+ * What a face pick does now: fill the sentence's subject or objects, or,
+ * while the Hold still pin is pressed, hold the face still (`hold`).
+ */
+export type LayerPanePicking = 'subject' | 'object' | 'hold';
 
 /** The spots the last change moved, fading once; `n` tells one flash from the next. */
 export interface LayerPaneFlash {
@@ -226,8 +262,13 @@ function push(tints: LayerPaneTint[], tint: LayerPaneTint): void {
   if ('faces' in tint ? tint.faces.length > 0 : tint.spots.length > 0) tints.push(tint);
 }
 
-/** The faces the crease pattern tints faintly: the pickable ones no stronger base role holds. */
+/**
+ * The faces the crease pattern tints faintly: the pickable ones no stronger
+ * base role holds. None while a pick holds a face: every face can be held,
+ * and a tint over all of them would say nothing.
+ */
 function faintPatternFaces(marks: LayerFaceMarks): LayerFace[] {
+  if (marks.picking === 'hold') return [];
   const strong = baseRingFaces(marks);
   return marks.pickable.filter((face) => !strong.has(face));
 }
@@ -266,7 +307,8 @@ export function baseFoldedPaint(
   const clash = new Set(marks.clash);
   const side = view.side;
   const changed = new Set(marks.changed?.[side] ?? []);
-  const offered = marks.picking === 'object' ? new Set(notInClash(marks.pickable, clash)) : new Set<LayerFace>();
+  const offered =
+    marks.picking === 'object' ? new Set(notInClash(marks.pickable, clash)) : new Set<LayerFace>();
   const subject = marks.subject !== null && !clash.has(marks.subject) ? marks.subject : null;
   const offeredSpots: number[] = [];
   const subjectSpots: number[] = [];
@@ -287,7 +329,9 @@ export function baseFoldedPaint(
   if (subject !== null) {
     push(
       tints,
-      subjectAll ? { faces: [subject], ink: 'pick', alpha: TINT.hover } : { spots: subjectSpots, ink: 'pick', alpha: TINT.hover }
+      subjectAll
+        ? { faces: [subject], ink: 'pick', alpha: TINT.hover }
+        : { spots: subjectSpots, ink: 'pick', alpha: TINT.hover }
     );
   }
   push(tints, { faces: marks.clash, ink: 'danger', alpha: clashAlpha(marks) });
@@ -319,14 +363,21 @@ export function pointerPanePaint(marks: LayerFaceMarks, pane: LayerPaneId): Laye
   const rowFaces = notInClash(marks.row, clash);
   const rowRung = pane === 'pattern' ? TINT.picked : TINT.hover;
   const pointed =
-    marks.pointed !== null && marks.pointed !== marks.subject && !marks.objects.includes(marks.pointed) && !clash.has(marks.pointed)
+    marks.pointed !== null &&
+    marks.pointed !== marks.subject &&
+    !marks.objects.includes(marks.pointed) &&
+    !clash.has(marks.pointed)
       ? marks.pointed
       : null;
   const tints: LayerPaneTint[] = [];
   // Faint faces and the rest take different alphas to land on the same rung.
   const tintAt = (faces: readonly LayerFace[], rung: number) => {
     push(tints, { faces: faces.filter((face) => !faint.has(face)), ink: 'pick', alpha: rung });
-    push(tints, { faces: faces.filter((face) => faint.has(face)), ink: 'pick', alpha: overAlpha(rung, TINT.faint) });
+    push(tints, {
+      faces: faces.filter((face) => faint.has(face)),
+      ink: 'pick',
+      alpha: overAlpha(rung, TINT.faint),
+    });
   };
   tintAt(rowFaces, rowRung);
   if (pointed !== null) tintAt([pointed], TINT.hover);

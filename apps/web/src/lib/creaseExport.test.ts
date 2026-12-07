@@ -242,13 +242,7 @@ describe('crease pattern export', () => {
           [0, 2],
           [1, 3],
         ],
-        edges_assignment: [
-          ...['B', 'B', 'B', 'B', 'B', 'B', 'B', 'B'],
-          'M',
-          'V',
-          'U',
-          'U',
-        ],
+        edges_assignment: [...['B', 'B', 'B', 'B', 'B', 'B', 'B', 'B'], 'M', 'V', 'U', 'U'],
         'oristudio:edges_fold_direction_hint': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2],
         faces_vertices: [[0, 4, 1, 5, 2, 6, 3, 7]],
       } as FoldDocument;
@@ -268,10 +262,7 @@ describe('crease pattern export', () => {
 
     function paintedStrokes(svg: string): PaintedStroke[] {
       return [...svg.matchAll(/<line ([^>]*)\/>/g)].flatMap(([, attrs]) => {
-        const runs = /stroke-dasharray="([^"]+)"/
-          .exec(attrs)?.[1]
-          ?.split(' ')
-          .map(Number);
+        const runs = /stroke-dasharray="([^"]+)"/.exec(attrs)?.[1]?.split(' ').map(Number);
         if (!runs) return [];
         const width = Number(/stroke-width="([\d.]+)"/.exec(attrs)?.[1]);
         const extend = /stroke-linecap="round"/.test(attrs) ? width : 0;
@@ -823,7 +814,10 @@ describe('crease pattern export grid', () => {
     // Upstream keeps grid visibility in the same tri-state as its extent, so a
     // hidden document grid must not turn the export option into a dead switch.
     expect(
-      gridSvg({}, { grid: { ...GRID_SOURCE, metadata: { ...GRID_SOURCE.metadata, base_state: 'Hidden' } } })
+      gridSvg(
+        {},
+        { grid: { ...GRID_SOURCE, metadata: { ...GRID_SOURCE.metadata, base_state: 'Hidden' } } }
+      )
     ).toContain(`stroke="${CREASE_EXPORT_PALETTES.light.grid}"`);
   });
 });
@@ -898,10 +892,7 @@ describe('crease pattern export fold angles', () => {
     return fold;
   }
 
-  const exported = (
-    fold: FoldDocument,
-    options: Partial<CreaseExportOptions> = {}
-  ): string =>
+  const exported = (fold: FoldDocument, options: Partial<CreaseExportOptions> = {}): string =>
     serializeCreasePatternSvg(fold, segmentFoldDocument(fold), {
       ...DEFAULT_CREASE_EXPORT_OPTIONS,
       ...options,
@@ -1157,8 +1148,18 @@ describe('folded figure placement', () => {
       flipped: false,
       sheet: 4,
       faces: [
-        { outline: rectangle, points: [0, 1, 2, 3], front_up: false, edges: edges(['border', 'border', 'fold', 'border']) },
-        { outline: rectangle, points: [4, 5, 2, 3], front_up: true, edges: edges(['border', 'border', 'fold', 'border']) },
+        {
+          outline: rectangle,
+          points: [0, 1, 2, 3],
+          front_up: false,
+          edges: edges(['border', 'border', 'fold', 'border']),
+        },
+        {
+          outline: rectangle,
+          points: [4, 5, 2, 3],
+          front_up: true,
+          edges: edges(['border', 'border', 'fold', 'border']),
+        },
       ],
       subfaces: [{ polygon: rectangle, faces_top_to_bottom: [0, 1] }],
       aux_lines: [],
@@ -1237,7 +1238,10 @@ describe('folded figure placement', () => {
       artwork.inset
     );
     expect(layout.folded!.height).toBe(layout.cp.height - artwork.inset.bottom);
-    expect(artwork.foldedBox!.width).toBeCloseTo((layout.folded!.height - artwork.inset.top) / 2, 6);
+    expect(artwork.foldedBox!.width).toBeCloseTo(
+      (layout.folded!.height - artwork.inset.top) / 2,
+      6
+    );
     // Composed with round joins, as the painter's own page is.
     const { svg } = composeCreaseExportSvg(artwork, { title: '', subtitle: '', description: '' });
     expect(svg).toMatch(/<g transform="translate\([\d.]+, [\d.]+\)" stroke-linejoin="round">/);
@@ -1355,7 +1359,7 @@ describe('export layout', () => {
     expect(layout.width).toBeGreaterThan(layout.cp.width + layout.folded!.width);
   });
 
-  it('counts the pattern\'s own margin toward the gap under the caption', () => {
+  it("counts the pattern's own margin toward the gap under the caption", () => {
     const captioned = { ...emptyCaption, title: 'Crane' };
     const noInset = layoutCreaseExport(captioned, palette, null, { top: 0, bottom: 0 });
     const inset = layoutCreaseExport(captioned, palette, null, { top: 48, bottom: 48 });

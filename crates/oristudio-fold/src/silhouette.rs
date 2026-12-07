@@ -43,10 +43,17 @@ impl State {
     /// frame.
     pub fn silhouette(&self) -> Silhouette<'_> {
         let geometry = self.geometry();
-        Silhouette {
-            images: &geometry.images,
-            boxes: &geometry.boxes,
-        }
+        Silhouette::of(&geometry.images, &geometry.boxes)
+    }
+}
+
+impl<'s> Silhouette<'s> {
+    /// The union of the face images `images`, with their boxes: a flat
+    /// state's, or one plane's of a 3D state (`crate::fold::layers`), whose
+    /// faces off the plane have an empty image and an empty box, and so are
+    /// no paper here.
+    pub(crate) fn of(images: &'s [Vec<Point>], boxes: &'s [[f64; 4]]) -> Silhouette<'s> {
+        Silhouette { images, boxes }
     }
 }
 

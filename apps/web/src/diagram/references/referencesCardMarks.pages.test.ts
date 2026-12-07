@@ -41,8 +41,15 @@ function diagram(style: DiagramStyle, lifted: boolean, layout: 'grid' | 'flow'):
   const steps = cards.flatMap(({ name, model }, index): DiagramStep[] =>
     [false, true].map((mirrored) => {
       const id = `step-${name}-${mirrored ? 'back' : 'front'}`;
-      const baked = { kind: 'step-diagram' as const, model, mirrored, key: `steps-${index}${mirrored ? '-back' : ''}` };
-      const split = lifted ? liftedCardPicture(baked, { letters: true, highlights: true }, style) : null;
+      const baked = {
+        kind: 'step-diagram' as const,
+        model,
+        mirrored,
+        key: `steps-${index}${mirrored ? '-back' : ''}`,
+      };
+      const split = lifted
+        ? liftedCardPicture(baked, { letters: true, highlights: true }, style)
+        : null;
       return {
         ...createStep(() => id),
         source: referencesSource({ side: mirrored ? 'back' : 'front' }),
@@ -53,7 +60,11 @@ function diagram(style: DiagramStyle, lifted: boolean, layout: 'grid' | 'flow'):
       };
     })
   );
-  const document = insertSteps({ ...createDiagram({ title: 'Pulled', newId: () => 'diagram-pulled' }), style }, steps, 0);
+  const document = insertSteps(
+    { ...createDiagram({ title: 'Pulled', newId: () => 'diagram-pulled' }), style },
+    steps,
+    0
+  );
   // No title block: the two are compared on pages as packed before it.
   return setPageSetup(document, { layout, titleBlock: PAGE_SETTINGS.titleBlock.legacy });
 }
@@ -66,7 +77,12 @@ describe('a card pulled into an enlarged step, on its page', () => {
   it('paints none of the card’s marks outside its cell, replaced into the enlarged step or pulled after it whole', () => {
     const style: DiagramStyle = { preset: 'diagram' };
     const card = (key: string): SentReferencesStep => {
-      const picture: DiagramStepDiagramPicture = { kind: 'step-diagram', model: framedCard(), mirrored: false, key };
+      const picture: DiagramStepDiagramPicture = {
+        kind: 'step-diagram',
+        model: framedCard(),
+        mirrored: false,
+        key,
+      };
       return {
         source: referencesSource(),
         picture,
@@ -76,28 +92,67 @@ describe('a card pulled into an enlarged step, on its page', () => {
     };
     let ids = 0;
     const newId = (kind: string) => `${kind}-${(ids += 1)}`;
-    const zoom = { from: 'area-1', shape: 'circle' as const, frame: { centre: [0.5, 0.5] as [number, number], radius: 0.2 } };
+    const zoom = {
+      from: 'area-1',
+      shape: 'circle' as const,
+      frame: { centre: [0.5, 0.5] as [number, number], radius: 0.2 },
+    };
     const empty: DiagramStep = { ...createStep(() => 'step-filled'), zoom };
-    const start = insertSteps({ ...createDiagram({ title: 'Head', newId: () => 'diagram-head' }), style }, [empty], 0);
-    const filled = pullReferencesSteps(start, [card('steps-f')], { kind: 'fill', stepId: 'step-filled' }, { newId }).document;
+    const start = insertSteps(
+      { ...createDiagram({ title: 'Head', newId: () => 'diagram-head' }), style },
+      [empty],
+      0
+    );
+    const filled = pullReferencesSteps(
+      start,
+      [card('steps-f')],
+      { kind: 'fill', stepId: 'step-filled' },
+      { newId }
+    ).document;
     expect(stepById(filled, 'step-filled')!.zoom).toBeUndefined();
     // Enlarged again, then given another card: its marks in the frame pulled into the window.
-    const enlarged = { ...filled, steps: filled.steps.map((entry) => (entry.id === 'step-filled' ? { ...entry, zoom } : entry)) };
-    const replaced = pullReferencesSteps(enlarged, [card('steps-g')], { kind: 'replace', stepId: 'step-filled' }, { newId }).document;
+    const enlarged = {
+      ...filled,
+      steps: filled.steps.map((entry) => (entry.id === 'step-filled' ? { ...entry, zoom } : entry)),
+    };
+    const replaced = pullReferencesSteps(
+      enlarged,
+      [card('steps-g')],
+      { kind: 'replace', stepId: 'step-filled' },
+      { newId }
+    ).document;
     // Cut into cells, whose rooms the marks are held to: a flow step's box hugs its picture as measured.
-    const document = setPageSetup(pullReferencesSteps(replaced, [card('steps-h')], { kind: 'end' }, { newId }).document, { layout: 'grid' });
+    const document = setPageSetup(
+      pullReferencesSteps(replaced, [card('steps-h')], { kind: 'end' }, { newId }).document,
+      { layout: 'grid' }
+    );
     const cells = layoutDiagram(document, estimateTextSetter).pages.flatMap((page) => page.cells);
     expect(cells).toHaveLength(2);
     for (const cell of cells) {
       const step = stepById(document, cell.stepId)!;
       expect(step.zoom?.frame).toEqual(cell.stepId === 'step-filled' ? zoom.frame : undefined);
       expect(step.annotations.length).toBeGreaterThan(0);
-      const placed = cellPicture(step, document.assets, style, cell, 'c-', { hanStyle: 'sc', runs: estimateTextSetter.runs })!;
-      const framePx = Math.max(placed.framePt.width, placed.framePt.height) / PT_PER_CSS_PX;
-      const marks = paintAnnotations(stepAsDrawn(step).annotations, placed.framePt, framePx, style, null, {
-        paper: markPaper(step, document.assets),
+      const placed = cellPicture(step, document.assets, style, cell, 'c-', {
+        hanStyle: 'sc',
+        runs: estimateTextSetter.runs,
       })!;
-      const room = { x: cell.cellMm.x * PT_PER_MM, y: cell.cellMm.y * PT_PER_MM, width: cell.cellMm.w * PT_PER_MM, height: cell.cellMm.h * PT_PER_MM };
+      const framePx = Math.max(placed.framePt.width, placed.framePt.height) / PT_PER_CSS_PX;
+      const marks = paintAnnotations(
+        stepAsDrawn(step).annotations,
+        placed.framePt,
+        framePx,
+        style,
+        null,
+        {
+          paper: markPaper(step, document.assets),
+        }
+      )!;
+      const room = {
+        x: cell.cellMm.x * PT_PER_MM,
+        y: cell.cellMm.y * PT_PER_MM,
+        width: cell.cellMm.w * PT_PER_MM,
+        height: cell.cellMm.h * PT_PER_MM,
+      };
       expect(marks.bounds.x).toBeGreaterThanOrEqual(room.x);
       expect(marks.bounds.y).toBeGreaterThanOrEqual(room.y);
       expect(marks.bounds.x + marks.bounds.width).toBeLessThanOrEqual(room.x + room.width);
@@ -123,7 +178,8 @@ describe('a diagram of pulled steps on its pages', () => {
               // A flow step's box is packed round its picture as measured, which the two measure within 2%:
               // the same band, its box within a couple of mm.
               expect([other.band, other.bend]).toEqual([cell.band, cell.bend]);
-              for (const key of ['x', 'y', 'w', 'h'] as const) expect(Math.abs(other.cellMm[key] - cell.cellMm[key])).toBeLessThan(2);
+              for (const key of ['x', 'y', 'w', 'h'] as const)
+                expect(Math.abs(other.cellMm[key] - cell.cellMm[key])).toBeLessThan(2);
             }
             // A References sheet knows its size in the pattern's units: its scale is mm per unit.
             const scale = (of: typeof cell) => of.mmPerUnit ?? of.frameMm;

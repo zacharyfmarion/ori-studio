@@ -12,7 +12,12 @@ import {
   CP_POINT_HIT_MIN_CSS,
   CP_POINT_HIT_MIN_CSS_COARSE,
 } from '../snapRadius';
-import type { CpSurface, CpSurfaceHitRadii, CpSurfaceView, UseCpSurfaceOptions } from './useCpSurface';
+import type {
+  CpSurface,
+  CpSurfaceHitRadii,
+  CpSurfaceView,
+  UseCpSurfaceOptions,
+} from './useCpSurface';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -220,14 +225,20 @@ describe('useCpSurface camera', () => {
 
     // The same content's bounds changing — not a change in kind — moves nothing.
     const refitted = zoom();
-    mount({ contentBounds: { minX: -400, minY: 0, maxX: 100, maxY: 100 }, keepInViewKey: 'step-3' });
+    mount({
+      contentBounds: { minX: -400, minY: 0, maxX: 100, maxY: 100 },
+      keepInViewKey: 'step-3',
+    });
     expect(zoom()).toBe(refitted);
 
     // Once the user has zoomed, their view stays while the new content mostly shows in it —
     // x −168…118, y −93…193 shows now — even with a sliver of it off the edge.
     act(() => surface().controls.zoomIn());
     const theirs = zoom();
-    mount({ contentBounds: { minX: 0, minY: -100, maxX: 100, maxY: 100 }, keepInViewKey: 'step-4' });
+    mount({
+      contentBounds: { minX: 0, minY: -100, maxX: 100, maxY: 100 },
+      keepInViewKey: 'step-4',
+    });
     expect(zoom()).toBe(theirs);
 
     // Content that would arrive mostly off screen is fitted, however the user left the camera.
@@ -498,13 +509,18 @@ describe('useCpSurface renderer lifecycle', () => {
   });
 });
 
-
 it('keeps tool overlays on the displayed paper camera while a new camera is rendering', () => {
   stubWebgl();
   const onViewChange = vi.fn();
   const frames: import('./useCpSurface').CpSurfacePaperFrame[] = [];
   let shown: import('./useCpSurface').CpSurfacePaperFrame | null = null;
-  mount({ onViewChange, onPaperFrame: frame => { frames.push(frame); }, presentedPaperFrame: () => shown });
+  mount({
+    onViewChange,
+    onPaperFrame: (frame) => {
+      frames.push(frame);
+    },
+    presentedPaperFrame: () => shown,
+  });
   shown = frames.at(-1)!;
   const old = onViewChange.mock.lastCall![0];
   act(() => surface().controls.zoomIn());

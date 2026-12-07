@@ -239,7 +239,6 @@ describe('the spatial rules', () => {
 });
 
 describe('entries this table does not speak for', () => {
-
   it('falls back for overlap and T-junction checks', () => {
     const overlap = entry({
       kind: 'Check1',

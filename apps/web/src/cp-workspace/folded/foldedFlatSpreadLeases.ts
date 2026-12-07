@@ -49,7 +49,11 @@ export type SpreadPreparationState =
 
 const PREPARING: SpreadPreparationState = { status: 'preparing' };
 
-type Prepare = (scene: OristudioCpFoldedPaperScene, yUp: boolean, priority: number) => ConnectedLease;
+type Prepare = (
+  scene: OristudioCpFoldedPaperScene,
+  yUp: boolean,
+  priority: number
+) => ConnectedLease;
 
 interface Held {
   readonly fold: SpreadFold;
@@ -60,7 +64,8 @@ interface Held {
   state: SpreadPreparationState;
 }
 
-const released = (error: unknown): boolean => error instanceof DOMException && error.name === 'AbortError';
+const released = (error: unknown): boolean =>
+  error instanceof DOMException && error.name === 'AbortError';
 
 export class FoldedSpreadPreparations {
   private readonly held = new Map<string, Held>();
@@ -81,7 +86,8 @@ export class FoldedSpreadPreparations {
       const held = this.held.get(id);
       if (held?.fold === fold) {
         held.scene = scene;
-        if (held.state.status === 'preparing' && priority > held.priority) this.lease(id, held, priority);
+        if (held.state.status === 'preparing' && priority > held.priority)
+          this.lease(id, held, priority);
         continue;
       }
       held?.lease?.release();

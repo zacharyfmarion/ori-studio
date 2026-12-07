@@ -67,8 +67,12 @@ export function buildDiagramPoseActions(
   });
   const upright = pose !== null && pose.rotationQuarterTurns === 0 && !pose.mirrored;
   return [
-    action('rotate-left', t('panels:diagram.pose.rotateLeft', 'Rotate Left'), (p) => rotatePose(p, -1)),
-    action('rotate-right', t('panels:diagram.pose.rotateRight', 'Rotate Right'), (p) => rotatePose(p, 1)),
+    action('rotate-left', t('panels:diagram.pose.rotateLeft', 'Rotate Left'), (p) =>
+      rotatePose(p, -1)
+    ),
+    action('rotate-right', t('panels:diagram.pose.rotateRight', 'Rotate Right'), (p) =>
+      rotatePose(p, 1)
+    ),
     action('flip', t('panels:diagram.pose.flip', 'Flip Horizontally'), mirrorPose),
     action('reset', t('panels:diagram.pose.reset', 'Reset Pose'), () => UPRIGHT, upright),
   ];
@@ -76,7 +80,7 @@ export function buildDiagramPoseActions(
 
 /** What a Fold step's pose is gated on (fold-workspace plan D17). */
 export interface DiagramFoldStepPoseState {
-  /** How the step shows its Fold step: a crease pattern, or a flat fold. */
+  /** How the step shows its Fold step: a crease pattern, a flat fold, or a 3D state in 3D. */
   render: DiagramCpRender;
   carriesUnknownAnnotations: boolean;
   /** Its picture is being captured: a pose waits for it. */
@@ -112,19 +116,34 @@ export function buildDiagramFoldStepPoseActions(
         ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured')
         : undefined;
   const blocked = hint !== undefined;
-  const turn = render.mode === 'crease-pattern' || render.mode === 'folded-flat' ? render.rotationDeg : 0;
+  const turn =
+    render.mode === 'crease-pattern' || render.mode === 'folded-flat' ? render.rotationDeg : 0;
   const upright = turn === 0 && (render.mode !== 'folded-flat' || render.side === 'front');
-  const action = (id: Exclude<DiagramPoseActionId, 'flip'>, label: string, alsoDisabled = false, alsoHint?: string): DiagramPoseAction => ({
+  const action = (
+    id: Exclude<DiagramPoseActionId, 'flip'>,
+    label: string,
+    alsoDisabled = false,
+    alsoHint?: string
+  ): DiagramPoseAction => ({
     id,
     label,
     disabled: blocked || alsoDisabled,
     hint: hint ?? (alsoDisabled ? alsoHint : undefined),
     run: () => deps.pose(id),
   });
+  // A 3D state is turned by its camera (Pose's view): no quarter turn, and its other side is where the eye stands,
+  // as a linked pattern's 3D picture says it. Its starting pose is the state's default view, which only Pose's view
+  // reads from the Fold session: Reset Pose is that toolbar's (`useFoldStep3dPose`), held while the step is there,
+  // and not offered here, where it could not be held.
+  if (render.mode === 'folded-3d') {
+    return [action('turn-over', t('panels:diagram.pose.otherSide', 'View From the Other Side'))];
+  }
   return [
     action('rotate-left', t('panels:diagram.pose.rotateLeft', 'Rotate Left')),
     action('rotate-right', t('panels:diagram.pose.rotateRight', 'Rotate Right')),
-    ...(render.mode === 'folded-flat' ? [action('turn-over', t('panels:diagram.pose.turnOver', 'Turn Over'))] : []),
+    ...(render.mode === 'folded-flat'
+      ? [action('turn-over', t('panels:diagram.pose.turnOver', 'Turn Over'))]
+      : []),
     action(
       'reset',
       t('panels:diagram.pose.reset', 'Reset Pose'),
@@ -179,7 +198,9 @@ export function buildDiagramReferencesPoseActions(
       id: 'reset',
       label: t('panels:diagram.pose.reset', 'Reset Pose'),
       disabled: blocked || asSent,
-      hint: hint ?? (asSent ? t('panels:diagram.pose.resetHint', 'Already in its starting pose') : undefined),
+      hint:
+        hint ??
+        (asSent ? t('panels:diagram.pose.resetHint', 'Already in its starting pose') : undefined),
       run: () => deps.setSide(state.sentMirrored, 'reset'),
     },
   ];

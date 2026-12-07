@@ -36,7 +36,10 @@
  * Store-free: the store hands it the figures, the selection and the document
  * ({@link watchFoldedSolutionCursor}).
  */
-import type { OristudioCpDocumentSnapshot, OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpDocumentSnapshot,
+  OristudioCpFoldedFigureEntry,
+} from '../../engine/oristudioCpTypes';
 import type { LayerStepBy } from '../../layer-order/engine/layerOrderEngine';
 import type {
   LayerOrderSolutionPlace,
@@ -89,8 +92,13 @@ interface FigureMark {
 }
 
 /** The creases `figure` was folded from, as `document` has them now; null where it has no region to look in. */
-function creasesOf(document: OristudioCpDocumentSnapshot | null, figure: OristudioCpFoldedFigureEntry): string | null {
-  return document && figure.sourceBounds ? currentSourceFingerprint(document, figure.sourceBounds) : null;
+function creasesOf(
+  document: OristudioCpDocumentSnapshot | null,
+  figure: OristudioCpFoldedFigureEntry
+): string | null {
+  return document && figure.sourceBounds
+    ? currentSourceFingerprint(document, figure.sourceBounds)
+    : null;
 }
 
 const table = createSolutionCursorTable<
@@ -140,7 +148,9 @@ export function dropFoldedSolutionCursor(): void {
  * after an undo, once the figure turned over until it is asked again. Reads
  * the table only, so any render may ask.
  */
-export function foldedSolutionPlace(figure: OristudioCpFoldedFigureEntry): FoldedSolutionPlace | null {
+export function foldedSolutionPlace(
+  figure: OristudioCpFoldedFigureEntry
+): FoldedSolutionPlace | null {
   return table.place(figure);
 }
 

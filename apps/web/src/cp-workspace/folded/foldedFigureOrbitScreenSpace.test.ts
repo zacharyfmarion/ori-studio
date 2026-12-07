@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { advanceFoldedFigureOrbit, beginFoldedFigureOrbit } from './foldedFigureOrbitGesture';
-import { DEFAULT_FOLDED_3D_CAMERA } from './folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import { unprojectDevicePoint, userCameraToView, type UserCamera } from '../renderer/camera';
 
 /**
@@ -106,10 +106,9 @@ describe('measuring the drag in crease-pattern user space', () => {
     expect(turnBy(60, 40, (x, y) => clientToUser(camera({ zoom: DPR }), x, y))).toEqual(reference);
 
     // A quarter of the turn at 4x, four times it at 1/4x.
-    expect(yawOf(turnBy(60, 40, (x, y) => clientToUser(camera({ zoom: DPR * 4 }), x, y)))).toBeCloseTo(
-      yawOf(reference) / 4,
-      12
-    );
+    expect(
+      yawOf(turnBy(60, 40, (x, y) => clientToUser(camera({ zoom: DPR * 4 }), x, y)))
+    ).toBeCloseTo(yawOf(reference) / 4, 12);
     expect(
       yawOf(turnBy(60, 40, (x, y) => clientToUser(camera({ zoom: DPR * 0.25 }), x, y)))
     ).toBeCloseTo(yawOf(reference) * 4, 12);

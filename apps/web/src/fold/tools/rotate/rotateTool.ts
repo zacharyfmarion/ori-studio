@@ -12,14 +12,10 @@
  *
  * Pure.
  */
-import {
-  turnRotationOfDegrees,
-  type TurnRotation,
-} from '../../../lib/steps/turn';
+import { turnRotationOfDegrees, type TurnRotation } from '../../../lib/steps/turn';
 import type { FoldRotateOp } from '../../document/foldSequenceDocument';
 
-/** Where the tool starts: a quarter turn clockwise, as the rotation the rail added at once used to be. */
-export const FOLD_ROTATION_DEFAULT: TurnRotation = { amount: 'quarter', direction: 'cw' };
+export const FOLD_ROTATION_DEFAULT: TurnRotation = { amount: 'eighth', direction: 'cw' };
 
 /** How far the angle field's arrows and its − / + step it: a twenty-fourth of a turn. */
 export const FOLD_ROTATE_DEGREES_STEP = 15;

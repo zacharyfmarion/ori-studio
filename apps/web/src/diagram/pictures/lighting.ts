@@ -11,9 +11,14 @@
  *
  * Pure.
  */
-import { folded3dSceneStyleKey } from '../../cp-workspace/folded/folded3dScene';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
 import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
-import { isLockedStep, posedRenderOf, type DiagramStep, type DiagramStyle } from '../document/diagramDocument';
+import {
+  isLockedStep,
+  posedRenderOf,
+  type DiagramStep,
+  type DiagramStyle,
+} from '../document/diagramDocument';
 import { diagramPaperStyle, diagramStyleKey } from './diagramPaperStyle';
 
 const keys = new WeakMap<DiagramStyle, { folded3d: string; simulated: string }>();
@@ -33,13 +38,18 @@ function lightKey(style: DiagramStyle, simulated: boolean): string {
  * What of the diagram's style a captured picture no longer shows: its `light`
  * (a 3D scene), its whole `style` (a bitmap), or null when it shows it all.
  */
-export function capturedStyleChange(step: DiagramStep, style: DiagramStyle): 'light' | 'style' | null {
+export function capturedStyleChange(
+  step: DiagramStep,
+  style: DiagramStyle
+): 'light' | 'style' | null {
   // A newer build's step is never captured again here, so there is no Refresh to ask for.
   if (isLockedStep(step)) return null;
   const picture = step.picture;
   if (picture?.kind === 'scene') {
     const simulated = posedRenderOf(step.source)?.mode === 'simulated';
-    return picture.styleKey !== null && picture.styleKey !== lightKey(style, simulated) ? 'light' : null;
+    return picture.styleKey !== null && picture.styleKey !== lightKey(style, simulated)
+      ? 'light'
+      : null;
   }
   if (picture?.kind === 'asset' && picture.styleKey !== undefined) {
     return picture.styleKey !== diagramStyleKey(style) ? 'style' : null;

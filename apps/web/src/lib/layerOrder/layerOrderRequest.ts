@@ -12,7 +12,7 @@ import type {
   OristudioCpFoldedPaperScene,
   OristudioCpLineSegment,
 } from '../../engine/oristudioCpTypes';
-import type { OristudioCpLineStyle } from '../creasePatternViewport';
+import type { OristudioCpFoldAngleDisplay, OristudioCpLineStyle } from '../creasePatternViewport';
 import type { Point } from '../geometry';
 import type { PaperStyle } from '../paper/paperStyle';
 import type { SurfaceStylePolicy } from '../paper/paperStyleResolve';
@@ -93,6 +93,8 @@ export interface LayerOrderLook {
    */
   readonly lineStyle: OristudioCpLineStyle;
   readonly lineWidth: number;
+  /** Edit's view's Fold angle style, which shades a crease folded short of 180° in that pane as Edit does. */
+  readonly foldAngleDisplay: OristudioCpFoldAngleDisplay;
 }
 
 /**
@@ -104,10 +106,20 @@ export interface LayerOrderLook {
  * - `diagram_step`: a Diagram step's Layer order row;
  * - `pose`: the Pose toolbar;
  * - `fold_import`: Fold's Import CP, choosing an imported crease pattern's order (H10).
+ * - `fold_adjust_order`: Fold's Adjust order, choosing the step on screen's order again
+ *   (`implementation-plans/fold-adjust-order.md`);
  * - `crease_export`: the Export crease pattern dialog's folded figure;
  * - `share_card`: the Share modal's card figure.
  */
-export type LayerOrderRequestSurface = 'edit_figure' | 'edit_pattern' | 'diagram_step' | 'pose' | 'fold_import' | 'crease_export' | 'share_card';
+export type LayerOrderRequestSurface =
+  | 'edit_figure'
+  | 'edit_pattern'
+  | 'diagram_step'
+  | 'pose'
+  | 'fold_import'
+  | 'fold_adjust_order'
+  | 'crease_export'
+  | 'share_card';
 
 export interface LayerOrderRequest {
   /** Which host asked, for the dialog's analytics (`LayerOrderRequestSurface`). */
@@ -145,8 +157,80 @@ export interface LayerOrderRequest {
    * out for every other way in.
    */
   readonly review?: boolean;
+  /**
+   * Whether the folded pane offers Rotate Left and Right (H11). Left out for
+   * every host that takes the turn with Apply; `false` for one that never
+   * stores a turn (Fold's Adjust order, whose step keeps its parent's pose):
+   * the dialog then shows no Rotate and its answers carry no turn.
+   */
+  readonly rotate?: boolean;
   /** Quieter, after the name: the design's credit when there is one ("Traditional", "by Birb"). */
   readonly byline?: string;
+  /**
+   * Offer the Hold still pin on the crease pattern pane's bar
+   * (`implementation-plans/hold-still-face.md`, D2): Edit's two hosts, a
+   * Diagram step's (the face held for that step alone) and Fold's Import CP
+   * where the import lands on the flat sheet. Left out, no pin. Offered only
+   * with Rotate (`rotate` left out), since a held face always hands a turn
+   * back, and for a source that names its starting face (`startingFaceId`
+   * from 1).
+   */
+  readonly held?: LayerOrderHeld;
+}
+
+/** The Hold still pin's ask: where the host holds its fold now, and how it poses a fold it holds anew. */
+export interface LayerOrderHeld {
+  /**
+   * The spot on the paper the host's fold is held by, in the crease
+   * pattern's coordinates: the one it saved, which lies in
+   * `source.startingFaceId`'s face; null when it saved none (it holds the
+   * middle of the paper, or a figure from before a face could be held).
+   */
+  readonly spot: Point | null;
+  /**
+   * The `look.turnDeg` the host gives a fold it holds by a new face, its pose
+   * started over (D5), in {@link restSide}'s terms: an Edit figure's, the
+   * canvas camera's turn, so the figure's own reads 0°; a Diagram step's, 0;
+   * Fold's, the turn its view gives any face held on the flat sheet.
+   */
+  readonly restTurnDeg: number;
+  /**
+   * The side of a fold held by a new face the host shows: Front for Edit
+   * and the Diagram (D5); for Fold, the side its sequence shows the sheet
+   * from, which a step cannot turn over. Left out, Front. A pick shows the
+   * held face from this side, and Apply's turn is in its terms.
+   */
+  readonly restSide?: 'front' | 'back';
+  /**
+   * Open with the pin pressed, so the next face picked is held: the Diagram
+   * Held face row's Pick. It presses once the dialog can offer it (its
+   * session open, with a pose for its faces); it never adds to the dialog's
+   * undo. Left out, the pin opens let go.
+   */
+  readonly armed?: boolean;
+}
+
+/**
+ * What Apply hands back when the pin moved the held face (build decision 8):
+ * the host folds `source` again from the new face, seeded with the order on
+ * screen, and holds it by the new spot. Its answer's turn is then always set,
+ * in the new fold's terms (clockwise on screen from the side it is shown
+ * from, `LayerOrderHeld.restSide`: its front unless the host says otherwise,
+ * D5).
+ */
+export interface LayerOrderHeldAnswer {
+  /** The new spot, in the crease pattern's coordinates: a point inside the face picked (`ringInterior`). */
+  readonly spot: Point;
+  /** The face under it, as the kernel numbers `source`'s faces (from 1): the new fold's `startingFaceId`. */
+  readonly startingFaceId: number;
+  /**
+   * It lies on the other side of the paper from `source.startingFaceId`'s
+   * face: the relations, written from that face's front, are each the other
+   * way up from the new one's (swap every pair).
+   */
+  readonly sideChanged: boolean;
+  /** The order on screen, as `LayerOrderApplied.relations`: upper nearer a viewer of `source.startingFaceId`'s front. */
+  readonly relations: Uint32Array;
 }
 
 /**

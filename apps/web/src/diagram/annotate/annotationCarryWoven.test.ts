@@ -12,7 +12,10 @@ import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { meanValueWeights } from '../../cp-workspace/folded/foldedLayerSpread';
 import { initCpWasm } from '../../engine/oristudioCpTestSupport';
-import type { OristudioCpFoldedFigureResult, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedFigureResult,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import {
   folded_figure_fold,
   folded_figure_paper_scene,
@@ -34,16 +37,28 @@ import {
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { cpSource, cpStep } from '../document/diagramSteps.fixtures';
-import { storedScene } from '../pictures/pictureFrame';
+import { storedScene } from '../pictures/storedScene';
 
-const ORIEDITA_TEST_RESOURCES = resolve(process.cwd(), '../../third_party/oriedita/oriedita-data/src/test/resources');
+const ORIEDITA_TEST_RESOURCES = resolve(
+  process.cwd(),
+  '../../third_party/oriedita/oriedita-data/src/test/resources'
+);
 
 let back: OristudioCpFoldedPaperScene | null = null;
 
 beforeAll(async () => {
   await initCpWasm();
-  const document = load_cp(readFileSync(resolve(ORIEDITA_TEST_RESOURCES, 'glitch.cp'), 'utf8'), 'glitch');
-  const result = folded_figure_fold(document, 1, 'Order5', undefined, 0) as OristudioCpFoldedFigureResult;
+  const document = load_cp(
+    readFileSync(resolve(ORIEDITA_TEST_RESOURCES, 'glitch.cp'), 'utf8'),
+    'glitch'
+  );
+  const result = folded_figure_fold(
+    document,
+    1,
+    'Order5',
+    undefined,
+    0
+  ) as OristudioCpFoldedFigureResult;
   folded_figure_set_model(result.handle, { ...result.snapshot.model, state: 'Back1' });
   back = folded_figure_paper_scene(result.handle) as OristudioCpFoldedPaperScene | null;
   free_folded_figure(result.handle);
@@ -54,7 +69,10 @@ beforeAll(async () => {
 function captured(amount: number): DiagramScenePicture {
   if (!back) throw new Error('the kernel drew nothing');
   // A fold with a paper scene is captured from it alone; the render snapshot is the fallback for one without.
-  const read: FoldedPicture = { snapshot: null as unknown as FoldedPicture['snapshot'], scene: back };
+  const read: FoldedPicture = {
+    snapshot: null as unknown as FoldedPicture['snapshot'],
+    scene: back,
+  };
   const result = flatPicture(read, 0, undefined, { kind: 'depth', amount, toward: 'up-left' });
   if (result.kind !== 'picture' || result.picture.kind !== 'scene') throw new Error('no scene');
   return result.picture;
@@ -78,14 +96,18 @@ describe('a woven fold spread otherwise', () => {
     const [before, after] = [captured(0.025), captured(0.1)];
     const [sceneBefore, sceneAfter] = [storedScene(before)!, storedScene(after)!];
     const faces = (scene: PaperScene) =>
-      scene.items.filter((item): item is PaperFaceItem => item.kind === 'face' && item.rings.length === 1);
+      scene.items.filter(
+        (item): item is PaperFaceItem => item.kind === 'face' && item.rings.length === 1
+      );
     const [facesBefore, facesAfter] = [faces(sceneBefore), faces(sceneAfter)];
     // The same items in the same order: a spread moves them, and draws nothing else.
     expect(facesAfter.map((item) => item.face)).toEqual(facesBefore.map((item) => item.face));
     // A patch is a face drawn again, after itself.
     const patches = facesBefore
       .map((item, index) => ({ item, index }))
-      .filter(({ item, index }) => facesBefore.slice(0, index).some((earlier) => earlier.face === item.face));
+      .filter(({ item, index }) =>
+        facesBefore.slice(0, index).some((earlier) => earlier.face === item.face)
+      );
     expect(patches.length).toBeGreaterThan(20);
 
     // A circle at the middle of each patch, and on each of its corners.
@@ -97,13 +119,19 @@ describe('a woven fold spread otherwise', () => {
         ring.reduce((sum, [, y]) => sum + y, 0) / ring.length,
       ];
       points.push({ at: middle, index, what: `patch ${index} middle` });
-      ring.forEach((corner, k) => points.push({ at: corner, index, what: `patch ${index} corner ${k}` }));
+      ring.forEach((corner, k) =>
+        points.push({ at: corner, index, what: `patch ${index} corner ${k}` })
+      );
     }
     const marks = points.map(({ at }, k): KnownDiagramAnnotation => {
       const from = picturePoint(sceneBefore, at);
       return { id: `m-${k}`, kind: 'circle', from, to: from };
     });
-    const step: DiagramStep = { ...cpStep('step-1', render(0.025), before), annotations: marks, annotatedPictureKey: before.key };
+    const step: DiagramStep = {
+      ...cpStep('step-1', render(0.025), before),
+      annotations: marks,
+      annotatedPictureKey: before.key,
+    };
     const moved = setLinkedPicture(insertSteps(createDiagram(), [step], 0), 'step-1', {
       source: cpSource(render(0.1)),
       picture: after,
@@ -121,7 +149,10 @@ describe('a woven fold spread otherwise', () => {
         1e-9
       )!;
       const goal = weights.reduce<ScenePoint>(
-        ([x, y], weight, corner) => [x + weight * ringAfter[corner]![0], y + weight * ringAfter[corner]![1]],
+        ([x, y], weight, corner) => [
+          x + weight * ringAfter[corner]![0],
+          y + weight * ringAfter[corner]![1],
+        ],
         [0, 0]
       );
       const expected = picturePoint(sceneAfter, goal);

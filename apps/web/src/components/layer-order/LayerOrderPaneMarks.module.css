@@ -48,6 +48,13 @@
   stroke: var(--status-danger);
 }
 
+/* The face held still (the Hold still pin's, D4): one solid dot inside it, ringed in the ground so it reads over any tint. */
+.held {
+  fill: var(--face-pick, #a78bfa);
+  stroke: var(--bg-elevated);
+  stroke-width: 1.5px;
+}
+
 /* A crease a notice names (D19): a line each side of it, clear of its colour. */
 .crease {
   stroke: var(--face-pick, #a78bfa);

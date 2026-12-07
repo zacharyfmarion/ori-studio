@@ -19,7 +19,13 @@ import styles from './DiagramXRayControls.module.css';
  * that needs a Refresh first, the rows are held and say why (R3-18b A). Each
  * change is one undo step (`useXRayControls`).
  */
-export function DiagramXRayControls({ step, annotation }: { step: DiagramStep; annotation: KnownDiagramAnnotation }) {
+export function DiagramXRayControls({
+  step,
+  annotation,
+}: {
+  step: DiagramStep;
+  annotation: KnownDiagramAnnotation;
+}) {
   const { t } = useTranslation();
   const controls = useXRayControls(step, annotation);
   const depth = useFieldFocusRequest<HTMLInputElement>(annotation.id, 'depth');
@@ -43,7 +49,9 @@ export function DiagramXRayControls({ step, annotation }: { step: DiagramStep; a
       )}
       {controls.empty && (
         <div className={styles.notice} data-x-ray-empty="">
-          <Notice>{t('panels:diagram.annotations.xRayNothing', 'Nothing to take away in this window')}</Notice>
+          <Notice>
+            {t('panels:diagram.annotations.xRayNothing', 'Nothing to take away in this window')}
+          </Notice>
         </div>
       )}
       {controls.fewer !== null && (
@@ -63,7 +71,10 @@ export function DiagramXRayControls({ step, annotation }: { step: DiagramStep; a
           actions={controls.anchorActions}
           editable={controls.editable}
           autoHint={t('panels:diagram.annotations.xRayAnchorAutoHint', 'The window’s centre')}
-          pickedHint={t('panels:diagram.annotations.xRayAnchorPickedHint', 'The point picked on the canvas')}
+          pickedHint={t(
+            'panels:diagram.annotations.xRayAnchorPickedHint',
+            'The point picked on the canvas'
+          )}
         />
       )}
     </>

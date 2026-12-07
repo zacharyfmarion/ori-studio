@@ -32,8 +32,19 @@ const WORDS = [
   'Turn over.',
 ];
 
-const ARROW: KnownDiagramAnnotation = { id: 'arrow', kind: 'valley-arrow', from: [0.2, 0.3], to: [0.8, 0.3], bend: 0.1 };
-const PUSH: KnownDiagramAnnotation = { id: 'push', kind: 'push-arrow', from: [-0.2, 0.6], to: [0.3, 0.6] };
+const ARROW: KnownDiagramAnnotation = {
+  id: 'arrow',
+  kind: 'valley-arrow',
+  from: [0.2, 0.3],
+  to: [0.8, 0.3],
+  bend: 0.1,
+};
+const PUSH: KnownDiagramAnnotation = {
+  id: 'push',
+  kind: 'push-arrow',
+  from: [-0.2, 0.6],
+  to: [0.3, 0.6],
+};
 
 /** Fifty steps — crease patterns with arrows, References cards — with their words and a turn every seventh. */
 function fiftySteps(page: Partial<DiagramPageSetup> = {}): DiagramDocument {
@@ -41,12 +52,18 @@ function fiftySteps(page: Partial<DiagramPageSetup> = {}): DiagramDocument {
   for (let index = 0; index < 50; index += 1) {
     const id = `step-${index}`;
     const base = index % 5 === 2 ? referencesStep(id) : cpStep(id);
-    const annotations = index % 5 === 2 ? base.annotations : index % 3 === 0 ? [ARROW, PUSH] : [ARROW];
+    const annotations =
+      index % 5 === 2 ? base.annotations : index % 3 === 0 ? [ARROW, PUSH] : [ARROW];
     const step: DiagramStep = { ...base, text: WORDS[index % WORDS.length]!, annotations };
-    if (index % 7 === 6) entries.push(createTurn({ kind: 'turn-over', axis: 'vertical' }, () => `turn-${index}`));
+    if (index % 7 === 6)
+      entries.push(createTurn({ kind: 'turn-over', axis: 'vertical' }, () => `turn-${index}`));
     entries.push(step);
   }
-  const document = insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-budget' }), entries, 0);
+  const document = insertSteps(
+    createDiagram({ title: 'Crane', newId: () => 'diagram-budget' }),
+    entries,
+    0
+  );
   return setPageSetup(document, page);
 }
 
@@ -79,7 +96,10 @@ const OPENING_BUDGET_MS = 150;
 const PACKING_BUDGET_MS = 300;
 
 const setterFor = (document: DiagramDocument) =>
-  fontTextSetter((key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null, document.hanStyle);
+  fontTextSetter(
+    (key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null,
+    document.hanStyle
+  );
 
 /** The median time, in ms, of laying out a fresh copy of the diagram, after two layouts to warm the code. */
 function medianLayoutMs(make: () => DiagramDocument): number {
@@ -102,7 +122,11 @@ function medianLayoutMs(make: () => DiagramDocument): number {
  * 5 s a test may take; each case's nine layouts take well under it.
  */
 describe('the layout’s time budget: a 50-step diagram with annotations and turns, laid out in milliseconds', () => {
-  for (const page of [{ layout: 'flow' }, { layout: 'flow', stepsPerPage: 7 }, { layout: 'grid', columns: 3, rows: 4 }] as const) {
+  for (const page of [
+    { layout: 'flow' },
+    { layout: 'flow', stepsPerPage: 7 },
+    { layout: 'grid', columns: 3, rows: 4 },
+  ] as const) {
     describe(JSON.stringify(page), () => {
       // A flow diagram's pages as they are held once packed and adopted, as the store does.
       let packed: ReturnType<typeof layoutDiagram>;
@@ -131,7 +155,9 @@ describe('the layout’s time budget: a 50-step diagram with annotations and tur
 
       // A file that holds them, opened: every picture new to the layout, every page held.
       it('opens it as saved, every picture new to the layout', () => {
-        expect(medianLayoutMs(() => ({ ...fiftySteps(page), pageArrangements: held.pageArrangements }))).toBeLessThan(OPENING_BUDGET_MS);
+        expect(
+          medianLayoutMs(() => ({ ...fiftySteps(page), pageArrangements: held.pageArrangements }))
+        ).toBeLessThan(OPENING_BUDGET_MS);
       });
 
       it('lays it out afresh, packing every flow page', () => {

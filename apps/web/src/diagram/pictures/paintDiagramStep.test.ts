@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { DiagramStep, KnownDiagramAsset, QuarterTurns } from '../document/diagramDocument';
 import { createStep, DEFAULT_DIAGRAM_STYLE } from '../document/diagramDocument';
 import { storedSceneJson } from '../document/diagramFile';
-import { cpStep, fixedPicture, referencesStep, scenePicture } from '../document/diagramSteps.fixtures';
+import {
+  cpStep,
+  fixedPicture,
+  referencesStep,
+  scenePicture,
+} from '../document/diagramSteps.fixtures';
 import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import {
@@ -28,7 +33,14 @@ import {
 /** Apply an SVG transform list (translate, rotate in right angles, scale) to a point. */
 function apply(transform: string, [x, y]: [number, number]): [number, number] {
   const ops = [...transform.matchAll(/(translate|rotate|scale)\(([^)]*)\)/g)].map(
-    ([, name, args]) => [name, args.trim().split(/[\s,]+/).map(Number)] as const
+    ([, name, args]) =>
+      [
+        name,
+        args
+          .trim()
+          .split(/[\s,]+/)
+          .map(Number),
+      ] as const
   );
   let point: [number, number] = [x, y];
   for (const [name, args] of ops.reverse()) {
@@ -37,7 +49,8 @@ function apply(transform: string, [x, y]: [number, number]): [number, number] {
     else if (name === 'scale') point = [px * args[0], py * (args[1] ?? args[0])];
     else {
       const turns = Math.round(args[0] / 90) % 4;
-      point = turns === 1 ? [-py, px] : turns === 2 ? [-px, -py] : turns === 3 ? [py, -px] : [px, py];
+      point =
+        turns === 1 ? [-py, px] : turns === 2 ? [-px, -py] : turns === 3 ? [py, -px] : [px, py];
     }
   }
   return point;
@@ -51,18 +64,21 @@ describe('poseTransform', () => {
     [0, 10],
   ];
 
-  it.each([0, 1, 2, 3] as QuarterTurns[])('turns %i quarter(s) clockwise into the posed box', (turns) => {
-    for (const mirrored of [false, true]) {
-      const posed = poseTransform(40, 10, { rotationQuarterTurns: turns, mirrored });
-      const moved = corners.map((corner) => apply(posed.transform, corner));
-      // Every corner lands on a corner of the posed box.
-      for (const [x, y] of moved) {
-        expect([0, posed.widthPx]).toContain(Math.round(x));
-        expect([0, posed.heightPx]).toContain(Math.round(y));
+  it.each([0, 1, 2, 3] as QuarterTurns[])(
+    'turns %i quarter(s) clockwise into the posed box',
+    (turns) => {
+      for (const mirrored of [false, true]) {
+        const posed = poseTransform(40, 10, { rotationQuarterTurns: turns, mirrored });
+        const moved = corners.map((corner) => apply(posed.transform, corner));
+        // Every corner lands on a corner of the posed box.
+        for (const [x, y] of moved) {
+          expect([0, posed.widthPx]).toContain(Math.round(x));
+          expect([0, posed.heightPx]).toContain(Math.round(y));
+        }
+        expect(posed.widthPx).toBe(turns % 2 ? 10 : 40);
       }
-      expect(posed.widthPx).toBe(turns % 2 ? 10 : 40);
     }
-  });
+  );
 
   it('turns clockwise: the top-left corner goes to the top-right after one turn', () => {
     const posed = poseTransform(40, 10, { rotationQuarterTurns: 1, mirrored: false });
@@ -115,7 +131,9 @@ describe('paintAsset', () => {
     expect(painted).toMatchObject({ widthPx: 10, heightPx: 40 });
     expect(painted.svg).toContain('viewBox="0 0 10 40"');
     expect(painted.svg).toContain(svg.svg);
-    expect(new DOMParser().parseFromString(painted.svg, 'image/svg+xml').querySelector('parsererror')).toBeNull();
+    expect(
+      new DOMParser().parseFromString(painted.svg, 'image/svg+xml').querySelector('parsererror')
+    ).toBeNull();
   });
 
   it('draws a bitmap as an image in its own box', () => {
@@ -126,7 +144,10 @@ describe('paintAsset', () => {
 });
 
 describe('paintStepPicture', () => {
-  const step = (patch: Partial<DiagramStep>): DiagramStep => ({ ...createStep(() => 'step-1'), ...patch });
+  const step = (patch: Partial<DiagramStep>): DiagramStep => ({
+    ...createStep(() => 'step-1'),
+    ...patch,
+  });
 
   it('paints an upload in its pose, and nothing for a step without a picture it can draw', () => {
     const assets = { 'asset-a': svg };
@@ -147,7 +168,9 @@ describe('paintStepPicture', () => {
       picture: { kind: 'asset', assetId: 'asset-a', paperScale: null, key: 'asset:asset-a' },
     });
     const style = DEFAULT_DIAGRAM_STYLE;
-    expect(paintStepPicture({ ...upload, unknown: { id: 'step-1' } }, assets, style)?.svg).toContain('rotate(180)');
+    expect(
+      paintStepPicture({ ...upload, unknown: { id: 'step-1' } }, assets, style)?.svg
+    ).toContain('rotate(180)');
     // One it does not read has no picture to paint.
     expect(paintStepPicture(step({ unknown: { id: 'step-1' } }), assets, style)).toBeNull();
   });
@@ -166,9 +189,22 @@ describe('paintStepPicture', () => {
   });
 
   it('tells a crease pattern, measured by its sheet, from a folded model, measured by the figure', () => {
-    const flat = cpStep('step-1', { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 });
-    const spatial = cpStep('step-1', { mode: 'folded-3d', camera: { yaw: 0, pitch: 0, zoom: 1 }, side: 'front' });
-    const simulated = cpStep('step-1', { mode: 'simulated', foldPercent: 50, view: { yaw: 0, pitch: 0, zoom: 1 } });
+    const flat = cpStep('step-1', {
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 0,
+      foldCase: 1,
+    });
+    const spatial = cpStep('step-1', {
+      mode: 'folded-3d',
+      camera: { yaw: 0, pitch: 0, zoom: 1 },
+      side: 'front',
+    });
+    const simulated = cpStep('step-1', {
+      mode: 'simulated',
+      foldPercent: 50,
+      view: { yaw: 0, pitch: 0, zoom: 1 },
+    });
     expect(stepPictureSource(cpStep('step-1'), {})).toMatchObject({ kind: 'scene', pattern: true });
     for (const folded of [flat, spatial, simulated]) {
       expect(stepPictureSource(folded, {})).toMatchObject({ kind: 'scene', pattern: false });
@@ -177,12 +213,73 @@ describe('paintStepPicture', () => {
     expect(sceneMeasure(false)).toBe('figure');
   });
 
+  it('paints a simulated capture’s creases over the faces that only touch them, however it was stored', () => {
+    // As a capture stored before the simulator's scenes drew their lines last:
+    // the crease first, then the face along it, whose edge and seam paint over
+    // half its ink and more.
+    const touching = {
+      bounds: { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+      sheet: 100,
+      items: [
+        {
+          kind: 'line',
+          role: 'valley',
+          a: [0, 50],
+          b: [100, 50],
+          onBoundary: [false, false],
+          hidden: false,
+        },
+        {
+          kind: 'face',
+          face: 0,
+          side: 'front',
+          rings: [
+            [
+              [0, 0],
+              [100, 0],
+              [100, 50],
+              [0, 50],
+            ],
+          ],
+          shade: 1,
+          hidden: false,
+        },
+      ],
+    };
+    const picture = () => ({ ...scenePicture(), sceneJson: storedSceneJson(touching)! });
+    const simulated = stepPictureSource(
+      cpStep(
+        'step-1',
+        { mode: 'simulated', foldPercent: 50, view: { yaw: 0, pitch: 0, zoom: 1 } },
+        picture()
+      ),
+      {}
+    )!;
+    expect(simulated).toMatchObject({ kind: 'scene', simulated: true });
+    const drawn = paintSource(simulated, DEFAULT_DIAGRAM_STYLE)!.svg;
+    expect(drawn.indexOf('<line')).toBeGreaterThan(drawn.indexOf('<path'));
+    // Any other fold keeps the order its own producer chose.
+    const spatial = stepPictureSource(
+      cpStep(
+        'step-1',
+        { mode: 'folded-3d', camera: { yaw: 0, pitch: 0, zoom: 1 }, side: 'front' },
+        picture()
+      ),
+      {}
+    )!;
+    expect(spatial).toMatchObject({ kind: 'scene', simulated: false });
+    const kept = paintSource(spatial, DEFAULT_DIAGRAM_STYLE)!.svg;
+    expect(kept.indexOf('<line')).toBeLessThan(kept.indexOf('<path'));
+  });
+
   it('draws a folded model’s mountain and valley folds in the edge pen, and a crease pattern’s in the fold pens', () => {
     // A 3D or simulated capture names its folds mountain and valley (`paperScene.ts`): in the Diagram's
     // style the fold pens are half the edge pen, and such a step printed at half a flat one's weight.
     const edges = { width: 0.5, color: '#ff0000' as const, dash: null, cap: 'butt' as const };
     const folds = { width: 0.25, color: '#0000ff' as const, dash: null, cap: 'butt' as const };
-    const pens = { style: { ...DEFAULT_PAPER_STYLE, edges, mountainFolds: folds, valleyFolds: folds } };
+    const pens = {
+      style: { ...DEFAULT_PAPER_STYLE, edges, mountainFolds: folds, valleyFolds: folds },
+    };
     for (const role of ['mountain', 'valley'] as const) {
       const picture = { ...scenePicture(), sceneJson: storedSceneJson(sheetWithCrease(role))! };
       const folded = paintScene({ kind: 'scene', picture, pattern: false }, pens)!.svg;
@@ -195,10 +292,14 @@ describe('paintStepPicture', () => {
   it('draws a crease pattern’s aux lines, the paper’s existing creases, whatever the style’s switch says', () => {
     const picture = { ...scenePicture(), sceneJson: storedSceneJson(sheetWithCrease('aux'))! };
     const auxPen = { width: 0.25, color: '#00ff00' as const, dash: null, cap: 'butt' as const };
-    const hidden = { style: { ...DEFAULT_PAPER_STYLE, auxCreases: { visible: false, pen: auxPen } } };
+    const hidden = {
+      style: { ...DEFAULT_PAPER_STYLE, auxCreases: { visible: false, pen: auxPen } },
+    };
     expect(paintScene({ kind: 'scene', picture, pattern: true }, hidden)!.svg).toContain('#00ff00');
     // A folded model's are the style's to show or hide.
-    expect(paintScene({ kind: 'scene', picture, pattern: false }, hidden)!.svg).not.toContain('#00ff00');
+    expect(paintScene({ kind: 'scene', picture, pattern: false }, hidden)!.svg).not.toContain(
+      '#00ff00'
+    );
   });
 
   it('draws a fixed picture as it is stored', () => {
@@ -218,22 +319,31 @@ describe('paintStepPicture', () => {
     // Its letter and arrow, drawn by the card's own marks.
     expect(front.svg).toContain('>A</text>');
     expect(stepPictureSource(referencesStep('step-1'), {})).toMatchObject({ kind: 'step-diagram' });
-    const back = paintStepPicture(referencesStep('step-1', { side: 'back' }), {}, DEFAULT_DIAGRAM_STYLE)!;
+    const back = paintStepPicture(
+      referencesStep('step-1', { side: 'back' }),
+      {},
+      DEFAULT_DIAGRAM_STYLE
+    )!;
     expect(back.svg).not.toBe(front.svg);
     expect(back.widthPx).toBeCloseTo(front.widthPx, 6);
   });
 
   it('paints nothing for a linked step not yet posed, or a scene that does not read', () => {
-    expect(paintStepPicture(cpStep('step-1', undefined, null), {}, DEFAULT_DIAGRAM_STYLE)).toBeNull();
+    expect(
+      paintStepPicture(cpStep('step-1', undefined, null), {}, DEFAULT_DIAGRAM_STYLE)
+    ).toBeNull();
     const broken = cpStep('step-1');
     const picture = { ...(broken.picture as { sceneJson: string }), sceneJson: '{' };
-    expect(paintStepPicture({ ...broken, picture } as DiagramStep, {}, DEFAULT_DIAGRAM_STYLE)).toBeNull();
+    expect(
+      paintStepPicture({ ...broken, picture } as DiagramStep, {}, DEFAULT_DIAGRAM_STYLE)
+    ).toBeNull();
   });
 });
 
 describe('a picture painted larger, for a close-up’s inside (15f)', () => {
   const style = DEFAULT_DIAGRAM_STYLE;
-  const pens = (svg: string) => [...new Set([...svg.matchAll(/stroke-width="([^"]+)"/g)].map(([, width]) => width))].sort();
+  const pens = (svg: string) =>
+    [...new Set([...svg.matchAll(/stroke-width="([^"]+)"/g)].map(([, width]) => width))].sort();
 
   it('paints a scene afresh at the scale, its frame that much larger and its pens at their print weight', () => {
     const source = stepPictureSource(cpStep('step-1'), {})!;
@@ -251,23 +361,43 @@ describe('a picture painted larger, for a close-up’s inside (15f)', () => {
     const once = paintSource(source, style)!;
     const twice = paintSource(source, style, undefined, 3)!;
     expect(twice.frame.width).toBeCloseTo(3 * once.frame.width, 6);
-    const sizes = (svg: string) => [...svg.matchAll(/font-size="([^"]+)"/g)].map(([, size]) => size);
+    const sizes = (svg: string) =>
+      [...svg.matchAll(/font-size="([^"]+)"/g)].map(([, size]) => size);
     expect(sizes(twice.svg)).toEqual(sizes(once.svg));
   });
 
   it('draws an upload or a fixed picture larger whole, its own strokes with it', () => {
     const fixed = paintSource({ kind: 'fixed', picture: fixedPicture() }, style, undefined, 2)!;
-    expect(fixed).toMatchObject({ widthPx: 40, heightPx: 20, frame: { x: 0, y: 0, width: 40, height: 20 } });
+    expect(fixed).toMatchObject({
+      widthPx: 40,
+      heightPx: 20,
+      frame: { x: 0, y: 0, width: 40, height: 20 },
+    });
     expect(fixed.svg).toContain('width="40" height="20" viewBox="0 0 20 10"');
-    expect(paintSource({ kind: 'fixed', picture: fixedPicture() }, style, undefined, 1)!.svg).toBe(fixedPicture().svg);
-    const upload = paintSource({ kind: 'asset', asset: svg, pose: { rotationQuarterTurns: 0, mirrored: false } }, style, undefined, 1.5)!;
+    expect(paintSource({ kind: 'fixed', picture: fixedPicture() }, style, undefined, 1)!.svg).toBe(
+      fixedPicture().svg
+    );
+    const upload = paintSource(
+      { kind: 'asset', asset: svg, pose: { rotationQuarterTurns: 0, mirrored: false } },
+      style,
+      undefined,
+      1.5
+    )!;
     expect(upload.widthPx).toBeCloseTo(1.5 * svg.widthPx, 9);
   });
 
   it('is painted inside a card’s close-up, and not in Pose, which ghosts the marks over the picture it poses', () => {
     const source = stepPictureSource(cpStep('step-1'), {})!;
-    const zoom = { id: 'z', kind: 'close-up' as const, from: [0.5, 0.5] as [number, number], to: [1.3, 0.5] as [number, number], radius: 0.1, scale: 2 };
-    const decoded = (url: string | null) => new TextDecoder().decode(Uint8Array.from(atob(url!.split(',')[1]!), (c) => c.charCodeAt(0)));
+    const zoom = {
+      id: 'z',
+      kind: 'close-up' as const,
+      from: [0.5, 0.5] as [number, number],
+      to: [1.3, 0.5] as [number, number],
+      radius: 0.1,
+      scale: 2,
+    };
+    const decoded = (url: string | null) =>
+      new TextDecoder().decode(Uint8Array.from(atob(url!.split(',')[1]!), (c) => c.charCodeAt(0)));
     const card = decoded(annotatedStepUrl(source, [zoom], style, 1, false));
     expect(card).toContain('clip-path="url(#annotation-close-up-0)"');
     const posed = decoded(annotatedStepUrl(source, [zoom], style, 0.35, false));
@@ -284,7 +414,11 @@ describe('a picture painted larger, for a close-up’s inside (15f)', () => {
     expect(closeUpPictureUrl(source, style, 2)).toEqual(first);
     expect(stepPictureCacheBytesForTests()).toBe(bytes);
     expect(first.frame).toEqual(paintSource(source, style, undefined, 2)!.frame);
-    const asset = { kind: 'asset' as const, asset: svg, pose: { rotationQuarterTurns: 0 as const, mirrored: false } };
+    const asset = {
+      kind: 'asset' as const,
+      asset: svg,
+      pose: { rotationQuarterTurns: 0 as const, mirrored: false },
+    };
     expect(closeUpPictureUrl(asset, style, 2)).toEqual({
       url: stepPictureUrl(asset, style),
       widthPx: 2 * svg.widthPx,
@@ -302,7 +436,9 @@ describe('stepPictureUrl', () => {
     const first = stepPictureUrl(source, DEFAULT_DIAGRAM_STYLE);
     const bytes = stepPictureCacheBytesForTests();
     expect(first).toMatch(/^data:image\/svg\+xml;base64,/);
-    expect(stepPictureUrl(stepPictureSource({ ...step, text: 'edited' }, {})!, DEFAULT_DIAGRAM_STYLE)).toBe(first);
+    expect(
+      stepPictureUrl(stepPictureSource({ ...step, text: 'edited' }, {})!, DEFAULT_DIAGRAM_STYLE)
+    ).toBe(first);
     expect(stepPictureCacheBytesForTests()).toBe(bytes);
     expect(stepPictureUrl(source, { style: { ...DEFAULT_PAPER_STYLE } })).not.toBe(first);
   });

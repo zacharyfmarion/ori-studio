@@ -19,5 +19,8 @@ export function layerOrderLossOf(error: unknown): { cause: LayerOrderLossCause; 
   if (isLayerOrderLoadFailure(error)) return { cause: 'load', report: false };
   if (isLayerOrderEngineLost(error)) return { cause: 'crashed', report: false };
   const code = (error as { code?: unknown } | null)?.code;
-  return { cause: code === LAYER_ORDER_CALL_FAILURES.unavailable ? 'unavailable' : 'failed', report: true };
+  return {
+    cause: code === LAYER_ORDER_CALL_FAILURES.unavailable ? 'unavailable' : 'failed',
+    report: true,
+  };
 }
