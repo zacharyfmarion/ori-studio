@@ -678,6 +678,10 @@
         "segment": "Les deux points sont trop proches le long de la ligne pour marquer entre eux. Cliquez deux points plus éloignés, ou pincez à cet endroit à la place.",
         "title": "Trop court pour marquer"
       },
+      "flatParent": {
+        "text": "Ici, le modèle est à plat, il ne peut donc pas tourner en 3D. Supprimez cette étape ou utilisez plutôt Tourner ou Retourner.",
+        "title": "Il faut un modèle 3D"
+      },
       "insideInfeasible": {
         "title": "Il ne peut pas rentrer à l’intérieur"
       },

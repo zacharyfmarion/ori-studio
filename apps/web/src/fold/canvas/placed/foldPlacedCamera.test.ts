@@ -33,6 +33,7 @@ import {
   foldPlacedPivot,
   foldPointerInDrawnFrame,
   foldTableShrink,
+  foldUntiltedHomeRotation,
   isIdentityHomography,
   kernelToModel,
   rotationAbout,
@@ -140,6 +141,28 @@ describe('the home camera', () => {
         h[1] * (h[3] * h[8] - h[5] * h[6]) +
         h[2] * (h[3] * h[7] - h[4] * h[6]);
       expect(det).toBeCloseTo(1, 12);
+    }
+  });
+
+  it('turns a 3D state’s tilt first, then the view, and is the view alone, bit for bit, with none', () => {
+    const tilt = multiplyMat3(rotationAbout([0, 1, 0], 0.9), rotationAbout([1, 0, 0], -0.4));
+    const rows = [
+      [tilt[0], tilt[1], tilt[2]],
+      [tilt[3], tilt[4], tilt[5]],
+      [tilt[6], tilt[7], tilt[8]],
+    ] as const;
+    for (const home of HOMES) {
+      expect(foldHomeRotation(home)).toEqual(foldUntiltedHomeRotation(home));
+      const tilted = { ...home, tilt: rows };
+      // The view's own turn is the untilted home, whatever the tilt.
+      expect(foldUntiltedHomeRotation(tilted)).toEqual(foldUntiltedHomeRotation(home));
+      // A model point is tilted, then seen as the view sees it.
+      const h = foldHomeRotation(tilted);
+      for (const point of [...TABLE, CENTROID_MODEL, [0.2, -0.3, 0.6] as const]) {
+        const seen = applyMat3(h, point);
+        const expected = applyMat3(foldHomeRotation(home), applyMat3(tilt, point));
+        seen.forEach((value, i) => expect(value).toBeCloseTo(expected[i]!, 12));
+      }
     }
   });
 

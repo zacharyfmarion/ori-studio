@@ -78,6 +78,7 @@ import {
   FOLD_START_SIDES,
   SQUARE_PAPER,
   canonicalFoldAngle,
+  isFoldTurn3dAngle,
   isKnownMark,
   isKnownSpread,
   isLockedStep,
@@ -116,6 +117,7 @@ import {
   type FoldSwivelEdgeOp,
   type FoldSwivelOtherEnd,
   type FoldSwivelValleyMountainOp,
+  type FoldTurn3d,
   type FoldVertexOp,
   type FoldVertexOpKind,
   type SheetPoint,
@@ -422,6 +424,9 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
   ['refold', new Set(['kind', 'crease', 'direction', 'moving', 'seed'])],
   ['turn', new Set(['kind', 'axis'])],
   ['rotate', new Set(['kind', 'rotate'])],
+  // A 3D turn (`implementation-plans/fold-3d-hold-still.md`): no build
+  // before it knew the kind, so it locks the step and its subtree.
+  ['rotate-3d', new Set(['kind', 'turn'])],
   // `heldAt`, which no build before it knew: the face a first import holds still;
   // `up`, an import after a 3D state; `spatial`, one that lands a 3D state.
   [
@@ -630,6 +635,10 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
     case 'rotate': {
       const rotate = readRotation(value.rotate);
       return rotate && { kind, rotate };
+    }
+    case 'rotate-3d': {
+      const turn = readTurn3d(value.turn);
+      return turn && { kind, turn };
     }
     case 'unfold-to': {
       const { target, source } = value;
@@ -1073,6 +1082,23 @@ function readPaperSide(value: unknown): FoldPaperSide | null {
 function readRotation(value: unknown): TurnRotation | null {
   if (!isRecord(value) || hasNewerKey(value, TURN_ROTATION_KEYS)) return null;
   return readTurnRotation(value);
+}
+
+/** A 3D turn's keys (`FoldTurn3d`): any other is a newer build's. */
+const TURN_3D_KEYS: ReadonlySet<string> = new Set(['frontBack', 'leftRight', 'spin']);
+
+/**
+ * A 3D turn's angles, each as a file keeps one (`isFoldTurn3dAngle`).
+ * Anything else locks the step, as an op that does not read does: a missing
+ * angle, one out of range, or one finer than a millionth would turn the model
+ * by something other than its author's turn.
+ */
+function readTurn3d(value: unknown): FoldTurn3d | null {
+  if (!isRecord(value) || hasNewerKey(value, TURN_3D_KEYS)) return null;
+  const { frontBack, leftRight, spin } = value;
+  return isFoldTurn3dAngle(frontBack) && isFoldTurn3dAngle(leftRight) && isFoldTurn3dAngle(spin)
+    ? { frontBack, leftRight, spin }
+    : null;
 }
 
 /** A fold along a line's line, side and seed. */
@@ -1547,6 +1573,11 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
     case 'rotate':
       // A preset as it always was; an exact angle with its degrees between.
       return { kind: op.kind, rotate: writeTurnRotation(op.rotate) };
+    case 'rotate-3d':
+      return {
+        kind: op.kind,
+        turn: { frontBack: op.turn.frontBack, leftRight: op.turn.leftRight, spin: op.turn.spin },
+      };
     case 'unfold-to':
       return { kind: op.kind, target: op.target, source: { ...op.source } };
     case 'cp-jump':

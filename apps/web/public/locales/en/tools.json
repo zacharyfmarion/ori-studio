@@ -658,6 +658,10 @@
         "segment": "The two points are too close together along the line to crease between them. Click two points farther apart, or pinch there instead.",
         "title": "Too short to crease"
       },
+      "flatParent": {
+        "text": "The model lies flat here, so it can’t turn in 3D. Delete this step, or use Rotate or Turn over instead.",
+        "title": "Needs a 3D model"
+      },
       "insideInfeasible": {
         "title": "It cannot go inside"
       },

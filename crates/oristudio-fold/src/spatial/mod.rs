@@ -97,6 +97,15 @@
 //!
 //! A 3D state keeps a [`View`] as a flat state does: its home camera, which
 //! Turn over and Rotate turn (`view.rs`). Nothing the gate derives reads it.
+//!
+//! It may also keep a tilt ([`SpatialParts::tilt`],
+//! `implementation-plans/fold-3d-hold-still.md` §4): a rotation of the model
+//! frame that a `rotate-3d` step sets, so the home camera is H = E·tilt,
+//! with E the view's turn ([`Pose::embed`] of its transform). The tilt is
+//! view-only, like the view: no pose moves, so the root stays on the table
+//! and every derived fact is the parent's. A flat state has none: a tilted
+//! state that lands flat, or has a pattern imported after it, is first laid
+//! back to the nearest face-on view ([`SpatialParts::face_on_view`]).
 
 mod angle;
 mod carried_clearance;
@@ -149,6 +158,7 @@ pub use poses::{CreasePose, FacePose, MarkPose, StatePoses, poses};
 pub use refusal::{SpatialRefusal, SpatialRefused};
 pub use search::{EditSearchEnd, EditSearched};
 pub use sides::SideOrder;
+pub use view::Turn3d;
 
 pub use scene::{SceneError, SheetCell, SpatialScene};
 
@@ -170,6 +180,12 @@ pub struct SpatialParts {
     /// Partial creases, beside the face graph (`crate::crease_marks`).
     pub marks: Vec<CreaseMark>,
     pub view: View,
+    /// The home camera's tilt (see the module docs, "The view"): a rotation
+    /// of the model frame with no translation, which the view's turn follows,
+    /// so the home camera is [`SpatialParts::home`]. None when the model has
+    /// never been turned in 3D, or a turn brought it back within 1e-12 of
+    /// the identity.
+    pub tilt: Option<Pose>,
     /// How many operations led here.
     pub step: u32,
     /// The magnitude of every folded crease not at 180°. A folded crease not
@@ -183,8 +199,9 @@ pub struct SpatialParts {
     pub root_pose: Pose,
 }
 
-/// The fields in a fixed order, no marks printing nothing, as `StateParts`
-/// prints, so a digest of this output is stable.
+/// The fields in a fixed order, no marks and no tilt printing nothing, as
+/// `StateParts` prints, so a digest of this output is stable: a state never
+/// turned in 3D prints what it printed before the tilt was there.
 impl fmt::Debug for SpatialParts {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut s = f.debug_struct("SpatialParts");
@@ -196,8 +213,11 @@ impl fmt::Debug for SpatialParts {
             .field("order", &self.order)
             .field("root", &self.root)
             .field("root_pose", &self.root_pose)
-            .field("view", &self.view)
-            .field("step", &self.step);
+            .field("view", &self.view);
+        if let Some(tilt) = &self.tilt {
+            s.field("tilt", tilt);
+        }
+        s.field("step", &self.step);
         if !self.marks.is_empty() {
             s.field("marks", &self.marks);
         }
@@ -207,7 +227,8 @@ impl fmt::Debug for SpatialParts {
 
 impl SpatialParts {
     /// A flat state's parts as 3D parts: no open crease, its order as sides
-    /// and its root's isometry as the root's pose, exactly.
+    /// and its root's isometry as the root's pose, exactly. A flat state is
+    /// seen face-on, so there is no tilt.
     pub fn from_state(state: &State) -> SpatialParts {
         let parts = state.parts();
         SpatialParts {
@@ -217,6 +238,7 @@ impl SpatialParts {
             faces: parts.faces.clone(),
             marks: parts.marks.clone(),
             view: parts.view,
+            tilt: None,
             step: parts.step,
             open: BTreeMap::new(),
             order: SideOrder::from_above(&parts.order, |id| state.front_up(id)),

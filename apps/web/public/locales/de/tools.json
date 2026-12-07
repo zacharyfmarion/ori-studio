@@ -658,6 +658,10 @@
         "segment": "Die beiden Punkte liegen entlang der Linie zu dicht beieinander, um dazwischen vorzufalten. Klicke zwei weiter auseinanderliegende Punkte an, oder kneife stattdessen dort.",
         "title": "Zu kurz zum Vorfalten"
       },
+      "flatParent": {
+        "text": "Das Modell liegt hier flach und kann sich daher nicht in 3D drehen. Lösche diesen Schritt oder verwende stattdessen „Drehen“ oder „Umdrehen“.",
+        "title": "Braucht ein 3D-Modell"
+      },
       "insideInfeasible": {
         "title": "Nach innen geht es nicht"
       },
