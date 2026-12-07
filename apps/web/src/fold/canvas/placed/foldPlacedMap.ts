@@ -40,8 +40,13 @@ import { toSimBasis, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import type { FoldPaperSide, SheetPoint } from '../../document/foldSequenceDocument';
 import type { FoldPlaneFrame, FoldSpatialScene } from '../../engine/foldEngineSpatialWire';
 import type { FoldDrawnPoint, FoldPaneSpreadMap } from '../foldPaneSpreadMap';
+import { sheetGrid } from '../sheetGrid';
 import type { FoldPlacedMesh } from './foldPlacedMesh';
-import { foldMaterialQueries, foldSkinsQueries, type FoldPictureDrawn } from './foldPlacedPictureQueries';
+import {
+  foldMaterialQueries,
+  foldSkinsQueries,
+  type FoldPictureDrawn,
+} from './foldPlacedPictureQueries';
 import {
   applyMat3,
   dot,
@@ -69,6 +74,12 @@ export interface FoldPlacedDrawn {
   mesh: Folded3dMesh;
 }
 
+/** A face's paper at a place in space: the face, and its own sheet point there. */
+export interface FoldPaperAt {
+  face: number;
+  sheet: SheetPoint;
+}
+
 /** The paper drawn at a point of the pane. */
 export interface FoldPlacedPaper {
   /** The render model's face. */
@@ -90,6 +101,14 @@ export interface FoldPlacedMap extends FoldPaneSpreadMap {
   paperAt(drawn: Point): FoldPlacedPaper | null;
   /** The faces whose paper holds a sheet point (two along a crease), in face order. */
   facesAt(sheet: SheetPoint): number[];
+  /**
+   * The paper at the place in space where `face` holds `sheet`: every face
+   * whose paper passes through that place — inside it, along an edge or at a
+   * corner — with its own sheet point there, in face order; `face` among
+   * them. Where faces of several planes meet, each of those planes passes
+   * through the place. Empty when `face` does not hold `sheet`.
+   */
+  touching(face: number, sheet: SheetPoint): FoldPaperAt[];
   /** The faces of one plane. */
   planeFaces(plane: number): readonly number[];
   /** A face's outline in Fold's sheet points. */
@@ -168,8 +187,16 @@ export function foldPlanePoint(frame: FoldPlaneFrame, [x, y]: readonly [number, 
 /** A model point in the mesh's basis (the renderer's, relative to the mesh's centroid). */
 function modelToMesh(built: Pick<FoldPlacedMesh, 'kernel' | 'centroid'>, model: Vec3): Vec3 {
   const { kernel, centroid } = built;
-  const k = applyMat3(kernel.linear, [model[0] * kernel.scale, model[1] * kernel.scale, model[2] * kernel.scale]);
-  return toSimBasis([k[0] + kernel.offset[0] - centroid[0], k[1] + kernel.offset[1] - centroid[1], k[2] + kernel.offset[2] - centroid[2]]);
+  const k = applyMat3(kernel.linear, [
+    model[0] * kernel.scale,
+    model[1] * kernel.scale,
+    model[2] * kernel.scale,
+  ]);
+  return toSimBasis([
+    k[0] + kernel.offset[0] - centroid[0],
+    k[1] + kernel.offset[1] - centroid[1],
+    k[2] + kernel.offset[2] - centroid[2],
+  ]);
 }
 
 /**
@@ -177,7 +204,10 @@ function modelToMesh(built: Pick<FoldPlacedMesh, 'kernel' | 'centroid'>, model: 
  * the mesh `built` (its kernel and centroid): a point in space, on paper or
  * not, through the camera that frame used. Null behind the eye.
  */
-export function foldPlacedModelProjector(drawn: FoldPlacedDrawn, built: Pick<FoldPlacedMesh, 'kernel' | 'centroid'>): (model: Vec3) => Point | null {
+export function foldPlacedModelProjector(
+  drawn: FoldPlacedDrawn,
+  built: Pick<FoldPlacedMesh, 'kernel' | 'centroid'>
+): (model: Vec3) => Point | null {
   const pixels = foldPlacedPixels(drawn);
   const { camera } = drawn;
   return (model) => {
@@ -210,7 +240,11 @@ const ON_FACE = 1e-7;
 /** How far toward its middle a point naming a face is taken, as a share of the way. */
 const INSIDE_SHARE = 0.01;
 
-function insideConvexRing(ring: readonly SheetPoint[], [x, y]: SheetPoint, epsilon: number): boolean {
+function insideConvexRing(
+  ring: readonly SheetPoint[],
+  [x, y]: SheetPoint,
+  epsilon: number
+): boolean {
   let sign = 0;
   for (let k = 0; k < ring.length; k += 1) {
     const [ax, ay] = ring[k]!;
@@ -226,32 +260,86 @@ function insideConvexRing(ring: readonly SheetPoint[], [x, y]: SheetPoint, epsil
   return ring.length >= 3;
 }
 
-type SheetBox = readonly [number, number, number, number];
-
 /**
- * The faces whose sheet bounds may hold a sheet point, from a grid over the
- * sheet: a question visits the faces near its point, not every face, so the
- * many asked of one frame (each landmark's visibility, each overlay point)
- * cost what the paper there costs.
+ * A face as the flat paper it is, in the model frame: one corner's sheet
+ * point and place, and where the sheet's x and y axes run from there. Paper
+ * does not stretch, so one isometry takes the face's sheet into space.
  */
-function sheetGrid(boxes: readonly SheetBox[]): (sheet: SheetPoint) => readonly number[] {
-  const all = boxes.map((_, face) => face);
-  if (boxes.length < 16) return () => all;
-  const minX = Math.min(...boxes.map((b) => b[0])) - ON_FACE;
-  const minY = Math.min(...boxes.map((b) => b[1])) - ON_FACE;
-  const maxX = Math.max(...boxes.map((b) => b[2])) + ON_FACE;
-  const maxY = Math.max(...boxes.map((b) => b[3])) + ON_FACE;
-  const side = Math.min(64, Math.ceil(Math.sqrt(boxes.length)));
-  const w = (maxX - minX) / side || 1;
-  const h = (maxY - minY) / side || 1;
-  const cell = (v: number, min: number, size: number) => Math.min(side - 1, Math.max(0, Math.floor((v - min) / size)));
-  const cells: number[][] = Array.from({ length: side * side }, () => []);
-  boxes.forEach(([x0, y0, x1, y1], face) => {
-    for (let j = cell(y0 - ON_FACE, minY, h); j <= cell(y1 + ON_FACE, minY, h); j += 1) {
-      for (let i = cell(x0 - ON_FACE, minX, w); i <= cell(x1 + ON_FACE, minX, w); i += 1) cells[j * side + i]!.push(face);
-    }
-  });
-  return ([x, y]) => (x < minX || x > maxX || y < minY || y > maxY ? [] : cells[cell(y, minY, h) * side + cell(x, minX, w)]!);
+interface FaceSpace {
+  corner: SheetPoint;
+  at: Vec3;
+  ex: Vec3;
+  ey: Vec3;
+}
+
+/** Off a face's plane by more than this, in the model frame's units (the sheet's), a place is not on its paper. */
+const OFF_PAPER = 1e-7;
+
+const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+/** `x · a + y · b`. */
+const combine = (a: Vec3, x: number, b: Vec3, y: number): Vec3 => [
+  a[0] * x + b[0] * y,
+  a[1] * x + b[1] * y,
+  a[2] * x + b[2] * y,
+];
+
+/** A face's {@link FaceSpace}, from its corners' sheet points and places; null for a face with no area. */
+function faceSpace(ring: readonly SheetPoint[], places: readonly Vec3[]): FaceSpace | null {
+  const corner = ring[0];
+  const at = places[0];
+  if (!corner || !at || ring.length < 3 || places.length !== ring.length) return null;
+  // The corner farthest from the first, then the one farthest off the line through both: the edges that pin the axes best.
+  const from = (k: number): SheetPoint => [ring[k]![0] - corner[0], ring[k]![1] - corner[1]];
+  let far = 0;
+  for (let k = 1; k < ring.length; k += 1)
+    if (Math.hypot(...from(k)) > Math.hypot(...from(far))) far = k;
+  const e1 = from(far);
+  let wide = 0;
+  let area = 0;
+  for (let k = 1; k < ring.length; k += 1) {
+    const [x, y] = from(k);
+    const cross = Math.abs(e1[0] * y - e1[1] * x);
+    if (cross > area) [wide, area] = [k, cross];
+  }
+  if (!(area > 1e-12)) return null;
+  const e2 = from(wide);
+  const p1 = minus(places[far]!, at);
+  const p2 = minus(places[wide]!, at);
+  // The sheet's axes in space: the corner's two edges, `e1 → p1` and `e2 → p2`, solved for where (1, 0) and (0, 1) go.
+  const det = e1[0] * e2[1] - e1[1] * e2[0];
+  return {
+    corner,
+    at,
+    ex: combine(p1, e2[1] / det, p2, -e1[1] / det),
+    ey: combine(p1, -e2[0] / det, p2, e1[0] / det),
+  };
+}
+
+/** Where a face's sheet point lies in space. */
+function placeOn(space: FaceSpace, [x, y]: SheetPoint): Vec3 {
+  const offset = combine(space.ex, x - space.corner[0], space.ey, y - space.corner[1]);
+  return [space.at[0] + offset[0], space.at[1] + offset[1], space.at[2] + offset[2]];
+}
+
+/** The face's sheet point at a place in space; null when the place is off the face's plane. */
+function sheetAt(space: FaceSpace, place: Vec3): SheetPoint | null {
+  const d = minus(place, space.at);
+  const [xx, xy, yy] = [dot(space.ex, space.ex), dot(space.ex, space.ey), dot(space.ey, space.ey)];
+  const det = xx * yy - xy * xy;
+  if (!(det > 0)) return null;
+  const [px, py] = [dot(space.ex, d), dot(space.ey, d)];
+  const a = (yy * px - xy * py) / det;
+  const b = (xx * py - xy * px) / det;
+  const off = Math.hypot(...minus(d, combine(space.ex, a, space.ey, b)));
+  return off <= OFF_PAPER ? [space.corner[0] + a, space.corner[1] + b] : null;
+}
+
+/** A sheet point this near one of a face's corners is that corner, exactly. */
+function atCorner(ring: readonly SheetPoint[], sheet: SheetPoint): SheetPoint {
+  return (
+    ring.find((corner) => Math.hypot(corner[0] - sheet[0], corner[1] - sheet[1]) <= ON_FACE) ??
+    sheet
+  );
 }
 
 /**
@@ -262,7 +350,11 @@ function sheetGrid(boxes: readonly SheetBox[]): (sheet: SheetPoint) => readonly 
  * frames (kernel, centroid) and the path; the paper is where `drawn.mesh`
  * has it.
  */
-export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, drawn: FoldPlacedDrawn): FoldPlacedMap | null {
+export function foldPlacedMap(
+  scene: FoldSpatialScene,
+  built: FoldPlacedMesh,
+  drawn: FoldPlacedDrawn
+): FoldPlacedMap | null {
   const { kernel } = built;
   const { mesh } = drawn;
   const render = scene.render;
@@ -278,7 +370,9 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
   const faceCount = render.face_count;
 
   // Each face's ring in Fold's sheet points, its sheet bounds, and its plane.
-  const rings = material.faces.map((ring) => ring.map((v) => frames.toFold(material.sheet[v] ?? [0, 0])));
+  const rings = material.faces.map((ring) =>
+    ring.map((v) => frames.toFold(material.sheet[v] ?? [0, 0]))
+  );
   const boxes = rings.map((ring) => {
     const xs = ring.map((p) => p[0]);
     const ys = ring.map((p) => p[1]);
@@ -298,13 +392,20 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     camera.center[2] + back[2] * camera.camDist,
   ];
   const facing = (normal: Vec3, at: Vec3): boolean =>
-    dot(toSimBasis([normal[0], normal[1], normal[2]]), [eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]]) > 0;
+    dot(toSimBasis([normal[0], normal[1], normal[2]]), [
+      eye[0] - at[0],
+      eye[1] - at[1],
+      eye[2] - at[2],
+    ]) > 0;
   const middleOf = (face: number): Vec3 => {
     const ring = material.faces[face] ?? [];
-    const sum = ring.reduce<[number, number, number]>((s, v) => {
-      const p = index.vertex(v);
-      return [s[0] + p[0], s[1] + p[1], s[2] + p[2]];
-    }, [0, 0, 0]);
+    const sum = ring.reduce<[number, number, number]>(
+      (s, v) => {
+        const p = index.vertex(v);
+        return [s[0] + p[0], s[1] + p[1], s[2] + p[2]];
+      },
+      [0, 0, 0]
+    );
     const n = Math.max(1, ring.length);
     return [sum[0] / n, sum[1] / n, sum[2] / n];
   };
@@ -316,18 +417,60 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     return at === undefined ? true : facing(planeFrame(render, plane).up, middleOf(at));
   };
 
-  const grid = sheetGrid(boxes);
+  // The faces near a sheet point: their sheet bounds, widened by what `facesAt` counts as on a face.
+  const grid = sheetGrid(boxes, ON_FACE);
   const facesAt = (sheet: SheetPoint): number[] => {
     const holding: number[] = [];
     for (const face of grid(sheet)) {
       const box = boxes[face]!;
-      if (sheet[0] < box[0] - ON_FACE || sheet[0] > box[2] + ON_FACE || sheet[1] < box[1] - ON_FACE || sheet[1] > box[3] + ON_FACE) continue;
+      if (
+        sheet[0] < box[0] - ON_FACE ||
+        sheet[0] > box[2] + ON_FACE ||
+        sheet[1] < box[1] - ON_FACE ||
+        sheet[1] > box[3] + ON_FACE
+      )
+        continue;
       if (insideConvexRing(rings[face]!, sheet, ON_FACE)) holding.push(face);
     }
     return holding.sort((a, b) => a - b);
   };
-  const placedOn = (face: number, sheet: SheetPoint): FoldPictureDrawn | null => index.drawn(face, frames.toMaterial(sheet));
-  const toPane = (placed: FoldPictureDrawn | null): Point | null => (placed ? pixels.toPane(placed.point) : null);
+  // Each face as flat paper in the model frame, read the first time it is asked for: the state's own places, not the layers' spread.
+  const spaces: (FaceSpace | null | undefined)[] = [];
+  const spaceOf = (face: number): FaceSpace | null => {
+    let space = spaces[face];
+    if (space === undefined) {
+      const places = (material.faces[face] ?? []).map((v) =>
+        kernelToModel(kernel, material.positions[v] ?? [0, 0, 0])
+      );
+      space = faceSpace(rings[face] ?? [], places);
+      spaces[face] = space;
+    }
+    return space;
+  };
+  const touching = (face: number, sheet: SheetPoint): FoldPaperAt[] => {
+    const space = face >= 0 && face < faceCount ? spaceOf(face) : null;
+    if (!space || !insideConvexRing(rings[face] ?? [], sheet, ON_FACE)) return [];
+    const place = placeOn(space, sheet);
+    // The paper holding the same sheet point is joined to it there; any other paper only passes through the place.
+    const holding = new Set(facesAt(sheet));
+    const out: FoldPaperAt[] = [];
+    for (let other = 0; other < faceCount; other += 1) {
+      if (holding.has(other)) {
+        out.push({ face: other, sheet });
+        continue;
+      }
+      const each = spaceOf(other);
+      const ring = rings[other] ?? [];
+      const at = each ? sheetAt(each, place) : null;
+      if (at && insideConvexRing(ring, at, ON_FACE))
+        out.push({ face: other, sheet: atCorner(ring, at) });
+    }
+    return out;
+  };
+  const placedOn = (face: number, sheet: SheetPoint): FoldPictureDrawn | null =>
+    index.drawn(face, frames.toMaterial(sheet));
+  const toPane = (placed: FoldPictureDrawn | null): Point | null =>
+    placed ? pixels.toPane(placed.point) : null;
   const drawnOn = (holders: readonly number[], sheet: SheetPoint): Point | null => {
     for (const face of holders) {
       const at = toPane(placedOn(face, sheet));
@@ -355,9 +498,15 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
   };
 
   // A point of a plane's frame in the mesh's basis, and back.
-  const planeToMesh = (frame: FoldPlaneFrame, point: readonly [number, number]): Vec3 => modelToMesh(built, foldPlanePoint(frame, point));
+  const planeToMesh = (frame: FoldPlaneFrame, point: readonly [number, number]): Vec3 =>
+    modelToMesh(built, foldPlanePoint(frame, point));
   const project = foldPlacedModelProjector(drawn, built);
-  const meshToModel = (p: Vec3): Vec3 => kernelToModel(kernel, [p[0] + built.centroid[0], -p[2] + built.centroid[1], p[1] + built.centroid[2]]);
+  const meshToModel = (p: Vec3): Vec3 =>
+    kernelToModel(kernel, [
+      p[0] + built.centroid[0],
+      -p[2] + built.centroid[1],
+      p[1] + built.centroid[2],
+    ]);
 
   const map: FoldPlacedMap = {
     kind: built.kind,
@@ -366,13 +515,21 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     perspective: true,
     paperAt,
     facesAt,
+    touching,
     planeFaces: (plane) => faces[plane] ?? [],
     faceRing: (face) => rings[face] ?? [],
     seen,
-    facesUp: (face) => face >= 0 && face < faceCount && dot(faceNormal(render, face), planeFrame(render, index.planeOf(face)).up) > 0,
+    facesUp: (face) =>
+      face >= 0 &&
+      face < faceCount &&
+      dot(faceNormal(render, face), planeFrame(render, index.planeOf(face)).up) > 0,
     seesUp,
     sheet: (point) => drawnOn(facesAt(point), point),
-    sheetIn: (plane, point) => drawnOn(facesAt(point).filter((face) => index.planeOf(face) === plane), point),
+    sheetIn: (plane, point) =>
+      drawnOn(
+        facesAt(point).filter((face) => index.planeOf(face) === plane),
+        point
+      ),
     sheetOn: (face, point) => toPane(placedOn(face, point)),
     visibleOn: (face, point) => placedOn(face, point)?.visible() ?? false,
     segment: (ends, [a, b]) => [map.sheet(ends[0]) ?? a, map.sheet(ends[1]) ?? b],
@@ -383,7 +540,11 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     },
     planeOf: (face) => index.planeOf(face),
     visible: (point) => visibleOn(facesAt(point), point),
-    visibleIn: (plane, point) => visibleOn(facesAt(point).filter((face) => index.planeOf(face) === plane), point),
+    visibleIn: (plane, point) =>
+      visibleOn(
+        facesAt(point).filter((face) => index.planeOf(face) === plane),
+        point
+      ),
     fromPlane: (frame, point) => project(foldPlanePoint(frame, [point.x, point.y])),
     toPlane: (frame, point) => {
       const [px, py] = pixels.toDrawn(point);
@@ -392,17 +553,33 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
       const up = toSimBasis(applyMat3(kernel.linear, frame.up));
       const along = dot(ray.direction, up);
       if (Math.abs(along) < 1e-12) return null;
-      const t = dot([origin[0] - ray.origin[0], origin[1] - ray.origin[1], origin[2] - ray.origin[2]], up) / along;
+      const t =
+        dot([origin[0] - ray.origin[0], origin[1] - ray.origin[1], origin[2] - ray.origin[2]], up) /
+        along;
       if (!(t > 0)) return null;
-      const model = meshToModel([ray.origin[0] + t * ray.direction[0], ray.origin[1] + t * ray.direction[1], ray.origin[2] + t * ray.direction[2]]);
-      const rel: Vec3 = [model[0] - frame.origin[0], model[1] - frame.origin[1], model[2] - frame.origin[2]];
+      const model = meshToModel([
+        ray.origin[0] + t * ray.direction[0],
+        ray.origin[1] + t * ray.direction[1],
+        ray.origin[2] + t * ray.direction[2],
+      ]);
+      const rel: Vec3 = [
+        model[0] - frame.origin[0],
+        model[1] - frame.origin[1],
+        model[2] - frame.origin[2],
+      ];
       return { x: dot(rel, frame.u), y: dot(rel, frame.v) };
     },
     inside: (face, near) => {
       const ring = rings[face] ?? [];
       const n = Math.max(1, ring.length);
-      const middle = ring.reduce<[number, number]>((s, p) => [s[0] + p[0] / n, s[1] + p[1] / n], [0, 0]);
-      return [near[0] + (middle[0] - near[0]) * INSIDE_SHARE, near[1] + (middle[1] - near[1]) * INSIDE_SHARE];
+      const middle = ring.reduce<[number, number]>(
+        (s, p) => [s[0] + p[0] / n, s[1] + p[1] / n],
+        [0, 0]
+      );
+      return [
+        near[0] + (middle[0] - near[0]) * INSIDE_SHARE,
+        near[1] + (middle[1] - near[1]) * INSIDE_SHARE,
+      ];
     },
   };
   return map;

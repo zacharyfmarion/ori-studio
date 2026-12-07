@@ -12,4 +12,7 @@ export interface SpreadFrame {
   pixelRatio?: number;
   style: PaperStyle;
 }
-export type SpreadRenderMessage = import('./useBitmapRenderer').BitmapRequest<ConnectedSpreadView, SpreadFrame>;
+export type SpreadRenderMessage = import('./useBitmapRenderer').BitmapRequest<
+  ConnectedSpreadView,
+  SpreadFrame
+>;

@@ -129,7 +129,11 @@ function groupLabel(t: TFunction, id: FoldRailGroupId): string {
  * Unfold to step and Repeat, which act on the steps folded so far.
  * Every surface that shows the Fold tools reads this list.
  */
-export function foldRailGroups(t: TFunction, view: FoldToolsView, verbs: FoldRailVerbs): FoldRailGroup[] {
+export function foldRailGroups(
+  t: TFunction,
+  view: FoldToolsView,
+  verbs: FoldRailVerbs
+): FoldRailGroup[] {
   const locked = view.readOnly === null ? null : foldReadOnlyReason(t, view.readOnly);
   // A tool that needs flat paper, on a 3D state: greyed out, saying why (D6).
   const tool = (id: FoldToolId, reason = locked): FoldRailItem => {
@@ -147,7 +151,8 @@ export function foldRailGroups(t: TFunction, view: FoldToolsView, verbs: FoldRai
     };
   };
   // The flat sheet has no step to return from, nor one to repeat, nor layers to order.
-  const sequenceReason = locked ?? (view.atSheet ? t('panels:fold.return.empty', 'Fold a step first.') : null);
+  const sequenceReason =
+    locked ?? (view.atSheet ? t('panels:fold.return.empty', 'Fold a step first.') : null);
 
   const lineMode = (id: FoldLineModeId): FoldRailItem => ({
     id,
@@ -177,7 +182,9 @@ export function foldRailGroups(t: TFunction, view: FoldToolsView, verbs: FoldRai
   });
 
   // A fold that stands: its crease is made already, as the tool window's own Precrease says.
-  const made = view.standing ? t('tools:fold.window.creaseMade', 'The crease is made already') : null;
+  const made = view.standing
+    ? t('tools:fold.window.creaseMade', 'The crease is made already')
+    : null;
   const groups: [FoldRailGroupId, readonly FoldRailItem[]][] = [
     ['fold', FOLD_GROUP_TOOLS.map((id) => tool(id, locked ?? (id === 'precrease' ? made : null)))],
     ['sink', FOLD_SINK_TOOLS.map((id) => tool(id))],
@@ -186,7 +193,15 @@ export function foldRailGroups(t: TFunction, view: FoldToolsView, verbs: FoldRai
     // Turn over at once; Rotate a tool, its amount and direction to choose;
     // Adjust order the layers' order alone, chosen in the Layer order dialog;
     // Collapse the whole model along creases it has (the flat sheet has none).
-    ['model', [verb('turn-over'), tool('rotate'), tool('adjust-order', sequenceReason), tool('collapse', sequenceReason)]],
+    [
+      'model',
+      [
+        verb('turn-over'),
+        tool('rotate'),
+        tool('adjust-order', sequenceReason),
+        tool('collapse', sequenceReason),
+      ],
+    ],
     ['sequence', FOLD_SEQUENCE_TOOLS.map((id) => tool(id, sequenceReason))],
   ];
   return groups.map(([id, items]) => ({

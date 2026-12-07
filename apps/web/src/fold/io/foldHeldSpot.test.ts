@@ -4,7 +4,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import { halfFoldOnSheetKernelScene } from '../../diagram/capture/capture.fixtures';
-import type { OristudioCpFoldedFigureEntry, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedFigureEntry,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import { foldStartingFigureImport } from './foldEditFigure';
 import { foldHeldOnPaper, foldScenePaperBounds } from './foldHeldSpot';
 
@@ -20,11 +23,18 @@ describe('a spot as an import names it', () => {
 
   it('is none on a box with no area, or for a point that is no number', () => {
     expect(foldHeldOnPaper({ x: 0, y: 0 }, { minX: 0, minY: 0, maxX: 0, maxY: 4 })).toBeNull();
-    expect(foldHeldOnPaper({ x: Number.NaN, y: 0 }, { minX: 0, minY: 0, maxX: 4, maxY: 4 })).toBeNull();
+    expect(
+      foldHeldOnPaper({ x: Number.NaN, y: 0 }, { minX: 0, minY: 0, maxX: 4, maxY: 4 })
+    ).toBeNull();
   });
 
   it('is measured on the box of a figure’s faces on the sheet', () => {
-    expect(foldScenePaperBounds(halfFoldOnSheetKernelScene())).toEqual({ minX: 0, minY: 0, maxX: 100, maxY: 100 });
+    expect(foldScenePaperBounds(halfFoldOnSheetKernelScene())).toEqual({
+      minX: 0,
+      minY: 0,
+      maxX: 100,
+      maxY: 100,
+    });
     // A scene from before it said where its faces lie on the sheet.
     const older = { ...halfFoldOnSheetKernelScene(), schema_version: 2, sheet_points: [] };
     expect(foldScenePaperBounds(older)).toBeNull();
@@ -41,7 +51,10 @@ describe('Edit’s folded figure as an import takes it', () => {
       snapshot: { outcome: 'Solved' },
       ...(heldAt === undefined ? {} : { heldAt }),
     }) as unknown as OristudioCpFoldedFigureEntry;
-  const read = (entry: OristudioCpFoldedFigureEntry, picture: OristudioCpFoldedPaperScene | null = scene) =>
+  const read = (
+    entry: OristudioCpFoldedFigureEntry,
+    picture: OristudioCpFoldedPaperScene | null = scene
+  ) =>
     foldStartingFigureImport(
       { oristudioCpFoldedFigures: [entry], oristudioCpActiveFoldedFigureId: entry.id },
       async (handle) => (handle === entry.handle ? picture : null)

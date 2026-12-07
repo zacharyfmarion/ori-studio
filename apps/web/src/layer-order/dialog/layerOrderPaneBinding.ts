@@ -27,7 +27,12 @@ import type { LayerSidesStacks } from '../model/layerOrderEngineFacts';
 import { holdPickable, holdPoseOf, holdView, type LayerHoldReads } from '../model/layerOrderHold';
 import { displayedStacks, openNotice, openSpotsOf, paneMarks } from '../model/layerOrderSelectors';
 import type { LayerOrderDialogState, LayerView } from '../model/layerOrderState';
-import { NO_FACE_MARKS, type LayerFaceMarks, type LayerPaneHeld, type LayerPanesView } from '../panes/layerPaneMarks';
+import {
+  NO_FACE_MARKS,
+  type LayerFaceMarks,
+  type LayerPaneHeld,
+  type LayerPanesView,
+} from '../panes/layerPaneMarks';
 
 const NO_FACES: readonly LayerFace[] = [];
 const NO_SPOTS = { front: [], back: [] } as const;
@@ -69,7 +74,8 @@ export function layerOrderHeldMark(state: LayerOrderDialogState): LayerPaneHeld 
 
 /** The pin's pick, alone: every face it can hold on offer, the one pointed at lit. */
 function holdMarks(state: LayerOrderDialogState): LayerFaceMarks {
-  const pointed = state.hover.face !== null && holdPoseOf(state, state.hover.face) ? state.hover.face : null;
+  const pointed =
+    state.hover.face !== null && holdPoseOf(state, state.hover.face) ? state.hover.face : null;
   return { ...NO_FACE_MARKS, picking: 'hold', pickable: holdPickable(state), pointed };
 }
 
@@ -90,14 +96,21 @@ export function noticeCrease(state: LayerOrderDialogState): readonly [LayerFace,
  * The faces the panes mark, by role, for `state`. `noticeLit` is whether the
  * D19 notice is pointed at, which lights its faces whatever else is marked.
  */
-export function layerOrderFaceMarks(state: LayerOrderDialogState, noticeLit = false): LayerFaceMarks {
+export function layerOrderFaceMarks(
+  state: LayerOrderDialogState,
+  noticeLit = false
+): LayerFaceMarks {
   if (state.hold?.armed) return holdMarks(state);
   const marks = paneMarks(state);
   const { hover } = state;
   const slotLit = hover.slot !== null ? marks.lit : NO_FACES;
   const pointed = hover.slot === null && hover.row === null ? (marks.lit[0] ?? null) : null;
   const quiet =
-    state.sentence.subject === null && hover.face === null && hover.row === null && hover.slot === null && marks.danger.length === 0;
+    state.sentence.subject === null &&
+    hover.face === null &&
+    hover.row === null &&
+    hover.slot === null &&
+    marks.danger.length === 0;
   const noticeShown = noticeLit || quiet;
   const notice = noticeShown ? noticeFaces(state) : NO_FACES;
   const row = Array.from(new Set([...marks.rowFaces, ...slotLit, ...notice]));
@@ -112,7 +125,9 @@ export function layerOrderFaceMarks(state: LayerOrderDialogState, noticeLit = fa
     clashStrong: marks.dangerStrong,
     changed: marks.changed,
     flash: marks.flash,
-    undecided: state.view.openSpots ? { front: openSpotsOf(state, 'front'), back: openSpotsOf(state, 'back') } : NO_SPOTS,
+    undecided: state.view.openSpots
+      ? { front: openSpotsOf(state, 'front'), back: openSpotsOf(state, 'back') }
+      : NO_SPOTS,
     crease: noticeShown ? noticeCrease(state) : null,
   };
 }

@@ -3,7 +3,10 @@ import { foldStep3dDetails } from './foldStep3dTracking';
 import { isTablePlane } from './placed/foldTablePlane';
 
 /** A plane through height `z`, its up tilted `tilt` radians from +z about the x axis. */
-const plane = (tilt: number, z = 0) => ({ origin: [0.5, 0.5, z] as [number, number, number], up: [0, -Math.sin(tilt), Math.cos(tilt)] as [number, number, number] });
+const plane = (tilt: number, z = 0) => ({
+  origin: [0.5, 0.5, z] as [number, number, number],
+  up: [0, -Math.sin(tilt), Math.cos(tilt)] as [number, number, number],
+});
 
 describe('the plane a 3D step was picked on, as fold step added says it', () => {
   it('is the table only when level and at z = 0 within Edit’s tolerances (D12)', () => {
@@ -22,10 +25,21 @@ describe('the plane a 3D step was picked on, as fold step added says it', () => 
   it('says a 3D step’s angle and plane, and nothing of a flat-only step', () => {
     expect(foldStep3dDetails({ kind: 'valley' }, false, null)).toBeUndefined();
     expect(foldStep3dDetails({ kind: 'precrease', angle: 90 }, true, plane(0))).toBeUndefined();
-    expect(foldStep3dDetails({ kind: 'valley', angle: 90 }, false, null)).toEqual({ angle: 'deg90', plane: 'table' });
-    expect(foldStep3dDetails({ kind: 'mountain', angle: 45 }, true, plane(Math.PI / 2))).toEqual({ angle: 'deg45', plane: 'raised' });
-    expect(foldStep3dDetails({ kind: 'valley' }, true, plane(0))).toEqual({ angle: 'flat', plane: 'table' });
+    expect(foldStep3dDetails({ kind: 'valley', angle: 90 }, false, null)).toEqual({
+      angle: 'deg90',
+      plane: 'table',
+    });
+    expect(foldStep3dDetails({ kind: 'mountain', angle: 45 }, true, plane(Math.PI / 2))).toEqual({
+      angle: 'deg45',
+      plane: 'raised',
+    });
+    expect(foldStep3dDetails({ kind: 'valley' }, true, plane(0))).toEqual({
+      angle: 'flat',
+      plane: 'table',
+    });
     // On 3D paper with no pick's plane, the plane is left unsaid.
-    expect(foldStep3dDetails({ kind: 'valley', angle: 135 }, true, null)).toEqual({ angle: 'deg135' });
+    expect(foldStep3dDetails({ kind: 'valley', angle: 135 }, true, null)).toEqual({
+      angle: 'deg135',
+    });
   });
 });

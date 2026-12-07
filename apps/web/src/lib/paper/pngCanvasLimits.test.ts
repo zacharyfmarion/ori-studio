@@ -9,8 +9,14 @@ describe('pngFitsCanvas', () => {
   });
 
   it('holds an iPhone or iPad to its area, however the sides are shared', () => {
-    expect(pngFitsCanvas({ width: 4_096, height: 4_096 }, APPLE_MOBILE_PNG_CANVAS_LIMIT)).toBe(true);
-    expect(pngFitsCanvas({ width: 8_192, height: 2_048 }, APPLE_MOBILE_PNG_CANVAS_LIMIT)).toBe(true);
-    expect(pngFitsCanvas({ width: 8_192, height: 2_049 }, APPLE_MOBILE_PNG_CANVAS_LIMIT)).toBe(false);
+    expect(pngFitsCanvas({ width: 4_096, height: 4_096 }, APPLE_MOBILE_PNG_CANVAS_LIMIT)).toBe(
+      true
+    );
+    expect(pngFitsCanvas({ width: 8_192, height: 2_048 }, APPLE_MOBILE_PNG_CANVAS_LIMIT)).toBe(
+      true
+    );
+    expect(pngFitsCanvas({ width: 8_192, height: 2_049 }, APPLE_MOBILE_PNG_CANVAS_LIMIT)).toBe(
+      false
+    );
   });
 });

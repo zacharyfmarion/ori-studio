@@ -19,12 +19,20 @@ const variable = (theme: (typeof PRESET_THEMES)[number], name: string) =>
 
 describe('the foot’s refusal note', () => {
   it('is set in the text that reads on the foot', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/components/layer-order/LayerOrderDialogFrame.module.css'), 'utf8');
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/components/layer-order/LayerOrderDialogFrame.module.css'),
+      'utf8'
+    );
     const footNote = /\.footNote\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(footNote).toMatch(/color:\s*var\(--text-on-elevated,\s*var\(--text-primary\)\);/);
   });
 
-  it.each(PRESET_THEMES.map((theme) => [theme.name, theme] as const))('reads at 4.5:1 or better in %s', (_name, theme) => {
-    expect(wcagContrast(variable(theme, '--text-on-elevated'), variable(theme, '--bg-elevated'))).toBeGreaterThanOrEqual(4.5);
-  });
+  it.each(PRESET_THEMES.map((theme) => [theme.name, theme] as const))(
+    'reads at 4.5:1 or better in %s',
+    (_name, theme) => {
+      expect(
+        wcagContrast(variable(theme, '--text-on-elevated'), variable(theme, '--bg-elevated'))
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  );
 });

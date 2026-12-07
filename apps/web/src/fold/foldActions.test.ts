@@ -85,7 +85,10 @@ describe('buildFoldActions', () => {
     expect(bound.sendToDiagram).toHaveBeenNthCalledWith(1, 'step');
     expect(bound.sendToDiagram).toHaveBeenNthCalledWith(2, 'path');
     const sheet = buildFoldActions({ ...CONTEXT, step: null }, deps());
-    expect(command(sheet, 'send-to-diagram')).toMatchObject({ disabled: true, hint: expect.stringContaining('flat sheet') });
+    expect(command(sheet, 'send-to-diagram')).toMatchObject({
+      disabled: true,
+      hint: expect.stringContaining('flat sheet'),
+    });
     const replaying = buildFoldActions({ ...CONTEXT, state: 'replaying' }, deps());
     expect(command(replaying, 'send-path-to-diagram').disabled).toBe(true);
   });
@@ -110,7 +113,11 @@ describe('buildFoldActions', () => {
     const actions = buildFoldActions(CONTEXT, bound);
     expect(command(actions, 'turn-over').label).toBe('Turn over, side to side');
     // A rotation has an amount and a direction to choose: the verb takes the tool, which previews it.
-    expect(command(actions, 'rotate')).toMatchObject({ label: 'Rotate…', icon: 'rotate', disabled: false });
+    expect(command(actions, 'rotate')).toMatchObject({
+      label: 'Rotate…',
+      icon: 'rotate',
+      disabled: false,
+    });
     command(actions, 'turn-over').run();
     command(actions, 'rotate').run();
     expect(bound.turn).toHaveBeenCalledTimes(1);
@@ -162,7 +169,8 @@ describe('buildFoldActions', () => {
       danger: true,
     });
     expect(
-      command(buildFoldActions(at({ step: { id: 'step-2', followers: 3 } }), deps()), 'delete-step').label
+      command(buildFoldActions(at({ step: { id: 'step-2', followers: 3 } }), deps()), 'delete-step')
+        .label
     ).toBe('Delete this step and what follows');
   });
 
@@ -175,7 +183,9 @@ describe('buildFoldActions', () => {
     });
     sheet.run();
     expect(bound.deleteStep).not.toHaveBeenCalled();
-    expect(command(buildFoldActions(at({ readOnly: true }), deps()), 'delete-step').disabled).toBe(true);
+    expect(command(buildFoldActions(at({ readOnly: true }), deps()), 'delete-step').disabled).toBe(
+      true
+    );
   });
 
   it('folds from the flat sheet like any ready state', () => {
@@ -186,9 +196,15 @@ describe('buildFoldActions', () => {
 
   it('imports a crease pattern after any step, whatever the sheet (plan D16)', () => {
     // A polygon sheet takes a pattern of its own shape, as a square does; the engine refuses another.
-    expect(command(buildFoldActions(at({ stepCount: 0 }), deps()), 'import-cp').disabled).toBe(false);
-    expect(command(buildFoldActions(at({ stepCount: 1 }), deps()), 'import-cp').disabled).toBe(false);
-    expect(command(buildFoldActions(at({ readOnly: true }), deps()), 'import-cp').disabled).toBe(true);
+    expect(command(buildFoldActions(at({ stepCount: 0 }), deps()), 'import-cp').disabled).toBe(
+      false
+    );
+    expect(command(buildFoldActions(at({ stepCount: 1 }), deps()), 'import-cp').disabled).toBe(
+      false
+    );
+    expect(command(buildFoldActions(at({ readOnly: true }), deps()), 'import-cp').disabled).toBe(
+      true
+    );
   });
 
   it('exports the active path once it has folded, read-only or not', () => {
@@ -214,7 +230,8 @@ describe('buildFoldActions', () => {
     }
     // The flat sheet alone has nothing to carry, as the menu's capability says.
     const empty = buildFoldActions(at({ stepCount: 0 }), deps());
-    for (const id of out) expect(command(empty, id)).toMatchObject({ disabled: true, hint: 'Fold a step first' });
+    for (const id of out)
+      expect(command(empty, id)).toMatchObject({ disabled: true, hint: 'Fold a step first' });
   });
 
   it('sends the ready selected state to Edit regardless of later steps or read-only status', () => {
@@ -234,12 +251,18 @@ describe('buildFoldActions', () => {
       ['locked', 'This step was made with a newer Ori Studio.'],
     ] as const;
     for (const [state, hint] of cases) {
-      expect(command(buildFoldActions(at({ state }), deps()), 'send-to-edit')).toMatchObject({ disabled: true, hint });
+      expect(command(buildFoldActions(at({ state }), deps()), 'send-to-edit')).toMatchObject({
+        disabled: true,
+        hint,
+      });
     }
     expect(command(buildFoldActions(at({ stepCount: 0 }), deps()), 'send-to-edit')).toMatchObject({
-      disabled: true, hint: 'Fold a step first',
+      disabled: true,
+      hint: 'Fold a step first',
     });
-    expect(command(buildFoldActions(at({ step: null }), deps()), 'send-to-edit').disabled).toBe(false);
+    expect(command(buildFoldActions(at({ step: null }), deps()), 'send-to-edit').disabled).toBe(
+      false
+    );
   });
 
   it('opens Import CP through its binding', () => {
@@ -248,34 +271,35 @@ describe('buildFoldActions', () => {
     expect(bound.importCp).toHaveBeenCalledOnce();
   });
 
-  it('on a 3D step, greys out Repeat with why, and keeps Send to Edit, the FOLD export, Unfold, Import CP and the turns (fold-3d-folds D6, "Downstream")', () => {
+  it('takes Repeat in hand wherever a step can be added, a 3D step among them, and says why where one cannot (fold-3d-repeat R1)', () => {
     const bound = { ...deps(), repeat: vi.fn() };
-    const actions = buildFoldActions(at({ placed: true }), bound);
-    expect(command(actions, 'repeat')).toMatchObject({
-      disabled: true,
-      hint: 'Needs flat paper. Fold or unfold every flap until the model lies flat.',
+    const repeat = command(buildFoldActions(CONTEXT, bound), 'repeat');
+    expect(repeat).toMatchObject({
+      label: 'Repeat…',
+      icon: 'repeat',
+      disabled: false,
+      hint: undefined,
     });
-    // A 3D step goes to Edit with its angles, and into the FOLD file as a 3D frame: no hint, as a flat step.
-    expect(command(actions, 'send-to-edit')).toMatchObject({ disabled: false, hint: undefined });
-    expect(command(actions, 'export-fold')).toMatchObject({ disabled: false, hint: undefined });
-    for (const id of ['unfold-last', 'unfold-to', 'import-cp', 'turn-over', 'rotate', 'export-steps'] as const) {
-      expect(command(actions, id).disabled).toBe(false);
+    repeat.run();
+    expect(bound.repeat).toHaveBeenCalledOnce();
+    // Gated as every verb that adds a step, in the same words: the catalog knows nothing of 3D.
+    const cases = [
+      [at({ state: 'replaying' }), 'Still folding the steps before this one.'],
+      [at({ state: 'broken' }), 'This step no longer folds.'],
+      [at({ state: 'locked' }), 'This step was made with a newer Ori Studio.'],
+      [at({ readOnly: true }), 'Made with a newer Ori Studio: this sequence opens read-only.'],
+    ] as const;
+    for (const [context, hint] of cases) {
+      expect(command(buildFoldActions(context, bound), 'repeat')).toMatchObject({
+        disabled: true,
+        hint,
+      });
     }
-    // A state still folding says so first.
-    expect(command(buildFoldActions(at({ placed: true, state: 'replaying' }), bound), 'send-to-edit').hint).toBe(
-      'Still folding the steps before this one.'
+    // The flat sheet has no step to repeat; away from the tip, a repeat starts a branch.
+    expect(command(buildFoldActions(at({ step: null }), bound), 'repeat').disabled).toBe(true);
+    expect(command(buildFoldActions(at({ atTip: false }), bound), 'repeat').note).toBe(
+      'Starts a new branch'
     );
-    expect(command(buildFoldActions(at({ placed: true, path: 'replaying' }), bound), 'export-fold').hint).toBe(
-      'Still folding the steps.'
-    );
-  });
-
-  it('leaves every verb of a flat path as it was', () => {
-    const before = buildFoldActions(CONTEXT, deps());
-    const after = buildFoldActions(at({ placed: false }), deps());
-    const shape = (actions: readonly FoldAction[]) =>
-      actions.map((action) => (action.kind === 'command' ? [action.id, action.disabled, action.hint] : action.id));
-    expect(shape(after)).toEqual(shape(before));
   });
 });
 

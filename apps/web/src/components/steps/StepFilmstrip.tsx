@@ -42,13 +42,7 @@ export type StepFilmstripCardKind = 'fold' | 'turn-over' | 'done';
  * colour is no help to a screen reader, or to a reader who cannot tell it.
  */
 export type StepFilmstripCardState =
-  | 'preview'
-  | 'blocked'
-  | 'new-branch'
-  | 'imported'
-  | 'changed'
-  | 'locked'
-  | 'pending';
+  'preview' | 'blocked' | 'new-branch' | 'imported' | 'changed' | 'locked' | 'pending';
 
 /** One card: a picture, its chrome, and the sentence under the strip when it is active. */
 export interface StepFilmstripCard {

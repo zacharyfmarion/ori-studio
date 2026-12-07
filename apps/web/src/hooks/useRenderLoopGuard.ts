@@ -30,6 +30,9 @@ export class RenderLoopError extends Error {
  * past {@link RENDER_LOOP_LIMIT} throws a {@link RenderLoopError} naming
  * `label` instead.
  *
+ * A hook that keeps a value only for its later renders needs no state at
+ * all: `useKeptAtCommit` keeps it at commit, where nothing can loop.
+ *
  * `label` reaches crash reports, which redact anything that could be the
  * user's (`lib/redact.ts`): plain words, with no dots, slashes, quotes or
  * digits. Name the hook, and the value when the hook keeps more than one.
@@ -40,7 +43,7 @@ export function useRenderLoopGuard(label: string): <T>(value: T) => T {
   useLayoutEffect(() => {
     sets.current = 0;
   });
-  return <T,>(value: T): T => {
+  return <T>(value: T): T => {
     // So does a task: a loop runs in one, a render interrupted and started again does not.
     if (sets.current === 0) {
       queueMicrotask(() => {

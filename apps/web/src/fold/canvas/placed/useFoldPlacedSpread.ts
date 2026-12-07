@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { useRenderLoopGuard } from '../../../hooks/useRenderLoopGuard';
+import { useKeptAtCommit } from '../../../hooks/useKeptAtCommit';
 import { usePreparedSpatialMesh } from '../../../cp-workspace/folded/useSpatialFoldedMesh';
 import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import type { FoldSpatialScene } from '../../engine/foldEngineSpatialWire';
@@ -32,13 +31,24 @@ export interface FoldPlacedSpread {
  * is shown, the spread turned off included (posed at 0), so turning Spread
  * layers off and on uploads nothing new.
  */
-export function useFoldPlacedSpread(spatial: FoldSpatialScene | null, built: FoldPlacedMesh | null, amount: number): FoldPlacedSpread {
+export function useFoldPlacedSpread(
+  spatial: FoldSpatialScene | null,
+  built: FoldPlacedMesh | null,
+  amount: number
+): FoldPlacedSpread {
   const material = built?.kind === 'material';
   const render = material ? spatial?.render : undefined;
-  const prepared = usePreparedSpatialMesh(render, spatial?.aux_lines ?? null, material && amount > 0);
-  const guard = useRenderLoopGuard('useFoldPlacedSpread');
-  const [kept, setKept] = useState<{ render: FoldSpatialScene['render']; mesh: Folded3dMesh } | null>(null);
-  if (render && prepared.mesh && kept?.mesh !== prepared.mesh) setKept(guard({ render, mesh: prepared.mesh }));
+  const prepared = usePreparedSpatialMesh(
+    render,
+    spatial?.aux_lines ?? null,
+    material && amount > 0
+  );
+  const kept = useKeptAtCommit<{ render: FoldSpatialScene['render']; mesh: Folded3dMesh }>(
+    (last) =>
+      render && prepared.mesh && last?.mesh !== prepared.mesh
+        ? { render, mesh: prepared.mesh }
+        : last
+  );
   const spread = prepared.mesh ?? (render && kept?.render === render ? kept.mesh : null);
   const status: FoldPlacedSpread['status'] =
     amount === 0 || !built

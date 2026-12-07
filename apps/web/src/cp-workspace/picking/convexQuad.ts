@@ -85,7 +85,7 @@ function segmentsIntersect(
   const d2 = cross(p3, p4, p2);
   const d3 = cross(p1, p2, p3);
   const d4 = cross(p1, p2, p4);
-  if (((d1 > 0) !== (d2 > 0) || d1 === 0 || d2 === 0) && ((d3 > 0) !== (d4 > 0) || d3 === 0 || d4 === 0)) {
+  if ((d1 > 0 !== d2 > 0 || d1 === 0 || d2 === 0) && (d3 > 0 !== d4 > 0 || d3 === 0 || d4 === 0)) {
     // Straddling, or an endpoint lies on the other segment's line — confirm the
     // touching endpoints are within the spans rather than beyond them.
     if (d1 !== 0 && d2 !== 0 && d3 !== 0 && d4 !== 0) return true;
@@ -93,7 +93,7 @@ function segmentsIntersect(
     if (d2 === 0 && onSpan(p3, p4, p2)) return true;
     if (d3 === 0 && onSpan(p1, p2, p3)) return true;
     if (d4 === 0 && onSpan(p1, p2, p4)) return true;
-    return (d1 > 0) !== (d2 > 0) && (d3 > 0) !== (d4 > 0);
+    return d1 > 0 !== d2 > 0 && d3 > 0 !== d4 > 0;
   }
   return false;
 }

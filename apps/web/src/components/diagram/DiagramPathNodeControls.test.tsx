@@ -1,7 +1,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AnnotationAction, AnnotationActionId } from '../../diagram/annotate/annotationActions';
+import type {
+  AnnotationAction,
+  AnnotationActionId,
+} from '../../diagram/annotate/annotationActions';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramPathNodeControls } from './DiagramPathNodeControls';
 
@@ -17,7 +20,11 @@ afterEach(() => {
   host = null;
 });
 
-const verb = (id: AnnotationActionId, label: string, extra: Partial<AnnotationAction> = {}): AnnotationAction => ({
+const verb = (
+  id: AnnotationActionId,
+  label: string,
+  extra: Partial<AnnotationAction> = {}
+): AnnotationAction => ({
   id,
   group: 'node',
   label,
@@ -32,13 +39,19 @@ function show(actions: AnnotationAction[], node: number | null, count: number) {
   act(() =>
     root!.render(
       <TooltipProvider>
-        <DiagramPathNodeControls actions={actions} node={node} count={count} keyed={(action) => action.label} />
+        <DiagramPathNodeControls
+          actions={actions}
+          node={node}
+          count={count}
+          keyed={(action) => action.label}
+        />
       </TooltipProvider>
     )
   );
 }
 
-const button = (name: string) => host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+const button = (name: string) =>
+  host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
 
 describe('DiagramPathNodeControls', () => {
   it('keeps the focus on Next Node when it reaches the last, refusing rather than disabled', () => {
@@ -64,7 +77,9 @@ describe('DiagramPathNodeControls', () => {
     const corner = verb('corner-node', 'Corner', { active: false });
     show([smooth, corner], 1, 3);
     const option = (label: string) =>
-      [...host!.querySelectorAll<HTMLButtonElement>('button, [role="radio"]')].find((each) => each.textContent === label)!;
+      [...host!.querySelectorAll<HTMLButtonElement>('button, [role="radio"]')].find(
+        (each) => each.textContent === label
+      )!;
     act(() => option('Smooth').click());
     expect(smooth.run).not.toHaveBeenCalled();
     act(() => option('Corner').click());

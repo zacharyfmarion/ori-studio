@@ -4,10 +4,19 @@ import type { LayerSpreadOptions } from '../folded/foldedLayerSpread';
 import { DEFAULT_CONNECTED_SPREAD, DEFAULT_SPREAD_STARTS } from '../folded/layerSpreadSettings';
 import { exportSpreadControls, type ExportSpreadControlsState } from './exportSpreadControls';
 
-const t = ((key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key)) as unknown as TFunction;
+const t = ((key: string, fallback?: unknown) =>
+  typeof fallback === 'string' ? fallback : key) as unknown as TFunction;
 
-function controls(state: Partial<ExportSpreadControlsState> = {}, shown: LayerSpreadOptions | null = null) {
-  const deps = { t, commit: vi.fn(), preview: vi.fn(), sitting: { current: null as LayerSpreadOptions | null } };
+function controls(
+  state: Partial<ExportSpreadControlsState> = {},
+  shown: LayerSpreadOptions | null = null
+) {
+  const deps = {
+    t,
+    commit: vi.fn(),
+    preview: vi.fn(),
+    sitting: { current: null as LayerSpreadOptions | null },
+  };
   const built = exportSpreadControls(
     { setting: null, spreadable: true, failed: false, starts: DEFAULT_SPREAD_STARTS, ...state },
     shown,
@@ -31,7 +40,10 @@ describe('a dialog figure’s Spread layers', () => {
   });
 
   it('is held off, saying why under it, for a fold with no layer order', () => {
-    const { toggle, spread, deps } = controls({ setting: DEFAULT_CONNECTED_SPREAD, spreadable: false });
+    const { toggle, spread, deps } = controls({
+      setting: DEFAULT_CONNECTED_SPREAD,
+      spreadable: false,
+    });
     expect(toggle).toMatchObject({
       pressed: false,
       disabled: true,
@@ -81,7 +93,10 @@ describe('a dialog figure’s Spread layers', () => {
   });
 
   it('is held, saying why on hover, once the share card is made', () => {
-    const { toggle, spread, deps } = controls({ setting: DEFAULT_CONNECTED_SPREAD, held: 'The card is made.' });
+    const { toggle, spread, deps } = controls({
+      setting: DEFAULT_CONNECTED_SPREAD,
+      held: 'The card is made.',
+    });
     expect(toggle).toMatchObject({ pressed: true, disabled: true, hint: 'The card is made.' });
     expect(toggle.note).toBeUndefined();
     expect(spread!.disabled).toBe(true);
@@ -142,6 +157,9 @@ describe('a dialog figure’s spread values', () => {
 
     const depth = controls({ setting: DEFAULT_SPREAD_STARTS.depth });
     depth.spread!.directions.find((direction) => direction.value === 'left')!.run();
-    expect(depth.deps.commit).toHaveBeenCalledWith({ ...DEFAULT_SPREAD_STARTS.depth, toward: 'left' });
+    expect(depth.deps.commit).toHaveBeenCalledWith({
+      ...DEFAULT_SPREAD_STARTS.depth,
+      toward: 'left',
+    });
   });
 });

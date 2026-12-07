@@ -100,20 +100,33 @@ function inProcessClient(wasm: CpWasm) {
       answerLater(
         () =>
           selectedLineIds.length > 0
-            ? wasm.folded_figure_fold_selected(handle, selectedLineIds, startingFaceId, order, model ?? null, runId)
+            ? wasm.folded_figure_fold_selected(
+                handle,
+                selectedLineIds,
+                startingFaceId,
+                order,
+                model ?? null,
+                runId
+              )
             : wasm.folded_figure_fold(handle, startingFaceId, order, model ?? null, runId),
         true
       ),
-    foldedFigureSnapshot: (handle: number) => answerLater(() => wasm.folded_figure_snapshot(handle)),
+    foldedFigureSnapshot: (handle: number) =>
+      answerLater(() => wasm.folded_figure_snapshot(handle)),
     foldedFigureRenderSnapshot: (
       handle: number,
       displayStyle?: OristudioCpFoldedFigureDisplayStyle,
       options?: OristudioCpFoldedFigureRenderOptions
-    ) => answerLater(() => wasm.folded_figure_render_snapshot(handle, displayStyle ?? null, options ?? null)),
+    ) =>
+      answerLater(() =>
+        wasm.folded_figure_render_snapshot(handle, displayStyle ?? null, options ?? null)
+      ),
     setFoldedFigureModel: (handle: number, model: OristudioCpFoldedFigureModel) =>
       answerLater(() => wasm.folded_figure_set_model(handle, model)),
-    duplicateFoldedFigure: (handle: number) => answerLater(() => wasm.folded_figure_duplicate(handle), true),
-    foldFigureAnother: (handle: number, runId = 0) => answerLater(() => wasm.folded_figure_fold_another(handle, runId)),
+    duplicateFoldedFigure: (handle: number) =>
+      answerLater(() => wasm.folded_figure_duplicate(handle), true),
+    foldFigureAnother: (handle: number, runId = 0) =>
+      answerLater(() => wasm.folded_figure_fold_another(handle, runId)),
     foldFigureToCase: (
       handle: number,
       objective: number,
@@ -162,7 +175,8 @@ describe.skipIf(!wasmAvailable)('folded-figure handles through random verbs, und
     handles = await import('../../cp-workspace/folded/foldedFigureHandles');
     gesture = (await import('../../cp-workspace/folded/foldedFigureGesture')).foldedFigureGesture;
     verbs = await import('../../cp-workspace/folded/foldedFigureVerbs');
-    endOpenCanvasSessions = (await import('../../cp-workspace/canvasObjects/canvasSessions')).endOpenCanvasSessions;
+    endOpenCanvasSessions = (await import('../../cp-workspace/canvasObjects/canvasSessions'))
+      .endOpenCanvasSessions;
     const { useSettingsStore } = await import('../settingsStore');
     useSettingsStore.getState().setFoldWarningEnabled(false);
   });
@@ -225,7 +239,8 @@ describe.skipIf(!wasmAvailable)('folded-figure handles through random verbs, und
       if (count > 0 && !live) problems.push(`slot ${handle} is referred to ${count}x but free`);
       if (count === 0 && live) problems.push(`slot ${handle} is live but nothing refers to it`);
       const counted = handles.foldedFigureHandleRefCount(handle);
-      if (counted !== count) problems.push(`slot ${handle} is counted ${counted}x, referred to ${count}x`);
+      if (counted !== count)
+        problems.push(`slot ${handle} is counted ${counted}x, referred to ${count}x`);
       if ((owners.get(handle)?.size ?? 0) > 1) {
         problems.push(`slot ${handle} is shared by ${[...(owners.get(handle) ?? [])].join(', ')}`);
       }
@@ -255,9 +270,11 @@ describe.skipIf(!wasmAvailable)('folded-figure handles through random verbs, und
 
   function chain(seed: number, steps: number) {
     const random = seeded(seed);
-    const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
+    const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
     const live = () =>
-      state().oristudioCpFoldedFigures.filter((figure) => figure.status === 'ready' && figure.handle != null);
+      state().oristudioCpFoldedFigures.filter(
+        (figure) => figure.status === 'ready' && figure.handle != null
+      );
     let lineIds: number[] = [];
 
     const fold = () =>
@@ -265,14 +282,25 @@ describe.skipIf(!wasmAvailable)('folded-figure handles through random verbs, und
         state().foldOristudioCpDocument({ startingFaceId: 1 + Math.floor(random() * 6), lineIds })
       );
     const refold = (figure: OristudioCpFoldedFigureEntry) =>
-      gesture.run('verb', 'Refold folded model', () => state().refoldOristudioCpFoldedFigure(figure.id));
+      gesture.run('verb', 'Refold folded model', () =>
+        state().refoldOristudioCpFoldedFigure(figure.id)
+      );
     const duplicate = (figure: OristudioCpFoldedFigureEntry) =>
-      gesture.run('verb', 'Duplicate folded model', () => state().duplicateOristudioCpFoldedFigure(figure.id));
+      gesture.run('verb', 'Duplicate folded model', () =>
+        state().duplicateOristudioCpFoldedFigure(figure.id)
+      );
     const another = (figure: OristudioCpFoldedFigureEntry) =>
-      gesture.run('verb', 'Show another solution', () => state().foldAnotherOristudioCpFigure(figure.id));
+      gesture.run('verb', 'Show another solution', () =>
+        state().foldAnotherOristudioCpFigure(figure.id)
+      );
     const move = (figure: OristudioCpFoldedFigureEntry) =>
-      verbs.setFoldedFigurePlacementAsEntry(figure.id, { rotation: random() * 6 }, 'Rotate folded form');
-    const placeholder = () => state().oristudioCpFoldedFigures.find((figure) => figure.status === 'loading');
+      verbs.setFoldedFigurePlacementAsEntry(
+        figure.id,
+        { rotation: random() * 6 },
+        'Rotate folded form'
+      );
+    const placeholder = () =>
+      state().oristudioCpFoldedFigures.find((figure) => figure.status === 'loading');
 
     const ops: Record<string, (figure: OristudioCpFoldedFigureEntry) => Promise<unknown>> = {
       fold,
@@ -283,11 +311,16 @@ describe.skipIf(!wasmAvailable)('folded-figure handles through random verbs, und
       delete: (figure) => verbs.deleteFoldedFigure(figure.id, t),
       previous: (figure) =>
         gesture.run('verb', 'Show previous solution', async () => {
-          const shown = figure.snapshot?.current_fold_case ?? figure.snapshot?.discovered_fold_cases ?? 1;
+          const shown =
+            figure.snapshot?.current_fold_case ?? figure.snapshot?.discovered_fold_cases ?? 1;
           return shown > 1 ? state().foldOristudioCpFigureToCase(figure.id, shown - 1) : false;
         }),
       restyle: (figure) =>
-        verbs.setFoldedFigureDisplayStyle(figure.id, pick(['Paper5', 'Transparent3', 'Wire2'] as const), t),
+        verbs.setFoldedFigureDisplayStyle(
+          figure.id,
+          pick(['Paper5', 'Transparent3', 'Wire2'] as const),
+          t
+        ),
       flip: (figure) =>
         verbs.updateFoldedFigureModelAsEntry(
           figure.id,
@@ -306,7 +339,11 @@ describe.skipIf(!wasmAvailable)('folded-figure handles through random verbs, und
             await redoAsMenu();
           }
         ),
-      'refold, delete': (figure) => whileFolding(() => refold(figure), () => verbs.deleteFoldedFigure(figure.id, t)),
+      'refold, delete': (figure) =>
+        whileFolding(
+          () => refold(figure),
+          () => verbs.deleteFoldedFigure(figure.id, t)
+        ),
       'duplicate, undo': (figure) => whileFolding(() => duplicate(figure), undoAsMenu),
       'duplicate, delete the copy': (figure) =>
         whileFolding(
@@ -337,11 +374,16 @@ describe.skipIf(!wasmAvailable)('folded-figure handles through random verbs, und
       'duplicate, delete the copy': 2,
       'fold, undo': 3,
     };
-    const bag = Object.entries(weights).flatMap(([name, weight]) => Array<string>(weight).fill(name));
+    const bag = Object.entries(weights).flatMap(([name, weight]) =>
+      Array<string>(weight).fill(name)
+    );
 
     const log: string[] = [];
     const expectSound = (step: string) => {
-      expect(violations(), `after ${step}; the chain so far: ${log.slice(-12).join(' → ')}`).toEqual([]);
+      expect(
+        violations(),
+        `after ${step}; the chain so far: ${log.slice(-12).join(' → ')}`
+      ).toEqual([]);
     };
     const figureless = ['fold', 'undo', 'redo', 'fold, undo'];
 
@@ -353,12 +395,15 @@ describe.skipIf(!wasmAvailable)('folded-figure handles through random verbs, und
         let name = pick(bag);
         if (!figureless.includes(name) && figures.length === 0) name = 'fold';
         if (figures.length > 6 && name === 'fold') name = 'delete';
-        const figure = figures.length > 0 ? pick(figures) : (null as unknown as OristudioCpFoldedFigureEntry);
+        const figure =
+          figures.length > 0 ? pick(figures) : (null as unknown as OristudioCpFoldedFigureEntry);
         // A run of undos now and then, so a long chain travels back through refolds and deletes.
         const repeat = name === 'undo' && random() < 0.2 ? 2 + Math.floor(random() * 8) : 1;
         for (let again = 0; again < repeat; again += 1) await ops[name]!(figure);
         await settle();
-        log.push(`${name}${repeat > 1 ? ` x${repeat}` : ''}${figureless.includes(name) ? '' : ` (${figure.id})`}`);
+        log.push(
+          `${name}${repeat > 1 ? ` x${repeat}` : ''}${figureless.includes(name) ? '' : ` (${figure.id})`}`
+        );
         expectSound(`step ${step}, ${name}`);
       }
     }

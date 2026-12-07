@@ -57,7 +57,9 @@ export function FoldFlapChips({
             onMouseLeave={() => onHover?.(null)}
           >
             <span className={styles.content}>
-              {chip.needed && <CircleAlert size={12} className={styles.needed} aria-hidden="true" />}
+              {chip.needed && (
+                <CircleAlert size={12} className={styles.needed} aria-hidden="true" />
+              )}
               {chip.locked && <span className={styles.locked} aria-hidden="true" />}
               <span>{chip.name}</span>
               <span className={styles.detail}>{chip.detail}</span>

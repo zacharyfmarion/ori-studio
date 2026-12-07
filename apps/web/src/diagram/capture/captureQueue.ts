@@ -2,12 +2,23 @@ import { toast } from 'sonner';
 import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { onEngineLost } from '../../engines/engineHost';
 import i18n from '../../i18n';
-import { layerOrderOffline, layerOrderReloadAction } from '../../layer-order/engine/layerOrderLoadFailure';
-import { openLayerOrderResolveBatch, type LayerOrderResolveBatch } from '../../layer-order/host/hostEngineGateway';
+import {
+  layerOrderOffline,
+  layerOrderReloadAction,
+} from '../../layer-order/engine/layerOrderLoadFailure';
+import {
+  openLayerOrderResolveBatch,
+  type LayerOrderResolveBatch,
+} from '../../layer-order/host/hostEngineGateway';
 import { requestConfirmation } from '../../store/commandDialogStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { stepById, stepsOf, type DiagramStep, type DiagramStyle } from '../document/diagramDocument';
+import {
+  stepById,
+  stepsOf,
+  type DiagramStep,
+  type DiagramStyle,
+} from '../document/diagramDocument';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import { refreshDiagramFoldStep } from '../fold/foldStepActions';
 import { knownCreasesOf } from './captureCreases';
@@ -52,14 +63,18 @@ export async function refreshAllDiagramSteps(): Promise<number> {
   if (!state.diagram || state.diagramReadOnly) return 0;
   const loadId = state.diagramLoadId;
   // A diagram linked only to Fold steps needs no pattern: its sheets are none.
-  const sheets = cp ? await abandonOnEngineLoss(ensureCpSheetIndex(cp.document)).catch(() => null) : null;
+  const sheets = cp
+    ? await abandonOnEngineLoss(ensureCpSheetIndex(cp.document)).catch(() => null)
+    : null;
   const current = useWorkspaceStore.getState().diagram;
   const stale = current ? outOfDate(stepsOf(current), current.style, sheets) : [];
   if (stale.length === 0) return 0;
   if (useWorkspaceStore.getState().diagramHistory.future.length > 0) {
     const t = i18n.t;
     const confirmed = await requestConfirmation({
-      title: t('dialogs:diagram.refreshAllTitle', 'Refresh {{total}} steps?', { total: stale.length }),
+      title: t('dialogs:diagram.refreshAllTitle', 'Refresh {{total}} steps?', {
+        total: stale.length,
+      }),
       message: t(
         'dialogs:diagram.refreshAllMessage',
         'Refreshing them is one change you can undo, but what you undid before it can no longer be redone.'
@@ -97,7 +112,11 @@ export async function refreshAllDiagramSteps(): Promise<number> {
       await nextTurn();
       const waiting = useWorkspaceStore.getState();
       const linked = waiting.diagram ? stepById(waiting.diagram, stepId) : null;
-      if (lost.load > 0 && linked?.source?.kind === 'cp' && linked.source.layerOrder !== undefined) {
+      if (
+        lost.load > 0 &&
+        linked?.source?.kind === 'cp' &&
+        linked.source.layerOrder !== undefined
+      ) {
         if (cancelled || waiting.diagramLoadId !== loadId) break;
         // The browser did not load the host engine for an earlier step (offline): this run's
         // constrained steps are counted, not folded and asked again for the same answer. A crash
@@ -110,7 +129,10 @@ export async function refreshAllDiagramSteps(): Promise<number> {
         if (cancelled || waiting.diagramLoadId !== loadId) break;
         // Captured from Fold's replay: no kernel to share with Edit, and nothing to stop.
         refreshing = stepId;
-        const outcome = await refreshDiagramFoldStep(stepId, { label: REFRESH_ALL_LABEL, joinEntry })?.finally(() => {
+        const outcome = await refreshDiagramFoldStep(stepId, {
+          label: REFRESH_ALL_LABEL,
+          joinEntry,
+        })?.finally(() => {
           refreshing = null;
         });
         if (outcome?.status === 'captured' && outcome.changed) {
@@ -196,7 +218,8 @@ function sayLayerOrderLostSteps(lost: { load: number; other: number }): void {
           })
         : t('toasts:diagram.refreshAllLayerOrderLostLoadReload', {
             count: lost.load,
-            defaultValue_one: 'Layer order couldn’t load, so 1 step wasn’t changed. Reload Ori Studio to try again.',
+            defaultValue_one:
+              'Layer order couldn’t load, so 1 step wasn’t changed. Reload Ori Studio to try again.',
             defaultValue_other:
               'Layer order couldn’t load, so {{count}} steps weren’t changed. Reload Ori Studio to try again.',
           }),
@@ -228,13 +251,16 @@ function sayRefreshedAll(refreshed: number, kept: { constraints: number; chosen:
       : kept.constraints === 0
         ? t('toasts:diagram.refreshAllChosenOrderKept', {
             count: kept.chosen,
-            defaultValue_one: '1 step’s chosen layer order needs attention, so it keeps its picture.',
-            defaultValue_other: '{{count}} steps’ chosen layer orders need attention, so they keep their pictures.',
+            defaultValue_one:
+              '1 step’s chosen layer order needs attention, so it keeps its picture.',
+            defaultValue_other:
+              '{{count}} steps’ chosen layer orders need attention, so they keep their pictures.',
           })
         : t('toasts:diagram.refreshAllLayerOrderKept', {
             count: flagged,
             defaultValue_one: '1 step’s layer constraints need attention, so it keeps its picture.',
-            defaultValue_other: '{{count}} steps’ layer constraints need attention, so they keep their pictures.',
+            defaultValue_other:
+              '{{count}} steps’ layer constraints need attention, so they keep their pictures.',
           });
   if (refreshed > 0) {
     const title = t('toasts:diagram.refreshedAll', {

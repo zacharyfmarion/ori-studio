@@ -50,9 +50,7 @@ function renderAt(root: Root, entry: string, client?: PostHogClientLike): void {
     { initialEntries: [entry] }
   );
   const tree: ReactNode = <RouterProvider router={router} />;
-  root.render(
-    client ? createElement(AnalyticsRuntimeProvider, { client, children: tree }) : tree
-  );
+  root.render(client ? createElement(AnalyticsRuntimeProvider, { client, children: tree }) : tree);
 }
 
 describe('WorkspaceRoute — /design', () => {

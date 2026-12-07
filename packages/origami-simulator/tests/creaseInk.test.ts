@@ -62,7 +62,10 @@ describe('scaling crease weight to its frame', () => {
     const config = settings({ creaseWidthReferenceEdge: 512, creaseWidthGrows: true });
     expect(creaseFrameScale(config, 1024, 2048)).toBeCloseTo(2, 10);
     expect(creaseFrameScale(config, 256, 256)).toBeCloseTo(0.5, 10);
-    expect(rasterCreaseInk(2.2, config, 1536, 1536)).toEqual({ widthPx: expect.closeTo(6.6, 10), alpha: 1 });
+    expect(rasterCreaseInk(2.2, config, 1536, 1536)).toEqual({
+      widthPx: expect.closeTo(6.6, 10),
+      alpha: 1,
+    });
     // Constant weight still means constant weight.
     expect(creaseFrameScale({ ...config, creaseWidthShrinkExponent: 0 }, 2048, 2048)).toBe(1);
   });

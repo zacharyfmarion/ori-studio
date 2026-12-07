@@ -15,9 +15,8 @@ vi.mock('../../engines/designHandles', () => ({
 }));
 
 const { useWorkspaceStore } = await import('../../store/workspaceStore');
-const { DEFAULT_DESIGN_TITLE, resetDesignTabIds } = await import(
-  '../../store/workspaceStore/designTabs'
-);
+const { DEFAULT_DESIGN_TITLE, resetDesignTabIds } =
+  await import('../../store/workspaceStore/designTabs');
 const { TooltipProvider } = await import('../ui/Tooltip');
 const { DesignTabStrip } = await import('./DesignTabStrip');
 
@@ -74,7 +73,9 @@ const triggers = () => Array.from(document.querySelectorAll<HTMLElement>('[role=
 const tabTitles = () => triggers().map((element) => element.textContent);
 const closeButtons = () =>
   Array.from(
-    document.querySelectorAll<HTMLButtonElement>('[data-design-tab] button[aria-label^="Close design"]')
+    document.querySelectorAll<HTMLButtonElement>(
+      '[data-design-tab] button[aria-label^="Close design"]'
+    )
   );
 const renameInput = () => document.querySelector<HTMLInputElement>('[data-design-tab] input');
 
@@ -189,10 +190,7 @@ describe('inline rename', () => {
 
   function type(input: HTMLInputElement, value: string) {
     act(() => {
-      const setter = Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        'value'
-      )?.set;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
       setter?.call(input, value);
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });

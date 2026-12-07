@@ -35,7 +35,9 @@ export function useDiagramStepLayerOrder(step: DiagramStep | null): DiagramStepL
   const source = step && !isLockedStep(step) && step.source?.kind === 'cp' ? step.source : null;
   const stepId = source ? step!.id : null;
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
-  const busy = useWorkspaceStore((state) => stepId !== null && Object.hasOwn(state.diagramCaptures, stepId));
+  const busy = useWorkspaceStore(
+    (state) => stepId !== null && Object.hasOwn(state.diagramCaptures, stepId)
+  );
   const record = layerOrderSummaryOf(source);
   const render = source?.render ?? null;
   const seeThrough = render?.mode === 'folded-flat' && step?.picture?.kind === 'fixed';
@@ -47,9 +49,14 @@ export function useDiagramStepLayerOrder(step: DiagramStep | null): DiagramStepL
       // asks, so the fold it holds never outlives the order an Apply gives the step.
       const pose = openLinkedPoseOf(stepId);
       // Asked from the Step pane all the same, as the dialog's events count it.
-      void (pose ? pose.editLayerOrder(via, 'diagram_step') : openDiagramStepLayerOrder(stepId, via));
+      void (pose
+        ? pose.editLayerOrder(via, 'diagram_step')
+        : openDiagramStepLayerOrder(stepId, via));
     };
     const deps = { t, open };
-    return { row: buildDiagramStepLayerOrderRow(state, deps), flag: buildDiagramStepLayerOrderFlag(state, deps) };
+    return {
+      row: buildDiagramStepLayerOrderRow(state, deps),
+      flag: buildDiagramStepLayerOrderFlag(state, deps),
+    };
   }, [render, record, readOnly, busy, seeThrough, stepId, t]);
 }

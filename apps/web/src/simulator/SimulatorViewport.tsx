@@ -6,8 +6,8 @@ import {
   useRef,
   type PointerEvent as ReactPointerEvent,
   type Ref,
-} from "react";
-import type { CameraUniforms, RenderSettings } from "@treemaker/origami-simulator";
+} from 'react';
+import type { CameraUniforms, RenderSettings } from '@treemaker/origami-simulator';
 import {
   drawFrame,
   drawnCameraOf,
@@ -15,13 +15,13 @@ import {
   pickDrawnFrame,
   type SimulatorHighlights,
   EMPTY_HIGHLIGHTS,
-} from "./canvas2dFrame";
-import { readHeldModifiers, subscribeHeldModifiers } from "../keyboard/heldModifiers";
-import { createTouchArbiter, type TouchArbiter } from "../lib/gestures/touchArbiter";
-import { isApplePlatform } from "../platform/runtime";
-import type { SimulatorPickQuery } from "./pickQuery";
-import { simulatorCanvasCursor } from "./tools/cursor";
-import { routeSimulatorPress, type SimulatorPress } from "./tools/pressRoute";
+} from './canvas2dFrame';
+import { readHeldModifiers, subscribeHeldModifiers } from '../keyboard/heldModifiers';
+import { createTouchArbiter, type TouchArbiter } from '../lib/gestures/touchArbiter';
+import { isApplePlatform } from '../platform/runtime';
+import type { SimulatorPickQuery } from './pickQuery';
+import { simulatorCanvasCursor } from './tools/cursor';
+import { routeSimulatorPress, type SimulatorPress } from './tools/pressRoute';
 import type {
   CssRect,
   CssSize,
@@ -30,29 +30,29 @@ import type {
   SimulatorInputMode,
   SimulatorPointerInput,
   SimulatorToolCursor,
-} from "./tools/types";
-import styles from "./SimulatorViewport.module.css";
+} from './tools/types';
+import styles from './SimulatorViewport.module.css';
 import {
   resolveSimulatorPaint,
   type SimulatorPaint,
   type SimulatorSurfaceOptions,
-} from "./simulatorPalette";
-import type { SimulatorFrameView } from "./useSimulatorRuntime";
-import type { SimulatorRenderModel } from "./renderModel";
-import { recordSimulatorProbe } from "./simulatorPerfProbe";
+} from './simulatorPalette';
+import type { SimulatorFrameView } from './useSimulatorRuntime';
+import type { SimulatorRenderModel } from './renderModel';
+import { recordSimulatorProbe } from './simulatorPerfProbe';
 import {
   simulatorWheelZoomFactor,
   type SimulatorOrbitView as SimulatorView,
-} from "../paper3d/orbit/simulatorOrbit";
+} from '../paper3d/orbit/simulatorOrbit';
 import {
   useOrbitCamera,
   type OrbitInputPolicy,
   type OrbitPress,
-} from "../paper3d/orbit/useOrbitCamera";
-import type { SimulatorSettings as SimulatorViewSettings } from "../lib/simulatorSettings";
-import type { PaperStyle } from "../lib/paper/paperStyle";
-import { SimulatorViewCube } from "../paper3d/orbit/viewCube/SimulatorViewCube";
-import { simulatorDevicePixelRatio } from "./simulatorDevicePixelRatio";
+} from '../paper3d/orbit/useOrbitCamera';
+import type { SimulatorSettings as SimulatorViewSettings } from '../lib/simulatorSettings';
+import type { PaperStyle } from '../lib/paper/paperStyle';
+import { SimulatorViewCube } from '../paper3d/orbit/viewCube/SimulatorViewCube';
+import { simulatorDevicePixelRatio } from './simulatorDevicePixelRatio';
 
 /**
  * The simulator's drawing surface: a canvas, an orbit camera, and whatever it
@@ -134,15 +134,15 @@ function simulatorOrbitInput(
   return {
     press: (press) => {
       const input = toolInput();
-      if (!input) return press.shiftKey ? "roll" : "orbit";
+      if (!input) return press.shiftKey ? 'roll' : 'orbit';
       const route = routeSimulatorPress(simulatorPressOf(press), input.mode);
-      return route.kind === "orbit" ? route.mode : null;
+      return route.kind === 'orbit' ? route.mode : null;
     },
     // A double click resets the view under Orbit. Under a tool it is two
     // clicks, each of which the tool has already answered.
     resetsOnDoubleClick: () => {
       const input = toolInput();
-      return !input || input.mode === "orbit";
+      return !input || input.mode === 'orbit';
     },
   };
 }
@@ -365,6 +365,11 @@ export interface SimulatorViewportProps {
    * GPU mode and only remembers it in CPU mode.
    */
   pushCamera: (view: SimulatorView, width: number, height: number) => void;
+  /**
+   * An orbit drag began (`true`) or let go (`false`): see the orbit camera's
+   * `onGesture`. For a surface that captures the view once it rests.
+   */
+  onOrbitGesture?: (active: boolean) => void;
   /** Hand render settings to the runtime, on the same terms as {@link pushCamera}. */
   pushRenderSettings: (settings: RenderSettings) => void;
   className?: string;
@@ -404,6 +409,7 @@ export function SimulatorViewport({
   highlights = EMPTY_HIGHLIGHTS,
   toolInput,
   pushCamera,
+  onOrbitGesture,
   pushRenderSettings,
   className,
   ariaLabel,
@@ -558,6 +564,7 @@ export function SimulatorViewport({
     interactive,
     input: orbitInput,
     perfSurface,
+    onGesture: onOrbitGesture,
   });
   const {
     view: orbitView,
@@ -645,7 +652,7 @@ export function SimulatorViewport({
   }, [highlights, drawCurrentFrame]);
 
   useEffect(() => {
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === 'undefined') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const observer = new ResizeObserver(() => {
@@ -664,14 +671,14 @@ export function SimulatorViewport({
   // the theme flips. Watching the documentElement's class/data attributes covers
   // both the app's own toggle and an OS-level change.
   useEffect(() => {
-    if (typeof MutationObserver === "undefined") return;
+    if (typeof MutationObserver === 'undefined') return;
     const observer = new MutationObserver(() => {
       invalidateSimulatorSurface(canvasRef.current);
       refreshPaint();
     });
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["class", "data-theme"],
+      attributeFilter: ['class', 'data-theme'],
     });
     return () => observer.disconnect();
   }, [refreshPaint]);
@@ -743,7 +750,7 @@ export function SimulatorViewport({
           refused: input.refused ?? false,
           navigateModifierHeld: readHeldModifiers().meta,
         })
-      : "";
+      : '';
   }, [orbitPointer]);
 
   useEffect(() => {
@@ -779,7 +786,7 @@ export function SimulatorViewport({
 
   /** A pointer sample in canvas CSS pixels, against the box the press measured. */
   const sampleOf = (
-    kind: SimulatorPointerInput["kind"],
+    kind: SimulatorPointerInput['kind'],
     event: { clientX: number; clientY: number; shiftKey: boolean },
     drag: ToolDrag
   ): SimulatorPointerInput => ({
@@ -796,7 +803,11 @@ export function SimulatorViewport({
 
   /** Hand a gesture to the tool, measured against the canvas box its press landed in. */
   const deliver = (out: { gesture: SimulatorGesture | null }, drag: ToolDrag) => {
-    if (out.gesture) toolInputRef.current?.onGesture(out.gesture, { width: drag.box.width, height: drag.box.height });
+    if (out.gesture)
+      toolInputRef.current?.onGesture(out.gesture, {
+        width: drag.box.width,
+        height: drag.box.height,
+      });
   };
 
   /** Drop the orbit in flight, with nothing more of it applied. */
@@ -815,7 +826,7 @@ export function SimulatorViewport({
     // Said to the tool: a pull has to put the paper back.
     deliver(
       drag.engine.reduce(drag.state, {
-        kind: "cancel",
+        kind: 'cancel',
         point: { x: 0, y: 0 },
         shift: false,
         touch: drag.touch,
@@ -839,12 +850,12 @@ export function SimulatorViewport({
     const verdict = arbiterRef.current.down(event.nativeEvent);
     // A second finger turns the press into a pinch: whatever the first one
     // started — a box, an orbit — goes, and nothing of it is applied.
-    if (verdict.abort.includes("canvas")) {
+    if (verdict.abort.includes('canvas')) {
       abandonOrbit();
       abandonGesture();
     }
-    if (verdict.action !== "forward") {
-      if (verdict.action === "transform") event.currentTarget.setPointerCapture(event.pointerId);
+    if (verdict.action !== 'forward') {
+      if (verdict.action === 'transform') event.currentTarget.setPointerCapture(event.pointerId);
       return;
     }
 
@@ -862,7 +873,7 @@ export function SimulatorViewport({
     // What the orbit left: the context menu, a button nothing answers, or the
     // tool's gesture.
     const route = routeSimulatorPress(simulatorPressOf(event), input.mode);
-    if (route.kind !== "gesture" || !input.enabled) return;
+    if (route.kind !== 'gesture' || !input.enabled) return;
     // One press at a time, the other way round: an orbit still in flight stops.
     orbitPointer.cancel();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -872,10 +883,10 @@ export function SimulatorViewport({
       engine: route.engine,
       state: route.engine.initialState,
       box: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-      touch: event.pointerType === "touch",
+      touch: event.pointerType === 'touch',
       grabsPaper: route.grabsPaper ?? false,
     };
-    const out = drag.engine.reduce(drag.state, sampleOf("down", event, drag));
+    const out = drag.engine.reduce(drag.state, sampleOf('down', event, drag));
     drag.state = out.state;
     dragRef.current = drag;
     showMarquee(out.preview?.marquee ?? null, drag.box);
@@ -886,17 +897,17 @@ export function SimulatorViewport({
   const handlePointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (toolInputRef.current && arbiterRef.current) {
       const verdict = arbiterRef.current.move(event.nativeEvent);
-      if (verdict.action === "transform") {
+      if (verdict.action === 'transform') {
         // A pinch zooms, as the wheel does. The orbit camera has no pan.
         zoomBy(verdict.transform.scale);
         return;
       }
-      if (verdict.action === "ignore") return;
+      if (verdict.action === 'ignore') return;
     }
     if (orbitPointer.move(event)) return;
     const drag = dragRef.current;
     if (drag?.pointerId !== event.pointerId) return;
-    const out = drag.engine.reduce(drag.state, sampleOf("move", event, drag));
+    const out = drag.engine.reduce(drag.state, sampleOf('move', event, drag));
     drag.state = out.state;
     showMarquee(out.preview?.marquee ?? null, drag.box);
     deliver(out, drag);
@@ -906,7 +917,7 @@ export function SimulatorViewport({
     const input = toolInputRef.current;
     if (input && arbiterRef.current) {
       const verdict = arbiterRef.current.up(event.nativeEvent);
-      if (verdict.action === "ignore") {
+      if (verdict.action === 'ignore') {
         releaseCapture(event.pointerId);
         return;
       }
@@ -919,11 +930,19 @@ export function SimulatorViewport({
     if (drag?.pointerId !== event.pointerId) return;
     releaseCapture(event.pointerId);
     dragRef.current = null;
-    const kind = event.type === "pointercancel" ? "cancel" : "up";
+    const kind = event.type === 'pointercancel' ? 'cancel' : 'up';
     const out = drag.engine.reduce(drag.state, sampleOf(kind, event, drag));
     showMarquee(null);
     deliver(out, drag);
     updateCursor();
+  };
+
+  // The followed press's capture lost with no release to come (a native menu
+  // can take it): the orbit ends there, or whoever waits for its release
+  // (`onOrbitGesture`) would wait for ever. After a release the browser
+  // reports the capture lost as well, and the orbit follows nothing by then.
+  const handleLostPointerCapture = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (orbitPointer.up(event)) updateCursor();
   };
 
   // Whether a double click resets the view is the orbit policy's to say: under
@@ -958,8 +977,8 @@ export function SimulatorViewport({
       zoomBy(simulatorWheelZoomFactor(event.deltaY));
     };
 
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-    return () => canvas.removeEventListener("wheel", onWheel);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
   }, [canvasKey, zoomBy]);
 
   return (
@@ -981,6 +1000,7 @@ export function SimulatorViewport({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
+        onLostPointerCapture={handleLostPointerCapture}
         onDoubleClick={handleDoubleClick}
       />
       {toolInput && <div ref={marqueeRef} className={styles.marquee} hidden aria-hidden="true" />}

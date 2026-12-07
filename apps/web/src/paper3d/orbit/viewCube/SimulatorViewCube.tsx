@@ -85,6 +85,12 @@ export interface SimulatorViewCubeProps {
    */
   onRoll?: (roll: number) => void;
   /**
+   * The ring was taken hold of (`true`) or let go (`false`), as a drag of the
+   * cube says through `orbit`: a surface that captures the view once it rests
+   * waits for the ring too.
+   */
+  onRollGesture?: (active: boolean) => void;
+  /**
    * Turning the model by dragging — the same gesture the canvas behind offers,
    * so a drag that starts on the cube is the drag it would have been anywhere
    * else. Grabbing the cube and turning it is what most people try first.
@@ -144,6 +150,7 @@ export function SimulatorViewCube({
   interactive,
   onSnap,
   onRoll,
+  onRollGesture,
   orbit,
 }: SimulatorViewCubeProps) {
   const { t } = useTranslation();
@@ -153,9 +160,7 @@ export function SimulatorViewCube({
   // Compared before writing, so the six `data-hidden` attributes are touched
   // when a face crosses the horizon rather than on every frame of a drag.
   const visibleRef = useRef<number | null>(null);
-  const dragRef = useRef<{ pointerId: number; x: number; y: number; turned: boolean } | null>(
-    null
-  );
+  const dragRef = useRef<{ pointerId: number; x: number; y: number; turned: boolean } | null>(null);
   // Set when a drag ends, and cleared by the press it swallows.
   const swallowPressRef = useRef(false);
   // The viewpoint currently lit, so the previous one can be put out.
@@ -268,6 +273,7 @@ export function SimulatorViewCube({
     // the first move.
     ringDragRef.current.angle = ringAngle(event);
     event.currentTarget.setPointerCapture?.(event.pointerId);
+    onRollGesture?.(true);
   };
 
   const handleRingPointerMove = (event: ReactPointerEvent<SVGCircleElement>) => {
@@ -283,10 +289,14 @@ export function SimulatorViewCube({
     onRoll?.(normalizeAngle(drag.roll));
   };
 
+  // A release, a cancel, or the capture lost with no release to come (a native
+  // menu can take it): each ends the grab. After a release the browser reports
+  // the capture lost as well, and finds no grab left to end.
   const handleRingPointerEnd = (event: ReactPointerEvent<SVGCircleElement>) => {
     if (ringDragRef.current?.pointerId !== event.pointerId) return;
     event.stopPropagation();
     ringDragRef.current = null;
+    onRollGesture?.(false);
     track(ANALYTICS_EVENTS.simulatorViewRolled, { input: 'ring' });
   };
 
@@ -353,6 +363,16 @@ export function SimulatorViewCube({
     orbit.end();
   };
 
+  // The face's capture lost with no release to come (a native menu can take
+  // it), bubbled here from the face that held it: the drag ends, and no click
+  // follows for it to swallow. After a release the browser reports the capture
+  // lost as well, and finds no drag left to end.
+  const handleLostPointerCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    orbit.end();
+  };
+
   // A wheel over the cube would otherwise reach the page rather than the canvas
   // behind it, and a trackpad pinch — reported as ctrl+wheel — would zoom the
   // whole app. The canvas claims its own wheel the same way and for the same
@@ -375,6 +395,7 @@ export function SimulatorViewCube({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
+      onLostPointerCapture={handleLostPointerCapture}
       // `out` then `over` is the order the browser sends these in, so moving
       // between two cells puts the old viewpoint out and lights the new one with
       // nothing in between. A captured drag reports both against the face it
@@ -430,6 +451,7 @@ export function SimulatorViewCube({
             onPointerMove={handleRingPointerMove}
             onPointerUp={handleRingPointerEnd}
             onPointerCancel={handleRingPointerEnd}
+            onLostPointerCapture={handleRingPointerEnd}
             onKeyDown={handleRingKeyDown}
           />
         </svg>

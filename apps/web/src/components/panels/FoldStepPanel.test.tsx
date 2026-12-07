@@ -6,7 +6,9 @@ const menu = vi.hoisted(() => ({ handleMenuAction: vi.fn() }));
 vi.mock('../../commands/menuActions', () => ({ handleMenuAction: menu.handleMenuAction }));
 
 /** The app's session is the worker-bound one; these tests hand the pane one over a fake engine. */
-const app = vi.hoisted(() => ({ session: null as import('../../fold/session/foldSession').FoldSession | null }));
+const app = vi.hoisted(() => ({
+  session: null as import('../../fold/session/foldSession').FoldSession | null,
+}));
 vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../store/workspaceStore/foldSession')>()),
   foldSession: () => {
@@ -20,7 +22,11 @@ import type { FoldEngineCalls } from '../../fold/engine/foldEngineCalls';
 import { diagonalHalfScene, squareScene } from '../../fold/sequence/foldScene.fixtures';
 import { clearFoldStateFrames } from '../../fold/sequence/useFoldStateFrames';
 import { createFoldSession } from '../../fold/session/foldSession';
-import { fakeFoldEngine, inProcessFoldRuntime, settle } from '../../fold/session/foldSession.fixtures';
+import {
+  fakeFoldEngine,
+  inProcessFoldRuntime,
+  settle,
+} from '../../fold/session/foldSession.fixtures';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { TooltipProvider } from '../ui/Tooltip';
@@ -106,7 +112,12 @@ describe('the Fold Step pane', () => {
     });
     expect(host.querySelector('h3')?.textContent).toBe('Step 1');
     expect(host.textContent).toContain('Valley fold along the line drawn, through all layers.');
-    expect(rows()).toMatchObject({ Operation: 'Valley fold', Layers: '1', Changes: 'Adds 1 crease (0 M, 1 V)', Valley: '1' });
+    expect(rows()).toMatchObject({
+      Operation: 'Valley fold',
+      Layers: '1',
+      Changes: 'Adds 1 crease (0 M, 1 V)',
+      Valley: '1',
+    });
   });
 
   it('shows none of a step’s note, which the sequence keeps', async () => {
@@ -138,7 +149,9 @@ describe('the Fold Step pane', () => {
       await app.session!.commitStep(valleyAt(0.5));
       await app.session!.commitStep(valleyAt(0.25));
       await settle();
-      useWorkspaceStore.getState().moveFoldCursor(useWorkspaceStore.getState().foldSequences[0]!.document.steps[0]!.id);
+      useWorkspaceStore
+        .getState()
+        .moveFoldCursor(useWorkspaceStore.getState().foldSequences[0]!.document.steps[0]!.id);
       await settle();
     });
     expect(host.textContent).toContain('You are at step 1 of 2: folding here starts a new branch.');
@@ -149,7 +162,9 @@ describe('the Fold Step pane', () => {
       await app.session!.preview(valleyAt(0.5));
       await settle();
     });
-    const pending = [...host.querySelectorAll('[role="group"]')].find((group) => group.getAttribute('aria-label') === 'Pending fold');
+    const pending = [...host.querySelectorAll('[role="group"]')].find(
+      (group) => group.getAttribute('aria-label') === 'Pending fold'
+    );
     expect(pending?.textContent).toContain('Valley fold along the line drawn, through all layers.');
     expect(pending?.textContent).toContain('Adds 1 crease (0 M, 1 V)');
 
@@ -157,7 +172,9 @@ describe('the Fold Step pane', () => {
       await app.session!.preview({ ...valleyAt(0.5), kind: 'mountain' });
       await settle();
     });
-    expect(host.textContent).toContain('Resolve the issue in the tool window to see the creases it makes.');
+    expect(host.textContent).toContain(
+      'Resolve the issue in the tool window to see the creases it makes.'
+    );
   });
 
   it('says what an import is: where it came from and the pattern it brings, with no change to list', async () => {
@@ -196,7 +213,10 @@ describe('the Fold Step pane', () => {
 
   it('shows a step whose parent is no longer held without its summary, and reports nothing', async () => {
     stepSummary = () => {
-      throw { code: 'parent_released', message: 'state 3 was folded from state 2, which has been released' };
+      throw {
+        code: 'parent_released',
+        message: 'state 3 was folded from state 2, which has been released',
+      };
     };
     await act(async () => {
       await app.session!.commitStep(valleyAt(0.5));

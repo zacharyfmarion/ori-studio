@@ -62,7 +62,12 @@ export function prepareFoldModel(
   const edgesFacet = fold.edges_vertices.map(([a, b]) => facetKeys.has(edgeKey(a, b)));
 
   return {
-    fold: { ...fold, faces_edges: facesEdges, edges_faces: edgesFaces, [EDGES_FACET_KEY]: edgesFacet },
+    fold: {
+      ...fold,
+      faces_edges: facesEdges,
+      edges_faces: edgesFaces,
+      [EDGES_FACET_KEY]: edgesFacet,
+    },
     vertexCount,
     edgeCount: fold.edges_vertices.length,
     faceCount: fold.faces_vertices.length,
@@ -154,7 +159,9 @@ function normalizeFold(
     const assignment = fold.edges_assignment?.[index] ?? 'U';
     const angle = fold.edges_foldAngle?.[index];
     if (typeof angle === 'number' || angle === null) return angle;
-    return options.foldUseAngles === false ? assignmentFoldAngle(assignment) : assignmentFoldAngle(assignment);
+    return options.foldUseAngles === false
+      ? assignmentFoldAngle(assignment)
+      : assignmentFoldAngle(assignment);
   });
 
   // Canonicalise before triangulating. A crease drawn in two collinear strokes is
@@ -315,9 +322,7 @@ function mergeEdge(
     diagnostics.warnings.push(`incompatible fold angles merged: ${JSON.stringify(angles)}`);
   }
   const set = angles.filter((angle): angle is number => Boolean(angle));
-  const mergedAngle = set.length
-    ? set.reduce((sum, angle) => sum + angle, 0) / set.length
-    : null;
+  const mergedAngle = set.length ? set.reduce((sum, angle) => sum + angle, 0) / set.length : null;
   // The earlier half, so the inherited extension data is deterministic.
   const source = edgeSources[Math.min(halves[0]!, halves[1]!)]!;
 
@@ -449,8 +454,12 @@ function removeDegenerateGeometry(fold: FoldDocument, diagnostics: SimulatorDiag
     const a = coords[face[0]!]!;
     const b = coords[face[1]!]!;
     const c = coords[face[2]!]!;
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const ux = b[0] - a[0],
+      uy = b[1] - a[1],
+      uz = b[2] - a[2];
+    const vx = c[0] - a[0],
+      vy = c[1] - a[1],
+      vz = c[2] - a[2];
     const cx = uy * vz - uz * vy;
     const cy = uz * vx - ux * vz;
     const cz = ux * vy - uy * vx;
@@ -661,16 +670,26 @@ function inCircumcircle(coords: number[], a: number, b: number, c: number, d: nu
 
   const dx = coords[d * 2]!;
   const dy = coords[d * 2 + 1]!;
-  const ax = coords[a * 2]! - dx, ay = coords[a * 2 + 1]! - dy;
-  const bx = coords[second * 2]! - dx, by = coords[second * 2 + 1]! - dy;
-  const cx = coords[third * 2]! - dx, cy = coords[third * 2 + 1]! - dy;
+  const ax = coords[a * 2]! - dx,
+    ay = coords[a * 2 + 1]! - dy;
+  const bx = coords[second * 2]! - dx,
+    by = coords[second * 2 + 1]! - dy;
+  const cx = coords[third * 2]! - dx,
+    cy = coords[third * 2 + 1]! - dy;
 
   const determinant =
     (ax * ax + ay * ay) * (bx * cy - by * cx) -
     (bx * bx + by * by) * (ax * cy - ay * cx) +
     (cx * cx + cy * cy) * (ax * by - ay * bx);
 
-  const scale = Math.max(Math.abs(ax), Math.abs(ay), Math.abs(bx), Math.abs(by), Math.abs(cx), Math.abs(cy));
+  const scale = Math.max(
+    Math.abs(ax),
+    Math.abs(ay),
+    Math.abs(bx),
+    Math.abs(by),
+    Math.abs(cx),
+    Math.abs(cy)
+  );
   return determinant > scale ** 4 * 1e-9;
 }
 
@@ -724,9 +743,12 @@ function ringSignedArea(coords: number[]): number {
 }
 
 function triangleSignedArea(coords: number[], a: number, b: number, c: number): number {
-  const ax = coords[a * 2]!, ay = coords[a * 2 + 1]!;
-  const bx = coords[b * 2]!, by = coords[b * 2 + 1]!;
-  const cx = coords[c * 2]!, cy = coords[c * 2 + 1]!;
+  const ax = coords[a * 2]!,
+    ay = coords[a * 2 + 1]!;
+  const bx = coords[b * 2]!,
+    by = coords[b * 2 + 1]!;
+  const cx = coords[c * 2]!,
+    cy = coords[c * 2 + 1]!;
   return ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) / 2;
 }
 
@@ -813,8 +835,12 @@ function crossMagnitude(fold: FoldDocument, triangle: number[]): number {
   const a = normalizePoint(fold.vertices_coords[triangle[0] ?? 0] ?? []);
   const b = normalizePoint(fold.vertices_coords[triangle[1] ?? 0] ?? []);
   const c = normalizePoint(fold.vertices_coords[triangle[2] ?? 0] ?? []);
-  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-  const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  const ux = b[0] - a[0],
+    uy = b[1] - a[1],
+    uz = b[2] - a[2];
+  const vx = c[0] - a[0],
+    vy = c[1] - a[1],
+    vz = c[2] - a[2];
   return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
 }
 

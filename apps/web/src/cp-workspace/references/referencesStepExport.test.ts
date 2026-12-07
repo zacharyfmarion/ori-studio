@@ -1,9 +1,16 @@
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PAPER_PAGE, DEFAULT_PAPER_SIZE_MM, type PaperPage } from '../../lib/paper/paperPage';
+import {
+  DEFAULT_PAPER_PAGE,
+  DEFAULT_PAPER_SIZE_MM,
+  type PaperPage,
+} from '../../lib/paper/paperPage';
 import { DEFAULT_PAPER_STYLE, type PaperStyle } from '../../lib/paper/paperStyle';
 import { PT_PER_MM, mmToCssPx, pageMarginPt } from '../../lib/paper/paperSvg';
-import type { StepDiagramModel, StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
+import type {
+  StepDiagramModel,
+  StepDiagramPrimitive,
+} from '../../lib/stepDiagram/stepDiagramModel';
 import { paperSceneToSvg } from '../../lib/paper/paperSvg';
 import {
   referencesStepDiagramMarks,
@@ -119,7 +126,12 @@ describe('a step’s page', () => {
       },
       valleyDiagramCreases: { width: 0.9, color: '#0000d2', dash: null, cap: 'butt' },
     };
-    const valley: StepDiagramPrimitive = { ...MOUNTAIN, from: [200, 0], to: [200, 400], style: 'valley' };
+    const valley: StepDiagramPrimitive = {
+      ...MOUNTAIN,
+      from: [200, 0],
+      to: [200, 400],
+      style: 'valley',
+    };
     const { svg } = paint(model(MOUNTAIN, valley), { style });
     expect(svg).toMatch(
       /stroke="#0000d1" stroke-width="0.60"[^>]*stroke-linecap="round"[^>]*stroke-dasharray="1.80 0.60"/
@@ -141,9 +153,18 @@ describe('a step’s page', () => {
         color: '#000002',
         width: 0.5,
       },
-      valleyDiagramCreases: { ...DEFAULT_PAPER_STYLE.valleyDiagramCreases, color: '#000003', width: 1.25 },
+      valleyDiagramCreases: {
+        ...DEFAULT_PAPER_STYLE.valleyDiagramCreases,
+        color: '#000003',
+        width: 1.25,
+      },
     };
-    const valley: StepDiagramPrimitive = { ...MOUNTAIN, from: [200, 0], to: [200, 400], style: 'valley' };
+    const valley: StepDiagramPrimitive = {
+      ...MOUNTAIN,
+      from: [200, 0],
+      to: [200, 400],
+      style: 'valley',
+    };
     const { svg } = paint(model(MOUNTAIN, valley), { style });
     const widthsOf = (color: string) =>
       [...svg.matchAll(new RegExp(`stroke="${color}" stroke-width="([^"]+)"`, 'g'))].map((match) =>
@@ -203,8 +224,21 @@ describe('referencesStepDiagramMarks', () => {
   const VALLEY_ARC: StepDiagramPrimitive = { ...HIGHLIGHT_ARC, style: 'valley' };
   const POINT: StepDiagramPrimitive = { kind: 'point', at: [0, 0], style: 'highlight' };
   /** A letter well off the paper, which widens the page to hold it. */
-  const OFF_SHEET: StepDiagramPrimitive = { kind: 'label', at: [-80, 200], text: 'B', style: 'normal' };
-  const EVERYTHING = model(MOUNTAIN, HIGHLIGHT, HIGHLIGHT_ARC, VALLEY_ARC, POINT, LETTER, OFF_SHEET);
+  const OFF_SHEET: StepDiagramPrimitive = {
+    kind: 'label',
+    at: [-80, 200],
+    text: 'B',
+    style: 'normal',
+  };
+  const EVERYTHING = model(
+    MOUNTAIN,
+    HIGHLIGHT,
+    HIGHLIGHT_ARC,
+    VALLEY_ARC,
+    POINT,
+    LETTER,
+    OFF_SHEET
+  );
   const sceneOf = (diagram: StepDiagramModel) =>
     referencesStepScene(diagram, {
       style: DEFAULT_PAPER_STYLE,
@@ -215,7 +249,9 @@ describe('referencesStepDiagramMarks', () => {
     });
 
   it('is the diagram itself with every mark shown', () => {
-    expect(referencesStepDiagramMarks(EVERYTHING, { letters: true, highlights: true })).toBe(EVERYTHING);
+    expect(referencesStepDiagramMarks(EVERYTHING, { letters: true, highlights: true })).toBe(
+      EVERYTHING
+    );
   });
 
   it('takes out the letters alone, keeping the points they name', () => {
@@ -233,7 +269,9 @@ describe('referencesStepDiagramMarks', () => {
 
   it('leaves no room on the page for a letter it took out', () => {
     const lettered = model(MOUNTAIN, OFF_SHEET);
-    const without = sceneOf(referencesStepDiagramMarks(lettered, { letters: false, highlights: true }));
+    const without = sceneOf(
+      referencesStepDiagramMarks(lettered, { letters: false, highlights: true })
+    );
     // The letter widened the page; without it the page is the letterless diagram's.
     expect(sceneOf(lettered).bounds.minX).toBeLessThan(without.bounds.minX);
     expect(without).toEqual(sceneOf(model(MOUNTAIN)));
@@ -241,7 +279,9 @@ describe('referencesStepDiagramMarks', () => {
 
   it('draws no highlight when it is off', () => {
     const highlighted = model(MOUNTAIN, HIGHLIGHT);
-    const without = sceneOf(referencesStepDiagramMarks(highlighted, { letters: true, highlights: false }));
+    const without = sceneOf(
+      referencesStepDiagramMarks(highlighted, { letters: true, highlights: false })
+    );
     expect(without).toEqual(sceneOf(model(MOUNTAIN)));
     expect(sceneOf(highlighted)).not.toEqual(without);
   });
@@ -268,8 +308,9 @@ describe('a sequence step on the page', () => {
     options: { style?: PaperStyle; showAux?: boolean | null } = {}
   ) =>
     [
-      ...paint(diagram, { style: options.style ?? style, showAux: options.showAux })
-        .svg.matchAll(/<line\s([^>]*)\/>/g),
+      ...paint(diagram, { style: options.style ?? style, showAux: options.showAux }).svg.matchAll(
+        /<line\s([^>]*)\/>/g
+      ),
     ].filter((match) => match[1]!.includes(`stroke="${AUX}"`)).length;
 
   // The canvas has the document's own creases under the overlay, so the
@@ -330,7 +371,10 @@ describe('referencesStepExportName', () => {
 });
 
 describe('referencesStepEntryName', () => {
-  const step = (number: number): ReferencesStepExportSubject => ({ kind: 'step', step: number - 1 });
+  const step = (number: number): ReferencesStepExportSubject => ({
+    kind: 'step',
+    step: number - 1,
+  });
   const turnOver = (after: number): ReferencesStepExportSubject => ({ kind: 'turn-over', after });
 
   it('leads with the card’s place, zero-padded to the set’s size, so a file browser sorts the strip', () => {
@@ -382,7 +426,9 @@ describe('referencesStepEntryName', () => {
 describe('referencesStepsArchiveName', () => {
   it('names the sequence’s archive for the workspace, whichever card is on show', () => {
     expect(referencesStepsArchiveName('Crane', { kind: 'step', step: 3 })).toBe('Crane steps');
-    expect(referencesStepsArchiveName('Crane', { kind: 'turn-over', after: 2 })).toBe('Crane steps');
+    expect(referencesStepsArchiveName('Crane', { kind: 'turn-over', after: 2 })).toBe(
+      'Crane steps'
+    );
   });
 
   it('names a candidate’s archive for the candidate too', () => {

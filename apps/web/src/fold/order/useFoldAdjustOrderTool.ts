@@ -10,7 +10,10 @@ import { foldImportView } from '../io/foldImportLayerOrder';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { foldTools, type FoldToolState } from '../tools/foldToolState';
 import { foldAdjustOrderChosen, foldAdjustOrderRequest } from './adjustOrderRequest';
-import type { FoldAdjustOrderUnavailable, FoldAdjustOrderWindowView } from './adjustOrderToolWindow';
+import type {
+  FoldAdjustOrderUnavailable,
+  FoldAdjustOrderWindowView,
+} from './adjustOrderToolWindow';
 
 /** Adjust order while it is in hand: what its window shows, and its one verb. */
 export interface FoldAdjustOrderTool {
@@ -23,7 +26,9 @@ export interface FoldAdjustOrderTool {
 const NEEDS_3D = 'fold_needs_3d';
 
 /** Why an opening refused, as the window says it. */
-function unavailableOf(outcome: FoldEngineOutcome<FoldAdjustOrderOpening>): FoldAdjustOrderUnavailable | null {
+function unavailableOf(
+  outcome: FoldEngineOutcome<FoldAdjustOrderOpening>
+): FoldAdjustOrderUnavailable | null {
   if (outcome.status === 'ok') return null;
   const reason = (outcome.refusal as { readonly reason?: unknown }).reason;
   return reason === NEEDS_3D ? 'not_flat' : 'unreadable';
@@ -43,7 +48,10 @@ function unavailableOf(outcome: FoldEngineOutcome<FoldAdjustOrderOpening>): Fold
  *
  * Null while another tool is in hand.
  */
-export function useFoldAdjustOrderTool(session: FoldSessionSurface, tools: FoldToolState): FoldAdjustOrderTool | null {
+export function useFoldAdjustOrderTool(
+  session: FoldSessionSurface,
+  tools: FoldToolState
+): FoldAdjustOrderTool | null {
   const active = tools.tool === 'adjust-order';
   const handle = active ? session.cursor.state : null;
   const atSheet = session.cursorId === null;
@@ -51,13 +59,17 @@ export function useFoldAdjustOrderTool(session: FoldSessionSurface, tools: FoldT
   const { withState } = session;
 
   // --- The opening of the step on screen, asked once per state while the tool is in hand.
-  const [opening, setOpening] = useState<{ key: string; outcome: FoldEngineOutcome<FoldAdjustOrderOpening> | null } | null>(null);
+  const [opening, setOpening] = useState<{
+    key: string;
+    outcome: FoldEngineOutcome<FoldAdjustOrderOpening> | null;
+  } | null>(null);
   useEffect(() => {
     if (!active || !handle || key === null || atSheet) return undefined;
     let current = true;
     void withState(handle, (engine, state) => engine.adjustOrderOpening(state)).then(
       (answer) => {
-        if (current) setOpening({ key, outcome: answer.status === 'answered' ? answer.value : null });
+        if (current)
+          setOpening({ key, outcome: answer.status === 'answered' ? answer.value : null });
       },
       (error: unknown) => {
         reportError(error, { surface: 'fold:adjust-order-opening' });
@@ -102,7 +114,9 @@ export function useFoldAdjustOrderTool(session: FoldSessionSurface, tools: FoldT
     void (async () => {
       try {
         const request = foldAdjustOrderRequest(ready, foldImportView(useWorkspaceStore.getState()));
-        const chosen = foldAdjustOrderChosen(await openLayerOrderDialog(request, { signal: asked.signal }));
+        const chosen = foldAdjustOrderChosen(
+          await openLayerOrderDialog(request, { signal: asked.signal })
+        );
         // Cancel, an Apply that changed nothing, or the tool put down under the dialog: no step.
         if (!chosen || asked.signal.aborted) return;
         const fold = foldSession();

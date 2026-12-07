@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { FoldedFigurePlacement, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  FoldedFigurePlacement,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import { cpModelToSvg } from '../../lib/creasePatternViewport';
 import type { Point } from '../../lib/geometry';
 import { applyFoldedPlacementToPoint } from '../adapters/cpFoldedToScene';
@@ -48,12 +51,20 @@ describe('a re-held figure’s place on the canvas', () => {
     const after = rebasedPlacement(before, pivotBefore, pivotAfter, fit);
     for (const q of POINTS) {
       const old = turn(q, fit.angle, fit.translation);
-      expectNear(applyFoldedPlacementToPoint(q, after, pivotAfter), applyFoldedPlacementToPoint(old, before, pivotBefore));
+      expectNear(
+        applyFoldedPlacementToPoint(q, after, pivotAfter),
+        applyFoldedPlacementToPoint(old, before, pivotBefore)
+      );
     }
   });
 
   it('fits two folds’ scenes corner by corner, in the coordinates a placement moves', () => {
-    const face = (outline: Point[], points: number[]) => ({ outline, points, front_up: true, edges: [] });
+    const face = (outline: Point[], points: number[]) => ({
+      outline,
+      points,
+      front_up: true,
+      edges: [],
+    });
     const square: Point[] = [
       { x: 0, y: 0 },
       { x: 2, y: 0 },
@@ -61,7 +72,9 @@ describe('a re-held figure’s place on the canvas', () => {
       { x: 0, y: 1 },
     ];
     const angle = Math.PI / 2;
-    const before: Pick<OristudioCpFoldedPaperScene, 'faces'> = { faces: [face(square, [0, 1, 2, 3])] };
+    const before: Pick<OristudioCpFoldedPaperScene, 'faces'> = {
+      faces: [face(square, [0, 1, 2, 3])],
+    };
     // The same face turned a quarter and moved, its corners listed from another one.
     const moved = square.map((p) => turn(p, angle, { x: 5, y: 5 }));
     const after: Pick<OristudioCpFoldedPaperScene, 'faces'> = {

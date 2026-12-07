@@ -6,7 +6,11 @@ import type { OristudioCpDocumentState } from '../engine/oristudioCpTypes';
 import * as fileServiceModule from '../platform/fileService';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import type { DiagramPoseAction } from './actions/diagramPoseActions';
-import { diagramStepChoice, diagramStepCommand, type DiagramStepAction } from './actions/diagramActions';
+import {
+  diagramStepChoice,
+  diagramStepCommand,
+  type DiagramStepAction,
+} from './actions/diagramActions';
 import { cpDocument, TWO_SQUARES } from './capture/capture.fixtures';
 import { createDiagram, insertSteps, type DiagramStep } from './document/diagramDocument';
 import { cpStep, scenePicture } from './document/diagramSteps.fixtures';
@@ -108,10 +112,16 @@ describe('insertDiagramStepBeside', () => {
 describe('Show as, by the surface it is chosen on', () => {
   it('says the card’s menu for the menu’s verbs and the Step pane for the pane’s', () => {
     useWorkspaceStore.setState({
-      diagram: insertSteps(createDiagram({ title: 'Ways' }), [cpStep('step-l', { mode: 'crease-pattern', rotationDeg: 0 })], 0),
+      diagram: insertSteps(
+        createDiagram({ title: 'Ways' }),
+        [cpStep('step-l', { mode: 'crease-pattern', rotationDeg: 0 })],
+        0
+      ),
     });
     const choose = (actions: readonly DiagramStepAction[]) =>
-      diagramStepChoice(actions, 'show-as')!.options.find((option) => option.id === 'folded')!.run();
+      diagramStepChoice(actions, 'show-as')!
+        .options.find((option) => option.id === 'folded')!
+        .run();
     choose(diagramStepActions('step-l', t));
     expect(capture.showLinkedStepAs).toHaveBeenLastCalledWith('step-l', 'folded', 'card');
 
@@ -138,11 +148,18 @@ describe('Refresh on a flat fold captured before its faces on the paper were kep
     useWorkspaceStore.setState({
       diagram: insertSteps(
         createDiagram({ title: 'Faces' }),
-        [cpStep('step-older', FLAT), cpStep('step-kept', FLAT, { ...scenePicture(), paperFaces: '{"points":[],"rings":[],"levels":[]}' })],
+        [
+          cpStep('step-older', FLAT),
+          cpStep('step-kept', FLAT, {
+            ...scenePicture(),
+            paperFaces: '{"points":[],"rings":[],"levels":[]}',
+          }),
+        ],
         0
       ),
     });
-    const refresh = (actions: readonly DiagramStepAction[]) => diagramStepCommand(actions, 'refresh-picture');
+    const refresh = (actions: readonly DiagramStepAction[]) =>
+      diagramStepCommand(actions, 'refresh-picture');
     expect(refresh(diagramStepActions('step-older', t))?.disabled).toBe(false);
     expect(refresh(diagramStepActions('step-kept', t))).toMatchObject({
       disabled: true,
@@ -178,14 +195,24 @@ describe('Refresh on a folded step linked before its link kept its drawn lines',
     const faces = { ...scenePicture(), paperFaces: '{"points":[],"rings":[],"levels":[]}' };
     const older = cpStep('step-older', FLAT, faces);
     const kept = cpStep('step-kept', FLAT, faces);
-    const tracked = { ...kept, source: { ...kept.source!, drawnFingerprint: 'rc1:drawn' } } as DiagramStep;
+    const tracked = {
+      ...kept,
+      source: { ...kept.source!, drawnFingerprint: 'rc1:drawn' },
+    } as DiagramStep;
     const open = (lines = TWO_SQUARES) =>
       useWorkspaceStore.setState({
-        oristudioCpDocument: { handle: 1, document: cpDocument(lines), geometry: null } as unknown as OristudioCpDocumentState,
+        oristudioCpDocument: {
+          handle: 1,
+          document: cpDocument(lines),
+          geometry: null,
+        } as unknown as OristudioCpDocumentState,
       });
-    useWorkspaceStore.setState({ diagram: insertSteps(createDiagram({ title: 'Aux' }), [older, tracked], 0) });
+    useWorkspaceStore.setState({
+      diagram: insertSteps(createDiagram({ title: 'Aux' }), [older, tracked], 0),
+    });
     open();
-    const refresh = (actions: readonly DiagramStepAction[]) => diagramStepCommand(actions, 'refresh-picture');
+    const refresh = (actions: readonly DiagramStepAction[]) =>
+      diagramStepCommand(actions, 'refresh-picture');
     expect(refresh(diagramStepActions('step-older', t))?.disabled).toBe(false);
     expect(refresh(diagramStepActions('step-kept', t))).toMatchObject({
       disabled: true,
@@ -250,12 +277,17 @@ describe('the Diagram’s analytics', () => {
 
   it('counts an export once a file is written, by its format', async () => {
     const stepId = pictureStep();
-    const saved = vi.fn(async (options: { suggestedName: string }) => ({ name: options.suggestedName, path: null }));
+    const saved = vi.fn(async (options: { suggestedName: string }) => ({
+      name: options.suggestedName,
+      path: null,
+    }));
     vi.spyOn(fileServiceModule, 'getFileService').mockReturnValue({
       saveTextFile: saved,
     } as unknown as ReturnType<typeof fileServiceModule.getFileService>);
     diagramStepCommand(diagramStepActions(stepId, t), 'export-picture')?.run();
-    await vi.waitFor(() => expect(analytics.trackDiagramPictureExported).toHaveBeenCalledWith('svg'));
+    await vi.waitFor(() =>
+      expect(analytics.trackDiagramPictureExported).toHaveBeenCalledWith('svg')
+    );
   });
 
   it('counts a pose verb by its action and the picture’s kind', () => {

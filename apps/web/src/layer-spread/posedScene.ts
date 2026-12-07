@@ -9,7 +9,7 @@ export function posedSpreadScene(
   rotationDeg: number,
   spread: LayerSpreadOptions,
   scale: number,
-  presentation?: SpreadPresentation,
+  presentation?: SpreadPresentation
 ) {
   const turn = turnClockwise(rotationDeg);
   return foldedFlatPaperScene(view.scene, {

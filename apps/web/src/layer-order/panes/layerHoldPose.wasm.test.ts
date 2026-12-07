@@ -15,7 +15,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { OristudioCpFoldedFigureResult, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedFigureResult,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import { initCpWasm } from '../../engine/oristudioCpTestSupport';
 import {
   folded_figure_fold,
@@ -45,7 +48,13 @@ interface Folded {
 
 /** `document` folded from the kernel's face `startingFaceId` (from 1), both sides drawn. */
 function foldFrom(document: number, startingFaceId: number): Folded {
-  const result = folded_figure_fold(document, startingFaceId, 'Order5', undefined, 0) as OristudioCpFoldedFigureResult;
+  const result = folded_figure_fold(
+    document,
+    startingFaceId,
+    'Order5',
+    undefined,
+    0
+  ) as OristudioCpFoldedFigureResult;
   const front = folded_figure_paper_scene(result.handle) as OristudioCpFoldedPaperScene | null;
   folded_figure_set_model(result.handle, { ...result.snapshot.model, state: 'Back1' });
   const back = folded_figure_paper_scene(result.handle) as OristudioCpFoldedPaperScene | null;
@@ -55,7 +64,11 @@ function foldFrom(document: number, startingFaceId: number): Folded {
 }
 
 /** How far `posed`, turned `turnDeg` clockwise, lies from `held`, one translation taken out. */
-function offTranslation(posed: OristudioCpFoldedPaperScene, held: OristudioCpFoldedPaperScene, turnDeg: number): number {
+function offTranslation(
+  posed: OristudioCpFoldedPaperScene,
+  held: OristudioCpFoldedPaperScene,
+  turnDeg: number
+): number {
   const turn = turnClockwise(turnDeg);
   let offset: Point | null = null;
   let worst = 0;
@@ -91,9 +104,12 @@ describe.skipIf(!existsSync(CP_WASM))('Hold still poses against the CP kernel', 
     expect(faceSheetTurn(front, 0)).toEqual({ mirrored: false, turnDeg: 0 });
     // The measured maps from face 1's frame, by kernel id: 2, 4, 9 mirrored a quarter turn; 8, 10 turned back a quarter.
     const read = (id: number) => faceSheetTurn(front, id - 1);
-    for (const id of [2, 4, 9]) expect(read(id), `face ${id}`).toEqual({ mirrored: true, turnDeg: 90 });
-    for (const id of [8, 10]) expect(read(id), `face ${id}`).toEqual({ mirrored: false, turnDeg: 270 });
-    for (const id of [5, 7]) expect(read(id), `face ${id}`).toEqual({ mirrored: true, turnDeg: 180 });
+    for (const id of [2, 4, 9])
+      expect(read(id), `face ${id}`).toEqual({ mirrored: true, turnDeg: 90 });
+    for (const id of [8, 10])
+      expect(read(id), `face ${id}`).toEqual({ mirrored: false, turnDeg: 270 });
+    for (const id of [5, 7])
+      expect(read(id), `face ${id}`).toEqual({ mirrored: true, turnDeg: 180 });
   });
 
   it('every face’s pose is the kernel’s fold from that face, from the side it shows its front from', () => {
@@ -104,12 +120,20 @@ describe.skipIf(!existsSync(CP_WASM))('Hold still poses against the CP kernel', 
       expect(poses, name).not.toBeNull();
       poses!.forEach((pose, face) => {
         expect(pose, `${name} face ${face}`).not.toBeNull();
-        expect(pose!.side, `${name} face ${face}`).toBe(session.front.faces[face]!.front_up ? 'front' : 'back');
+        expect(pose!.side, `${name} face ${face}`).toBe(
+          session.front.faces[face]!.front_up ? 'front' : 'back'
+        );
         const held = foldFrom(document, face + 1);
         const shown = pose!.side === 'front' ? session.front : session.back;
-        expect(offTranslation(shown, held.front, pose!.paneTurnDeg), `${name} face ${face}`).toBeLessThan(session.front.sheet * 1e-9);
+        expect(
+          offTranslation(shown, held.front, pose!.paneTurnDeg),
+          `${name} face ${face}`
+        ).toBeLessThan(session.front.sheet * 1e-9);
         // Held, the face is drawn as the crease pattern draws it, front up.
-        expect(faceSheetTurn(held.front, face), `${name} face ${face}`).toEqual({ mirrored: false, turnDeg: 0 });
+        expect(faceSheetTurn(held.front, face), `${name} face ${face}`).toEqual({
+          mirrored: false,
+          turnDeg: 0,
+        });
       });
       const back = poses!.filter((pose) => pose?.side === 'back').length;
       rows.push(`${name}: ${poses!.length} faces, ${back} held from the back`);
@@ -136,7 +160,9 @@ describe.skipIf(!existsSync(CP_WASM))('Hold still poses against the CP kernel', 
               // fold's rest side turned by the rest turn, once one translation is taken out.
               const shown = view.side === 'front' ? session.front : session.back;
               const pane = paneTurnDeg(view.turnDeg, hostSide, view.side);
-              expect(offTranslation(shown, target, wrapTurn(pane - restTurnDeg)), at).toBeLessThan(session.front.sheet * 1e-9);
+              expect(offTranslation(shown, target, wrapTurn(pane - restTurnDeg)), at).toBeLessThan(
+                session.front.sheet * 1e-9
+              );
             }
           }
         }

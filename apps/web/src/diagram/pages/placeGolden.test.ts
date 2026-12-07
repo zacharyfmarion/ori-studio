@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { isLockedStep, isTurn, type DiagramDocument, type DiagramStepPlace } from '../document/diagramDocument';
+import {
+  isLockedStep,
+  isTurn,
+  type DiagramDocument,
+  type DiagramStepPlace,
+} from '../document/diagramDocument';
 import { FIXTURE_FONTS, fixtureSubsetter } from '../fonts/diagramFonts.fixtures';
 import type { FontSubsetter } from '../fonts/fontSubset';
 import { diagramLayoutSteps, preparedPages } from './diagramPages';
@@ -33,7 +38,9 @@ const ZERO: DiagramStepPlace = { frame: [0, 0], number: [0, 0], picture: [0, 0],
 function zeroPlaced(document: DiagramDocument): DiagramDocument {
   return {
     ...document,
-    steps: document.steps.map((entry) => (isTurn(entry) || isLockedStep(entry) ? entry : { ...entry, place: ZERO })),
+    steps: document.steps.map((entry) =>
+      isTurn(entry) || isLockedStep(entry) ? entry : { ...entry, place: ZERO }
+    ),
   };
 }
 

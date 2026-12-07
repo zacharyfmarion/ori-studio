@@ -17,12 +17,21 @@
  * Pure: words in, cards out.
  */
 import type { TFunction } from 'i18next';
-import type { StepFilmstripCard, StepFilmstripCardState } from '../../components/steps/StepFilmstrip';
+import type {
+  StepFilmstripCard,
+  StepFilmstripCardState,
+} from '../../components/steps/StepFilmstrip';
 import type { FoldPaper } from '../document/foldSequenceDocument';
 import { foldStepSentence, type FoldSentenceStep } from '../stepSentence';
 import { operationBadge } from '../stepWords';
 import type { FoldEntryStatus, FoldPathEntry } from './foldSequencePath';
-import { pendingBadge, pendingTag, sheetBadge, sheetSentence, statusBadge } from './foldSequenceWords';
+import {
+  pendingBadge,
+  pendingTag,
+  sheetBadge,
+  sheetSentence,
+  statusBadge,
+} from './foldSequenceWords';
 import type { FoldCardPictureSource } from './useFoldCardPictures';
 
 /** A card, and what it is a card of. */
@@ -80,7 +89,9 @@ export function foldStripCards(
 ): { cards: FoldStripCard[]; active: number } {
   const cards: FoldStripCard[] = entries.map((entry, index): FoldStripCard => {
     const picture = pictures[index] ?? null;
-    const ways = entry.branches ? { count: entry.branches.ids.length, index: entry.branches.index } : null;
+    const ways = entry.branches
+      ? { count: entry.branches.ids.length, index: entry.branches.index }
+      : null;
     if (entry.kind === 'sheet') {
       return {
         key: entry.key,

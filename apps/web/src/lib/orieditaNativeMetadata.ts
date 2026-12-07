@@ -77,8 +77,7 @@ export function foldedFigureModelFromOrieditaMetadata(
     scale: (numberValue(oriModel?.scale) ?? DEFAULT_FOLDED_MODEL.scale) / view.zoom,
     rotation: (numberValue(oriModel?.rotation) ?? DEFAULT_FOLDED_MODEL.rotation) - view.angle,
     anti_alias: booleanValue(oriModel?.antiAlias) ?? DEFAULT_FOLDED_MODEL.anti_alias,
-    display_shadows:
-      booleanValue(oriModel?.displayShadows) ?? DEFAULT_FOLDED_MODEL.display_shadows,
+    display_shadows: booleanValue(oriModel?.displayShadows) ?? DEFAULT_FOLDED_MODEL.display_shadows,
     state: foldedState(oriModel?.state) ?? DEFAULT_FOLDED_MODEL.state,
     folded_cases: integerValue(oriModel?.foldedCases) ?? DEFAULT_FOLDED_MODEL.folded_cases,
     transparent_transparency:
@@ -350,7 +349,10 @@ function customLineTypeValue(value: unknown): OristudioCpCustomLineType | null {
   }
 
   if (typeof value !== 'string') return null;
-  const normalized = value.trim().replace(/[-_\s]/gu, '').toUpperCase();
+  const normalized = value
+    .trim()
+    .replace(/[-_\s]/gu, '')
+    .toUpperCase();
   switch (normalized) {
     case 'ANY':
       return 'Any';

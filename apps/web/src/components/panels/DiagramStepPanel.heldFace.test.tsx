@@ -78,7 +78,9 @@ function openInPose(step: DiagramStep) {
   const editLayerOrder = vi.fn(async () => false);
   const render = (step.source as DiagramCpSource).render;
   act(() => {
-    useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] } });
+    useWorkspaceStore.setState({
+      diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] },
+    });
     state().openDiagramStep(step.id);
     const actions = buildDiagramLinkedPoseActions(
       { render, readOnly: false, busy: false, solutions: { discovered: 1, hasNext: false } },
@@ -90,10 +92,15 @@ function openInPose(step: DiagramStep) {
       layerOrder: { count: '1' },
       layerOrderEdit: null,
       editLayerOrder,
-      spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
+      spatial: null,
+      connected: null,
+      connectedPreparing: false,
+      connectedSpread: null,
+      setPresentation: async () => {},
+      onReveal: () => {},
       onCamera: () => {},
       registerLiveView: () => () => {},
-      rotateTo: () => {},
+      turn: null,
       showAs: async () => true,
       setSide: async () => true,
       setFlipCreases: async () => true,
@@ -118,7 +125,8 @@ const rows = () => [...host!.querySelectorAll<HTMLElement>('[data-field-row]')];
 const rowLabelled = (label: string) =>
   rows().find((row) => row.querySelector('[data-field-label]')?.textContent === label) ?? null;
 const heldFaceRow = () => rowLabelled('Held face');
-const verb = (id: string) => heldFaceRow()?.querySelector<HTMLButtonElement>(`button[data-zoom-action="${id}"]`) ?? null;
+const verb = (id: string) =>
+  heldFaceRow()?.querySelector<HTMLButtonElement>(`button[data-zoom-action="${id}"]`) ?? null;
 
 describe('the Held face row', () => {
   it('reads Auto for a step that follows its sheet: Pick alone, on the row after Side', () => {
@@ -127,8 +135,12 @@ describe('the Held face row', () => {
     expect(row).not.toBeNull();
     expect(row.textContent).toContain('Auto');
     expect(row.querySelector('[title="Holds the same face as Edit"]')).not.toBeNull();
-    expect([...row.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Pick']);
-    expect(verb('pick-held-face')!.title).toBe('Choose the face that stays put, in the Layer order dialog');
+    expect([...row.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
+      'Pick',
+    ]);
+    expect(verb('pick-held-face')!.title).toBe(
+      'Choose the face that stays put, in the Layer order dialog'
+    );
     // In Pose's order: Rotation, Side, Held face, Layer order.
     const labels = rows().map((each) => each.querySelector('[data-field-label]')?.textContent);
     expect(labels.indexOf('Held face')).toBe(labels.indexOf('Side') + 1);
@@ -140,7 +152,10 @@ describe('the Held face row', () => {
     const row = heldFaceRow()!;
     expect(row.textContent).toContain('Picked');
     expect(row.querySelector('[title="Holds a face picked for this step"]')).not.toBeNull();
-    expect([...row.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Pick', 'Reset']);
+    expect([...row.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
+      'Pick',
+      'Reset',
+    ]);
     expect(verb('reset-held-face')!.title).toBe('Hold the same face as Edit again');
   });
 
@@ -175,10 +190,17 @@ describe('the Held face row', () => {
     act(() => useWorkspaceStore.setState({ captureDiagramStep: capture, diagramReadOnly: true }));
     for (const id of ['pick-held-face', 'reset-held-face']) {
       expect(verb(id)!.getAttribute('aria-disabled'), id).toBe('true');
-      expect(verb(id)!.title, id).toBe('This diagram was made with a newer Ori Studio and opens read-only');
+      expect(verb(id)!.title, id).toBe(
+        'This diagram was made with a newer Ori Studio and opens read-only'
+      );
       act(() => verb(id)!.click());
     }
-    act(() => useWorkspaceStore.setState({ diagramReadOnly: false, diagramCaptures: { 'step-f': { runId: null } } }));
+    act(() =>
+      useWorkspaceStore.setState({
+        diagramReadOnly: false,
+        diagramCaptures: { 'step-f': { runId: null } },
+      })
+    );
     for (const id of ['pick-held-face', 'reset-held-face']) {
       expect(verb(id)!.getAttribute('aria-disabled'), id).toBe('true');
       expect(verb(id)!.getAttribute('aria-busy'), id).toBe('true');
@@ -206,7 +228,11 @@ describe('the Held face row', () => {
     };
     openInPose(linkedStep(perspective, OWN));
     expect(rowLabelled('Layer order')).not.toBeNull();
-    expect([rowLabelled('Rotation'), rowLabelled('Side'), heldFaceRow()]).toEqual([null, null, null]);
+    expect([rowLabelled('Rotation'), rowLabelled('Side'), heldFaceRow()]).toEqual([
+      null,
+      null,
+      null,
+    ]);
   });
 
   it('is not one of the main rows the Pages view’s Layers inspector shows', () => {

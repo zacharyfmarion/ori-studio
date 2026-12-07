@@ -16,28 +16,49 @@
  */
 import type { TFunction } from 'i18next';
 import { toast } from 'sonner';
-import { layerOrderOffline, layerOrderReloadAction } from '../../layer-order/engine/layerOrderLoadFailure';
+import {
+  layerOrderOffline,
+  layerOrderReloadAction,
+} from '../../layer-order/engine/layerOrderLoadFailure';
 import type { FoldedFigureLayerOrderRefold } from './foldedFigureLayerOrderState';
 
 /** Tell the user what a refold of figure `name` came to, when there is something to tell. */
-export function sayFoldedFigureLayerOrderRefold(outcome: FoldedFigureLayerOrderRefold, name: string, t: TFunction): void {
+export function sayFoldedFigureLayerOrderRefold(
+  outcome: FoldedFigureLayerOrderRefold,
+  name: string,
+  t: TFunction
+): void {
   switch (outcome.kind) {
     case 'applied':
       return;
     case 'kept':
       toast.message(
         outcome.attention.count === 0
-          ? t('toasts:layerOrder.refoldKeptChosenOrder', '{{name}}’s chosen layer order needs attention, so it keeps its picture.', {
-              name,
-            })
-          : t('toasts:layerOrder.refoldKept', '{{name}}’s layer constraints need attention, so it keeps its picture.', {
-              name,
-            })
+          ? t(
+              'toasts:layerOrder.refoldKeptChosenOrder',
+              '{{name}}’s chosen layer order needs attention, so it keeps its picture.',
+              {
+                name,
+              }
+            )
+          : t(
+              'toasts:layerOrder.refoldKept',
+              '{{name}}’s layer constraints need attention, so it keeps its picture.',
+              {
+                name,
+              }
+            )
       );
       return;
     case 'lost':
       if (outcome.cause !== 'load') {
-        toast.error(t('toasts:layerOrder.refoldLost', 'Layer order stopped unexpectedly, so {{name}} wasn’t refolded.', { name }));
+        toast.error(
+          t(
+            'toasts:layerOrder.refoldLost',
+            'Layer order stopped unexpectedly, so {{name}} wasn’t refolded.',
+            { name }
+          )
+        );
         return;
       }
       // Only a reload retries a load that failed (`layerOrderReloadAction`).

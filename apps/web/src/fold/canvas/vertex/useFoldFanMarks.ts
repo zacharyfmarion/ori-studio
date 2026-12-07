@@ -34,7 +34,8 @@ export interface FoldFanMarks {
 
 /** The region a hit names: the paper under it, where it lies on the folded form. */
 function regionOfHit(fan: FoldFanGiven): (hit: FoldHit) => number | null {
-  return (hit) => (hit.pick?.kind === 'free' && hit.pick.sheet ? fanRegionAt(fan, hit.pick.scene) : null);
+  return (hit) =>
+    hit.pick?.kind === 'free' && hit.pick.sheet ? fanRegionAt(fan, hit.pick.scene) : null;
 }
 
 /**
@@ -73,7 +74,11 @@ export function useFoldFanMarks(
     const at = regionOfHit(fan);
     return {
       folded: { polygons: fan.rays.map((_, k) => fanRegionOnFolded(index, fan, k)), picked, at },
-      'crease-pattern': { polygons: fan.rays.map((_, k) => fanRegionOnSheet(index, fan, k)), picked, at },
+      'crease-pattern': {
+        polygons: fan.rays.map((_, k) => fanRegionOnSheet(index, fan, k)),
+        picked,
+        at,
+      },
     };
   }, [index, fan, pickingRegion, tool, picks]);
   return useMemo(

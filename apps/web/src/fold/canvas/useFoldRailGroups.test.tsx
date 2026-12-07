@@ -84,12 +84,14 @@ afterEach(() => {
 describe('useFoldRailGroups on a 3D state', () => {
   it('greys out the tools that need flat paper while the step on screen is 3D, and brings them back once it is flat', () => {
     act(() => root.render(<Probe />));
-    for (const id of ['squash', 'inside-reverse', 'adjust-order', 'repeat']) {
+    for (const id of ['adjust-order', 'collapse']) {
       expect(item(id)).toMatchObject({ available: false, reason: NEEDS_FLAT });
     }
-    expect(item('mountain')).toMatchObject({ available: true, reason: null });
+    // Repeat works there, as Mountain does (fold-3d-repeat R1).
+    for (const id of ['petal', 'inside-reverse', 'mountain', 'repeat'])
+      expect(item(id)).toMatchObject({ available: true, reason: null });
     // Picking a greyed tool on the rail does nothing, and says why.
-    act(() => item('squash').select());
+    act(() => item('adjust-order').select());
     expect(foldTools().store.getState().tool).toBe('valley');
     expect(toasts.info).toHaveBeenCalledExactlyOnceWith(NEEDS_FLAT);
     // The step on screen lands flat: the same mount offers them again, and takes one.
@@ -111,12 +113,21 @@ describe('useFoldRailGroups on a 3D state', () => {
         kind: 'segment',
         edge: 3,
         segment: 'bend',
-        sheet: [[0.5, 0], [0.5, 1]],
-        scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }],
+        sheet: [
+          [0.5, 0],
+          [0.5, 1],
+        ],
+        scene: [
+          { x: 0.5, y: 0 },
+          { x: 0.5, y: 1 },
+        ],
         placed: { plane: 1, on: [0.75, 0.5], seen: 'front' },
       });
     });
-    expect(item('precrease')).toMatchObject({ available: false, reason: 'The crease is made already' });
+    expect(item('precrease')).toMatchObject({
+      available: false,
+      reason: 'The crease is made already',
+    });
     expect(item('mountain').available).toBe(true);
     // Picked on the rail anyway, it is not taken, and says why.
     act(() => item('precrease').select());

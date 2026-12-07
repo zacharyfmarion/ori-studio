@@ -8,9 +8,7 @@ import { foldedFigureExportDocument } from './foldedFigureExport';
 const solid = (r: number, g: number, b: number, a: number) =>
   ({ kind: 'color', color: { red: r, green: g, blue: b, alpha: a } }) as const;
 
-function snapshot(
-  primitives: OristudioCpFoldedRenderPrimitive[]
-): OristudioCpFoldedRenderSnapshot {
+function snapshot(primitives: OristudioCpFoldedRenderPrimitive[]): OristudioCpFoldedRenderSnapshot {
   return {
     schema_version: 1,
     fixture: null,
@@ -88,7 +86,9 @@ describe('foldedFigureExportDocument', () => {
     // A wide figure turned a quarter stands tall, at the same fit.
     expect(quarter.width).toBeCloseTo(upright.height);
     expect(quarter.height).toBeCloseTo(upright.width);
-    expect(foldedFigureExportDocument(snapshot([wideRect()]), { rotationDeg: 360 })!.svg).toBe(upright.svg);
+    expect(foldedFigureExportDocument(snapshot([wideRect()]), { rotationDeg: 360 })!.svg).toBe(
+      upright.svg
+    );
   });
 
   it('sizes the viewBox to the page so the figure fills it', () => {

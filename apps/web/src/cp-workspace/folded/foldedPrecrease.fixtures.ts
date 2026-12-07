@@ -30,11 +30,18 @@ export function kernelFace(
     outline,
     points,
     front_up: frontUp,
-    edges: outline.map((from, i) => ({ from, to: outline[(i + 1) % outline.length]!, kind: kinds[i]! })),
+    edges: outline.map((from, i) => ({
+      from,
+      to: outline[(i + 1) % outline.length]!,
+      kind: kinds[i]!,
+    })),
   };
 }
 
-function cell(corners: ReadonlyArray<readonly [number, number]>, stack: number[]): OristudioCpFoldedPaperSubface {
+function cell(
+  corners: ReadonlyArray<readonly [number, number]>,
+  stack: number[]
+): OristudioCpFoldedPaperSubface {
   return { polygon: corners.map(point), faces_top_to_bottom: stack };
 }
 
@@ -43,7 +50,15 @@ function kernelScene(
   subfaces: OristudioCpFoldedPaperSubface[],
   sheet: ReadonlyArray<readonly [number, number]>
 ): OristudioCpFoldedPaperScene {
-  return { schema_version: 3, flipped: false, sheet: 5, faces, subfaces, aux_lines: [], sheet_points: sheet.map(point) };
+  return {
+    schema_version: 3,
+    flipped: false,
+    sheet: 5,
+    faces,
+    subfaces,
+    aux_lines: [],
+    sheet_points: sheet.map(point),
+  };
 }
 
 const rectangle = (x0: number, y0: number, x1: number, y1: number): Array<[number, number]> => [
@@ -105,7 +120,11 @@ export const PRECREASED_BOOK = { underHigh: 0, overHigh: 1, underLow: 2, overLow
 export function precreasedBook(): OristudioCpFoldedPaperScene {
   const { underHigh, overHigh, underLow, overLow } = PRECREASED_BOOK;
   const faces: OristudioCpFoldedPaperFace[] = [];
-  faces[underHigh] = kernelFace(rectangle(0, 0.5, 1, 1), [6, 7, 4, 3], ['flat', 'fold', 'border', 'border']);
+  faces[underHigh] = kernelFace(
+    rectangle(0, 0.5, 1, 1),
+    [6, 7, 4, 3],
+    ['flat', 'fold', 'border', 'border']
+  );
   faces[overHigh] = kernelFace(
     [
       [1, 0.5],
@@ -117,7 +136,11 @@ export function precreasedBook(): OristudioCpFoldedPaperScene {
     ['flat', 'border', 'border', 'fold'],
     false
   );
-  faces[underLow] = kernelFace(rectangle(0, 0, 1, 0.5), [0, 1, 7, 6], ['border', 'fold', 'flat', 'border']);
+  faces[underLow] = kernelFace(
+    rectangle(0, 0, 1, 0.5),
+    [0, 1, 7, 6],
+    ['border', 'fold', 'flat', 'border']
+  );
   faces[overLow] = kernelFace(
     [
       [1, 0],
@@ -131,7 +154,10 @@ export function precreasedBook(): OristudioCpFoldedPaperScene {
   );
   return kernelScene(
     faces,
-    [cell(rectangle(0, 0, 1, 0.5), [overLow, underLow]), cell(rectangle(0, 0.5, 1, 1), [overHigh, underHigh])],
+    [
+      cell(rectangle(0, 0, 1, 0.5), [overLow, underLow]),
+      cell(rectangle(0, 0.5, 1, 1), [overHigh, underHigh]),
+    ],
     BOOK_SHEET
   );
 }
@@ -172,8 +198,14 @@ export const PLAIN_FLAP = { strip: 0, flap: 1 } as const;
 
 export function plainFlap(): OristudioCpFoldedPaperScene {
   return kernelScene(
-    [kernelFace(rectangle(0, 0, 3.5, 1), [0, 2, 6, 4], ['border', 'fold', 'border', 'border']), flapOver()],
-    [cell(rectangle(0, 0, 2, 1), [PLAIN_FLAP.strip]), cell(rectangle(2, 0, 3.5, 1), [PLAIN_FLAP.flap, PLAIN_FLAP.strip])],
+    [
+      kernelFace(rectangle(0, 0, 3.5, 1), [0, 2, 6, 4], ['border', 'fold', 'border', 'border']),
+      flapOver(),
+    ],
+    [
+      cell(rectangle(0, 0, 2, 1), [PLAIN_FLAP.strip]),
+      cell(rectangle(2, 0, 3.5, 1), [PLAIN_FLAP.flap, PLAIN_FLAP.strip]),
+    ],
     FLAP_SHEET
   );
 }

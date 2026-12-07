@@ -1,13 +1,12 @@
 import { useTranslation } from 'react-i18next';
-import { spatialSpreadFromPercent, spatialSpreadPercent } from '../../cp-workspace/folded/spatialSpreadSettings';
+import {
+  spatialSpreadFromPercent,
+  spatialSpreadPercent,
+} from '../../cp-workspace/folded/spatialSpreadSettings';
 import type { SpatialSpreadAmount } from '../../diagram/capture/useSpatialSpreadAmount';
 import { SliderRow } from '../ui/fieldRows';
 
-export function SpatialSpreadAmountRow({
-  value,
-}: {
-  value: SpatialSpreadAmount;
-}) {
+export function SpatialSpreadAmountRow({ value }: { value: SpatialSpreadAmount }) {
   const { t, i18n } = useTranslation();
   const percent = (n: number) =>
     new Intl.NumberFormat(i18n.language, {

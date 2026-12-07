@@ -7,7 +7,8 @@ vi.mock('../runtime', async (importOriginal) => {
   return { ...actual, track: runtime.track };
 });
 
-const { creasePatternSpreadProperties, trackCreasePatternExported } = await import('../trackCreasePatternExport');
+const { creasePatternSpreadProperties, trackCreasePatternExported } =
+  await import('../trackCreasePatternExport');
 
 beforeEach(() => {
   runtime.track.mockClear();
@@ -36,7 +37,11 @@ describe('trackCreasePatternExported', () => {
   });
 
   it('says when the figure is in a layer order chosen in the Layer order dialog', () => {
-    trackCreasePatternExported({ format: 'svg', foldedFigure: 'export-style', layerOrder: 'chosen' });
+    trackCreasePatternExported({
+      format: 'svg',
+      foldedFigure: 'export-style',
+      layerOrder: 'chosen',
+    });
     expect(runtime.track).toHaveBeenCalledWith('crease pattern exported', {
       format: 'svg',
       folded_figure: 'export-style',
@@ -46,7 +51,11 @@ describe('trackCreasePatternExported', () => {
   });
 
   it('says how the figure’s layers were spread in the file, and whether as vector or a bitmap', () => {
-    trackCreasePatternExported({ format: 'svg', foldedFigure: 'diagram', spread: { kind: 'connected', render: 'raster' } });
+    trackCreasePatternExported({
+      format: 'svg',
+      foldedFigure: 'diagram',
+      spread: { kind: 'connected', render: 'raster' },
+    });
     expect(runtime.track).toHaveBeenLastCalledWith('crease pattern exported', {
       format: 'svg',
       folded_figure: 'diagram',
@@ -56,7 +65,9 @@ describe('trackCreasePatternExported', () => {
     });
     // Enums only: never an amount, a reveal or a direction.
     for (const [, sent] of runtime.track.mock.calls) {
-      expect(Object.values(sent as Record<string, unknown>).every((value) => typeof value === 'string')).toBe(true);
+      expect(
+        Object.values(sent as Record<string, unknown>).every((value) => typeof value === 'string')
+      ).toBe(true);
     }
   });
 });

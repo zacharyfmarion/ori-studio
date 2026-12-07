@@ -75,7 +75,11 @@
   min-height: 100dvh;
   padding: clamp(20px, 5vw, 56px);
   background:
-    linear-gradient(135deg, color-mix(in srgb, var(--bg-secondary) 88%, var(--bg-primary)), var(--bg-primary)),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--bg-secondary) 88%, var(--bg-primary)),
+      var(--bg-primary)
+    ),
     var(--bg-primary);
 }
 
@@ -848,7 +852,6 @@
     gap: var(--space-1);
   }
 
-
   .toolbar__actions {
     justify-content: flex-start;
   }
@@ -1151,7 +1154,13 @@
  * header in those workspaces — on the dock's own element, since the theme class
  * sets the variable there and an inherited value would lose to it.
  */
-.workspace-shell__dock:is([data-workspace='simulate'], [data-workspace='references'], [data-workspace='diagram'], [data-workspace='fold']) .dockview-theme-treemaker {
+.workspace-shell__dock:is(
+    [data-workspace='simulate'],
+    [data-workspace='references'],
+    [data-workspace='diagram'],
+    [data-workspace='fold']
+  )
+  .dockview-theme-treemaker {
   --dv-tabs-and-actions-container-height: var(--workspace-header-height);
 }
 
@@ -1160,7 +1169,10 @@
 }
 
 .dockview-theme-treemaker .dv-split-view-container .dv-sash-container .dv-sash:not(.disabled):hover,
-.dockview-theme-treemaker .dv-split-view-container .dv-sash-container .dv-sash:not(.disabled):active {
+.dockview-theme-treemaker
+  .dv-split-view-container
+  .dv-sash-container
+  .dv-sash:not(.disabled):active {
   background-color: var(--accent-primary);
   transition: background-color 0.15s ease;
   transition-delay: 0.18s;
@@ -1184,10 +1196,7 @@
  * panes, which is a far easier target than a lone control.
  */
 @media (pointer: coarse) {
-  .dockview-theme-treemaker
-    .dv-split-view-container.dv-horizontal
-    > .dv-sash-container
-    > .dv-sash {
+  .dockview-theme-treemaker .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash {
     width: 20px;
     margin-left: -8px;
   }
@@ -1197,4 +1206,3 @@
     margin-top: -8px;
   }
 }
-

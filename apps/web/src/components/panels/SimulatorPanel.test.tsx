@@ -9,10 +9,7 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { TooltipProvider } from '../ui/Tooltip';
 import { SimulatorPanel } from './SimulatorPanel';
 import { createSimulatorSession } from '../../simulator/simulatorSession';
-import {
-  handleShortcutRuntimeKeyDown,
-  runSimulatorCommand,
-} from '../../keyboard/shortcutRuntime';
+import { handleShortcutRuntimeKeyDown, runSimulatorCommand } from '../../keyboard/shortcutRuntime';
 import { announceUprightSet } from '../../lib/uprightFeedback';
 import { setUprightView } from '../../paper3d/orbit/simulatorOrbit';
 import { PHONE_MEDIA_QUERY } from '../../platform/phoneLayout';
@@ -112,9 +109,7 @@ describe('SimulatorPanel', () => {
     await flushSimulator();
 
     expect(rendered.querySelector('[aria-label="Fold percent"]')).not.toBeNull();
-    expect(rendered.querySelector('.simulator-canvas')?.getAttribute('data-lighting')).toBe(
-      'true'
-    );
+    expect(rendered.querySelector('.simulator-canvas')?.getAttribute('data-lighting')).toBe('true');
     expect(putImageDataMock).toHaveBeenCalled();
     // Re-pinned: one `fill` per frame was the lit frame's drop shadow, which
     // neither the GPU renderer nor the export drew. The paper itself goes
@@ -311,8 +306,9 @@ describe('SimulatorPanel', () => {
  * the simulator with a Back button where the title was.
  */
 describe('SimulatorPanel patterns', () => {
-  const cards = (rendered: HTMLElement) =>
-    [...rendered.querySelectorAll<HTMLButtonElement>('.sheet-card')];
+  const cards = (rendered: HTMLElement) => [
+    ...rendered.querySelectorAll<HTMLButtonElement>('.sheet-card'),
+  ];
 
   it('lists a document with more than one pattern and hides the rail for one', async () => {
     const rendered = renderPanel({ foldArtifacts: { fold: twoSquaresFold() } });
@@ -403,7 +399,9 @@ describe('SimulatorPanel patterns', () => {
       expect(rendered.querySelector('.segments-sidebar')).toBeNull();
       expect(rendered.querySelector('.simulator-panel')).not.toBeNull();
       expect(rendered.querySelector('.simulator-panel__back')).toBeNull();
-      expect(rendered.querySelector('.simulator-panel .panel-title')?.textContent).toBe('Simulator');
+      expect(rendered.querySelector('.simulator-panel .panel-title')?.textContent).toBe(
+        'Simulator'
+      );
     } finally {
       vi.unstubAllGlobals();
     }
@@ -579,7 +577,8 @@ describe('SimulatorPanel tools', () => {
 
   function toolsPill(rendered: HTMLElement) {
     return [...rendered.querySelectorAll<HTMLButtonElement>('.panel-toolbar button')].find(
-      (button) => button.getAttribute('aria-haspopup') === 'dialog' && button.textContent?.includes('Tools')
+      (button) =>
+        button.getAttribute('aria-haspopup') === 'dialog' && button.textContent?.includes('Tools')
     );
   }
 
@@ -611,7 +610,9 @@ describe('SimulatorPanel tools', () => {
       act(() => pill?.click());
       const sheet = document.querySelector('[role="dialog"][aria-label="Tools"]');
       expect(sheet).not.toBeNull();
-      const rows = [...(sheet?.querySelectorAll('[data-tool-label]') ?? [])].map((row) => row.textContent);
+      const rows = [...(sheet?.querySelectorAll('[data-tool-label]') ?? [])].map(
+        (row) => row.textContent
+      );
       expect(rows).toEqual(['Orbit', 'Pin', 'Pull']);
 
       act(() =>

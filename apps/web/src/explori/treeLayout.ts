@@ -187,7 +187,10 @@ function largestComponent(forest: Forest): string[] {
  * stripping leaves a layer at a time. Every automorphism fixes it, which is
  * what makes it the place to root the search for one.
  */
-export function treeCenter(component: readonly string[], adjacency: Map<string, Adjacent[]>): string[] {
+export function treeCenter(
+  component: readonly string[],
+  adjacency: Map<string, Adjacent[]>
+): string[] {
   const degree = new Map<string, number>();
   const remaining = new Set<string>(component);
   let layer: string[] = [];
@@ -236,7 +239,8 @@ class MetricTree {
     }
     this.quantum = (longest || 1) * REL_QUANTUM;
     if (paper) {
-      for (const [id, [x, y]] of paper.positions) this.along.set(id, x * paper.mirror[0] + y * paper.mirror[1]);
+      for (const [id, [x, y]] of paper.positions)
+        this.along.set(id, x * paper.mirror[0] + y * paper.mirror[1]);
     }
   }
 
@@ -302,7 +306,8 @@ class MetricTree {
     const key = `${v}\u0000${parent ?? ''}`;
     const memo = this.sizeMemo.get(key);
     if (memo !== undefined) return memo;
-    const result = 1 + this.children(v, parent).reduce((sum, edge) => sum + this.size(edge.id, v), 0);
+    const result =
+      1 + this.children(v, parent).reduce((sum, edge) => sum + this.size(edge.id, v), 0);
     this.sizeMemo.set(key, result);
     return result;
   }
@@ -313,7 +318,9 @@ class MetricTree {
     if (memo !== undefined) return memo;
     const children = this.children(v, parent);
     const result =
-      children.length === 0 ? 1 : children.reduce((sum, edge) => sum + this.leafCount(edge.id, v), 0);
+      children.length === 0
+        ? 1
+        : children.reduce((sum, edge) => sum + this.leafCount(edge.id, v), 0);
     this.leafMemo.set(key, result);
     return result;
   }
@@ -338,10 +345,15 @@ class MetricTree {
     const fixed: { id: string; bucket: number; canon: string }[] = [];
     for (const members of classes.values()) {
       members.sort((a, b) => this.order(a.id) - this.order(b.id));
-      for (let i = 0; i + 1 < members.length; i += 2) pairs.push([members[i].id, members[i + 1].id]);
+      for (let i = 0; i + 1 < members.length; i += 2)
+        pairs.push([members[i].id, members[i + 1].id]);
       if (members.length % 2 === 1) {
         const last = members[members.length - 1];
-        fixed.push({ id: last.id, bucket: this.bucket(last.length), canon: this.canon(last.id, v) });
+        fixed.push({
+          id: last.id,
+          bucket: this.bucket(last.length),
+          canon: this.canon(last.id, v),
+        });
       }
     }
     fixed.sort(
@@ -362,7 +374,8 @@ class MetricTree {
     const key = `${v}\u0000${parent ?? ''}`;
     const memo = this.depthMemo.get(key);
     if (memo !== undefined) return memo;
-    const result = 1 + Math.max(0, ...this.decompose(v, parent).fixed.map((id) => this.fixedDepth(id, v)));
+    const result =
+      1 + Math.max(0, ...this.decompose(v, parent).fixed.map((id) => this.fixedDepth(id, v)));
     this.depthMemo.set(key, result);
     return result;
   }
@@ -372,11 +385,20 @@ class MetricTree {
    * with `a` under the first root. Children with equal keys are matched in
    * input order, which for isomorphic subtrees is the only choice there is.
    */
-  match(a: string, aParent: string | null, b: string, bParent: string | null, into: [string, string][]): void {
+  match(
+    a: string,
+    aParent: string | null,
+    b: string,
+    bParent: string | null,
+    into: [string, string][]
+  ): void {
     into.push([a, b]);
     const keyed = (v: string, parent: string | null) =>
       this.children(v, parent)
-        .map((edge) => ({ id: edge.id, key: `${this.bucket(edge.length)}:${this.canon(edge.id, v)}` }))
+        .map((edge) => ({
+          id: edge.id,
+          key: `${this.bucket(edge.length)}:${this.canon(edge.id, v)}`,
+        }))
         .sort((x, y) => compareStrings(x.key, y.key) || this.order(x.id) - this.order(y.id));
     const left = keyed(a, aParent);
     const right = keyed(b, bParent);
@@ -396,7 +418,11 @@ function compareStrings(a: string, b: string): number {
 }
 
 /** `point` reflected across the line through `origin` with direction `angle`. */
-function reflectAcross(point: [number, number], origin: [number, number], angle: number): [number, number] {
+function reflectAcross(
+  point: [number, number],
+  origin: [number, number],
+  angle: number
+): [number, number] {
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
   const wx = point[0] - origin[0];
@@ -469,7 +495,11 @@ function chooseAxis(
   };
   const forward = pick(frame.paperSign, null);
   const backward = frame.axisSlots === 2 ? pick(frame.paperSign > 0 ? -1 : 1, forward) : null;
-  return { forward, backward, tilted: fixed.filter((child) => child !== forward && child !== backward) };
+  return {
+    forward,
+    backward,
+    tilted: fixed.filter((child) => child !== forward && child !== backward),
+  };
 }
 
 /** Lay out `v` and everything below it. */
@@ -513,13 +543,23 @@ function place(
     paperSign: 1 | -1
   ) => {
     const length = tree.edgeLength(v, child);
-    const position: [number, number] = [at[0] + Math.cos(angle) * length, at[1] + Math.sin(angle) * length];
+    const position: [number, number] = [
+      at[0] + Math.cos(angle) * length,
+      at[1] + Math.sin(angle) * length,
+    ];
     place(
       tree,
       child,
       v,
       position,
-      { direction: angle, halfWidth: Math.min(UP, halfWidth), axisSlots: 1, onAxis, record, paperSign },
+      {
+        direction: angle,
+        halfWidth: Math.min(UP, halfWidth),
+        axisSlots: 1,
+        onAxis,
+        record,
+        paperSign,
+      },
       out
     );
   };
@@ -527,7 +567,8 @@ function place(
   const signToward = (child: string): 1 | -1 => {
     const here = tree.alongMirror(v);
     const there = tree.alongMirror(child);
-    if (here === undefined || there === undefined || Math.abs(there - here) <= 1e-9) return frame.paperSign;
+    if (here === undefined || there === undefined || Math.abs(there - here) <= 1e-9)
+      return frame.paperSign;
     return there > here ? 1 : -1;
   };
 
@@ -536,9 +577,24 @@ function place(
   // about it.
   const forwardWedge = forward ? wedge(forward) : 0;
   const backwardWedge = backward ? wedge(backward) : 0;
-  if (forward) placeChild(forward, frame.direction, forwardWedge / 2, frame.onAxis, frame.record, frame.paperSign);
+  if (forward)
+    placeChild(
+      forward,
+      frame.direction,
+      forwardWedge / 2,
+      frame.onAxis,
+      frame.record,
+      frame.paperSign
+    );
   if (backward) {
-    placeChild(backward, frame.direction + HALF_TURN, backwardWedge / 2, frame.onAxis, frame.record, frame.paperSign > 0 ? -1 : 1);
+    placeChild(
+      backward,
+      frame.direction + HALF_TURN,
+      backwardWedge / 2,
+      frame.onAxis,
+      frame.record,
+      frame.paperSign > 0 ? -1 : 1
+    );
   }
 
   // Everything else walks outward from the line, the same sizes in the same
@@ -558,27 +614,47 @@ function place(
     partner: null,
   }));
   const orderedPairs = [...pairs].sort(
-    (p, q) => compareStrings(tree.canon(p[0], v), tree.canon(q[0], v)) || tree.order(p[0]) - tree.order(q[0])
+    (p, q) =>
+      compareStrings(tree.canon(p[0], v), tree.canon(q[0], v)) ||
+      tree.order(p[0]) - tree.order(q[0])
   );
-  for (const [left, right] of orderedPairs) items.push({ child: left, size: wedge(left), side: null, partner: right });
+  for (const [left, right] of orderedPairs)
+    items.push({ child: left, size: wedge(left), side: null, partner: right });
 
   let offset = forwardWedge / 2;
   for (const item of items) {
     const centre = offset + item.size / 2;
     offset += item.size;
     if (item.side !== null) {
-      placeChild(item.child, frame.direction + item.side * centre, item.size / 2, false, frame.record, signToward(item.child));
+      placeChild(
+        item.child,
+        frame.direction + item.side * centre,
+        item.size / 2,
+        false,
+        frame.record,
+        signToward(item.child)
+      );
       continue;
     }
     // A pair: lay out the left member, then reflect it onto the right.
     const partner = item.partner as string;
     const correspondence: [string, string][] = [];
     tree.match(item.child, v, partner, v, correspondence);
-    placeChild(item.child, frame.direction + firstSide * centre, item.size / 2, false, false, signToward(item.child));
+    placeChild(
+      item.child,
+      frame.direction + firstSide * centre,
+      item.size / 2,
+      false,
+      false,
+      signToward(item.child)
+    );
     for (const [left, right] of correspondence) {
       const position = out.positions.get(left);
       if (position) out.positions.set(right, reflectAcross(position, at, frame.direction));
-      out.parentOf.set(right, right === partner ? v : (out.mirrorOf.get(out.parentOf.get(left) ?? '') ?? null));
+      out.parentOf.set(
+        right,
+        right === partner ? v : (out.mirrorOf.get(out.parentOf.get(left) ?? '') ?? null)
+      );
       if (frame.record) {
         out.mirrorOf.set(left, right);
         out.mirrorOf.set(right, left);
@@ -590,7 +666,9 @@ function place(
     for (const [left, right] of correspondence) {
       if (right === partner) continue;
       const leftParent = out.parentOf.get(left);
-      const rightParent = leftParent ? correspondence.find(([l]) => l === leftParent)?.[1] ?? null : null;
+      const rightParent = leftParent
+        ? (correspondence.find(([l]) => l === leftParent)?.[1] ?? null)
+        : null;
       out.parentOf.set(right, rightParent);
     }
     if (frame.record) out.pairCount += tree.size(item.child, v);
@@ -632,7 +710,9 @@ export function layoutExploriTree(
   }
 
   const tree = new MetricTree(forest, component, options.paper);
-  const centers = treeCenter(component, forest.adjacency).sort((a, b) => tree.order(a) - tree.order(b));
+  const centers = treeCenter(component, forest.adjacency).sort(
+    (a, b) => tree.order(a) - tree.order(b)
+  );
   let crossing = false;
   if (centers.length === 2) {
     const [c1, c2] = centers;
@@ -647,7 +727,14 @@ export function layoutExploriTree(
         c1,
         c2,
         [-length / 2, 0],
-        { direction: HALF_TURN, halfWidth: UP, axisSlots: 1, onAxis: false, record: false, paperSign: 1 },
+        {
+          direction: HALF_TURN,
+          halfWidth: UP,
+          axisSlots: 1,
+          onAxis: false,
+          record: false,
+          paperSign: 1,
+        },
         out
       );
       const correspondence: [string, string][] = [];
@@ -662,7 +749,11 @@ export function layoutExploriTree(
         const leftParent = out.parentOf.get(left);
         out.parentOf.set(
           right,
-          right === c2 ? c1 : leftParent ? correspondence.find(([l]) => l === leftParent)?.[1] ?? null : null
+          right === c2
+            ? c1
+            : leftParent
+              ? (correspondence.find(([l]) => l === leftParent)?.[1] ?? null)
+              : null
         );
       }
       out.parentOf.set(c1, null);
@@ -673,7 +764,8 @@ export function layoutExploriTree(
       // With the paper, the one farther along the mirror goes up.
       const a1 = tree.alongMirror(c1);
       const a2 = tree.alongMirror(c2);
-      const [up, down] = a1 !== undefined && a2 !== undefined && a2 > a1 + 1e-9 ? [c2, c1] : [c1, c2];
+      const [up, down] =
+        a1 !== undefined && a2 !== undefined && a2 > a1 + 1e-9 ? [c2, c1] : [c1, c2];
       place(
         tree,
         up,
@@ -699,7 +791,14 @@ export function layoutExploriTree(
       centers[0],
       null,
       [0, 0],
-      { direction: UP, halfWidth: HALF_TURN, axisSlots: 2, onAxis: true, record: true, paperSign: 1 },
+      {
+        direction: UP,
+        halfWidth: HALF_TURN,
+        axisSlots: 2,
+        onAxis: true,
+        record: true,
+        paperSign: 1,
+      },
       out
     );
   }
@@ -708,7 +807,9 @@ export function layoutExploriTree(
   // unless the paper has already said which way is up.
   if (!tree.hasPaper()) {
     const leaves = component.filter((id) => (forest.adjacency.get(id)?.length ?? 0) <= 1);
-    const centroidY = leaves.reduce((sum, id) => sum + (out.positions.get(id)?.[1] ?? 0), 0) / Math.max(1, leaves.length);
+    const centroidY =
+      leaves.reduce((sum, id) => sum + (out.positions.get(id)?.[1] ?? 0), 0) /
+      Math.max(1, leaves.length);
     const leafSide = options.leafSide ?? -1;
     if (Math.abs(centroidY) > 1e-9 && Math.sign(centroidY) !== leafSide) {
       for (const [id, [x, y]] of out.positions) out.positions.set(id, [x, -y]);
@@ -716,7 +817,13 @@ export function layoutExploriTree(
   }
 
   const kind: ExploriTreeMirrorKind =
-    out.pairCount === 0 ? 'rigid' : crossing ? 'crossing' : out.tilted.length > 0 ? 'tilted' : 'strict';
+    out.pairCount === 0
+      ? 'rigid'
+      : crossing
+        ? 'crossing'
+        : out.tilted.length > 0
+          ? 'tilted'
+          : 'strict';
   return { ...out, crossing, kind, strict: out.pairCount > 0 && out.tilted.length === 0 };
 }
 
@@ -732,7 +839,11 @@ export function exploriQueryLeafSide(document: ExploriDocument): ExploriLeafSide
   if (document.nodes.length < 2 || !exploriTreeIsSymmetric(document)) return null;
   const forest = readGraph({
     nodes: document.nodes.map((node) => ({ id: node.id })),
-    edges: document.edges.map((edge) => ({ u: edge.vertices[0], v: edge.vertices[1], length: edge.length })),
+    edges: document.edges.map((edge) => ({
+      u: edge.vertices[0],
+      v: edge.vertices[1],
+      length: edge.length,
+    })),
   });
   const component = largestComponent(forest);
   if (component.length < 2) return null;
@@ -774,7 +885,10 @@ export function matchExploriTrees(a: ExploriGraph, b: ExploriGraph): Map<string,
   if (a.nodes.length === 0 || a.nodes.length !== b.nodes.length) return null;
   const tag = (side: 'a' | 'b', id: number | string) => `${side}\u0001${id}`;
   const forest = readGraph({
-    nodes: [...a.nodes.map((n) => ({ id: tag('a', n.id) })), ...b.nodes.map((n) => ({ id: tag('b', n.id) }))],
+    nodes: [
+      ...a.nodes.map((n) => ({ id: tag('a', n.id) })),
+      ...b.nodes.map((n) => ({ id: tag('b', n.id) })),
+    ],
     edges: [
       ...a.edges.map((e) => ({ u: tag('a', e.u), v: tag('a', e.v), length: e.length })),
       ...b.edges.map((e) => ({ u: tag('b', e.u), v: tag('b', e.v), length: e.length })),

@@ -48,7 +48,13 @@ const ONTO: FoldPlainOp = {
 const ALONG = (kind: 'valley' | 'mountain'): FoldPlainOp => ({
   ...ONTO,
   kind,
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   angle: 90,
 });
 
@@ -79,10 +85,25 @@ function firstPick(r: Raised, eye: Vec3, hinge: FoldSegmentPick) {
 }
 
 function hingeOf(r: Raised): { id: number; pick: FoldSegmentPick } {
-  const crease = r.scene.creases.find((each) => Math.abs(each.from.x - 0.5) < 1e-9 && Math.abs(each.to.x - 0.5) < 1e-9 && each.letter !== null);
+  const crease = r.scene.creases.find(
+    (each) =>
+      Math.abs(each.from.x - 0.5) < 1e-9 && Math.abs(each.to.x - 0.5) < 1e-9 && each.letter !== null
+  );
   if (!crease) throw new Error('no hinge');
-  const sheet: [[number, number], [number, number]] = [[crease.from.x, crease.from.y], [crease.to.x, crease.to.y]];
-  return { id: crease.id, pick: { kind: 'segment', edge: crease.id, segment: 'bend', sheet, scene: [crease.from, crease.to] } };
+  const sheet: [[number, number], [number, number]] = [
+    [crease.from.x, crease.from.y],
+    [crease.to.x, crease.to.y],
+  ];
+  return {
+    id: crease.id,
+    pick: {
+      kind: 'segment',
+      edge: crease.id,
+      segment: 'bend',
+      sheet,
+      scene: [crease.from, crease.to],
+    },
+  };
 }
 
 describe.skipIf(!available)('D5’s up for a fold that lays the model flat off the table', () => {
@@ -107,7 +128,9 @@ describe.skipIf(!available)('D5’s up for a fold that lays the model flat off t
       // The standing half stayed: the side of it the camera saw is the side the viewer sees now.
       expect(shownSide(r, flat.state, STANDING_POINT)).toBe(standingSeen);
       // The other side would show the other: the check tells them apart.
-      const other = landed(r.e.calls.step(r.state, withFoldUp(ONTO, up === 'front' ? 'back' : 'front')));
+      const other = landed(
+        r.e.calls.step(r.state, withFoldUp(ONTO, up === 'front' ? 'back' : 'front'))
+      );
       expect(shownSide(r, other.state, STANDING_POINT)).not.toBe(standingSeen);
     }
     // The eyes saw both sides of the standing half, and the retry sent both sides: the first pick's side alone (front both times) is right from one only.
@@ -144,12 +167,27 @@ describe.skipIf(!available)('D5’s up for a fold that lays the model flat off t
 
   it('reads the side on a face at `on` turned over from the hinge’s face: a corner folded flat inside the half that turns', async () => {
     // The corner folded flat onto the half on the table, before the half is raised: the face at `on` faces opposite to the hinge's face in its plane.
-    const corner: FoldPlainOp = { kind: 'valley', line: { via: 'free', through: [[0, 0.25], [0.25, 0]] }, moving: [0.05, 0.05], seed: { scope: 'all' }, landing: { kind: 'outer' } };
+    const corner: FoldPlainOp = {
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0.25],
+          [0.25, 0],
+        ],
+      },
+      moving: [0.05, 0.05],
+      seed: { scope: 'all' },
+      landing: { kind: 'outer' },
+    };
     const r = await raised([corner]);
     const hinge = hingeOf(r);
     const on: SheetPoint = [0.05, 0.05];
     const op: FoldPlainOp = { ...ONTO, moving: on, on };
-    expect(r.e.calls.step(r.state, op)).toMatchObject({ status: 'refused', refusal: { code: 'needs_up' } });
+    expect(r.e.calls.step(r.state, op)).toMatchObject({
+      status: 'refused',
+      refusal: { code: 'needs_up' },
+    });
     const sent = new Set<FoldPaperSide>();
     for (const eye of EYES) {
       const map = r.mapAt(lookingFrom(eye));
@@ -171,9 +209,20 @@ describe.skipIf(!available)('D5’s up for a fold that lays the model flat off t
     const r = await raised();
     const hinge = hingeOf(r);
     const { first } = firstPick(r, EYES[1]!, hinge.pick);
-    expect(foldUpSide(ALONG('valley'), { scene: r.scene, first: { ...first, seen: 'back' }, hinge: hinge.id, moves: false })).toBe('back');
-    expect(foldUpSide(ONTO, { scene: r.scene, first: { ...first, seen: 'back' }, hinge: null })).toBe('back');
+    expect(
+      foldUpSide(ALONG('valley'), {
+        scene: r.scene,
+        first: { ...first, seen: 'back' },
+        hinge: hinge.id,
+        moves: false,
+      })
+    ).toBe('back');
+    expect(
+      foldUpSide(ONTO, { scene: r.scene, first: { ...first, seen: 'back' }, hinge: null })
+    ).toBe('back');
     const { seesUp: _seesUp, ...older } = first;
-    expect(foldUpSide(ONTO, { scene: r.scene, first: { ...older, seen: 'back' }, hinge: hinge.id })).toBe('back');
+    expect(
+      foldUpSide(ONTO, { scene: r.scene, first: { ...older, seen: 'back' }, hinge: hinge.id })
+    ).toBe('back');
   });
 });

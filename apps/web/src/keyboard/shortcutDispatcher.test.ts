@@ -1,13 +1,23 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handleShortcutKeyDown, isOpenLayerTarget, isShortcutBarrierTarget } from './shortcutDispatcher';
+import {
+  handleShortcutKeyDown,
+  isOpenLayerTarget,
+  isShortcutBarrierTarget,
+} from './shortcutDispatcher';
 import { SHORTCUT_DEFINITIONS } from './shortcuts';
 
 describe('shortcut dispatcher', () => {
-  it.each([[' ', 'diagram.toolLine'], ['t', 'diagram.toolLabel']] as const)('routes %s through Diagram shortcuts while leaving text fields alone', (key, id) => {
+  it.each([
+    [' ', 'diagram.toolLine'],
+    ['t', 'diagram.toolLabel'],
+  ] as const)('routes %s through Diagram shortcuts while leaving text fields alone', (key, id) => {
     const diagram = vi.fn(() => true);
     const press = () => new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
-    const options: Parameters<typeof handleShortcutKeyDown>[1] = { scopeStack: ['diagram', 'viewport', 'global'], executors: { diagram } };
+    const options: Parameters<typeof handleShortcutKeyDown>[1] = {
+      scopeStack: ['diagram', 'viewport', 'global'],
+      executors: { diagram },
+    };
     expect(handleShortcutKeyDown(press(), options)).toBe(true);
     expect(diagram).toHaveBeenCalledWith(id);
     diagram.mockClear();
@@ -23,7 +33,10 @@ describe('shortcut dispatcher', () => {
   it('lets Escape out of a slider, a checkbox and a radio, which do nothing with it, and keeps their other keys and a field’s Escape', () => {
     const viewport = vi.fn(() => true);
     const fold = vi.fn(() => true);
-    const options: Parameters<typeof handleShortcutKeyDown>[1] = { scopeStack: ['fold', 'viewport', 'global'], executors: { viewport, fold } };
+    const options: Parameters<typeof handleShortcutKeyDown>[1] = {
+      scopeStack: ['fold', 'viewport', 'global'],
+      executors: { viewport, fold },
+    };
     const pressOn = (target: HTMLElement, key: string, init: KeyboardEventInit = {}) => {
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
       target.dispatchEvent(event);
@@ -38,7 +51,12 @@ describe('shortcut dispatcher', () => {
       expect(escape.defaultPrevented).toBe(true);
       viewport.mockClear();
       // Its own keys stay its own: the arrows, Enter, and Escape with a modifier.
-      for (const [key, init] of [['ArrowRight', {}], ['Enter', {}], ['a', {}], ['Escape', { shiftKey: true }]] as const) {
+      for (const [key, init] of [
+        ['ArrowRight', {}],
+        ['Enter', {}],
+        ['a', {}],
+        ['Escape', { shiftKey: true }],
+      ] as const) {
         expect(handleShortcutKeyDown(pressOn(control, key, init), options)).toBe(false);
       }
       expect(viewport).not.toHaveBeenCalled();
@@ -507,10 +525,18 @@ describe('a barrier dialog resolves its keys through the registry', () => {
     const dialog = openDialog();
     const overrides = { 'edit.undo': [{ primary: true, key: 'u' }] };
 
-    const added = dispatchFor(dialog, press(surfaceOf(dialog), { key: 'u', metaKey: true }), overrides);
+    const added = dispatchFor(
+      dialog,
+      press(surfaceOf(dialog), { key: 'u', metaKey: true }),
+      overrides
+    );
     expect(added.menu).toHaveBeenCalledWith('edit.undo');
     // Undo keeps its defaults: an override adds a chord, never moves ⌘Z away.
-    const kept = dispatchFor(dialog, press(surfaceOf(dialog), { key: 'z', metaKey: true }), overrides);
+    const kept = dispatchFor(
+      dialog,
+      press(surfaceOf(dialog), { key: 'z', metaKey: true }),
+      overrides
+    );
     expect(kept.menu).toHaveBeenCalledWith('edit.undo');
     // Without the override, the added chord is nothing in the dialog.
     const without = dispatchFor(dialog, press(surfaceOf(dialog), { key: 'u', metaKey: true }));
@@ -599,7 +625,9 @@ describe('a barrier dialog resolves its keys through the registry', () => {
     const dialog = openDialog();
     const menu = vi.fn();
     const inside = press(surfaceOf(dialog), { key: 'z', metaKey: true });
-    expect(handleShortcutKeyDown(inside, { scopeStack: ['global'], executors: { menu } })).toBe(false);
+    expect(handleShortcutKeyDown(inside, { scopeStack: ['global'], executors: { menu } })).toBe(
+      false
+    );
     expect(menu).not.toHaveBeenCalled();
 
     dialog.remove();

@@ -54,9 +54,7 @@
      button is wider than its icon, so insetting its box by the full gutter
      would sit the X further from the tab's edge than the label is from the
      opposite one. */
-  --close-inset: calc(
-    var(--tab-pad-x) - (var(--close-size) - var(--close-icon-size)) / 2
-  );
+  --close-inset: calc(var(--tab-pad-x) - (var(--close-size) - var(--close-icon-size)) / 2);
   /* Containing block for the close button, which floats above the trigger
      rather than sitting beside it — see `.close`. */
   position: relative;
@@ -67,7 +65,9 @@
   border-right: 1px solid var(--border-subtle);
   color: var(--text-tertiary);
   background: transparent;
-  transition: background 120ms ease, color 120ms ease;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
 }
 
 .tab:hover {
@@ -109,9 +109,7 @@
 
 /* The close button overlaps the trigger, so the label stops short of it. */
 .tab:has(.close) .trigger {
-  padding-right: calc(
-    var(--close-inset) + var(--close-size) + var(--space-2)
-  );
+  padding-right: calc(var(--close-inset) + var(--close-size) + var(--space-2));
 }
 
 .trigger:focus-visible {

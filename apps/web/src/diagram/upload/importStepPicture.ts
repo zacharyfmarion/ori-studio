@@ -133,7 +133,11 @@ export async function importStepPicture(
     } catch (error) {
       return fail(error instanceof FileTooLargeError ? 'too_large' : 'unreadable');
     }
-    const sanitized = sanitizeSvg(text, { idPrefix: assetId, mode: 'import', env: dependencies.env });
+    const sanitized = sanitizeSvg(text, {
+      idPrefix: assetId,
+      mode: 'import',
+      env: dependencies.env,
+    });
     if (!sanitized.ok) return fail('rejected');
     const finished = await finishRasters(sanitized, dependencies.env, (raster) =>
       reencodeEmbedded(raster, dependencies)
@@ -141,7 +145,12 @@ export async function importStepPicture(
     if (finished.svg.length > SVG_STORED_MAX_BYTES) return fail('too_large');
     return {
       ok: true,
-      content: { kind: 'svg', svg: finished.svg, widthPx: finished.widthPx, heightPx: finished.heightPx },
+      content: {
+        kind: 'svg',
+        svg: finished.svg,
+        widthPx: finished.widthPx,
+        heightPx: finished.heightPx,
+      },
       bytes: finished.svg.length,
       format,
       fileBytes,
@@ -168,13 +177,20 @@ export async function importStepPicture(
       return fail('too_large');
     }
     // A copy, so the part is backed by a plain ArrayBuffer whatever `read` returned.
-    const encoded = await dependencies.encodeRaster(new File([new Uint8Array(bytes)], file.name, { type }));
+    const encoded = await dependencies.encodeRaster(
+      new File([new Uint8Array(bytes)], file.name, { type })
+    );
     // What a load accepts, checked now: a canvas that could not encode hands
     // back `data:,`, which would be stored and then dropped on the next open.
     if (!STORED_RASTER.test(encoded.src)) return fail('unreadable');
     return {
       ok: true,
-      content: { kind: 'raster', src: encoded.src, widthPx: encoded.width, heightPx: encoded.height },
+      content: {
+        kind: 'raster',
+        src: encoded.src,
+        widthPx: encoded.width,
+        heightPx: encoded.height,
+      },
       bytes: encoded.src.length,
       format,
       fileBytes,
@@ -196,7 +212,9 @@ async function reencodeEmbedded(
     const comma = raster.dataUrl.indexOf(',');
     const binary = atob(raster.dataUrl.slice(comma + 1));
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    const encoded = await dependencies.encodeRaster(new File([bytes], 'embedded', { type: raster.mime }));
+    const encoded = await dependencies.encodeRaster(
+      new File([bytes], 'embedded', { type: raster.mime })
+    );
     return STORED_RASTER.test(encoded.src) ? encoded.src : null;
   } catch {
     return null;

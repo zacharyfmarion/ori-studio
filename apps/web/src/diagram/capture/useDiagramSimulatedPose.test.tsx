@@ -38,7 +38,10 @@ const sim = vi.hoisted(() => ({
 }));
 
 vi.mock('../../simulator/useSimulatorRuntime', () => ({
-  useSimulatorRuntime: (options: { onFrame?: (frame: unknown) => void; initialShape?: unknown }) => {
+  useSimulatorRuntime: (options: {
+    onFrame?: (frame: unknown) => void;
+    initialShape?: unknown;
+  }) => {
     sim.onFrame = options.onFrame ?? null;
     sim.initialShape = options.initialShape;
     // Its own effect, after the hook's: what the real runtime's release is.
@@ -56,10 +59,18 @@ const SCENE = { bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 }, items: [] };
 
 const stillCapture = vi.fn(async (_options: unknown) => {
   sim.log.push('capture asked');
-  const shape: SimulatorShape = { sheet: 'sk1:sheet', pins: [], posed: false, state: STATE.slice() };
+  const shape: SimulatorShape = {
+    sheet: 'sk1:sheet',
+    pins: [],
+    posed: false,
+    state: STATE.slice(),
+  };
   return { scene: SCENE, shape, settled: sim.settled };
 });
-const restoreShape = vi.fn(async (_foldPercent: number, _shape: SimulatorShape | null) => ({ pins: [], posed: false }) as const);
+const restoreShape = vi.fn(
+  async (_foldPercent: number, _shape: SimulatorShape | null) =>
+    ({ pins: [], posed: false }) as const
+);
 const setFoldPercent = vi.fn();
 const runtime = {
   status: 'ready',
@@ -92,7 +103,10 @@ vi.mock('../../store/workspaceStore/simulatorRuntime', () => ({
   releaseSimulatorClient: () => void sim.log.push('worker let go'),
 }));
 
-const SCOPE = { kind: 'segment', region: { boundary: [], bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 }, segmentIdHint: 0 } } as unknown as DiagramCpScope;
+const SCOPE = {
+  kind: 'segment',
+  region: { boundary: [], bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 }, segmentIdHint: 0 },
+} as unknown as DiagramCpScope;
 const VIEW: DiagramSimulatedView = { yaw: 0.8, pitch: -0.9, zoom: 1.4 };
 /** A step's stored positions, as the file keeps them. */
 const stored = (settled: boolean, state = STATE): DiagramSavedShape => ({
@@ -153,7 +167,14 @@ async function landed(onSave: ReturnType<typeof mount>['onSave'], call = -1) {
 
 beforeEach(() => {
   vi.useFakeTimers({
-    toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date', 'requestAnimationFrame', 'cancelAnimationFrame'],
+    toFake: [
+      'setTimeout',
+      'clearTimeout',
+      'performance',
+      'Date',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+    ],
   });
   sim.log = [];
   sim.tracked = [];
@@ -183,7 +204,9 @@ describe('useDiagramSimulatedPose', () => {
     sim.log = [];
     unmount();
     expect(sim.log.slice(0, 3)).toEqual(['worker held', 'capture asked', 'runtime released']);
-    expect(stillCapture).toHaveBeenCalledWith(expect.objectContaining({ view: { ...VIEW, yaw: 1.2 }, size: 512 }));
+    expect(stillCapture).toHaveBeenCalledWith(
+      expect.objectContaining({ view: { ...VIEW, yaw: 1.2 }, size: 512 })
+    );
     // Nothing settled first: the capture is the worker's as it is.
     expect(stillCapture.mock.calls[0]![0]).not.toHaveProperty('settleSteps');
     const save = await landed(onSave);
@@ -209,7 +232,9 @@ describe('useDiagramSimulatedPose', () => {
 
   it('saves 45 → 100 → 45, though it ends at the fold % and camera the step stores', async () => {
     sim.model = PUT_BACK;
-    const { onSave, wantsSave } = mount({ render: { foldPercent: 45, view: VIEW, shape: stored(true) } });
+    const { onSave, wantsSave } = mount({
+      render: { foldPercent: 45, view: VIEW, shape: stored(true) },
+    });
     await act(async () => {});
     push(VIEW);
     act(() => seen.pose!.scrub(100));
@@ -224,7 +249,10 @@ describe('useDiagramSimulatedPose', () => {
   it('opens on the step’s own positions and, untouched, asks whether a save would commit anything', async () => {
     sim.model = PUT_BACK;
     const shape = stored(true);
-    const { onSave, wantsSave } = mount({ render: { foldPercent: 45, view: VIEW, shape }, wantsSave: vi.fn(() => false) });
+    const { onSave, wantsSave } = mount({
+      render: { foldPercent: 45, view: VIEW, shape },
+      wantsSave: vi.fn(() => false),
+    });
     expect(sim.initialShape).toEqual({ sheet: 'sk1:sheet', pins: [], posed: false, state: STATE });
     await act(async () => {});
     push(VIEW);
@@ -237,7 +265,9 @@ describe('useDiagramSimulatedPose', () => {
 
   it('opens held on positions saved unsettled, and Play goes on from them at their fold %', async () => {
     sim.model = PUT_BACK;
-    const { onSave, wantsSave } = mount({ render: { foldPercent: 45, view: VIEW, shape: stored(false) } });
+    const { onSave, wantsSave } = mount({
+      render: { foldPercent: 45, view: VIEW, shape: stored(false) },
+    });
     await act(async () => {});
     push(VIEW);
     expect(seen.pose!.held).toBe(true);
@@ -256,7 +286,9 @@ describe('useDiagramSimulatedPose', () => {
   it('keeps held positions unsettled when it saves them, whatever the still solver says', async () => {
     sim.model = PUT_BACK;
     // Out of date (another light): saved though untouched.
-    const { onSave, wantsSave } = mount({ render: { foldPercent: 45, view: VIEW, shape: stored(false) } });
+    const { onSave, wantsSave } = mount({
+      render: { foldPercent: 45, view: VIEW, shape: stored(false) },
+    });
     await act(async () => {});
     push(VIEW);
     sim.settled = true;
@@ -267,7 +299,9 @@ describe('useDiagramSimulatedPose', () => {
 
   it('folds from flat when its positions are another sheet’s, and its first save stores the new ones', async () => {
     sim.model = { restored: 'mismatch' };
-    const { onSave, wantsSave } = mount({ render: { foldPercent: 45, view: VIEW, shape: stored(false) } });
+    const { onSave, wantsSave } = mount({
+      render: { foldPercent: 45, view: VIEW, shape: stored(false) },
+    });
     await act(async () => {});
     push(VIEW);
     expect(seen.pose!.held).toBe(false);
@@ -287,7 +321,10 @@ describe('useDiagramSimulatedPose', () => {
   });
 
   it('has nothing to store for an untouched step at 0%: the flat sheet is its own', async () => {
-    const { wantsSave } = mount({ render: { foldPercent: 0, view: VIEW }, wantsSave: vi.fn(() => false) });
+    const { wantsSave } = mount({
+      render: { foldPercent: 0, view: VIEW },
+      wantsSave: vi.fn(() => false),
+    });
     await act(async () => {});
     push(VIEW);
     unmount();
@@ -295,8 +332,17 @@ describe('useDiagramSimulatedPose', () => {
   });
 
   it('leaves a step whose positions are another build’s as it is, untouched', async () => {
-    const theirs = { id: 'shape-1', sheet: 'sk1:sheet', pins: [[0.25, 0.5]], posed: true, state: 'v1:AAAA' };
-    const { wantsSave } = mount({ render: { foldPercent: 45, view: VIEW, shape: theirs }, wantsSave: vi.fn(() => false) });
+    const theirs = {
+      id: 'shape-1',
+      sheet: 'sk1:sheet',
+      pins: [[0.25, 0.5]],
+      posed: true,
+      state: 'v1:AAAA',
+    };
+    const { wantsSave } = mount({
+      render: { foldPercent: 45, view: VIEW, shape: theirs },
+      wantsSave: vi.fn(() => false),
+    });
     expect(sim.initialShape).toBeNull();
     await act(async () => {});
     push(VIEW);
@@ -344,7 +390,12 @@ describe('useDiagramSimulatedPose', () => {
     const earlier = new Float32Array([0, 0, 0, 0.5]);
     mount({ ...props, render: { foldPercent: 30, view: VIEW, shape: stored(false, earlier) } });
     expect(viewport.setView).toHaveBeenCalledWith(VIEW);
-    expect(restoreShape).toHaveBeenLastCalledWith(30, { sheet: 'sk1:sheet', pins: [], posed: false, state: earlier });
+    expect(restoreShape).toHaveBeenLastCalledWith(30, {
+      sheet: 'sk1:sheet',
+      pins: [],
+      posed: false,
+      state: earlier,
+    });
     expect(seen.pose!.held).toBe(true);
     expect(seen.pose!.foldPercent).toBe(30);
     await act(async () => {});

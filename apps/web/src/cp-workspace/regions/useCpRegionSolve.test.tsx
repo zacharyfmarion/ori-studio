@@ -451,7 +451,9 @@ describe('useCpRegionSolve', () => {
     await solve();
     const options = JSON.parse(lastSolveOptionsJson!);
     expect(options).toMatchObject({
-      recognition_fallback: true, polish: true, construction_recovery: 'constructions',
+      recognition_fallback: true,
+      polish: true,
+      construction_recovery: 'constructions',
     });
     expect(options.timeout_seconds).toBeGreaterThan(0);
     expect(options.timeout_seconds).toBeLessThanOrEqual(25);

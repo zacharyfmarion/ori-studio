@@ -48,7 +48,10 @@ function wrapDegrees(degrees: number): number {
  * deciding whether it mirrors. Null for fewer than three pairs, for lists of
  * different lengths, and for points with no spread to fit (all one point).
  */
-export function fitSheetTurn(sheet: readonly Point[], outline: readonly Point[]): FaceSheetTurn | null {
+export function fitSheetTurn(
+  sheet: readonly Point[],
+  outline: readonly Point[]
+): FaceSheetTurn | null {
   const n = sheet.length;
   if (n < 3 || outline.length !== n) return null;
   let px0 = 0;
@@ -100,13 +103,17 @@ export function fitSheetTurn(sheet: readonly Point[], outline: readonly Point[])
  * (an incomplete outline, an older schema's scene with no sheet points), or
  * the ring has no spread to fit.
  */
-export function faceSheetTurn(scene: OristudioCpFoldedPaperScene, face: number): FaceSheetTurn | null {
+export function faceSheetTurn(
+  scene: OristudioCpFoldedPaperScene,
+  face: number
+): FaceSheetTurn | null {
   const entry = scene.faces[face];
   if (!entry) return null;
   const { points, outline } = entry;
   const sheet = scene.sheet_points;
   if (points.length < 3 || points.length !== outline.length) return null;
-  if (!points.every((vertex) => Number.isInteger(vertex) && vertex >= 0 && vertex < sheet.length)) return null;
+  if (!points.every((vertex) => Number.isInteger(vertex) && vertex >= 0 && vertex < sheet.length))
+    return null;
   return fitSheetTurn(
     points.map((vertex) => sheet[vertex]!),
     outline

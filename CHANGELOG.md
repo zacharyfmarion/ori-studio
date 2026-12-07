@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.12.1] - 2026-12-02
+## [0.12.2] - 2026-12-03
 
 Valley and Mountain folds to any angle in Fold, a choice of the face every fold holds still, precreases through only the layers you pick, and a Solve Fold Angles mode that adds a crease.
 
@@ -24,6 +24,7 @@ Earlier versions open these locked: Fold's 3D steps, precreases through chosen l
 
 - Hold the face under the middle of the paper still in a new fold in Edit and the Diagram, or the face beside it where the middle lies on a crease. Folds held the pattern's face 1, wherever it happened to be, so figures came out turned or seen from the back. Figures and Diagram steps saved before keep the face they had.
 - Show the whole **Locate line** list in Fold's tool window, without a scroll.
+- Stop the Diagram's **Pages** view and its PDF and SVG export naming each enlarged step that prints on the page after the area it enlarges. Printed diagrams do that all the time, and the page break the notice suggested left a gap at the foot of the page. **Start a New Page Here** still keeps the two together.
 
 ### Fixed
 
@@ -34,11 +35,17 @@ Earlier versions open these locked: Fold's 3D steps, precreases through chosen l
 - In the Diagram's **Pages** view, show the crease patterns in the Step pane's picker in their own colours after **Add step**. Every line was drawn in black.
 - In the Linux app, open the line type lists of **Eraser**, **Delete line type** and **Replace line type**, and the measure tools' units, without the list closing at once or running off the screen.
 
+## [0.12.1] - 2026-12-02
+
+Not released. In the tagged build, Fold's Pleat tool crashed the Fold panel
+once it previewed a pleat, so it was withdrawn before it was offered as an
+update. Everything intended for it shipped in 0.12.2.
+
 ## [0.12.0] - 2026-12-02
 
 Not released. In the tagged build, clicking a crease with Fold's Collapse
 tool crashed the Fold panel, so it was withdrawn before it was offered as an
-update. Everything intended for it shipped in 0.12.1.
+update. Everything intended for it shipped in 0.12.2.
 
 ## [0.11.0] - 2026-11-29
 

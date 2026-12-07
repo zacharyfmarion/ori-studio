@@ -8,7 +8,11 @@ import {
   type LexicalEditor,
 } from 'lexical';
 import { $createHeadingNode, $isHeadingNode, type HeadingTagType } from '@lexical/rich-text';
-import { $getSelectionStyleValueForProperty, $patchStyleText, $setBlocksType } from '@lexical/selection';
+import {
+  $getSelectionStyleValueForProperty,
+  $patchStyleText,
+  $setBlocksType,
+} from '@lexical/selection';
 import { normalizeTextAlign, type TextAlign, type TextBlockType } from './textFormatting';
 
 /**
@@ -40,7 +44,8 @@ export function $readSelectionFormat(): TextSelectionFormat | null {
   const selection = $getSelection();
   if (!$isRangeSelection(selection)) return null;
   const anchorNode = selection.anchor.getNode();
-  const block = anchorNode.getKey() === 'root' ? anchorNode : anchorNode.getTopLevelElementOrThrow();
+  const block =
+    anchorNode.getKey() === 'root' ? anchorNode : anchorNode.getTopLevelElementOrThrow();
   return {
     bold: selection.hasFormat('bold'),
     italic: selection.hasFormat('italic'),

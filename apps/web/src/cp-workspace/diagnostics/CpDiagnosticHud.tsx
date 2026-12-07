@@ -196,9 +196,7 @@ export function CpDiagnosticHud() {
           {shown.detail && shown.detail !== shown.label && <small>{shown.detail}</small>}
           {/* Only when a check named the headline — otherwise the note *is* the
               headline and this would say it twice. */}
-          {status && hiddenNote && (
-            <small data-hud-part="hidden">{hiddenNote}</small>
-          )}
+          {status && hiddenNote && <small data-hud-part="hidden">{hiddenNote}</small>}
         </span>
         {expanded ? (
           <ChevronDown aria-hidden="true" size={16} />

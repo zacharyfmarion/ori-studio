@@ -18,7 +18,12 @@ function worker(answer: () => Promise<FoldLandmarks>): FoldSessionWorker {
 
 describe('a state’s landmarks', () => {
   it('are the engine’s for a flat state', async () => {
-    await expect(foldLandmarksQuery([])(worker(async () => FLAT), 1)).resolves.toBe(FLAT);
+    await expect(
+      foldLandmarksQuery([])(
+        worker(async () => FLAT),
+        1
+      )
+    ).resolves.toBe(FLAT);
   });
 
   it('are none for a 3D state, which the engine throws as needing flat paper', async () => {
@@ -32,6 +37,8 @@ describe('a state’s landmarks', () => {
     const broken = worker(async () => {
       throw { code: 'internal', message: 'a defect' };
     });
-    await expect(foldLandmarksQuery([[0.5, 0.5]])(broken, 3)).rejects.toMatchObject({ code: 'internal' });
+    await expect(foldLandmarksQuery([[0.5, 0.5]])(broken, 3)).rejects.toMatchObject({
+      code: 'internal',
+    });
   });
 });

@@ -4,26 +4,22 @@ import { Tooltip, TooltipContent, TooltipTrigger } from './Tooltip';
 import { useTouchLabel } from './useTouchLabel';
 import { CONTROL_RADIUS_CLASS, ICON_CONTROL_SIZE_CLASSES } from './controlStyles';
 
-const iconButton = cva(
-  ['ui-button', 'ui-button--icon', CONTROL_RADIUS_CLASS].join(' '),
-  {
-    variants: {
-      variant: {
-        default: 'ui-button--ghost',
-        toolbar: 'ui-button--secondary',
-      },
-      size: ICON_CONTROL_SIZE_CLASSES,
+const iconButton = cva(['ui-button', 'ui-button--icon', CONTROL_RADIUS_CLASS].join(' '), {
+  variants: {
+    variant: {
+      default: 'ui-button--ghost',
+      toolbar: 'ui-button--secondary',
     },
-    defaultVariants: {
-      variant: 'default',
-      size: 'md',
-    },
-  }
-);
+    size: ICON_CONTROL_SIZE_CLASSES,
+  },
+  defaultVariants: {
+    variant: 'default',
+    size: 'md',
+  },
+});
 
 export interface IconButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof iconButton> {
+  extends ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof iconButton> {
   isActive?: boolean;
   tooltipSide?: 'top' | 'right' | 'bottom' | 'left';
 }
@@ -92,8 +88,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
 IconButton.displayName = 'IconButton';
 
 export interface IconButtonLinkProps
-  extends AnchorHTMLAttributes<HTMLAnchorElement>,
-    VariantProps<typeof iconButton> {
+  extends AnchorHTMLAttributes<HTMLAnchorElement>, VariantProps<typeof iconButton> {
   tooltipSide?: 'top' | 'right' | 'bottom' | 'left';
 }
 

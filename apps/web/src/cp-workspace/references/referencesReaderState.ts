@@ -24,8 +24,16 @@ import type {
 } from '../../store/workspaceStore/types';
 import type { PrecreasePlanLine } from './precreaseSequence';
 import { flatPlanSteps, planIsForSheet } from './referencesBreakdown';
-import type { ReferencesFrames, ReferencesPlanRecord, ReferencesPlanVariant } from './referencesResults';
-import { foldCardNumbers, referencesViewSteps, type ReferencesViewStep } from './referencesSequenceView';
+import type {
+  ReferencesFrames,
+  ReferencesPlanRecord,
+  ReferencesPlanVariant,
+} from './referencesResults';
+import {
+  foldCardNumbers,
+  referencesViewSteps,
+  type ReferencesViewStep,
+} from './referencesSequenceView';
 import { REFERENCES_SETTING_KEYS } from './referencesSettingsFields';
 import { sameSheetBounds, sameSheetFrame, sheetBounds } from './referencesSheets';
 import type { ModelBounds } from './referencesStepGeometry';
@@ -198,7 +206,8 @@ export function locateStepCard(
   card: ReferencesStepCard
 ): number {
   const numbered = card.number === null ? -1 : foldCardNumbers(viewSteps).indexOf(card.number);
-  if (card.line) return locateCard(variants, viewSteps, { index: Math.max(0, numbered), line: card.line });
+  if (card.line)
+    return locateCard(variants, viewSteps, { index: Math.max(0, numbered), line: card.line });
   if (card.number !== null) return Math.max(0, numbered);
   const last = viewSteps.length - 1;
   return viewSteps[last]?.kind === 'done' ? last : 0;

@@ -28,13 +28,13 @@ const SRC = resolve(process.cwd(), 'src');
 
 /** The code lines each global stylesheet may hold, by its path under `src/`. */
 const CEILINGS: Record<string, number> = {
-  'App.css': 780,
-  'components/CpDetectImportModal.css': 395,
-  'components/landing/WelcomeLanding.css': 612,
-  'index.css': 62,
+  'App.css': 790,
+  'components/CpDetectImportModal.css': 399,
+  'components/landing/WelcomeLanding.css': 614,
+  'index.css': 67,
   'site/site.css': 306,
   'styles/sonner.css': 55,
-  'styles/theme.css': 4769,
+  'styles/theme.css': 4780,
 };
 
 /** How far under its ceiling a stylesheet may sit before the ceiling follows it down. */

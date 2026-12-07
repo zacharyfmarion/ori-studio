@@ -35,7 +35,10 @@ export function DiagramStepAnnotations({ step }: { step: DiagramStep }) {
         <span>
           {step.annotations.length === 0
             ? annotations.cardMarks
-              ? t('panels:diagram.annotations.noneMarksInPicture', 'Its marks are part of its picture')
+              ? t(
+                  'panels:diagram.annotations.noneMarksInPicture',
+                  'Its marks are part of its picture'
+                )
               : t('panels:diagram.annotations.none', 'No annotations')
             : t('panels:diagram.annotations.count', '{{count}} annotations', {
                 count: step.annotations.length,
@@ -74,7 +77,10 @@ export function DiagramStepAnnotations({ step }: { step: DiagramStep }) {
         <div className={styles.notice}>
           <Notice tone="warning">
             <p className={styles.noticeText}>
-              {t('panels:diagram.annotations.pictureChanged', 'The picture changed since these annotations were drawn.')}
+              {t(
+                'panels:diagram.annotations.pictureChanged',
+                'The picture changed since these annotations were drawn.'
+              )}
             </p>
             <Button size="sm" variant="ghost" disabled={!editable} onClick={annotations.keep}>
               {t('panels:diagram.annotations.keep', 'Keep Them Here')}

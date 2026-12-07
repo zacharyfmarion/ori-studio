@@ -21,7 +21,9 @@ describe('svgTextEncoding', () => {
     expect(svgTextEncoding(Uint8Array.of(0xff, 0xfe, 0x3c, 0x00))).toBe('utf-16le');
     expect(svgTextEncoding(Uint8Array.of(0xfe, 0xff, 0x00, 0x3c))).toBe('utf-16be');
     expect(
-      svgTextEncoding(Uint8Array.of(0xef, 0xbb, 0xbf, ...ascii('<?xml version="1.0" encoding="ISO-8859-1"?>')))
+      svgTextEncoding(
+        Uint8Array.of(0xef, 0xbb, 0xbf, ...ascii('<?xml version="1.0" encoding="ISO-8859-1"?>'))
+      )
     ).toBe('utf-8');
   });
 
@@ -45,7 +47,10 @@ describe('svgTextEncoding', () => {
 
 describe('decodeSvgText', () => {
   it('reads a Latin-1 file as Latin-1', () => {
-    const bytes = Uint8Array.of(...ascii('<?xml version="1.0" encoding="ISO-8859-1"?><text>Caf'), 0xe9);
+    const bytes = Uint8Array.of(
+      ...ascii('<?xml version="1.0" encoding="ISO-8859-1"?><text>Caf'),
+      0xe9
+    );
     expect(decodeSvgText(bytes).endsWith('Café')).toBe(true);
   });
 
@@ -62,7 +67,9 @@ describe('decodeSvgText', () => {
   });
 
   it('reads UTF-8 by default', () => {
-    expect(decodeSvgText(new TextEncoder().encode('<text>折り紙</text>'))).toBe('<text>折り紙</text>');
+    expect(decodeSvgText(new TextEncoder().encode('<text>折り紙</text>'))).toBe(
+      '<text>折り紙</text>'
+    );
   });
 });
 
@@ -303,7 +310,9 @@ describe('prepareSvgForRaster', () => {
 
   it('rejects text that is not an SVG document', () => {
     expect(() => prepareSvgForRaster('not xml at all', 2048)).toThrow();
-    expect(() => prepareSvgForRaster('<svg xmlns="http://www.w3.org/2000/svg"><g></svg>', 2048)).toThrow();
+    expect(() =>
+      prepareSvgForRaster('<svg xmlns="http://www.w3.org/2000/svg"><g></svg>', 2048)
+    ).toThrow();
     // Well-formed XML, but not SVG: an HTML page saved with the wrong extension.
     expect(() =>
       prepareSvgForRaster('<html xmlns="http://www.w3.org/1999/xhtml"><body/></html>', 2048)
@@ -331,7 +340,9 @@ describe('loadSvgImage', () => {
       value: () =>
         outcome === 'load'
           ? Promise.resolve()
-          : Promise.reject(new DOMException('The source image cannot be decoded.', 'EncodingError')),
+          : Promise.reject(
+              new DOMException('The source image cannot be decoded.', 'EncodingError')
+            ),
     });
     return sources;
   }

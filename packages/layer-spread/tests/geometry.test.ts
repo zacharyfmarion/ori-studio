@@ -20,7 +20,11 @@ import {
 } from '../src/index.js';
 
 it('reuses cyclic visibility scratch without retaining faces from previous samples', () => {
-  const order = visibility(3, [[0, 1], [1, 2], [2, 0]]);
+  const order = visibility(3, [
+    [0, 1],
+    [1, 2],
+    [2, 0],
+  ]);
   const query = createWinner(order);
   const a = { face: 0, triangle: 0, depth: 5 };
   const b = { face: 1, triangle: 1, depth: 1 };
@@ -36,20 +40,43 @@ it('reuses cyclic visibility scratch without retaining faces from previous sampl
 
 it('matches the declarative visibility policy across repeated ranks, cycles and depth ties', () => {
   let seed = 1283;
-  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
-  for (const orders of [[[0, 1], [1, 2]], [[0, 1], [1, 2], [2, 0]]] as [number, number][][]) {
-    const order = visibility(6, orders), query = createWinner(order);
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+  for (const orders of [
+    [
+      [0, 1],
+      [1, 2],
+    ],
+    [
+      [0, 1],
+      [1, 2],
+      [2, 0],
+    ],
+  ] as [number, number][][]) {
+    const order = visibility(6, orders),
+      query = createWinner(order);
     for (let i = 0; i < 500; i++) {
       const candidates = Array.from({ length: Math.floor(random() * 15) }, (_, triangle) => ({
-        face: Math.floor(random() * 6), triangle, depth: Math.floor(random() * 4) + random() * 2e-10,
+        face: Math.floor(random() * 6),
+        triangle,
+        depth: Math.floor(random() * 4) + random() * 2e-10,
       }));
-      const present = new Set(candidates.map(c => c.face));
-      const rank = order.ranks ? Math.max(...candidates.map(c => order.ranks![c.face])) : 0;
-      const survivors = candidates.filter(c => order.ranks ? order.ranks[c.face] === rank
-        : !order.above[c.face].some(f => present.has(f)));
+      const present = new Set(candidates.map((c) => c.face));
+      const rank = order.ranks ? Math.max(...candidates.map((c) => order.ranks![c.face])) : 0;
+      const survivors = candidates.filter((c) =>
+        order.ranks
+          ? order.ranks[c.face] === rank
+          : !order.above[c.face].some((f) => present.has(f))
+      );
       const eligible = survivors.length ? survivors : candidates;
-      const expected = eligible.reduce<typeof candidates[number] | null>((a, b) =>
-        !a || b.depth > a.depth + 1e-10 || (Math.abs(a.depth - b.depth) <= 1e-10 && b.triangle > a.triangle) ? b : a, null);
+      const expected = eligible.reduce<(typeof candidates)[number] | null>(
+        (a, b) =>
+          !a ||
+          b.depth > a.depth + 1e-10 ||
+          (Math.abs(a.depth - b.depth) <= 1e-10 && b.triangle > a.triangle)
+            ? b
+            : a,
+        null
+      );
       expect(query(candidates)).toBe(expected);
     }
   }
@@ -82,7 +109,7 @@ function stack(orders: [number, number][], depths: number[]): ProjectedSpread {
           [0, 0, z],
           [1, 0, z],
           [0, 1, z],
-        ] as [number, number, number][],
+        ] as [number, number, number][]
     ),
     triangles: depths.map((_, f) => [3 * f, 3 * f + 1, 3 * f + 2]),
     triangleFaces: depths.map((_, f) => f),
@@ -93,14 +120,22 @@ describe('connected spread projection', () => {
   it('leaves the fitted surface head-on, including when tilted and viewed from the back', () => {
     for (const back of [false, true])
       expect(
-        diagramPositions(input, solution, { kind: 'connected', version: 1, amount: 2, reveal: [1.2, -0.7] }, back).map(
-          (p) => p.slice(0, 2),
-        ),
+        diagramPositions(
+          input,
+          solution,
+          { kind: 'connected', version: 1, amount: 2, reveal: [1.2, -0.7] },
+          back
+        ).map((p) => p.slice(0, 2))
       ).toEqual(input.xy);
   });
   it('zero amount is the original XY and zero Z', () => {
     expect(
-      diagramPositions(input, solution, { kind: 'connected', version: 1, amount: 0, reveal: [1, 1] }, false),
+      diagramPositions(
+        input,
+        solution,
+        { kind: 'connected', version: 1, amount: 0, reveal: [1, 1] },
+        false
+      )
     ).toEqual([
       [0, 0, 0],
       [1, 0, 0],
@@ -112,22 +147,40 @@ describe('connected spread projection', () => {
   });
 });
 describe('ordering in drawing, picking and vector output', () => {
-  it.each([false, true])('keeps both pieces of a flat layer ahead of a protruding flap (back=%s)', (back) => {
-    // Faces 0 and 1 are one layer; only piece 0 overlapped flap 2 before
-    // spreading. The new overlap with piece 1 must inherit the same order.
-    const orders: [number, number][] = back ? [[0, 2]] : [[2, 0]];
-    const mesh = stack(orders, [0, 0, 10]);
-    mesh.positions.slice(0, 3).forEach(p => { p[0] += 2; });
-    mesh.visibility = visibility(3, orders, back, [7, 7, 19]);
-    expect(mesh.visibility.ranks).toEqual([1, 1, 0]);
-    expect(pickSpread(mesh, [0.2, 0.2])?.face).toBe(1);
-    expect(visibleFragments(mesh).map(p => p.face).sort()).toEqual([0, 1]);
-    expect(visibleLine(mesh, 2, [0.1, 0.1, 10], [0.5, 0.1, 10])).toEqual([]);
-    expect(visibleLine(mesh, 1, [0.1, 0.1, 0], [0.5, 0.1, 0])).toEqual([[0, 1]]);
-  });
+  it.each([false, true])(
+    'keeps both pieces of a flat layer ahead of a protruding flap (back=%s)',
+    (back) => {
+      // Faces 0 and 1 are one layer; only piece 0 overlapped flap 2 before
+      // spreading. The new overlap with piece 1 must inherit the same order.
+      const orders: [number, number][] = back ? [[0, 2]] : [[2, 0]];
+      const mesh = stack(orders, [0, 0, 10]);
+      mesh.positions.slice(0, 3).forEach((p) => {
+        p[0] += 2;
+      });
+      mesh.visibility = visibility(3, orders, back, [7, 7, 19]);
+      expect(mesh.visibility.ranks).toEqual([1, 1, 0]);
+      expect(pickSpread(mesh, [0.2, 0.2])?.face).toBe(1);
+      expect(
+        visibleFragments(mesh)
+          .map((p) => p.face)
+          .sort()
+      ).toEqual([0, 1]);
+      expect(visibleLine(mesh, 2, [0.1, 0.1, 10], [0.5, 0.1, 10])).toEqual([]);
+      expect(visibleLine(mesh, 1, [0.1, 0.1, 0], [0.5, 0.1, 0])).toEqual([[0, 1]]);
+    }
+  );
   it('inherits direct blockers across flat pieces while preserving cyclic local order', () => {
     // Three woven layers, the first split into faces 0 and 3.
-    const order = visibility(4, [[0, 1], [1, 2], [2, 3]], false, [0, 1, 2, 0]);
+    const order = visibility(
+      4,
+      [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+      ],
+      false,
+      [0, 1, 2, 0]
+    );
     expect(order.ranks).toBeNull();
     expect(order.above).toEqual([[1], [2], [0, 3], [1]]);
     const query = createWinner(order);
@@ -137,8 +190,18 @@ describe('ordering in drawing, picking and vector output', () => {
     expect(query([a, b])).toBe(b);
     expect(query([a, c])).toBe(a);
     expect(query([a, b, c])).toBe(a); // Fully masked cycle retains physical fallback.
-    expect(visibility(4, [[0, 1], [1, 2], [2, 3]], true, [0, 1, 2, 0]).above)
-      .toEqual([[2], [0, 3], [1], [2]]);
+    expect(
+      visibility(
+        4,
+        [
+          [0, 1],
+          [1, 2],
+          [2, 3],
+        ],
+        true,
+        [0, 1, 2, 0]
+      ).above
+    ).toEqual([[2], [0, 3], [1], [2]]);
   });
   it('hides a physically protruding lower face and its ink', () => {
     const mesh = stack([[0, 1]], [1, 0]);
@@ -154,7 +217,13 @@ describe('ordering in drawing, picking and vector output', () => {
     expect(visibleFragments(mesh).map((p) => p.face)).toEqual([0]);
   });
   it('keeps a known outline over lower paper when roundoff puts it outside its own triangle', () => {
-    const mesh = stack([[0, 1], [1, 2]], [2, 1, 0]);
+    const mesh = stack(
+      [
+        [0, 1],
+        [1, 2],
+      ],
+      [2, 1, 0]
+    );
     mesh.positions[0] = [-1, -1, 2];
     mesh.positions[1] = [2, -1, 2];
     mesh.positions[2] = [-1, 2, 2];
@@ -168,7 +237,14 @@ describe('ordering in drawing, picking and vector output', () => {
     expect(visibleLine(mesh, 1, [0, 0, 1], [1, 0, 1])).toEqual([[0, 0.5]]);
   });
   it('still clips a known outline using physical depth inside a projected cycle', () => {
-    const mesh = stack([[0, 1], [1, 2], [2, 0]], [1, 3, 2]);
+    const mesh = stack(
+      [
+        [0, 1],
+        [1, 2],
+        [2, 0],
+      ],
+      [1, 3, 2]
+    );
     mesh.positions[0][1] = 1e-8;
     mesh.positions[1][1] = 1e-8;
     expect(visibleLine(mesh, 0, [0, 0, 1], [1, 0, 1])).toEqual([]);
@@ -181,7 +257,7 @@ describe('ordering in drawing, picking and vector output', () => {
         [1, 2],
         [2, 0],
       ],
-      [1, 3, 2],
+      [1, 3, 2]
     );
     expect(mesh.visibility.ranks).toBeNull();
     expect(pickSpread(mesh, [0.2, 0.2])?.face).toBe(1);
@@ -241,7 +317,10 @@ it('splits a crease across a warped face at the rendered triangle boundary', () 
   ];
   const segments = faceLineSegments(face, 0, [0, 0.5], [1, 0.5]);
   expect(segments).toHaveLength(2);
-  const ends = segments.map((s) => [interpolate(s.ids, s.wa, positions), interpolate(s.ids, s.wb, positions)]);
+  const ends = segments.map((s) => [
+    interpolate(s.ids, s.wa, positions),
+    interpolate(s.ids, s.wb, positions),
+  ]);
   expect(ends[0][1]).toEqual(ends[1][0]);
   expect(ends[0][1][2]).toBeCloseTo(0.5);
   expect(ends[0][0][2]).toBeCloseTo(0);
@@ -261,8 +340,12 @@ it('does not duplicate slivers when clipping touching and repeated edges', () =>
 it('drops numerically zero-width fragments without discarding real thin layers far from the origin', () => {
   const mesh = stack([[0, 1]], [0, 1]);
   mesh.positions = [
-    [4000, 3000, 0], [4100, 3000, 0], [4000, 3100, 0],
-    [4000, 3000, 1], [4100, 3000 + 1e-11, 1], [4000, 3100, 1],
+    [4000, 3000, 0],
+    [4100, 3000, 0],
+    [4000, 3100, 0],
+    [4000, 3000, 1],
+    [4100, 3000 + 1e-11, 1],
+    [4000, 3100, 1],
   ];
   const fragments = visibleFragments(mesh);
   expect(fragments.map((f) => f.face)).toEqual([1]);
@@ -276,8 +359,16 @@ it('clips physical crossings consistently when a model is translated far across 
     mesh.positions[3][2] = -1;
     mesh.positions[4][2] = 1;
     mesh.positions[5][2] = -1;
-    for (const p of mesh.positions) { p[0] += offset; p[1] -= offset; }
-    const visible = visibleLine(mesh, 0, [offset, 0.1 - offset, 0], [offset + 0.8, 0.1 - offset, 0]);
+    for (const p of mesh.positions) {
+      p[0] += offset;
+      p[1] -= offset;
+    }
+    const visible = visibleLine(
+      mesh,
+      0,
+      [offset, 0.1 - offset, 0],
+      [offset + 0.8, 0.1 - offset, 0]
+    );
     expect(visible).toHaveLength(1);
     expect(visible[0][0]).toBe(0);
     expect(visible[0][1]).toBeCloseTo(0.625, 8);
@@ -285,7 +376,8 @@ it('clips physical crossings consistently when a model is translated far across 
       const [o, ...ring] = f.polygon;
       let twice = 0;
       for (let i = 0; i + 1 < ring.length; i++) {
-        const a = ring[i], b = ring[i + 1];
+        const a = ring[i],
+          b = ring[i + 1];
         twice += (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
       }
       return total + Math.abs(twice) / 2;
@@ -300,13 +392,18 @@ describe('no-stretch shift', () => {
     [0.3, 0, 0, 0, 0, 0],
   ];
   const shifted = { ...solution, shifts } as SpreadSolution;
-  const close = (actual: readonly (readonly number[])[], expected: readonly (readonly number[])[]) =>
-    actual.forEach((p, v) => p.forEach((value, axis) => expect(value).toBeCloseTo(expected[v][axis], 12)));
+  const close = (
+    actual: readonly (readonly number[])[],
+    expected: readonly (readonly number[])[]
+  ) =>
+    actual.forEach((p, v) =>
+      p.forEach((value, axis) => expect(value).toBeCloseTo(expected[v][axis], 12))
+    );
 
   it('grows with the square of the amount and holds past the nominal opening', () => {
     expect([-1, 0, 0.5, 1, 1.5, 2].map(shiftScale)).toEqual([0, 0, 0.25, 1, 1, 1]);
   });
-  it('moves each vertex by its own side\'s shift', () => {
+  it("moves each vertex by its own side's shift", () => {
     close(shiftedXY(input, shifted, 0.5, false), [
       [0, 0],
       [0.975, 0],
@@ -320,19 +417,28 @@ describe('no-stretch shift', () => {
   });
   it('draws unshifted when there is no usable shift', () => {
     expect(shiftedXY(input, solution, 1, false)).toBe(input.xy);
-    expect(shiftedXY(input, { ...solution, shifts: [[], []] } as SpreadSolution, 1, false)).toBe(input.xy);
-    expect(shiftedXY(input, { ...solution, shifts: [[1, 2], []] } as SpreadSolution, 1, false)).toBe(input.xy);
+    expect(shiftedXY(input, { ...solution, shifts: [[], []] } as SpreadSolution, 1, false)).toBe(
+      input.xy
+    );
+    expect(
+      shiftedXY(input, { ...solution, shifts: [[1, 2], []] } as SpreadSolution, 1, false)
+    ).toBe(input.xy);
     expect(shiftedXY(input, shifted, 0, false)).toBe(input.xy);
   });
   it('adds to the reveal without changing the height it reveals', () => {
-    const spread = { kind: 'connected' as const, version: 1 as const, amount: 0.5, reveal: [1.2, -0.7] as [number, number] };
+    const spread = {
+      kind: 'connected' as const,
+      version: 1 as const,
+      amount: 0.5,
+      reveal: [1.2, -0.7] as [number, number],
+    };
     for (const back of [false, true]) {
       const plain = diagramPositions(input, solution, spread, back);
       const moved = diagramPositions(input, shifted, spread, back);
       const shift = shifts[back ? 1 : 0];
       close(
         moved,
-        plain.map(([x, y, z], v) => [x + 0.25 * shift[2 * v], y + 0.25 * shift[2 * v + 1], z]),
+        plain.map(([x, y, z], v) => [x + 0.25 * shift[2 * v], y + 0.25 * shift[2 * v + 1], z])
       );
     }
   });

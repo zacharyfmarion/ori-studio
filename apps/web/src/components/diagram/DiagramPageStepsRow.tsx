@@ -1,18 +1,28 @@
 import { useTranslation } from 'react-i18next';
-import { useCurrentDiagramPage, type CurrentDiagramPage } from '../../diagram/pages/useCurrentDiagramPage';
+import {
+  useCurrentDiagramPage,
+  type CurrentDiagramPage,
+} from '../../diagram/pages/useCurrentDiagramPage';
 import { Button } from '../ui/Button';
 import { NumberRow } from '../ui/fieldRows';
 import styles from './DiagramPageStepsRow.module.css';
 
 /** Subscribe here so turning a page doesn't rebuild the entire setup inspector. */
-export function CurrentDiagramPageStepsRow({ disabled, onChange }: {
+export function CurrentDiagramPageStepsRow({
+  disabled,
+  onChange,
+}: {
   disabled: boolean;
   onChange: (pageIndex: number, count: number | null) => void;
 }) {
   const current = useCurrentDiagramPage();
-  return current && current.page.steps.length > 0
-    ? <DiagramPageStepsRow current={current} disabled={disabled} onChange={(count) => onChange(current.index, count)} />
-    : null;
+  return current && current.page.steps.length > 0 ? (
+    <DiagramPageStepsRow
+      current={current}
+      disabled={disabled}
+      onChange={(count) => onChange(current.index, count)}
+    />
+  ) : null;
 }
 
 /**
@@ -51,7 +61,8 @@ export function DiagramPageStepsRow({
   onChange: (count: number | null) => void;
 }) {
   const { t } = useTranslation();
-  const { page, index, name, range, holdsLaterPages, titleBlockDefault, titleBlockOffAdds } = current;
+  const { page, index, name, range, holdsLaterPages, titleBlockDefault, titleBlockOffAdds } =
+    current;
   const own = page.ownCount;
   return (
     <div className={styles.row}>
@@ -86,13 +97,23 @@ export function DiagramPageStepsRow({
       />
       <div className={styles.foot}>
         {own && holdsLaterPages ? (
-          <span className={styles.note}>{t('panels:diagram.pagePane.pageStepsHolds', 'Keeps later pages in place')}</span>
+          <span className={styles.note}>
+            {t('panels:diagram.pagePane.pageStepsHolds', 'Keeps later pages in place')}
+          </span>
         ) : own ? (
-          <Button size="sm" variant="ghost" className={styles.action} disabled={disabled} onClick={() => onChange(null)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className={styles.action}
+            disabled={disabled}
+            onClick={() => onChange(null)}
+          >
             {t('panels:diagram.pagePane.pageStepsUseDefault', 'Use default')}
           </Button>
         ) : (
-          <span className={styles.note}>{t('panels:diagram.pagePane.pageStepsDefault', 'Default')}</span>
+          <span className={styles.note}>
+            {t('panels:diagram.pagePane.pageStepsDefault', 'Default')}
+          </span>
         )}
       </div>
     </div>

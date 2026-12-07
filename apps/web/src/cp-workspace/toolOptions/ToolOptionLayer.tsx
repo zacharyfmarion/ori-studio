@@ -37,7 +37,12 @@ import type { CpOverlayView } from '../CreasePatternWebglCanvas';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
 import type { CpToolOptionWindow } from './toolOptionWindow';
-import { toolOptionFrame, toolOptionHeaderOffset, toolOptionInView, type Size } from './toolOptionPlacement';
+import {
+  toolOptionFrame,
+  toolOptionHeaderOffset,
+  toolOptionInView,
+  type Size,
+} from './toolOptionPlacement';
 import { Toolbar } from '../../components/ui/Toolbar';
 
 export interface ToolOptionLayerProps {
@@ -76,9 +81,10 @@ export function ToolOptionLayer({ option, view, keepInView }: ToolOptionLayerPro
   const [viewport, setViewport] = useState<Size | null>(null);
   const coveredBottom = keepInView?.coveredBottom ?? 0;
   const keepControlsVisible = !!keepInView || !!option?.clipFrameToViewport;
-  const clip = option?.clipFrameToViewport && viewport
-    ? { width: viewport.width, height: Math.max(0, viewport.height - coveredBottom) }
-    : undefined;
+  const clip =
+    option?.clipFrameToViewport && viewport
+      ? { width: viewport.width, height: Math.max(0, viewport.height - coveredBottom) }
+      : undefined;
   const frame = option && view ? toolOptionFrame(view, option.bounds, clip) : null;
 
   // Measured rather than assumed: the translated strings and the optional note

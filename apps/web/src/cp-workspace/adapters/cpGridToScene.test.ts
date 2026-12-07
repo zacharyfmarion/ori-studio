@@ -24,7 +24,13 @@ describe('visibleGridBounds', () => {
 });
 
 describe('gridBoundsKey', () => {
-  const grid = { grid_size: 8, grid_angle: 0, grid_xa: 1, grid_ya: 1, interval_grid_size: 1 } as OristudioCpGridMetadata;
+  const grid = {
+    grid_size: 8,
+    grid_angle: 0,
+    grid_xa: 1,
+    grid_ya: 1,
+    interval_grid_size: 1,
+  } as OristudioCpGridMetadata;
   const bounds: CpModelBounds = { minX: 0, minY: 0, maxX: 10, maxY: 10, spanX: 10, spanY: 10 };
   it('is stable for equal inputs and differs when bounds move', () => {
     expect(gridBoundsKey(bounds, grid)).toBe(gridBoundsKey({ ...bounds }, grid));

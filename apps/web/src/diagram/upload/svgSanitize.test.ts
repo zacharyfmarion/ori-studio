@@ -32,13 +32,56 @@ function ok(result: SanitizeResult): SanitizeSuccess {
 }
 
 const ALLOWED = new Set([
-  'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan',
-  'textPath', 'defs', 'clipPath', 'mask', 'linearGradient', 'radialGradient', 'stop', 'pattern',
-  'marker', 'symbol', 'use', 'title', 'desc', 'image', 'filter', 'feBlend', 'feColorMatrix',
-  'feComponentTransfer', 'feComposite', 'feConvolveMatrix', 'feDiffuseLighting',
-  'feDisplacementMap', 'feDistantLight', 'feDropShadow', 'feFlood', 'feFuncA', 'feFuncB', 'feFuncG',
-  'feFuncR', 'feGaussianBlur', 'feMerge', 'feMergeNode', 'feMorphology', 'feOffset',
-  'fePointLight', 'feSpecularLighting', 'feSpotLight', 'feTile', 'feTurbulence',
+  'svg',
+  'g',
+  'path',
+  'rect',
+  'circle',
+  'ellipse',
+  'line',
+  'polyline',
+  'polygon',
+  'text',
+  'tspan',
+  'textPath',
+  'defs',
+  'clipPath',
+  'mask',
+  'linearGradient',
+  'radialGradient',
+  'stop',
+  'pattern',
+  'marker',
+  'symbol',
+  'use',
+  'title',
+  'desc',
+  'image',
+  'filter',
+  'feBlend',
+  'feColorMatrix',
+  'feComponentTransfer',
+  'feComposite',
+  'feConvolveMatrix',
+  'feDiffuseLighting',
+  'feDisplacementMap',
+  'feDistantLight',
+  'feDropShadow',
+  'feFlood',
+  'feFuncA',
+  'feFuncB',
+  'feFuncG',
+  'feFuncR',
+  'feGaussianBlur',
+  'feMerge',
+  'feMergeNode',
+  'feMorphology',
+  'feOffset',
+  'fePointLight',
+  'feSpecularLighting',
+  'feSpotLight',
+  'feTile',
+  'feTurbulence',
 ]);
 
 /**
@@ -111,8 +154,10 @@ describe('real and imitated exports', () => {
   it('keeps the drawing of the app’s own exports', () => {
     const { text } = files.find((entry) => entry.file === 'crane-fixed-11.svg')!;
     const kept = ok(load(text)).svg;
-    const count = (svg: string, tag: string) => (svg.match(new RegExp(`<${tag}\\b`, 'g')) ?? []).length;
-    for (const tag of ['path', 'polygon', 'line', 'g']) expect(count(kept, tag), tag).toBe(count(text, tag));
+    const count = (svg: string, tag: string) =>
+      (svg.match(new RegExp(`<${tag}\\b`, 'g')) ?? []).length;
+    for (const tag of ['path', 'polygon', 'line', 'g'])
+      expect(count(kept, tag), tag).toBe(count(text, tag));
   });
 });
 
@@ -202,7 +247,9 @@ describe('structure', () => {
 
   it('keeps the language a text is set in, which picks its CJK glyphs', () => {
     const svg = ok(
-      load(`<svg xmlns="${SVG_NS}" viewBox="0 0 10 10"><text xml:lang="zh-CN" lang="ja">折</text></svg>`)
+      load(
+        `<svg xmlns="${SVG_NS}" viewBox="0 0 10 10"><text xml:lang="zh-CN" lang="ja">折</text></svg>`
+      )
     ).svg;
     expect(svg).toMatch(/xml:lang="zh-CN"/);
     expect(svg).toMatch(/lang="ja"/);
@@ -210,7 +257,9 @@ describe('structure', () => {
 
   it('says when old Inkscape flowed text was dropped', () => {
     const result = ok(
-      load(`<svg xmlns="${SVG_NS}" viewBox="0 0 10 10"><flowRoot><flowPara>Hi</flowPara></flowRoot></svg>`)
+      load(
+        `<svg xmlns="${SVG_NS}" viewBox="0 0 10 10"><flowRoot><flowPara>Hi</flowPara></flowRoot></svg>`
+      )
     );
     expect(sanitizeNotices(result.report)).toEqual(['flowed-text']);
   });
@@ -319,10 +368,14 @@ describe('bounded work', () => {
 
   it('refuses context-paint markers that would copy past the node budget, before copying', () => {
     const marker = `<marker id="m">${'<path d="M0 0L1 1" style="fill:context-stroke"/>'.repeat(800)}</marker>`;
-    const paths = Array.from({ length: 800 }, (_, i) =>
-      `<path d="M0 0L5 5" style="stroke:#${i.toString(16).padStart(6, '0')};marker-end:url(#m)"/>`
+    const paths = Array.from(
+      { length: 800 },
+      (_, i) =>
+        `<path d="M0 0L5 5" style="stroke:#${i.toString(16).padStart(6, '0')};marker-end:url(#m)"/>`
     ).join('');
-    const { result, ms } = timed(() => load(`<svg xmlns="${SVG_NS}" width="10" height="10"><defs>${marker}</defs>${paths}</svg>`));
+    const { result, ms } = timed(() =>
+      load(`<svg xmlns="${SVG_NS}" width="10" height="10"><defs>${marker}</defs>${paths}</svg>`)
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/marker copies past/);
     expect(ms).toBeLessThan(3000);
@@ -336,7 +389,10 @@ describe('bounded work', () => {
   });
 
   it('walks a long gradient chain once', () => {
-    const grads = Array.from({ length: 8000 }, (_, i) => `<linearGradient id="g${i}" href="#g${i + 1}"/>`).join('');
+    const grads = Array.from(
+      { length: 8000 },
+      (_, i) => `<linearGradient id="g${i}" href="#g${i + 1}"/>`
+    ).join('');
     const svg = `<svg xmlns="${SVG_NS}" width="10" height="10"><defs>${grads}<linearGradient id="g8000"><stop offset="0" stop-color="#f00"/></linearGradient></defs><rect width="5" height="5" fill="url(#g0)"/></svg>`;
     const { result, ms } = timed(() => load(svg));
     expect(result.ok).toBe(true);
@@ -344,7 +400,9 @@ describe('bounded work', () => {
   });
 
   it('refuses an oversized internal subset before scanning it', () => {
-    const { result, ms } = timed(() => screenDoctype(`<!DOCTYPE svg [${'<!ENTITY '.repeat(40_000)}]><svg/>`));
+    const { result, ms } = timed(() =>
+      screenDoctype(`<!DOCTYPE svg [${'<!ENTITY '.repeat(40_000)}]><svg/>`)
+    );
     expect(result).toMatch(/too large/);
     expect(ms).toBeLessThan(500);
   });
@@ -371,7 +429,22 @@ describe('the DOCTYPE screen, against names and hiding places', () => {
 
 describe('rasterHeaderSize, against fill bytes', () => {
   it('skips 0xFF fill bytes before a marker, as decoders do', () => {
-    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x59, 0xd8, 0x59, 0xd8, 0x03, ...new Array(24).fill(0)]);
+    const bytes = new Uint8Array([
+      0xff,
+      0xd8,
+      0xff,
+      0xff,
+      0xc0,
+      0x00,
+      0x11,
+      0x08,
+      0x59,
+      0xd8,
+      0x59,
+      0xd8,
+      0x03,
+      ...new Array(24).fill(0),
+    ]);
     expect(rasterHeaderSize(bytes, 'image/jpeg')).toEqual({ width: 23000, height: 23000 });
   });
 
@@ -381,7 +454,6 @@ describe('rasterHeaderSize, against fill bytes', () => {
   });
 });
 
-
 describe('text, set in the diagram’s fonts', () => {
   const svgOf = (body: string) => `<svg xmlns="${SVG_NS}" viewBox="0 0 100 100">${body}</svg>`;
   const NOTO = `font-family="'Noto Sans', sans-serif"`;
@@ -389,7 +461,11 @@ describe('text, set in the diagram’s fonts', () => {
 
   it('sets each script’s run in its font, Regular or Bold, and says it changed the font', () => {
     const result = ok(
-      load(svgOf(`<text x="1" y="2" font-family="Helvetica" font-weight="600" style="font-style:italic">Fold 折る</text>`))
+      load(
+        svgOf(
+          `<text x="1" y="2" font-family="Helvetica" font-weight="600" style="font-style:italic">Fold 折る</text>`
+        )
+      )
     );
     expect(result.svg).toContain(
       `<text x="1" y="2" ${NOTO} font-weight="700">` +
@@ -402,7 +478,9 @@ describe('text, set in the diagram’s fonts', () => {
   });
 
   it('keeps one run on its own element, its Han standing for the diagram’s style', () => {
-    expect(ok(load(svgOf('<text>折</text>'))).svg).toContain(`<text ${family('SC')} font-weight="400">折</text>`);
+    expect(ok(load(svgOf('<text>折</text>'))).svg).toContain(
+      `<text ${family('SC')} font-weight="400">折</text>`
+    );
   });
 
   it('sets Han in Japanese or Korean when the text says that is its language', () => {
@@ -413,7 +491,11 @@ describe('text, set in the diagram’s fonts', () => {
 
   it('gives each run the weight it inherits, and leaves the spaces between them to the text', () => {
     const svg = ok(
-      load(svgOf('<g font-weight="bold"><text><tspan>A</tspan> <tspan style="font-weight:normal">B</tspan></text></g>'))
+      load(
+        svgOf(
+          '<g font-weight="bold"><text><tspan>A</tspan> <tspan style="font-weight:normal">B</tspan></text></g>'
+        )
+      )
     ).svg;
     expect(svg).toContain(
       `<g><text ${NOTO} font-weight="700"><tspan ${NOTO} font-weight="700">A</tspan> ` +
@@ -422,12 +504,20 @@ describe('text, set in the diagram’s fonts', () => {
   });
 
   it('reads the font shorthand, keeping its size', () => {
-    const svg = ok(load(svgOf(`<text style="fill:red;font: italic bold 12px/1.5 'Times New Roman', serif">A</text>`))).svg;
-    expect(svg).toContain(`<text style="fill:red;font-size:12px" ${NOTO} font-weight="700">A</text>`);
+    const svg = ok(
+      load(
+        svgOf(`<text style="fill:red;font: italic bold 12px/1.5 'Times New Roman', serif">A</text>`)
+      )
+    ).svg;
+    expect(svg).toContain(
+      `<text style="fill:red;font-size:12px" ${NOTO} font-weight="700">A</text>`
+    );
   });
 
   it('says nothing for text already in the diagram’s font', () => {
-    const result = ok(load(svgOf(`<text font-family="Noto Sans" font-weight="bold" font-size="4">Fold</text>`)));
+    const result = ok(
+      load(svgOf(`<text font-family="Noto Sans" font-weight="bold" font-size="4">Fold</text>`))
+    );
     expect(sanitizeNotices(result.report)).toEqual([]);
     expect(result.svg).toContain(`<text font-size="4" ${NOTO} font-weight="700">Fold</text>`);
   });
@@ -439,8 +529,12 @@ describe('text, set in the diagram’s fonts', () => {
   });
 
   it('sets a weight over 500 in Bold and one up to 500 in Regular, as a browser picks between the two', () => {
-    expect(ok(load(svgOf('<text font-weight="550">A</text>'))).svg).toContain(`${NOTO} font-weight="700"`);
-    expect(ok(load(svgOf('<text font-weight="500">A</text>'))).svg).toContain(`${NOTO} font-weight="400"`);
+    expect(ok(load(svgOf('<text font-weight="550">A</text>'))).svg).toContain(
+      `${NOTO} font-weight="700"`
+    );
+    expect(ok(load(svgOf('<text font-weight="500">A</text>'))).svg).toContain(
+      `${NOTO} font-weight="400"`
+    );
   });
 
   it('ignores a font attribute, as renderers do, and drops it', () => {
@@ -451,16 +545,28 @@ describe('text, set in the diagram’s fonts', () => {
 
   it('says the look changed when small caps, features, size adjustment or a width are dropped', () => {
     const notices = (body: string) => sanitizeNotices(ok(load(svgOf(body))).report);
-    expect(notices('<g font-variant="small-caps"><text font-family="Noto Sans">Fold</text></g>')).toEqual(['text-font']);
-    expect(notices(`<text style="font: small-caps 12px 'Noto Sans'">Fold</text>`)).toEqual(['text-font']);
-    expect(notices(`<text font-family="Noto Sans" style="font-feature-settings:'smcp'">Fold</text>`)).toEqual([
+    expect(
+      notices('<g font-variant="small-caps"><text font-family="Noto Sans">Fold</text></g>')
+    ).toEqual(['text-font']);
+    expect(notices(`<text style="font: small-caps 12px 'Noto Sans'">Fold</text>`)).toEqual([
       'text-font',
     ]);
-    expect(notices('<text font-family="Noto Sans" font-stretch="condensed">Fold</text>')).toEqual(['text-font']);
-    // Their defaults change nothing; neither does a variant set back to normal under one.
-    expect(notices('<text font-family="Noto Sans" font-variant="normal" font-size-adjust="none">Fold</text>')).toEqual([]);
     expect(
-      notices('<g font-variant="small-caps"><text font-family="Noto Sans" font-variant="normal">Fold</text></g>')
+      notices(`<text font-family="Noto Sans" style="font-feature-settings:'smcp'">Fold</text>`)
+    ).toEqual(['text-font']);
+    expect(notices('<text font-family="Noto Sans" font-stretch="condensed">Fold</text>')).toEqual([
+      'text-font',
+    ]);
+    // Their defaults change nothing; neither does a variant set back to normal under one.
+    expect(
+      notices(
+        '<text font-family="Noto Sans" font-variant="normal" font-size-adjust="none">Fold</text>'
+      )
+    ).toEqual([]);
+    expect(
+      notices(
+        '<g font-variant="small-caps"><text font-family="Noto Sans" font-variant="normal">Fold</text></g>'
+      )
     ).toEqual([]);
   });
 

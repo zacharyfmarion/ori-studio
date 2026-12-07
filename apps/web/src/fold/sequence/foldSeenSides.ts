@@ -17,19 +17,42 @@
  *
  * Pure: no React, no store, no engine.
  */
+import { transposeMat3 } from '@treemaker/origami-simulator';
 import type { FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
-import type { FoldPlacedScene } from '../engine/foldEngineWire';
-import { applyMat3, dot, foldHomeRotation, foldKernelFrame, kernelDirectionToModel, kernelToModel } from '../canvas/placed/foldPlacedCamera';
+import type { FoldVec3 } from '../engine/foldEngineSpatialWire';
+import {
+  isPlacedFoldScene,
+  type FoldPlacedScene,
+  type FoldStateScene,
+} from '../engine/foldEngineWire';
+import {
+  applyMat3,
+  dot,
+  foldHomeRotation,
+  foldKernelFrame,
+  kernelDirectionToModel,
+  kernelToModel,
+  type Vec3,
+} from '../canvas/placed/foldPlacedCamera';
 import { foldEyeDirection, foldStateDefaultView } from '../canvas/placed/foldPlacedViews';
 import { ringContains, type FoldStateFrame } from './foldStateFrame';
 
 /** A 3D state's faces as its default view shows them: each face's ring on the sheet, and the side the eye sees. */
 export interface FoldPlacedSides {
-  readonly faces: readonly { readonly sheet: readonly SheetPoint[]; readonly seen: FoldPaperSide | null }[];
+  readonly faces: readonly {
+    readonly sheet: readonly SheetPoint[];
+    readonly seen: FoldPaperSide | null;
+  }[];
 }
 
 /** Below this the eye looks along the face: neither side is shown. */
 const EDGE_ON = 1e-6;
+
+/** The paper side facing the eye, or null when the face is edge on. */
+export function foldFacingSide(normal: Vec3, eye: Vec3): FoldPaperSide | null {
+  const facing = dot(normal, eye);
+  return facing > EDGE_ON ? 'front' : facing < -EDGE_ON ? 'back' : null;
+}
 
 /** The side of the face at `on` a flat state's picture shows: its front where the face's map to the screen keeps the sheet's turn. */
 export function flatSeenSide(frame: FoldStateFrame, on: SheetPoint): FoldPaperSide | null {
@@ -60,13 +83,27 @@ export function foldPlacedSides(scene: FoldPlacedScene): FoldPlacedSides | null 
     });
     const normal = applyMat3(
       home,
-      kernelDirectionToModel(kernel, [render.face_normals[face * 3] ?? 0, render.face_normals[face * 3 + 1] ?? 0, render.face_normals[face * 3 + 2] ?? 0])
+      kernelDirectionToModel(kernel, [
+        render.face_normals[face * 3] ?? 0,
+        render.face_normals[face * 3 + 1] ?? 0,
+        render.face_normals[face * 3 + 2] ?? 0,
+      ])
     );
-    const facing = dot(normal, eye);
-    const seen: FoldPaperSide | null = facing > EDGE_ON ? 'front' : facing < -EDGE_ON ? 'back' : null;
-    return { sheet, seen };
+    return { sheet, seen: foldFacingSide(normal, eye) };
   });
   return { faces };
+}
+
+/**
+ * Where a 3D state's default view — its card's camera — looks from, in the
+ * model frame the engine places its faces in; null for a flat state, whose
+ * card looks straight down its view. What a Repeat onto the state reads the
+ * side a fold laying the model flat lies up by (`RepeatRequest.eye`, R8).
+ */
+export function foldDefaultEye(scene: FoldStateScene): FoldVec3 | null {
+  if (!isPlacedFoldScene(scene)) return null;
+  const home = foldHomeRotation(scene.view);
+  return applyMat3(transposeMat3(home), foldEyeDirection(foldStateDefaultView(scene, home)));
 }
 
 /** The side of the face at `on` a 3D state's default view shows; null off its paper or edge on. */

@@ -124,12 +124,17 @@ export function PaperExportOptions({
         )}
         <section className="export-modal__section">
           <small className="export-modal__hint">
-            {draft.format === 'obj' ? (obj?.unavailableReason
-              ? objExportUnavailableMessage(obj.unavailableReason, t)
-              : t('dialogs:paperExport.objHint', '3D mesh with UV coordinates from the unfolded paper, ready for texturing in your 3D software.')) : t(
-              'dialogs:paperExport.fixedHint',
-              'This figure is exported as it was saved: its style and page are the ones it was drawn with. Fold it again to export it in a style, at a size and on a page of your choosing.'
-            )}
+            {draft.format === 'obj'
+              ? obj?.unavailableReason
+                ? objExportUnavailableMessage(obj.unavailableReason, t)
+                : t(
+                    'dialogs:paperExport.objHint',
+                    '3D mesh with UV coordinates from the unfolded paper, ready for texturing in your 3D software.'
+                  )
+              : t(
+                  'dialogs:paperExport.fixedHint',
+                  'This figure is exported as it was saved: its style and page are the ones it was drawn with. Fold it again to export it in a style, at a size and on a page of your choosing.'
+                )}
           </small>
         </section>
       </>
@@ -217,9 +222,7 @@ export function PaperExportOptions({
           </small>
         </div>
         <div className="export-modal__field-row">
-          <span className="export-modal__label">
-            {t('dialogs:paperExport.padding', 'Margin')}
-          </span>
+          <span className="export-modal__label">{t('dialogs:paperExport.padding', 'Margin')}</span>
           <NumberField
             label={t('dialogs:paperExport.padding', 'Margin')}
             value={draft.paddingMm}
@@ -296,9 +299,7 @@ export function PaperExportOptions({
         <span className="export-modal__label">{t('dialogs:paperExport.page', 'Page')}</span>
         <div className="export-modal__toggle-row">
           <div className="export-modal__toggle-copy">
-            <span>
-              {t('dialogs:paperExport.transparent', 'Transparent background')}
-            </span>
+            <span>{t('dialogs:paperExport.transparent', 'Transparent background')}</span>
           </div>
           <Toggle
             checked={draft.background === null}

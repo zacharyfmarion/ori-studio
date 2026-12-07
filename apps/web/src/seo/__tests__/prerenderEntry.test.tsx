@@ -282,6 +282,28 @@ describe('each content page says what it is for', () => {
       expect(markup, tab).toContain('>' + tab + '</button>');
     }
   });
+
+  it('the FAQ is a list of questions, each an h2, each a real question', () => {
+    const markup = renderPageMarkup(page('faq'));
+    const questions =
+      markup.match(/<h2[^>]*class="[^"]*site-faq__question[^"]*"[^>]*>([^<]*)<\/h2>/g) ?? [];
+    expect(questions.length).toBeGreaterThanOrEqual(8);
+    for (const question of questions) expect(question).toMatch(/\?<\/h2>$/);
+  });
+
+  it('every content page links to at least one other content page', () => {
+    // The pages form a small graph — guide → Oriedita → download, FAQ → both — and a page
+    // linked only from the footer is a page a crawler weights as a footer link.
+    for (const current of CONTENT_PAGES) {
+      const markup = renderPageMarkup(current);
+      const body = markup.slice(0, markup.indexOf('<footer'));
+      const others = CONTENT_PAGES.filter((other) => other !== current);
+      expect(
+        others.some((other) => body.includes(`href="${other.path}"`)),
+        current.id
+      ).toBe(true);
+    }
+  });
 });
 
 /**
@@ -345,12 +367,15 @@ describe('prerenderSite', () => {
 
   it('leaves the landing’s head as index.html wrote it', () => {
     const { html } = fileFor('/');
-    expect(html).toContain('<html lang="en">');
-    expect(html).toContain(`<link rel="canonical" href="${SITE_ORIGIN}/" />`);
-    expect(html).toContain(`<title>${SITE_TITLE}</title>`);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.documentElement.lang).toBe('en');
+    expect(doc.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      `${SITE_ORIGIN}/`
+    );
+    expect(doc.title).toBe(SITE_TITLE);
     // The card says more than the title on purpose; the template's is the right one.
-    expect(html).toContain(
-      '<meta property="og:title" content="Ori Studio — origami crease pattern editor and folding simulator" />'
+    expect(doc.head.querySelector('meta[property="og:title"]')?.getAttribute('content')).toBe(
+      'Ori Studio — origami crease pattern editor and folding simulator'
     );
   });
 

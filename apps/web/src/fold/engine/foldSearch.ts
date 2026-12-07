@@ -48,7 +48,9 @@ export interface FoldSearchTicket {
 export const FOLD_SEARCH_CANCELLED = 'fold_search_cancelled';
 
 export function isFoldSearchCancelled(error: unknown): boolean {
-  return !!error && typeof error === 'object' && 'code' in error && error.code === FOLD_SEARCH_CANCELLED;
+  return (
+    !!error && typeof error === 'object' && 'code' in error && error.code === FOLD_SEARCH_CANCELLED
+  );
 }
 
 let nextTicket = 1;
@@ -69,10 +71,15 @@ const performanceClock: FoldSearchClock = { now: () => performance.now() };
  * Run a search to its end without giving the thread back, stopping it with
  * `budget` at the first yield after `budgetMs`.
  */
-export function runFoldSearch<T>(search: FoldSearch<T>, budgetMs: number, clock: FoldSearchClock = performanceClock): T {
+export function runFoldSearch<T>(
+  search: FoldSearch<T>,
+  budgetMs: number,
+  clock: FoldSearchClock = performanceClock
+): T {
   const deadline = clock.now() + budgetMs;
   let step = search.next();
-  while (!step.done) step = clock.now() >= deadline ? search.throw(new FoldSearchStopped('budget')) : search.next();
+  while (!step.done)
+    step = clock.now() >= deadline ? search.throw(new FoldSearchStopped('budget')) : search.next();
   return step.value;
 }
 
@@ -133,7 +140,8 @@ export function createFoldSearchRunner(options: FoldSearchRunnerOptions = {}): F
   let finished = 0;
   let active = 0;
 
-  const stopped = (ticket: FoldSearchTicket | undefined) => ticket !== undefined && cancelled.has(ticket.id);
+  const stopped = (ticket: FoldSearchTicket | undefined) =>
+    ticket !== undefined && cancelled.has(ticket.id);
   const done = (ticket: FoldSearchTicket | undefined) => {
     if (!ticket) return;
     finished = Math.max(finished, ticket.id);
@@ -156,12 +164,17 @@ export function createFoldSearchRunner(options: FoldSearchRunnerOptions = {}): F
             await yieldTask();
             given = clock.now();
           }
-          const stop: FoldSearchStop | null = stopped(ticket) ? 'cancelled' : clock.now() >= deadline ? 'budget' : null;
+          const stop: FoldSearchStop | null = stopped(ticket)
+            ? 'cancelled'
+            : clock.now() >= deadline
+              ? 'budget'
+              : null;
           step = stop ? search.throw(new FoldSearchStopped(stop)) : search.next();
         }
         return step.value;
       } catch (error) {
-        if (error instanceof FoldSearchStopped && error.reason === 'cancelled') throw cancelledError();
+        if (error instanceof FoldSearchStopped && error.reason === 'cancelled')
+          throw cancelledError();
         throw error;
       } finally {
         active -= 1;

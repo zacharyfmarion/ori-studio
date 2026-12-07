@@ -1,5 +1,5 @@
-import {hasConnectedDrawing} from '../../layer-spread/connectedScene';
-import {rasterSpreadScene} from '../../layer-spread/settledSpreadPicture';
+import { hasConnectedDrawing } from '../../layer-spread/connectedScene';
+import { rasterSpreadScene } from '../../layer-spread/settledSpreadPicture';
 /**
  * A linked Diagram step's capture, run against the store (D4): choose the
  * step's creases from the crease pattern as it stands, fold them if its
@@ -20,8 +20,12 @@ import {
   type SimulateFlat,
 } from '../../diagram/capture/captureFolded';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
+import type { CarriedFlatPose, PoseCarrySource } from '../../diagram/capture/poseCarry';
 import { figuresGivenOrder } from '../../diagram/capture/captureGivenOrder';
-import { layerOrderSummaryOf, type CaptureLayerOrderResolve } from '../../diagram/capture/captureLayerOrder';
+import {
+  layerOrderSummaryOf,
+  type CaptureLayerOrderResolve,
+} from '../../diagram/capture/captureLayerOrder';
 import { abandonOnEngineLoss } from '../../diagram/capture/engineLoss';
 import type { StepHoldRequest } from '../../diagram/capture/stepHold';
 import { dropStepSolutionCursor } from '../../diagram/capture/stepSolutionCursor';
@@ -79,7 +83,12 @@ import { landSeededFrame, type LandedFirstFrame } from '../../diagram/zoom/zoomF
 import { trackSeeded } from './diagramZoom';
 import { releaseSimulatorClient, retainSimulatorClient } from './simulatorRuntime';
 import { selectCpAuxLinesAreFacets } from './cpSimulationAuxLines';
-import { stopFoldRun, withFoldInFlight, type FoldRunControls, type FoldRunOptions } from './foldRuns';
+import {
+  stopFoldRun,
+  withFoldInFlight,
+  type FoldRunControls,
+  type FoldRunOptions,
+} from './foldRuns';
 import { isFoldCancellation, oristudioCpError } from './oristudioCpRuntime';
 import type { WorkspaceState } from './types';
 import { bytesToBase64 } from '../../lib/base64';
@@ -123,6 +132,12 @@ export interface DiagramCaptureRequest {
    */
   layerOrderApplied?: { applied: LayerOrderApplied; frame: PaperFrame; held?: AppliedHold };
   /**
+   * For a step starting its flat pose afresh, the step before's page
+   * (`poseCarryFor`): folded flat, it takes the pose that keeps the paper
+   * where that step showed it (`captureStep`).
+   */
+  carry?: PoseCarrySource | null;
+  /**
    * The face its fold holds still (`diagram/capture/stepHold.ts`): a link
    * made now records its sheet's, a Refresh brings the step to it, the
    * dialog's Apply keeps the step's own — or, after its pin moved, records
@@ -147,6 +162,8 @@ export type DiagramCaptureOutcome =
       changed: boolean;
       /** The render as captured: the folder the creases need may not be the one asked for. */
       render: DiagramCpRender;
+      /** How the carry went, when one was asked and the step folded flat. */
+      carried?: CarriedFlatPose;
       /** The fold found no layer order; the picture is its transparent development. */
       noLayerOrder: boolean;
       /** Asked spread by Default, its layers could not be spread ({@link SpreadFailure}); absent when they were, or not asked. */
@@ -251,7 +268,9 @@ export function beginStepCapture(
   store: DiagramCaptureStore,
   stepId: string,
   blocksPose = false
-): StepCaptureStart | Extract<DiagramCaptureOutcome, { status: 'read-only' | 'no-pattern' | 'discarded' | 'busy' }> {
+):
+  | StepCaptureStart
+  | Extract<DiagramCaptureOutcome, { status: 'read-only' | 'no-pattern' | 'discarded' | 'busy' }> {
   const state = store.get();
   if (state.diagramReadOnly) return { status: 'read-only' };
   if (Object.hasOwn(state.diagramCaptures, stepId)) return { status: 'busy' };
@@ -280,7 +299,8 @@ export function beginCaptureRun(
   store: DiagramCaptureStore,
   stepId: string,
   blocksPose = false
-): CaptureRunStart | Extract<DiagramCaptureOutcome, { status: 'read-only' | 'discarded' | 'busy' }> {
+):
+  CaptureRunStart | Extract<DiagramCaptureOutcome, { status: 'read-only' | 'discarded' | 'busy' }> {
   const state = store.get();
   if (state.diagramReadOnly) return { status: 'read-only' };
   if (Object.hasOwn(state.diagramCaptures, stepId)) return { status: 'busy' };
@@ -347,13 +367,24 @@ export async function commitStepCapture(
   captured: StepCaptured,
   label: string,
   joinEntry?: object
-): Promise<{ changed: boolean; tooDetailed: boolean; spreadFailed?: SpreadFailure; replaced?: number } | null> {
+): Promise<{
+  changed: boolean;
+  tooDetailed: boolean;
+  spreadFailed?: SpreadFailure;
+  replaced?: number;
+} | null> {
   if (start.guard.current?.() === false) return null;
   const kept = await keptPicture(captured.picture, captured.source.render, start.style);
   const now = store.get();
   const { stepId, loadId, revision } = start.guard;
   const current = now.diagram ? stepById(now.diagram, stepId) : null;
-  if (start.guard.current?.() === false || now.diagramLoadId !== loadId || !current || current.revision !== revision) return null;
+  if (
+    start.guard.current?.() === false ||
+    now.diagramLoadId !== loadId ||
+    !current ||
+    current.revision !== revision
+  )
+    return null;
   const join = joinEntry !== undefined && now.diagramHistory.past.at(-1) === joinEntry;
   // A step enlarged before it had a picture lands its frame on its first, or starts whole if that shows another
   // picture type than its run, in the same undo step (Revision 2; review fix 3).
@@ -365,7 +396,11 @@ export async function commitStepCapture(
       let pictured: DiagramDocument;
       if (captured.source.kind === 'fold-step') {
         // A Fold step's marks follow its source (plan D17), as a References card's do.
-        const set = setFoldStepPicture(diagram, stepId, { source: captured.source, marks: captured.marks ?? [], ...kept });
+        const set = setFoldStepPicture(diagram, stepId, {
+          source: captured.source,
+          marks: captured.marks ?? [],
+          ...kept,
+        });
         pictured = set.document;
         replaced = set.replaced;
       } else {
@@ -377,7 +412,11 @@ export async function commitStepCapture(
     join
   );
   if (next && landed) trackSeeded(next, stepId, landed);
-  const spreadFailed: SpreadFailure | null = spreadFailedOf(kept.picture) ? (spreadFailedOf(current.picture) ? 'again' : 'new') : null;
+  const spreadFailed: SpreadFailure | null = spreadFailedOf(kept.picture)
+    ? spreadFailedOf(current.picture)
+      ? 'again'
+      : 'new'
+    : null;
   // How many edited marks a Fold step's own replaced, said only when any were; layers not spread, likewise.
   return {
     changed: next !== null,
@@ -425,7 +464,8 @@ function captureLayerOrderOf(
   request: DiagramCaptureRequest,
   stop: AbortSignal | undefined
 ): { layerOrder?: CaptureLayerOrder } {
-  if (request.layerOrderApplied) return { layerOrder: { kind: 'applied', ...request.layerOrderApplied } };
+  if (request.layerOrderApplied)
+    return { layerOrder: { kind: 'applied', ...request.layerOrderApplied } };
   if (request.layerOrder === undefined) return {};
   return {
     layerOrder: {
@@ -459,7 +499,9 @@ export interface StepCaptured {
 }
 
 /** A capture that threw: stopped by the user, or failed. */
-export function captureFailure(error: unknown): Extract<DiagramCaptureOutcome, { status: 'stopped' | 'failed' }> {
+export function captureFailure(
+  error: unknown
+): Extract<DiagramCaptureOutcome, { status: 'stopped' | 'failed' }> {
   if (isFoldCancellation(error)) return { status: 'stopped' };
   const { code, message } = oristudioCpError(error);
   return { status: 'failed', code, message };
@@ -501,6 +543,7 @@ export async function runDiagramCapture(
         // A flat fold moved to another face keeps its order with a record the engine makes of it.
         reheld: { resolve: layerOrderResolver(request.layerOrders), ...(stop ? { stop } : {}) },
         ...captureLayerOrderOf(request, stop),
+        ...(request.carry ? { carry: request.carry } : {}),
         // Creases a 3D Send to Edit landed fold in the order Fold sent, as Edit's figure of them does.
         givenOrder: figuresGivenOrder(document, store.get().oristudioCpFoldedFigures),
       });
@@ -510,11 +553,21 @@ export async function runDiagramCapture(
           await capture(stepCaptureRuntime(start))
         : await runStepFold(store, start, request.kind, capture);
     if (result.status === 'needs-attention') {
-      const flagged = commitStepLayerOrder(store, commit, start, result.layerOrder, request.label, request.joinEntry);
-      return flagged ? { status: 'needs-attention', attention: result.attention, changed: flagged.changed } : { status: 'discarded' };
+      const flagged = commitStepLayerOrder(
+        store,
+        commit,
+        start,
+        result.layerOrder,
+        request.label,
+        request.joinEntry
+      );
+      return flagged
+        ? { status: 'needs-attention', attention: result.attention, changed: flagged.changed }
+        : { status: 'discarded' };
     }
     // Nothing checked, nothing written: no undo step, nothing to save.
-    if (result.status === 'layer-order-lost') return { status: 'layer-order-lost', offline: result.cause === 'load' };
+    if (result.status === 'layer-order-lost')
+      return { status: 'layer-order-lost', offline: result.cause === 'load' };
     if (result.status !== 'captured') return result;
     // What the step's record said before, to tell a summary this capture stored from one it kept.
     const before = storedAttentionOf(store, stepId);
@@ -531,10 +584,12 @@ export async function runDiagramCapture(
       status: 'captured',
       changed: committed.changed,
       render: result.source.render,
+      ...(result.carried ? { carried: result.carried } : {}),
       noLayerOrder: result.noLayerOrder,
       ...(committed.spreadFailed ? { spreadFailed: committed.spreadFailed } : {}),
       tooDetailed: committed.tooDetailed,
-      flagged: result.attention && !sameAttention(before, result.attention) ? result.attention : null,
+      flagged:
+        result.attention && !sameAttention(before, result.attention) ? result.attention : null,
     };
   } catch (error) {
     return captureFailure(error);
@@ -555,7 +610,12 @@ export function storeSimulateFlat(store: DiagramCaptureStore): SimulateFlat {
     if (!fold) return null;
     const client = retainSimulatorClient();
     try {
-      return await client.flatScene(fold, { view, size: SIMULATED_FRAME_PX, style, markHidden: true });
+      return await client.flatScene(fold, {
+        view,
+        size: SIMULATED_FRAME_PX,
+        style,
+        markHidden: true,
+      });
     } finally {
       releaseSimulatorClient();
     }
@@ -570,7 +630,10 @@ export function storeSimulateFlat(store: DiagramCaptureStore): SimulateFlat {
  */
 export function storeSheetPaper(store: DiagramCaptureStore): SheetPaper {
   return async (sheet) => {
-    const artifacts = await ensureCpSheetArtifacts(store.get().oristudioCpDocument?.document, sheet.id);
+    const artifacts = await ensureCpSheetArtifacts(
+      store.get().oristudioCpDocument?.document,
+      sheet.id
+    );
     return resolveCpSegments(artifacts)[0]?.boundary ?? null;
   };
 }
@@ -643,11 +706,21 @@ export async function keptPicture(
     const id = `asset-raster-${digest(src)}`;
     return {
       picture: {
-        kind: 'asset', assetId: id,
+        kind: 'asset',
+        assetId: id,
         paperScale: captured.paperScale === null ? null : captured.paperScale * raster.scale,
-        styleKey: diagramStyleKey(style), key: `raster-${id}`, sceneFrame: raster.sceneFrame,
+        styleKey: diagramStyleKey(style),
+        key: `raster-${id}`,
+        sceneFrame: raster.sceneFrame,
       },
-      asset: { id, kind: 'raster', src, widthPx: raster.width, heightPx: raster.height, bytes: src.length },
+      asset: {
+        id,
+        kind: 'raster',
+        src,
+        widthPx: raster.width,
+        heightPx: raster.height,
+        bytes: src.length,
+      },
     };
   }
   const pagePaper: PaperPage = {
@@ -658,7 +731,12 @@ export async function keptPicture(
   };
   const pattern = render.mode === 'crease-pattern';
   const measure = sceneMeasure(pattern);
-  const page = paperSceneToSvg(captured.scene, diagramScenePaintStyle(style, pattern), pagePaper, measure);
+  const page = paperSceneToSvg(
+    captured.scene,
+    diagramScenePaintStyle(style, pattern),
+    pagePaper,
+    measure
+  );
   const png = await paperSvgToPng(page, CAPTURE_RASTER_DPI);
   const { width, height } = paperPngSize(page, CAPTURE_RASTER_DPI);
   const src = `data:image/png;base64,${bytesToBase64(png)}`;
@@ -668,17 +746,30 @@ export async function keptPicture(
   // The bitmap's own px per pattern unit: the scene's, through the page's scale.
   const pxPerScenePx = (pagePtPerPx(captured.scene, pagePaper, measure) * CAPTURE_RASTER_DPI) / 72;
   const paperScale = captured.paperScale === null ? null : captured.paperScale * pxPerScenePx;
-  const margin = pageMarginPt(diagramScenePaintStyle(style, pattern), pagePaper) * CAPTURE_RASTER_DPI / 72 / pxPerScenePx;
+  const margin =
+    (pageMarginPt(diagramScenePaintStyle(style, pattern), pagePaper) * CAPTURE_RASTER_DPI) /
+    72 /
+    pxPerScenePx;
   const sceneFrame: [number, number, number, number] = [
-    captured.scene.bounds.minX - margin, captured.scene.bounds.minY - margin,
-    width / pxPerScenePx, height / pxPerScenePx,
+    captured.scene.bounds.minX - margin,
+    captured.scene.bounds.minY - margin,
+    width / pxPerScenePx,
+    height / pxPerScenePx,
   ];
   // A fold whose layers could not be spread is drawn unspread, with no spread's frame to keep.
   const spreadFailed = captured.spreadFailed === true;
   return {
     picture: {
-      kind: 'asset', assetId: id, paperScale, styleKey: diagramStyleKey(style), key: `raster-${id}`,
-      ...(!spreadFailed && ((render.mode === 'folded-flat' && render.spread?.kind === 'connected') || (render.mode === 'folded-3d' && render.spread)) ? { sceneFrame } : {}),
+      kind: 'asset',
+      assetId: id,
+      paperScale,
+      styleKey: diagramStyleKey(style),
+      key: `raster-${id}`,
+      ...(!spreadFailed &&
+      ((render.mode === 'folded-flat' && render.spread?.kind === 'connected') ||
+        (render.mode === 'folded-3d' && render.spread))
+        ? { sceneFrame }
+        : {}),
       ...(spreadFailed ? { spreadFailed: true as const } : {}),
     },
     asset: { id, kind: 'raster', src, widthPx: width, heightPx: height, bytes: src.length },

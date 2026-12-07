@@ -1,8 +1,12 @@
-import { useMemo, useState } from 'react';
-import { useRenderLoopGuard } from '../../../hooks/useRenderLoopGuard';
+import { useMemo } from 'react';
+import { useKeptAtCommit } from '../../../hooks/useKeptAtCommit';
 import type { FoldOp, FoldPlainOp } from '../../document/foldSequenceDocument';
 import type { FoldSpatialFoldReport } from '../../engine/foldEngineSpatialWire';
-import { isPlacedFoldScene, isPlacedFoldState, type FoldPlacedScene } from '../../engine/foldEngineWire';
+import {
+  isPlacedFoldScene,
+  isPlacedFoldState,
+  type FoldPlacedScene,
+} from '../../engine/foldEngineWire';
 import type { FoldPendingStep } from '../../session/foldSessionState';
 import { FOLD_SCENE_QUERY } from '../../session/foldStateQueries';
 import { useFoldStateQuery, type FoldSessionSurface } from '../../session/useFoldSession';
@@ -39,7 +43,12 @@ function posedPending(pending: FoldPendingStep) {
   if (pending.status !== 'landed') return null;
   // The tools fold document ops: a step's op as the canvas built it.
   const op = pending.request.op as FoldOp;
-  if ((op.kind !== 'valley' && op.kind !== 'mountain') || !isAngledFoldOp(op) || !isPlacedFoldState(pending.summary)) return null;
+  if (
+    (op.kind !== 'valley' && op.kind !== 'mountain') ||
+    !isAngledFoldOp(op) ||
+    !isPlacedFoldState(pending.summary)
+  )
+    return null;
   return pending.spatial ? { state: pending.state, op, report: pending.spatial } : null;
 }
 
@@ -88,10 +97,9 @@ export function useFoldPosedPreview(input: {
     [landed?.state, landed?.op, landed?.report, line, scene]
   );
   // The last posed answer, for its line: what stays on screen while the next is asked, and what a drag re-poses.
-  const guard = useRenderLoopGuard('useFoldPosedPreview');
-  const [last, setLast] = useState<PosedAnswer | null>(fresh);
-  if (fresh && fresh !== last) setLast(guard(fresh));
-  const held = last && last.line === line && (pending.status === 'working' || drag !== null) ? last : null;
+  const last = useKeptAtCommit<PosedAnswer>((kept) => fresh ?? kept);
+  const held =
+    last && last.line === line && (pending.status === 'working' || drag !== null) ? last : null;
   const answer = fresh ?? held;
   // The angle the answer on screen is posed at: the row's under a drag, and once
   // it is let go (or an angle typed) the one asked of the engine — so until its
@@ -103,14 +111,22 @@ export function useFoldPosedPreview(input: {
   // Re-posed to that angle; where it cannot be, the answer as it is.
   const shownScene = useMemo(() => {
     if (!answer || !shortOfFlat) return null;
-    if (posedAt === null || !op || !along || Math.abs(posedAt - (answer.op.angle ?? 180)) < SAME_ANGLE) return answer.scene;
+    if (
+      posedAt === null ||
+      !op ||
+      !along ||
+      Math.abs(posedAt - (answer.op.angle ?? 180)) < SAME_ANGLE
+    )
+      return answer.scene;
     const turn = foldReposeTurn(answer.report, {
       along: along === 'line' ? 'line' : 'crease',
       kind: op.kind,
       answered: { angle: answer.op.angle ?? 180, kind: answer.op.kind },
       dragged: posedAt,
     });
-    return (turn === null ? null : foldReposedScene(answer.scene, answer.report, turn)) ?? answer.scene;
+    return (
+      (turn === null ? null : foldReposedScene(answer.scene, answer.report, turn)) ?? answer.scene
+    );
   }, [answer, shortOfFlat, posedAt, op, along]);
 
   return useMemo<FoldPosedPicture>(() => {
@@ -123,7 +139,11 @@ export function useFoldPosedPreview(input: {
         placedShown: true,
         flatShown: false,
         pictureless: false,
-        shown: { cursor: view.cursorId, preview: { op: answer.op, rebase: null }, report: answer.report },
+        shown: {
+          cursor: view.cursorId,
+          preview: { op: answer.op, rebase: null },
+          report: answer.report,
+        },
       },
       anchor: shownScene === answer.scene ? null : answer.scene,
       posed: true,

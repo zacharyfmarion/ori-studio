@@ -33,7 +33,10 @@ export function LayerOrderIcon({ size = 24, strokeWidth = 2, ...props }: LucideP
       aria-hidden="true"
       {...props}
     >
-      <g transform={`translate(${3 - BADGE_LEFT * SCALE} ${3.2 - BADGE_TOP * SCALE}) scale(${SCALE})`} strokeWidth={stroke}>
+      <g
+        transform={`translate(${3 - BADGE_LEFT * SCALE} ${3.2 - BADGE_TOP * SCALE}) scale(${SCALE})`}
+        strokeWidth={stroke}
+      >
         {LAYER_ORDER_SHEETS.map((d) => (
           <path key={d} d={d} />
         ))}

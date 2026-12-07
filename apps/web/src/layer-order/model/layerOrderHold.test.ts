@@ -43,7 +43,8 @@ function withPin(init: Partial<LayerOrderDialogInit> = {}): Played {
   return opened(openFactsOf({ holds: HOLDS }), { ...PIN, ...init });
 }
 
-const armed = (state: LayerOrderDialogState) => dispatch(state, { type: 'hold_armed', on: true }).state;
+const armed = (state: LayerOrderDialogState) =>
+  dispatch(state, { type: 'hold_armed', on: true }).state;
 
 describe('the pin’s turns', () => {
   const SIDES: readonly LayerSide[] = ['front', 'back'];
@@ -61,7 +62,11 @@ describe('the pin’s turns', () => {
     expect(turnSeenFrom(0, 'front', 'back')).toBe(0);
   });
 
-  it.each(SIDES.flatMap((restSide) => SIDES.flatMap((hostSide) => POSES.map((pose) => ({ restSide, hostSide, pose })))))(
+  it.each(
+    SIDES.flatMap((restSide) =>
+      SIDES.flatMap((hostSide) => POSES.map((pose) => ({ restSide, hostSide, pose })))
+    )
+  )(
     'a pick’s view hands back the rest turn in the new fold’s terms: a rest from the $restSide, host from the $hostSide, a pose from the $pose.side',
     ({ restSide, hostSide, pose }) => {
       const base = withPin({ side: hostSide }).state;
@@ -73,7 +78,8 @@ describe('the pin’s turns', () => {
         // rest turn: its front turned on from the pose, its back the other way round (the kernel's back is
         // its front mirrored after the camera's turn).
         const pane = paneTurnDeg(view.turnDeg, hostSide, view.side);
-        const expected = restSide === 'front' ? pose.paneTurnDeg + restTurnDeg : restTurnDeg - pose.paneTurnDeg;
+        const expected =
+          restSide === 'front' ? pose.paneTurnDeg + restTurnDeg : restTurnDeg - pose.paneTurnDeg;
         expect(sameTurn(pane, expected), `pane ${pane}, expected ${expected}`).toBe(true);
         const held: LayerOrderDialogState = {
           ...base,
@@ -130,8 +136,12 @@ describe('the Hold still pin', () => {
     const back = dispatch(folded, { type: 'face_hovered', face: 1, origin: 'pattern' }).state;
     expect(holdView(back)).toMatchObject({ side: 'back', turnDeg: 240, turnedOver: true });
     // A face with no pose previews nothing; off the paper, nothing.
-    expect(dispatch(back, { type: 'face_hovered', face: 5, origin: 'pattern' }).state.hold?.preview).toBeNull();
-    expect(dispatch(back, { type: 'face_hovered', face: null, origin: 'pattern' }).state.hold?.preview).toBeNull();
+    expect(
+      dispatch(back, { type: 'face_hovered', face: 5, origin: 'pattern' }).state.hold?.preview
+    ).toBeNull();
+    expect(
+      dispatch(back, { type: 'face_hovered', face: null, origin: 'pattern' }).state.hold?.preview
+    ).toBeNull();
     // Let go, it previews nothing.
     expect(dispatch(back, { type: 'hold_armed', on: false }).state.hold?.preview).toBeNull();
   });
@@ -148,7 +158,11 @@ describe('the Hold still pin', () => {
       const on = armed(withPin().state);
       const step = dispatch(on, { type: 'face_picked', face: 1, origin: 'pattern', adds: true });
       const { state } = step;
-      expect(state.hold).toMatchObject({ armed: false, preview: null, held: { face: 1, spot: spot(1) } });
+      expect(state.hold).toMatchObject({
+        armed: false,
+        preview: null,
+        held: { face: 1, spot: spot(1) },
+      });
       // From the side face 1 shows its front from, at the rest turn: Side reads Front (D5).
       expect(state.view).toMatchObject({ side: 'back', turnDeg: 240 });
       expect(seenSide(state)).toBe('front');
@@ -160,14 +174,23 @@ describe('the Hold still pin', () => {
 
     it('never touches the sentence, a plain click’s add included', () => {
       const building = picked(withPin().state, 0, 2).state;
-      const held = dispatch(armed(building), { type: 'face_picked', face: 4, origin: 'pattern', adds: true }).state;
+      const held = dispatch(armed(building), {
+        type: 'face_picked',
+        face: 4,
+        origin: 'pattern',
+        adds: true,
+      }).state;
       expect(held.sentence).toBe(building.sentence);
       expect(held.clickAdd).toBeNull();
       expect(held.hold?.held.face).toBe(4);
     });
 
     it('takes a face on the folded pane too', () => {
-      const on = dispatch(armed(withPin().state), { type: 'face_hovered', face: 6, origin: 'folded' }).state;
+      const on = dispatch(armed(withPin().state), {
+        type: 'face_hovered',
+        face: 6,
+        origin: 'folded',
+      }).state;
       const held = dispatch(on, { type: 'face_picked', face: 6, origin: 'folded' }).state;
       expect(held.hold?.held).toEqual({ face: 6, spot: spot(6) });
       expect(held.view).toMatchObject({ side: 'front', turnDeg: 75 });
@@ -191,7 +214,11 @@ describe('the Hold still pin', () => {
     });
 
     it('of the face held already, at its pose, only lets the pin go', () => {
-      const once = dispatch(armed(withPin().state), { type: 'face_picked', face: 2, origin: 'pattern' }).state;
+      const once = dispatch(armed(withPin().state), {
+        type: 'face_picked',
+        face: 2,
+        origin: 'pattern',
+      }).state;
       const again = dispatch(armed(once), { type: 'face_picked', face: 2, origin: 'pattern' });
       expect(again.state.hold?.armed).toBe(false);
       expect(again.state.history).toBe(once.history);
@@ -199,9 +226,17 @@ describe('the Hold still pin', () => {
     });
 
     it('starts the pose over even on the face held already, turned since', () => {
-      const turned = play(withPin().state, { type: 'turned', direction: 'right' }, { type: 'turned', direction: 'right' }).state;
+      const turned = play(
+        withPin().state,
+        { type: 'turned', direction: 'right' },
+        { type: 'turned', direction: 'right' }
+      ).state;
       expect(turned.view.turnDeg).toBe(60);
-      const held = dispatch(armed(turned), { type: 'face_picked', face: 0, origin: 'pattern' }).state;
+      const held = dispatch(armed(turned), {
+        type: 'face_picked',
+        face: 0,
+        origin: 'pattern',
+      }).state;
       expect(held.view.turnDeg).toBe(30);
       expect(held.hold?.held).toEqual({ face: 0, spot: spot(0) });
       expect(listControls(held).undo).toBe(true);
@@ -224,7 +259,10 @@ describe('the Hold still pin', () => {
   it('undo puts back the face held before and the pose the pick started over; redo holds it again', () => {
     const start = play(withPin().state, { type: 'turned', direction: 'left' }).state;
     const held = dispatch(armed(start), { type: 'face_picked', face: 3, origin: 'pattern' }).state;
-    expect(held.view).toMatchObject({ side: 'back', turnDeg: turnSeenFrom(180 + 30, 'back', 'front') });
+    expect(held.view).toMatchObject({
+      side: 'back',
+      turnDeg: turnSeenFrom(180 + 30, 'back', 'front'),
+    });
 
     const undone = dispatch(held, { type: 'undo' });
     expect(undone.state.hold?.held).toEqual({ face: 0, spot: null });
@@ -239,8 +277,16 @@ describe('the Hold still pin', () => {
   });
 
   it('takes its place among the other undo steps', () => {
-    const building = dispatch(withPin().state, { type: 'face_picked', face: 0, origin: 'pattern' }).state;
-    const held = dispatch(armed(building), { type: 'face_picked', face: 2, origin: 'pattern' }).state;
+    const building = dispatch(withPin().state, {
+      type: 'face_picked',
+      face: 0,
+      origin: 'pattern',
+    }).state;
+    const held = dispatch(armed(building), {
+      type: 'face_picked',
+      face: 2,
+      origin: 'pattern',
+    }).state;
     const first = dispatch(held, { type: 'undo' }).state;
     expect(first.hold?.held.face).toBe(0);
     expect(first.sentence.subject).toBe(0);
@@ -256,10 +302,15 @@ describe('the Hold still pin', () => {
   });
 
   describe('Apply', () => {
-    const applied = (state: LayerOrderDialogState) => dispatch(state, { type: 'apply', at: 5_000 }).effects;
+    const applied = (state: LayerOrderDialogState) =>
+      dispatch(state, { type: 'apply', at: 5_000 }).effects;
 
     it('after a pick, writes even with no constraint changed, handing on the face and the turn in its fold’s terms (decision 8)', () => {
-      const held = dispatch(armed(withPin().state), { type: 'face_picked', face: 1, origin: 'pattern' }).state;
+      const held = dispatch(armed(withPin().state), {
+        type: 'face_picked',
+        face: 1,
+        origin: 'pattern',
+      }).state;
       const move = { face: 1, spot: spot(1), sideChanged: true, turnDeg: 30 };
       expect(heldMoveOf(held)).toEqual(move);
       const effects = applied(held);
@@ -275,34 +326,63 @@ describe('the Hold still pin', () => {
     });
 
     it('after a pick and a turn, hands the turn on as the new fold turns: Right is clockwise as the pane shows it', () => {
-      const held = dispatch(armed(withPin().state), { type: 'face_picked', face: 1, origin: 'pattern' }).state;
+      const held = dispatch(armed(withPin().state), {
+        type: 'face_picked',
+        face: 1,
+        origin: 'pattern',
+      }).state;
       const right = dispatch(held, { type: 'turned', direction: 'right' }).state;
       expect(lastOf(applied(right), 'apply').turnDeg).toBe(45);
       expect(lastOf(applied(right), 'apply').result).toMatchObject({ held: { turnDeg: 45 } });
-      const left = play(held, { type: 'turned', direction: 'left' }, { type: 'turned', direction: 'left' }).state;
+      const left = play(
+        held,
+        { type: 'turned', direction: 'left' },
+        { type: 'turned', direction: 'left' }
+      ).state;
       expect(lastOf(applied(left), 'apply').turnDeg).toBe(0);
       expect(lastOf(applied(left), 'track').fact).toMatchObject({ properties: { rotated: true } });
       // Turned over since: Right as the pane shows the paper from there is the other way in the new fold's.
       const over = dispatch(held, { type: 'side_set', side: 'front' }).state;
       expect(seenSide(over)).toBe('back');
-      expect(lastOf(applied(dispatch(over, { type: 'turned', direction: 'right' }).state), 'apply').turnDeg).toBe(15);
+      expect(
+        lastOf(applied(dispatch(over, { type: 'turned', direction: 'right' }).state), 'apply')
+          .turnDeg
+      ).toBe(15);
     });
 
     it('on the same side of the paper, says so', () => {
-      const held = dispatch(armed(withPin().state), { type: 'face_picked', face: 4, origin: 'folded' }).state;
-      expect(lastOf(applied(held), 'apply').result).toMatchObject({ held: { face: 4, sideChanged: false } });
+      const held = dispatch(armed(withPin().state), {
+        type: 'face_picked',
+        face: 4,
+        origin: 'folded',
+      }).state;
+      expect(lastOf(applied(held), 'apply').result).toMatchObject({
+        held: { face: 4, sideChanged: false },
+      });
     });
 
     it('after undoing the pick, hands on no face, and an untouched Apply writes nothing (D16)', () => {
-      const held = dispatch(armed(withPin().state), { type: 'face_picked', face: 1, origin: 'pattern' }).state;
+      const held = dispatch(armed(withPin().state), {
+        type: 'face_picked',
+        face: 1,
+        origin: 'pattern',
+      }).state;
       const undone = dispatch(held, { type: 'undo' }).state;
       expect(heldMoveOf(undone)).toBeNull();
-      expect(lastOf(applied(undone), 'apply')).toEqual({ type: 'apply', result: { kind: 'no_change' }, turnDeg: null });
+      expect(lastOf(applied(undone), 'apply')).toEqual({
+        type: 'apply',
+        result: { kind: 'no_change' },
+        turnDeg: null,
+      });
     });
 
     it('with no pin, is as it was', () => {
       const { state } = opened(openFactsOf({ holds: HOLDS }));
-      expect(lastOf(applied(state), 'apply')).toEqual({ type: 'apply', result: { kind: 'no_change' }, turnDeg: null });
+      expect(lastOf(applied(state), 'apply')).toEqual({
+        type: 'apply',
+        result: { kind: 'no_change' },
+        turnDeg: null,
+      });
     });
   });
 });
@@ -312,7 +392,8 @@ describe('a host that shows a fold held anew from its back (`LayerOrderHeld.rest
   const backPinned = () => opened(openFactsOf({ holds: HOLDS }), BACK_PIN).state;
   const pick = (state: LayerOrderDialogState, face: number) =>
     dispatch(armed(state), { type: 'face_picked', face, origin: 'pattern' }).state;
-  const applied = (state: LayerOrderDialogState) => dispatch(state, { type: 'apply', at: 5_000 }).effects;
+  const applied = (state: LayerOrderDialogState) =>
+    dispatch(state, { type: 'apply', at: 5_000 }).effects;
 
   it('opens on its own look, which is how a pick of the face it holds would pose it', () => {
     const state = backPinned();
@@ -336,7 +417,9 @@ describe('a host that shows a fold held anew from its back (`LayerOrderHeld.rest
       result: { kind: 'changed', constraints: [], keepCarried: [], held: move },
       turnDeg: 30,
     });
-    expect(lastOf(effects, 'track').fact).toMatchObject({ properties: { outcome: 'applied', rotated: false } });
+    expect(lastOf(effects, 'track').fact).toMatchObject({
+      properties: { outcome: 'applied', rotated: false },
+    });
 
     // Face 2 shows its front from the session's front: its back is the session's back.
     const same = pick(backPinned(), 2);
@@ -346,7 +429,11 @@ describe('a host that shows a fold held anew from its back (`LayerOrderHeld.rest
   });
 
   it('previews the face pointed at from its back', () => {
-    const pointing = dispatch(armed(backPinned()), { type: 'face_hovered', face: 1, origin: 'pattern' }).state;
+    const pointing = dispatch(armed(backPinned()), {
+      type: 'face_hovered',
+      face: 1,
+      origin: 'pattern',
+    }).state;
     expect(holdView(pointing)).toMatchObject({ side: 'front', turnDeg: 60, turnedOver: true });
     expect(pointing.view).toMatchObject({ side: 'back', turnDeg: 30 });
   });
@@ -355,9 +442,16 @@ describe('a host that shows a fold held anew from its back (`LayerOrderHeld.rest
     const held = pick(backPinned(), 1);
     const right = dispatch(held, { type: 'turned', direction: 'right' }).state;
     expect(heldTurnDeg(right)).toBe(45);
-    expect(lastOf(applied(right), 'apply')).toMatchObject({ turnDeg: 45, result: { held: { turnDeg: 45 } } });
+    expect(lastOf(applied(right), 'apply')).toMatchObject({
+      turnDeg: 45,
+      result: { held: { turnDeg: 45 } },
+    });
     expect(lastOf(applied(right), 'track').fact).toMatchObject({ properties: { rotated: true } });
-    const left = play(held, { type: 'turned', direction: 'left' }, { type: 'turned', direction: 'left' }).state;
+    const left = play(
+      held,
+      { type: 'turned', direction: 'left' },
+      { type: 'turned', direction: 'left' }
+    ).state;
     expect(lastOf(applied(left), 'apply').turnDeg).toBe(0);
   });
 
@@ -466,8 +560,13 @@ describe('an open or a restore answered after a pick, which empties the history'
       carried: [carried({ index: 0, subject: 2, object: 0, constraint: [2, 0, 1] })],
     },
   });
-  const RESTORED = openFactsOf({ holds: HOLDS, constraints: [[2, 0, 1]], restore: { outcome: { kind: 'applied' }, carried: [] } });
-  const applied = (state: LayerOrderDialogState) => lastOf(dispatch(state, { type: 'apply', at: 5_000 }).effects, 'apply');
+  const RESTORED = openFactsOf({
+    holds: HOLDS,
+    constraints: [[2, 0, 1]],
+    restore: { outcome: { kind: 'applied' }, carried: [] },
+  });
+  const applied = (state: LayerOrderDialogState) =>
+    lastOf(dispatch(state, { type: 'apply', at: 5_000 }).effects, 'apply');
 
   it('Keep trying puts the hold back on the face the dialog opened holding, at the host’s look; the pin stays pressed', () => {
     const start = opened(RAN_OUT, { ...PIN, hasRecord: true }).state;
@@ -477,7 +576,11 @@ describe('an open or a restore answered after a pick, which empties the history'
     expect(held.view).toMatchObject({ side: 'back', turnDeg: 240 });
     // Pressed again before Keep trying: the restore's answer leaves it pressed.
     const again = dispatch(armed(held), { type: 'keep_trying' });
-    const restored = dispatch(again.state, { type: 'opened', request: lastOf(again.effects, 'open').request, facts: RESTORED });
+    const restored = dispatch(again.state, {
+      type: 'opened',
+      request: lastOf(again.effects, 'open').request,
+      facts: RESTORED,
+    });
     const { state } = restored;
     expect(state.rows.committed.map((row) => row.constraint)).toEqual([[2, 0, 1]]);
     expect(listControls(state).undo).toBe(false);
@@ -503,6 +606,10 @@ describe('an open or a restore answered after a pick, which empties the history'
     }).state;
     expect(reopened.hold).toMatchObject({ armed: false, held: { face: 0, spot: null } });
     expect(reopened.view).toEqual(start.view);
-    expect(applied(reopened)).toEqual({ type: 'apply', result: { kind: 'no_change' }, turnDeg: null });
+    expect(applied(reopened)).toEqual({
+      type: 'apply',
+      result: { kind: 'no_change' },
+      turnDeg: null,
+    });
   });
 });

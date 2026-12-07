@@ -74,7 +74,9 @@ const FLAT_DEGREES = 1e-6;
  * Read off the 3D picture's edges (`edge_fold_degrees`, by `edge_ids`). Empty
  * for a flat state, whose every fold is folded flat.
  */
-export function foldOpenCreaseAngles(spatial: Pick<FoldSpatialScene, 'render' | 'edge_ids'> | undefined): ReadonlyMap<number, number> {
+export function foldOpenCreaseAngles(
+  spatial: Pick<FoldSpatialScene, 'render' | 'edge_ids'> | undefined
+): ReadonlyMap<number, number> {
   const open = new Map<number, number>();
   if (!spatial) return open;
   const { edge_fold_degrees: degrees } = spatial.render;
@@ -112,14 +114,24 @@ export function creasePatternPaneLines(
         break;
       case 'fold': {
         const magnitude = degrees === undefined ? null : degreesToFoldMagnitude(degrees);
-        folds.push({ a, b, color: foldLetterLineColor(shown.letter), ...(magnitude === null ? {} : { fold_magnitude: magnitude }) });
+        folds.push({
+          a,
+          b,
+          color: foldLetterLineColor(shown.letter),
+          ...(magnitude === null ? {} : { fold_magnitude: magnitude }),
+        });
         break;
       }
       case 'flat':
         flat.push({ a, b, color: FOLD_AUX_LINE_COLOR });
         break;
       case 'instruction':
-        instruction.push({ a, b, letter: shown.letter, ...(degrees === undefined ? {} : { degrees }) });
+        instruction.push({
+          a,
+          b,
+          letter: shown.letter,
+          ...(degrees === undefined ? {} : { degrees }),
+        });
         break;
     }
   }
@@ -127,7 +139,8 @@ export function creasePatternPaneLines(
   for (const mark of scene.crease_marks ?? []) {
     const shown = foldPaneMark(mark, options);
     if (!shown) continue;
-    if (shown.as === 'instruction') instruction.push({ a: mark.from, b: mark.to, letter: shown.letter });
+    if (shown.as === 'instruction')
+      instruction.push({ a: mark.from, b: mark.to, letter: shown.letter });
     else flat.push({ a: mark.from, b: mark.to, color: FOLD_AUX_LINE_COLOR });
   }
   return { creases: [...flat, ...folds, ...border], instruction };
@@ -141,17 +154,26 @@ export function creasePatternPaneLines(
  * flat state has none. The instruction's ids follow the pattern's, so every
  * badge has its own.
  */
-export function foldCreaseAngleBadgeInputs(lines: FoldCreasePatternLines, toScreen: (point: Point) => Point): FoldAngleBadgeInput[] {
+export function foldCreaseAngleBadgeInputs(
+  lines: FoldCreasePatternLines,
+  toScreen: (point: Point) => Point
+): FoldAngleBadgeInput[] {
   const inputs: FoldAngleBadgeInput[] = [];
   lines.creases.forEach((crease, k) => {
     if (crease.fold_magnitude === undefined) return;
     const degrees = foldAngleFromParts(crease.color, crease.fold_magnitude);
-    if (degrees !== null) inputs.push({ lineId: k + 1, a: toScreen(crease.a), b: toScreen(crease.b), degrees });
+    if (degrees !== null)
+      inputs.push({ lineId: k + 1, a: toScreen(crease.a), b: toScreen(crease.b), degrees });
   });
   lines.instruction.forEach((line, k) => {
     if (line.degrees === undefined || line.open) return;
     const degrees = line.letter === 'mountain' ? -line.degrees : line.degrees;
-    inputs.push({ lineId: lines.creases.length + k + 1, a: toScreen(line.a), b: toScreen(line.b), degrees });
+    inputs.push({
+      lineId: lines.creases.length + k + 1,
+      a: toScreen(line.a),
+      b: toScreen(line.b),
+      degrees,
+    });
   });
   return inputs;
 }

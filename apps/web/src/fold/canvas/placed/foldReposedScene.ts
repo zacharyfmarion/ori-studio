@@ -53,8 +53,11 @@ export function foldReposeTurn(report: FoldSpatialFoldReport, ask: FoldReposeAsk
   if (!hinge) return null;
   if (ask.along === 'line') return ask.dragged - ask.answered.angle;
   const direction = Math.sign(hinge.to - hinge.from);
-  const signed = (kind: 'valley' | 'mountain', angle: number) => (kind === 'valley' ? angle : -angle);
-  return direction * (signed(ask.kind, ask.dragged) - signed(ask.answered.kind, ask.answered.angle));
+  const signed = (kind: 'valley' | 'mountain', angle: number) =>
+    kind === 'valley' ? angle : -angle;
+  return (
+    direction * (signed(ask.kind, ask.dragged) - signed(ask.answered.kind, ask.answered.angle))
+  );
 }
 
 /** The rotation by `degrees` about the unit `axis`, right-handed (Rodrigues). */
@@ -65,9 +68,15 @@ function rotation(axis: Vec3, degrees: number): Mat3 {
   const [x, y, z] = axis;
   const k = 1 - c;
   return [
-    c + x * x * k, x * y * k - z * s, x * z * k + y * s,
-    y * x * k + z * s, c + y * y * k, y * z * k - x * s,
-    z * x * k - y * s, z * y * k + x * s, c + z * z * k,
+    c + x * x * k,
+    x * y * k - z * s,
+    x * z * k + y * s,
+    y * x * k + z * s,
+    c + y * y * k,
+    y * z * k - x * s,
+    z * x * k - y * s,
+    z * y * k + x * s,
+    c + z * z * k,
   ];
 }
 
@@ -76,7 +85,11 @@ function rotation(axis: Vec3, degrees: number): Mat3 {
  * the report's axis (`foldReposeTurn`); null where a plane holds both moving
  * and staying paper, or nothing moved. The scene's other fields are kept.
  */
-export function foldReposedScene(scene: FoldPlacedScene, report: FoldSpatialFoldReport, turn: number): FoldPlacedScene | null {
+export function foldReposedScene(
+  scene: FoldPlacedScene,
+  report: FoldSpatialFoldReport,
+  turn: number
+): FoldPlacedScene | null {
   if (Math.abs(turn) < UNIT) return scene;
   const { render, face_ids: faceIds } = scene.spatial;
   const moved = new Set(report.fold.moving_faces);
@@ -96,7 +109,10 @@ export function foldReposedScene(scene: FoldPlacedScene, report: FoldSpatialFold
   const kernel = foldKernelFrame(scene.spatial);
   const axis = normalize(report.axis);
   if (!axis) return null;
-  const linear = multiplyMat3(kernel.linear, multiplyMat3(rotation(axis, turn), transposeMat3(kernel.linear)));
+  const linear = multiplyMat3(
+    kernel.linear,
+    multiplyMat3(rotation(axis, turn), transposeMat3(kernel.linear))
+  );
   const pivotLinear = applyMat3(kernel.linear, report.pivot);
   const pivot: Vec3 = [
     kernel.scale * pivotLinear[0] + kernel.offset[0],
@@ -104,7 +120,11 @@ export function foldReposedScene(scene: FoldPlacedScene, report: FoldSpatialFold
     kernel.scale * pivotLinear[2] + kernel.offset[2],
   ];
   const turnPoint = (array: number[], at: number) => {
-    const p: Vec3 = [(array[at] ?? 0) - pivot[0], (array[at + 1] ?? 0) - pivot[1], (array[at + 2] ?? 0) - pivot[2]];
+    const p: Vec3 = [
+      (array[at] ?? 0) - pivot[0],
+      (array[at + 1] ?? 0) - pivot[1],
+      (array[at + 2] ?? 0) - pivot[2],
+    ];
     const q = applyMat3(linear, p);
     array[at] = q[0] + pivot[0];
     array[at + 1] = q[1] + pivot[1];
@@ -150,7 +170,9 @@ export function foldReposedScene(scene: FoldPlacedScene, report: FoldSpatialFold
     for (let k = 0; k < length; k += 1) turnPoint(next.cell_points, (start + k) * 3);
   }
   // A crease between two moving faces turns with them; a hinge, on the axis, stays and opens by the turn.
-  const hinges = new Map(report.hinges.map((hinge) => [hinge.edge, Math.sign(hinge.to - hinge.from)]));
+  const hinges = new Map(
+    report.hinges.map((hinge) => [hinge.edge, Math.sign(hinge.to - hinge.from)])
+  );
   for (let edge = 0; edge < render.edge_count; edge += 1) {
     const base = edge * FOLDED_3D_EDGE_ATTR_STRIDE;
     const a = render.edge_attr[base] ?? -1;
@@ -190,5 +212,8 @@ export function foldReposedScene(scene: FoldPlacedScene, report: FoldSpatialFold
     turnPoint(auxPoints, piece * 6);
     turnPoint(auxPoints, piece * 6 + 3);
   });
-  return { ...scene, spatial: { ...scene.spatial, render: next, aux_lines: { ...aux, points: auxPoints } } };
+  return {
+    ...scene,
+    spatial: { ...scene.spatial, render: next, aux_lines: { ...aux, points: auxPoints } },
+  };
 }

@@ -10,7 +10,8 @@ describe('isRecord', () => {
   });
 
   it('is not null, an array or a primitive', () => {
-    for (const value of [null, undefined, [], [1], 'step', 3, true]) expect(isRecord(value), String(value)).toBe(false);
+    for (const value of [null, undefined, [], [1], 'step', 3, true])
+      expect(isRecord(value), String(value)).toBe(false);
   });
 });
 

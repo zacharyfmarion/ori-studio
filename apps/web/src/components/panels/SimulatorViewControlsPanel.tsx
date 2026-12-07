@@ -155,7 +155,10 @@ export function SimulatorViewControlsPanel() {
           </div>
         </CollapsibleSection>
 
-        <CollapsibleSection title={t('panels:simulatorViewControls.creases', 'Creases')} collapsible>
+        <CollapsibleSection
+          title={t('panels:simulatorViewControls.creases', 'Creases')}
+          collapsible
+        >
           <ToggleRow
             label={t('panels:simulatorViewControls.foldsAsEdges', 'Render all creases as edges')}
             help={t(
@@ -167,7 +170,10 @@ export function SimulatorViewControlsPanel() {
           />
           {auxLines.offered && (
             <ToggleRow
-              label={t('panels:simulatorViewControls.auxLinesAreFacets', 'Bend along auxiliary creases')}
+              label={t(
+                'panels:simulatorViewControls.auxLinesAreFacets',
+                'Bend along auxiliary creases'
+              )}
               help={t(
                 'panels:simulatorViewControls.auxLinesAreFacetsHelp',
                 'Off, the crease pattern’s auxiliary lines are drawn on the paper and never folded. On, they are built into it as creases held flat that it can bend along, which is what a file that uses them as facet lines means. Saved with this crease pattern.'
@@ -177,7 +183,11 @@ export function SimulatorViewControlsPanel() {
             />
           )}
           <div className="simulator-view-controls-panel__colors">
-            {penRow('mountainFolds', t('panels:simulatorViewControls.mountain', 'Mountain'), asEdges)}
+            {penRow(
+              'mountainFolds',
+              t('panels:simulatorViewControls.mountain', 'Mountain'),
+              asEdges
+            )}
             {penRow('valleyFolds', t('panels:simulatorViewControls.valley', 'Valley'), asEdges)}
             {penRow('edges', t('panels:simulatorViewControls.borderEdge', 'Edge'), false, false)}
           </div>

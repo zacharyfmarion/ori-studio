@@ -8,17 +8,27 @@ describe('what Annotate’s fit frames on an enlarged step (Zach, 2026-10-07)', 
   const step = cpStep('step-zoom');
   const enlarged = {
     ...step,
-    zoom: { from: 'area-1', shape: 'circle' as const, frame: { centre: [0.5, 0.4] as [number, number], radius: 0.15 } },
+    zoom: {
+      from: 'area-1',
+      shape: 'circle' as const,
+      frame: { centre: [0.5, 0.4] as [number, number], radius: 0.15 },
+    },
     annotatedPictureKey: step.picture!.key,
   };
   const style = createDiagram().style;
   const layout = zoomedCanvasLayout(zoomedSource(enlarged, {})!)!;
-  const line = (id: string, from: [number, number], to: [number, number]): KnownDiagramAnnotation => ({ id, kind: 'valley-line', from, to });
+  const line = (
+    id: string,
+    from: [number, number],
+    to: [number, number]
+  ): KnownDiagramAnnotation => ({ id, kind: 'valley-line', from, to });
   // Duplicate Step's copy of a long crease, from the window to eight windows under it; and a mark a window off it.
   const copied = [line('long', [0.5, 0.4], [0.5, 8]), line('beside', [1.3, 0.5], [1.7, 0.5])];
 
   it('is its window, whatever marks reach out of it or lie off it', () => {
-    expect(annotateFitRect(layout, copied, style, true)).toEqual(annotateFitRect(layout, [], style, true));
+    expect(annotateFitRect(layout, copied, style, true)).toEqual(
+      annotateFitRect(layout, [], style, true)
+    );
     expect(annotateFitRect(layout, [], style, true)).toEqual(layout.picture);
   });
 
@@ -28,7 +38,14 @@ describe('what Annotate’s fit frames on an enlarged step (Zach, 2026-10-07)', 
   });
 
   it('takes in an x-ray’s window only where its step draws it: a picture with the layers it cuts into (review of 18e)', () => {
-    const xray: KnownDiagramAnnotation = { id: 'xray', kind: 'x-ray', from: [1.5, 0.5], to: [1.5, 0.5], radius: 0.3, depth: 1 };
+    const xray: KnownDiagramAnnotation = {
+      id: 'xray',
+      kind: 'x-ray',
+      from: [1.5, 0.5],
+      to: [1.5, 0.5],
+      radius: 0.3,
+      depth: 1,
+    };
     const bare = annotateFitRect(layout, [], style, false);
     expect(annotateFitRect(layout, [xray], style, false)).toEqual(bare);
     expect(annotateFitRect(layout, [xray], style, false, true).width).toBeGreaterThan(bare.width);
@@ -39,11 +56,20 @@ describe('what a paste brings into view (18d review)', () => {
   const step = cpStep('step-zoom');
   const enlarged = {
     ...step,
-    zoom: { from: 'area-1', shape: 'circle' as const, frame: { centre: [0.5, 0.4] as [number, number], radius: 0.15 } },
+    zoom: {
+      from: 'area-1',
+      shape: 'circle' as const,
+      frame: { centre: [0.5, 0.4] as [number, number], radius: 0.15 },
+    },
     annotatedPictureKey: step.picture!.key,
   };
   const layout = zoomedCanvasLayout(zoomedSource(enlarged, {})!)!;
-  const star = (id: string, at: [number, number]): KnownDiagramAnnotation => ({ id, kind: 'star', from: at, to: at });
+  const star = (id: string, at: [number, number]): KnownDiagramAnnotation => ({
+    id,
+    kind: 'star',
+    from: at,
+    to: at,
+  });
 
   it('is the pasted marks the canvas draws, in world px: beside an enlarged step’s window too, out of its fit', () => {
     // Where a star from another picture's whole step lands beside the window, at the same place on the picture.

@@ -36,5 +36,8 @@ export async function readFoldStep3dView(
   if (read.status !== 'ready') return null;
   const shown = read.input.picture.shown;
   if (!isPlacedFoldScene(shown)) return null;
-  return { view: { model: shown.spatial.render, aux: shown.spatial.aux_lines }, home: foldStateDiagramCamera(shown) };
+  return {
+    view: { model: shown.spatial.render, aux: shown.spatial.aux_lines },
+    home: foldStateDiagramCamera(shown),
+  };
 }

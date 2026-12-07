@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { OristudioCpFoldedFigureEntry, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedFigureEntry,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import { DEFAULT_FOLDED_MODEL } from '../../lib/orieditaNativeMetadata';
 import { foldedFigureRefoldKey } from './foldedFigureLayerOrders';
 import type { FoldedFigureSpread } from './foldedFigureSpread';
@@ -15,12 +18,21 @@ import {
   readFoldedFigureSpreadScene,
   withFoldedFigureSpreads,
 } from './foldedFigureSpreads';
-import { DEFAULT_AFFINE_SPREAD, DEFAULT_CONNECTED_SPREAD, DEFAULT_DEPTH_SPREAD } from './layerSpreadSettings';
+import {
+  DEFAULT_AFFINE_SPREAD,
+  DEFAULT_CONNECTED_SPREAD,
+  DEFAULT_DEPTH_SPREAD,
+} from './layerSpreadSettings';
 
 /** A flat figure, solved, as a reopened file holds it (no handle) unless `handle`. */
 function figure(
   id: string,
-  { fingerprint = 'cs1:fold', foldCase = 1, handle = null as number | null, state = 'Front0' as const } = {}
+  {
+    fingerprint = 'cs1:fold',
+    foldCase = 1,
+    handle = null as number | null,
+    state = 'Front0' as const,
+  } = {}
 ): OristudioCpFoldedFigureEntry {
   return {
     id,
@@ -67,7 +79,11 @@ function scene(sheet = 1): OristudioCpFoldedPaperScene {
         outline: square,
         points: [0, 1, 2, 3],
         front_up: true,
-        edges: square.map((from, index) => ({ from, to: square[(index + 1) % 4]!, kind: 'border' as const })),
+        edges: square.map((from, index) => ({
+          from,
+          to: square[(index + 1) % 4]!,
+          kind: 'border' as const,
+        })),
       },
     ],
     subfaces: [{ polygon: square, faces_top_to_bottom: [0] }],
@@ -76,15 +92,25 @@ function scene(sheet = 1): OristudioCpFoldedPaperScene {
   };
 }
 
-const record = (spread: LayerSpreadOptions = DEFAULT_CONNECTED_SPREAD): FoldedFigureSpread => ({ kind: 'record', spread });
+const record = (spread: LayerSpreadOptions = DEFAULT_CONNECTED_SPREAD): FoldedFigureSpread => ({
+  kind: 'record',
+  spread,
+});
 
-function spread(entry: OristudioCpFoldedFigureEntry, value = record(), withScene = true): OristudioCpFoldedFigureEntry {
+function spread(
+  entry: OristudioCpFoldedFigureEntry,
+  value = record(),
+  withScene = true
+): OristudioCpFoldedFigureEntry {
   return { ...entry, spread: value, ...(withScene ? { spreadScene: scene() } : {}) };
 }
 
 /** What the writer puts in the bag, read back the way a file is. */
 function saved(extensions: Record<string, unknown>, figures: OristudioCpFoldedFigureEntry[]) {
-  return JSON.parse(JSON.stringify(withFoldedFigureSpreads(extensions, figures))) as Record<string, unknown>;
+  return JSON.parse(JSON.stringify(withFoldedFigureSpreads(extensions, figures))) as Record<
+    string,
+    unknown
+  >;
 }
 
 /** The figures as a file hands them to the reader: no spread on any. */
@@ -95,9 +121,12 @@ function bare(figures: OristudioCpFoldedFigureEntry[]): OristudioCpFoldedFigureE
 describe('zero bytes by default', () => {
   it('returns the very bag when no figure has a spread and the bag has no key', () => {
     const extensions = { other: { a: 1 } };
-    expect(withFoldedFigureSpreads(extensions, [figure('generated-1'), { ...figure('generated-2'), spread: null }])).toBe(
-      extensions
-    );
+    expect(
+      withFoldedFigureSpreads(extensions, [
+        figure('generated-1'),
+        { ...figure('generated-2'), spread: null },
+      ])
+    ).toBe(extensions);
   });
 
   it('leaves the key out once the last spread is turned off', () => {
@@ -113,42 +142,52 @@ describe('a spread and its scene', () => {
     ['Default', DEFAULT_CONNECTED_SPREAD],
     ['Affine', DEFAULT_AFFINE_SPREAD],
     ['Depth', DEFAULT_DEPTH_SPREAD],
-  ] as const)('saves a %s spread under its figure’s id, and attaches it back with its scene', (_name, value) => {
-    const entry = spread(figure('generated-1'), record(value));
-    const bag = saved({}, [entry, figure('generated-2')]);
-    const written = (bag[KEY] as { figures: Record<string, Record<string, unknown>> }).figures;
-    expect(Object.keys(written)).toEqual(['generated-1']);
-    expect(written['generated-1']).toEqual({
-      figureKey: foldedFigureSpreadFigureKey(entry),
-      refoldKey: foldedFigureRefoldKey(entry),
-      spread: JSON.parse(JSON.stringify(value)),
-      scene: JSON.stringify(scene()),
-    });
+  ] as const)(
+    'saves a %s spread under its figure’s id, and attaches it back with its scene',
+    (_name, value) => {
+      const entry = spread(figure('generated-1'), record(value));
+      const bag = saved({}, [entry, figure('generated-2')]);
+      const written = (bag[KEY] as { figures: Record<string, Record<string, unknown>> }).figures;
+      expect(Object.keys(written)).toEqual(['generated-1']);
+      expect(written['generated-1']).toEqual({
+        figureKey: foldedFigureSpreadFigureKey(entry),
+        refoldKey: foldedFigureRefoldKey(entry),
+        spread: JSON.parse(JSON.stringify(value)),
+        scene: JSON.stringify(scene()),
+      });
 
-    const linked = linkFoldedFigureSpreads(bag, bare([entry, figure('generated-2')]));
-    expect(linked.figures[0]!.spread).toEqual(record(value));
-    expect(linked.figures[0]!.spreadScene).toEqual(scene());
-    expect(linked.figures[1]).not.toHaveProperty('spread');
-    // The figures hold their own entries; the key stays where it was, holding the rest.
-    expect(linked.extensions).toEqual({ [KEY]: {} });
-    // Saved again, the same bag.
-    expect(saved(linked.extensions, linked.figures)).toEqual(bag);
-  });
+      const linked = linkFoldedFigureSpreads(bag, bare([entry, figure('generated-2')]));
+      expect(linked.figures[0]!.spread).toEqual(record(value));
+      expect(linked.figures[0]!.spreadScene).toEqual(scene());
+      expect(linked.figures[1]).not.toHaveProperty('spread');
+      // The figures hold their own entries; the key stays where it was, holding the rest.
+      expect(linked.extensions).toEqual({ [KEY]: {} });
+      // Saved again, the same bag.
+      expect(saved(linked.extensions, linked.figures)).toEqual(bag);
+    }
+  );
 
   it('writes a scene read back as the very string it came as', () => {
     const json = JSON.stringify(scene(2));
     const read = readFoldedFigureSpreadScene(json)!;
     const bag = saved({}, [{ ...figure('generated-1'), spread: record(), spreadScene: read }]);
-    expect((bag[KEY] as { figures: Record<string, { scene: string }> }).figures['generated-1']!.scene).toBe(json);
+    expect(
+      (bag[KEY] as { figures: Record<string, { scene: string }> }).figures['generated-1']!.scene
+    ).toBe(json);
   });
 
   it('leaves out a scene past the budget, and keeps the spread', () => {
     // About 20 bytes a point: a scene a little past the budget.
     const points = Math.ceil(FOLDED_FIGURE_SPREAD_SCENE_BUDGET_BYTES / 18);
-    const big = { ...scene(), sheet_points: Array.from({ length: points }, (_, x) => ({ x, y: 0.5 })) };
+    const big = {
+      ...scene(),
+      sheet_points: Array.from({ length: points }, (_, x) => ({ x, y: 0.5 })),
+    };
     expect(JSON.stringify(big).length).toBeGreaterThan(FOLDED_FIGURE_SPREAD_SCENE_BUDGET_BYTES);
     const bag = saved({}, [{ ...figure('generated-1'), spread: record(), spreadScene: big }]);
-    const written = (bag[KEY] as { figures: Record<string, Record<string, unknown>> }).figures['generated-1']!;
+    const written = (bag[KEY] as { figures: Record<string, Record<string, unknown>> }).figures[
+      'generated-1'
+    ]!;
     expect(written).not.toHaveProperty('scene');
     expect(written.spread).toEqual(JSON.parse(JSON.stringify(DEFAULT_CONNECTED_SPREAD)));
     const linked = linkFoldedFigureSpreads(bag, bare([figure('generated-1')]));
@@ -163,7 +202,9 @@ describe('a spread and its scene', () => {
     const linked = linkFoldedFigureSpreads(bag, bare([figure('generated-1')]));
     expect(linked.figures[0]!.spread).toEqual(record());
     expect(linked.figures[0]).not.toHaveProperty('spreadScene');
-    expect(readFoldedFigureSpreadScene(JSON.stringify({ ...scene(), faces: [{ outline: [] }] }))).toBeNull();
+    expect(
+      readFoldedFigureSpreadScene(JSON.stringify({ ...scene(), faces: [{ outline: [] }] }))
+    ).toBeNull();
     expect(readFoldedFigureSpreadScene(42)).toBeNull();
   });
 });
@@ -171,23 +212,39 @@ describe('a spread and its scene', () => {
 describe('a newer build’s spread', () => {
   it('is held as it came, a new kind or a new field alike, and written back unchanged', () => {
     const entry = figure('generated-1');
-    const keys = { figureKey: foldedFigureSpreadFigureKey(entry), refoldKey: foldedFigureRefoldKey(entry) };
-    const newerKind = { ...keys, spread: { kind: 'radial', amount: 0.4 }, scene: JSON.stringify(scene()) };
-    const newerField = { ...keys, spread: { kind: 'depth', amount: 0.025, toward: 'down' }, pinned: true };
+    const keys = {
+      figureKey: foldedFigureSpreadFigureKey(entry),
+      refoldKey: foldedFigureRefoldKey(entry),
+    };
+    const newerKind = {
+      ...keys,
+      spread: { kind: 'radial', amount: 0.4 },
+      scene: JSON.stringify(scene()),
+    };
+    const newerField = {
+      ...keys,
+      spread: { kind: 'depth', amount: 0.025, toward: 'down' },
+      pinned: true,
+    };
     const bag = { [KEY]: { figures: { 'generated-1': newerKind, 'generated-2': newerField } } };
     const linked = linkFoldedFigureSpreads(bag, [entry, { ...figure('generated-2') }]);
     expect(linked.figures[0]!.spread).toEqual({ kind: 'newer', saved: newerKind });
     // A newer build's spread is that build's to draw: its scene stays in its entry.
     expect(linked.figures[0]).not.toHaveProperty('spreadScene');
     expect(linked.figures[1]!.spread).toEqual({ kind: 'newer', saved: newerField });
-    expect(JSON.stringify(withFoldedFigureSpreads(linked.extensions, linked.figures))).toBe(JSON.stringify(bag));
+    expect(JSON.stringify(withFoldedFigureSpreads(linked.extensions, linked.figures))).toBe(
+      JSON.stringify(bag)
+    );
   });
 });
 
 describe('damage', () => {
   it('drops an entry that is not one, or whose spread does not read', () => {
     const entry = figure('generated-1');
-    const keys = { figureKey: foldedFigureSpreadFigureKey(entry), refoldKey: foldedFigureRefoldKey(entry) };
+    const keys = {
+      figureKey: foldedFigureSpreadFigureKey(entry),
+      refoldKey: foldedFigureRefoldKey(entry),
+    };
     const bag = {
       [KEY]: {
         figures: {
@@ -198,7 +255,9 @@ describe('damage', () => {
         },
       },
     };
-    const figures = ['generated-1', 'generated-2', 'generated-3', 'generated-4'].map((id) => figure(id));
+    const figures = ['generated-1', 'generated-2', 'generated-3', 'generated-4'].map((id) =>
+      figure(id)
+    );
     const linked = linkFoldedFigureSpreads(bag, figures);
     expect(linked.figures.every((each) => each.spread === undefined)).toBe(true);
     expect(withFoldedFigureSpreads(linked.extensions, linked.figures)).toEqual({});
@@ -217,7 +276,10 @@ describe('through an older build', () => {
   });
 
   it('drops the scene of a figure that build turned over, or stepped to another solution', () => {
-    for (const changed of [figure('generated-1', { state: 'Back1' as never }), figure('generated-1', { foldCase: 2 })]) {
+    for (const changed of [
+      figure('generated-1', { state: 'Back1' as never }),
+      figure('generated-1', { foldCase: 2 }),
+    ]) {
       const linked = linkFoldedFigureSpreads(bag(), [changed]);
       expect(linked.figures[0]!.spread).toEqual(record());
       expect(linked.figures[0]).not.toHaveProperty('spreadScene');
@@ -225,14 +287,21 @@ describe('through an older build', () => {
   });
 
   it('keeps the spread and the scene of a figure that build moved or renamed', () => {
-    const moved = { ...figure('generated-1'), title: 'Renamed', placement: { offset: { x: 40, y: 0 }, scale: 2, rotation: 0 } };
+    const moved = {
+      ...figure('generated-1'),
+      title: 'Renamed',
+      placement: { offset: { x: 40, y: 0 }, scale: 2, rotation: 0 },
+    };
     const linked = linkFoldedFigureSpreads(bag(), [moved]);
     expect(linked.figures[0]!.spread).toEqual(record());
     expect(linked.figures[0]!.spreadScene).toEqual(scene());
   });
 
   it('gives nothing to a new figure on the reused id, and writes the entry back as it came', () => {
-    const reused = { ...figure('generated-1', { fingerprint: 'cs1:other' }), title: 'Folded model 2' };
+    const reused = {
+      ...figure('generated-1', { fingerprint: 'cs1:other' }),
+      title: 'Folded model 2',
+    };
     const linked = linkFoldedFigureSpreads(bag(), [reused]);
     expect(linked.figures[0]).not.toHaveProperty('spread');
     expect(withFoldedFigureSpreads(linked.extensions, linked.figures)).toEqual(bag());
@@ -263,13 +332,20 @@ describe('the scenes a save reads', () => {
     const reopened = spread(figure('generated-2'));
     const failing = spread(figure('generated-3', { handle: 5 }), record(), false);
     const unspread = figure('generated-4', { handle: 6 });
-    const wireframe = { ...spread(figure('generated-5', { handle: 7 }), record(), false), displayStyle: 'Wire2' as const };
+    const wireframe = {
+      ...spread(figure('generated-5', { handle: 7 }), record(), false),
+      displayStyle: 'Wire2' as const,
+    };
     const read = vi.fn(async (handle: number) => {
       if (handle === 5) throw new Error('freed');
       return scene(handle);
     });
     const failed = vi.fn();
-    const figures = await foldedFiguresWithLiveSpreadScenes([live, reopened, failing, unspread, wireframe], read, failed);
+    const figures = await foldedFiguresWithLiveSpreadScenes(
+      [live, reopened, failing, unspread, wireframe],
+      read,
+      failed
+    );
     expect(read.mock.calls.map(([handle]) => handle)).toEqual([4, 5]);
     expect(figures[0]!.spreadScene).toEqual(scene(4));
     expect(figures[1]).toBe(reopened);
@@ -294,18 +370,26 @@ describe('the scenes a save reads', () => {
   });
 });
 
-it.each([2, 4])('round trips spatial amount %s and carries an unknown version losslessly', (amount) => {
-  const spatial = { ...figure('spatial'), spread: { kind: 'spatial', version: 1, amount } as const };
-  const bag = saved({}, [spatial]);
-  expect(linkFoldedFigureSpreads(bag, bare([spatial])).figures[0]!.spread).toEqual(spatial.spread);
-  const future = structuredClone(bag);
-  const entries = (future[KEY] as { figures: Record<string, { spread: unknown }> }).figures;
-  entries.spatial!.spread = { kind: 'spatial', version: 2, amount: 3, future: 'kept' };
-  const reopened = linkFoldedFigureSpreads(future, bare([spatial]));
-  expect(reopened.figures[0]!.spread?.kind).toBe('newer');
-  expect(saved(reopened.extensions, reopened.figures)).toEqual(future);
-  entries.spatial!.spread = { kind: 'spatial', version: 1, amount: 5 };
-  const tooLarge = linkFoldedFigureSpreads(future, bare([spatial]));
-  expect(tooLarge.figures[0]!.spread?.kind).toBe('newer');
-  expect(saved(tooLarge.extensions, tooLarge.figures)).toEqual(future);
-});
+it.each([2, 4])(
+  'round trips spatial amount %s and carries an unknown version losslessly',
+  (amount) => {
+    const spatial = {
+      ...figure('spatial'),
+      spread: { kind: 'spatial', version: 1, amount } as const,
+    };
+    const bag = saved({}, [spatial]);
+    expect(linkFoldedFigureSpreads(bag, bare([spatial])).figures[0]!.spread).toEqual(
+      spatial.spread
+    );
+    const future = structuredClone(bag);
+    const entries = (future[KEY] as { figures: Record<string, { spread: unknown }> }).figures;
+    entries.spatial!.spread = { kind: 'spatial', version: 2, amount: 3, future: 'kept' };
+    const reopened = linkFoldedFigureSpreads(future, bare([spatial]));
+    expect(reopened.figures[0]!.spread?.kind).toBe('newer');
+    expect(saved(reopened.extensions, reopened.figures)).toEqual(future);
+    entries.spatial!.spread = { kind: 'spatial', version: 1, amount: 5 };
+    const tooLarge = linkFoldedFigureSpreads(future, bare([spatial]));
+    expect(tooLarge.figures[0]!.spread?.kind).toBe('newer');
+    expect(saved(tooLarge.extensions, tooLarge.figures)).toEqual(future);
+  }
+);

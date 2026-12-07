@@ -32,9 +32,14 @@ describe('foldPlacedSpreadAmount', () => {
       expect(spatialSpreadPercent(foldPlacedSpreadAmount(spread))).toBeCloseTo(shown, 9);
     }
     // Fold's default, 7% on its control, is 7% of the spatial control's.
-    expect(foldPlacedSpreadAmount(DEFAULT_FOLD_CONNECTED_SPREAD)).toBeCloseTo(0.07 * MAX_SPATIAL_SPREAD_AMOUNT, 12);
+    expect(foldPlacedSpreadAmount(DEFAULT_FOLD_CONNECTED_SPREAD)).toBeCloseTo(
+      0.07 * MAX_SPATIAL_SPREAD_AMOUNT,
+      12
+    );
     // The whole control is the whole spatial control.
-    expect(foldPlacedSpreadAmount({ ...DEFAULT_CONNECTED_SPREAD, amount: 2 })).toBe(MAX_SPATIAL_SPREAD_AMOUNT);
+    expect(foldPlacedSpreadAmount({ ...DEFAULT_CONNECTED_SPREAD, amount: 2 })).toBe(
+      MAX_SPATIAL_SPREAD_AMOUNT
+    );
   });
 
   it('rests while a fold is being located: a pick in hand, or a fold located, draws the 3D state unspread', () => {
@@ -52,7 +57,10 @@ describe('foldPlacedSpreadAmount', () => {
 });
 
 describe('foldPosedMesh', () => {
-  const mesh = { positions: Float32Array.from([0, 1, 2, 3, 4, 5]), displacement: Float32Array.from([1, 0, -1, 0.5, 0.5, 0.5]) } as unknown as Folded3dMesh;
+  const mesh = {
+    positions: Float32Array.from([0, 1, 2, 3, 4, 5]),
+    displacement: Float32Array.from([1, 0, -1, 0.5, 0.5, 0.5]),
+  } as unknown as Folded3dMesh;
 
   it('moves each vertex by the displacement field times the amount, as the shader’s uniform does', () => {
     expect([...foldPosedMesh(mesh, 2).positions]).toEqual([2, 1, 0, 4, 5, 6]);

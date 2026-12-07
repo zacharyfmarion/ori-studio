@@ -82,7 +82,11 @@ export interface BoxedMark {
    * freely, about its centre or with the opposite corner or edge held, and
    * the range its sides are held to as the drag goes, where it has one.
    */
-  resizing(keys: { shift: boolean; alt: boolean }): { aspectLock: boolean; aboutCentre: boolean; sides?: { min: number; max: number } };
+  resizing(keys: { shift: boolean; alt: boolean }): {
+    aspectLock: boolean;
+    aboutCentre: boolean;
+    sides?: { min: number; max: number };
+  };
   /** The mark with its box, drawn as `drawn`, resized to `next` (picture units), held to its range. */
   resized(drawn: TransformBox, next: TransformResizeResult): KnownDiagramAnnotation;
   /** The mark turned to `degrees` clockwise on the page, as a drag or the Rotation row turns it. */
@@ -95,7 +99,10 @@ export interface BoxedMark {
  * A switch, so a new kind has to say whether it has a box, and a kind that
  * has one, how it is resized and turned.
  */
-export function boxedMarkOf(annotation: KnownDiagramAnnotation, ink: number = INK_UNITS): BoxedMark | null {
+export function boxedMarkOf(
+  annotation: KnownDiagramAnnotation,
+  ink: number = INK_UNITS
+): BoxedMark | null {
   switch (annotation.kind) {
     case 'star':
       return boxedStar(annotation, ink);
@@ -168,7 +175,8 @@ function boxedGlyph(annotation: KnownDiagramAnnotation, width: number, height: n
     degrees,
     // In its proportions and about its centre, whatever is held: it names the point it sits on (R3-29a A, R3-29b A).
     resizing: () => ({ aspectLock: true, aboutCentre: true }),
-    resized: (drawn, next) => withGlyphScale(annotation, keptTo(scale * (next.width / drawn.width), GLYPH_SCALE_PRECISION)),
+    resized: (drawn, next) =>
+      withGlyphScale(annotation, keptTo(scale * (next.width / drawn.width), GLYPH_SCALE_PRECISION)),
     // Kept within [0, 360) as `keptTurn` keeps it: no wrap's float error, and never 360.
     turned: (to) => withGlyphAngle(annotation, keptTurn(to, glyphAngle)),
   };
@@ -197,7 +205,8 @@ function boxedShape(annotation: KnownDiagramAnnotation): BoxedMark {
       aboutCentre: alt,
       sides: { min: AREA_SIDE.min, max: AREA_SIDE.max * unitsPerFrame() },
     }),
-    resized: (_drawn, next) => withAreaBox(annotation, [next.center.x, next.center.y], [next.width, next.height]),
+    resized: (_drawn, next) =>
+      withAreaBox(annotation, [next.center.x, next.center.y], [next.width, next.height]),
     turned: (to) => withAreaAngle(annotation, to),
   };
 }
@@ -207,7 +216,10 @@ function boxedShape(annotation: KnownDiagramAnnotation): BoxedMark {
  * ink (`ink`, picture units to one ink); null for a mark that keeps its
  * grips ({@link boxedMarkOf}).
  */
-export function transformBoxOf(annotation: KnownDiagramAnnotation, ink: number = INK_UNITS): TransformBox | null {
+export function transformBoxOf(
+  annotation: KnownDiagramAnnotation,
+  ink: number = INK_UNITS
+): TransformBox | null {
   return boxedMarkOf(annotation, ink)?.box ?? null;
 }
 
@@ -222,7 +234,10 @@ export function hasTransformBox(annotation: KnownDiagramAnnotation): boolean {
  * shorter side, grown about its centre in its own proportions (R3-30c B).
  * Null for a mark with no box.
  */
-export function drawnTransformBox(annotation: KnownDiagramAnnotation, px: number): TransformBox | null {
+export function drawnTransformBox(
+  annotation: KnownDiagramAnnotation,
+  px: number
+): TransformBox | null {
   const boxed = boxedMarkOf(annotation);
   if (!boxed || !boxed.keepsProportions) return boxed?.box ?? null;
   const { box } = boxed;
@@ -246,13 +261,29 @@ export function transformBoxHandles(
   annotation: KnownDiagramAnnotation,
   px: number,
   sizes: TransformHandleSizes = TRANSFORM_HANDLE_SIZES.fine
-): { box: TransformBox; corners: [PicturePoint, PicturePoint, PicturePoint, PicturePoint]; handles: TransformHandles } | null {
+): {
+  box: TransformBox;
+  corners: [PicturePoint, PicturePoint, PicturePoint, PicturePoint];
+  handles: TransformHandles;
+} | null {
   const boxed = boxedMarkOf(annotation);
   const box = drawnTransformBox(annotation, px);
   if (!boxed || !box) return null;
   const corners = boxCornersModel(box);
-  const handles = transformHandles(corners, { cornersOnly: boxed.keepsProportions, rotateOffset: sizes.rotateOffset * px });
-  return { box, corners: corners.map(({ x, y }): PicturePoint => [x, y]) as [PicturePoint, PicturePoint, PicturePoint, PicturePoint], handles };
+  const handles = transformHandles(corners, {
+    cornersOnly: boxed.keepsProportions,
+    rotateOffset: sizes.rotateOffset * px,
+  });
+  return {
+    box,
+    corners: corners.map(({ x, y }): PicturePoint => [x, y]) as [
+      PicturePoint,
+      PicturePoint,
+      PicturePoint,
+      PicturePoint,
+    ],
+    handles,
+  };
 }
 
 /**
@@ -271,12 +302,21 @@ export function transformBoxHandles(
 export function transformGripAt(
   annotation: KnownDiagramAnnotation,
   point: PicturePoint,
-  { px, reach, sizes = TRANSFORM_HANDLE_SIZES.fine }: { px: number; reach: number; sizes?: TransformHandleSizes }
+  {
+    px,
+    reach,
+    sizes = TRANSFORM_HANDLE_SIZES.fine,
+  }: { px: number; reach: number; sizes?: TransformHandleSizes }
 ): TransformHandle | null {
   const drawn = transformBoxHandles(annotation, px, sizes);
   if (!drawn) return null;
   const at = { x: point[0], y: point[1] };
-  return transformHandleAt(drawn.handles, at, { sizes, inside: boxContainsModelPoint(drawn.box, at), px, reach });
+  return transformHandleAt(drawn.handles, at, {
+    sizes,
+    inside: boxContainsModelPoint(drawn.box, at),
+    px,
+    reach,
+  });
 }
 
 /** The angle a point makes about a centre, in radians, clockwise on the y-down page. */
@@ -311,13 +351,20 @@ export function transformDragged(
   const { box } = drawn;
   const centre: PicturePoint = [box.center.x, box.center.y];
   if (handle.kind === 'rotate') {
-    const turned = boxed.degrees * (Math.PI / 180) + pointerAngle(centre, at) - pointerAngle(centre, start);
+    const turned =
+      boxed.degrees * (Math.PI / 180) + pointerAngle(centre, at) - pointerAngle(centre, start);
     const angle = shift ? snapAngle(turned, TRANSFORM_ROTATION_SNAP_RADIANS) : turned;
     return boxed.turned((angle * 180) / Math.PI);
   }
   // The square where it is drawn, moved as far as the pointer has; as the box is drawn, so a box at its floor grows by as much as the pointer pulls it.
-  const square = drawn.handles.scale.find((each) => each.handle === handle.handle)?.at ?? { x: start[0], y: start[1] };
+  const square = drawn.handles.scale.find((each) => each.handle === handle.handle)?.at ?? {
+    x: start[0],
+    y: start[1],
+  };
   const pulled = { x: square.x + at[0] - start[0], y: square.y + at[1] - start[1] };
   const { aspectLock, aboutCentre, sides } = boxed.resizing({ shift, alt });
-  return boxed.resized(box, resizeAnnotationBox(box, handle.handle, pulled, aspectLock, { aboutCentre, sides }));
+  return boxed.resized(
+    box,
+    resizeAnnotationBox(box, handle.handle, pulled, aspectLock, { aboutCentre, sides })
+  );
 }

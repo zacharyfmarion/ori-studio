@@ -84,7 +84,10 @@ export function removePrintLayer(host: Pick<PrintHost, 'document'> = browserPrin
  * dialog is asked for — after it closes where the runtime waits for it —
  * and rejects when the runtime refuses to print.
  */
-export async function printPages(request: PrintPagesRequest, host: PrintHost = browserPrintHost()): Promise<void> {
+export async function printPages(
+  request: PrintPagesRequest,
+  host: PrintHost = browserPrintHost()
+): Promise<void> {
   const { document: doc } = host;
   removePrintLayer(host);
   const style = doc.createElement('style');
@@ -105,7 +108,11 @@ export async function printPages(request: PrintPagesRequest, host: PrintHost = b
   doc.head.append(style);
   doc.body.append(layer);
   // Every page drawn before the dialog lays them out.
-  await Promise.all(images.map((image) => (typeof image.decode === 'function' ? image.decode().catch(() => undefined) : undefined)));
+  await Promise.all(
+    images.map((image) =>
+      typeof image.decode === 'function' ? image.decode().catch(() => undefined) : undefined
+    )
+  );
   const detach = host.addAfterPrint(() => {
     style.remove();
     layer.remove();

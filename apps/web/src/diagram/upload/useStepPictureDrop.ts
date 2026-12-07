@@ -68,7 +68,13 @@ export function useStepPictureDrop(): {
     setDropTarget(null);
     const folder = droppedFolderReader(event.dataTransfer);
     const files = Array.from(event.dataTransfer.files);
-    if (!folder && !files.some((file) => classifyDroppedFile(file).kind === 'image' || supportsStepImport(file.name))) return;
+    if (
+      !folder &&
+      !files.some(
+        (file) => classifyDroppedFile(file).kind === 'image' || supportsStepImport(file.name)
+      )
+    )
+      return;
     event.preventDefault();
     // Consumed here: the workspace target must not also open it.
     event.stopPropagation();
@@ -84,8 +90,14 @@ export function useStepPictureDrop(): {
     }
     const stepId = cardUnder(event.target)?.dataset.stepId;
     if (stepId) store.selectDiagramStep(stepId);
-    if (folder) { useImportDialogStore.getState().open([],folder); return; }
-    if (files.some(file => /\.(cp|defox)$/i.test(file.name))) { useImportDialogStore.getState().open(files.map(pickedFileFromFile)); return; }
+    if (folder) {
+      useImportDialogStore.getState().open([], folder);
+      return;
+    }
+    if (files.some((file) => /\.(cp|defox)$/i.test(file.name))) {
+      useImportDialogStore.getState().open(files.map(pickedFileFromFile));
+      return;
+    }
     void addStepPictures(files.map(pickedFileFromFile), {
       via: 'drop',
       anchorStepId: stepId ?? store.diagramSelectedStepId,
@@ -104,7 +116,13 @@ function claims(event: ReactDragEvent<HTMLElement>): boolean {
   const transfer = event.dataTransfer;
   return (
     dragCarriesFiles({ types: Array.from(transfer.types), items: transfer.items }) &&
-    (dragCarriesImage(transfer.items) || Array.from(transfer.items).some(item => item.kind === 'file' && (item.webkitGetAsEntry?.()?.isDirectory || supportsStepImport(item.getAsFile?.()?.name ?? ''))))
+    (dragCarriesImage(transfer.items) ||
+      Array.from(transfer.items).some(
+        (item) =>
+          item.kind === 'file' &&
+          (item.webkitGetAsEntry?.()?.isDirectory ||
+            supportsStepImport(item.getAsFile?.()?.name ?? ''))
+      ))
   );
 }
 

@@ -62,13 +62,23 @@ describe('creasePatternAsset', () => {
     if (!made.ok) return;
     const { asset, trimmed } = made;
     expect(trimmed).toBe(false);
-    expect([asset.id, asset.kind, asset.name]).toEqual(['asset-1', 'crease-pattern', 'waterbomb.cp']);
+    expect([asset.id, asset.kind, asset.name]).toEqual([
+      'asset-1',
+      'crease-pattern',
+      'waterbomb.cp',
+    ]);
     expect(asset.pattern.viewBox).toBe('0 0 1000 1000');
     expect(asset.pattern.strokes.map((stroke) => stroke.role).sort()).toEqual(
       ['aux', 'edge', 'edge', 'edge', 'edge', 'mountain', 'mountain', 'valley', 'valley'].sort()
     );
     // The diagonal across the whole sheet, at the box's size.
-    expect(asset.pattern.strokes).toContainEqual({ x1: 0, y1: 0, x2: 1000, y2: 1000, role: 'valley' });
+    expect(asset.pattern.strokes).toContainEqual({
+      x1: 0,
+      y1: 0,
+      x2: 1000,
+      y2: 1000,
+      role: 'valley',
+    });
     expect(asset.bytes).toBe(thumbnailJson(asset.pattern).length);
   });
 
@@ -77,12 +87,21 @@ describe('creasePatternAsset', () => {
       [0, 0, 100, 0, 'Black0'],
       [0, 0, 100, 100, 'Cyan3'],
     ]);
-    expect(creasePatternAsset(plain, 'aux.cp', 'asset-1')).toEqual({ ok: false, reason: 'no-folds' });
-    expect(creasePatternAsset(cpDocument([]), 'empty.cp', 'asset-1')).toEqual({ ok: false, reason: 'no-folds' });
+    expect(creasePatternAsset(plain, 'aux.cp', 'asset-1')).toEqual({
+      ok: false,
+      reason: 'no-folds',
+    });
+    expect(creasePatternAsset(cpDocument([]), 'empty.cp', 'asset-1')).toEqual({
+      ok: false,
+      reason: 'no-folds',
+    });
   });
 
   it('keeps one line of its name, and says when it left lines out to stay within what a file keeps', () => {
-    expect(creasePatternAsset(WATERBOMB, 'two\nlines.cp', 'asset-1')).toMatchObject({ ok: true, asset: { name: 'two lines.cp' } });
+    expect(creasePatternAsset(WATERBOMB, 'two\nlines.cp', 'asset-1')).toMatchObject({
+      ok: true,
+      asset: { name: 'two lines.cp' },
+    });
     // More distinct creases than a file keeps: short mountains on a grid.
     const dense = cpDocument(
       Array.from({ length: MAX_STORED_STROKES + 5 }, (_, index): FixtureLine => {
@@ -98,7 +117,12 @@ describe('creasePatternAsset', () => {
 
 describe('patternFileFormat', () => {
   it('reads the four formats Edit opens from the extension, and refuses any other rather than guess', () => {
-    expect(['a.cp', 'b.FOLD', 'c.ori', 'd.orh'].map(patternFileFormat)).toEqual(['cp', 'fold', 'ori', 'orh']);
+    expect(['a.cp', 'b.FOLD', 'c.ori', 'd.orh'].map(patternFileFormat)).toEqual([
+      'cp',
+      'fold',
+      'ori',
+      'orh',
+    ]);
     expect(['crane.osf', 'crane.svg', 'crane'].map(patternFileFormat)).toEqual([null, null, null]);
   });
 });
@@ -113,7 +137,11 @@ describe('readPatternFile', () => {
     ] as const) {
       vi.clearAllMocks();
       const read = await readPatternFile(bytes('file text'), name, 'asset-9');
-      expect(read, name).toMatchObject({ ok: true, format: name.split('.')[1], asset: { id: 'asset-9', name } });
+      expect(read, name).toMatchObject({
+        ok: true,
+        format: name.split('.')[1],
+        asset: { id: 'asset-9', name },
+      });
       expect(loader, name).toHaveBeenCalledOnce();
       expect(loader.mock.calls[0]![0], name).toBe('file text');
     }
@@ -128,15 +156,24 @@ describe('readPatternFile', () => {
 
   it('refuses a file the kernel refuses, or a name no loader takes, without a session for the second', async () => {
     api.loadCp.mockRejectedValueOnce(new Error('bad file'));
-    expect(await readPatternFile(bytes('nonsense'), 'bad.cp', 'asset-9')).toEqual({ ok: false, reason: 'unreadable' });
+    expect(await readPatternFile(bytes('nonsense'), 'bad.cp', 'asset-9')).toEqual({
+      ok: false,
+      reason: 'unreadable',
+    });
     expect(session.closed).toBe(1);
-    expect(await readPatternFile(bytes('<svg/>'), 'picture.svg', 'asset-9')).toEqual({ ok: false, reason: 'unreadable' });
+    expect(await readPatternFile(bytes('<svg/>'), 'picture.svg', 'asset-9')).toEqual({
+      ok: false,
+      reason: 'unreadable',
+    });
     expect(session.closed).toBe(1);
   });
 
   it('refuses a file whose lines hold no fold', async () => {
     decoded.document = cpDocument([[0, 0, 100, 0, 'Black0']]);
-    expect(await readPatternFile(bytes('x'), 'square.fold', 'asset-9')).toEqual({ ok: false, reason: 'no-folds' });
+    expect(await readPatternFile(bytes('x'), 'square.fold', 'asset-9')).toEqual({
+      ok: false,
+      reason: 'no-folds',
+    });
     expect(session.closed).toBe(1);
   });
 });

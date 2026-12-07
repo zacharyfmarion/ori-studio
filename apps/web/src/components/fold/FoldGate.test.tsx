@@ -16,7 +16,8 @@ const importMocks = vi.hoisted(() => ({
   importOrReload: vi.fn(<T,>(load: () => Promise<T>) => load()),
 }));
 vi.mock('../../lib/importOrReload', () => importMocks);
-const offlineOnce = () => importMocks.importOrReload.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+const offlineOnce = () =>
+  importMocks.importOrReload.mockImplementationOnce(() => Promise.reject(new Error('offline')));
 
 import { loadFold, resetFoldForTest } from '../../workspaces/foldGateway';
 import { FoldGate, FoldImportOverlay, LazyFoldPanel, LazyFoldStepPanel } from './FoldGate';
@@ -70,7 +71,9 @@ describe('FoldGate', () => {
     await settle();
     const alert = container!.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('Fold did not load');
-    const retry = [...alert!.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
+    const retry = [...alert!.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Try again'
+    );
     act(() => retry!.click());
     await settle();
     expect(container!.querySelector('section[aria-label="Fold"]')).not.toBeNull();

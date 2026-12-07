@@ -73,22 +73,30 @@ export function rootSectionLine(viewTransform: FoldIsometry, root: FoldModelLine
  * of the plane (`foldPlaneCrossSectionQuery`), so none come with them.
  */
 export function axiomRootsWithSections(
-  calls: Pick<FoldEngineCalls, 'axiomCandidates' | 'crossSection'> & Partial<Pick<FoldEnginePlaneCalls, 'planeAxiomCandidates'>>,
+  calls: Pick<FoldEngineCalls, 'axiomCandidates' | 'crossSection'> &
+    Partial<Pick<FoldEnginePlaneCalls, 'planeAxiomCandidates'>>,
   state: number,
   line: FoldAxiomLine,
   hint: FoldRootSectionHint | null,
   on?: SheetPoint
 ): FoldRootsAnswered {
-  if (on && calls.planeAxiomCandidates) return { candidates: calls.planeAxiomCandidates(state, on, line), sections: [] };
+  if (on && calls.planeAxiomCandidates)
+    return { candidates: calls.planeAxiomCandidates(state, on, line), sections: [] };
   const candidates = calls.axiomCandidates(state, line);
   if (candidates.status !== 'ok' || !hint) return { candidates, sections: [] };
   const root = candidates.candidates[hint.root] ?? candidates.candidates[0];
   if (!root) return { candidates, sections: [] };
   const at = rootSectionLine(hint.viewTransform, root.line);
   const sides =
-    root.side === null ? BOTH_SIDES : [hint.swapped ? (root.side === 'positive' ? 'negative' : 'positive') : root.side];
+    root.side === null
+      ? BOTH_SIDES
+      : [hint.swapped ? (root.side === 'positive' ? 'negative' : 'positive') : root.side];
   return {
     candidates,
-    sections: sides.map((side) => ({ line: at, side, section: foldEngineAnswer(() => calls.crossSection(state, at, side)) })),
+    sections: sides.map((side) => ({
+      line: at,
+      side,
+      section: foldEngineAnswer(() => calls.crossSection(state, at, side)),
+    })),
   };
 }

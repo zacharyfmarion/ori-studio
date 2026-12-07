@@ -3,7 +3,12 @@ import { bookScene, flatSquareLandmarks, flatSquareScene } from '../canvas/foldC
 import { lineThrough } from '../canvas/foldCanvasGeometry';
 import { foldPickIndex, resolveFoldPick, type FoldPickIndex } from '../canvas/foldPicking';
 import type { FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
-import { buildFoldStep, freeLineAsDrawn, frontRelativeLetter, type FoldStepBuild } from './foldStepBuilder';
+import {
+  buildFoldStep,
+  freeLineAsDrawn,
+  frontRelativeLetter,
+  type FoldStepBuild,
+} from './foldStepBuilder';
 
 const RADII = { point: 0.03, line: 0.03 };
 const FREE = { snap: 'free', edges: false, free: false } as const;
@@ -65,7 +70,15 @@ describe('a free line drawn on the crease pattern', () => {
     if (!first || !second) throw new Error('no picks');
     const precrease = (seed: Parameters<typeof buildFoldStep>[0]['seed']) => {
       const built = buildFoldStep(
-        { kind: 'precrease', lineMode: 'free', picks: [first, second], candidate: null, swapped: false, seed, precreaseDirection: 'valley' },
+        {
+          kind: 'precrease',
+          lineMode: 'free',
+          picks: [first, second],
+          candidate: null,
+          swapped: false,
+          seed,
+          precreaseDirection: 'valley',
+        },
         index
       );
       if (built.status !== 'built' || built.op.kind !== 'precrease') throw new Error(built.status);
@@ -75,7 +88,12 @@ describe('a free line drawn on the crease pattern', () => {
     expect(layers.layers).toBe('chosen');
     // Each layer by its row's witness, as a flaps seed reads it.
     expect(layers.seed).toEqual({ scope: 'flaps', at: [[0.6, 0.5]] });
-    const depth = precrease({ scope: 'depth', at: [0.6, 0.5], scene: { x: 0.4, y: 0.5 }, choice: 1 });
+    const depth = precrease({
+      scope: 'depth',
+      at: [0.6, 0.5],
+      scene: { x: 0.4, y: 0.5 },
+      choice: 1,
+    });
     expect(depth.layers).toBe('chosen');
     expect(depth.seed).toEqual({ scope: 'depth', at: [0.6, 0.5], layers: 1 });
     // The default top flap, resolved to its flap, and every layer: as a precrease always was.
@@ -117,7 +135,18 @@ describe('a fold picked on a 3D state (D4)', () => {
   }
   const build = (kind: 'valley' | 'mountain' | 'precrease', seen: FoldPaperSide | null) => {
     const { index, picks } = picked(seen);
-    const built = buildFoldStep({ kind, lineMode: 'free', picks, candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley' }, index);
+    const built = buildFoldStep(
+      {
+        kind,
+        lineMode: 'free',
+        picks,
+        candidate: null,
+        swapped: false,
+        seed: { scope: 'all' },
+        precreaseDirection: 'valley',
+      },
+      index
+    );
     if (built.status !== 'built') throw new Error(built.status);
     return built.op;
   };
@@ -126,7 +155,11 @@ describe('a fold picked on a 3D state (D4)', () => {
     expect(build('valley', 'front')).toMatchObject({ kind: 'valley', on: [0.3, 0.2] });
     expect(build('valley', 'back')).toMatchObject({ kind: 'mountain', on: [0.3, 0.2] });
     expect(build('mountain', 'back')).toMatchObject({ kind: 'valley', on: [0.3, 0.2] });
-    expect(build('precrease', 'back')).toMatchObject({ kind: 'precrease', direction: 'mountain', on: [0.3, 0.2] });
+    expect(build('precrease', 'back')).toMatchObject({
+      kind: 'precrease',
+      direction: 'mountain',
+      on: [0.3, 0.2],
+    });
   });
 
   it('keeps a flat state’s step as it was: no `on`, the letter as seen', () => {
@@ -138,16 +171,36 @@ describe('a fold picked on a 3D state (D4)', () => {
   });
 
   it('never stores a precrease through chosen layers: only flat paper chooses layers, so a 3D pick is carried', () => {
-    const precrease = (seen: FoldPaperSide | null, seed: Parameters<typeof buildFoldStep>[0]['seed']) => {
+    const precrease = (
+      seen: FoldPaperSide | null,
+      seed: Parameters<typeof buildFoldStep>[0]['seed']
+    ) => {
       const { index, picks } = picked(seen);
-      const built = buildFoldStep({ kind: 'precrease', lineMode: 'free', picks, candidate: null, swapped: false, seed, precreaseDirection: 'valley' }, index);
+      const built = buildFoldStep(
+        {
+          kind: 'precrease',
+          lineMode: 'free',
+          picks,
+          candidate: null,
+          swapped: false,
+          seed,
+          precreaseDirection: 'valley',
+        },
+        index
+      );
       if (built.status !== 'built' || built.op.kind !== 'precrease') throw new Error(built.status);
       return built.op;
     };
     const depth = { scope: 'depth', at: [0.6, 0.5], scene: { x: 0.6, y: 0.5 }, choice: 1 } as const;
-    const layers = { scope: 'layers', layers: [{ faces: [0], witness: [0.6, 0.5] as SheetPoint }] } as const;
+    const layers = {
+      scope: 'layers',
+      layers: [{ faces: [0], witness: [0.6, 0.5] as SheetPoint }],
+    } as const;
     // On a 3D state: the plane's carried depth, and the picked layer read as its flap.
-    expect(precrease('front', depth)).toMatchObject({ on: [0.3, 0.2], seed: { scope: 'depth', at: [0.6, 0.5], layers: 1 } });
+    expect(precrease('front', depth)).toMatchObject({
+      on: [0.3, 0.2],
+      seed: { scope: 'depth', at: [0.6, 0.5], layers: 1 },
+    });
     expect('layers' in precrease('front', depth)).toBe(false);
     expect('layers' in precrease('back', layers)).toBe(false);
     // On flat paper the same picks choose layers.

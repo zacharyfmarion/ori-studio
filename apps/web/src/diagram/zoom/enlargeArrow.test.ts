@@ -20,8 +20,11 @@ const style = DEFAULT_DIAGRAM_STYLE;
  */
 function outline(markup: string): { points: [number, number][]; pen: number } {
   const unmirrored = markup.replace(/^<g transform="matrix\(-1 0 0 1 ([-\d.]+) 0\)">/, '');
-  const across = unmirrored === markup ? null : Number(/matrix\(-1 0 0 1 ([-\d.]+) 0\)/.exec(markup)![1]);
-  const [, tx, ty, k] = /<g transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)">/.exec(unmirrored)!.map(Number);
+  const across =
+    unmirrored === markup ? null : Number(/matrix\(-1 0 0 1 ([-\d.]+) 0\)/.exec(markup)![1]);
+  const [, tx, ty, k] = /<g transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)">/
+    .exec(unmirrored)!
+    .map(Number);
   const path = /<path d="(M[^"]*Z)"[^>]*stroke-width="([\d.]+)"/.exec(unmirrored)!;
   const numbers = path[1]!.match(/-?[\d.]+/g)!.map(Number);
   const points: [number, number][] = [];
@@ -34,10 +37,11 @@ function outline(markup: string): { points: [number, number][]; pen: number } {
 
 /** The outline an aimed arrow draws: its points through the turn round it. */
 function aimedOutline(markup: string): { points: [number, number][]; pen: number } {
-  const [a, b, c, d, e, f] = /^<g transform="matrix\(([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+)\)">/
-    .exec(markup)!
-    .slice(1)
-    .map(Number);
+  const [a, b, c, d, e, f] =
+    /^<g transform="matrix\(([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+)\)">/
+      .exec(markup)!
+      .slice(1)
+      .map(Number);
   const { points, pen } = outline(markup.replace(/^<g transform="matrix\([^)]*\)">/, ''));
   return { points: points.map(([x, y]) => [a! * x + c! * y + e!, b! * x + d! * y + f!]), pen };
 }
@@ -45,7 +49,12 @@ function aimedOutline(markup: string): { points: [number, number][]; pen: number
 const box = (points: readonly [number, number][]) => {
   const xs = points.map(([x]) => x);
   const ys = points.map(([, y]) => y);
-  return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+  return {
+    minX: Math.min(...xs),
+    maxX: Math.max(...xs),
+    minY: Math.min(...ys),
+    maxY: Math.max(...ys),
+  };
 };
 
 if (process.env.ENLARGE_ARROW_GOLDEN_WRITE) {
@@ -54,7 +63,10 @@ if (process.env.ENLARGE_ARROW_GOLDEN_WRITE) {
     leftToRight: paintEnlargeArrow(at, 1, style)!.markup,
     rightToLeft: paintEnlargeArrow(at, 1, style, { rightToLeft: true })!.markup,
   };
-  writeFileSync(join(dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'enlargeArrowGolden.json'), `${JSON.stringify(recorded, null, 1)}\n`);
+  writeFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'enlargeArrowGolden.json'),
+    `${JSON.stringify(recorded, null, 1)}\n`
+  );
 }
 
 describe('the enlarge arrow (Revision 2)', () => {
@@ -74,7 +86,9 @@ describe('the enlarge arrow (Revision 2)', () => {
   });
 
   it('measures its box in the style it prints in: a heavier arrows pen, a larger box', () => {
-    const heavy = { style: { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: 3 } } };
+    const heavy = {
+      style: { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: 3 } },
+    };
     const light = enlargeArrowMm(style);
     const { w, h } = enlargeArrowMm(heavy);
     const drawn = outline(paintEnlargeArrow({ x: 40, y: 25 }, 1, heavy)!.markup);
@@ -103,7 +117,9 @@ describe('the enlarge arrow (Revision 2)', () => {
     }
     // Mirrored: the one's points are the other's, reflected about its place.
     const ltr = outline(paintEnlargeArrow({ x: 40, y: 25 }, 1, style)!.markup).points;
-    const rtl = outline(paintEnlargeArrow({ x: 40, y: 25 }, 1, style, { rightToLeft: true })!.markup).points;
+    const rtl = outline(
+      paintEnlargeArrow({ x: 40, y: 25 }, 1, style, { rightToLeft: true })!.markup
+    ).points;
     rtl.forEach(([x, y], index) => {
       expect(x).toBeCloseTo(80 - ltr[index]![0], 2);
       expect(y).toBeCloseTo(ltr[index]![1], 6);
@@ -133,12 +149,17 @@ describe('the enlarge arrow (Revision 2)', () => {
       expect(tip[1], String(flipped)).toBeCloseTo(maxY, 0);
       // Its bow across the aim, in its middle third: on its left unflipped, which turned down is the page's
       // right; flipped, on the page's left.
-      const across = ([x, y]: [number, number]) => -x * Math.sin(aim.angle) + y * Math.cos(aim.angle);
+      const across = ([x, y]: [number, number]) =>
+        -x * Math.sin(aim.angle) + y * Math.cos(aim.angle);
       const side = flipped ? 1 : -1;
-      const bow = points.reduce((best, point) => (side * across(point) > side * across(best) ? point : best));
+      const bow = points.reduce((best, point) =>
+        side * across(point) > side * across(best) ? point : best
+      );
       const reach = points.map(along);
       const [first, last] = [Math.min(...reach), Math.max(...reach)];
-      expect(Math.abs(along(bow) - (first + last) / 2), String(flipped)).toBeLessThan((last - first) / 3);
+      expect(Math.abs(along(bow) - (first + last) / 2), String(flipped)).toBeLessThan(
+        (last - first) / 3
+      );
       expect(Math.sign(bow[0] - at.x), String(flipped)).toBe(flipped ? -1 : 1);
     }
   });

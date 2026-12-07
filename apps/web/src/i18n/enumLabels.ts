@@ -11,7 +11,11 @@ import type { DashPresetId } from '../lib/paper/paperDashPresets';
 import type { BuiltInPaperPresetId } from '../lib/paper/paperPresets';
 import type { PaperStyleField, PenCap } from '../lib/paper/paperStyle';
 import type { SimulatorColorMode } from '../lib/simulatorSettings';
-import type { TextAlign, TextBlockType, TextColor } from '../cp-workspace/annotations/textFormatting';
+import type {
+  TextAlign,
+  TextBlockType,
+  TextColor,
+} from '../cp-workspace/annotations/textFormatting';
 
 /**
  * Render-time translations for small fixed enums whose English labels live in data modules.
@@ -36,19 +40,13 @@ export function cpLineStyleLabel(t: TFunction, style: OristudioCpLineStyle): str
   }
 }
 
-export function cpLengthenColorModeLabel(
-  t: TFunction,
-  mode: OristudioCpLengthenColorMode
-): string {
+export function cpLengthenColorModeLabel(t: TFunction, mode: OristudioCpLengthenColorMode): string {
   return mode === 'same'
     ? t('tools:lengthenColorMode.same', 'Same')
     : t('tools:lengthenColorMode.active', 'Active');
 }
 
-export function cpLengthenColorModeTitle(
-  t: TFunction,
-  mode: OristudioCpLengthenColorMode
-): string {
+export function cpLengthenColorModeTitle(t: TFunction, mode: OristudioCpLengthenColorMode): string {
   return mode === 'same'
     ? t('tools:lengthenColorMode.sameTitle', 'Extend each crease in its own line type')
     : t('tools:lengthenColorMode.activeTitle', 'Extend in the active line type');
@@ -80,14 +78,12 @@ export function cpFoldAngleDisplayLabel(
   }
 }
 
-
 /** How the simulator colours the paper — the Simulate pane and the inline window's sheet share it. */
 export function simulatorColorModeLabel(t: TFunction, mode: SimulatorColorMode): string {
   return mode === 'strain'
     ? t('panels:simulatorViewControls.colorStrain', 'Strain')
     : t('panels:simulatorViewControls.colorPaper', 'Paper');
 }
-
 
 /** A built-in paper preset by its id; a user's preset shows its own name instead. */
 export function paperPresetLabel(t: TFunction, id: BuiltInPaperPresetId): string {

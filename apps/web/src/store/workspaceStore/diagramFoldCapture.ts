@@ -38,6 +38,8 @@ export interface DiagramFoldCaptureRequest extends FoldStepCaptureRequest {
   current?: () => boolean;
   /** An undo entry to fold this capture into while it is still the newest (Refresh all's). */
   joinEntry?: object;
+  /** Stops the capture where it can, as `discarded`: a press on the Pose view it was captured from. */
+  signal?: AbortSignal;
 }
 
 export type DiagramFoldCaptureOutcome =
@@ -75,8 +77,13 @@ export async function runDiagramFoldCapture(
   try {
     const fold = await loadFold();
     // A 3D state is drawn in the diagram's light, as a linked pattern's is.
-    const result = await fold.captureFoldStep(session ?? fold.foldSession(), request, { t: i18n.t.bind(i18n), style: start.style });
+    const result = await fold.captureFoldStep(session ?? fold.foldSession(), request, {
+      t: i18n.t.bind(i18n),
+      style: start.style,
+      ...(request.signal ? { signal: request.signal } : {}),
+    });
     if (result.status !== 'captured') return result;
+    if (request.signal?.aborted) return { status: 'discarded' };
     const committed = await commitStepCapture(
       store,
       commit,
@@ -95,8 +102,12 @@ export async function runDiagramFoldCapture(
       replaced: committed.replaced ?? 0,
     };
   } catch (error) {
+    // Stopped by its signal: not a failure, and nothing to say.
+    if (error instanceof DOMException && error.name === 'AbortError' && request.signal?.aborted)
+      return { status: 'discarded' };
     // The worker rejects with a plain envelope, `{ code, message }`.
-    const envelope = error && typeof error === 'object' ? (error as { code?: unknown; message?: unknown }) : {};
+    const envelope =
+      error && typeof error === 'object' ? (error as { code?: unknown; message?: unknown }) : {};
     return {
       status: 'failed',
       code: typeof envelope.code === 'string' ? envelope.code : 'fold_capture',

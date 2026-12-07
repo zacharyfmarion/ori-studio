@@ -39,11 +39,7 @@ import {
   foldedFigureOrbitChanged,
   foldedFigureOrbitClaimsPress,
 } from './foldedFigureOrbitGesture';
-import {
-  clearFolded3dOrbit,
-  getFolded3dOrbit,
-  publishFolded3dOrbit,
-} from './folded3dRuntime';
+import { clearFolded3dOrbit, getFolded3dOrbit, publishFolded3dOrbit } from './folded3dRuntime';
 import { reproject3dSceneAt } from './folded3dReproject';
 import {
   beginOrbitGesture,
@@ -265,9 +261,7 @@ export function useFoldedFigures({ cpDocument, selectedFoldLineIds }: UseFoldedF
   // (the bracket refuses a second owner). `endModelGesture` closes it; a
   // scope that is not open is a no-op, which is what lets a menu row commit
   // from blur and unmount both and record once.
-  const menuGestureRef = useRef<{ gesture: FoldedModelGesture; token: GestureToken } | null>(
-    null
-  );
+  const menuGestureRef = useRef<{ gesture: FoldedModelGesture; token: GestureToken } | null>(null);
 
   const endOpenMenuGesture = useCallback(() => {
     const open = menuGestureRef.current;
@@ -923,8 +917,7 @@ export function useFoldedFigures({ cpDocument, selectedFoldLineIds }: UseFoldedF
       setUpright: (figure) => {
         runFoldedFigureAction(
           t('panels:creasePattern.setFoldedModelUpright', 'Set folded model upright'),
-          () =>
-            setOristudioCpFolded3dCamera(figure.id, setUprightView(liveFigureCamera(figure)))
+          () => setOristudioCpFolded3dCamera(figure.id, setUprightView(liveFigureCamera(figure)))
         );
         announceUprightSet(t);
       },
@@ -933,10 +926,7 @@ export function useFoldedFigures({ cpDocument, selectedFoldLineIds }: UseFoldedF
           ? runFoldedFigureAction(
               t('panels:creasePattern.viewFoldedModelOtherSide', 'View from the other side'),
               () =>
-                setOristudioCpFolded3dCamera(
-                  figure.id,
-                  foldedFigureOtherSideCamera(figure.camera)
-                )
+                setOristudioCpFolded3dCamera(figure.id, foldedFigureOtherSideCamera(figure.camera))
             )
           : runFoldedFigureAction(
               t('panels:creasePattern.flipFoldedModel', 'Flip folded model'),
@@ -992,7 +982,8 @@ export function useFoldedFigures({ cpDocument, selectedFoldLineIds }: UseFoldedF
         toggleHeldFacePick(figure.id);
       },
       heldFace: (figure) => selectHeldFaceRow(useWorkspaceStore.getState(), figure.id),
-      holdingStill: (figure) => useWorkspaceStore.getState().oristudioCpHeldFacePick?.figureId === figure.id,
+      holdingStill: (figure) =>
+        useWorkspaceStore.getState().oristudioCpHeldFacePick?.figureId === figure.id,
       // What a 3D verdict offers to do about itself. None of the three is an
       // undo step: two only change what is shown, and the third opens a
       // simulation window, which records its own.

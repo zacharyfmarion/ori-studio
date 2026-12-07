@@ -65,7 +65,8 @@ export interface FoldAngleControl {
   blocked: { below?: string; above?: string };
   detents: readonly FoldAngleDetent[];
   format: (value: number) => string;
-  exact: { label: string; title: string; text: (value: number) => string };
+  /** The readout's field for an exact angle; `widest` is the angle whose text the row's widest is, which its box is sized for. */
+  exact: { label: string; title: string; text: (value: number) => string; widest: number };
   disabled: boolean;
   /** The row's value, set where a drag was let go, a key stepped it or an angle was typed. */
   set: (value: number, input: 'slider' | 'typed') => void;
@@ -121,7 +122,12 @@ export function blockedEverywhere(view: FoldAngleWindowView | undefined): FoldAn
  * other folds none. Disabled read-only, while the reach is asked, and where
  * no angle folds: its hairline then names what is in the way.
  */
-export function foldAngleControl(t: TFunction, view: FoldAngleWindowView, verbs: FoldAngleVerbs, readOnly: boolean): FoldAngleControl {
+export function foldAngleControl(
+  t: TFunction,
+  view: FoldAngleWindowView,
+  verbs: FoldAngleVerbs,
+  readOnly: boolean
+): FoldAngleControl {
   const reach = view.reach;
   // Blocked at every angle: one hairline the whole way, naming what is in the way.
   const everywhere = blockedEverywhere(view);
@@ -136,13 +142,22 @@ export function foldAngleControl(t: TFunction, view: FoldAngleWindowView, verbs:
   if (reach?.standing !== null && reach?.standing !== undefined) {
     name({
       value: reach.standing,
-      title: t('tools:fold.angle.standing', 'Where it stands now: {{angle}}', { angle: formatFoldAngleDegrees(reach.standing) }),
+      title: t('tools:fold.angle.standing', 'Where it stands now: {{angle}}', {
+        angle: formatFoldAngleDegrees(reach.standing),
+      }),
     });
   }
   if (reach?.touch !== null && reach?.touch !== undefined) {
-    name({ value: reach.touch, strong: true, title: t('tools:fold.angle.touch', 'Until it touches: {{angle}}', { angle: formatFoldAngleDegrees(reach.touch) }) });
+    name({
+      value: reach.touch,
+      strong: true,
+      title: t('tools:fold.angle.touch', 'Until it touches: {{angle}}', {
+        angle: formatFoldAngleDegrees(reach.touch),
+      }),
+    });
   }
-  const blocked = (blocker: FoldAngleBlocker | null | undefined) => (blocker ? blockerWords(t, blocker) : undefined);
+  const blocked = (blocker: FoldAngleBlocker | null | undefined) =>
+    blocker ? blockerWords(t, blocker) : undefined;
   const { setFoldAngle, dragFoldAngle } = verbs;
   return {
     label: t('tools:fold.angle.label', 'Fold angle'),
@@ -154,7 +169,9 @@ export function foldAngleControl(t: TFunction, view: FoldAngleWindowView, verbs:
     ...(range ? { range } : {}),
     blocked: {
       ...(blocked(reach?.below) ? { below: blocked(reach?.below) } : {}),
-      ...(blocked(everywhere ?? reach?.above) ? { above: blocked(everywhere ?? reach?.above) } : {}),
+      ...(blocked(everywhere ?? reach?.above)
+        ? { above: blocked(everywhere ?? reach?.above) }
+        : {}),
     },
     detents,
     format: formatFoldAngleDegrees,
@@ -162,6 +179,8 @@ export function foldAngleControl(t: TFunction, view: FoldAngleWindowView, verbs:
       label: t('tools:fold.angle.exact', 'Exact fold angle, in degrees'),
       title: t('tools:fold.angle.exactHint', 'Type an exact angle'),
       text: foldAngleText,
+      // Two places short of flat: "179.99°", the widest the row shows.
+      widest: FOLD_ANGLE_MAX - 0.01,
     },
     disabled: readOnly || !reach || !reach.range || !setFoldAngle,
     set: (value, input) => {

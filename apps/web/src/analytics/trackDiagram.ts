@@ -17,6 +17,9 @@ import type {
   DiagramAnnotationSnap,
   DiagramMarkStyleOption,
   DiagramMarkStyleValue,
+  DiagramPoseCarryKept,
+  DiagramPoseCarryResult,
+  DiagramPoseCarryVia,
   DiagramStarFillName,
   DiagramTextSize,
   DiagramTextStyleOption,
@@ -39,6 +42,7 @@ import type {
   DiagramPictureFormat,
   DiagramPictureKind,
   DiagramPictureSide,
+  DiagramTurnedBy,
   DiagramPageSetting,
   DiagramRepackScope,
   DiagramRepackVia,
@@ -282,7 +286,9 @@ export function trackDiagramArrowShaped(
  * crease pattern's paper side the side whose colour its paper takes. A step
  * to another layer order within a step's layer constraints, on the Layer
  * order host engine rather than the kernel's orders, is `constrained` (sent
- * only then), as Edit's `fold solution cycled` is.
+ * only then), as Edit's `fold solution cycled` is. A turn set on the Rotation
+ * slider says how (`turned_by`): let go on a stop, between stops, by a key,
+ * or typed.
  */
 export function trackDiagramPicturePosed(
   action: DiagramPoseAction,
@@ -291,7 +297,13 @@ export function trackDiagramPicturePosed(
     spread,
     side,
     constrained,
-  }: { spread?: DiagramSpreadTracking; side?: DiagramPictureSide; constrained?: true } = {}
+    turnedBy,
+  }: {
+    spread?: DiagramSpreadTracking;
+    side?: DiagramPictureSide;
+    constrained?: true;
+    turnedBy?: DiagramTurnedBy;
+  } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPicturePosed, {
     action,
@@ -299,6 +311,7 @@ export function trackDiagramPicturePosed(
     ...(spread ? spreadProperties(spread) : {}),
     ...(side ? { side } : {}),
     ...(constrained ? { constrained: true } : {}),
+    ...(turnedBy ? { turned_by: turnedBy } : {}),
   });
 }
 
@@ -376,6 +389,29 @@ export function trackDiagramPictureCaptured(
   via: DiagramCaptureVia
 ): void {
   track(ANALYTICS_EVENTS.diagramPictureCaptured, { picture, outcome, via });
+}
+
+/**
+ * A step's fresh flat pose, offered the step before it to carry from: whether
+ * it was carried, or why not, and how much of the paper the pose it found
+ * keeps where it was (`implementation-plans/diagram-pose-carry.md`).
+ */
+export function trackDiagramPoseCarried(
+  via: DiagramPoseCarryVia,
+  result: DiagramPoseCarryResult,
+  kept?: number
+): void {
+  const bucket: DiagramPoseCarryKept | undefined =
+    kept === undefined
+      ? undefined
+      : kept < 0.5
+        ? '<50%'
+        : kept < 0.9
+          ? '<90%'
+          : kept < 0.995
+            ? '<100%'
+            : '100%';
+  track(ANALYTICS_EVENTS.diagramPoseCarried, { via, result, ...(bucket ? { kept: bucket } : {}) });
 }
 
 /** A linked step shown another way (D19), and from where. */

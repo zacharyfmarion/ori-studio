@@ -249,7 +249,9 @@ export const oristudioCpWorkerApi = {
     operationId: OristudioCpOperationId,
     payload: OristudioCpCommandPayload = {}
   ): Promise<OristudioCpCommandPreview> {
-    return call(() => preview_cp_command(handle, operationId, payload) as OristudioCpCommandPreview);
+    return call(
+      () => preview_cp_command(handle, operationId, payload) as OristudioCpCommandPreview
+    );
   },
   /**
    * A command that changes only which lines are selected, answered with the
@@ -262,7 +264,11 @@ export const oristudioCpWorkerApi = {
   ): Promise<OristudioCpSelectionCommandResult> {
     const outcome = await call(
       () =>
-        execute_cp_selection_command(handle, operationId, payload) as OristudioCpSelectionCommandResult
+        execute_cp_selection_command(
+          handle,
+          operationId,
+          payload
+        ) as OristudioCpSelectionCommandResult
     );
     return transfer(outcome, [
       ...selectedLinesTransferables(outcome.before),
@@ -279,16 +285,17 @@ export const oristudioCpWorkerApi = {
     );
     return transfer(replaced, selectedLinesTransferables(replaced));
   },
-  async insertLineSegments(
-    handle: number,
-    segments: OristudioCpLineSegment[]
-  ): Promise<number> {
+  async insertLineSegments(handle: number, segments: OristudioCpLineSegment[]): Promise<number> {
     return call(() => insert_line_segments(handle, segments));
   },
   async deselectAll(handle: number): Promise<number> {
     return call(() => deselect_all(handle));
   },
-  async appendDisjoint(handle: number, parts: CpGeometryTransport[], replaceStarter: boolean): Promise<[number, number][]> {
+  async appendDisjoint(
+    handle: number,
+    parts: CpGeometryTransport[],
+    replaceStarter: boolean
+  ): Promise<[number, number][]> {
     return call(() => append_disjoint(handle, parts, replaceStarter) as [number, number][]);
   },
   async importAdd(handle: number, importedHandle: number): Promise<number> {
@@ -315,24 +322,23 @@ export const oristudioCpWorkerApi = {
     selectedLineIds: number[] = [],
     runId = 0
   ): Promise<OristudioCpFoldedFigureResult> {
-    return call(
-      () =>
-        selectedLineIds.length > 0
-          ? (folded_figure_fold_selected(
-              handle,
-              selectedLineIds,
-              startingFaceId,
-              order,
-              model ?? null,
-              runId
-            ) as OristudioCpFoldedFigureResult)
-          : (folded_figure_fold(
-              handle,
-              startingFaceId,
-              order,
-              model ?? null,
-              runId
-            ) as OristudioCpFoldedFigureResult)
+    return call(() =>
+      selectedLineIds.length > 0
+        ? (folded_figure_fold_selected(
+            handle,
+            selectedLineIds,
+            startingFaceId,
+            order,
+            model ?? null,
+            runId
+          ) as OristudioCpFoldedFigureResult)
+        : (folded_figure_fold(
+            handle,
+            startingFaceId,
+            order,
+            model ?? null,
+            runId
+          ) as OristudioCpFoldedFigureResult)
     );
   },
   async foldedFigureSnapshot(handle: number): Promise<OristudioCpFoldedFigureSnapshot> {
@@ -362,8 +368,10 @@ export const oristudioCpWorkerApi = {
   ): Promise<OristudioCpFoldedPaperScene | null> {
     return call(
       () =>
-        folded_figure_paper_scene(handle, documentHandle ?? undefined) as
-          OristudioCpFoldedPaperScene | null
+        folded_figure_paper_scene(
+          handle,
+          documentHandle ?? undefined
+        ) as OristudioCpFoldedPaperScene | null
     );
   },
   async setFoldedFigureModel(
@@ -375,10 +383,7 @@ export const oristudioCpWorkerApi = {
   async duplicateFoldedFigure(handle: number): Promise<OristudioCpFoldedFigureResult> {
     return call(() => folded_figure_duplicate(handle) as OristudioCpFoldedFigureResult);
   },
-  async foldFigureAnother(
-    handle: number,
-    runId = 0
-  ): Promise<OristudioCpFoldedFigureSnapshot> {
+  async foldFigureAnother(handle: number, runId = 0): Promise<OristudioCpFoldedFigureSnapshot> {
     return call(() => folded_figure_fold_another(handle, runId) as OristudioCpFoldedFigureSnapshot);
   },
   async foldFigureToCase(
@@ -417,7 +422,8 @@ export const oristudioCpWorkerApi = {
     startingFaceId = 1
   ): Promise<OristudioCpFoldSource> {
     return call(
-      () => fold_source_of_selection(handle, selectedLineIds, startingFaceId) as OristudioCpFoldSource
+      () =>
+        fold_source_of_selection(handle, selectedLineIds, startingFaceId) as OristudioCpFoldSource
     );
   },
   /**
@@ -559,9 +565,7 @@ export const oristudioCpWorkerApi = {
     foldedHandles: number[] = []
   ): Promise<string> {
     return call(() =>
-      exportWithTexts(handle, texts, () =>
-        export_fold_file(handle, new Uint32Array(foldedHandles))
-      )
+      exportWithTexts(handle, texts, () => export_fold_file(handle, new Uint32Array(foldedHandles)))
     );
   },
   async exportOri(handle: number, texts: FlatText[] = []): Promise<string> {
@@ -602,9 +606,7 @@ export const oristudioCpWorkerApi = {
       coords[i * 2 + 1] = circles[i].cy;
       radii[i] = circles[i].r;
     }
-    return call(() =>
-      place_circles(handle, Float64Array.from(sourceBounds), coords, radii)
-    );
+    return call(() => place_circles(handle, Float64Array.from(sourceBounds), coords, radii));
   },
   async freeDocument(handle: number): Promise<void> {
     return call(() => free_document(handle));

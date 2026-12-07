@@ -60,7 +60,9 @@ export function FoldImportPicker({
   const sheets = useCpPatternSheets(true);
   const hasFigure = useWorkspaceStore((state) => foldStartingFigure(state) !== null);
   // Its faces are the import's: said here, before the press, when there are too many.
-  const figureFaces = useWorkspaceStore((state) => foldStartingFigure(state)?.snapshot?.wireframe?.faces.length ?? null);
+  const figureFaces = useWorkspaceStore(
+    (state) => foldStartingFigure(state)?.snapshot?.wireframe?.faces.length ?? null
+  );
   const figureOverCap = figureFaces === null ? null : foldOverFaceCap(figureFaces);
 
   // Inside the press: a browser allows a picker only from a gesture.
@@ -107,23 +109,50 @@ export function FoldImportPicker({
         {sheets.status === 'ready' && sheets.sheets.length > 0 ? (
           <div className={styles.cards}>
             {sheets.sheets.map((sheet, index) => {
-              const name = t('panels:diagram.picker.pattern', 'Pattern {{number}}', { number: index + 1 });
-              return <button key={sheet.sheet.id} type="button" className={styles.card}
-                aria-label={name} disabled={busy}
-                onClick={() => onRequest({ kind: 'project-cp', region: regionReferenceFor(sheet.sheet) })}>
-                <span className={styles.picture}>
-                  {sheet.thumbnail && <PatternThumbnail thumbnail={sheet.thumbnail} auxInk="aux" />}
-                </span>
-                <span className={styles.name}>{name}</span>
-              </button>;
+              const name = t('panels:diagram.picker.pattern', 'Pattern {{number}}', {
+                number: index + 1,
+              });
+              return (
+                <button
+                  key={sheet.sheet.id}
+                  type="button"
+                  className={styles.card}
+                  aria-label={name}
+                  disabled={busy}
+                  onClick={() =>
+                    onRequest({ kind: 'project-cp', region: regionReferenceFor(sheet.sheet) })
+                  }
+                >
+                  <span className={styles.picture}>
+                    {sheet.thumbnail && (
+                      <PatternThumbnail thumbnail={sheet.thumbnail} auxInk="aux" />
+                    )}
+                  </span>
+                  <span className={styles.name}>{name}</span>
+                </button>
+              );
             })}
           </div>
-        ) : <p className={styles.note} role="status">{
-          sheets.status === 'pending' ? t('panels:diagram.picker.pending', 'Finding the patterns…')
-            : sheets.status === 'failed' ? t('panels:diagram.picker.failed', 'The crease pattern’s patterns couldn’t be found.')
-              : sheets.status === 'no-pattern' ? t('panels:diagram.picker.noPattern', 'Open a crease pattern in Edit to link one.')
-                : t('panels:diagram.picker.none', 'This crease pattern has no patterns to link yet.')
-        }</p>}
+        ) : (
+          <p className={styles.note} role="status">
+            {sheets.status === 'pending'
+              ? t('panels:diagram.picker.pending', 'Finding the patterns…')
+              : sheets.status === 'failed'
+                ? t(
+                    'panels:diagram.picker.failed',
+                    'The crease pattern’s patterns couldn’t be found.'
+                  )
+                : sheets.status === 'no-pattern'
+                  ? t(
+                      'panels:diagram.picker.noPattern',
+                      'Open a crease pattern in Edit to link one.'
+                    )
+                  : t(
+                      'panels:diagram.picker.none',
+                      'This crease pattern has no patterns to link yet.'
+                    )}
+          </p>
+        )}
       </section>
 
       {offerFigure && hasFigure && (
@@ -139,7 +168,9 @@ export function FoldImportPicker({
           >
             <Layers size={18} aria-hidden="true" />
             <span className={styles.rowText}>
-              <span className={styles.name}>{t('dialogs:foldImport.editFigure', 'Edit’s folded figure')}</span>
+              <span className={styles.name}>
+                {t('dialogs:foldImport.editFigure', 'Edit’s folded figure')}
+              </span>
               <span className={styles.note}>
                 {figureOverCap
                   ? foldFaceCapNote(t, figureOverCap)

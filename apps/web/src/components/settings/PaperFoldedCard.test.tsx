@@ -202,9 +202,7 @@ describe('the light disc', () => {
       ...DEFAULT_PAPER_STYLE,
       light: { enabled: true, azimuth: 90, elevation: 45 },
     });
-    expect(disc()!.getAttribute('aria-label')).toBe(
-      'Light direction: azimuth 90°, elevation 45°'
-    );
+    expect(disc()!.getAttribute('aria-label')).toBe('Light direction: azimuth 90°, elevation 45°');
     expect(
       Array.from(container!.querySelectorAll('.settings-paper-light__readout-value')).map(
         (element) => element.textContent

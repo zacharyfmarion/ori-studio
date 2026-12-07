@@ -9,7 +9,7 @@ import { twoSquaresIndex } from '../../../diagram/capture/capture.fixtures';
 import type { OristudioCpFoldedFigureEntry } from '../../../engine/oristudioCpTypes';
 import { FOLD_MAX_FACES } from '../../../fold/foldFaceCap';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
-const sheets = sheetRegions(twoSquaresIndex()).map(sheet => ({ sheet, thumbnail: null }));
+const sheets = sheetRegions(twoSquaresIndex()).map((sheet) => ({ sheet, thumbnail: null }));
 vi.mock('../../../cp-workspace/sheets/useCpPatternSheets', () => ({
   useCpPatternSheets: () => ({ status: 'ready', sheets }),
 }));
@@ -45,22 +45,44 @@ function captureInputs(): HTMLInputElement[] {
 }
 
 const browse = () =>
-  [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('click to browse'));
+  [...host.querySelectorAll('button')].find((button) =>
+    button.textContent?.includes('click to browse')
+  );
 
 describe('FoldImportPicker', () => {
   it('offers the crease-pattern formats, and a type iOS matches to any file so none of them is greyed out', () => {
-    act(() => root.render(<FoldImportPicker dragging={false} busy={false} onRequest={() => {}} onFiles={() => {}} />));
+    act(() =>
+      root.render(
+        <FoldImportPicker dragging={false} busy={false} onRequest={() => {}} onFiles={() => {}} />
+      )
+    );
     const inputs = captureInputs();
     act(() => browse()?.click());
     expect(inputs).toHaveLength(1);
-    expect(inputs[0]?.accept.split(',')).toEqual(['.cp', '.fold', '.ori', '.orh', 'application/octet-stream']);
+    expect(inputs[0]?.accept.split(',')).toEqual([
+      '.cp',
+      '.fold',
+      '.ori',
+      '.orh',
+      'application/octet-stream',
+    ]);
     // One file, unless the dialog takes several.
     expect(inputs[0]?.multiple).toBe(false);
   });
 
   it('picks several files at once when the dialog takes several, and hands back every one', async () => {
     const onFiles = vi.fn();
-    act(() => root.render(<FoldImportPicker dragging={false} busy={false} multiple onRequest={() => {}} onFiles={onFiles} />));
+    act(() =>
+      root.render(
+        <FoldImportPicker
+          dragging={false}
+          busy={false}
+          multiple
+          onRequest={() => {}}
+          onFiles={onFiles}
+        />
+      )
+    );
     expect(host.textContent).toContain('Drop .cp, .fold, .ori or .orh files');
     const inputs = captureInputs();
     act(() => browse()?.click());
@@ -74,7 +96,10 @@ describe('FoldImportPicker', () => {
     });
     expect(onFiles).toHaveBeenCalledOnce();
     // In the order the platform gave them: the dialog orders them as it imports.
-    expect(onFiles.mock.calls[0]![0].map((file: { name: string }) => file.name)).toEqual(['10.cp', '9.cp']);
+    expect(onFiles.mock.calls[0]![0].map((file: { name: string }) => file.name)).toEqual([
+      '10.cp',
+      '9.cp',
+    ]);
   });
 });
 
@@ -84,20 +109,37 @@ function editFigureOf(faces: number) {
     id: 'figure-1',
     handle: 7,
     folded3d: null,
-    snapshot: { outcome: 'Solved', wireframe: { faces: Array.from({ length: faces }, () => [0, 1, 2]) } },
+    snapshot: {
+      outcome: 'Solved',
+      wireframe: { faces: Array.from({ length: faces }, () => [0, 1, 2]) },
+    },
   } as unknown as OristudioCpFoldedFigureEntry;
-  useWorkspaceStore.setState({ oristudioCpFoldedFigures: [figure], oristudioCpActiveFoldedFigureId: 'figure-1' });
+  useWorkspaceStore.setState({
+    oristudioCpFoldedFigures: [figure],
+    oristudioCpActiveFoldedFigureId: 'figure-1',
+  });
 }
 
 describe('Edit’s folded figure in the picker', () => {
-  afterEach(() => useWorkspaceStore.setState({ oristudioCpFoldedFigures: [], oristudioCpActiveFoldedFigureId: null }));
+  afterEach(() =>
+    useWorkspaceStore.setState({
+      oristudioCpFoldedFigures: [],
+      oristudioCpActiveFoldedFigureId: null,
+    })
+  );
   const row = () =>
-    [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('Edit’s folded figure'));
+    [...host.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Edit’s folded figure')
+    );
 
   it('is offered at the face cap', () => {
     const onRequest = vi.fn();
     editFigureOf(FOLD_MAX_FACES);
-    act(() => root.render(<FoldImportPicker dragging={false} busy={false} onRequest={onRequest} onFiles={() => {}} />));
+    act(() =>
+      root.render(
+        <FoldImportPicker dragging={false} busy={false} onRequest={onRequest} onFiles={() => {}} />
+      )
+    );
     expect(row()?.disabled).toBe(false);
     act(() => row()?.click());
     expect(onRequest).toHaveBeenCalledExactlyOnceWith({ kind: 'edit-folded-figure' });
@@ -106,7 +148,11 @@ describe('Edit’s folded figure in the picker', () => {
   it('says how many faces it has over the cap, and is not offered', () => {
     const onRequest = vi.fn();
     editFigureOf(5000);
-    act(() => root.render(<FoldImportPicker dragging={false} busy={false} onRequest={onRequest} onFiles={() => {}} />));
+    act(() =>
+      root.render(
+        <FoldImportPicker dragging={false} busy={false} onRequest={onRequest} onFiles={() => {}} />
+      )
+    );
     expect(row()?.disabled).toBe(true);
     expect(row()?.textContent).toContain('5,000 faces, more than the 4,096 Fold folds');
     act(() => row()?.click());
@@ -116,11 +162,20 @@ describe('Edit’s folded figure in the picker', () => {
 
 it('links just the clicked region and disables pattern cards while resolving', () => {
   const onRequest = vi.fn();
-  act(() => root.render(<FoldImportPicker dragging={false} busy={false} onRequest={onRequest} onFiles={() => {}} />));
+  act(() =>
+    root.render(
+      <FoldImportPicker dragging={false} busy={false} onRequest={onRequest} onFiles={() => {}} />
+    )
+  );
   const card = () => host.querySelector<HTMLButtonElement>('button[aria-label="Pattern 2"]')!;
   act(() => card().click());
-  expect(onRequest).toHaveBeenCalledExactlyOnceWith({ kind: 'project-cp', region: regionReferenceFor(sheets[1]!.sheet) });
-  act(() => root.render(<FoldImportPicker dragging={false} busy onRequest={onRequest} onFiles={() => {}} />));
+  expect(onRequest).toHaveBeenCalledExactlyOnceWith({
+    kind: 'project-cp',
+    region: regionReferenceFor(sheets[1]!.sheet),
+  });
+  act(() =>
+    root.render(<FoldImportPicker dragging={false} busy onRequest={onRequest} onFiles={() => {}} />)
+  );
   expect(card().disabled).toBe(true);
   act(() => card().click());
   expect(onRequest).toHaveBeenCalledOnce();

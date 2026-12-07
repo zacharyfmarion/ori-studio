@@ -6,10 +6,7 @@ import type {
   OristudioCpFolded3dRenderModel,
   OristudioCpFoldedFigureEntry,
 } from '../../engine/oristudioCpTypes';
-import {
-  resetFolded3dRenderModels,
-  setFolded3dRenderModel,
-} from './folded3dRenderModels';
+import { resetFolded3dRenderModels, setFolded3dRenderModel } from './folded3dRenderModels';
 import { canWindowFolded3dFigure, folded3dWindowIds } from './folded3dWindowFigures';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../paper3d/__fixtures__');
@@ -85,7 +82,11 @@ describe('deciding which figures become windows', () => {
   it('collects the windowed ids, and only those', () => {
     setFolded3dRenderModel(7, fixture('pinwheel'));
     const ids = folded3dWindowIds(
-      [figure(), figure({ id: 'folded-2', handle: 99 }), figure({ id: 'folded-3', folded3d: null })],
+      [
+        figure(),
+        figure({ id: 'folded-2', handle: 99 }),
+        figure({ id: 'folded-3', folded3d: null }),
+      ],
       GPU
     );
     expect([...ids]).toEqual(['folded-1']);

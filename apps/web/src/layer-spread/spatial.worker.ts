@@ -2,26 +2,19 @@
 import init, {
   solve_spatial_spread,
 } from '../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm';
-import type {
-  SpatialSpreadInput,
-  SpatialSpreadSolution,
-} from '../paper3d/folded3dMaterial';
+import type { SpatialSpreadInput, SpatialSpreadSolution } from '../paper3d/folded3dMaterial';
+import { answerSolve, type SolveRequest, type SpreadSolver } from './protocol';
 import { validSpatialSolution } from './spatialProtocol';
-const ready = init();
-self.onmessage = async ({
-  data,
-}: MessageEvent<{ generation: number; input: SpatialSpreadInput }>) => {
-  try {
-    await ready;
-    const solution = solve_spatial_spread(data.input) as SpatialSpreadSolution;
-    if (!validSpatialSolution(solution, data.input))
-      throw new Error('Invalid spatial spread result');
-    self.postMessage({ generation: data.generation, kind: 'ready', solution });
-  } catch (error) {
-    self.postMessage({
-      generation: data.generation,
-      kind: 'unavailable',
-      message: error instanceof Error ? error.message : String(error),
-    });
-  }
+
+const solver: SpreadSolver<SpatialSpreadInput, SpatialSpreadSolution> = {
+  ready: init(),
+  solve: (input) => solve_spatial_spread(input) as SpatialSpreadSolution,
+  valid: validSpatialSolution,
+  // The spatial QP returns a solution only once it converged, and then the same one on every try.
+  failedCheck: 'refused',
+  failedCheckMessage: 'Invalid spatial spread result',
+};
+
+self.onmessage = async ({ data }: MessageEvent<SolveRequest<SpatialSpreadInput>>) => {
+  self.postMessage(await answerSolve(data, solver));
 };

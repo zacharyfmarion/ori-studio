@@ -26,7 +26,10 @@ export function DesignAttributionFooter({ method }: { method: 'tree' | 'bp' | 'e
         <span className="design-attribution__text">
           <Trans i18nKey="panels:design.attributionExplori">
             Searches{' '}
-            <ExternalAnchor className="design-attribution__link" href="https://225.designorigami.net/">
+            <ExternalAnchor
+              className="design-attribution__link"
+              href="https://225.designorigami.net/"
+            >
               ExplOri 22.5
             </ExternalAnchor>{' '}
             by theplantpsychologist ·{' '}
@@ -65,7 +68,10 @@ export function DesignAttributionFooter({ method }: { method: 'tree' | 'bp' | 'e
       <span className="design-attribution__text">
         <Trans i18nKey="panels:design.attributionTreemaker">
           Adapted from{' '}
-          <ExternalAnchor className="design-attribution__link" href="https://langorigami.com/article/treemaker/">
+          <ExternalAnchor
+            className="design-attribution__link"
+            href="https://langorigami.com/article/treemaker/"
+          >
             Robert J. Lang&apos;s TreeMaker
           </ExternalAnchor>{' '}
           · GPL-2.0

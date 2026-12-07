@@ -24,8 +24,7 @@ export function spatialPlaneSide(
   const delta = eye.map((v, i) => v - plane.origin[i]);
   const distance = Math.hypot(...delta);
   return orderSide(
-    plane.normal.reduce((s, v, i) => s + v * delta[i], 0) /
-      Math.max(distance, 1e-20),
+    plane.normal.reduce((s, v, i) => s + v * delta[i], 0) / Math.max(distance, 1e-20),
     previous
   );
 }
@@ -62,17 +61,11 @@ function planeLayers(
   const members: number[][] = [];
   const layerOfGroup = new Map<number, number>();
   plane.faces.forEach((face, i) => {
-    if (
-      !Number.isInteger(face) ||
-      face < 0 ||
-      face >= faceCount ||
-      planeOf[face] !== -1
-    )
+    if (!Number.isInteger(face) || face < 0 || face >= faceCount || planeOf[face] !== -1)
       throw new Error('Invalid spatial face identity');
     planeOf[face] = id;
     const group = plane.groups[i];
-    if (!Number.isInteger(group))
-      throw new Error('Invalid spatial display layer');
+    if (!Number.isInteger(group)) throw new Error('Invalid spatial display layer');
     let layer = layerOfGroup.get(group!);
     if (layer === undefined) {
       layer = members.length;
@@ -88,8 +81,7 @@ function planeLayers(
   for (const [lo, hi] of plane.orders) {
     const lower = planeOf[lo] === id ? layerOf[lo] : undefined,
       above = planeOf[hi] === id ? layerOf[hi] : undefined;
-    if (lower === undefined || above === undefined)
-      throw new Error('Order crosses source planes');
+    if (lower === undefined || above === undefined) throw new Error('Order crosses source planes');
     if (lower === above || upper[lower]!.has(above)) continue;
     upper[lower]!.add(above);
     frontEntries += members[above]!.length;
@@ -124,9 +116,7 @@ export function spatialLayers(
 ): { planes: SpatialPlaneLayers[]; planeOf: number[]; layerOf: number[] } {
   const planeOf = Array<number>(faceCount).fill(-1);
   const layerOf = Array<number>(faceCount).fill(-1);
-  const layers = planes.map((plane, id) =>
-    planeLayers(faceCount, plane, id, planeOf, layerOf)
-  );
+  const layers = planes.map((plane, id) => planeLayers(faceCount, plane, id, planeOf, layerOf));
   if (planeOf.includes(-1)) throw new Error('Missing spatial face');
   return { planes: layers, planeOf, layerOf };
 }
@@ -155,8 +145,7 @@ export function spatialVisibility(
     const layers = planeLayers(faceCount, plane, id, planeOf, layerOf);
     planeCyclic.push(layers.cyclic);
     work += Math.max(layers.frontEntries, layers.backEntries);
-    if (work > SPATIAL_MASK_BUDGET)
-      throw new Error('Spatial visibility exceeds mask budget');
+    if (work > SPATIAL_MASK_BUDGET) throw new Error('Spatial visibility exceeds mask budget');
     const { members, upper } = layers;
     const back = spatialPlaneSide(plane, eye) === 'back';
     const blockers = members.map(() => [] as number[]);

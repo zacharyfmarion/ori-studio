@@ -5,10 +5,14 @@
 //!
 //! - The payload of a raised flap, of the mockup, and of crease marks riding
 //!   their faces, every number where the 3D state puts it.
+//! - Holding another face changes no cell: the cells are cut in Edit's frame
+//!   for each plane, so a state held by any face, turned over or not, has
+//!   the same cells, carried by the motion between the holds.
 //! - The first chirality pin: a flat state read in 3D, seen from above, is
 //!   its flat scene — the same faces, front up where it shows its front, and
-//!   the same cells with the same stacks, top first — through the payload's
-//!   kernel frame and the view. On named states and on the random campaign's
+//!   the same stacks, top first, over the same regions, cell for cell where
+//!   Edit's frame for the table looks up — through the payload's kernel
+//!   frame and the view. On named states and on the random campaign's
 //!   (`tests/random.rs`); the ignored test runs it on every state
 //!   `scene_digest` hashes. The second pin, each face against Edit's own
 //!   placement, is `payload::checked`, which every state here goes through,
@@ -387,6 +391,150 @@ fn edits_own_cells_fail_where_paper_only_touches() {
 }
 
 // ---------------------------------------------------------------------------
+// Cells however the state is held
+// ---------------------------------------------------------------------------
+
+/// The square's top-right corner folded flat onto the face below it, over
+/// the line through (0.5, 1) and (1, 0.5), and the strip left of x = 0.25
+/// raised 90°: three faces in two planes, held by the face at `root` with
+/// `root_pose`. The corner's image is a triangle whose two legs cross the
+/// face below it, so cutting that face's uncovered part along them makes two
+/// cells, one way or the other depending on which leg is cut first.
+fn a_folded_corner(root: Point, root_pose: Pose) -> SpatialParts {
+    let corner = all(through([0.5, 1.0], [1.0, 0.5]), [0.9, 0.9], Valley);
+    let mut parts = parts_of(&precrease(&creased(&[0.25]), &corner).state, root);
+    parts.root_pose = root_pose;
+    set_angle(&mut parts, [0.75, 0.75], V, 180.0);
+    set_angle(&mut parts, [0.25, 0.5], V, 90.0);
+    parts
+}
+
+/// The worst difference between two poses' entries.
+fn pose_gap(a: &Pose, b: &Pose) -> f64 {
+    (0..3)
+        .flat_map(|i| {
+            (0..3)
+                .map(move |j| (a.r[i][j] - b.r[i][j]).abs())
+                .chain([(a.t[i] - b.t[i]).abs()])
+        })
+        .fold(0.0, f64::max)
+}
+
+/// Whether ring `a` is ring `b` up to where it starts, within `tol`.
+fn same_ring_3d(a: &[Vec3], b: &[Vec3], tol: f64) -> bool {
+    let n = a.len();
+    n == b.len() && (0..n.max(1)).any(|s| (0..n).all(|i| near(a[(s + i) % n], b[i], tol)))
+}
+
+/// Scene `b`'s cells are scene `a`'s carried by the rigid motion between the
+/// two states, which place the same paper: each with the same stack, its
+/// ring where the motion puts it.
+fn carried_cells(a: (&SpatialState, &FoldScene), b: (&SpatialState, &FoldScene), case: &str) {
+    let pose = |state: &SpatialState, id: FaceId| {
+        state
+            .pose(id)
+            .unwrap_or_else(|| panic!("{case}: no pose for {id}"))
+    };
+    let faces = &a.0.parts().faces;
+    let motion = |id: FaceId| pose(b.0, id).compose(&pose(a.0, id).inverse());
+    let m = motion(faces[0].id);
+    for face in faces {
+        let gap = pose_gap(&motion(face.id), &m);
+        assert!(
+            gap < 1e-9,
+            "{case}: face {} moves by another motion ({gap})",
+            face.id
+        );
+    }
+    let (block_a, block_b) = (spatial(a.1), spatial(b.1));
+    let carried = |x: Vec3| {
+        let model = from_kernel(&block_a.model_to_kernel, x);
+        kernel(block_b, m.apply(model))
+    };
+    let stack_of = |block: &SpatialScene, c: usize| -> (Vec<Vec3>, Vec<FaceId>) {
+        let (_, ring, stack, _) = cell(&block.render, c);
+        (ring, stack.iter().map(|&e| block.face_ids[e]).collect())
+    };
+    let count = block_a.render.cell_count as usize;
+    assert_eq!(count, block_b.render.cell_count as usize, "{case}: cells");
+    let theirs: Vec<(Vec<Vec3>, Vec<FaceId>)> = (0..count).map(|c| stack_of(block_b, c)).collect();
+    let mut matched = vec![false; count];
+    for c in 0..count {
+        let (ring, stack) = stack_of(block_a, c);
+        let ring: Vec<Vec3> = ring.into_iter().map(carried).collect();
+        let found = (0..count)
+            .find(|&d| {
+                !matched[d] && theirs[d].1 == stack && same_ring_3d(&ring, &theirs[d].0, 1e-6)
+            })
+            .unwrap_or_else(|| panic!("{case}: cell {c} ({stack:?}) is carried to no cell"));
+        matched[found] = true;
+    }
+}
+
+/// Holding a face only chooses where the paper lies, so it changes no cell.
+/// The folded corner held by each of its three faces, as it lies, turned
+/// over, and turned, rotated and moved on the table, has the same cells:
+/// the same numbers on the sheet, and the same cells in 3D, each carried by
+/// the motion between the two holds.
+///
+/// Its table was read in the model frame from the root, which shows the
+/// paper's front or its back as the held face does; a face's ring runs the
+/// other way round where it shows its back, so the corner's legs cut the
+/// face below it in the other order, into two other cells. The cells are
+/// now cut in Edit's frame for each plane, before the root's anchor.
+#[test]
+fn holding_another_face_changes_no_cell() {
+    let order = {
+        let parts = a_folded_corner([0.5, 0.5], Pose::IDENTITY);
+        sides(&parts, &[([0.9, 0.9], [0.6, 0.6], UP)])
+    };
+    let turned = Pose {
+        r: [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]],
+        t: [0.0; 3],
+    };
+    let (c, s) = (0.7f64.cos(), 0.7f64.sin());
+    let rotated = Pose {
+        r: [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]],
+        t: [0.3, -0.2, 0.0],
+    };
+    let holds = [
+        ("as it lies", Pose::IDENTITY),
+        ("turned over", turned),
+        ("turned, rotated and moved", rotated.compose(&turned)),
+    ];
+    let mut first: Option<(
+        SpatialState,
+        FoldScene,
+        Vec<oristudio_fold::spatial::SheetCell>,
+    )> = None;
+    let mut cells = 0;
+    for root in [[0.5, 0.5], [0.9, 0.9], [0.1, 0.5]] {
+        for (how, root_pose) in holds {
+            let case = format!("the folded corner held by the face at {root:?}, {how}");
+            let mut parts = a_folded_corner(root, root_pose);
+            parts.order = order.clone();
+            let (state, scene) = made(parts, &case);
+            let sheet = state
+                .sheet_cells()
+                .unwrap_or_else(|e| panic!("{case}: {e}"));
+            match &first {
+                None => {
+                    cells = spatial(&scene).render.cell_count;
+                    first = Some((state, scene, sheet));
+                }
+                Some((state0, scene0, sheet0)) => {
+                    assert_eq!(&sheet, sheet0, "{case}: the cells on the sheet");
+                    carried_cells((state0, scene0), (&state, &scene), &case);
+                }
+            }
+        }
+    }
+    // The strip, the corner over the face below it, and that face's
+    // uncovered part in two.
+    assert_eq!(cells, 4);
+}
+
+// ---------------------------------------------------------------------------
 // The first chirality pin: the top view
 // ---------------------------------------------------------------------------
 
@@ -416,14 +564,22 @@ fn centroid(ring: &[Point]) -> Point {
 ///   front, since Edit's ring runs the other way round the sheet (its y is
 ///   down), and as it is where it shows its back; its normal points to the
 ///   viewer exactly where the flat scene has it front up.
-/// - Each cell is one of the flat scene's subfaces, one to one, and its
-///   stack, read toward the viewer (reversed where its plane's up looks
-///   away), is that subface's, top first.
+/// - The cells cover the sheet as the flat scene's subfaces do, each stack,
+///   read toward the viewer (reversed where its plane's up looks away), top
+///   first ([`same_cover`]). The cells are cut in Edit's frame for the
+///   plane, however the state is held (`holding_another_face_changes_no_cell`),
+///   and the subfaces in the flat state's frame, from its root. Where Edit's
+///   up for the plane is +z the two frames differ by a turn, which cuts
+///   nothing differently, and each cell is one of the subfaces, one to one,
+///   with that subface's stack. Where it is −z, each frame sees the other's
+///   paper from its back, so faces are cut along their edges in the other
+///   order: the same regions, up to slivers, as other cells.
 ///
 /// Then the payload is checked as every 3D state's is (`payload::check`,
 /// the second pin among it). None when the 3D state's gate refuses the
-/// state.
-fn top_view_is_the_flat_scenes(flat: &State, case: &str) -> Option<(usize, usize)> {
+/// state; else the cells, the stacked cells, and whether the cells are the
+/// subfaces one to one.
+fn top_view_is_the_flat_scenes(flat: &State, case: &str) -> Option<(usize, usize, bool)> {
     let state = SpatialState::make(SpatialParts::from_state(flat)).ok()?;
     let scene = state
         .scene()
@@ -459,50 +615,171 @@ fn top_view_is_the_flat_scenes(flat: &State, case: &str) -> Option<(usize, usize
         assert_eq!(toward_viewer, face.front_up, "{case}: face {e}");
     }
 
-    let subfaces: Vec<(Point, Vec<Point>)> = theirs
+    let subfaces: Vec<Region> = theirs
         .subfaces
         .iter()
-        .map(|sub| {
-            let polygon: Vec<Point> = sub.polygon.iter().map(|&p| p.into()).collect();
-            (centroid(&polygon), polygon)
+        .map(|sub| Region {
+            ring: sub.polygon.iter().map(|&p| p.into()).collect(),
+            stack: sub.faces_top_to_bottom.clone(),
         })
         .collect();
+    let mut one_to_one = true;
+    let cells: Vec<Region> = (0..model.cell_count as usize)
+        .map(|c| {
+            let (plane, ring, stack, _) = cell(model, c);
+            let [up, ..] = plane_frame(model, plane);
+            one_to_one &= up[2] > 0.0;
+            let mut stack: Vec<usize> = stack.iter().map(|&e| position(e)).collect();
+            if up[2] * toward < 0.0 {
+                stack.reverse();
+            }
+            Region {
+                ring: ring.into_iter().map(seen).collect(),
+                stack,
+            }
+        })
+        .collect();
+    if one_to_one {
+        one_to_one_cells(&cells, &subfaces, case);
+    }
+    same_cover(&cells, &subfaces, case);
+    let stacked = cells.iter().filter(|cell| cell.stack.len() > 1).count();
+    payload::check(&state, &scene, case);
+    Some((cells.len(), stacked, one_to_one))
+}
+
+/// A cell or a subface seen from above: its outline and its faces' positions
+/// toward the viewer, top first.
+struct Region {
+    ring: Vec<Point>,
+    stack: Vec<usize>,
+}
+
+/// Each cell is one of the subfaces, one to one, with its stack.
+fn one_to_one_cells(cells: &[Region], subfaces: &[Region], case: &str) {
+    let centroids: Vec<Point> = subfaces.iter().map(|sub| centroid(&sub.ring)).collect();
     let mut by_x: Vec<usize> = (0..subfaces.len()).collect();
-    by_x.sort_by(|&a, &b| subfaces[a].0[0].total_cmp(&subfaces[b].0[0]));
-    assert_eq!(model.cell_count as usize, subfaces.len(), "{case}: cells");
+    by_x.sort_by(|&a, &b| centroids[a][0].total_cmp(&centroids[b][0]));
+    assert_eq!(cells.len(), subfaces.len(), "{case}: cells");
     let mut matched = vec![false; subfaces.len()];
-    let mut stacked = 0;
-    for c in 0..model.cell_count as usize {
-        let (plane, ring, stack, _) = cell(model, c);
-        let ring: Vec<Point> = ring.into_iter().map(seen).collect();
-        let reversed: Vec<Point> = ring.iter().rev().copied().collect();
-        let at = centroid(&ring);
-        let from = by_x.partition_point(|&s| subfaces[s].0[0] < at[0] - 1e-7);
+    for (c, cell) in cells.iter().enumerate() {
+        let reversed: Vec<Point> = cell.ring.iter().rev().copied().collect();
+        let at = centroid(&cell.ring);
+        let from = by_x.partition_point(|&s| centroids[s][0] < at[0] - 1e-7);
         let found = by_x[from..]
             .iter()
-            .take_while(|&&s| subfaces[s].0[0] <= at[0] + 1e-7)
+            .take_while(|&&s| centroids[s][0] <= at[0] + 1e-7)
             .copied()
             .find(|&s| {
-                let polygon = &subfaces[s].1;
+                let polygon = &subfaces[s].ring;
                 !matched[s]
-                    && distance(subfaces[s].0, at) <= PIN_TOL
-                    && (same_cycle(&ring, polygon) || same_cycle(&reversed, polygon))
+                    && distance(centroids[s], at) <= PIN_TOL
+                    && (same_cycle(&cell.ring, polygon) || same_cycle(&reversed, polygon))
             })
             .unwrap_or_else(|| panic!("{case}: cell {c} at {at:?} is no subface"));
         matched[found] = true;
-        let [up, ..] = plane_frame(model, plane);
-        let mut toward_viewer: Vec<usize> = stack.iter().map(|&e| position(e)).collect();
-        if up[2] * toward < 0.0 {
-            toward_viewer.reverse();
-        }
         assert_eq!(
-            toward_viewer, theirs.subfaces[found].faces_top_to_bottom,
+            cell.stack, subfaces[found].stack,
             "{case}: cell {c}'s stack"
         );
-        stacked += usize::from(stack.len() > 1);
     }
-    payload::check(&state, &scene, case);
-    Some((model.cell_count as usize, stacked))
+}
+
+/// The overlay leaves uncut a piece narrower than this, its `TOL`.
+const SLIVER: f64 = 1e-6;
+
+/// The cells cover the sheet as the subfaces do, up to slivers: each cell,
+/// and each subface, lies in the other side's regions with its stack but for
+/// at most [`SLIVER`] times its outline's length. The overlay leaves uncut a
+/// piece narrower than that, so cutting faces in another order can hand a
+/// thin wedge to another stack (a quarter of the bound at most, over the
+/// digest sample's 11,531 states when written).
+fn same_cover(cells: &[Region], subfaces: &[Region], case: &str) {
+    for (what, from, to) in [("cell", cells, subfaces), ("subface", subfaces, cells)] {
+        for (k, region) in from.iter().enumerate() {
+            let covered: f64 = to
+                .iter()
+                .filter(|other| other.stack == region.stack)
+                .map(|other| area(&clipped(&region.ring, &unspiked(&other.ring))))
+                .sum();
+            let bare = area(&region.ring) - covered;
+            let n = region.ring.len();
+            let outline: f64 = (0..n)
+                .map(|i| distance(region.ring[i], region.ring[(i + 1) % n]))
+                .sum();
+            assert!(
+                bare <= SLIVER * outline,
+                "{case}: {what} {k}, stack {:?}, is {bare} bare of the other side's",
+                region.stack
+            );
+        }
+    }
+}
+
+fn signed_area(ring: &[Point]) -> f64 {
+    let n = ring.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum::<f64>()
+        / 2.0
+}
+
+fn area(ring: &[Point]) -> f64 {
+    signed_area(ring).abs()
+}
+
+/// `ring` without the spikes sealing can leave, where the outline runs out
+/// to a corner on its edge's line and straight back, nor repeated points.
+fn unspiked(ring: &[Point]) -> Vec<Point> {
+    let mut out = ring.to_vec();
+    while out.len() > 3 {
+        let n = out.len();
+        let spike = (0..n).find(|&i| {
+            let (a, b, c) = (out[(i + n - 1) % n], out[i], out[(i + 1) % n]);
+            let (u, v) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
+            let (lu, lv) = (u[0].hypot(u[1]), v[0].hypot(v[1]));
+            lu <= PIN_TOL
+                || (u[0] * v[1] - u[1] * v[0]).abs() <= PIN_TOL * lu * lv
+                    && u[0] * v[0] + u[1] * v[1] < 0.0
+        });
+        match spike {
+            Some(i) => {
+                out.remove(i);
+            }
+            None => break,
+        }
+    }
+    out
+}
+
+/// `ring` clipped to the convex `to`, either way round.
+fn clipped(ring: &[Point], to: &[Point]) -> Vec<Point> {
+    let turn = signed_area(to).signum();
+    let mut out = ring.to_vec();
+    for i in 0..to.len() {
+        let (a, b) = (to[i], to[(i + 1) % to.len()]);
+        let side =
+            |p: Point| turn * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+        let input = std::mem::take(&mut out);
+        for j in 0..input.len() {
+            let (p, q) = (input[j], input[(j + 1) % input.len()]);
+            let (sp, sq) = (side(p), side(q));
+            if sp >= 0.0 {
+                out.push(p);
+            }
+            if (sp >= 0.0) != (sq >= 0.0) {
+                let t = sp / (sp - sq);
+                out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]);
+            }
+        }
+        if out.is_empty() {
+            break;
+        }
+    }
+    out
 }
 
 /// The kite base: precrease the diagonal, fold the two edges to it.
@@ -587,7 +864,7 @@ fn pin_1_named_flat_states_seen_from_above_are_their_flat_scenes() {
     ];
     let mut stacked = 0;
     for (case, state) in cases {
-        let (_, multi) = top_view_is_the_flat_scenes(&state, case)
+        let (_, multi, _) = top_view_is_the_flat_scenes(&state, case)
             .unwrap_or_else(|| panic!("{case}: the 3D gate refuses it"));
         stacked += multi;
     }
@@ -598,10 +875,10 @@ fn pin_1_named_flat_states_seen_from_above_are_their_flat_scenes() {
 /// Pin 1 over random campaign states: the states `campaign` lands and
 /// views over `sequences` sequences of each of seeds 2–5 (`tests/random.rs`,
 /// `campaign_digest`'s sequences, at most `steps` steps). Returns how many
-/// states were pinned, how many the 3D gate refused, the cells and the
-/// stacked cells.
-fn pin_1_campaign(sequences: u64, steps: usize) -> (usize, usize, usize, usize) {
-    let (mut pinned, mut refused, mut cells, mut stacked) = (0, 0, 0, 0);
+/// states were pinned, how many of those cell for cell, how many the 3D gate
+/// refused, the cells and the stacked cells.
+fn pin_1_campaign(sequences: u64, steps: usize) -> (usize, usize, usize, usize, usize) {
+    let (mut pinned, mut one_to_one, mut refused, mut cells, mut stacked) = (0, 0, 0, 0, 0);
     for seed in 2..6u64 {
         for sequence in 0..sequences {
             let named = seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ sequence;
@@ -614,8 +891,9 @@ fn pin_1_campaign(sequences: u64, steps: usize) -> (usize, usize, usize, usize) 
                 };
                 let case = format!("seed {seed}, sequence {sequence}, step {step}");
                 match top_view_is_the_flat_scenes(state, &case) {
-                    Some((c, s)) => {
+                    Some((c, s, exact)) => {
                         pinned += 1;
+                        one_to_one += usize::from(exact);
                         cells += c;
                         stacked += s;
                     }
@@ -624,25 +902,34 @@ fn pin_1_campaign(sequences: u64, steps: usize) -> (usize, usize, usize, usize) 
             }
         }
     }
-    (pinned, refused, cells, stacked)
+    (pinned, one_to_one, refused, cells, stacked)
 }
 
 /// Pin 1 on a sample of the campaign: 30 sequences of 12 steps per seed.
 #[test]
 fn pin_1_campaign_states_seen_from_above_are_their_flat_scenes() {
-    let (pinned, refused, cells, stacked) = pin_1_campaign(30, 12);
-    eprintln!("pin 1: {pinned} states, {cells} cells ({stacked} stacked), {refused} refused");
+    let (pinned, one_to_one, refused, cells, stacked) = pin_1_campaign(30, 12);
+    eprintln!(
+        "pin 1: {pinned} states ({one_to_one} cell for cell), {cells} cells ({stacked} stacked), {refused} refused"
+    );
     assert_eq!(refused, 0, "the 3D gate refuses flat states");
     // 852 states and 22,373 stacked cells when written.
     assert!(pinned >= 800, "only {pinned} states");
     assert!(stacked >= 20_000, "only {stacked} stacked cells");
+    // Both readings of the table occur, so both checks run.
+    assert!(
+        one_to_one > 0 && one_to_one < pinned,
+        "{one_to_one} of {pinned} cell for cell"
+    );
 }
 
 /// Pin 1 on every state `scene_digest` hashes.
 #[test]
 #[ignore = "the whole digest sample; run with --release --ignored"]
 fn pin_1_over_the_digest_sample() {
-    let (pinned, refused, cells, stacked) = pin_1_campaign(400, 12);
-    eprintln!("pin 1: {pinned} states, {cells} cells ({stacked} stacked), {refused} refused");
+    let (pinned, one_to_one, refused, cells, stacked) = pin_1_campaign(400, 12);
+    eprintln!(
+        "pin 1: {pinned} states ({one_to_one} cell for cell), {cells} cells ({stacked} stacked), {refused} refused"
+    );
     assert_eq!(refused, 0, "the 3D gate refuses flat states");
 }

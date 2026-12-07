@@ -91,7 +91,12 @@ export interface StepSolutionMark {
 
 /** What a step's pager steps through: the distinct pictures of the side it shows. */
 export function stepSolutionStepBy(source: DiagramCpSource): LayerStepBy {
-  return { picture: source.render.mode === 'folded-flat' || source.render.mode === 'folded-3d' ? source.render.side : 'front' };
+  return {
+    picture:
+      source.render.mode === 'folded-flat' || source.render.mode === 'folded-3d'
+        ? source.render.side
+        : 'front',
+  };
 }
 
 /**
@@ -107,7 +112,12 @@ function creasesHeld(mark: StepSolutionMark, world: StepSolutionWorld): boolean 
   return creaseLinesFingerprint(world.document, world.lineIds) === mark.creases;
 }
 
-const table = createSolutionCursorTable<StepSolutionTarget, StepSolutionWorld, StepSolutionMark, StepSolutionOpening>({
+const table = createSolutionCursorTable<
+  StepSolutionTarget,
+  StepSolutionWorld,
+  StepSolutionMark,
+  StepSolutionOpening
+>({
   idOf: (target) => target.stepId,
   markOf: (target, world, opened) => {
     const lineIds = world.lineIds ?? [];
@@ -120,7 +130,8 @@ const table = createSolutionCursorTable<StepSolutionTarget, StepSolutionWorld, S
       frame: opened.frame,
     };
   },
-  inStep: (mark, target) => target.source.render.mode === 'folded-flat' && target.source.layerOrder === mark.json,
+  inStep: (mark, target) =>
+    target.source.render.mode === 'folded-flat' && target.source.layerOrder === mark.json,
   heldIn: (mark, _target, world) => world.loadId === mark.loadId && creasesHeld(mark, world),
   stepBy: (target) => stepSolutionStepBy(target.source),
   // The Diagram's to keep only while the Diagram is on screen.
@@ -131,7 +142,9 @@ const table = createSolutionCursorTable<StepSolutionTarget, StepSolutionWorld, S
 function lookup(diagram: DiagramDocument | null) {
   return (stepId: string): StepSolutionTarget | undefined => {
     const step = diagram ? stepById(diagram, stepId) : null;
-    return step && !step.unknown && step.source?.kind === 'cp' ? { stepId, source: step.source } : undefined;
+    return step && !step.unknown && step.source?.kind === 'cp'
+      ? { stepId, source: step.source }
+      : undefined;
   };
 }
 
@@ -173,7 +186,12 @@ export function settleStepSolutionCursor(state: StepSolutionState): void {
 
 /** One press on a step, from its start to its end (`SolutionTurn`). */
 export interface StepSolutionTurn {
-  step: SolutionTurn<StepSolutionTarget, StepSolutionWorld, StepSolutionMark, StepSolutionOpening>['step'];
+  step: SolutionTurn<
+    StepSolutionTarget,
+    StepSolutionWorld,
+    StepSolutionMark,
+    StepSolutionOpening
+  >['step'];
   /** The step's paper frame, kept with its cursor; null before one is made. */
   frame(): PaperFrame | null;
   /** The step's order is the step's now, saved as `json`: called as the commit lands. */
@@ -192,7 +210,11 @@ export interface StepSolutionTurn {
  * stand. A cursor out of step with it — its record, or its creases, changed
  * since — goes first; one in step is kept, and steps on from where it is.
  */
-export function beginStepSolutionStep(stepId: string, source: DiagramCpSource, world: StepSolutionWorld): StepSolutionTurn {
+export function beginStepSolutionStep(
+  stepId: string,
+  source: DiagramCpSource,
+  world: StepSolutionWorld
+): StepSolutionTurn {
   const turn = table.begin({ stepId, source }, world);
   return {
     step: (ask) => turn.step(ask),

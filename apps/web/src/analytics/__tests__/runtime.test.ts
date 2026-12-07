@@ -47,7 +47,10 @@ describe('createAnalyticsApi', () => {
     api.trackCountedUse('command invoked', { command_id: 'edit.undo', command_group: 'edit' });
     api.trackCountedUse('command invoked', { command_id: 'edit.undo', command_group: 'edit' });
     expect(client.capture.mock.calls).toEqual([
-      ['command invoked', { command_id: 'edit.undo', command_group: 'edit', counting: 'first_in_window' }],
+      [
+        'command invoked',
+        { command_id: 'edit.undo', command_group: 'edit', counting: 'first_in_window' },
+      ],
     ]);
 
     api.flushCountedUses({ beacon: true });

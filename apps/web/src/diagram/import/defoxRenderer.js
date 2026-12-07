@@ -71,7 +71,8 @@ function checkTree(value, depth = 0) {
     for (const v of value) checkTree(v, depth + 1);
   } else if (isObject(value))
     for (const [key, v] of Object.entries(value)) {
-      if (['__proto__', 'constructor', 'prototype'].includes(key)) throw new Error('Invalid Defox property');
+      if (['__proto__', 'constructor', 'prototype'].includes(key))
+        throw new Error('Invalid Defox property');
       checkTree(v, depth + 1);
     }
 }
@@ -185,7 +186,8 @@ export function renderDefox(text) {
         DIST.p1 = step.params.p1;
         DIST.p2 = step.params.p2;
         const distorted = DIST.FOLD_2_VD(step.fold.Vf, step.catalyst?.Vf ?? step.fold.V);
-        if (!distorted.every((v) => v.every(Number.isFinite))) throw new Error('Invalid Defox distortion');
+        if (!distorted.every((v) => v.every(Number.isFinite)))
+          throw new Error('Invalid Defox distortion');
         step.fold_d = { ...step.fold, Vf: distorted };
         const root = new SvgNode('svg');
         root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -197,7 +199,8 @@ export function renderDefox(text) {
         const serialized = root
           .serialize()
           .replace('>', `>${defs.replaceAll('black', escape(SYM.color.arrow))}`);
-        if (/(?:NaN|Infinity)/.test(serialized)) throw new Error('Defox drawing contains invalid geometry');
+        if (/(?:NaN|Infinity)/.test(serialized))
+          throw new Error('Defox drawing contains invalid geometry');
         // Already standard (2 = mountain): DEFOX labels a .cp's mountains "V" when
         // reading and writes "V" back as 2, so its own CP round trip needs no swap.
         const cp = Y.FOLD_2_CP(step.fold_cp);

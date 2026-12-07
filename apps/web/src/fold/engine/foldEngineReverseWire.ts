@@ -25,7 +25,13 @@ import type {
   FoldReverseOp,
 } from '../document/foldSequenceDocument';
 import type { FoldCompoundReportBase } from './foldEngineCompoundWire';
-import type { FoldEngineLine, FoldFlap, FoldSide, FoldSnap, FoldToolMotion } from './foldEngineWire';
+import type {
+  FoldEngineLine,
+  FoldFlap,
+  FoldSide,
+  FoldSnap,
+  FoldToolMotion,
+} from './foldEngineWire';
 
 /** Which way the tip goes: into the flap, between its layers, or round its outside (the document's). */
 export type { FoldReverseKind };
@@ -33,7 +39,10 @@ export type { FoldReverseKind };
 export const FOLD_REVERSE_KINDS: readonly FoldReverseKind[] = ['inside', 'outside'];
 
 /** A reverse op as the tools fold it: the document's, its line possibly the tools' model line. */
-export type FoldEngineReverseOp = Omit<FoldReverseOp, 'line'> & { line: FoldEngineLine } & Pick<FoldToolMotion, 'side'>;
+export type FoldEngineReverseOp = Omit<FoldReverseOp, 'line'> & { line: FoldEngineLine } & Pick<
+    FoldToolMotion,
+    'side'
+  >;
 
 /** Why a flap of the tip has no opening (`NoOpening`). */
 export type FoldNoOpening = 'no_spine' | 'no_split' | 'no_body' | 'bodies_cross';

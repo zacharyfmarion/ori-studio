@@ -1,7 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FOLD_SEQUENCE_FORMAT_VERSION, type FoldOp, type FoldPrecreaseOp } from '../../document/foldSequenceDocument';
+import {
+  FOLD_SEQUENCE_FORMAT_VERSION,
+  type FoldOp,
+  type FoldPrecreaseOp,
+} from '../../document/foldSequenceDocument';
 import { readFoldSequence, writeFoldSequence } from '../../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEngineCalls';
 
@@ -16,12 +20,21 @@ import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEn
  * Skipped when the bridge has not been built (a fresh worktree before
  * `build:wasm`); CI builds it before the web tests run.
  */
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 const available = existsSync(WASM);
 
 const BOOK: FoldOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.9, 0.5],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
@@ -30,7 +43,13 @@ const BOOK: FoldOp = {
 const TOP_LAYER: FoldPrecreaseOp = {
   kind: 'precrease',
   direction: 'valley',
-  line: { via: 'free', through: [[0.25, 0.1], [0.25, 0.9]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.25, 0.1],
+      [0.25, 0.9],
+    ],
+  },
   seed: { scope: 'flaps', at: [[0.6, 0.5]] },
 };
 
@@ -41,7 +60,8 @@ async function calls(): Promise<FoldEngineCalls> {
 }
 
 function landed<T>(outcome: { status: string } & Partial<{ state: number }> & T): number {
-  if (outcome.status !== 'ok' || outcome.state === undefined) throw new Error(JSON.stringify(outcome));
+  if (outcome.status !== 'ok' || outcome.state === undefined)
+    throw new Error(JSON.stringify(outcome));
   return outcome.state;
 }
 
@@ -86,19 +106,50 @@ describe.skipIf(!available)('a precrease through chosen layers, over the bridge'
     // are one piece folded where the line crosses the diagonal.
     const engine = await calls();
     const flat = landed(engine.sheet({ shape: { kind: 'square' }, startSide: 'front' }));
-    const valley = (through: [[number, number], [number, number]], moving: [number, number]): FoldOp => ({
+    const valley = (
+      through: [[number, number], [number, number]],
+      moving: [number, number]
+    ): FoldOp => ({
       kind: 'valley',
       line: { via: 'free', through },
       moving,
       seed: { scope: 'all' },
       landing: { kind: 'outer' },
     });
-    const triangle = landed(engine.step(flat, valley([[0, 0], [1, 1]], [0.2, 0.8])));
-    const half = landed(engine.step(triangle, valley([[1, 0], [0.5, 0.5]], [0.3, 0.1])));
+    const triangle = landed(
+      engine.step(
+        flat,
+        valley(
+          [
+            [0, 0],
+            [1, 1],
+          ],
+          [0.2, 0.8]
+        )
+      )
+    );
+    const half = landed(
+      engine.step(
+        triangle,
+        valley(
+          [
+            [1, 0],
+            [0.5, 0.5],
+          ],
+          [0.3, 0.1]
+        )
+      )
+    );
     const corner: FoldPrecreaseOp = {
       kind: 'precrease',
       direction: 'valley',
-      line: { via: 'free', through: [[1, 0.5], [0.75, 0.75]] },
+      line: {
+        via: 'free',
+        through: [
+          [1, 0.5],
+          [0.75, 0.75],
+        ],
+      },
       moving: [0.95, 0.9],
       seed: { scope: 'all' },
       layers: 'chosen',
@@ -108,9 +159,13 @@ describe.skipIf(!available)('a precrease through chosen layers, over the bridge'
     const pair = grouped.groups.find((group) => group.joins.length > 0);
     expect(pair?.faces).toHaveLength(2);
     // Joined by the diagonal y = x, which the canvas lights.
-    for (const [x, y] of pair?.joins.flatMap((join) => join.sheet) ?? []) expect(x).toBeCloseTo(y, 9);
+    for (const [x, y] of pair?.joins.flatMap((join) => join.sheet) ?? [])
+      expect(x).toBeCloseTo(y, 9);
     // Chosen through either layer, the precrease creases both and nothing else.
-    for (const at of [[0.3, 0.1], [0.1, 0.3]] as [number, number][]) {
+    for (const at of [
+      [0.3, 0.1],
+      [0.1, 0.3],
+    ] as [number, number][]) {
       const creased = engine.analyse(half, { ...corner, seed: { scope: 'flaps', at: [at] } });
       if (creased.status !== 'ok') throw new Error(JSON.stringify(creased));
       expect([...creased.analysis.moving].sort((a, b) => a - b)).toEqual(pair?.faces);

@@ -33,7 +33,10 @@
  */
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OristudioCpActionDefinition, OristudioCpActionId } from '../../lib/oristudioCpActions';
+import type {
+  OristudioCpActionDefinition,
+  OristudioCpActionId,
+} from '../../lib/oristudioCpActions';
 import type { OristudioCpLineColor } from '../../engine/oristudioCpTypes';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
 import { cpActionLabel, cpGroupLabel } from '../../i18n/cpVocab';

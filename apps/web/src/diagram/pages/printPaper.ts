@@ -10,7 +10,9 @@
 import type { DiagramPageSetup, DiagramPaperSize } from '../document/diagramDocument';
 
 /** Portrait width and height, in mm. */
-export const PRINT_PAPER_MM: Readonly<Record<DiagramPaperSize, { widthMm: number; heightMm: number }>> = {
+export const PRINT_PAPER_MM: Readonly<
+  Record<DiagramPaperSize, { widthMm: number; heightMm: number }>
+> = {
   a4: { widthMm: 210, heightMm: 297 },
   a5: { widthMm: 148, heightMm: 210 },
   'b5-jis': { widthMm: 182, heightMm: 257 },
@@ -24,7 +26,9 @@ export interface PrintPaper {
 }
 
 /** The sheet a setup prints on, turned for its orientation. */
-export function printPaper(setup: Pick<DiagramPageSetup, 'size' | 'orientation' | 'marginMm'>): PrintPaper {
+export function printPaper(
+  setup: Pick<DiagramPageSetup, 'size' | 'orientation' | 'marginMm'>
+): PrintPaper {
   const { widthMm, heightMm } = PRINT_PAPER_MM[setup.size];
   const portrait = setup.orientation === 'portrait';
   return {

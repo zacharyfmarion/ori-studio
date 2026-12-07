@@ -88,7 +88,10 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { ORISTUDIO_CP_ACTIONS, type OristudioCpActionDefinition } from '../../lib/oristudioCpActions';
+import {
+  ORISTUDIO_CP_ACTIONS,
+  type OristudioCpActionDefinition,
+} from '../../lib/oristudioCpActions';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
 import { cpActionRailLabel } from '../../i18n/cpVocab';
 import { ProtractorIcon } from '../../components/ui/ProtractorIcon';
@@ -98,10 +101,7 @@ import styles from './CpToolGlyph.module.css';
 
 /** A tool icon: any lucide icon, or a local component with the same props. */
 export type CpToolIcon =
-  | LucideIcon
-  | typeof ProtractorIcon
-  | typeof SolveFoldAnglesIcon
-  | typeof PropagateFoldAnglesIcon;
+  LucideIcon | typeof ProtractorIcon | typeof SolveFoldAnglesIcon | typeof PropagateFoldAnglesIcon;
 
 const LUCIDE_ICONS: Record<string, CpToolIcon> = {
   ProtractorIcon,
@@ -384,11 +384,7 @@ export function CpToolGlyph({
   const glyph = cpToolOrieditaGlyph(action, glyphOperationId ?? null);
   if (glyph) {
     return (
-      <span
-        className={styles.orieditaIcon}
-        data-compact={compact || undefined}
-        aria-hidden="true"
-      >
+      <span className={styles.orieditaIcon} data-compact={compact || undefined} aria-hidden="true">
         {glyph}
       </span>
     );

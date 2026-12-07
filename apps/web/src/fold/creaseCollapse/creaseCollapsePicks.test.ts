@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { FoldEngineRefused, FoldScene } from '../engine/foldEngineWire';
-import { collapsePieceAt, collapsePieceIndex, collapsePieces, type FoldCollapsePiece } from './creaseCollapsePieces';
-import { clickPiece, collapsePicksKey, collapseStretches, pickOf, picksOn } from './creaseCollapsePicks';
+import {
+  collapsePieceAt,
+  collapsePieceIndex,
+  collapsePieces,
+  type FoldCollapsePiece,
+} from './creaseCollapsePieces';
+import {
+  clickPiece,
+  collapsePicksKey,
+  collapseStretches,
+  pickOf,
+  picksOn,
+} from './creaseCollapsePicks';
 import { collapseChoice, collapseProblem } from './useFoldCreaseCollapseTool';
 
 /**
@@ -19,7 +30,13 @@ function scene(): FoldScene {
     { x: 0.5, y: 1 },
     { x: 0.5, y: 0.5 },
   ];
-  const crease = (id: number, a: number, b: number, kind: 'border' | 'fold' | 'flat', letter: 'mountain' | 'valley' | null) => ({
+  const crease = (
+    id: number,
+    a: number,
+    b: number,
+    kind: 'border' | 'fold' | 'flat',
+    letter: 'mountain' | 'valley' | null
+  ) => ({
     id,
     vertices: [a, b] as [number, number],
     from: points[a]!,
@@ -42,7 +59,15 @@ function scene(): FoldScene {
       crease(8, 4, 6, 'fold', 'mountain'),
       crease(9, 6, 5, 'fold', 'mountain'),
     ],
-    crease_marks: [{ from: { x: 0.25, y: 0.25 }, to: { x: 0, y: 0.5 }, letter: 'valley', made_at: 1, pieces: [] }],
+    crease_marks: [
+      {
+        from: { x: 0.25, y: 0.25 },
+        to: { x: 0, y: 0.5 },
+        letter: 'valley',
+        made_at: 1,
+        pieces: [],
+      },
+    ],
     sheet_points: points,
     faces: [
       { points: [0, 4, 6], outline: [], front_up: true },
@@ -60,19 +85,35 @@ function scene(): FoldScene {
   } as unknown as FoldScene;
 }
 
-const near = (p: readonly [number, number], q: readonly [number, number]) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9;
-const pieceFrom = (pieces: readonly FoldCollapsePiece[], a: [number, number], b: [number, number]) =>
-  pieces.find((piece) => (near(piece.sheet[0], a) && near(piece.sheet[1], b)) || (near(piece.sheet[0], b) && near(piece.sheet[1], a)));
+const near = (p: readonly [number, number], q: readonly [number, number]) =>
+  Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9;
+const pieceFrom = (
+  pieces: readonly FoldCollapsePiece[],
+  a: [number, number],
+  b: [number, number]
+) =>
+  pieces.find(
+    (piece) =>
+      (near(piece.sheet[0], a) && near(piece.sheet[1], b)) ||
+      (near(piece.sheet[0], b) && near(piece.sheet[1], a))
+  );
 
 describe('Collapse’s pieces', () => {
   it('are the creases and marks, cut where a mark ends on a crease, never the border', () => {
     const pieces = collapsePieces(scene());
     // The diagonal's lower half is cut where the pinch ends on it.
-    expect(pieceFrom(pieces, [0, 0], [0.25, 0.25])).toMatchObject({ now: 'open', letter: 'valley', mark: false });
+    expect(pieceFrom(pieces, [0, 0], [0.25, 0.25])).toMatchObject({
+      now: 'open',
+      letter: 'valley',
+      mark: false,
+    });
     expect(pieceFrom(pieces, [0.25, 0.25], [0.5, 0.5])).toMatchObject({ now: 'open', mark: false });
     expect(pieceFrom(pieces, [0.5, 0.5], [1, 1])).toBeDefined();
     // The folds keep their letters.
-    expect(pieceFrom(pieces, [0.5, 0], [0.5, 0.5])).toMatchObject({ now: 'mountain', letter: 'mountain' });
+    expect(pieceFrom(pieces, [0.5, 0], [0.5, 0.5])).toMatchObject({
+      now: 'mountain',
+      letter: 'mountain',
+    });
     // The mark is a piece of its own.
     expect(pieceFrom(pieces, [0.25, 0.25], [0, 0.5])).toMatchObject({ now: 'open', mark: true });
     // No border: 2 + 2 diagonal pieces, 2 fold halves, the mark.
@@ -100,7 +141,9 @@ describe('Collapse’s picks', () => {
 
   it('set a piece to the letter in hand, set it again, or let it go', () => {
     const valley = clickPiece([], diagonal, 'valley');
-    expect(valley).toEqual([{ a: diagonal.sheet[0], b: diagonal.sheet[1], to: 'valley', was: 'open', letter: 'valley' }]);
+    expect(valley).toEqual([
+      { a: diagonal.sheet[0], b: diagonal.sheet[1], to: 'valley', was: 'open', letter: 'valley' },
+    ]);
     // Again with another letter: set to that one.
     const mountain = clickPiece(valley, diagonal, 'mountain');
     expect(pickOf(mountain, diagonal)?.to).toBe('mountain');
@@ -131,17 +174,32 @@ describe('Collapse’s picks', () => {
 describe('Collapse’s orders and refusals', () => {
   it('step through the listed orders as the chooser counts them, the last part fastest', () => {
     const components = [{ orders: 2 }, { orders: 3 }];
-    expect([0, 1, 2, 3, 5].map((k) => collapseChoice(components, k))).toEqual([[0, 0], [0, 1], [0, 2], [1, 0], [1, 2]]);
+    expect([0, 1, 2, 3, 5].map((k) => collapseChoice(components, k))).toEqual([
+      [0, 0],
+      [0, 1],
+      [0, 2],
+      [1, 0],
+      [1, 2],
+    ]);
     expect(collapseChoice([], 0)).toEqual([]);
   });
 
   it('say why the creases do not fold, and where', () => {
-    const refused = (refusal: Record<string, unknown>) => ({ status: 'refused', refusal }) as unknown as FoldEngineRefused;
-    expect(collapseProblem(refused({ code: 'collapse_not_flat_at_vertex', rule: 'maekawa', point: [0.5, 0.5] }))).toEqual({
+    const refused = (refusal: Record<string, unknown>) =>
+      ({ status: 'refused', refusal }) as unknown as FoldEngineRefused;
+    expect(
+      collapseProblem(
+        refused({ code: 'collapse_not_flat_at_vertex', rule: 'maekawa', point: [0.5, 0.5] })
+      )
+    ).toEqual({
       problem: 'vertex',
       points: [[0.5, 0.5]],
     });
-    expect(collapseProblem(refused({ code: 'import_no_order', points: [[0.2, 0.3], 'x'] }))).toEqual({ problem: 'order', points: [[0.2, 0.3]] });
-    expect(collapseProblem(refused({ code: 'collapse_crease_missing', point: [0, 1] })).problem).toBe('other');
+    expect(
+      collapseProblem(refused({ code: 'import_no_order', points: [[0.2, 0.3], 'x'] }))
+    ).toEqual({ problem: 'order', points: [[0.2, 0.3]] });
+    expect(
+      collapseProblem(refused({ code: 'collapse_crease_missing', point: [0, 1] })).problem
+    ).toBe('other');
   });
 });

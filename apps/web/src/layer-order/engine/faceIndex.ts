@@ -65,7 +65,9 @@ export function isLayerFace(value: unknown, faceCount: number): value is LayerFa
 export function faceCentroidsOf(scene: OristudioCpFoldedPaperScene): Float64Array {
   const centroids = new Float64Array(scene.faces.length * 2).fill(Number.NaN);
   scene.faces.forEach((face, k) => {
-    const ring = face.points.map((point) => scene.sheet_points[point]).filter((point) => point !== undefined);
+    const ring = face.points
+      .map((point) => scene.sheet_points[point])
+      .filter((point) => point !== undefined);
     if (ring.length === 0) return;
     let twiceArea = 0;
     let x = 0;
@@ -82,7 +84,10 @@ export function faceCentroidsOf(scene: OristudioCpFoldedPaperScene): Float64Arra
     } else {
       // A ring with no area: its points' mean.
       centroids.set(
-        [ring.reduce((sum, p) => sum + p.x, 0) / ring.length, ring.reduce((sum, p) => sum + p.y, 0) / ring.length],
+        [
+          ring.reduce((sum, p) => sum + p.x, 0) / ring.length,
+          ring.reduce((sum, p) => sum + p.y, 0) / ring.length,
+        ],
         k * 2
       );
     }

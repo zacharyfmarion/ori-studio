@@ -47,7 +47,9 @@ export type ExternalAnchorProps = Omit<
 
 /** A text link to another site. See {@link externalAnchorProps}. */
 export const ExternalAnchor = forwardRef<HTMLAnchorElement, ExternalAnchorProps>(
-  ({ href, onClick, ...props }, ref) => <a ref={ref} {...props} {...externalAnchorProps(href, onClick)} />
+  ({ href, onClick, ...props }, ref) => (
+    <a ref={ref} {...props} {...externalAnchorProps(href, onClick)} />
+  )
 );
 
 ExternalAnchor.displayName = 'ExternalAnchor';

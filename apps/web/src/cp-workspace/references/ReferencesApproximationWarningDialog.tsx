@@ -61,7 +61,11 @@ export function ReferencesApproximationWarningDialog({
       className="simple-modal"
       onMouseDown={dismiss}
     >
-      <div role="document" className="simple-modal__document" onMouseDown={(event) => event.stopPropagation()}>
+      <div
+        role="document"
+        className="simple-modal__document"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
         <header className="simple-modal__header">
           <span>
             <TriangleAlert size={15} aria-hidden="true" />
@@ -69,7 +73,10 @@ export function ReferencesApproximationWarningDialog({
           </span>
           <IconButton
             size="sm"
-            aria-label={t('dialogs:referencesApproximationWarning.close', 'Close the approximated folds warning')}
+            aria-label={t(
+              'dialogs:referencesApproximationWarning.close',
+              'Close the approximated folds warning'
+            )}
             onClick={dismiss}
           >
             <X size={15} />

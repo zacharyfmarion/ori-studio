@@ -42,7 +42,11 @@ export function layerOrderRecordOfSize(bytes: number): LayerOrderRecord {
   const faces = Array.from({ length: faceCount }, () => face);
   // The first pair has no comma before it.
   const pairCount = Math.floor((bytes - jsonLength({ faces, constraints: [], order: [] }) + 1) / 8);
-  const record = { faces, constraints: [], order: Array.from({ length: pairCount }, () => [0, 1, 1] as const) };
+  const record = {
+    faces,
+    constraints: [],
+    order: Array.from({ length: pairCount }, () => [0, 1, 1] as const),
+  };
   const area = Number('1'.repeat(bytes - jsonLength(record) + 1));
   return { ...record, faces: [{ at: face.at, area }, ...faces.slice(1)] };
 }

@@ -291,31 +291,40 @@ describe('the scene the 3D figure exports', () => {
         // centre sits on a shared edge.
         expect(result.paper / result.painted, `${label}: paper`).toBeLessThan(1e-3);
         expect(result.missingInk, `${label}: ink the window draws`).toBe(0);
-        expect(result.spuriousInk, `${label}: ink the window loses`).toBeLessThanOrEqual(concaveInk);
+        expect(result.spuriousInk, `${label}: ink the window loses`).toBeLessThanOrEqual(
+          concaveInk
+        );
         cameras += 1;
       }
     }
     expect(cameras).toBe(32);
   });
 
-  it.each(NAMES)('%s keeps every crease of a buried layer under the layer that covers it', (name) => {
-    // The layered order at work: every crease is drawn after the faces of its
-    // own layer and before the next layer's, so a buried layer's creases
-    // come out hidden rather than over paper the window shows — which the
-    // picture comparison above sees as spurious ink, and the count here as
-    // a crease whose face is buried everywhere and yet shows.
-    const model = fixture(name);
-    const mesh = meshOf(model);
-    for (const [label, camera] of CAMERAS) {
-      const scene = sceneOf(model, mesh, camera);
-      const uniforms = folded3dSceneCamera(camera, mesh, BOX);
-      const near = nearFaces(model, camera);
-      for (const line of lines(scene)) {
-        if (line.hidden || line.face === undefined || edgeOn(model, line.face, uniforms)) continue;
-        expect(near.has(line.face), `${name} @ ${label}, a crease of face ${line.face} shows`).toBe(true);
+  it.each(NAMES)(
+    '%s keeps every crease of a buried layer under the layer that covers it',
+    (name) => {
+      // The layered order at work: every crease is drawn after the faces of its
+      // own layer and before the next layer's, so a buried layer's creases
+      // come out hidden rather than over paper the window shows — which the
+      // picture comparison above sees as spurious ink, and the count here as
+      // a crease whose face is buried everywhere and yet shows.
+      const model = fixture(name);
+      const mesh = meshOf(model);
+      for (const [label, camera] of CAMERAS) {
+        const scene = sceneOf(model, mesh, camera);
+        const uniforms = folded3dSceneCamera(camera, mesh, BOX);
+        const near = nearFaces(model, camera);
+        for (const line of lines(scene)) {
+          if (line.hidden || line.face === undefined || edgeOn(model, line.face, uniforms))
+            continue;
+          expect(
+            near.has(line.face),
+            `${name} @ ${label}, a crease of face ${line.face} shows`
+          ).toBe(true);
+        }
       }
     }
-  });
+  );
 
   it('keeps a buried layer’s aux line under the layers that cover it, where it only touches them', () => {
     // The pinwheel's base (face 1), with an aux line along the free edge of
@@ -338,7 +347,10 @@ describe('the scene the 3D figure exports', () => {
         const label = `yaw ${yawStep} tilt ${tiltDeg}`;
         const scene = sceneOf(model, mesh, camera);
         const result = compareWithWindow(mesh, scene, folded3dSceneCamera(camera, mesh, BOX));
-        expect(result.spuriousInkByRole.aux ?? 0, `${label}: aux ink over the paper that covers it`).toBe(0);
+        expect(
+          result.spuriousInkByRole.aux ?? 0,
+          `${label}: aux ink over the paper that covers it`
+        ).toBe(0);
         expect(result.missingInk, `${label}: ink the window draws`).toBe(0);
         const aux = lines(scene).filter((line) => line.role === 'aux');
         expect(aux.length, label).toBeGreaterThan(0);
@@ -346,10 +358,16 @@ describe('the scene the 3D figure exports', () => {
         const onTop = [2, 5].map((cell) => cellFarToNear(model, cell, camera).at(-1) === 1);
         if (onTop.every((top) => !top)) {
           buried += 1;
-          expect(aux.every((line) => line.hidden), `${label}: the buried line is hidden`).toBe(true);
+          expect(
+            aux.every((line) => line.hidden),
+            `${label}: the buried line is hidden`
+          ).toBe(true);
         } else if (onTop.every((top) => top)) {
           shown += 1;
-          expect(aux.some((line) => !line.hidden), `${label}: the line shows`).toBe(true);
+          expect(
+            aux.some((line) => !line.hidden),
+            `${label}: the line shows`
+          ).toBe(true);
         }
       }
     }
@@ -412,7 +430,9 @@ describe('what the scene says about each item', () => {
 
   it('names each crease by its fold: mountain, valley, and edge for a border', () => {
     const model = fixture('box_90');
-    const roles = new Set(lines(sceneOf(model, meshOf(model), DEFAULT_FOLDED_3D_CAMERA)).map((line) => line.role));
+    const roles = new Set(
+      lines(sceneOf(model, meshOf(model), DEFAULT_FOLDED_3D_CAMERA)).map((line) => line.role)
+    );
     expect(roles).toEqual(new Set(['edge', 'mountain', 'valley']));
   });
 
@@ -468,14 +488,18 @@ describe('what the scene says about each item', () => {
       const same = (p: readonly number[], q: readonly number[]) =>
         Math.abs(p[0]! - q[0]!) < 1e-6 && Math.abs(p[1]! - q[1]!) < 1e-6;
       expect(
-        drawn.slice(index + 1).some(
-          (later) =>
-            (same(later.a, line.a) && same(later.b, line.b)) ||
-            (same(later.a, line.b) && same(later.b, line.a))
-        )
+        drawn
+          .slice(index + 1)
+          .some(
+            (later) =>
+              (same(later.a, line.a) && same(later.b, line.b)) ||
+              (same(later.a, line.b) && same(later.b, line.a))
+          )
       ).toBe(true);
     });
-    expect(sceneOf(model, mesh, DEFAULT_FOLDED_3D_CAMERA, { displayStyle: 'None0' }).items).toEqual([]);
+    expect(sceneOf(model, mesh, DEFAULT_FOLDED_3D_CAMERA, { displayStyle: 'None0' }).items).toEqual(
+      []
+    );
   });
 
   it('leaves the hidden test out when the page keeps every face', () => {
@@ -527,7 +551,8 @@ describe('what the scene says about each item', () => {
     for (const [label, camera] of CAMERAS) {
       const folds = lines(sceneOf(model, mesh, camera)).filter((line) => line.role !== 'aux');
       expect(folds.length, `${name} @ ${label}`).toBeGreaterThan(0);
-      for (const line of folds) expect(line.onBoundary, `${name} @ ${label}`).toEqual([false, false]);
+      for (const line of folds)
+        expect(line.onBoundary, `${name} @ ${label}`).toEqual([false, false]);
     }
   });
 });

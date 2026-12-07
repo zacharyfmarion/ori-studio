@@ -10,10 +10,16 @@ import type { FoldKeyLabel } from './foldToolCatalog';
  * hook, so the rail beside the panel and the canvas under the header read the
  * same overrides.
  */
-export function useFoldShortcutLabels(): { shortcuts: ShortcutResolutionInput; keyLabel: FoldKeyLabel } {
+export function useFoldShortcutLabels(): {
+  shortcuts: ShortcutResolutionInput;
+  keyLabel: FoldKeyLabel;
+} {
   const overrides = useShortcutStore((state) => state.overrides);
   const defaultsSource = useShortcutStore((state) => state.defaultsSource);
   const shortcuts = useMemo(() => ({ overrides, defaultsSource }), [overrides, defaultsSource]);
-  const keyLabel = useCallback<FoldKeyLabel>((id) => shortcutLabelForAction(id, shortcuts), [shortcuts]);
+  const keyLabel = useCallback<FoldKeyLabel>(
+    (id) => shortcutLabelForAction(id, shortcuts),
+    [shortcuts]
+  );
   return { shortcuts, keyLabel };
 }

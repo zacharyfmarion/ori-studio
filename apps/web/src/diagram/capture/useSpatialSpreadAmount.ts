@@ -47,16 +47,13 @@ export function useSpatialSpreadAmount(
             },
             commit: () => {
               const pending = current.current;
-              if (disabled || pending?.key !== key || pending.stored !== stored)
-                return;
-              void controller
-                .run({ verb: 'spread-amount', amount: pending.amount })
-                .finally(() => {
-                  if (current.current === pending) {
-                    current.current = null;
-                    setPreviewed(null);
-                  }
-                });
+              if (disabled || pending?.key !== key || pending.stored !== stored) return;
+              void controller.run({ verb: 'spread-amount', amount: pending.amount }).finally(() => {
+                if (current.current === pending) {
+                  current.current = null;
+                  setPreviewed(null);
+                }
+              });
             },
           }
         : null,

@@ -24,13 +24,19 @@ beforeEach(() => {
 });
 
 it('counts the engine’s refusal by its code, without the points it names', () => {
-  trackFoldImportRefused(engine({ code: 'import_crease_not_chord', segment: 3, point: [0.5, 0.25] }));
-  expect(runtime.track).toHaveBeenCalledExactlyOnceWith('fold refused', { code: 'import_crease_not_chord' });
+  trackFoldImportRefused(
+    engine({ code: 'import_crease_not_chord', segment: 3, point: [0.5, 0.25] })
+  );
+  expect(runtime.track).toHaveBeenCalledExactlyOnceWith('fold refused', {
+    code: 'import_crease_not_chord',
+  });
 });
 
 it('counts the dialog’s own refusal by its code, without the file’s name', () => {
   trackFoldImportRefused({ kind: 'local', code: 'unsupported_file', name: 'crane.svg' });
-  expect(runtime.track).toHaveBeenCalledExactlyOnceWith('fold refused', { code: 'unsupported_file' });
+  expect(runtime.track).toHaveBeenCalledExactlyOnceWith('fold refused', {
+    code: 'unsupported_file',
+  });
 });
 
 it('buckets how many faces a pattern over the cap had', () => {
@@ -40,7 +46,9 @@ it('buckets how many faces a pattern over the cap had', () => {
     [25600, '<=32768'],
     [40000, '>32768'],
   ] as const) {
-    trackFoldImportRefused(engine({ code: 'import_too_many_faces', face_count: faceCount, limit: 4096 }));
+    trackFoldImportRefused(
+      engine({ code: 'import_too_many_faces', face_count: faceCount, limit: 4096 })
+    );
     expect(runtime.track).toHaveBeenLastCalledWith('fold refused', {
       code: 'import_too_many_faces',
       face_count_bucket: bucket,
@@ -55,7 +63,9 @@ it('buckets how deep a pattern stacked past the cap stacks, never its exact coun
     [480, '<=500'],
     [604, '>500'],
   ] as const) {
-    trackFoldImportRefused(engine({ code: 'import_stacked_too_deep', deepest, triples: 68_288_441, limit: 4_000_000 }));
+    trackFoldImportRefused(
+      engine({ code: 'import_stacked_too_deep', deepest, triples: 68_288_441, limit: 4_000_000 })
+    );
     expect(runtime.track).toHaveBeenLastCalledWith('fold refused', {
       code: 'import_stacked_too_deep',
       stack_depth_bucket: bucket,

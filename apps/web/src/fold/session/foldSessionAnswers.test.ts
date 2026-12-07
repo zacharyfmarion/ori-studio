@@ -35,7 +35,9 @@ describe('the session’s answers to pure queries', () => {
     const answers = createFoldSessionAnswers<Query>(8);
     await answers.get(at(1), scene, async () => ({ status: 'unavailable' }));
     expect(answers.peek(at(1), scene)).toBeNull();
-    await expect(answers.get(at(1), scene, async () => Promise.reject(new Error('lost')))).rejects.toThrow('lost');
+    await expect(
+      answers.get(at(1), scene, async () => Promise.reject(new Error('lost')))
+    ).rejects.toThrow('lost');
     const ask = vi.fn(async () => answered('frame'));
     await answers.get(at(1), scene, ask);
     expect(ask).toHaveBeenCalledTimes(1);
@@ -57,7 +59,11 @@ describe('the session’s answers to pure queries', () => {
     const answers = createFoldSessionAnswers<Query>(8);
     await answers.get(at(1), scene, async () => answered('before'));
     let answer: (value: FoldAnswer<string>) => void = () => undefined;
-    const late = answers.get(at(2), scene, () => new Promise<FoldAnswer<string>>((resolve) => (answer = resolve)));
+    const late = answers.get(
+      at(2),
+      scene,
+      () => new Promise<FoldAnswer<string>>((resolve) => (answer = resolve))
+    );
     answers.clear();
     answer(answered('late'));
     // The caller still hears it.

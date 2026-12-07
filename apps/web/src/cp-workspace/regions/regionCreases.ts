@@ -80,9 +80,7 @@ export interface KnownCreases {
  *   not ready.
  */
 export type StepCreaseChoice =
-  | { status: 'found'; creases: StepCreases }
-  | { status: 'missing' }
-  | { status: 'unknown' };
+  { status: 'found'; creases: StepCreases } | { status: 'missing' } | { status: 'unknown' };
 
 /**
  * The scope's creases today. `known` is what the link remembers, which lets
@@ -139,7 +137,10 @@ export function creasesMatch(creases: StepCreases, known: KnownCreases): boolean
   if (isRelativeFingerprint(known.fingerprint)) {
     return (known.drawn ? creases.drawnFingerprint : creases.fingerprint) === known.fingerprint;
   }
-  return (known.drawn ? creases.absolute.drawnFingerprint : creases.absolute.fingerprint) === known.fingerprint;
+  return (
+    (known.drawn ? creases.absolute.drawnFingerprint : creases.absolute.fingerprint) ===
+    known.fingerprint
+  );
 }
 
 /**
@@ -177,7 +178,10 @@ function sheetCreases(
             foldLineIds,
             fingerprint: relativeCreaseFingerprint(folded),
             drawnFingerprint: relativeCreaseFingerprint(drawn),
-            absolute: { fingerprint: foldedSourceFingerprint(folded), drawnFingerprint: foldedSourceFingerprint(drawn) },
+            absolute: {
+              fingerprint: foldedSourceFingerprint(folded),
+              drawnFingerprint: foldedSourceFingerprint(drawn),
+            },
             paper: sheet.boundary,
             sheet,
           };

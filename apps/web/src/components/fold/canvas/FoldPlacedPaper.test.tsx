@@ -16,15 +16,29 @@ const runtime = vi.hoisted(() => ({
   status: 'loading' as Folded3dMeshStatus,
   mounted: 0,
   onFrame: null as ((bitmap: ImageBitmap, camera: CameraUniforms) => void) | null,
+  // Stable, as the runtime's own callbacks are.
+  setCamera: vi.fn(),
+  invalidate: vi.fn(),
 }));
 vi.mock('../../../paper3d/useFolded3dMeshRuntime', () => ({
-  useFolded3dMeshRuntime: (options: { onFrame: (bitmap: ImageBitmap, camera: CameraUniforms) => void }) => {
+  useFolded3dMeshRuntime: (options: {
+    onFrame: (bitmap: ImageBitmap, camera: CameraUniforms) => void;
+  }) => {
     runtime.mounted += 1;
     runtime.onFrame = options.onFrame;
-    return { status: runtime.status, shallowDepthBuffer: false, setCamera: () => undefined, setRenderSettings: () => undefined, setFaceFills: () => undefined };
+    return {
+      status: runtime.status,
+      shallowDepthBuffer: false,
+      setCamera: runtime.setCamera,
+      invalidate: runtime.invalidate,
+      setRenderSettings: () => undefined,
+      setFaceFills: () => undefined,
+    };
   },
 }));
-vi.mock('../../../analytics/useFold3dViewShownEvent', () => ({ useFold3dViewShownEvent: () => undefined }));
+vi.mock('../../../analytics/useFold3dViewShownEvent', () => ({
+  useFold3dViewShownEvent: () => undefined,
+}));
 
 const { FoldPlacedPaper } = await import('./FoldPlacedPaper');
 
@@ -40,6 +54,8 @@ beforeEach(() => {
   runtime.status = 'loading';
   runtime.mounted = 0;
   runtime.onFrame = null;
+  runtime.setCamera.mockClear();
+  runtime.invalidate.mockClear();
 });
 
 afterEach(() => {
@@ -47,7 +63,11 @@ afterEach(() => {
   host?.remove();
 });
 
-function layerOf(drawer: FoldPlacedLayer['drawer'], failed = vi.fn(), paint = vi.fn()): FoldPlacedLayer {
+function layerOf(
+  drawer: FoldPlacedLayer['drawer'],
+  failed = vi.fn(),
+  paint = vi.fn()
+): FoldPlacedLayer {
   return {
     canvasRef: { current: null },
     onFrame: () => undefined,
@@ -64,7 +84,9 @@ function layerOf(drawer: FoldPlacedLayer['drawer'], failed = vi.fn(), paint = vi
 
 function mount(layer: FoldPlacedLayer) {
   const statuses: Folded3dMeshStatus[] = [];
-  act(() => root?.render(<FoldPlacedPaper layer={layer} onStatus={(status) => statuses.push(status)} />));
+  act(() =>
+    root?.render(<FoldPlacedPaper layer={layer} onStatus={(status) => statuses.push(status)} />)
+  );
   return statuses;
 }
 
@@ -92,6 +114,32 @@ describe('FoldPlacedPaper', () => {
     canvas.getContext = (() => ({ clearRect })) as unknown as typeof canvas.getContext;
     mount({ ...layer, drawer: 'cpu' });
     expect(clearRect).toHaveBeenCalledWith(0, 0, canvas.width, canvas.height);
+  });
+
+  it('asks for its camera again when the browser restores the canvas’s lost context, the frame on it gone', () => {
+    runtime.status = 'ready';
+    const attach = vi.fn();
+    const layer = { ...layerOf('gpu'), attach };
+    mount(layer);
+    expect(attach).toHaveBeenCalledOnce();
+    const attached = attach.mock.calls[0]![0];
+    expect(attached).toEqual({ setCamera: runtime.setCamera, invalidate: runtime.invalidate });
+    // Restored blank: the runtime is told first, so the camera asked again is drawn, not dropped as on screen.
+    act(() => {
+      layer.canvasRef.current!.dispatchEvent(new Event('contextrestored'));
+    });
+    expect(runtime.invalidate).toHaveBeenCalledOnce();
+    expect(attach).toHaveBeenCalledTimes(2);
+    expect(attach.mock.calls[1]![0]).toBe(attached);
+    expect(runtime.invalidate.mock.invocationCallOrder[0]!).toBeLessThan(
+      attach.mock.invocationCallOrder[1]!
+    );
+    // Gone with the runtime: a restore after it is not its to answer.
+    mount({ ...layer, drawer: 'cpu' });
+    act(() => {
+      layer.canvasRef.current!.dispatchEvent(new Event('contextrestored'));
+    });
+    expect(runtime.invalidate).toHaveBeenCalledOnce();
   });
 
   it('hands a mesh the worker cannot load to the main-thread drawer, showing no error', () => {

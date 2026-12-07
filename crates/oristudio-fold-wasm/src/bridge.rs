@@ -26,6 +26,7 @@
 use std::collections::HashMap;
 
 use oristudio_fold::reversal::{StateRef, restore, restore_pose};
+use oristudio_fold::spatial::{Pose, StatePoses, poses};
 use oristudio_fold::{
     ActionKind, AnchoredRefused, CreaseDiff, CreaseKind, FoldAnalysis, FoldParent, Folded, Letter,
     Normalised, Sheet, Side, SpatialFolded, SpatialState, State, StepSummary,
@@ -40,7 +41,7 @@ use crate::resolve::{
     Rejection, Resolved, axiom_of, check_choices, finite_point, model_line, resolve,
 };
 use crate::spatial::placements::land_placed;
-use crate::spatial::{FlatPlan, RigidMotion, flat_plan, letter_of, placed_parent};
+use crate::spatial::{FlatPlan, flat_plan, letter_of, placed_parent};
 use crate::wire::{
     Acted, Analysed, Applied, BridgeError, Candidates, Choices, CreaseCounts, DepthChosen, Fix,
     LayerGroupJoined, LayerGrouped, LayerJoin, LineInput, Op, OpenCounts, Outcome, Paper, Point,
@@ -57,7 +58,7 @@ pub struct Bridge {
 
 /// A held state and the step that landed it.
 #[derive(Debug)]
-enum Held {
+pub(crate) enum Held {
     /// A flat sheet.
     Sheet(State),
     /// A turn or a rotation of `parent`, flat or 3D: the same paper seen
@@ -76,6 +77,11 @@ enum Held {
         folded: Box<SpatialFolded>,
         parent: u32,
     },
+    /// A compound fold worked on one plane, with its diagram in that plane's frame.
+    PlacedCompound {
+        folded: Box<crate::spatial::compound::LandedCompound>,
+        parent: u32,
+    },
     /// An imported crease pattern (a `cp-jump`, plan D16), landed after a
     /// state it replaces; after a 3D state, with the re-base that brought the
     /// paper that stayed to the table (D5). Flat, or 3D for a pattern with
@@ -84,7 +90,7 @@ enum Held {
     /// always none, the jump's being `rebase` here.
     Jump {
         state: Normalised,
-        rebase: Option<RigidMotion>,
+        rebase: Option<Pose>,
     },
     /// A return to an earlier step's pose (Unfold to step), flat or 3D.
     Returned { state: Normalised, parent: u32 },
@@ -118,6 +124,7 @@ impl Held {
     fn state(&self) -> StateRef<'_> {
         match self {
             Held::Sheet(state) => StateRef::Flat(state),
+            Held::PlacedCompound { folded, .. } => StateRef::Spatial(&folded.state),
             Held::View { state, .. } | Held::Returned { state, .. } | Held::Jump { state, .. } => {
                 shape(state)
             }
@@ -467,21 +474,33 @@ impl Bridge {
         self.hold_step(Held::Compound { landed, parent })
     }
 
+    pub(crate) fn hold_placed_compound(
+        &mut self,
+        parent: u32,
+        folded: crate::spatial::compound::LandedCompound,
+    ) -> Applied {
+        self.hold_step(Held::PlacedCompound {
+            folded: Box::new(folded),
+            parent,
+        })
+    }
+
     /// Hold a landed step: its handle, what it did and its state at a
     /// glance, as `apply` returns them.
-    fn hold_step(&mut self, held: Held) -> Applied {
+    pub(crate) fn hold_step(&mut self, held: Held) -> Applied {
         let summary = summary(held.state());
         let (report, compound, spatial, rebase) = match &held {
             Held::Fold { folded, .. } => (Some(folded.report.clone()), None, None, None),
             Held::Compound { landed, .. } => (None, Some(landed.report()), None, None),
             Held::Spatial { folded, .. } => {
                 let rebase = match &folded.state {
-                    Normalised::Flat { rebase, .. } => rebase.map(RigidMotion::from),
+                    Normalised::Flat { rebase, .. } => *rebase,
                     Normalised::Spatial(_) => None,
                 };
                 (None, None, Some(folded.report.clone()), rebase)
             }
             Held::Jump { rebase, .. } => (None, None, None, *rebase),
+            Held::PlacedCompound { folded, .. } => (None, Some(folded.report.clone()), None, None),
             Held::Sheet(_) | Held::View { .. } | Held::Returned { .. } => (None, None, None, None),
         };
         Applied {
@@ -508,6 +527,11 @@ impl Bridge {
     pub fn step_summary(&self, state: u32) -> Result<Outcome<Summarised>, BridgeError> {
         let summary = match self.held(state)? {
             Held::Sheet(_) => Ok(None),
+            Held::PlacedCompound { folded, parent } => Ok(Some(StepSummary::between(
+                self.parent(state, *parent)?,
+                StateRef::Spatial(&folded.state),
+                None,
+            ))),
             Held::View {
                 state: child,
                 parent,
@@ -554,6 +578,9 @@ impl Bridge {
     /// "Downstream"); one of a 3D parent has no flat picture (none).
     pub fn step_action(&self, state: u32) -> Result<Outcome<StepActed>, BridgeError> {
         let action = match self.held(state)? {
+            Held::PlacedCompound { folded, .. } => {
+                return Ok(Outcome::Ok(folded.picture.clone()));
+            }
             Held::Sheet(_) | Held::View { .. } | Held::Jump { .. } | Held::Returned { .. } => {
                 Ok(None)
             }
@@ -576,7 +603,12 @@ impl Bridge {
                 .action(self.flat_parent_of(state, *parent))?
                 .transpose(),
         };
-        Ok(action.map(|action| StepActed { action }).into())
+        Ok(action
+            .map(|action| StepActed {
+                action,
+                spatial: None,
+            })
+            .into())
     }
 
     /// The state's scene (plan D12): a flat state's, or a 3D state's with its
@@ -587,6 +619,15 @@ impl Bridge {
             StateRef::Flat(state) => Ok(state.scene()),
             StateRef::Spatial(state) => state.scene().map_err(BridgeError::from),
         }
+    }
+
+    /// The state's poses (`oristudio_fold::spatial::poses`): every face's
+    /// pose in Fold's model frame, its plane and its isometry there, the
+    /// planes' frames, the order as sides and every crease's signed angle,
+    /// what a comparison of states reads (Repeat). Flat and 3D states alike,
+    /// read from what each holds, so only a handle not held fails.
+    pub fn poses(&self, state: u32) -> Result<StatePoses, BridgeError> {
+        self.state(state).map(poses)
     }
 
     /// The state's landmarks with their provenance and visibility, with
@@ -799,10 +840,7 @@ fn apply_flat(
 /// parent's root took to the table (`crate::io::jump`).
 fn land_jump(parent: StateRef<'_>, jump: &crate::io::CpJump) -> Result<Held, Refusal> {
     crate::io::jump::land_after(parent, jump)
-        .map(|(state, rebase)| Held::Jump {
-            state,
-            rebase: rebase.map(RigidMotion::from),
-        })
+        .map(|(state, rebase)| Held::Jump { state, rebase })
         .map_err(|refusal| crate::wire::BridgeRefusal::Io(refusal).into())
 }
 
@@ -898,24 +936,30 @@ fn apply_placed(
                 }
             })
         }
-        Op::Turn { axis } => view(parent.turn_over_about(*axis)),
-        Op::Rotate { rotate } => view(parent.rotate(rotate.angle()?)),
-        Op::CpJump(jump) => land_jump(StateRef::Spatial(parent), jump),
-        Op::Unfold(_)
-        | Op::Refold(_)
-        | Op::AdjustOrder(_)
-        | Op::Collapse(_)
-        | Op::InsideReverse(_)
+        Op::InsideReverse(_)
         | Op::OutsideReverse(_)
         | Op::Crimp(_)
         | Op::Tuck(_)
-        | Op::Squash(_)
         | Op::Petal(_)
         | Op::RabbitEar(_)
         | Op::Swivel(_)
         | Op::OpenSink(_)
         | Op::ClosedSink(_)
-        | Op::Unsink(_) => Err(placed_parent(op)),
+        | Op::Unsink(_)
+        | Op::Squash(_) => settle(
+            crate::spatial::compound::PlacedCompound::new(parent, op, choices)
+                .and_then(|s| s.land()),
+        )?
+        .map(|folded| Held::PlacedCompound {
+            folded: Box::new(folded),
+            parent: handle,
+        }),
+        Op::Turn { axis } => view(parent.turn_over_about(*axis)),
+        Op::Rotate { rotate } => view(parent.rotate(rotate.angle()?)),
+        Op::CpJump(jump) => land_jump(StateRef::Spatial(parent), jump),
+        Op::Unfold(_) | Op::Refold(_) | Op::AdjustOrder(_) | Op::Collapse(_) => {
+            Err(placed_parent(op))
+        }
     })
 }
 

@@ -8,9 +8,14 @@
  * once can be repeated again, across another axis. A drawn axis is
  * `repeatDrawn`'s.
  *
+ * A 3D state is no different here (`implementation-plans/fold-3d-repeat.md`,
+ * R1): a range may start at a 3D step, pass through 3D steps and end at one,
+ * and its starting state may be 3D. Whether a repeat lands is decided per
+ * axis, as on flat paper, and an axis whose repeat is refused is offered
+ * disabled, with why (`repeatPrepared`).
+ *
  * Pure.
  */
-import { foldPathPlaced } from '../canvas/placed/foldNodePlaced';
 import type { FoldModelLine } from '../document/foldSequenceDocument';
 import type { FoldPathEntry } from '../sequence/foldSequencePath';
 import { REPEAT_TOL, type RepeatSymmetry } from './repeatGeometry';
@@ -35,25 +40,10 @@ export interface RepeatRange {
   last: FoldPathEntry;
   /** Its index in the path. */
   end: number;
-  /** The state before the range — the flat sheet, or a step — on which its axes are found. */
+  /** The state before the range — the flat sheet, or a step, flat or 3D — on which its axes are found. */
   baseline: FoldPathEntry;
   /** How many operations the range holds, first through last. */
   count: number;
-  /**
-   * The landed steps through the one on screen that cannot start a range,
-   * for being 3D (`placed`) or folding from a 3D state (`placed-parent`):
-   * Repeat's checks are flat (`implementation-plans/fold-3d-folds.md`, D6),
-   * so they are offered as no choice, saying why.
-   */
-  placedStarts: readonly RepeatPlacedEntry[];
-  /** The 3D step the range's ends stop before, from its first step; null when none stops them. */
-  placedEnd: FoldPathEntry | null;
-}
-
-/** A step a range cannot start with, and why: it is 3D, or it folds from a 3D state. */
-export interface RepeatPlacedEntry {
-  entry: FoldPathEntry;
-  why: 'placed' | 'placed-parent';
 }
 
 /**
@@ -66,13 +56,6 @@ export interface RepeatPlacedEntry {
  * screen and no start chosen, the range is the one it repeated, its first
  * step through its last (`repeatedRange`): the same steps again, across
  * another axis.
- *
- * Repeat runs on flat paper only (`implementation-plans/fold-3d-folds.md`,
- * D6): from a flat state, over a range whose states are all flat. A 3D step
- * on screen has no range; a range neither starts at nor passes through a 3D
- * state, so it ends before the first one after its start, and where the step
- * on screen is past one, the range ends where it must and starts, by
- * default, at the last step it can start from.
  */
 export function repeatRange(
   entries: readonly FoldPathEntry[],
@@ -83,30 +66,20 @@ export function repeatRange(
   if (cursor < 1 || cursor >= entries.length) return null;
   const here = entries[cursor]!;
   if (here.session.state === null) return null;
-  const placed = foldPathPlaced(entries);
-  if (placed[cursor]) return null;
-  const startable = (k: number) => entries[k]!.session.state !== null && entries[k - 1]!.session.state !== null;
-  const starts: FoldPathEntry[] = [];
-  const placedStarts: RepeatPlacedEntry[] = [];
-  for (let k = 1; k <= cursor; k++) {
-    if (!startable(k)) continue;
-    if (placed[k]) placedStarts.push({ entry: entries[k]!, why: 'placed' });
-    else if (placed[k - 1]) placedStarts.push({ entry: entries[k]!, why: 'placed-parent' });
-    else starts.push(entries[k]!);
-  }
+  const starts = entries
+    .slice(1, cursor + 1)
+    .filter((entry, k) => entry.session.state !== null && entries[k]!.session.state !== null);
   const chosen = starts.find((entry) => entry.id === chosenFirst);
-  const repeated = chosen ? null : repeatedRange(entries, cursor, starts, placed);
-  const herePlaced = placedStarts.some((each) => each.entry === here);
-  const first = chosen ?? repeated?.first ?? (starts.includes(here) ? here : herePlaced ? (starts.at(-1) ?? null) : null);
+  const repeated = chosen ? null : repeatedRange(entries, cursor, starts);
+  const first = chosen ?? repeated?.first ?? (starts.includes(here) ? here : null);
   if (!first) return null;
   const start = entries.indexOf(first);
-  const { ends, placedEnd } = endsFrom(entries, start, cursor, placed);
-  // A last step before the first, or off the path, gives way to the default: the Repeat's own, or the step on screen,
-  // or the last the range reaches before a 3D step.
+  const ends = endsFrom(entries, start, cursor);
+  // A last step before the first, or off the path, gives way to the default: the Repeat's own, or the step on screen.
   const last =
     ends.find((entry) => entry.id === chosenLast) ??
     repeated?.last ??
-    (ends.includes(here) ? here : placedEnd ? (ends.at(-1) ?? null) : null);
+    (ends.includes(here) ? here : null);
   if (!last) return null;
   const end = entries.indexOf(last);
   return {
@@ -118,46 +91,19 @@ export function repeatRange(
     end,
     baseline: entries[start - 1]!,
     count: end - start + 1,
-    placedStarts,
-    placedEnd,
   };
 }
 
-/**
- * Whether the step on screen has no range for a 3D state alone (D6): it is
- * 3D, or every landed step through it that could start a range is 3D or
- * folds from a 3D state. What Repeat's window says in place of a range.
- */
-export function repeatRangePlaced(entries: readonly FoldPathEntry[], cursor: number): boolean {
-  if (cursor < 1 || cursor >= entries.length || entries[cursor]!.session.state === null) return false;
-  const placed = foldPathPlaced(entries);
-  if (placed[cursor]) return true;
-  let blocked = false;
-  for (let k = 1; k <= cursor; k++) {
-    if (entries[k]!.session.state === null || entries[k - 1]!.session.state === null) continue;
-    if (!placed[k] && !placed[k - 1]) return false;
-    blocked = true;
-  }
-  return blocked;
-}
-
-/**
- * The steps a range from `start` may end with: it, and each after it through
- * the step on screen while every step up to it has landed and is flat; and
- * the 3D step that stopped them, if one did.
- */
+/** The steps a range from `start` may end with: it, and each after it through the step on screen while every step up to it has landed. */
 function endsFrom(
   entries: readonly FoldPathEntry[],
   start: number,
-  cursor: number,
-  placed: readonly boolean[]
-): { ends: FoldPathEntry[]; placedEnd: FoldPathEntry | null } {
+  cursor: number
+): FoldPathEntry[] {
   const ends: FoldPathEntry[] = [];
-  for (let at = start; at <= cursor && entries[at]!.session.state !== null; at++) {
-    if (placed[at]) return { ends, placedEnd: entries[at]! };
+  for (let at = start; at <= cursor && entries[at]!.session.state !== null; at++)
     ends.push(entries[at]!);
-  }
-  return { ends, placedEnd: null };
+  return ends;
 }
 
 /**
@@ -169,14 +115,13 @@ function endsFrom(
 function repeatedRange(
   entries: readonly FoldPathEntry[],
   cursor: number,
-  starts: readonly FoldPathEntry[],
-  placed: readonly boolean[]
+  starts: readonly FoldPathEntry[]
 ): { first: FoldPathEntry; last: FoldPathEntry } | null {
   const op = entries[cursor]!.node?.op;
   if (op?.kind !== 'repeat') return null;
   const first = starts.find((entry) => entry.id === op.source.first);
   const last = first
-    ? endsFrom(entries, entries.indexOf(first), cursor, placed).ends.find((entry) => entry.id === op.source.last)
+    ? endsFrom(entries, entries.indexOf(first), cursor).find((entry) => entry.id === op.source.last)
     : undefined;
   return first && last ? { first, last } : null;
 }
@@ -196,7 +141,10 @@ export function sameRepeatLine(a: FoldModelLine, b: FoldModelLine): boolean {
  * else the first; -1 when there is none. A remembered axis the range lacks
  * is not forgotten: the next range that has it takes it again.
  */
-export function repeatAxisIndex(axes: readonly RepeatSymmetry[], remembered: FoldModelLine | null): number {
+export function repeatAxisIndex(
+  axes: readonly RepeatSymmetry[],
+  remembered: FoldModelLine | null
+): number {
   const known = remembered ? axes.findIndex((axis) => sameRepeatLine(axis.sheet, remembered)) : -1;
   return known >= 0 ? known : axes.length > 0 ? 0 : -1;
 }

@@ -15,7 +15,12 @@ const OPENING: FoldAdjustOrderOpening = {
   shown: SHOWN,
   look: { side: 'back', turn_deg: 225 },
 };
-const VIEW: FoldImportView = { style: DEFAULT_PAPER_STYLE, lineStyle: 'color', lineWidth: 2, foldAngleDisplay: 'opacity' };
+const VIEW: FoldImportView = {
+  style: DEFAULT_PAPER_STYLE,
+  lineStyle: 'color',
+  lineWidth: 2,
+  foldAngleDisplay: 'opacity',
+};
 
 describe('Adjust order’s Layer order request', () => {
   it('opens on the step’s own order, in Fold’s look, with no record and no Rotate', () => {
@@ -36,13 +41,20 @@ describe('Adjust order’s Layer order request', () => {
         foldAngleDisplay: 'opacity',
       },
     });
-    expect(request.source).toMatchObject({ digest: '0123456789abcdef', startingFaceId: 1, model: DEFAULT_FOLDED_MODEL });
+    expect(request.source).toMatchObject({
+      digest: '0123456789abcdef',
+      startingFaceId: 1,
+      model: DEFAULT_FOLDED_MODEL,
+    });
   });
 
   it('takes Apply’s relations and their digest, never a turn, and nothing from any other answer', () => {
     const relations = Uint32Array.from([1, 0, 2, 1]);
     const applied = { relations, source: { digest: 'cafe' } } as unknown as LayerOrderApplied;
-    expect(foldAdjustOrderChosen({ kind: 'applied', applied, turnDeg: 90 })).toEqual({ digest: 'cafe', relations });
+    expect(foldAdjustOrderChosen({ kind: 'applied', applied, turnDeg: 90 })).toEqual({
+      digest: 'cafe',
+      relations,
+    });
     for (const outcome of [
       { kind: 'unchanged', turnDeg: 90 },
       { kind: 'cancelled' },

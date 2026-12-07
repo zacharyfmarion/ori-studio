@@ -27,15 +27,17 @@ export function usePrecreaseLayerGroups(
   const { query, peek } = session;
   const state = session.cursor.state;
   const stateKey = state ? `${state.generation}:${state.id}` : null;
-  const precrease = picksLayers && build.status === 'built' && build.op.kind === 'precrease' ? build : null;
-  const key = precrease && stateKey
-    ? `${stateKey}|${canonicalJson({
-        line: precrease.sceneLine,
-        side: precrease.movingSign,
-        extent: precrease.op.kind === 'precrease' ? (precrease.op.extent ?? null) : null,
-        root: precrease.choices?.root ?? null,
-      })}`
-    : null;
+  const precrease =
+    picksLayers && build.status === 'built' && build.op.kind === 'precrease' ? build : null;
+  const key =
+    precrease && stateKey
+      ? `${stateKey}|${canonicalJson({
+          line: precrease.sceneLine,
+          side: precrease.movingSign,
+          extent: precrease.op.kind === 'precrease' ? (precrease.op.extent ?? null) : null,
+          root: precrease.choices?.root ?? null,
+        })}`
+      : null;
   // The first op asked under a key answers for it: a pick changes only the seed.
   const groupsQuery = useMemo(
     () => (precrease && key ? foldLayerGroupsQuery(key, precrease.op, precrease.choices) : null),
@@ -43,7 +45,10 @@ export function usePrecreaseLayerGroups(
     [key]
   );
   const held = state && groupsQuery ? peek(state, groupsQuery) : null;
-  const [answer, setAnswer] = useState<{ key: string; groups: readonly FoldLayerGroup[] | null } | null>(null);
+  const [answer, setAnswer] = useState<{
+    key: string;
+    groups: readonly FoldLayerGroup[] | null;
+  } | null>(null);
   useEffect(() => {
     if (!state || !groupsQuery || key === null || answer?.key === key || held) return undefined;
     let current = true;

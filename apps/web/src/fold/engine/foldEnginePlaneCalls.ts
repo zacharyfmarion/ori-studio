@@ -38,8 +38,20 @@
  * Pure: no React, no store, no wasm import (the engine is handed in).
  */
 
-import type { FoldChoices, FoldModelLine, FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
-import { invalidInput, requireChoices, requireHandle, requireObject, requirePoint, requireSide } from './foldEngineCalls';
+import type {
+  FoldChoices,
+  FoldModelLine,
+  FoldPaperSide,
+  SheetPoint,
+} from '../document/foldSequenceDocument';
+import {
+  invalidInput,
+  requireChoices,
+  requireHandle,
+  requireObject,
+  requirePoint,
+  requireSide,
+} from './foldEngineCalls';
 import type { FoldPlaneFrame, FoldPlaneSeen } from './foldEngineSpatialWire';
 import type {
   FoldActed,
@@ -87,7 +99,13 @@ export interface FoldPlaneCandidates {
 export interface FoldWasmPlaneEngine {
   plane_landmarks(state: number, on: unknown, seen: unknown, marks: unknown): unknown;
   plane_action(state: number, op: unknown, choices: unknown, seen: unknown): unknown;
-  plane_cross_section(state: number, on: unknown, line: unknown, side: unknown, seen: unknown): unknown;
+  plane_cross_section(
+    state: number,
+    on: unknown,
+    line: unknown,
+    side: unknown,
+    seen: unknown
+  ): unknown;
   plane_axiom_candidates(state: number, on: unknown, line: unknown): unknown;
 }
 
@@ -97,13 +115,23 @@ export interface FoldEnginePlaneCalls {
    * state, seen from that face's `seen` side, with Divide-line `marks`
    * (sheet points) on the plane's paper among its points.
    */
-  planeLandmarks(state: number, on: SheetPoint, seen: FoldPaperSide, marks: readonly SheetPoint[]): FoldPlaneLandmarks;
+  planeLandmarks(
+    state: number,
+    on: SheetPoint,
+    seen: FoldPaperSide,
+    marks: readonly SheetPoint[]
+  ): FoldPlaneLandmarks;
   /**
    * The picture of the fold `op` would make on a 3D state, in the plane of
    * its reference face, seen from that face's `seen` side: `action`'s answer
    * from the other side too. A flat state is the caller's mistake.
    */
-  planeAction(state: number, op: FoldEngineOp, seen: FoldPaperSide, choices?: FoldChoices): FoldEngineOutcome<FoldActed>;
+  planeAction(
+    state: number,
+    op: FoldEngineOp,
+    seen: FoldPaperSide,
+    choices?: FoldChoices
+  ): FoldEngineOutcome<FoldActed>;
   /**
    * The paper along `line` (in the plane's frame) on its `side`, in the
    * plane of the face at `on` of a 3D state, seen from that face's `seen`
@@ -117,7 +145,11 @@ export interface FoldEnginePlaneCalls {
     seen: FoldPaperSide
   ): FoldEngineOutcome<FoldPlaneSectioned>;
   /** An axiom line's folds in the plane of the face at `on` of a 3D state, for the candidate chooser. */
-  planeAxiomCandidates(state: number, on: SheetPoint, line: FoldAxiomLine): FoldEngineOutcome<FoldPlaneCandidates>;
+  planeAxiomCandidates(
+    state: number,
+    on: SheetPoint,
+    line: FoldAxiomLine
+  ): FoldEngineOutcome<FoldPlaneCandidates>;
 }
 
 function requirePaperSide(value: FoldPaperSide): FoldPaperSide {
@@ -144,7 +176,12 @@ export function createFoldEnginePlaneCalls(engine: FoldWasmPlaneEngine): FoldEng
     planeAction(state, op, seen, choices) {
       const handle = requireHandle('state', state);
       requireObject('op', op);
-      return engine.plane_action(handle, op, requireChoices(choices), requirePaperSide(seen)) as FoldEngineOutcome<FoldActed>;
+      return engine.plane_action(
+        handle,
+        op,
+        requireChoices(choices),
+        requirePaperSide(seen)
+      ) as FoldEngineOutcome<FoldActed>;
     },
 
     planeCrossSection(state, on, line, side, seen) {
@@ -162,7 +199,11 @@ export function createFoldEnginePlaneCalls(engine: FoldWasmPlaneEngine): FoldEng
     planeAxiomCandidates(state, on, line) {
       const handle = requireHandle('state', state);
       requireObject('line', line);
-      return engine.plane_axiom_candidates(handle, requirePoint('on', on), line) as FoldEngineOutcome<FoldPlaneCandidates>;
+      return engine.plane_axiom_candidates(
+        handle,
+        requirePoint('on', on),
+        line
+      ) as FoldEngineOutcome<FoldPlaneCandidates>;
     },
   };
 }

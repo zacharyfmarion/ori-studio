@@ -41,14 +41,21 @@ export function useFieldFocusRequest<T extends HTMLInputElement | HTMLTextAreaEl
       // is what still gives the field its focus back.
       frame = requestAnimationFrame(() => {
         const active = document.activeElement;
-        if (element.isConnected && active !== element && active instanceof Element && active.contains(element)) focus();
+        if (
+          element.isConnected &&
+          active !== element &&
+          active instanceof Element &&
+          active.contains(element)
+        )
+          focus();
       });
     };
     take();
     const stop = onFieldFocusRequest((requested) => {
       if (requested.annotationId === annotationId && requested.field === field) take();
     });
-    const unwatch = typeof ResizeObserver === 'undefined' ? () => {} : observeResizeDeferred(element, take);
+    const unwatch =
+      typeof ResizeObserver === 'undefined' ? () => {} : observeResizeDeferred(element, take);
     // Enabled again: an x-ray's Depth, held while the faces it was laid on are fetched (Revision 3).
     const enabled = typeof MutationObserver === 'undefined' ? null : new MutationObserver(take);
     enabled?.observe(element, { attributes: true, attributeFilter: ['disabled'] });

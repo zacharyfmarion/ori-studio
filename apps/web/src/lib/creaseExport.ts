@@ -1,10 +1,6 @@
 import type { FoldDocument } from '../engine/types';
 import { wrapEstimatedText } from './paper/textWrap';
-import {
-  buildSegmentFold,
-  flatPlaneReader,
-  type CpSegment,
-} from './creasePatternSegmentation';
+import { buildSegmentFold, flatPlaneReader, type CpSegment } from './creasePatternSegmentation';
 import { escapeXml } from './xmlEscape';
 import { drawSvgPage, svgToPng } from './svgToPng';
 import { foldedFigureSvgBody, projectedFoldedFigureBounds } from './foldedFigureSvg';
@@ -17,7 +13,10 @@ import {
 // The fold-angle encoding is the canvas's, not a second one written in hex: see
 // `foldAngleRamp`'s own tests, which pin each mode to a single channel. The
 // import direction (`lib/` -> `cp-workspace/`) follows `nativeProjectFile.ts`.
-import { FOLD_ANGLE_ANCHOR_FALLBACK, foldAngleCssInks } from '../cp-workspace/foldAngle/foldAngleRamp';
+import {
+  FOLD_ANGLE_ANCHOR_FALLBACK,
+  foldAngleCssInks,
+} from '../cp-workspace/foldAngle/foldAngleRamp';
 import { parseCssColor } from '../cp-workspace/renderer/cssColor';
 import { foldedFlatPaperScene } from '../cp-workspace/folded/foldedFlatScene';
 import {
@@ -878,7 +877,10 @@ export function creaseExportPaperStyle(
   style: PaperStyle,
   settings: Pick<CreaseExportFoldedFigureSettings, 'frontColor' | 'backColor'>
 ): PaperStyle {
-  return surfacePaperStyle(creaseExportPinnedStyle(style, settings), PAPER_STYLE_POLICIES['folded-flat']);
+  return surfacePaperStyle(
+    creaseExportPinnedStyle(style, settings),
+    PAPER_STYLE_POLICIES['folded-flat']
+  );
 }
 
 /**
@@ -1112,7 +1114,9 @@ function placeSpreadPicture(
     project,
     box: {
       width: (drawnBottom.x - drawnTop.x) * fit,
-      height: Math.max(contentTop + contentHeight, (drawnBottom.y - flatTop.y) * fit + contentTop) + above,
+      height:
+        Math.max(contentTop + contentHeight, (drawnBottom.y - flatTop.y) * fit + contentTop) +
+        above,
     },
   };
 }
@@ -1133,7 +1137,11 @@ function spreadRasterElement(
  * pattern (all of them for null): the pattern's drawn height. What a bitmap of
  * a spread figure is sized by (`creaseExportSpreadRasterMm`).
  */
-export function creaseExportFigureHeight(fold: FoldDocument, segments: CpSegment[], segmentId: number | null): number {
+export function creaseExportFigureHeight(
+  fold: FoldDocument,
+  segments: CpSegment[],
+  segmentId: number | null
+): number {
   const segment = segmentId != null ? segments.find((entry) => entry.id === segmentId) : undefined;
   return foldProjector(segment ? buildSegmentFold(fold, segment) : fold).contentHeight;
 }
@@ -1146,7 +1154,9 @@ export function buildCreaseExportArtwork(
 ): CreaseExportArtwork {
   const palette = creaseExportPalette(options.theme);
   const segment =
-    options.segmentId != null ? segments.find((entry) => entry.id === options.segmentId) : undefined;
+    options.segmentId != null
+      ? segments.find((entry) => entry.id === options.segmentId)
+      : undefined;
   const targetFold = segment ? buildSegmentFold(fold, segment) : fold;
   const { project, projectPoint, scale, contentTop, contentHeight } = foldProjector(targetFold);
 
@@ -1156,9 +1166,10 @@ export function buildCreaseExportArtwork(
   // Only the *direction* rides in the extension; the unknown-ness is in
   // `edges_assignment` itself, so a fold without this array simply draws its
   // unassigned creases plain.
-  const directionHints = (targetFold as { 'oristudio:edges_fold_direction_hint'?: number[] })[
-    'oristudio:edges_fold_direction_hint'
-  ] ?? [];
+  const directionHints =
+    (targetFold as { 'oristudio:edges_fold_direction_hint'?: number[] })[
+      'oristudio:edges_fold_direction_hint'
+    ] ?? [];
   const strokeWidth = Math.max(0.5, options.lineWidth * 1.5 * VIEW_SCALE);
 
   const backgrounds =
@@ -1191,8 +1202,7 @@ export function buildCreaseExportArtwork(
       const dashAttr = dash ? ` stroke-dasharray="${dash}"` : '';
       // Omitted at full opacity, so a pattern of classic creases still serializes
       // byte-for-byte what it did before fold angles reached the export.
-      const opacityAttr =
-        strokeOpacity < 1 ? ` stroke-opacity="${strokeOpacity.toFixed(3)}"` : '';
+      const opacityAttr = strokeOpacity < 1 ? ` stroke-opacity="${strokeOpacity.toFixed(3)}"` : '';
       const line = `  <line ${ends} stroke="${stroke}" stroke-width="${strokeWidth.toFixed(2)}"${opacityAttr}${dashAttr} stroke-linecap="${strokeLinecap(dash)}"/>`;
       if (!hint) return line;
       // Second, over the first: the marks are congruent, so this repaints half
@@ -1271,7 +1281,8 @@ export function buildCreaseExportArtwork(
     const { scale: frameScale } = spreadPicture;
     const placed = placeSpreadPicture(
       spreadPicture,
-      (x, y) => projectPoint(applyCpModelToFold({ x: x / frameScale, y: y / frameScale }, foldedTransform)),
+      (x, y) =>
+        projectPoint(applyCpModelToFold({ x: x / frameScale, y: y / frameScale }, foldedTransform)),
       contentTop,
       contentHeight
     );
@@ -1280,7 +1291,10 @@ export function buildCreaseExportArtwork(
       spreadPicture.kind === 'scene'
         ? paperSceneSvgBody(
             spreadPicture.scene,
-            creaseExportPaperStyle((content.paper ?? DEFAULT_CREASE_EXPORT_PAPER).style, options.foldedFigure),
+            creaseExportPaperStyle(
+              (content.paper ?? DEFAULT_CREASE_EXPORT_PAPER).style,
+              options.foldedFigure
+            ),
             {
               project: placed.project,
               unitsPerPt: CREASE_EXPORT_FIGURE_UNITS_PER_PT,

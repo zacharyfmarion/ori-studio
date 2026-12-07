@@ -49,18 +49,34 @@ describe('selectFoldTool', () => {
   it('takes no tool that needs flat paper on a 3D step, saying why, and leaves the tool in hand', () => {
     onStep(true);
     const tools = createFoldTools();
-    for (const id of ['squash', 'inside-reverse', 'crimp', 'pleat', 'tuck', 'open-sink', 'adjust-order', 'collapse', 'repeat'] as const) {
+    for (const id of ['adjust-order', 'collapse'] as const) {
       expect(selectFoldTool(tools, id)).toBe(false);
       expect(tools.store.getState().tool).toBe('valley');
     }
-    expect(toasts.info).toHaveBeenCalledTimes(9);
+    expect(toasts.info).toHaveBeenCalledTimes(2);
     expect(toasts.info).toHaveBeenLastCalledWith(NEEDS_FLAT);
   });
 
   it('takes the tools that work on a 3D step in hand there', () => {
     onStep(true);
     const tools = createFoldTools();
-    for (const id of ['mountain', 'precrease', 'divide-line', 'valley'] as const) {
+    for (const id of [
+      'mountain',
+      'precrease',
+      'divide-line',
+      'pleat',
+      'squash',
+      'inside-reverse',
+      'crimp',
+      'tuck',
+      'open-sink',
+      'closed-sink',
+      'unsink',
+      'petal',
+      'rabbit-ear',
+      'swivel',
+      'valley',
+    ] as const) {
       expect(selectFoldTool(tools, id)).toBe(true);
       expect(tools.store.getState().tool).toBe(id);
     }
@@ -69,6 +85,10 @@ describe('selectFoldTool', () => {
     expect(tools.store.getState().tool).toBe('rotate');
     tools.putDown();
     expect(selectFoldTool(tools, 'unfold-to')).toBe(true);
+    tools.putDown();
+    // Repeat mirrors a range wherever Valley and Mountain fold (fold-3d-repeat R1).
+    expect(selectFoldTool(tools, 'repeat')).toBe(true);
+    expect(tools.store.getState().tool).toBe('repeat');
     expect(toasts.info).not.toHaveBeenCalled();
   });
 
@@ -85,9 +105,9 @@ describe('selectFoldTool', () => {
   it('takes what it is told about the step on screen, and says why through what it is handed', () => {
     const refused = vi.fn();
     const tools = { selectTool: vi.fn() };
-    expect(selectFoldTool(tools, 'petal', { placed: true, t, refused })).toBe(false);
+    expect(selectFoldTool(tools, 'collapse', { placed: true, t, refused })).toBe(false);
     expect(refused).toHaveBeenCalledExactlyOnceWith(NEEDS_FLAT);
-    expect(selectFoldTool(tools, 'petal', { placed: false, t, refused })).toBe(true);
-    expect(tools.selectTool).toHaveBeenCalledExactlyOnceWith('petal');
+    expect(selectFoldTool(tools, 'collapse', { placed: false, t, refused })).toBe(true);
+    expect(tools.selectTool).toHaveBeenCalledExactlyOnceWith('collapse');
   });
 });

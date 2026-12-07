@@ -148,7 +148,13 @@ export class SimulationClock {
    */
   runFrame(backend: SolverBackend): SimulationTick {
     if (this.converged) {
-      return { steps: 0, elapsedMs: 0, converged: true, maxVelocity: backend.maxVelocity(), recovered: null };
+      return {
+        steps: 0,
+        elapsedMs: 0,
+        converged: true,
+        maxVelocity: backend.maxVelocity(),
+        recovered: null,
+      };
     }
 
     const started = this.now();
@@ -243,6 +249,12 @@ export class SimulationClock {
     }
 
     this.totalSteps += steps;
-    return { steps, elapsedMs: this.now() - started, converged: this.converged, maxVelocity, recovered };
+    return {
+      steps,
+      elapsedMs: this.now() - started,
+      converged: this.converged,
+      maxVelocity,
+      recovered,
+    };
   }
 }

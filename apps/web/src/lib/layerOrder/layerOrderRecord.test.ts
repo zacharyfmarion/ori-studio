@@ -51,7 +51,12 @@ describe('a layer order record', () => {
     const read = readLayerOrderRecord(json);
     expect(read).toEqual({ ok: true, record: RECORD, json });
     // And whatever key order it was stored in, it is held as this build writes it.
-    const shuffled = JSON.stringify({ order: [[1, 2, -1]], v: 1, constraints: RECORD.constraints, faces: RECORD.faces });
+    const shuffled = JSON.stringify({
+      order: [[1, 2, -1]],
+      v: 1,
+      constraints: RECORD.constraints,
+      faces: RECORD.faces,
+    });
     expect(readLayerOrderRecord(shuffled)).toEqual({ ok: true, record: RECORD, json });
   });
 
@@ -72,7 +77,10 @@ describe('a layer order record', () => {
     ['a later version', (value) => (value.v = 2)],
     ['a field it has no name for', (value) => (value.chosenBy = 'count')],
     ['a field of a face', (value) => (value.faces[1].normal = [0, 0, 1])],
-    ['a field of its attention', (value) => (value.attention = { reason: 'conflict', count: 1, rows: [0] })],
+    [
+      'a field of its attention',
+      (value) => (value.attention = { reason: 'conflict', count: 1, rows: [0] }),
+    ],
     ['an attention reason', (value) => (value.attention = { reason: 'stale-paper', count: 1 })],
     // A later build may mean something by what reads here as damage: its record is carried, not dropped.
     [
@@ -98,26 +106,72 @@ describe('a layer order record', () => {
     ['a version of none', () => patched((value) => (value.v = 0)), 'version'],
     ['a version that is no whole number', () => patched((value) => (value.v = 1.5)), 'version'],
     ['faces that are no list', () => patched((value) => (value.faces = {})), 'faces'],
-    ['a point that is no number', () => patched((value) => (value.faces[0].at = [0, null])), 'faces'],
-    ['a point of three numbers', () => patched((value) => (value.faces[0].at = [0, 1, 2])), 'faces'],
+    [
+      'a point that is no number',
+      () => patched((value) => (value.faces[0].at = [0, null])),
+      'faces',
+    ],
+    [
+      'a point of three numbers',
+      () => patched((value) => (value.faces[0].at = [0, 1, 2])),
+      'faces',
+    ],
     ['a face of no area', () => patched((value) => (value.faces[2].area = 0)), 'faces'],
     ['a face of a negative area', () => patched((value) => (value.faces[2].area = -1)), 'faces'],
-    ['a constraint past the faces', () => patched((value) => (value.constraints[0] = [0, 3, 1])), 'constraints'],
-    ['a constraint on one face', () => patched((value) => (value.constraints[0] = [1, 1, 1])), 'constraints'],
-    ['a constraint with no sign', () => patched((value) => (value.constraints[0] = [0, 1, 0])), 'constraints'],
-    ['a constraint of four', () => patched((value) => (value.constraints[0] = [0, 1, 1, 1])), 'constraints'],
-    ['a face index that is no whole number', () => patched((value) => (value.order[0] = [0.5, 1, 1])), 'order'],
+    [
+      'a constraint past the faces',
+      () => patched((value) => (value.constraints[0] = [0, 3, 1])),
+      'constraints',
+    ],
+    [
+      'a constraint on one face',
+      () => patched((value) => (value.constraints[0] = [1, 1, 1])),
+      'constraints',
+    ],
+    [
+      'a constraint with no sign',
+      () => patched((value) => (value.constraints[0] = [0, 1, 0])),
+      'constraints',
+    ],
+    [
+      'a constraint of four',
+      () => patched((value) => (value.constraints[0] = [0, 1, 1, 1])),
+      'constraints',
+    ],
+    [
+      'a face index that is no whole number',
+      () => patched((value) => (value.order[0] = [0.5, 1, 1])),
+      'order',
+    ],
     ['an order that is no list', () => patched((value) => (value.order = 'free')), 'order'],
-    ['an attention that is no record', () => patched((value) => (value.attention = 'conflict')), 'attention'],
-    ['an attention with no count', () => patched((value) => (value.attention = { reason: 'conflict' })), 'attention'],
-    ['an attention of a negative count', () => patched((value) => (value.attention = { reason: 'timeout', count: -1 })), 'attention'],
+    [
+      'an attention that is no record',
+      () => patched((value) => (value.attention = 'conflict')),
+      'attention',
+    ],
+    [
+      'an attention with no count',
+      () => patched((value) => (value.attention = { reason: 'conflict' })),
+      'attention',
+    ],
+    [
+      'an attention of a negative count',
+      () => patched((value) => (value.attention = { reason: 'timeout', count: -1 })),
+      'attention',
+    ],
   ])('is damaged when it is %s', (_label, stored, damage) => {
     expect(readLayerOrderRecord(stored())).toEqual({ ok: false, damage });
   });
 
   it('refuses to write a record that would not read back, naming the part', () => {
-    expect(encodeLayerOrderRecord({ ...RECORD, order: [[0, 9, 1]] })).toEqual({ ok: false, reason: 'invalid', part: 'order' });
-    expect(encodeLayerOrderRecord({ ...RECORD, faces: [{ at: [Number.NaN, 0], area: 1 }] })).toEqual({
+    expect(encodeLayerOrderRecord({ ...RECORD, order: [[0, 9, 1]] })).toEqual({
+      ok: false,
+      reason: 'invalid',
+      part: 'order',
+    });
+    expect(
+      encodeLayerOrderRecord({ ...RECORD, faces: [{ at: [Number.NaN, 0], area: 1 }] })
+    ).toEqual({
       ok: false,
       reason: 'invalid',
       part: 'faces',

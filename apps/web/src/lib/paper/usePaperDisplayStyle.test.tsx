@@ -237,7 +237,10 @@ describe('what it counts', () => {
       current().setPaperColor('paper.front', '#333333');
     });
     expect(events()).toEqual([
-      ['paperStyleChanged', { source: 'simulator-view-controls', slot: 'display', field: 'paper.front' }],
+      [
+        'paperStyleChanged',
+        { source: 'simulator-view-controls', slot: 'display', field: 'paper.front' },
+      ],
     ]);
 
     // The picker closing settles the run; the next pick is a new adjustment.
@@ -267,14 +270,7 @@ describe('what it counts', () => {
     // The light ended the edge run, so the next edge write is a new adjustment
     // — and under one ink it carries the fold pens with it.
     act(() => current().setPenColor('edges', '#222222'));
-    expect(fields()).toEqual([
-      'edges',
-      'light',
-      'light',
-      'edges',
-      'mountainFolds',
-      'valleyFolds',
-    ]);
+    expect(fields()).toEqual(['edges', 'light', 'light', 'edges', 'mountainFolds', 'valleyFolds']);
   });
 
   // Re-pinned: the reset no longer applies a preset, so it counts as the field
@@ -290,7 +286,10 @@ describe('what it counts', () => {
     tracked.length = 0;
     act(() => current().reset());
     expect(events()).toEqual([
-      ['paperStyleChanged', { source: 'simulator-view-controls', slot: 'display', field: 'paper.front' }],
+      [
+        'paperStyleChanged',
+        { source: 'simulator-view-controls', slot: 'display', field: 'paper.front' },
+      ],
       ['paperStyleChanged', { source: 'simulator-view-controls', slot: 'display', field: 'light' }],
     ]);
   });

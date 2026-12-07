@@ -18,7 +18,11 @@
 import { FOLDED_3D_FACE_ATTR_STRIDE } from '../../engine/oristudioCpTypes';
 import { FOLD_MAGNITUDE_UNITS_PER_DEGREE } from '../../lib/foldAngle';
 import { planeFrame } from '../../paper3d/folded3dModelReader';
-import { foldKernelFrame, kernelDirectionToModel, kernelToModel } from '../canvas/placed/foldPlacedCamera';
+import {
+  foldKernelFrame,
+  kernelDirectionToModel,
+  kernelToModel,
+} from '../canvas/placed/foldPlacedCamera';
 import type { FoldPlainOp } from '../document/foldSequenceDocument';
 import type { FoldReached, FoldReachStop, FoldWayReach } from '../engine/foldEngineReachWire';
 import type { FoldCreaseTarget } from '../engine/foldEngineSpatialWire';
@@ -51,16 +55,21 @@ export interface FoldAngleReach {
 const degrees = (units: number) => units / FOLD_MAGNITUDE_UNITS_PER_DEGREE;
 
 /** A crease target as a signed angle, valley positive. */
-const signed = (target: FoldCreaseTarget) => (target.kind === 'valley' ? target.angle : -target.angle);
+const signed = (target: FoldCreaseTarget) =>
+  target.kind === 'valley' ? target.angle : -target.angle;
 
-const okWay = (way: FoldReached['valley']): (FoldWayReach & { status: 'ok' }) | null => (way.status === 'ok' ? way : null);
+const okWay = (way: FoldReached['valley']): (FoldWayReach & { status: 'ok' }) | null =>
+  way.status === 'ok' ? way : null;
 
 /**
  * The row's offer for `op`, the located fold the reach was asked of (its
  * letter as it stores it). Along a crease without the reach's crease fields
  * (an engine older than the reach's `to`), nothing is offered.
  */
-export function foldAngleReach(reached: FoldReached, op: Pick<FoldPlainOp, 'kind' | 'line'>): FoldAngleReach {
+export function foldAngleReach(
+  reached: FoldReached,
+  op: Pick<FoldPlainOp, 'kind' | 'line'>
+): FoldAngleReach {
   return op.line.via === 'crease' ? creaseReach(reached, op.kind) : lineReach(reached, op.kind);
 }
 
@@ -79,7 +88,13 @@ function lineReach(reached: FoldReached, kind: FoldPlainOp['kind']): FoldAngleRe
 }
 
 function creaseReach(reached: FoldReached, kind: FoldPlainOp['kind']): FoldAngleReach {
-  const none: FoldAngleReach = { range: null, touch: null, standing: null, below: null, above: null };
+  const none: FoldAngleReach = {
+    range: null,
+    touch: null,
+    standing: null,
+    below: null,
+    above: null,
+  };
   if (!reached.standing) return none;
   const now = signed(reached.standing);
   // Each way's end, signed, and the paper it stops at: the way that ends
@@ -130,7 +145,10 @@ function creaseReach(reached: FoldReached, kind: FoldPlainOp['kind']): FoldAngle
  * on flat paper or a face the scene does not hold, just paper. Read on the
  * state the fold is made from, whose faces the stop names.
  */
-export function foldBlockerOf(stop: FoldReachStop | null, scene: FoldPlacedScene | null | undefined): FoldAngleBlocker | null {
+export function foldBlockerOf(
+  stop: FoldReachStop | null,
+  scene: FoldPlacedScene | null | undefined
+): FoldAngleBlocker | null {
   if (!stop) return null;
   const render = scene?.spatial.render;
   const face = scene ? scene.spatial.face_ids.indexOf(stop.faces[1]) : -1;

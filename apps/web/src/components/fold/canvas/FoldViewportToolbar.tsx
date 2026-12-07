@@ -125,12 +125,26 @@ export function FoldViewportToolbar({
           onPhone: 'collapse',
           onSelect: () => spread?.run(),
         },
-        ...(adjustSpread ? [{kind: 'action' as const, id: 'adjust-spread', label: adjustSpread.label,
-          icon: <Layers size={14} />, checked: adjustSpread.pressed, disabled: adjustSpread.disabled,
-          pinned: true, onSelect: adjustSpread.run}] : []),
+        ...(adjustSpread
+          ? [
+              {
+                kind: 'action' as const,
+                id: 'adjust-spread',
+                label: adjustSpread.label,
+                icon: <Layers size={14} />,
+                checked: adjustSpread.pressed,
+                disabled: adjustSpread.disabled,
+                pinned: true,
+                onSelect: adjustSpread.run,
+              },
+            ]
+          : []),
       ],
     },
-    { id: 'send', items: [sendToEdit ? { kind: 'node', id: 'send-to-edit', node: sendToEdit } : null] },
+    {
+      id: 'send',
+      items: [sendToEdit ? { kind: 'node', id: 'send-to-edit', node: sendToEdit } : null],
+    },
     {
       id: 'view-3d',
       items:

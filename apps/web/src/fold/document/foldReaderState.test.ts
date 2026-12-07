@@ -37,16 +37,29 @@ const pathIds = (state: FoldReaderState, document = tree()) =>
 describe('reading and writing the reader state', () => {
   it('writes what it reads', () => {
     const state = at('d', { '': 'a', a: 'b' });
-    expect(readFoldReaderState(JSON.parse(JSON.stringify(writeFoldReaderState(state))))).toEqual(state);
+    expect(readFoldReaderState(JSON.parse(JSON.stringify(writeFoldReaderState(state))))).toEqual(
+      state
+    );
   });
 
   it('is none for a state it cannot read, and lets go of a cursor or an active child that does not read', () => {
-    for (const value of [undefined, 'x', { v: 2, sequenceId: 'fold-a' }, { v: 1 }, { v: 1, sequenceId: '' }]) {
+    for (const value of [
+      undefined,
+      'x',
+      { v: 2, sequenceId: 'fold-a' },
+      { v: 1 },
+      { v: 1, sequenceId: '' },
+    ]) {
       expect(readFoldReaderState(value), JSON.stringify(value)).toBeNull();
     }
-    expect(readFoldReaderState({ v: 1, sequenceId: 'fold-a', cursor: 4, activeChild: { a: 'b', c: 3, d: '' } })).toEqual(
-      at(null, { a: 'b' })
-    );
+    expect(
+      readFoldReaderState({
+        v: 1,
+        sequenceId: 'fold-a',
+        cursor: 4,
+        activeChild: { a: 'b', c: 3, d: '' },
+      })
+    ).toEqual(at(null, { a: 'b' }));
   });
 });
 
@@ -71,7 +84,11 @@ describe('the active path', () => {
   });
 
   it('keeps an active child under any id a file spells, `__proto__` included', () => {
-    const document = sequenceOf([step('__proto__', null), step('x', '__proto__'), step('y', '__proto__')]);
+    const document = sequenceOf([
+      step('__proto__', null),
+      step('x', '__proto__'),
+      step('y', '__proto__'),
+    ]);
     const state = withFoldCursor(initialFoldReaderState('fold-a'), document, 'x');
     expect(pathIds(state, document)).toEqual(['__proto__', 'x']);
     const read = readFoldReaderState(JSON.parse(JSON.stringify(writeFoldReaderState(state))))!;
@@ -81,11 +98,15 @@ describe('the active path', () => {
 
 describe('settleFoldReaderState', () => {
   it('starts over at the sheet of another sequence', () => {
-    expect(settleFoldReaderState({ ...at('d'), sequenceId: 'fold-old' }, tree())).toEqual(initialFoldReaderState('fold-a'));
+    expect(settleFoldReaderState({ ...at('d'), sequenceId: 'fold-old' }, tree())).toEqual(
+      initialFoldReaderState('fold-a')
+    );
   });
 
   it('sends a cursor on no step to the sheet, and drops active children that are no children of their step', () => {
-    expect(settleFoldReaderState(at('gone', { a: 'b', b: 'c', zz: 'd' }), tree())).toEqual(at(null, { a: 'b' }));
+    expect(settleFoldReaderState(at('gone', { a: 'b', b: 'c', zz: 'd' }), tree())).toEqual(
+      at(null, { a: 'b' })
+    );
   });
 
   it('gives back the same state when it already holds', () => {
@@ -98,7 +119,11 @@ describe('reconcileFoldReaderState', () => {
   it('after undoing a commit, moves the cursor from the step undone to its parent, and drops it as active', () => {
     const before = appendFoldStep(tree(), { parent: 'b', op: valleyAt(0.05) }, sequentialIds())!;
     const reader = withFoldCursor(at(null), before.document, before.id);
-    const state = reconcileFoldReaderState(reader, { before: before.document, after: tree(), cause: 'undo' });
+    const state = reconcileFoldReaderState(reader, {
+      before: before.document,
+      after: tree(),
+      cause: 'undo',
+    });
     expect(state.cursor).toBe('b');
     expect(state.activeChild).toEqual({ '': 'a', a: 'b' });
   });
@@ -106,7 +131,11 @@ describe('reconcileFoldReaderState', () => {
   it('after a delete, moves a cursor deep in the subtree to the deleted step’s parent', () => {
     const before = tree();
     const reader = withFoldCursor(at(null), before, 'd');
-    const state = reconcileFoldReaderState(reader, { before, after: deleteFoldStep(before, 'b'), cause: 'delete' });
+    const state = reconcileFoldReaderState(reader, {
+      before,
+      after: deleteFoldStep(before, 'b'),
+      cause: 'delete',
+    });
     expect(state.cursor).toBe('a');
     // The deleted branch was active: the newest child applies again.
     expect(pathIds(state, deleteFoldStep(before, 'b'))).toEqual(['a', 'c']);
@@ -122,7 +151,11 @@ describe('reconcileFoldReaderState', () => {
   it('after a redo, moves the cursor to the step it restores, and the active path through it', () => {
     const after = appendFoldStep(tree(), { parent: 'a', op: valleyAt(0.6) }, sequentialIds())!;
     const reader = withFoldCursor(at(null), tree(), 'd');
-    const state = reconcileFoldReaderState(reader, { before: tree(), after: after.document, cause: 'redo' });
+    const state = reconcileFoldReaderState(reader, {
+      before: tree(),
+      after: after.document,
+      cause: 'redo',
+    });
     expect(state.cursor).toBe(after.id);
     expect(pathIds(state, after.document)).toEqual(['a', after.id]);
   });
@@ -137,7 +170,13 @@ describe('reconcileFoldReaderState', () => {
   it('gives back the same state when nothing it names went', () => {
     const before = tree();
     const reader = withFoldCursor(at(null), before, 'c');
-    expect(reconcileFoldReaderState(reader, { before, after: deleteFoldStep(before, 'e'), cause: 'delete' })).toBe(reader);
+    expect(
+      reconcileFoldReaderState(reader, {
+        before,
+        after: deleteFoldStep(before, 'e'),
+        cause: 'delete',
+      })
+    ).toBe(reader);
   });
 
   it('starts over when the change replaced the sequence', () => {

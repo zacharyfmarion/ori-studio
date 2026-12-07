@@ -23,10 +23,7 @@ const size = Number(params.get('size') ?? 800);
 const interval = Number(params.get('interval') ?? 8);
 const duration = 3000;
 const output = document.querySelector('#result')!;
-const style = surfacePaperStyle(
-  DEFAULT_PAPER_STYLE,
-  PAPER_STYLE_POLICIES['folded-3d']
-);
+const style = surfacePaperStyle(DEFAULT_PAPER_STYLE, PAPER_STYLE_POLICIES['folded-3d']);
 const settings = {
   ...folded3dWindowRenderSettings({
     style,
@@ -53,10 +50,7 @@ const summarize = (xs: number[]) => {
 
 async function gpuBenchmark(mesh: Folded3dMesh) {
   const buffer = new OffscreenCanvas(size, size);
-  const source = FoldedMeshSource.create(
-    buffer,
-    folded3dMeshPayload(mesh).payload
-  )!;
+  const source = FoldedMeshSource.create(buffer, folded3dMeshPayload(mesh).payload)!;
   const gl = buffer.getContext('webgl2')!;
   const counts: Record<string, number> = {};
   for (const name of [
@@ -139,9 +133,7 @@ function RuntimeBenchmark({ mesh, gpu }: { mesh: Folded3dMesh; gpu: unknown }) {
             requested,
             presentedDuringInput: during.length,
             presentationsPerSecond: (during.length * 1000) / (stopped - start),
-            presentationGapsMs: summarize(
-              during.slice(1).map((t, i) => t - during[i]!)
-            ),
+            presentationGapsMs: summarize(during.slice(1).map((t, i) => t - during[i]!)),
             drainMs: Math.max(0, (frames.at(-1) ?? stopped) - stopped),
             worker: await peekSimulatorClient()!.getPerfStats(),
             gpu,
@@ -160,28 +152,17 @@ function RuntimeBenchmark({ mesh, gpu }: { mesh: Folded3dMesh; gpu: unknown }) {
       clearInterval(timer);
     };
   }, [runtime.status]);
-  return (
-    <canvas
-      ref={canvas}
-      width={size}
-      height={size}
-      style={{ width: 480, height: 480 }}
-    />
-  );
+  return <canvas ref={canvas} width={size} height={size} style={{ width: 480, height: 480 }} />;
 }
 
 async function run() {
   // Fixtures can be generated after Vite starts. Avoid a transformed URL glob
   // whose cached file list would omit newly added local corpus examples.
   const sourcePath = `../../../artifacts/spatial-production/${name}.json`;
-  const data = await (
-    await fetch(new URL(sourcePath, import.meta.url))
-  ).json();
+  const data = await (await fetch(new URL(sourcePath, import.meta.url))).json();
   const mesh = await ensureSpatialSpread(data.render);
   const gpu = await gpuBenchmark(mesh);
-  createRoot(document.querySelector('#app')!).render(
-    <RuntimeBenchmark mesh={mesh} gpu={gpu} />
-  );
+  createRoot(document.querySelector('#app')!).render(<RuntimeBenchmark mesh={mesh} gpu={gpu} />);
 }
 run().catch((error) => {
   output.textContent = String(error.stack ?? error);

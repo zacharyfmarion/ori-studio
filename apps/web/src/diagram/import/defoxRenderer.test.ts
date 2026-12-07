@@ -36,7 +36,14 @@ const square = () => ({
     [0, 2],
   ],
 });
-const step = () => ({ id: 1, fold_cp: square(), fold: square(), params: {}, lin: { S: [0] }, symbols: [] });
+const step = () => ({
+  id: 1,
+  fold_cp: square(),
+  fold: square(),
+  params: {},
+  lin: { S: [0] },
+  symbols: [],
+});
 describe('pinned Defox renderer', () => {
   it('draws the first entry and exports its source CP', () => {
     const entries = renderDefox(JSON.stringify([step()]));
@@ -63,7 +70,7 @@ describe('pinned Defox renderer', () => {
           title: '<script>throw 1</script>',
           color: { face: { top: 'url(https://invalid.test/x)' } },
         },
-      ]),
+      ])
     );
     expect(entries[0]!.ok).toBe(true);
     if (entries[0]!.ok) expect(entries[0]!.svg).not.toContain('invalid.test');
@@ -79,7 +86,7 @@ describe('pinned Defox renderer', () => {
         ms: Math.round(performance.now() - before),
         svgBytes: entries.reduce((n, e) => n + (e.ok ? e.svg.length : 0), 0),
       });
-    },
+    }
   );
 });
 
@@ -91,11 +98,14 @@ it('keeps imported saved-view sources and pending statuses through the diagram r
   if (base.source?.kind !== 'cp') throw new Error('fixture');
   const saved = {
     ...base,
-    source: { ...base.source, render: { mode: 'defox' as const, snapshot: JSON.stringify(step()) } },
+    source: {
+      ...base.source,
+      render: { mode: 'defox' as const, snapshot: JSON.stringify(step()) },
+    },
   };
   const pending = { ...cpStep('pending'), importStatus: 'pending' as const };
   const read = readDiagram(
-    JSON.parse(JSON.stringify(writeDiagram(insertSteps(createDiagram(), [saved, pending], 0)))),
+    JSON.parse(JSON.stringify(writeDiagram(insertSteps(createDiagram(), [saved, pending], 0))))
   );
   expect(read?.readOnly).toBe(false);
   expect(read?.document.steps[0]).toMatchObject({

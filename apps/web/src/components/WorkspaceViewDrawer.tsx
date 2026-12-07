@@ -192,7 +192,11 @@ export function WorkspaceViewDrawer() {
                   standing. The dock gives every panel one for the same reason (see
                   `withPanelErrorBoundary`).
                 */}
-                <ErrorBoundary key={activePane.id} surface={`drawer:${activePane.id}`} variant="pane">
+                <ErrorBoundary
+                  key={activePane.id}
+                  surface={`drawer:${activePane.id}`}
+                  variant="pane"
+                >
                   <Body />
                 </ErrorBoundary>
               </div>

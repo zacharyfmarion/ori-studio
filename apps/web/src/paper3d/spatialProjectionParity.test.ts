@@ -35,7 +35,11 @@ const solution: SpatialSpreadSolution = {
   constraint_residual: 0,
   mean_gap: 0.1,
   max_order_violation: 0,
-  displacements: prepared.source.positions.map((_, i) => [0.02 * (i % 3), -0.01 * i, 0.015 * ((i + 1) % 4)]),
+  displacements: prepared.source.positions.map((_, i) => [
+    0.02 * (i % 3),
+    -0.01 * i,
+    0.015 * ((i + 1) % 4),
+  ]),
 };
 const rest = spatialRestMesh(model, prepared);
 /** The spread mesh as Edit and Pose build it: rest positions plus a unit displacement. */
@@ -60,7 +64,11 @@ const frames: { width: number; height: number; principal?: [number, number] }[] 
   { width: 333, height: 777, principal: [40, -300] },
 ];
 /** As the worker builds it for a window: the mesh's fit, the frame-filling zoom. */
-const cameraFor = (mesh: Folded3dMesh, view: OrbitView, frame: (typeof frames)[number]): CameraUniforms =>
+const cameraFor = (
+  mesh: Folded3dMesh,
+  view: OrbitView,
+  frame: (typeof frames)[number]
+): CameraUniforms =>
   cameraUniforms(
     { ...view, zoom: view.zoom * folded3dFrameFillZoom(frame.width, frame.height) },
     mesh.center,
@@ -69,7 +77,8 @@ const cameraFor = (mesh: Folded3dMesh, view: OrbitView, frame: (typeof frames)[n
     frame.height,
     frame.principal
   );
-const cameras = (mesh: Folded3dMesh) => views.flatMap((view) => frames.map((frame) => cameraFor(mesh, view, frame)));
+const cameras = (mesh: Folded3dMesh) =>
+  views.flatMap((view) => frames.map((frame) => cameraFor(mesh, view, frame)));
 const vertex = (positions: Float32Array, v: number): [number, number, number] => [
   positions[3 * v]!,
   positions[3 * v + 1]!,
@@ -88,7 +97,9 @@ describe('the spatial projection agrees with the GPU', () => {
       for (let c = 0; c < corners.length; c++) {
         const v = rest.topology.faceIndices[c]!;
         expect(corners[c]!.weights[c % 3]).toBe(1);
-        const gpu = shaderScreenPoint(vertex(rest.positions, v), camera, { perspectiveDepth: true });
+        const gpu = shaderScreenPoint(vertex(rest.positions, v), camera, {
+          perspectiveDepth: true,
+        });
         expect(Math.abs(projected.positions[c]![0] - gpu.x)).toBeLessThan(PIXEL);
         expect(Math.abs(projected.positions[c]![1] - gpu.y)).toBeLessThan(PIXEL);
       }
@@ -132,7 +143,10 @@ describe('the spatial projection agrees with the GPU', () => {
           [rest.topology.edgeIndices[2 * e]!, line.a],
           [rest.topology.edgeIndices[2 * e + 1]!, line.b],
         ] as const) {
-          const gpu = shaderScreenPoint(vertex(rest.positions, end), camera, { pass: 'edge', perspectiveDepth: true });
+          const gpu = shaderScreenPoint(vertex(rest.positions, end), camera, {
+            pass: 'edge',
+            perspectiveDepth: true,
+          });
           expect(Math.abs(at[0] - gpu.x)).toBeLessThan(PIXEL);
           expect(Math.abs(at[1] - gpu.y)).toBeLessThan(PIXEL);
         }
@@ -145,7 +159,10 @@ describe('the spatial projection agrees with the GPU', () => {
       // The CPU poses the positions, as a capture of a spread state does.
       const posed: Folded3dMesh = {
         ...spreadBase,
-        positions: Float32Array.from(spreadBase.positions, (v, i) => v + amount * spreadBase.displacement![i]!),
+        positions: Float32Array.from(
+          spreadBase.positions,
+          (v, i) => v + amount * spreadBase.displacement![i]!
+        ),
       };
       for (const camera of cameras(spreadBase)) {
         const { projected } = projectSpatialMesh(posed, camera);
@@ -191,10 +208,9 @@ describe('a pane that pans', () => {
     for (const { centred, shifted } of pairs) {
       const { projected } = projectSpatialMesh(rest, centred);
       for (const ids of projected.triangles) {
-        const point = ([0, 1] as const).map((axis) => ids.reduce((n, v) => n + projected.positions[v]![axis] / 3, 0)) as [
-          number,
-          number,
-        ];
+        const point = ([0, 1] as const).map((axis) =>
+          ids.reduce((n, v) => n + projected.positions[v]![axis] / 3, 0)
+        ) as [number, number];
         const a = pickSpatialMesh(rest, centred, point);
         const b = pickSpatialMesh(rest, shifted, [point[0] + offset[0], point[1] + offset[1]]);
         expect(b?.face).toBe(a?.face);

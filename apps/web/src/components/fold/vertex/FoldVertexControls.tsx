@@ -22,7 +22,12 @@ export function FoldVertexDirection({ controls }: { controls: FoldVertexControls
       {kind && <FoldKindChoiceRow<FoldSwivelKind> kind={kind} />}
       {/* A swivel's only while it has a way to choose. */}
       {direction && (
-        <FieldRow label={direction.label} kind="segmented" divider={false} disabled={direction.disabled}>
+        <FieldRow
+          label={direction.label}
+          kind="segmented"
+          divider={false}
+          disabled={direction.disabled}
+        >
           <SegmentedControl<FoldDirection>
             size="sm"
             aria-label={direction.label}
@@ -61,7 +66,12 @@ export function FoldVertexChoices({ controls }: { controls: FoldVertexControls }
       {/* A swivel whose crease runs on to another folded edge: the second swivel there, made with it. */}
       {otherEnd && (
         <>
-          <FieldRow label={otherEnd.label} kind="static" divider={false} disabled={otherEnd.disabled}>
+          <FieldRow
+            label={otherEnd.label}
+            kind="static"
+            divider={false}
+            disabled={otherEnd.disabled}
+          >
             <Button
               size="sm"
               variant="secondary"

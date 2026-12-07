@@ -72,7 +72,11 @@ export function foldMergeLayout(
       const [a, b] = parts[p - 1]!;
       const [, c] = parts[p]!;
       const kind = runRelation(group, a, c);
-      if (kind) offers.set(group.steps[b]!, { key: boundaryKey(group.steps[b]!, group.steps[b + 1]!), kind });
+      if (kind)
+        offers.set(group.steps[b]!, {
+          key: boundaryKey(group.steps[b]!, group.steps[b + 1]!),
+          kind,
+        });
     }
   }
   for (const run of repeats) {
@@ -97,7 +101,10 @@ export interface FoldDrawnSource {
  * inside a run it made one step joined, every place between two steps it
  * made apart split. A place it says nothing of is absent.
  */
-export function diagramJoins(sources: readonly FoldDrawnSource[], path: readonly string[]): Map<string, boolean> {
+export function diagramJoins(
+  sources: readonly FoldDrawnSource[],
+  path: readonly string[]
+): Map<string, boolean> {
   const at = new Map(path.map((id, index) => [id, index]));
   const alone = new Set<number>();
   const joins = new Map<string, boolean>();
@@ -114,7 +121,8 @@ export function diagramJoins(sources: readonly FoldDrawnSource[], path: readonly
     for (let k = first + 1; k <= last; k += 1) joins.set(boundaryKey(path[k - 1]!, path[k]!), true);
   }
   for (const k of alone) {
-    if (alone.has(k + 1) && !joins.has(boundaryKey(path[k]!, path[k + 1]!))) joins.set(boundaryKey(path[k]!, path[k + 1]!), false);
+    if (alone.has(k + 1) && !joins.has(boundaryKey(path[k]!, path[k + 1]!)))
+      joins.set(boundaryKey(path[k]!, path[k + 1]!), false);
   }
   return joins;
 }

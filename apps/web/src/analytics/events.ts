@@ -102,6 +102,12 @@ export type FoldStepAngleInput = 'slider' | 'typed';
 export type FoldStepPlane = 'table' | 'raised';
 
 /**
+ * Which paper a Repeat folds (`repeat_paper`, since 2026-12-02): `3d` where it
+ * folds from, passes through or lands a 3D state, else `flat`.
+ */
+export type FoldRepeatPaper = 'flat' | '3d';
+
+/**
  * How a Fold vertex fold named what it takes (`fold step added`, since
  * 2026-10-12): a petal fold's hinge — a crease already there, or its two
  * ends, which the fold creases (`hinge`) — and a swivel's form, by its edge
@@ -459,6 +465,13 @@ export type DiagramPoseAction =
  */
 export type DiagramPictureSide = 'front' | 'back';
 
+/**
+ * How a step's turn was set on the Rotation slider, for `diagram picture
+ * posed`'s `rotate_to`: on a stop the slider snapped to, elsewhere on the
+ * slider (dragged, or stepped by a key), or an angle typed.
+ */
+export type DiagramTurnedBy = 'stop' | 'slider' | 'typed';
+
 /** How a flat fold's layers are spread (13g): stepped by depth, or DEFOX's affine opening. */
 export type DiagramSpreadKind = 'depth' | 'affine';
 
@@ -536,6 +549,25 @@ export type DiagramShowAsName = 'crease_pattern' | 'folded' | 'simulated';
  * switch is counted by `diagram picture posed`.
  */
 export type DiagramShowAsVia = 'pane' | 'picker' | 'card' | 'duplicate';
+
+/**
+ * Where a step started its flat pose afresh, offered the step before it to
+ * carry from: linked shown Folded (`link`), Show as Folded outside Pose
+ * (`show_as`), or Pose's own Folded (`pose`).
+ */
+export type DiagramPoseCarryVia = 'link' | 'show_as' | 'pose';
+
+/**
+ * How a carry went: `carried`, or why the step kept the pose it was asked
+ * for — the papers differ in size, too little of the paper stayed where it
+ * was, or the step before is not a flat fold, keeps no faces on the paper, or
+ * sits past a newer build's card.
+ */
+export type DiagramPoseCarryResult =
+  'carried' | 'paper_size' | 'too_little_kept' | 'not_flat' | 'no_faces' | 'unknown_turn';
+
+/** The share of the paper a carried pose keeps where it was, bucketed. */
+export type DiagramPoseCarryKept = '<50%' | '<90%' | '<100%' | '100%';
 
 /**
  * The workspace a diagram step's Open in… went to: its pattern in Edit, its
@@ -624,6 +656,7 @@ export type DiagramPageSetting =
   | 'path_width'
   | 'path_color'
   | 'first_page_side'
+  | 'flow_continuation'
   | 'title'
   | 'page_numbers'
   | 'first_page'
@@ -1802,6 +1835,12 @@ export const ANALYTICS_EVENTS = {
   foldRepeatRebuilt: 'fold repeat rebuilt',
   /** A refusal shown to the folder, by the engine's stable `code`; a Repeat's also says `op_kind: repeat`. */
   foldRefused: 'fold refused',
+  /**
+   * A refused line's last click made again on another target, the clicks
+   * before it kept: the tool in hand, and the refusal's `code` as `fold
+   * refused` sent it. Whether folders try past a refusal rather than start over.
+   */
+  foldLineRetried: 'fold line retried',
   /** More than one answer for the folder to choose between: `choice_kind`, and how many, bucketed. */
   foldChoiceOffered: 'fold choice offered',
   /** A layer-order review ended: accepted or cancelled, from a tool or Import CP's chooser, with how many orders, bucketed. */
@@ -1857,6 +1896,8 @@ export const ANALYTICS_EVENTS = {
   diagramStepOpened: 'diagram step opened',
   /** An uploaded picture turned or flipped from the step detail or the Step pane. */
   diagramPicturePosed: 'diagram picture posed',
+  /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */
+  diagramPoseCarried: 'diagram pose carried',
   /** Pose's play button over a Simulated step saved before it settled: the solver let go on from there. */
   diagramSimulationResumed: 'diagram simulation resumed',
   /** An annotation drawn on a step's picture, by the tool that drew it. */

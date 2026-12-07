@@ -20,9 +20,13 @@ export function usePlacementReflowNotice(): void {
     const loadId = useWorkspaceStore.getState().diagramLoadId;
     const { entry } = settled;
     toast.message(
-      t('toasts:diagram.placementsReflowed', 'Moved steps returned to automatic placement: {{count}}', {
-        count: settled.count,
-      }),
+      t(
+        'toasts:diagram.placementsReflowed',
+        'Moved steps returned to automatic placement: {{count}}',
+        {
+          count: settled.count,
+        }
+      ),
       {
         id: REFLOW_TOAST,
         // Frames sent home as a diagram opened went with no edit to undo; said outright, as a toast updated keeps
@@ -33,11 +37,12 @@ export function usePlacementReflowNotice(): void {
                 label: t('common:actions.undo', 'Undo'),
                 onClick: () => {
                   const state = useWorkspaceStore.getState();
-                  if (state.diagramLoadId === loadId && state.diagramHistory.past.at(-1) === entry) state.undoDiagram();
+                  if (state.diagramLoadId === loadId && state.diagramHistory.past.at(-1) === entry)
+                    state.undoDiagram();
                 },
               }
             : undefined,
-      },
+      }
     );
   }, [settled, t]);
 }

@@ -38,7 +38,9 @@ async function main() {
       const imageBase64 = await readFile(inputPath, 'base64');
       const result = await runSample(page, sample, imageBase64, options);
       if (!result.ok) {
-        process.stdout.write(`${JSON.stringify({ id: sample.id, ok: false, error: result.error })}\n`);
+        process.stdout.write(
+          `${JSON.stringify({ id: sample.id, ok: false, error: result.error })}\n`
+        );
         continue;
       }
       for (const stage of result.stages) {
@@ -58,7 +60,11 @@ async function main() {
           ...stage.report,
           manifest_id: result.manifest?.id ?? null,
         };
-        await writeFile(foldPath, `${JSON.stringify(JSON.parse(stage.fold_json), null, 2)}\n`, 'utf8');
+        await writeFile(
+          foldPath,
+          `${JSON.stringify(JSON.parse(stage.fold_json), null, 2)}\n`,
+          'utf8'
+        );
         await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
         const row = {
           id: sample.id,
@@ -110,7 +116,11 @@ async function main() {
       samples: rows,
       browser_errors: browserErrors,
     };
-    await writeFile(resolve(stageDir, 'run_manifest.json'), `${JSON.stringify(runManifest, null, 2)}\n`, 'utf8');
+    await writeFile(
+      resolve(stageDir, 'run_manifest.json'),
+      `${JSON.stringify(runManifest, null, 2)}\n`,
+      'utf8'
+    );
   }
 
   await writeFile(
@@ -144,7 +154,9 @@ async function runSample(page, sample, imageBase64, options) {
         const blob = new Blob([bytes], { type: 'image/png' });
         const bitmap = await createImageBitmap(blob);
         if (bitmap.width !== imageSize || bitmap.height !== imageSize) {
-          throw new Error(`Expected ${imageSize}x${imageSize}, got ${bitmap.width}x${bitmap.height}`);
+          throw new Error(
+            `Expected ${imageSize}x${imageSize}, got ${bitmap.width}x${bitmap.height}`
+          );
         }
         const canvas = document.createElement('canvas');
         canvas.width = bitmap.width;

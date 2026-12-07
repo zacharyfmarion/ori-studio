@@ -42,6 +42,7 @@ export async function resetStepHeldFace(stepId: string): Promise<boolean> {
     ...layerOrderOf(source),
   });
   sayCaptureOutcome(outcome);
-  if (outcome.status === 'captured' && outcome.changed) trackHeldFaceChanged({ via: 'diagram_step_reset' });
+  if (outcome.status === 'captured' && outcome.changed)
+    trackHeldFaceChanged({ via: 'diagram_step_reset' });
   return outcome.status === 'captured';
 }

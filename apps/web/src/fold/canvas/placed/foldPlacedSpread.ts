@@ -37,5 +37,8 @@ export function foldPlacedSpreadAmount(spread: LayerSpreadOptions | null): numbe
 export function foldPosedMesh(mesh: Folded3dMesh, amount: number): Folded3dMesh {
   const field = mesh.displacement;
   if (!field || amount === 0) return mesh;
-  return { ...mesh, positions: Float32Array.from(mesh.positions, (v, i) => v + amount * field[i]!) };
+  return {
+    ...mesh,
+    positions: Float32Array.from(mesh.positions, (v, i) => v + amount * field[i]!),
+  };
 }

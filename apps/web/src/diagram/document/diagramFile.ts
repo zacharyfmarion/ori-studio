@@ -34,7 +34,8 @@ import { readSpreadPresentation } from '../../layer-spread/presentation';
  *   that setting's *legacy* value — the value that draws the page as that
  *   build drew it — never as today's default, which only a new diagram takes
  *   (`PAGE_SETTINGS` in `pageSettings.ts`: both, in one table, so a default is
- *   changed in one line).
+ *   changed in one line). New diagrams write `page.flowContinuation` explicitly. Files that
+ *   predate the setting retain its absence on save until the author chooses a different flow.
  *   - **Adding a setting:** give it a default and a legacy value in that
  *     table. Its legacy value reproduces how pages were drawn before it
  *     existed, and never changes once a build that knows it has shipped.
@@ -68,11 +69,23 @@ import { readLayerSpread } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { DiagramWhiteArrowWidth } from '../../lib/stepDiagram/diagramInk';
 import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { readRegionReference } from '../../cp-workspace/regions/regionReference';
-import { isNewerSheetThumbnail, readSheetThumbnail, type SheetThumbnail } from '../../cp-workspace/sheets/sheetThumbnail';
+import {
+  isNewerSheetThumbnail,
+  readSheetThumbnail,
+  type SheetThumbnail,
+} from '../../cp-workspace/sheets/sheetThumbnail';
 import { NEWER, finiteNumber, hasNewerKey, isRecord, readEntries } from '../../lib/documentFile';
-import { isNewerDocumentPaperStyle, readDocumentPaperStyle } from '../../lib/paper/documentPaperStyle';
+import {
+  isNewerDocumentPaperStyle,
+  readDocumentPaperStyle,
+} from '../../lib/paper/documentPaperStyle';
 import { isNewerPaperScene, readPaperScene } from '../../lib/paper/paperSceneValidate';
-import { isTurnDegreesPrecise, readTurnRotation, TURN_DIRECTIONS, TURN_ROTATION_KEYS } from '../../lib/steps/turn';
+import {
+  isTurnDegreesPrecise,
+  readTurnRotation,
+  TURN_DIRECTIONS,
+  TURN_ROTATION_KEYS,
+} from '../../lib/steps/turn';
 import { xmlText } from '../../lib/xmlEscape';
 import {
   PICTURE_REACH,
@@ -121,6 +134,7 @@ import {
   DIAGRAM_FOLD_SHOW_AS,
   DIAGRAM_FORMAT_VERSION,
   DIAGRAM_PAGE_SIDES,
+  FLOW_CONTINUATIONS,
   DIAGRAM_SHOW_AS,
   FIRST_PAGE_NUMBER_RANGE,
   FLOW_BANDS_RANGE,
@@ -202,7 +216,13 @@ import {
 } from './diagramDocument';
 import { readPageArrangements, writePageArrangements } from './pageArrangements';
 import { validateStepDiagramModel } from './stepDiagramModelFile';
-import { normalizeStepPlace, PLACE_OFFSETS, placeOffset, placeScale, placeTextWidth } from './stepPlace';
+import {
+  normalizeStepPlace,
+  PLACE_OFFSETS,
+  placeOffset,
+  placeScale,
+  placeTextWidth,
+} from './stepPlace';
 
 /** A diagram read from a file. */
 export interface ReadDiagram {
@@ -252,16 +272,25 @@ export function readDiagram(value: unknown, options: ReadDiagramOptions = {}): R
     hanStyle: readHanStyle(value.hanStyle),
     style: readStyle(value.style),
     page: normalizePageSetup(value.page),
+    ...(!isRecord(value.page) || !Object.hasOwn(value.page, 'flowContinuation')
+      ? { implicitSpreadFlow: true as const }
+      : {}),
     steps,
     assets,
-    ...(Object.keys(arranged.arrangements).length > 0 ? { pageArrangements: arranged.arrangements } : {}),
-    ...(Object.keys(titleBlock.content).length > 0 ? { titleBlockContent: titleBlock.content } : {}),
+    ...(Object.keys(arranged.arrangements).length > 0
+      ? { pageArrangements: arranged.arrangements }
+      : {}),
+    ...(Object.keys(titleBlock.content).length > 0
+      ? { titleBlockContent: titleBlock.content }
+      : {}),
     ...(newer ? { newer } : {}),
   };
   // The entries only a newer build's writing names go back with it, as they came.
   const carried = thumbnails.carriedBy(carriedJson(document));
   return {
-    document: carried ? { ...document, newer: { ...document.newer, thumbnails: carried } } : document,
+    document: carried
+      ? { ...document, newer: { ...document.newer, thumbnails: carried } }
+      : document,
     readOnly: formatVersion > DIAGRAM_FORMAT_VERSION,
     raw: value,
   };
@@ -298,6 +327,7 @@ const PAGE_ENUMS: Record<string, readonly string[]> = {
   orientation: ['portrait', 'landscape'],
   layout: ['grid', 'flow'],
   firstPageSide: DIAGRAM_PAGE_SIDES,
+  flowContinuation: FLOW_CONTINUATIONS,
   // A word other than `auto`; a count is a number, read within its range below.
   flowBands: ['auto'],
 };
@@ -335,12 +365,18 @@ function readNewerFields(
   pageArrangements: Record<string, unknown>,
   titleBlockContent: Record<string, unknown>
 ): DiagramNewerFields | undefined {
-  const fields = Object.fromEntries(Object.entries(value).filter(([key]) => !DOCUMENT_KEYS.has(key)));
+  const fields = Object.fromEntries(
+    Object.entries(value).filter(([key]) => !DOCUMENT_KEYS.has(key))
+  );
   const page = readNewerPage(value.page);
   const newer: DiagramNewerFields = {
     ...(Object.keys(fields).length > 0 ? { fields } : {}),
-    ...(typeof value.hanStyle === 'string' && !HAN_STYLES.includes(value.hanStyle) ? { hanStyle: value.hanStyle } : {}),
-    ...(isRecord(value.style) && isNewerDocumentPaperStyle(value.style) ? { style: value.style } : {}),
+    ...(typeof value.hanStyle === 'string' && !HAN_STYLES.includes(value.hanStyle)
+      ? { hanStyle: value.hanStyle }
+      : {}),
+    ...(isRecord(value.style) && isNewerDocumentPaperStyle(value.style)
+      ? { style: value.style }
+      : {}),
     ...(page ? { page } : {}),
     ...(Object.keys(pageArrangements).length > 0 ? { pageArrangements } : {}),
     ...(Object.keys(titleBlockContent).length > 0 ? { titleBlockContent } : {}),
@@ -348,26 +384,32 @@ function readNewerFields(
   return Object.keys(newer).length > 0 ? newer : undefined;
 }
 
-
 /** The page fields of {@link readNewerFields}, under their keys; none when every one reads. */
 function readNewerPage(value: unknown): Record<string, unknown> | undefined {
   if (!isRecord(value)) return undefined;
   const page: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(value)) {
     if (!PAGE_KEYS.has(key)) page[key] = entry;
-    else if (Object.hasOwn(PAGE_ENUMS, key) && isNewerWord(entry, PAGE_ENUMS[key]!)) page[key] = entry;
-    else if (Object.hasOwn(PAGE_RANGES, key) && isPastRange(entry, PAGE_RANGES[key]!)) page[key] = entry;
+    else if (Object.hasOwn(PAGE_ENUMS, key) && isNewerWord(entry, PAGE_ENUMS[key]!))
+      page[key] = entry;
+    else if (Object.hasOwn(PAGE_RANGES, key) && isPastRange(entry, PAGE_RANGES[key]!))
+      page[key] = entry;
   }
   // A colour this build cannot read — another notation, a colour with alpha — is a newer build's.
-  if (typeof value.pathColor === 'string' && readHexColor(value.pathColor) === null) page.pathColor = value.pathColor;
+  if (typeof value.pathColor === 'string' && readHexColor(value.pathColor) === null)
+    page.pathColor = value.pathColor;
   const numbers = value.pageNumbers;
-  if (isRecord(numbers) && (hasNewerKey(numbers, PAGE_NUMBERS_KEYS) || isPastRange(numbers.first, FIRST_PAGE_NUMBER_RANGE))) {
+  if (
+    isRecord(numbers) &&
+    (hasNewerKey(numbers, PAGE_NUMBERS_KEYS) || isPastRange(numbers.first, FIRST_PAGE_NUMBER_RANGE))
+  ) {
     page.pageNumbers = numbers;
   }
   const titleBlock = value.titleBlock;
   if (
     isRecord(titleBlock) &&
-    (hasNewerKey(titleBlock, TITLE_BLOCK_KEYS) || isPastRange(titleBlock.heightShare, TITLE_BLOCK_SHARE_RANGE))
+    (hasNewerKey(titleBlock, TITLE_BLOCK_KEYS) ||
+      isPastRange(titleBlock.heightShare, TITLE_BLOCK_SHARE_RANGE))
   ) {
     page.titleBlock = titleBlock;
   }
@@ -403,7 +445,8 @@ function readTitleBlockContent(
   value: unknown,
   assets: Record<string, DiagramAsset>
 ): { content: DiagramTitleBlockContent; newer: Record<string, unknown> } {
-  const content: { -readonly [K in keyof DiagramTitleBlockContent]: DiagramTitleBlockContent[K] } = {};
+  const content: { -readonly [K in keyof DiagramTitleBlockContent]: DiagramTitleBlockContent[K] } =
+    {};
   const newer: Record<string, unknown> = {};
   if (!isRecord(value)) return { content, newer };
   let byline: string | undefined;
@@ -419,7 +462,8 @@ function readTitleBlockContent(
     } else if (key === 'subtitle' || key === 'note') {
       // One of a kind this build has no name for — a richer text — is a newer build's: none here, and carried.
       if (isRecord(part) && typeof part.kind === 'string') newer[key] = part;
-      const text = typeof part === 'string' ? (key === 'subtitle' ? titleBlockLine(part) : xmlText(part)) : '';
+      const text =
+        typeof part === 'string' ? (key === 'subtitle' ? titleBlockLine(part) : xmlText(part)) : '';
       if (text.trim() !== '') content[key] = text;
     } else if (key === 'credits') {
       const read = readTitleBlockCredits(part);
@@ -428,7 +472,10 @@ function readTitleBlockContent(
     } else if (key === 'modelSize' || key === 'patternSize') {
       if (typeof part !== 'number' || !Number.isFinite(part)) continue;
       if (isPastRange(part, TITLE_BLOCK_ART_SIZE_RANGE)) newer[key] = part;
-      content[key] = Math.min(TITLE_BLOCK_ART_SIZE_RANGE.max, Math.max(TITLE_BLOCK_ART_SIZE_RANGE.min, part));
+      content[key] = Math.min(
+        TITLE_BLOCK_ART_SIZE_RANGE.max,
+        Math.max(TITLE_BLOCK_ART_SIZE_RANGE.min, part)
+      );
     } else if (key === 'bandColor') {
       // A look: one that is no `#rrggbb` colour reads as none, the band following the paper's colour.
       const color = readHexColor(part);
@@ -445,7 +492,10 @@ function readTitleBlockContent(
 }
 
 /** The credits this build reads, in order — a value of a kind it does not know as empty — and whether a newer build's are among them. */
-function readTitleBlockCredits(value: unknown): { credits: DiagramTitleBlockCredit[]; newer: boolean } {
+function readTitleBlockCredits(value: unknown): {
+  credits: DiagramTitleBlockCredit[];
+  newer: boolean;
+} {
   const credits: DiagramTitleBlockCredit[] = [];
   let newer = false;
   for (const entry of Array.isArray(value) ? value : []) {
@@ -462,7 +512,9 @@ function readTitleBlockCredits(value: unknown): { credits: DiagramTitleBlockCred
 function readCreditValue(value: unknown): DiagramTitleBlockCreditValue | 'newer' | null {
   if (typeof value === 'string') return value;
   if (!isRecord(value) || typeof value.kind !== 'string') return null;
-  return value.kind === 'step-count' && !hasNewerKey(value, STEP_COUNT_KEYS) ? { kind: 'step-count' } : 'newer';
+  return value.kind === 'step-count' && !hasNewerKey(value, STEP_COUNT_KEYS)
+    ? { kind: 'step-count' }
+    : 'newer';
 }
 
 /** A part's source: this build's, a newer build's (`'newer'`), or null for one that does not read. */
@@ -497,10 +549,14 @@ function readTitleBlockPatternSource(
 }
 
 /** A finite number outside `range`: a newer build's, which reads further. */
-function isPastRange(value: unknown, range: { readonly min: number; readonly max: number }): boolean {
-  return typeof value === 'number' && Number.isFinite(value) && (value < range.min || value > range.max);
+function isPastRange(
+  value: unknown,
+  range: { readonly min: number; readonly max: number }
+): boolean {
+  return (
+    typeof value === 'number' && Number.isFinite(value) && (value < range.min || value > range.max)
+  );
 }
-
 
 const HAN_STYLES: readonly string[] = ['sc', 'tc', 'jp', 'kr'];
 
@@ -531,7 +587,7 @@ export function writeDiagram(
     title: document.title,
     hanStyle: newer?.hanStyle ?? document.hanStyle,
     style: newer?.style ?? snapshotDiagramStyle(document.style),
-    page: { ...writePageSetup(document.page), ...newer?.page },
+    page: { ...writePageSetup(document), ...newer?.page },
     ...writeTitleBlockContent(document.titleBlockContent, newer?.titleBlockContent),
     steps,
     assets: Object.fromEntries(
@@ -572,7 +628,8 @@ class ThumbnailWriter {
     if (known !== undefined) return known;
     const base = `thumb-${digest(json)}`;
     let key = base;
-    for (let suffix = 2; this.entries.has(key) && this.entries.get(key) !== json; suffix += 1) key = `${base}-${suffix}`;
+    for (let suffix = 2; this.entries.has(key) && this.entries.get(key) !== json; suffix += 1)
+      key = `${base}-${suffix}`;
     this.entries.set(key, json);
     this.keys.set(json, key);
     return key;
@@ -581,7 +638,11 @@ class ThumbnailWriter {
   /** The table, sorted by key so a save writes it one way; none when no step names one. */
   table(): { thumbnails?: Record<string, unknown> } {
     if (this.entries.size === 0) return {};
-    return { thumbnails: Object.fromEntries([...this.entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) };
+    return {
+      thumbnails: Object.fromEntries(
+        [...this.entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      ),
+    };
   }
 }
 
@@ -613,16 +674,18 @@ export function thumbnailJson(thumbnail: SheetThumbnail): string {
  * reaches only new diagrams, and a saved page is drawn and packed as it was.
  * A file that does not say one was written before this build knew it, or
  * before every setting was written (2026-10-12), and reads as its legacy
- * value (`normalizePageSetup`).
+ * value (`normalizePageSetup`). A legacy file's implicit spread flow keeps its original encoding.
  */
-function writePageSetup(page: DiagramPageSetup): Record<string, unknown> {
+function writePageSetup({ page, implicitSpreadFlow }: DiagramDocument): Record<string, unknown> {
   const whole = (key: keyof DiagramPageSetup): unknown =>
     key === 'pageNumbers'
       ? { enabled: page.pageNumbers.enabled, first: page.pageNumbers.first }
       : key === 'titleBlock'
         ? { enabled: page.titleBlock.enabled, heightShare: page.titleBlock.heightShare }
         : page[key];
-  return Object.fromEntries(PAGE_SETTING_KEYS.map((key) => [key, whole(key)]));
+  const result = Object.fromEntries(PAGE_SETTING_KEYS.map((key) => [key, whole(key)]));
+  if (implicitSpreadFlow && page.flowContinuation === 'spread') delete result.flowContinuation;
+  return result;
 }
 
 /**
@@ -636,7 +699,8 @@ function writeTitleBlockContent(
 ): { titleBlockContent?: Record<string, unknown> } {
   const parts: Record<string, unknown> = {};
   for (const key of TITLE_BLOCK_PARTS) {
-    const part = carried?.[key] ?? (key === 'credits' ? content?.credits?.map(writeCredit) : content?.[key]);
+    const part =
+      carried?.[key] ?? (key === 'credits' ? content?.credits?.map(writeCredit) : content?.[key]);
     if (part !== undefined) parts[key] = part;
   }
   for (const [key, part] of Object.entries(carried ?? {})) {
@@ -646,7 +710,10 @@ function writeTitleBlockContent(
 }
 
 function writeCredit(credit: DiagramTitleBlockCredit): Record<string, unknown> {
-  return { label: credit.label, value: typeof credit.value === 'string' ? credit.value : { kind: credit.value.kind } };
+  return {
+    label: credit.label,
+    value: typeof credit.value === 'string' ? credit.value : { kind: credit.value.kind },
+  };
 }
 
 function writeStep(step: DiagramEntry, thumbnails: ThumbnailWriter): Record<string, unknown> {
@@ -683,7 +750,9 @@ function writeSource(source: DiagramStepSource | null, thumbnails: ThumbnailWrit
 
 /** A picture as written: a References card's model as one string, so the file is not a line per coordinate. */
 function writePicture(picture: DiagramPicture | null): unknown {
-  return picture?.kind === 'step-diagram' ? { ...picture, model: JSON.stringify(picture.model) } : picture;
+  return picture?.kind === 'step-diagram'
+    ? { ...picture, model: JSON.stringify(picture.model) }
+    : picture;
 }
 
 /**
@@ -783,7 +852,12 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(imported !== undefined ? { imported } : {}),
     // From end to end, as a reader expects it.
     ...(behind !== undefined
-      ? { behind: { ...(behind.from !== undefined ? { from: behind.from } : {}), ...(behind.to !== undefined ? { to: behind.to } : {}) } }
+      ? {
+          behind: {
+            ...(behind.from !== undefined ? { from: behind.from } : {}),
+            ...(behind.to !== undefined ? { to: behind.to } : {}),
+          },
+        }
       : {}),
   };
 }
@@ -802,13 +876,33 @@ function writeAsset(asset: DiagramAsset): Record<string, unknown> {
   if (!isKnownAsset(asset)) return asset.unknown;
   switch (asset.kind) {
     case 'svg':
-      return { id: asset.id, kind: 'svg', svg: asset.svg, widthPx: asset.widthPx, heightPx: asset.heightPx, bytes: asset.bytes };
+      return {
+        id: asset.id,
+        kind: 'svg',
+        svg: asset.svg,
+        widthPx: asset.widthPx,
+        heightPx: asset.heightPx,
+        bytes: asset.bytes,
+      };
     case 'raster':
-      return { id: asset.id, kind: 'raster', src: asset.src, widthPx: asset.widthPx, heightPx: asset.heightPx, bytes: asset.bytes };
+      return {
+        id: asset.id,
+        kind: 'raster',
+        src: asset.src,
+        widthPx: asset.widthPx,
+        heightPx: asset.heightPx,
+        bytes: asset.bytes,
+      };
     case 'crease-pattern': {
       // Its lines as one string, so the file is not a line per coordinate (decision 4 of the launch review).
       const pattern = thumbnailJson(asset.pattern);
-      return { id: asset.id, kind: 'crease-pattern', name: asset.name, pattern, bytes: pattern.length };
+      return {
+        id: asset.id,
+        kind: 'crease-pattern',
+        name: asset.name,
+        pattern,
+        bytes: pattern.length,
+      };
     }
   }
 }
@@ -822,7 +916,17 @@ function writeAsset(asset: DiagramAsset): Record<string, unknown> {
  */
 const SOURCE_KEYS: Readonly<Record<DiagramStepSource['kind'], ReadonlySet<string>>> = {
   upload: new Set(['kind', 'assetId', 'rotationQuarterTurns', 'mirrored']),
-  cp: new Set(['kind', 'scope', 'fingerprint', 'drawnFingerprint', 'thumbnail', 'render', 'remembered', 'layerOrder', 'held']),
+  cp: new Set([
+    'kind',
+    'scope',
+    'fingerprint',
+    'drawnFingerprint',
+    'thumbnail',
+    'render',
+    'remembered',
+    'layerOrder',
+    'held',
+  ]),
   'references-step': new Set([
     'kind',
     'region',
@@ -861,7 +965,11 @@ const SOURCE_KEYS: Readonly<Record<DiagramStepSource['kind'], ReadonlySet<string
  * newer build's. A build before 3D read `folded-3d` as one, so it carries such
  * a step whole and locked, its stored picture shown.
  */
-const FOLD_RENDER_MODES: ReadonlySet<string> = new Set(['crease-pattern', 'folded-flat', 'folded-3d']);
+const FOLD_RENDER_MODES: ReadonlySet<string> = new Set([
+  'crease-pattern',
+  'folded-flat',
+  'folded-3d',
+]);
 /** Within a crease-pattern source: the scopes this build reads, and their fields. */
 const CP_SCOPE_KEYS: Readonly<Record<DiagramCpScope['kind'], ReadonlySet<string>>> = {
   segment: new Set(['kind', 'region']),
@@ -896,8 +1004,24 @@ const CP_RENDER_FIELDS: Readonly<Record<DiagramCpRender['mode'], ReadonlySet<str
 };
 /** The fields each kind of picture is written with, as {@link SOURCE_KEYS} are a source's. */
 const PICTURE_KEYS: Readonly<Record<DiagramPicture['kind'], ReadonlySet<string>>> = {
-  asset: new Set(['kind', 'assetId', 'paperScale', 'styleKey', 'key', 'sceneFrame', 'spreadFailed']),
-  scene: new Set(['kind', 'sceneJson', 'paperScale', 'styleKey', 'key', 'paperFaces', 'spreadFailed']),
+  asset: new Set([
+    'kind',
+    'assetId',
+    'paperScale',
+    'styleKey',
+    'key',
+    'sceneFrame',
+    'spreadFailed',
+  ]),
+  scene: new Set([
+    'kind',
+    'sceneJson',
+    'paperScale',
+    'styleKey',
+    'key',
+    'paperFaces',
+    'spreadFailed',
+  ]),
   fixed: new Set(['kind', 'svg', 'widthPx', 'heightPx', 'key']),
   'step-diagram': new Set(['kind', 'model', 'mirrored', 'key']),
 };
@@ -933,7 +1057,9 @@ function readEntry(
   env: () => SanitizeEnv,
   thumbnail: ThumbnailResolver
 ): DiagramEntry | typeof NEWER | null {
-  return Object.hasOwn(value, 'kind') ? readTurn(id, value) : readStep(id, value, assets, env, thumbnail);
+  return Object.hasOwn(value, 'kind')
+    ? readTurn(id, value)
+    : readStep(id, value, assets, env, thumbnail);
 }
 
 /**
@@ -1007,17 +1133,27 @@ function readStep(
     source: null,
     picture: null,
     // More than a step holds is a newer build's step (below), carried whole and never parsed.
-    annotations: tooManyAnnotations(value.annotations) ? [] : readAnnotations(value.annotations, reach),
+    annotations: tooManyAnnotations(value.annotations)
+      ? []
+      : readAnnotations(value.annotations, reach),
     annotatedPictureKey:
       typeof value.annotatedPictureKey === 'string' ? value.annotatedPictureKey : null,
     text: typeof value.text === 'string' ? xmlText(value.text) : '',
     breakBefore: value.breakBefore === true,
-    ...(value.importStatus === 'pending' || value.importStatus === 'failed' ? { importStatus: value.importStatus } : {}),
+    ...(value.importStatus === 'pending' || value.importStatus === 'failed'
+      ? { importStatus: value.importStatus }
+      : {}),
     // A count past the most this build lays out starts a page of that most, the step a newer build's (below).
-    ...(pageSteps === NEWER ? { pageSteps: PAGE_STEPS_RANGE.max } : typeof pageSteps === 'number' ? { pageSteps } : {}),
+    ...(pageSteps === NEWER
+      ? { pageSteps: PAGE_STEPS_RANGE.max }
+      : typeof pageSteps === 'number'
+        ? { pageSteps }
+        : {}),
   };
   const paperFaces =
-    isRecord(value.picture) && value.picture.kind === 'scene' && value.picture.paperFaces !== undefined
+    isRecord(value.picture) &&
+    value.picture.kind === 'scene' &&
+    value.picture.paperFaces !== undefined
       ? readPaperFaces(value.picture.paperFaces)
       : undefined;
   const sourceRead = readSource(value.source, assets, thumbnail);
@@ -1037,9 +1173,17 @@ function readStep(
     sourceRead.newer ||
     pictureRead.newer
   ) {
-    return { ...withPicture(framed, sourceRead.read, pictureRead.read, paperFaces), unknown: value };
+    return {
+      ...withPicture(framed, sourceRead.read, pictureRead.read, paperFaces),
+      unknown: value,
+    };
   }
-  return withPicture({ ...framed, ...readStepPlace(value.place) }, sourceRead.read, pictureRead.read, paperFaces);
+  return withPicture(
+    { ...framed, ...readStepPlace(value.place) },
+    sourceRead.read,
+    pictureRead.read,
+    paperFaces
+  );
 }
 
 /**
@@ -1079,7 +1223,11 @@ function withPicture(
     // keep as vector, kept as a bitmap; every state it shows has a layer
     // order, so there is no see-through development.
     const faces = withFittingFaces(picture, source.render, paperFaces);
-    return { ...step, source, picture: faces?.kind === 'scene' || faces?.kind === 'asset' ? faces : null };
+    return {
+      ...step,
+      source,
+      picture: faces?.kind === 'scene' || faces?.kind === 'asset' ? faces : null,
+    };
   }
   if (source?.kind === 'references-step') {
     // A References step's picture is its card's diagram, or none.
@@ -1106,7 +1254,11 @@ function withFittingFaces(
     !flat ||
     !paperFaces ||
     paperFaces === NEWER_PAPER_FACES ||
-    !paperFacesFitScene(paperFaces.faces, picture, flat.spread !== undefined && picture.spreadFailed !== true)
+    !paperFacesFitScene(
+      paperFaces.faces,
+      picture,
+      flat.spread !== undefined && picture.spreadFailed !== true
+    )
   ) {
     return picture;
   }
@@ -1136,7 +1288,10 @@ function isNewerFoldSource(value: Record<string, unknown>): boolean {
   if (newerMode(value.render) || isNewerRender(value.render)) return true;
   if (!isRecord(value.remembered)) return false;
   return Object.entries(value.remembered).some(
-    ([way, render]) => !(DIAGRAM_FOLD_SHOW_AS as readonly string[]).includes(way) || newerMode(render) || isNewerRender(render)
+    ([way, render]) =>
+      !(DIAGRAM_FOLD_SHOW_AS as readonly string[]).includes(way) ||
+      newerMode(render) ||
+      isNewerRender(render)
   );
 }
 
@@ -1163,10 +1318,13 @@ function isNewerCpSource(value: Record<string, unknown>): boolean {
 /** A region with a field this build has no name for: of its own, of its box, or of a point of its rim. */
 function isNewerRegion(value: unknown): boolean {
   if (!isRecord(value)) return false;
-  if (hasNewerKey(value, REGION_KEYS) || isNewerRecord(value.bounds, REGION_BOUNDS_KEYS)) return true;
+  if (hasNewerKey(value, REGION_KEYS) || isNewerRecord(value.bounds, REGION_BOUNDS_KEYS))
+    return true;
   return (
     Array.isArray(value.boundary) &&
-    value.boundary.some((ring) => Array.isArray(ring) && ring.some((point) => isNewerRecord(point, REGION_POINT_KEYS)))
+    value.boundary.some(
+      (ring) => Array.isArray(ring) && ring.some((point) => isNewerRecord(point, REGION_POINT_KEYS))
+    )
   );
 }
 
@@ -1174,7 +1332,10 @@ function isNewerRegion(value: unknown): boolean {
 function isNewerScope(value: unknown): boolean {
   if (!isRecord(value) || typeof value.kind !== 'string') return false;
   if (!Object.hasOwn(CP_SCOPE_KEYS, value.kind)) return true;
-  return hasNewerKey(value, CP_SCOPE_KEYS[value.kind as DiagramCpScope['kind']]) || isNewerRegion(value.region);
+  return (
+    hasNewerKey(value, CP_SCOPE_KEYS[value.kind as DiagramCpScope['kind']]) ||
+    isNewerRegion(value.region)
+  );
 }
 
 /**
@@ -1199,7 +1360,10 @@ function isNewerReferencesSource(value: Record<string, unknown>): boolean {
  * An upload source a newer build wrote: a field this build has no name for,
  * a turn past the four it draws, or an asset of a kind it does not know.
  */
-function isNewerUploadSource(value: Record<string, unknown>, assets: Record<string, DiagramAsset>): boolean {
+function isNewerUploadSource(
+  value: Record<string, unknown>,
+  assets: Record<string, DiagramAsset>
+): boolean {
   const turns = value.rotationQuarterTurns;
   return (
     hasNewerKey(value, SOURCE_KEYS.upload) ||
@@ -1223,16 +1387,28 @@ function isNewerRender(value: unknown): boolean {
   if (hasNewerKey(value, fields)) return true;
   switch (value.mode as DiagramCpRender['mode']) {
     // A snapshot past what this build keeps is a newer build's, not damage.
-    case 'defox': return typeof value.snapshot === 'string' && value.snapshot.length > DEFOX_SNAPSHOT_MAX;
+    case 'defox':
+      return typeof value.snapshot === 'string' && value.snapshot.length > DEFOX_SNAPSHOT_MAX;
     case 'crease-pattern':
       return readPatternSide(value.side) === NEWER;
     case 'folded-flat':
-      return readSpreadPresentation(value.presentation) === NEWER || readSpread(value.spread) === NEWER || isNewerWord(value.side, ['front', 'back']);
+      return (
+        readSpreadPresentation(value.presentation) === NEWER ||
+        readSpread(value.spread) === NEWER ||
+        isNewerWord(value.side, ['front', 'back'])
+      );
     case 'folded-3d':
-      return readSpatialSpread(value.spread) === NEWER || isNewerRecord(value.camera, FOLDED_FIGURE_CAMERA_KEYS) || isNewerWord(value.side, ['front', 'back']);
+      return (
+        readSpatialSpread(value.spread) === NEWER ||
+        isNewerRecord(value.camera, FOLDED_FIGURE_CAMERA_KEYS) ||
+        isNewerWord(value.side, ['front', 'back'])
+      );
     case 'simulated': {
       const foldPercent = finiteNumber(value.foldPercent);
-      return isNewerRecord(value.view, FOLDED_FIGURE_CAMERA_KEYS) || (foldPercent !== null && (foldPercent < 0 || foldPercent > 100));
+      return (
+        isNewerRecord(value.view, FOLDED_FIGURE_CAMERA_KEYS) ||
+        (foldPercent !== null && (foldPercent < 0 || foldPercent > 100))
+      );
     }
   }
 }
@@ -1250,12 +1426,16 @@ function readPatternSide(value: unknown): 'front' | 'back' | typeof NEWER | null
 function isNewerRemembered(value: unknown): boolean {
   if (!isRecord(value)) return false;
   return Object.entries(value).some(
-    ([way, render]) => !(DIAGRAM_SHOW_AS as readonly string[]).includes(way) || isNewerRender(render)
+    ([way, render]) =>
+      !(DIAGRAM_SHOW_AS as readonly string[]).includes(way) || isNewerRender(render)
   );
 }
 
 /** A source or picture naming an asset the table carries but this build cannot read. */
-function namesUnknownAsset(value: Record<string, unknown>, assets: Record<string, DiagramAsset>): boolean {
+function namesUnknownAsset(
+  value: Record<string, unknown>,
+  assets: Record<string, DiagramAsset>
+): boolean {
   if (typeof value.assetId !== 'string') return false;
   const asset = Object.hasOwn(assets, value.assetId) ? assets[value.assetId] : undefined;
   return asset !== undefined && !isKnownAsset(asset);
@@ -1331,7 +1511,8 @@ function readSource(
 ): StepPartRead<DiagramStepSource> {
   if (!isRecord(raw)) return { read: null, newer: false };
   // A link names its thumbnail by its key in the table; one from before the table holds it.
-  const value = typeof raw.thumbnail === 'string' ? { ...raw, thumbnail: thumbnail(raw.thumbnail) } : raw;
+  const value =
+    typeof raw.thumbnail === 'string' ? { ...raw, thumbnail: thumbnail(raw.thumbnail) } : raw;
   switch (value.kind) {
     case 'upload':
       return { read: readUploadSource(value, assets), newer: isNewerUploadSource(value, assets) };
@@ -1347,7 +1528,10 @@ function readSource(
 }
 
 /** An upload's source: the asset it shows, which must read, and how it is turned and flipped. */
-function readUploadSource(value: Record<string, unknown>, assets: Record<string, DiagramAsset>): DiagramStepSource | null {
+function readUploadSource(
+  value: Record<string, unknown>,
+  assets: Record<string, DiagramAsset>
+): DiagramStepSource | null {
   const assetId = value.assetId;
   if (typeof assetId !== 'string' || !hasPictureAsset(assets, assetId)) return null;
   return {
@@ -1389,7 +1573,9 @@ function readCpSource(value: Record<string, unknown>): DiagramCpSource | null {
   if (!scope || !render || !thumbnail) return null;
   if (typeof fingerprint !== 'string' || fingerprint.length === 0) return null;
   const drawnFingerprint =
-    typeof value.drawnFingerprint === 'string' && value.drawnFingerprint.length > 0 ? value.drawnFingerprint : null;
+    typeof value.drawnFingerprint === 'string' && value.drawnFingerprint.length > 0
+      ? value.drawnFingerprint
+      : null;
   const remembered = readRememberedPoses(value.remembered, render);
   const layerOrder = value.layerOrder === undefined ? null : readLayerOrderRecord(value.layerOrder);
   const held = readHeldFace(value.held);
@@ -1416,7 +1602,8 @@ function readHeldFace(value: unknown): DiagramHeldFace | null {
   if (value === 'middle') return 'middle';
   if (!isRecord(value) || !Array.isArray(value.at) || value.at.length !== 2) return null;
   const [x, y] = value.at as unknown[];
-  if (typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y)) return null;
+  if (typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y))
+    return null;
   return value.own === true ? { at: [x, y], own: true } : { at: [x, y] };
 }
 
@@ -1463,8 +1650,12 @@ function readFoldStepSource(value: Record<string, unknown>): DiagramFoldStepSour
   const { sequence, step, through, moment, path, state } = value;
   const ids = [sequence, step, path, state];
   if (ids.some((id) => typeof id !== 'string' || id.length === 0)) return null;
-  if (typeof moment !== 'string' || !(DIAGRAM_FOLD_MOMENTS as readonly string[]).includes(moment)) return null;
-  if (through !== undefined && (typeof through !== 'string' || through.length === 0 || through === step || moment !== 'before')) {
+  if (typeof moment !== 'string' || !(DIAGRAM_FOLD_MOMENTS as readonly string[]).includes(moment))
+    return null;
+  if (
+    through !== undefined &&
+    (typeof through !== 'string' || through.length === 0 || through === step || moment !== 'before')
+  ) {
     return null;
   }
   const engine = wholeNumber(value.engine);
@@ -1473,7 +1664,9 @@ function readFoldStepSource(value: Record<string, unknown>): DiagramFoldStepSour
   if (engine === null || !thumbnail || !render) return null;
   const remembered = readRememberedPoses(value.remembered, render);
   const kept = remembered
-    ? Object.fromEntries(Object.entries(remembered).filter(([, pose]) => readFoldStepRender(pose) !== null))
+    ? Object.fromEntries(
+        Object.entries(remembered).filter(([, pose]) => readFoldStepRender(pose) !== null)
+      )
     : null;
   return {
     kind: 'fold-step',
@@ -1503,7 +1696,9 @@ function readFoldStepRender(value: unknown): DiagramCpRender | null {
  * A References source as a step stores it: through the file's own reader, as
  * {@link storedCpSource} is. Null for one the reader refuses.
  */
-export function storedReferencesSource(source: DiagramReferencesSource): DiagramReferencesSource | null {
+export function storedReferencesSource(
+  source: DiagramReferencesSource
+): DiagramReferencesSource | null {
   return readReferencesSource(JSON.parse(JSON.stringify(source)) as Record<string, unknown>);
 }
 
@@ -1528,7 +1723,8 @@ function readReferencesSource(value: Record<string, unknown>): DiagramReferences
   if (!region || !thumbnail) return null;
   // Null is a sheet that could not be fingerprinted when it was sent; an empty one is not a fingerprint.
   const fingerprint = value.fingerprint;
-  if (fingerprint !== null && (typeof fingerprint !== 'string' || fingerprint.length === 0)) return null;
+  if (fingerprint !== null && (typeof fingerprint !== 'string' || fingerprint.length === 0))
+    return null;
   if (value.mode !== 'sequence' && value.mode !== 'find') return null;
   if (value.side !== 'front' && value.side !== 'back') return null;
   const settings = value.settings === null ? null : readPlanSettings(value.settings);
@@ -1565,7 +1761,12 @@ function readReferencesSource(value: Record<string, unknown>): DiagramReferences
  * way is: the step pulls every mark again, as one sent before the choice.
  */
 function readPulledMarks(value: unknown): DiagramReferencesSource['marks'] {
-  if (!isRecord(value) || typeof value.letters !== 'boolean' || typeof value.highlights !== 'boolean') return undefined;
+  if (
+    !isRecord(value) ||
+    typeof value.letters !== 'boolean' ||
+    typeof value.highlights !== 'boolean'
+  )
+    return undefined;
   return { letters: value.letters, highlights: value.highlights };
 }
 
@@ -1618,7 +1819,8 @@ function readCpRender(value: unknown): DiagramCpRender | null {
       const seen = readPatternSide(value.side);
       const flipCreases = readFlag(value.flipCreases);
       // A newer build's side made the step a newer build's before this was reached.
-      if (rotationDeg === null || seen === null || seen === NEWER || flipCreases === null) return null;
+      if (rotationDeg === null || seen === null || seen === NEWER || flipCreases === null)
+        return null;
       // The front is written as no side at all, and Flip creases off as nothing, so either read
       // said out loud is written back without it. Flip creases on the front is kept: the back brings it back.
       return {
@@ -1649,7 +1851,9 @@ function readCpRender(value: unknown): DiagramCpRender | null {
       const camera = readFoldedFigureCamera(value.camera);
       const spread = readSpatialSpread(value.spread);
       if (spread === null || spread === NEWER) return null;
-      return side && camera ? { mode: 'folded-3d', camera, side, ...(spread ? { spread } : {}) } : null;
+      return side && camera
+        ? { mode: 'folded-3d', camera, side, ...(spread ? { spread } : {}) }
+        : null;
     }
     case 'simulated': {
       const foldPercent = finiteNumber(value.foldPercent);
@@ -1688,7 +1892,10 @@ function readPicture(
   if (!Object.hasOwn(PICTURE_KEYS, value.kind)) return { read: null, newer: true };
   const kind = value.kind as DiagramPicture['kind'];
   const read = readPictureOfKind(kind, value, assets, env);
-  const newer = hasNewerKey(value, PICTURE_KEYS[kind]) || read === NEWER || (kind === 'asset' && namesUnknownAsset(value, assets));
+  const newer =
+    hasNewerKey(value, PICTURE_KEYS[kind]) ||
+    read === NEWER ||
+    (kind === 'asset' && namesUnknownAsset(value, assets));
   return { read: read === NEWER ? null : read, newer };
 }
 
@@ -1713,15 +1920,24 @@ function readPictureOfKind(
     case 'asset': {
       const assetId = value.assetId;
       if (typeof assetId !== 'string' || !hasPictureAsset(assets, assetId)) return null;
-      const styleKey = typeof value.styleKey === 'string' && value.styleKey.length <= 512 ? value.styleKey : null;
+      const styleKey =
+        typeof value.styleKey === 'string' && value.styleKey.length <= 512 ? value.styleKey : null;
       const frame = value.sceneFrame;
-      if (frame !== undefined && (
-        !Array.isArray(frame) || frame.length !== 4 ||
-        !frame.every((n) => typeof n === 'number' && Number.isFinite(n)) ||
-        !(frame[2] > 0) || !(frame[3] > 0)
-      )) return null;
+      if (
+        frame !== undefined &&
+        (!Array.isArray(frame) ||
+          frame.length !== 4 ||
+          !frame.every((n) => typeof n === 'number' && Number.isFinite(n)) ||
+          !(frame[2] > 0) ||
+          !(frame[3] > 0))
+      )
+        return null;
       return {
-        kind: 'asset', assetId, paperScale, ...(styleKey === null ? {} : { styleKey }), key,
+        kind: 'asset',
+        assetId,
+        paperScale,
+        ...(styleKey === null ? {} : { styleKey }),
+        key,
         ...(frame === undefined ? {} : { sceneFrame: frame as [number, number, number, number] }),
         ...spreadFailed,
       };
@@ -1730,7 +1946,14 @@ function readPictureOfKind(
       const read = readSceneJson(value.sceneJson);
       if (read === null || read === NEWER) return read;
       const styleKey = typeof value.styleKey === 'string' ? value.styleKey : null;
-      const picture: DiagramScenePicture = { kind: 'scene', sceneJson: read.json, paperScale, styleKey, key, ...spreadFailed };
+      const picture: DiagramScenePicture = {
+        kind: 'scene',
+        sceneJson: read.json,
+        paperScale,
+        styleKey,
+        key,
+        ...spreadFailed,
+      };
       readScenes.set(picture, read.scene);
       return picture;
     }
@@ -1827,7 +2050,13 @@ function readFixedPicture(
   // lengthens the markup. A picture this build saved loads again; one that
   // does not is carried as it came.
   if (result.svg.length > SVG_STORED_MAX_BYTES) return NEWER;
-  return { kind: 'fixed', svg: result.svg, widthPx: result.widthPx, heightPx: result.heightPx, key };
+  return {
+    kind: 'fixed',
+    svg: result.svg,
+    widthPx: result.widthPx,
+    heightPx: result.heightPx,
+    key,
+  };
 }
 
 /** Whether `id` names a picture this build reads: a crease pattern uploaded for the title block is never a step's. */
@@ -1935,7 +2164,13 @@ function readAnnotationOfKind(
   // The ends behind a flap, for a kind that has them: news before damage, as for the rest.
   const behind = readBehind(entry.behind, behindEnds(kind));
   if (behind === NEWER || behind === null) return behind;
-  const annotation: KnownDiagramAnnotation = { id, kind, from, to: [to[0], to[1]], ...(behind ? { behind } : {}) };
+  const annotation: KnownDiagramAnnotation = {
+    id,
+    kind,
+    from,
+    to: [to[0], to[1]],
+    ...(behind ? { behind } : {}),
+  };
   switch (kind) {
     case 'valley-arrow':
     case 'mountain-arrow':
@@ -1949,7 +2184,8 @@ function readAnnotationOfKind(
         const first = path[0]!.at;
         const last = path[path.length - 1]!.at;
         // The arrow's ends are its path's: one that says otherwise does not read.
-        if (first[0] !== from[0] || first[1] !== from[1] || last[0] !== to[0] || last[1] !== to[1]) return null;
+        if (first[0] !== from[0] || first[1] !== from[1] || last[0] !== to[0] || last[1] !== to[1])
+          return null;
         if (entry.back === undefined) return { ...annotation, path };
         // A fold-and-unfold arrow's return shaped by hand: a path from the tip.
         const back = readPath(entry.back, reach);
@@ -1964,7 +2200,8 @@ function readAnnotationOfKind(
         const shape = arrowShape(annotation);
         return shape.kind === 'arc' ? { ...annotation, bend: shape.bend } : annotation;
       }
-      if (typeof entry.bend !== 'number' || !Number.isFinite(entry.bend) || entry.bend === 0) return null;
+      if (typeof entry.bend !== 'number' || !Number.isFinite(entry.bend) || entry.bend === 0)
+        return null;
       return Math.abs(entry.bend) > MAX_BEND ? NEWER : { ...annotation, bend: entry.bend };
     }
     case 'white-arrow': {
@@ -1979,7 +2216,8 @@ function readAnnotationOfKind(
       // The arrow's ends are its path's: one that says otherwise does not read.
       const first = path[0]!.at;
       const last = path[path.length - 1]!.at;
-      if (first[0] !== from[0] || first[1] !== from[1] || last[0] !== to[0] || last[1] !== to[1]) return null;
+      if (first[0] !== from[0] || first[1] !== from[1] || last[0] !== to[0] || last[1] !== to[1])
+        return null;
       return { ...annotation, path, width, tail, ...(fill !== undefined ? { fill } : {}) };
     }
     case 'label': {
@@ -1991,7 +2229,15 @@ function readAnnotationOfKind(
       const sizePt = readTextSize(entry.sizePt);
       const offsetPt = readTextOffset(entry.offsetPt);
       if (text === NEWER || color === NEWER || sizePt === NEWER || offsetPt === NEWER) return NEWER;
-      if (text === null || color === null || bold === null || halo === null || sizePt === null || offsetPt === null) return null;
+      if (
+        text === null ||
+        color === null ||
+        bold === null ||
+        halo === null ||
+        sizePt === null ||
+        offsetPt === null
+      )
+        return null;
       return {
         ...annotation,
         text,
@@ -2025,11 +2271,23 @@ function readAnnotationOfKind(
       if (other === NEWER || ticks === NEWER) return NEWER;
       if (other === null || ticks === null) return null;
       const radiusMm = entry.radiusMm === undefined ? undefined : finiteNumber(entry.radiusMm);
-      if (radiusMm === null || (radiusMm !== undefined && radiusMm <= 0) || (entry.hidden !== undefined && entry.hidden !== true)) return null;
-      if (radiusMm !== undefined && (radiusMm < ANGLE_RADIUS_MM.min || radiusMm > ANGLE_RADIUS_MM.max)) return NEWER;
+      if (
+        radiusMm === null ||
+        (radiusMm !== undefined && radiusMm <= 0) ||
+        (entry.hidden !== undefined && entry.hidden !== true)
+      )
+        return null;
+      if (
+        radiusMm !== undefined &&
+        (radiusMm < ANGLE_RADIUS_MM.min || radiusMm > ANGLE_RADIUS_MM.max)
+      )
+        return NEWER;
       const mark: KnownDiagramAnnotation = {
-        ...annotation, other, ...(ticks !== undefined ? { ticks } : {}),
-        ...(radiusMm !== undefined ? { radiusMm } : {}), ...(entry.hidden === true ? { hidden: true } : {}),
+        ...annotation,
+        other,
+        ...(ticks !== undefined ? { ticks } : {}),
+        ...(radiusMm !== undefined ? { radiusMm } : {}),
+        ...(entry.hidden === true ? { hidden: true } : {}),
       };
       // Arms that make no angle mark none.
       return angleMarkArms(mark) ? mark : null;
@@ -2040,7 +2298,11 @@ function readAnnotationOfKind(
       const mirrored = readMirrored(entry.mirrored);
       if (kinks === NEWER) return NEWER;
       if (kinks === null || mirrored === null) return null;
-      return { ...annotation, ...(kinks !== undefined ? { kinks } : {}), ...(mirrored ? { mirrored: true } : {}) };
+      return {
+        ...annotation,
+        ...(kinks !== undefined ? { kinks } : {}),
+        ...(mirrored ? { mirrored: true } : {}),
+      };
     }
     case 'divisions': {
       // Its parts and its offset, which it must have, its ticks, its side,
@@ -2054,7 +2316,14 @@ function readAnnotationOfKind(
       const numbered = readNumbered(entry.numbered);
       const shortDividers = readFlag(entry.shortDividers);
       if (parts === NEWER || offset === NEWER || ticks === NEWER) return NEWER;
-      if (parts === null || offset === null || ticks === null || mirrored === null || numbered === null || shortDividers === null) {
+      if (
+        parts === null ||
+        offset === null ||
+        ticks === null ||
+        mirrored === null ||
+        numbered === null ||
+        shortDividers === null
+      ) {
         return null;
       }
       return {
@@ -2148,7 +2417,10 @@ function readAnnotationOfKind(
     case 'uncreased-line':
       return annotation;
     case 'circle': {
-      const radius = entry.radius === undefined ? undefined : readCloseUpRadius(entry.radius, unitsPerFrame(reach));
+      const radius =
+        entry.radius === undefined
+          ? undefined
+          : readCloseUpRadius(entry.radius, unitsPerFrame(reach));
       if (radius === null || radius === NEWER) return radius;
       return { ...annotation, ...(radius !== undefined ? { radius } : {}) };
     }
@@ -2252,8 +2524,16 @@ function readTextOffset(value: unknown): [number, number] | undefined | typeof N
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length !== 2) return null;
   const [dx, dy] = value as unknown[];
-  if (typeof dx !== 'number' || typeof dy !== 'number' || !Number.isFinite(dx) || !Number.isFinite(dy)) return null;
-  return Math.abs(dx) <= TEXT_OFFSET_PT_MAX && Math.abs(dy) <= TEXT_OFFSET_PT_MAX ? [dx, dy] : NEWER;
+  if (
+    typeof dx !== 'number' ||
+    typeof dy !== 'number' ||
+    !Number.isFinite(dx) ||
+    !Number.isFinite(dy)
+  )
+    return null;
+  return Math.abs(dx) <= TEXT_OFFSET_PT_MAX && Math.abs(dy) <= TEXT_OFFSET_PT_MAX
+    ? [dx, dy]
+    : NEWER;
 }
 
 /**
@@ -2280,7 +2560,10 @@ function readFill(value: unknown): 'black' | undefined | typeof NEWER | null {
  * build's; a count that is not a whole number of layers, or not a record,
  * is damage.
  */
-function readBehind(value: unknown, ends: readonly ('from' | 'to')[]): DiagramBehind | undefined | typeof NEWER | null {
+function readBehind(
+  value: unknown,
+  ends: readonly ('from' | 'to')[]
+): DiagramBehind | undefined | typeof NEWER | null {
   if (value === undefined) return undefined;
   if (!isRecord(value)) return null;
   if (Object.keys(value).some((key) => !(ends as readonly string[]).includes(key))) return NEWER;
@@ -2341,7 +2624,8 @@ function readZoomArea(
   const scale = readCloseUpScale(entry.scale);
   const edge = entry.edge === undefined ? undefined : readPreset(entry.edge, ZOOM_EDGES, 'cut');
   if (radius === NEWER || size === NEWER || scale === NEWER || edge === NEWER) return NEWER;
-  if ((radius === undefined) === (size === undefined) || radius === null || size === null) return null;
+  if ((radius === undefined) === (size === undefined) || radius === null || size === null)
+    return null;
   const angle = finiteNumber(entry.angle);
   const anchor = readPaperPoint(entry.anchor);
   return {
@@ -2369,25 +2653,46 @@ const ZOOM_SHAPES: readonly DiagramZoomShape[] = ['circle', 'rounded'];
 function readZoomSize(value: unknown, perFrame = 1): [number, number] | typeof NEWER | null {
   if (!Array.isArray(value) || value.length !== 2) return null;
   const [width, height] = value;
-  if (![width, height].every((side) => typeof side === 'number' && Number.isFinite(side) && side > 0)) return null;
+  if (
+    ![width, height].every((side) => typeof side === 'number' && Number.isFinite(side) && side > 0)
+  )
+    return null;
   const sides = [width, height] as [number, number];
-  return sides.some((side) => side < ZOOM_SIDE.min || side > ZOOM_SIDE.max * perFrame) ? NEWER : sides;
+  return sides.some((side) => side < ZOOM_SIDE.min || side > ZOOM_SIDE.max * perFrame)
+    ? NEWER
+    : sides;
 }
 
 /** A point on the paper, in paper coordinates: two finite numbers, or null. Paper is never past reach. */
 function readPaperPoint(value: unknown): [number, number] | null {
   if (!Array.isArray(value) || value.length !== 2) return null;
   const [x, y] = value;
-  return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null;
+  return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)
+    ? [x, y]
+    : null;
 }
 
 /** The fields an enlarged step's `zoom` is written with; any other makes the step a newer build's. */
-const STEP_ZOOM_KEYS: ReadonlySet<string> = new Set(['from', 'shape', 'frame', 'imprint', 'scale', 'edge', 'areaWas']);
+const STEP_ZOOM_KEYS: ReadonlySet<string> = new Set([
+  'from',
+  'shape',
+  'frame',
+  'imprint',
+  'scale',
+  'edge',
+  'areaWas',
+]);
 /** The fields an outline is written with; an imprint's add its paper point and whether it was picked. */
 const OUTLINE_KEYS: ReadonlySet<string> = new Set(['centre', 'radius', 'size', 'angle']);
 const IMPRINT_KEYS: ReadonlySet<string> = new Set([...OUTLINE_KEYS, 'on', 'picked']);
 /** The fields the area a step was captured from is recorded with (review fix 4). */
-const AREA_WAS_KEYS: ReadonlySet<string> = new Set(['stepId', 'outline', 'anchor', 'scale', 'edge']);
+const AREA_WAS_KEYS: ReadonlySet<string> = new Set([
+  'stepId',
+  'outline',
+  'anchor',
+  'scale',
+  'edge',
+]);
 
 /**
  * An enlarged step's `zoom` (Revision 2). A field, a shape or an edge this
@@ -2399,20 +2704,34 @@ const AREA_WAS_KEYS: ReadonlySet<string> = new Set(['stepId', 'outline', 'anchor
 function readStepZoom(value: unknown): DiagramStepZoom | typeof NEWER | null {
   if (!isRecord(value)) return null;
   if (hasNewerKey(value, STEP_ZOOM_KEYS)) return NEWER;
-  const shape = typeof value.shape === 'string' ? readPreset(value.shape, ZOOM_SHAPES, 'circle') : null;
+  const shape =
+    typeof value.shape === 'string' ? readPreset(value.shape, ZOOM_SHAPES, 'circle') : null;
   const edge = value.edge === undefined ? undefined : readPreset(value.edge, ZOOM_EDGES, 'cut');
   const scale = readCloseUpScale(value.scale);
-  const frame = value.frame === undefined ? undefined : readZoomOutline(value.frame, OUTLINE_KEYS, true);
-  const imprint = value.imprint === undefined ? undefined : readZoomOutline(value.imprint, IMPRINT_KEYS, false);
+  const frame =
+    value.frame === undefined ? undefined : readZoomOutline(value.frame, OUTLINE_KEYS, true);
+  const imprint =
+    value.imprint === undefined ? undefined : readZoomOutline(value.imprint, IMPRINT_KEYS, false);
   const areaWas = readAreaWas(value.areaWas);
-  if (shape === NEWER || edge === NEWER || scale === NEWER || frame === NEWER || imprint === NEWER || areaWas === NEWER) {
+  if (
+    shape === NEWER ||
+    edge === NEWER ||
+    scale === NEWER ||
+    frame === NEWER ||
+    imprint === NEWER ||
+    areaWas === NEWER
+  ) {
     return NEWER;
   }
   if (typeof value.from !== 'string' || value.from.length === 0) return null;
-  if (shape === null || edge === null || scale === null || frame === null || imprint === null) return null;
-  const outlines = [frame, imprint].filter((outline) => outline !== undefined) as DiagramZoomOutline[];
+  if (shape === null || edge === null || scale === null || frame === null || imprint === null)
+    return null;
+  const outlines = [frame, imprint].filter(
+    (outline) => outline !== undefined
+  ) as DiagramZoomOutline[];
   // Its outlines are its shape: a circle's a radius, a rectangle's a size.
-  if (outlines.some((outline) => (outline.radius !== undefined) !== (shape === 'circle'))) return null;
+  if (outlines.some((outline) => (outline.radius !== undefined) !== (shape === 'circle')))
+    return null;
   let readImprint: DiagramStepZoom['imprint'];
   if (imprint !== undefined) {
     const raw = value.imprint as Record<string, unknown>;
@@ -2449,7 +2768,13 @@ function readAreaWas(value: unknown): DiagramZoomAreaWas | undefined | typeof NE
   const edge = value.edge === undefined ? undefined : readPreset(value.edge, ZOOM_EDGES, 'cut');
   if (outline === NEWER || scale === NEWER || edge === NEWER) return NEWER;
   const anchor = value.anchor === undefined ? undefined : readPaperPoint(value.anchor);
-  if (typeof value.stepId !== 'string' || value.stepId.length === 0 || outline === null || anchor === null) return undefined;
+  if (
+    typeof value.stepId !== 'string' ||
+    value.stepId.length === 0 ||
+    outline === null ||
+    anchor === null
+  )
+    return undefined;
   if (scale === null || edge === null) return undefined;
   return {
     stepId: value.stepId,
@@ -2503,7 +2828,13 @@ function writeStepZoom(zoom: DiagramStepZoom): Record<string, unknown> {
     shape: zoom.shape,
     ...(zoom.frame ? { frame: outline(zoom.frame) } : {}),
     ...(zoom.imprint
-      ? { imprint: { ...outline(zoom.imprint), on: zoom.imprint.on, ...(zoom.imprint.picked ? { picked: true } : {}) } }
+      ? {
+          imprint: {
+            ...outline(zoom.imprint),
+            on: zoom.imprint.on,
+            ...(zoom.imprint.picked ? { picked: true } : {}),
+          },
+        }
       : {}),
     ...(zoom.scale !== undefined ? { scale: zoom.scale } : {}),
     ...(zoom.edge !== undefined ? { edge: zoom.edge } : {}),
@@ -2537,7 +2868,10 @@ const PLACE_SCALE_KEYS: ReadonlySet<string> = new Set(['mmPerUnit', 'frameMm']);
  */
 function readStepPlace(value: unknown): Pick<DiagramStep, 'place' | 'placeNewer'> {
   if (!isRecord(value)) return {};
-  if (hasNewerKey(value, PLACE_KEYS) || (isRecord(value.scale) && hasNewerKey(value.scale, PLACE_SCALE_KEYS))) {
+  if (
+    hasNewerKey(value, PLACE_KEYS) ||
+    (isRecord(value.scale) && hasNewerKey(value.scale, PLACE_SCALE_KEYS))
+  ) {
     return { placeNewer: value };
   }
   const place: DiagramStepPlace = {};
@@ -2558,7 +2892,11 @@ function readStepPlace(value: unknown): Pick<DiagramStep, 'place' | 'placeNewer'
  * where a face's drawn places are read from the scene — every named face is
  * drawn whole there once, one ring corner for corner with its own.
  */
-function paperFacesFitScene(faces: DiagramPaperFaces, picture: DiagramScenePicture, spread: boolean): boolean {
+function paperFacesFitScene(
+  faces: DiagramPaperFaces,
+  picture: DiagramScenePicture,
+  spread: boolean
+): boolean {
   let scene = readScenes.get(picture);
   if (scene === undefined) {
     try {
@@ -2571,9 +2909,15 @@ function paperFacesFitScene(faces: DiagramPaperFaces, picture: DiagramScenePictu
   const whole = new Map<number, number | null>();
   for (const item of items) {
     if (!isRecord(item) || item.kind !== 'face' || typeof item.face !== 'number') continue;
-    if (!Number.isInteger(item.face) || item.face < 0 || item.face >= faces.rings.length) return false;
+    if (!Number.isInteger(item.face) || item.face < 0 || item.face >= faces.rings.length)
+      return false;
     if (whole.has(item.face)) continue;
-    whole.set(item.face, Array.isArray(item.rings) && item.rings.length === 1 && Array.isArray(item.rings[0]) ? item.rings[0].length : null);
+    whole.set(
+      item.face,
+      Array.isArray(item.rings) && item.rings.length === 1 && Array.isArray(item.rings[0])
+        ? item.rings[0].length
+        : null
+    );
   }
   if (!spread || faces.drawn) return true;
   return faces.rings.every((ring, face) => ring.length === 0 || whole.get(face) === ring.length);
@@ -2587,7 +2931,8 @@ function paperFacesFitScene(faces: DiagramPaperFaces, picture: DiagramScenePictu
  */
 function readPageSteps(value: unknown): number | undefined | typeof NEWER | null {
   if (value === undefined) return undefined;
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < PAGE_STEPS_RANGE.min) return null;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < PAGE_STEPS_RANGE.min)
+    return null;
   return value <= PAGE_STEPS_RANGE.max ? value : NEWER;
 }
 
@@ -2604,7 +2949,8 @@ function readKinks(value: unknown): DiagramPleatKinks | undefined | typeof NEWER
  * two, not whole, or unsaid, damage.
  */
 function readDivisionsParts(value: unknown): number | typeof NEWER | null {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < DIVISIONS_PARTS.min) return null;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < DIVISIONS_PARTS.min)
+    return null;
   return value > DIVISIONS_PARTS.max ? NEWER : value;
 }
 
@@ -2614,7 +2960,8 @@ function readDivisionsParts(value: unknown): number | typeof NEWER | null {
  * below none, not a number, or unsaid, damage.
  */
 function readDivisionsOffset(value: unknown): number | typeof NEWER | null {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < DIVISIONS_OFFSET_MM.min) return null;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < DIVISIONS_OFFSET_MM.min)
+    return null;
   return value > DIVISIONS_OFFSET_MM.max ? NEWER : value;
 }
 
@@ -2635,7 +2982,11 @@ const WHITE_ARROW_WIDTHS: readonly DiagramWhiteArrowWidth[] = ['narrow', 'regula
 const WHITE_ARROW_TAILS: readonly WhiteArrowTail[] = ['pointed', 'square', 'cleft'];
 
 /** One of a set of presets: `fallback` when unsaid, a newer build's when a string this build has no name for. */
-function readPreset<T extends string>(value: unknown, known: readonly T[], fallback: T): T | typeof NEWER | null {
+function readPreset<T extends string>(
+  value: unknown,
+  known: readonly T[],
+  fallback: T
+): T | typeof NEWER | null {
   if (value === undefined) return fallback;
   if (typeof value !== 'string') return null;
   return (known as readonly string[]).includes(value) ? (value as T) : NEWER;
@@ -2718,10 +3069,14 @@ function readTurn(id: string, entry: Record<string, unknown>): DiagramTurn | typ
  * window's — a newer build's when it reaches past where this build lets one
  * go there (`reach`).
  */
-function readAnnotationPoint(value: unknown, reach: AnnotationReach = PICTURE_REACH): [number, number] | typeof NEWER | null {
+function readAnnotationPoint(
+  value: unknown,
+  reach: AnnotationReach = PICTURE_REACH
+): [number, number] | typeof NEWER | null {
   if (!Array.isArray(value) || value.length !== 2) return null;
   const [x, y] = value;
-  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y))
+    return null;
   return isWithinReach([x, y], reach) ? [x, y] : NEWER;
 }
 
@@ -2772,14 +3127,23 @@ function readAsset(
  * that does not read is dropped, and the title block's pattern naming it
  * reads as Auto.
  */
-function readCreasePatternAsset(id: string, entry: Record<string, unknown>): DiagramCreasePatternAsset | typeof NEWER | null {
+function readCreasePatternAsset(
+  id: string,
+  entry: Record<string, unknown>
+): DiagramCreasePatternAsset | typeof NEWER | null {
   const { name, pattern } = entry;
   if (typeof name !== 'string' || typeof pattern !== 'string') return null;
   const parsed = safeJson(pattern);
   if (isNewerSheetThumbnail(parsed)) return NEWER;
   const lines = readSheetThumbnail(parsed);
   if (!lines) return null;
-  return { id, kind: 'crease-pattern', name: titleBlockLine(name), pattern: lines, bytes: pattern.length };
+  return {
+    id,
+    kind: 'crease-pattern',
+    name: titleBlockLine(name),
+    pattern: lines,
+    bytes: pattern.length,
+  };
 }
 
 function readSvgAsset(
@@ -2814,9 +3178,13 @@ const OTHER_RASTER_SRC = /^data:image\/[a-z0-9.+-]+;base64,/i;
  * with the stored size, at most 2048 px a side. One in another image format,
  * or larger, is a newer build's; anything else is dropped.
  */
-function readRasterAsset(id: string, entry: Record<string, unknown>): DiagramRasterAsset | typeof NEWER | null {
+function readRasterAsset(
+  id: string,
+  entry: Record<string, unknown>
+): DiagramRasterAsset | typeof NEWER | null {
   const { src, widthPx, heightPx } = entry;
-  if (typeof src !== 'string' || typeof widthPx !== 'number' || typeof heightPx !== 'number') return null;
+  if (typeof src !== 'string' || typeof widthPx !== 'number' || typeof heightPx !== 'number')
+    return null;
   const match = RASTER_SRC.exec(src);
   if (!match) return OTHER_RASTER_SRC.test(src) ? NEWER : null;
   let bytes: Uint8Array;

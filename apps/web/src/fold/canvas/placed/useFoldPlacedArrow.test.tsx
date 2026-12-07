@@ -32,7 +32,8 @@ vi.mock('./foldPlacedMap', () => ({ foldPlacedModelProjector: () => PROJECT }));
 const action = { kind: 'fold', direction: 'valley', grip: {} } as unknown as FoldShownAction;
 const index = {} as FoldPickIndex;
 const posedScene = { id: 'posed' } as unknown as FoldPlacedScene;
-const settledOn = (scene: FoldPlacedScene) => ({ scene, built: {} }) as unknown as FoldPlacedSettled;
+const settledOn = (scene: FoldPlacedScene) =>
+  ({ scene, built: {} }) as unknown as FoldPlacedSettled;
 
 const notPosed: FoldPosedPicture = { view: {} as FoldStateView, anchor: null, posed: false };
 const posed: FoldPosedPicture = {
@@ -55,7 +56,15 @@ function Probe(props: Input) {
 }
 
 function arrowOf(input: Partial<Input>) {
-  const props: Input = { placed: true, posed: notPosed, action, index, settled: null, seen: 'front', ...input };
+  const props: Input = {
+    placed: true,
+    posed: notPosed,
+    action,
+    index,
+    settled: null,
+    seen: 'front',
+    ...input,
+  };
   act(() => root.render(<Probe {...props} />));
   return shown.current;
 }
@@ -87,7 +96,9 @@ describe('the fold’s arrow on a 3D picture', () => {
 
   it('places a posed result’s arrow through that result’s own frame, once it is on screen', () => {
     // The frame on screen is still the state the tools pick on: nothing yet.
-    expect(arrowOf({ posed, settled: settledOn({ id: 'parent' } as unknown as FoldPlacedScene) })).toBeNull();
+    expect(
+      arrowOf({ posed, settled: settledOn({ id: 'parent' } as unknown as FoldPlacedScene) })
+    ).toBeNull();
     expect(planeArrow).not.toHaveBeenCalled();
     expect(arrowOf({ posed, settled: settledOn(posedScene) })).toBe(ARROW);
     expect(posedPlace).toHaveBeenLastCalledWith(action, index, PROJECT);
@@ -99,7 +110,11 @@ describe('the fold’s arrow on a 3D picture', () => {
     // The row dragged: a re-pose of the same answer, its frame not on screen yet. The answer's frame keeps the
     // paper that stayed where it was drawn, so the arrow on it stays where it is.
     const reposed = { id: 'reposed' } as unknown as FoldPlacedScene;
-    const dragged: FoldPosedPicture = { ...posed, view: { placed: true, placedScene: reposed } as unknown as FoldStateView, anchor: posedScene };
+    const dragged: FoldPosedPicture = {
+      ...posed,
+      view: { placed: true, placedScene: reposed } as unknown as FoldStateView,
+      anchor: posedScene,
+    };
     planeArrow.mockClear();
     expect(arrowOf({ posed: dragged, settled: settledOn(posedScene) })).toBe(ARROW);
     expect(planeArrow).not.toHaveBeenCalled();
@@ -108,17 +123,34 @@ describe('the fold’s arrow on a 3D picture', () => {
     planeArrow.mockReturnValueOnce(moved);
     expect(arrowOf({ posed: dragged, settled: settledOn(reposed) })).toBe(moved);
     // Another re-pose of it, back to the answer's own scene: the last arrow stays.
-    expect(arrowOf({ posed: { ...dragged, view: { placed: true, placedScene: { id: 'again' } } as unknown as FoldStateView }, settled: settledOn(reposed) })).toBe(moved);
+    expect(
+      arrowOf({
+        posed: {
+          ...dragged,
+          view: { placed: true, placedScene: { id: 'again' } } as unknown as FoldStateView,
+        },
+        settled: settledOn(reposed),
+      })
+    ).toBe(moved);
     expect(arrowOf({ posed, settled: settledOn(reposed) })).toBe(moved);
     // Another answer, whose frame may be another: nothing until it is on screen.
     const other = { id: 'other' } as unknown as FoldPlacedScene;
-    expect(arrowOf({ posed: { ...posed, view: { placed: true, placedScene: other } as unknown as FoldStateView }, settled: settledOn(reposed) })).toBeNull();
+    expect(
+      arrowOf({
+        posed: { ...posed, view: { placed: true, placedScene: other } as unknown as FoldStateView },
+        settled: settledOn(reposed),
+      })
+    ).toBeNull();
   });
 
   it('keeps no arrow for another fold, another side seen, or once the result is let go', () => {
     expect(arrowOf({ posed, settled: settledOn(posedScene) })).toBe(ARROW);
     const reposed = { id: 'reposed' } as unknown as FoldPlacedScene;
-    const dragged: FoldPosedPicture = { ...posed, view: { placed: true, placedScene: reposed } as unknown as FoldStateView, anchor: posedScene };
+    const dragged: FoldPosedPicture = {
+      ...posed,
+      view: { placed: true, placedScene: reposed } as unknown as FoldStateView,
+      anchor: posedScene,
+    };
     const stale = settledOn(posedScene);
     expect(arrowOf({ posed: dragged, settled: stale, action: { ...action } })).toBeNull();
     expect(arrowOf({ posed: dragged, settled: stale, seen: 'back' })).toBeNull();

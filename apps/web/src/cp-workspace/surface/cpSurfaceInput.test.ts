@@ -31,7 +31,14 @@ describe('a tap on the surface', () => {
 
   /** A finger down and up at one point: the pointer events, then the touch's end, as a browser sends them. */
   function tap(canvas: HTMLCanvasElement): Event {
-    const at = { pointerId: 3, pointerType: 'touch', button: 0, clientX: 20, clientY: 20, bubbles: true };
+    const at = {
+      pointerId: 3,
+      pointerType: 'touch',
+      button: 0,
+      clientX: 20,
+      clientY: 20,
+      bubbles: true,
+    };
     canvas.dispatchEvent(new PointerEvent('pointerdown', at));
     canvas.dispatchEvent(new PointerEvent('pointerup', at));
     const end = new Event('touchend', { bubbles: true, cancelable: true });

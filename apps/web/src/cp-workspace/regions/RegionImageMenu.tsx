@@ -83,13 +83,7 @@ export function RegionImageMenu({
         icon={<ImageIcon size={14} />}
         isActive={shown}
       />
-      <MenuContent
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        collisionPadding={8}
-        loop
-      >
+      <MenuContent side="bottom" align="start" sideOffset={6} collisionPadding={8} loop>
         <MenuCheckboxItem
           checked={shown}
           onSelect={(event) => {

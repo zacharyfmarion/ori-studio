@@ -35,7 +35,15 @@ export interface XRayInsidesInput {
  * again. On an enlarged step, its own picture's faces in its window's units,
  * held to its frame inside the frame's cut.
  */
-export function xrayInsides({ step, drawing, shown, zoom, style, framePx, idPrefix }: XRayInsidesInput): readonly XRayInsideDrawn[] {
+export function xrayInsides({
+  step,
+  drawing,
+  shown,
+  zoom,
+  style,
+  framePx,
+  idPrefix,
+}: XRayInsidesInput): readonly XRayInsideDrawn[] {
   if (!drawing || drawing.xRays.length === 0) return [];
   const faces = xrayFacesOf(step);
   if (!faces) return [];
@@ -44,7 +52,12 @@ export function xrayInsides({ step, drawing, shown, zoom, style, framePx, idPref
   return drawing.xRays.flatMap((drawn, index): XRayInsideDrawn[] => {
     const mark = marks.get(drawn.id);
     if (!mark) return [];
-    return [{ id: drawn.id, ...xrayWindowOn({ faces, zoom }, drawn, mark, place, style, `${idPrefix}-${index}-`) }];
+    return [
+      {
+        id: drawn.id,
+        ...xrayWindowOn({ faces, zoom }, drawn, mark, place, style, `${idPrefix}-${index}-`),
+      },
+    ];
   });
 }
 

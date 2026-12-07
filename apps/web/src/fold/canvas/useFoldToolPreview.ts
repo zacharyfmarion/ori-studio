@@ -5,22 +5,32 @@ import { useFoldRepeatTool, type FoldRepeatTool } from '../repeat/useFoldRepeatT
 import { useFoldOrderResolution, type FoldOrderResolution } from '../orders/useFoldOrderResolution';
 import { useFoldUnfoldTool, type FoldUnfoldTool } from '../return/useFoldUnfoldTool';
 import { useFoldAdjustOrderTool, type FoldAdjustOrderTool } from '../order/useFoldAdjustOrderTool';
-import { useFoldCreaseCollapseTool, type FoldCreaseCollapseTool } from '../creaseCollapse/useFoldCreaseCollapseTool';
+import {
+  useFoldCreaseCollapseTool,
+  type FoldCreaseCollapseTool,
+} from '../creaseCollapse/useFoldCreaseCollapseTool';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { trackFoldRefused } from '../../analytics';
 import { reportError } from '../../monitoring';
-import { canonicalFoldAngle, type FoldChoices, type FoldOp, type FoldPlainOp } from '../document/foldSequenceDocument';
+import {
+  canonicalFoldAngle,
+  type FoldChoices,
+  type FoldOp,
+  type FoldPlainOp,
+} from '../document/foldSequenceDocument';
 import { foldPreviewWants } from '../engine/foldEnginePreview';
 import type { FoldRootSectionHint } from '../engine/foldEngineRoots';
 import {
-  flatSceneOf,
+  isPlacedFoldScene,
   type FoldAnalysis,
   type FoldAxiomCandidate,
   type FoldAxiomLine,
   type FoldCrossSection,
   type FoldEngineRefused,
   type FoldLayerGroup,
+  type FoldPlacedScene,
   type FoldScene,
+  type FoldStateScene,
   type FoldStateSummary,
   type FoldStepSummarised,
 } from '../engine/foldEngineWire';
@@ -30,6 +40,7 @@ import {
   FOLD_SCENE_QUERY,
   FOLD_STEP_SUMMARY_QUERY,
   foldActionQuery,
+  foldCrossSectionQuery,
 } from '../session/foldStateQueries';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import {
@@ -54,6 +65,7 @@ import {
   foldToolInputKey,
   foldToolLineKey,
   picksAlongLine,
+  retakesLastPick,
   takesFoldAngle,
   type FoldResolvedSeed,
   type FoldSeededToolState,
@@ -92,13 +104,28 @@ export interface FoldToolStep {
   key: string;
 }
 
-/** A previewed fold's landed state, as the crease-pattern pane draws it. */
-export interface FoldLandedPreview {
-  scene: FoldScene;
+/** A previewed fold's landed state, including its new creases on the crease-pattern pane. */
+export interface FoldLandedPreview<S extends FoldStateScene = FoldScene> {
+  scene: S;
   summary: FoldStateSummary;
   /** The landed state's edge ids the fold added: drawn as its instruction. */
   added: ReadonlySet<number>;
 }
+
+/** Read the landed scene when the tool previews this kind of geometry. */
+function landedSceneOf(
+  scene: FoldStateScene | undefined,
+  showPlaced: boolean
+): FoldStateScene | null {
+  if (!scene) return null;
+  return isPlacedFoldScene(scene) && !showPlaced ? null : scene;
+}
+
+const isFlatLanded = (landed: FoldLandedPreview<FoldStateScene>): landed is FoldLandedPreview =>
+  !isPlacedFoldScene(landed.scene);
+const isPlacedLanded = (
+  landed: FoldLandedPreview<FoldStateScene>
+): landed is FoldLandedPreview<FoldPlacedScene> => isPlacedFoldScene(landed.scene);
 
 /**
  * A precrease of part of its line, while it is being made: how far along its
@@ -172,8 +199,13 @@ export interface FoldToolPreview {
   section: FoldCrossSection | null;
   /** The fold's picture on the state on screen: its line and its arrow; on a 3D state, with the plane it is drawn in. */
   action: FoldShownAction | null;
-  /** Tier 3: the state it lands, once it has. */
+  /** Tier 3: the state it lands, once it has. Flat: a 3D landing's is `landedPlaced`, or none. */
   landed: FoldLandedPreview | null;
+  /**
+   * The spatial result of a Repeat, Pleat or Squash. Its new creases are the
+   * instruction shown on the crease-pattern pane.
+   */
+  landedPlaced?: FoldLandedPreview<FoldPlacedScene> | null;
   /** Why it does not land; null while it does, or has not been asked. */
   refused: FoldEngineRefused | null;
   /**
@@ -197,6 +229,15 @@ export interface FoldToolPreview {
    * and for another line.
    */
   held?: FoldHeldAnswer | null;
+  /**
+   * A refused line's answer, while the line a retake put in its place
+   * (`FoldToolState.retakeOf`) is asked for and something is still to come
+   * for it: what the window shows, dimmed, in place of the answers not in yet
+   * (`foldWindowShown`). The panes draw the new line alone. Null once it has
+   * its own answer, and once nothing is coming for it — a crease left at the
+   * angle it stands at.
+   */
+  retaken?: FoldHeldAnswer | null;
   /** The reverse tool's: the tip as the engine described it, and the kind, opening and order taken. */
   reverse: FoldReversePreview | null;
   /** The crimp tool's: its tip at ℓ1 and both lines, and the kind, opening and order taken. */
@@ -248,17 +289,29 @@ export interface FoldToolPreview {
   creaseCollapse?: FoldCreaseCollapseTool | null;
 }
 
-const sectionKey = (analysis: FoldAnalysis) => `${analysis.line.n[0]},${analysis.line.n[1]},${analysis.line.d}:${analysis.side}`;
+const sectionKey = (analysis: FoldAnalysis) =>
+  `${analysis.line.n[0]},${analysis.line.n[1]},${analysis.line.d}:${analysis.side}`;
 
 /** The line and the side a built step folds, as the tools located them: what a new seed leaves alone. */
-const lineSideKey = (build: FoldStepBuild) => (build.status === 'built' ? lineSideKeyOf(build.sceneLine, build.movingSign) : null);
+const lineSideKey = (build: FoldStepBuild) =>
+  build.status === 'built' ? lineSideKeyOf(build.sceneLine, build.movingSign) : null;
 
 /** The axiom line a fold's picks locate, once every click of it is in. */
-function axiomLineOf(
-  { tool, lineMode, picks, swivelInput, squashHinge, takenLine }: Pick<FoldToolState, 'tool' | 'lineMode' | 'picks' | 'swivelInput' | 'squashHinge' | 'takenLine'>
-): FoldAxiomLine | null {
+function axiomLineOf({
+  tool,
+  lineMode,
+  picks,
+  swivelInput,
+  squashHinge,
+  takenLine,
+}: Pick<
+  FoldToolState,
+  'tool' | 'lineMode' | 'picks' | 'swivelInput' | 'squashHinge' | 'takenLine'
+>): FoldAxiomLine | null {
   const construction = { swivelInput, squashHinge, lineTaken: takenLine !== undefined };
-  return usesLineMode(tool, construction) ? axiomLineOfPicks(lineMode, picks.slice(0, lineModeInput(lineMode).steps.length)) : null;
+  return usesLineMode(tool, construction)
+    ? axiomLineOfPicks(lineMode, picks.slice(0, lineModeInput(lineMode).steps.length))
+    : null;
 }
 
 /** No step built: a vertex fold builds none of a fold along a line's. */
@@ -284,7 +337,7 @@ export function useFoldToolPreview(
   // The session's verbs keep their identity across renders; the surface
   // object does not (its snapshot fields change with every answer), so the
   // effects below depend on the verbs alone, or each answer would ask again.
-  const { analyse, preview, cancel, withCursor, query, peek } = session;
+  const { analyse, preview, cancel, query, peek } = session;
   const state = session.cursor.state;
   const stateKey = state ? `${state.generation}:${state.id}` : null;
 
@@ -301,41 +354,73 @@ export function useFoldToolPreview(
   const viewTransform = index?.scene.view_transform ?? null;
   const hinted = viewTransform !== null && (isFoldKind(tool) || tool === 'tuck') && !tools.override;
   const sectionHint = useMemo<FoldRootSectionHint | null>(
-    () => (hinted && viewTransform ? { viewTransform, root: tools.root, swapped: tools.swapped } : null),
+    () =>
+      hinted && viewTransform ? { viewTransform, root: tools.root, swapped: tools.swapped } : null,
     [hinted, viewTransform, tools.root, tools.swapped]
   );
   // On a 3D state the roots are those of the plane the first pick fixed.
-  const ownRoots = useFoldAxiomCandidates(session, axiomLine, sectionHint, picks[0]?.placed?.on ?? null);
+  const ownRoots = useFoldAxiomCandidates(
+    session,
+    axiomLine,
+    sectionHint,
+    picks[0]?.placed?.on ?? null
+  );
   const candidate = ownRoots?.candidates?.[tools.root] ?? ownRoots?.candidates?.[0] ?? null;
   const { secondLineMode } = tools;
-  const secondAxiom = useMemo(() => tool === 'pleat'
-    ? axiomLineOfPicks(secondLineMode, picks.slice(lineModeInput(lineMode).steps.length)) : null,
-    [tool, secondLineMode, picks, lineMode]);
-  const secondRoots = useFoldAxiomCandidates(session, secondAxiom);
-  const secondCandidate = secondRoots?.candidates?.[tools.secondRoot ?? 0] ?? secondRoots?.candidates?.[0] ?? null;
+  const secondAxiom = useMemo(
+    () =>
+      tool === 'pleat'
+        ? axiomLineOfPicks(secondLineMode, picks.slice(lineModeInput(lineMode).steps.length))
+        : null,
+    [tool, secondLineMode, picks, lineMode]
+  );
+  const secondRoots = useFoldAxiomCandidates(
+    session,
+    secondAxiom,
+    null,
+    picks[0]?.placed?.on ?? null
+  );
+  const secondCandidate =
+    secondRoots?.candidates?.[tools.secondRoot ?? 0] ?? secondRoots?.candidates?.[0] ?? null;
   // Keep the mountain's root picker available until valley picks begin.
   // Once they do, only the valley's independently stored choice can change.
-  const rootLine = tool === 'pleat' && picks.length > lineModeInput(lineMode).steps.length ? 'second' : 'first';
+  const rootLine =
+    tool === 'pleat' && picks.length > lineModeInput(lineMode).steps.length ? 'second' : 'first';
   const candidates = (rootLine === 'second' ? secondRoots : ownRoots)?.candidates ?? null;
 
   // --- The section at the located line, and the seed resolved against it:
-  // a fold that takes the top flap or material picked on the CP has no
+  // a fold that takes the top flap or the material at a picked tip has no
   // step until the section says which flap that is. Every step below is
   // built with the resolved seed, so what is previewed is what commits.
   const lineSection = useFoldLineSection(session, index, tools, candidate, secondCandidate);
   const findingSeed = lineSection.seed === null;
   const resolvedSeed = lineSection.seed ?? FOLD_EVERY_LAYER;
-  const seeded = useMemo<FoldSeededToolState>(() => ({ ...tools, seed: resolvedSeed }), [tools, resolvedSeed]);
+  const seeded = useMemo<FoldSeededToolState>(
+    () => ({ ...tools, seed: resolvedSeed }),
+    [tools, resolvedSeed]
+  );
 
   // --- The step, built from the picks and every choice made since: a
   // plain fold's at once, a compound fold's once the engine has described
   // it — a reverse fold's tip (`useFoldReverseStep`), a crimp's
   // (`useFoldCrimpStep`), a tuck's targets (`useFoldTuckStep`), a sink's
   // point (`useFoldSinkStep`).
-  const reverseStep = useFoldReverseStep(session, index, seeded, candidate, tools.tool === 'inside-reverse' && !findingSeed);
+  const reverseStep = useFoldReverseStep(
+    session,
+    index,
+    seeded,
+    candidate,
+    tools.tool === 'inside-reverse' && !findingSeed
+  );
   const crimpStep = useFoldCrimpStep(session, index, seeded, candidate, tools.tool === 'crimp');
   // A tuck's targets are asked with its seed: not until its top flap is known.
-  const tuckStep = useFoldTuckStep(session, index, seeded, candidate, tools.tool === 'tuck' && !findingSeed);
+  const tuckStep = useFoldTuckStep(
+    session,
+    index,
+    seeded,
+    candidate,
+    tools.tool === 'tuck' && !findingSeed
+  );
   const sinkStep = useFoldSinkStep(session, index, seeded, candidate, isSinkTool(tools.tool));
   const compoundStep: FoldCompoundStepAnswer | null =
     tools.tool === 'inside-reverse'
@@ -351,13 +436,27 @@ export function useFoldToolPreview(
   const vertexing = isVertexTool(tools.tool);
   // A swivel by its valley and mountain locates each line as a fold's line
   // is; a squash its drawn hinge, until it is taken.
-  const locating = isVertexTool(tool) && locatesWithLineModes(tool, { swivelInput, squashHinge, lineTaken: takenLine !== undefined });
-  const located = useMemo(() => index && locating
-    ? locate({ lineMode, picks, candidate, swapped: false, seed: FOLD_EVERY_LAYER }, index) : null,
-    [index, locating, lineMode, picks, candidate]);
-  const locatedLine = useMemo(() => located && !('status' in located)
-    ? { line: located.line, ...(located.choices?.root ? { root: located.choices.root } : {}), sceneLine: located.sceneLine } : null,
-    [located]);
+  const locating =
+    isVertexTool(tool) &&
+    locatesWithLineModes(tool, { swivelInput, squashHinge, lineTaken: takenLine !== undefined });
+  const located = useMemo(
+    () =>
+      index && locating
+        ? locate({ lineMode, picks, candidate, swapped: false, seed: FOLD_EVERY_LAYER }, index)
+        : null,
+    [index, locating, lineMode, picks, candidate]
+  );
+  const locatedLine = useMemo(
+    () =>
+      located && !('status' in located)
+        ? {
+            line: located.line,
+            ...(located.choices?.root ? { root: located.choices.root } : {}),
+            sceneLine: located.sceneLine,
+          }
+        : null,
+    [located]
+  );
   // A swivel's line located now, as the op stores it: its mountain once the valley is taken, or a line at its other end.
   const swivelLocated = useMemo(
     () => (tool === 'swivel' ? storedLine(locatedLine ?? undefined) : undefined),
@@ -389,7 +488,11 @@ export function useFoldToolPreview(
     (angle: number | null): FoldPlainOp | null => {
       const override = tools.override;
       if (!override || !overrideLine || !index || !takesFoldAngle(seeded.tool)) return null;
-      return foldLineOpAtAngle(override.op as FoldPlainOp, seeded.tool, angle, { index, ...overrideLine, placed: placedPicks });
+      return foldLineOpAtAngle(override.op as FoldPlainOp, seeded.tool, angle, {
+        index,
+        ...overrideLine,
+        placed: placedPicks,
+      });
     },
     [tools.override, overrideLine, index, seeded.tool, placedPicks]
   );
@@ -402,22 +505,54 @@ export function useFoldToolPreview(
     }
     if (findingSeed) return null;
     const built = buildFoldStep(
-      { kind: seeded.tool, lineMode: seeded.lineMode, picks: seeded.picks, candidate, swapped: seeded.swapped, seed: seeded.seed, precreaseDirection: seeded.precreaseDirection, angle: REACH_ANGLE, chosen },
+      {
+        kind: seeded.tool,
+        lineMode: seeded.lineMode,
+        picks: seeded.picks,
+        candidate,
+        swapped: seeded.swapped,
+        seed: seeded.seed,
+        precreaseDirection: seeded.precreaseDirection,
+        angle: REACH_ANGLE,
+        chosen,
+      },
       index
     );
-    if (built.status !== 'built' || (built.op.kind !== 'valley' && built.op.kind !== 'mountain')) return null;
+    if (built.status !== 'built' || (built.op.kind !== 'valley' && built.op.kind !== 'mountain'))
+      return null;
     return { op: built.op, ...(built.choices ? { choices: built.choices } : {}) };
-  }, [index, angled, overrideLine, overrideAt, tools.override, findingSeed, seeded.tool, seeded.lineMode, seeded.picks, candidate, seeded.swapped, seeded.seed, seeded.precreaseDirection, chosen]);
+  }, [
+    index,
+    angled,
+    overrideLine,
+    overrideAt,
+    tools.override,
+    findingSeed,
+    seeded.tool,
+    seeded.lineMode,
+    seeded.picks,
+    candidate,
+    seeded.swapped,
+    seeded.seed,
+    seeded.precreaseDirection,
+    chosen,
+  ]);
   const reachOp = reachAsk?.op ?? null;
   const reachAnswer = useFoldAngleReach(session, reachAsk);
   const reached = reachAnswer?.status === 'reached' ? reachAnswer.reached : null;
-  const offer = useMemo(() => (reached && reachOp ? foldAngleReach(reached, reachOp) : null), [reached, reachOp]);
+  const offer = useMemo(
+    () => (reached && reachOp ? foldAngleReach(reached, reachOp) : null),
+    [reached, reachOp]
+  );
   // Where a crease stands now, with the op's letter: what the row starts at (`foldAngleDefault`).
   const standing = offer?.standing ?? null;
   // A crease that stands open starts at its angle with either letter: with
   // the other letter that angle is the crease swung through flat to the
   // other side, so switching the letter keeps the row's number.
-  const open = reached?.standing && reached.standing.angle > 0 && reached.standing.angle < 180 ? reached.standing.angle : null;
+  const open =
+    reached?.standing && reached.standing.angle > 0 && reached.standing.angle < 180
+      ? reached.standing.angle
+      : null;
   const placedScene = view.placedScene ?? null;
   // The angle the crease picked first stands open at on a 3D state, read off
   // the state on screen: where the row starts before the reach says it.
@@ -431,7 +566,8 @@ export function useFoldToolPreview(
   );
   const startAt = standing ?? open ?? sceneOpen;
   const plainBuild = useMemo<FoldStepBuild>(() => {
-    if (index && seeded.tool === 'pleat') return buildPleatStep({ ...seeded, candidate, secondCandidate }, index);
+    if (index && seeded.tool === 'pleat')
+      return buildPleatStep({ ...seeded, candidate, secondCandidate }, index);
     if (!index || !isFoldKind(seeded.tool)) return { status: 'unlocated' };
     return buildFoldStep(
       {
@@ -456,15 +592,24 @@ export function useFoldToolPreview(
   // nothing is built, so neither the unset op nor a guess is shown. A crease
   // standing open is at its own angle (`sceneOpen`) until the reach says so:
   // the row reads it and offers nothing to commit meanwhile.
-  const hingeAlong = angled && !tools.override && placedPicks && plainBuild.status === 'built' ? plainBuild.along : undefined;
+  const hingeAlong =
+    angled && !tools.override && placedPicks && plainBuild.status === 'built'
+      ? plainBuild.along
+      : undefined;
   const hinge = hingeAlong !== undefined && hingeAlong !== 'line';
-  const rowAngle = hingeAlong !== undefined ? (seeded.angle ?? foldAngleDefault(hingeAlong, startAt)) : null;
+  const rowAngle =
+    hingeAlong !== undefined ? (seeded.angle ?? foldAngleDefault(hingeAlong, startAt)) : null;
   const standsAt = standing ?? (reachAnswer === null ? sceneOpen : null);
-  const unchanged = hinge && rowAngle !== null && standsAt !== null && sameFoldAngle(rowAngle, standsAt);
+  const unchanged =
+    hinge && rowAngle !== null && standsAt !== null && sameFoldAngle(rowAngle, standsAt);
   const hingeIdle = unchanged || (hinge && seeded.angle === null && reachAnswer === null);
   const angle = useMemo<FoldAnglePreview | null>(() => {
     // A fix's line is a line; the picks' own fold says what it is along.
-    const along = overrideLine ? 'line' : plainBuild.status === 'built' ? plainBuild.along : undefined;
+    const along = overrideLine
+      ? 'line'
+      : plainBuild.status === 'built'
+        ? plainBuild.along
+        : undefined;
     if (!angled || !along) return null;
     // What is in the way is named on the state on screen, whose faces the reach names.
     const scene = view.placed ? placedScene : null;
@@ -472,12 +617,29 @@ export function useFoldToolPreview(
       value: seeded.angle ?? foldAngleDefault(along, startAt),
       along,
       reach: offer
-        ? { ...offer, below: foldBlockerOf(offer.below, scene), above: foldBlockerOf(offer.above, scene) }
+        ? {
+            ...offer,
+            below: foldBlockerOf(offer.below, scene),
+            above: foldBlockerOf(offer.above, scene),
+          }
         : null,
       asking: reachAnswer === null,
       ...(hinge ? { hinge: { unchanged, made: hingeAlong === 'bend' } } : {}),
     };
-  }, [angled, overrideLine, plainBuild, seeded.angle, startAt, offer, reachAnswer, view.placed, placedScene, hinge, unchanged, hingeAlong]);
+  }, [
+    angled,
+    overrideLine,
+    plainBuild,
+    seeded.angle,
+    startAt,
+    offer,
+    reachAnswer,
+    view.placed,
+    placedScene,
+    hinge,
+    unchanged,
+    hingeAlong,
+  ]);
   // A precrease's Layers section picks layers a group at a time: the layers
   // its line can only crease together. Flat paper's alone: a 3D state's
   // precrease picks flaps (`picksLayers`), and the engine has no groups there.
@@ -487,7 +649,13 @@ export function useFoldToolPreview(
   // precrease's (the engine marks through the same layers), but nothing is
   // previewed or committed until the extent is whole.
   const extentPending = extentState.status === 'incomplete' || extentState.status === 'length';
-  const pleatDrawing = useMemo(() => index && tools.tool === 'pleat' ? pleatLines({ ...seeded, candidate, secondCandidate }, index) : null, [index, tools.tool, seeded, candidate, secondCandidate]);
+  const pleatDrawing = useMemo(
+    () =>
+      index && tools.tool === 'pleat'
+        ? pleatLines({ ...seeded, candidate, secondCandidate }, index)
+        : null,
+    [index, tools.tool, seeded, candidate, secondCandidate]
+  );
   const compounding = compoundStep !== null || tools.tool === 'pleat';
   const build = compoundStep ? compoundStep.build : vertexing ? UNLOCATED : plainBuild;
   const vertexBuilt = vertexStep.step;
@@ -495,7 +663,12 @@ export function useFoldToolPreview(
   // the moment it is in hand; Repeat prepares its own and previews it (a line
   // drawn on the folded pane read on the top layer of the state on screen).
   const unfold = useFoldUnfoldTool(session, tools);
-  const repeat = useFoldRepeatTool(session, tools, index);
+  // On a 3D picture, Repeat finds its axes on the paper as drawn (the settled frame's map) and asks a drawn line's
+  // roots of the state the picture shows.
+  const repeatPlaced = view.placed
+    ? { map: view.placedMap ?? null, state: view.shownState ?? null }
+    : null;
+  const repeat = useFoldRepeatTool(session, tools, index, repeatPlaced);
   // Adjust order previews nothing: its step is chosen in the Layer order dialog.
   const adjustOrder = useFoldAdjustOrderTool(session, tools);
   // Collapse's step is the creases set and the order shown, previewed as any step's.
@@ -504,6 +677,7 @@ export function useFoldToolPreview(
   const collapseStep = creaseCollapse?.step ?? null;
   const unfolding = tools.tool === 'unfold-to';
   const repeating = tools.tool === 'repeat';
+  const showPlacedLanding = repeating || compounding || vertexing;
   const unfoldStep = unfold?.step ?? null;
   const repeatStep = repeat?.step ?? null;
   // Rotate's step is its rotation, from the moment it is in hand: it locates nothing.
@@ -525,14 +699,42 @@ export function useFoldToolPreview(
     // A valley's or mountain's fix line, at the Fold angle row's angle.
     const lined = held && overrideLine ? overrideAt(seeded.angle) : null;
     if (held && overrideLine && !lined) return null;
-    const override = held && lined ? { op: lined, ...(held.choices ? { choices: held.choices } : {}) } : held;
+    const override =
+      held && lined ? { op: lined, ...(held.choices ? { choices: held.choices } : {}) } : held;
     // Until the top flap is known, the build is every layer's, which is not what will fold.
     // A fold that stands at its own angle, or before the reach says it, is no step.
-    const built = build.status === 'built' && !findingSeed && !hingeIdle ? { op: build.op, choices: build.choices } : null;
+    const built =
+      build.status === 'built' && !findingSeed && !hingeIdle
+        ? { op: build.op, choices: build.choices }
+        : null;
     const chosen = override ?? (vertexing ? vertexBuilt : built);
     if (!chosen) return null;
-    return { op: chosen.op, ...(chosen.choices ? { choices: chosen.choices } : {}), key: foldStepInputKey(chosen) };
-  }, [repeating, repeatStep, unfolding, unfoldStep, collapsing, collapseStep, rotating, rotation, extentPending, compounding, vertexing, tools.override, overrideLine, overrideAt, seeded.angle, build, findingSeed, hingeIdle, vertexBuilt]);
+    return {
+      op: chosen.op,
+      ...(chosen.choices ? { choices: chosen.choices } : {}),
+      key: foldStepInputKey(chosen),
+    };
+  }, [
+    repeating,
+    repeatStep,
+    unfolding,
+    unfoldStep,
+    collapsing,
+    collapseStep,
+    rotating,
+    rotation,
+    extentPending,
+    compounding,
+    vertexing,
+    tools.override,
+    overrideLine,
+    overrideAt,
+    seeded.angle,
+    build,
+    findingSeed,
+    hingeIdle,
+    vertexBuilt,
+  ]);
   // A fold that leaves the model flat off the table is asked again with `up`:
   // the side D5 names, the staying paper's side that faced the camera (`foldUpSide`).
   const upSide = useMemo(() => {
@@ -548,7 +750,8 @@ export function useFoldToolPreview(
     const moves = Math.sign(sideOf(along.sceneLine, at)) === along.movingSign;
     // Along a crease, the crease itself; along a line, the crease that stands along it.
     const crease = picks[0]?.kind === 'segment' && !picks[0].creaseMark ? picks[0].edge : null;
-    const hinge = op.line.via === 'crease' ? crease : foldHingeAlong(placedScene, index, along.sceneLine);
+    const hinge =
+      op.line.via === 'crease' ? crease : foldHingeAlong(placedScene, index, along.sceneLine);
     return foldUpSide(op, { scene: placedScene, first, hinge, moves });
   }, [baseStep, picks, placedScene, overrideLine, plainBuild, index]);
   const upRetry = useFoldUpRetry(baseStep, upSide);
@@ -559,21 +762,41 @@ export function useFoldToolPreview(
   // step along the same line, and until that one is answered the last stays —
   // on the panes, in the window, and with the session.
   const toolLine = stateKey !== null ? `${stateKey}|${foldToolLineKey(tools)}` : null;
+  // A refused line's last click made again (`FoldTools.retake`): the line it
+  // took the place of, whose refusal stays until this line's own answer is in.
+  const retakenLine =
+    stateKey !== null && tools.retakeOf !== undefined ? `${stateKey}|${tools.retakeOf}` : null;
   const [answered, setAnswered] = useState<{ line: string; answer: FoldHeldAnswer } | null>(null);
   const sameLine = answered !== null && answered.line === toolLine;
-  // No step yet, but one coming for that line: its orders being resolved, a compound fold's tip described.
-  const stepComing =
+  // No step yet, but one coming: its orders being resolved, a compound fold's tip described.
+  const stepWaits =
     step === null &&
-    sameLine &&
     ((baseStep !== null && resolvedOrders.resolution?.waiting === true) ||
-      (compoundStep !== null && compoundStep.build.status === 'unlocated' && compoundStep.refused === null));
+      (compoundStep !== null &&
+        compoundStep.build.status === 'unlocated' &&
+        compoundStep.refused === null));
+  const stepComing = stepWaits && sameLine;
+  // Something still to come for the tools' line: its step, or before one is built its roots, its top flap or
+  // a crease's reach. A crease left at the angle it stands at has nothing coming (`unchanged`).
+  const asking =
+    (axiomLine !== null && ownRoots === null) ||
+    (secondAxiom !== null && secondRoots === null) ||
+    findingSeed ||
+    (hinge && seeded.angle === null && reachAsk !== null && reachAnswer === null);
+  const coming = step !== null || stepWaits || asking;
+  // The refused line stands in while the line in its place is asked for, whatever it waits on first.
+  const retakeHeld =
+    answered !== null && answered.line === retakenLine && retakesLastPick(tools) && coming;
   // The located line on each pane, while points are clicked along it.
   const sceneLine = along && plainBuild.status === 'built' ? plainBuild.sceneLine : null;
   const lineKey = sceneLine ? `${sceneLine.n[0]},${sceneLine.n[1]},${sceneLine.d}` : null;
   const alongPanes = useMemo(
     () =>
       index && sceneLine
-        ? { folded: foldAlongLine(index, sceneLine, 'folded'), creasePattern: foldAlongLine(index, sceneLine, 'crease-pattern') }
+        ? {
+            folded: foldAlongLine(index, sceneLine, 'folded'),
+            creasePattern: foldAlongLine(index, sceneLine, 'crease-pattern'),
+          }
         : null,
     // The line is read through its key: an equal line must not index again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -602,10 +825,15 @@ export function useFoldToolPreview(
   );
   const heldAction = state && actionQuery ? peek(state, actionQuery) : null;
   const asked = useRef<string | null>(null);
-  const [action, setAction] = useState<{ key: string; action: FoldShownAction | null } | null>(null);
+  const [action, setAction] = useState<{ key: string; action: FoldShownAction | null } | null>(
+    null
+  );
   useEffect(() => {
     // Repeat asks for its previews itself (`useFoldRepeatTool`): this asks for none, and lets none go.
-    if (repeating) { asked.current = null; return undefined; }
+    if (repeating) {
+      asked.current = null;
+      return undefined;
+    }
     if (!step) {
       // The next step for this line is coming: the session keeps the last
       // until that one supersedes it (`FoldSession.preview`).
@@ -622,7 +850,10 @@ export function useFoldToolPreview(
     void query(state, actionQuery).then(
       (answer) => {
         if (!current || answer.status !== 'answered') return;
-        setAction({ key: step.key, action: answer.value.status === 'ok' ? foldShownAction(answer.value) : null });
+        setAction({
+          key: step.key,
+          action: answer.value.status === 'ok' ? foldShownAction(answer.value) : null,
+        });
       },
       (error: unknown) => reportError(error, { surface: 'fold:action' })
     );
@@ -649,7 +880,9 @@ export function useFoldToolPreview(
   // its base step's: the layers stay on show for its flaps to be picked
   // again (owner feedback, 2026-11-04).
   const extentLayers =
-    extentPending && !findingSeed && plainBuild.status === 'built' ? { op: plainBuild.op, choices: plainBuild.choices } : null;
+    extentPending && !findingSeed && plainBuild.status === 'built'
+      ? { op: plainBuild.op, choices: plainBuild.choices }
+      : null;
   const unresolved =
     resolvedOrders.refused && baseStep && foldPreviewWants(baseStep.op).analysis
       ? { op: baseStep.op, ...(baseStep.choices ? { choices: baseStep.choices } : {}) }
@@ -682,12 +915,26 @@ export function useFoldToolPreview(
     lineSide: string | null;
     section: FoldCrossSection;
   } | null>(null);
-  const wantedSection = analysis && stateKey ? `${stateKey}|${sectionKey(analysis)}` : null;
+  // Two planes can have the same line in their respective frames. The
+  // viewed side also matters: turning the paper over reverses the rows.
+  const sectionOp = (step ?? layersAsk)?.op;
+  const plane =
+    (sectionOp && 'plane' in sectionOp ? sectionOp.plane : undefined) ?? picks[0]?.placed;
+  const frameKey = stateKey && [stateKey, plane?.on.join(','), plane?.seen, ''].join('|');
+  const wantedSection = analysis && frameKey ? frameKey + sectionKey(analysis) : null;
+  const sectionQuery = analysis ? foldCrossSectionQuery(analysis.line, analysis.side, plane) : null;
   const locatedSection = lineSection.section;
   useEffect(() => {
-    if (locatedSection || !analysis || wantedSection === null || section?.key === wantedSection) return undefined;
+    if (
+      locatedSection ||
+      !state ||
+      !sectionQuery ||
+      wantedSection === null ||
+      section?.key === wantedSection
+    )
+      return undefined;
     let current = true;
-    void withCursor((engine, at) => engine.crossSection(at, analysis.line, analysis.side)).then(
+    void query(state, sectionQuery).then(
       (answer) => {
         if (!current || answer.status !== 'answered' || answer.value.status !== 'ok') return;
         setSection({ key: wantedSection, lineSide, section: answer.value.section });
@@ -697,16 +944,21 @@ export function useFoldToolPreview(
     return () => {
       current = false;
     };
-  }, [withCursor, analysis, wantedSection, section?.key, lineSide, locatedSection]);
+  }, [query, state, sectionQuery, wantedSection, section?.key, lineSide, locatedSection]);
   // A new seed of the same line and side is the same section: it stays on
   // show while that seed is analysed, so the picker the folder is pressing
   // (and the focus in it) is not taken away and put back under them.
-  const analysing = analysedKey !== null && (analysisFor === null || analysisFor.status === 'working');
+  const analysing =
+    analysedKey !== null && (analysisFor === null || analysisFor.status === 'working');
   const shownSection =
     locatedSection ??
     (section &&
     (section.key === wantedSection ||
-      (analysing && lineSide !== null && section.lineSide === lineSide && section.key.startsWith(`${stateKey}|`)))
+      (analysing &&
+        lineSide !== null &&
+        section.lineSide === lineSide &&
+        frameKey !== null &&
+        section.key.startsWith(frameKey)))
       ? section.section
       : null);
 
@@ -714,10 +966,16 @@ export function useFoldToolPreview(
   // Asked as every surface asks them (`FoldSession.query`), so a commit of
   // this preview finds the committed step's scene and summary already in.
   const pending = session.pending;
-  const pendingFor = step && pending.status !== 'idle' && foldStepInputKey(pending.request) === step.key ? pending : null;
+  const pendingFor =
+    step && pending.status !== 'idle' && foldStepInputKey(pending.request) === step.key
+      ? pending
+      : null;
   const landedState = pendingFor?.status === 'landed' ? pendingFor : null;
-  // None for a 3D state: its crease-pattern preview is its own (plan Phase 3).
-  const [landed, setLanded] = useState<{ key: string; landed: FoldLandedPreview | null } | null>(null);
+  // The crease-pattern pane can show a multi-crease step's spatial result directly.
+  const [landed, setLanded] = useState<{
+    key: string;
+    landed: FoldLandedPreview<FoldStateScene> | null;
+  } | null>(null);
   const landedKey = landedState ? `${landedState.state.generation}:${landedState.state.id}` : null;
   // Answered in the preview's own turn, as a preview's always are: shown on
   // the render that brings the landed state, without asking.
@@ -726,23 +984,31 @@ export function useFoldToolPreview(
   // The step the preview is folded from: what a step with no summary of its own added is what came after it.
   const parentStep = session.cursor.summary?.step ?? null;
   const heldLanded = useMemo(() => {
-    const scene = flatSceneOf(heldScene?.value);
+    const scene = landedSceneOf(heldScene?.value, showPlacedLanding);
     return landedState && scene && heldSummary
       ? landedPreviewOf(landedState.summary, scene, heldSummary.value, parentStep)
       : null;
-  }, [landedState, heldScene, heldSummary, parentStep]);
+  }, [landedState, heldScene, heldSummary, parentStep, showPlacedLanding]);
   useEffect(() => {
     if (!landedState || landedKey === null || heldLanded) return undefined;
     let current = true;
     const { state: handle, summary } = landedState;
-    void Promise.all([query(handle, FOLD_SCENE_QUERY), query(handle, FOLD_STEP_SUMMARY_QUERY)]).then(
+    void Promise.all([
+      query(handle, FOLD_SCENE_QUERY),
+      query(handle, FOLD_STEP_SUMMARY_QUERY),
+    ]).then(
       ([scene, stepSummary]) => {
         if (!current || scene.status !== 'answered') return;
-        const flat = flatSceneOf(scene.value);
+        const shown = landedSceneOf(scene.value, showPlacedLanding);
         setLanded({
           key: landedKey,
-          landed: flat
-            ? landedPreviewOf(summary, flat, stepSummary.status === 'answered' ? stepSummary.value : null, parentStep)
+          landed: shown
+            ? landedPreviewOf(
+                summary,
+                shown,
+                stepSummary.status === 'answered' ? stepSummary.value : null,
+                parentStep
+              )
             : null,
         });
       },
@@ -751,24 +1017,35 @@ export function useFoldToolPreview(
     return () => {
       current = false;
     };
-  }, [query, landedState, landedKey, heldLanded, parentStep]);
+  }, [query, landedState, landedKey, heldLanded, parentStep, showPlacedLanding]);
 
   // A tuck no layer takes is offered its flaps once its layers are analysed.
-  const compoundRefused = tools.tool === 'tuck' ? tuckRefusedWithFlaps(tuckStep.refused, analysis) : compoundStep?.refused;
+  const compoundRefused =
+    tools.tool === 'tuck'
+      ? tuckRefusedWithFlaps(tuckStep.refused, analysis)
+      : compoundStep?.refused;
   // A repeat's refusals are its own, in Repeat's words, and counted with its op kind (`useFoldRepeatTool`).
-  const answeredRefusal = repeating ? null :
-    resolvedOrders.refused ??
-    (build.status === 'refused' ? build.refused : null) ??
-    ownRoots?.refused ?? secondRoots?.refused ??
-    compoundRefused ??
-    (located && 'status' in located ? located : null) ??
-    vertexStep.refused ??
-    (analysisFor?.status === 'refused' ? analysisFor.refused : null) ??
-    (pendingFor?.status === 'refused' ? pendingFor.refused : null);
+  const answeredRefusal = repeating
+    ? null
+    : (resolvedOrders.refused ??
+      (build.status === 'refused' ? build.refused : null) ??
+      ownRoots?.refused ??
+      secondRoots?.refused ??
+      compoundRefused ??
+      (located && 'status' in located ? located : null) ??
+      vertexStep.refused ??
+      (analysisFor?.status === 'refused' ? analysisFor.refused : null) ??
+      (pendingFor?.status === 'refused' ? pendingFor.refused : null));
   // A `needs_up` about to be asked again with its `up` is no refusal to show.
   const refused = upRetry.retrying(answeredRefusal) ? null : answeredRefusal;
   // A point that stays put, swapped for one at its spot that folds: a plain fold's, from its picks.
-  const moverFix = useFoldMoverFix(session, index, step, refused, tools.override ? NO_PICKS : picks);
+  const moverFix = useFoldMoverFix(
+    session,
+    index,
+    step,
+    refused,
+    tools.override ? NO_PICKS : picks
+  );
   // A reverse fold's tip refused with more flaps than its drawn line crosses: those alone, when they land.
   const seedFix = useFoldReverseSeedFix(session, index, seeded, candidate, shownSection, refused);
 
@@ -788,7 +1065,9 @@ export function useFoldToolPreview(
     trackFoldRefused(refused.refusal.code);
   }, [refused, stateKey, tools]);
 
-  const landedPreview = heldLanded ?? (landed && landed.key === landedKey ? landed.landed : null);
+  const shownLanded = heldLanded ?? (landed && landed.key === landedKey ? landed.landed : null);
+  const landedPreview = shownLanded && isFlatLanded(shownLanded) ? shownLanded : null;
+  const landedPlaced = shownLanded && isPlacedLanded(shownLanded) ? shownLanded : null;
   const landing = step !== null && (pendingFor === null || pendingFor.status === 'working');
   const answer: FoldHeldAnswer = {
     analysis,
@@ -796,6 +1075,7 @@ export function useFoldToolPreview(
     action: shownAction,
     // A rotation's landed state is the folded pane's, not the crease pattern's: the pattern does not turn.
     landed: rotating ? null : landedPreview,
+    landedPlaced,
     refused,
     moverFix,
     seedFix,
@@ -806,19 +1086,41 @@ export function useFoldToolPreview(
     sink: sinkStep.sink,
   };
   // Its own answer is in once it lands or is refused: kept for its line, and
-  // let go when the line changes before the next is.
+  // let go when the line changes before the next is — but to the line a retake
+  // put in its place, until nothing is coming for that one.
   const settled = refused !== null || (step !== null && !landing);
   // A refusal by what it says: a tuck no layer takes is refused anew on every render.
   const refusal = refused ? JSON.stringify(refused.refusal) : null;
   useEffect(() => {
     if (settled && toolLine !== null) setAnswered({ line: toolLine, answer });
-    else setAnswered((was) => (was && was.line !== toolLine ? null : was));
+    else
+      setAnswered((was) =>
+        was && was.line !== toolLine && (was.line !== retakenLine || !coming) ? null : was
+      );
     // An answer is kept by its step and what each surface shows of it; the
     // compound and vertex descriptions, rebuilt on every render, are final
     // once their step is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settled, toolLine, step?.key, analysis, shownSection, shownAction, landedPreview, refusal, moverFix, seedFix]);
-  const held = !settled && (step !== null || stepComing) && answered !== null && answered.line === toolLine ? answered.answer : null;
+  }, [
+    settled,
+    toolLine,
+    retakenLine,
+    coming,
+    step?.key,
+    analysis,
+    shownSection,
+    shownAction,
+    landedPreview,
+    landedPlaced,
+    refusal,
+    moverFix,
+    seedFix,
+  ]);
+  const held =
+    !settled && answered !== null && sameLine && (step !== null || stepComing)
+      ? answered.answer
+      : null;
+  const retaken = !settled && answered !== null && !sameLine && retakeHeld ? answered.answer : null;
 
   return {
     angle,
@@ -835,6 +1137,7 @@ export function useFoldToolPreview(
     turned: rotating ? (landedPreview?.scene ?? null) : null,
     landing,
     held,
+    retaken,
     extent,
     layerGroups,
     unfold,
@@ -848,19 +1151,21 @@ const WHOLE: FoldExtentState = { status: 'whole' };
 const NO_PICKS: readonly FoldPick[] = [];
 
 /** A landed preview as the crease-pattern pane draws it: the creases the step adds or reverses are its instruction. */
-export function landedPreviewOf(
+export function landedPreviewOf<S extends FoldStateScene>(
   summary: FoldStateSummary,
-  scene: FoldScene,
+  scene: S,
   stepSummary: FoldStepSummarised | null,
   parentStep: number | null = null
-): FoldLandedPreview {
+): FoldLandedPreview<S> {
   const diff = stepSummary?.summary ?? null;
   // A step the engine keeps no summary for — a repeat, whose operations the engine counts one by one — adds
   // the creases made after the step it is folded from (`parentStep`); else, the ones made at its own.
   const made = (at: number) => (parentStep === null ? at === summary.step : at > parentStep);
   const added = diff
     ? [...diff.diff.added, ...diff.diff.reversed]
-    : scene.creases.filter((crease) => crease.letter !== null && made(crease.made_at)).map((crease) => crease.id);
+    : scene.creases
+        .filter((crease) => crease.letter !== null && made(crease.made_at))
+        .map((crease) => crease.id);
   return { scene, summary, added: new Set(added) };
 }
 

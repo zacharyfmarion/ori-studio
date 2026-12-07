@@ -14,7 +14,10 @@ import { useLayoutEffect } from 'react';
 import type { LayerOrderDialogBinding } from './useLayerOrderDialog';
 
 /** Let go of the pin whenever `drawn` is false: the layout has no bar to draw it on. */
-export function useLayerOrderPinDrawn(dialog: Pick<LayerOrderDialogBinding, 'hold' | 'dispatch'>, drawn: boolean): void {
+export function useLayerOrderPinDrawn(
+  dialog: Pick<LayerOrderDialogBinding, 'hold' | 'dispatch'>,
+  drawn: boolean
+): void {
   const armed = dialog.hold?.armed === true;
   const { dispatch } = dialog;
   // Before paint, so a full-screen dialog never shows a frame of the pick's marks.

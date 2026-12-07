@@ -13,7 +13,12 @@ import {
 } from '../document/diagramDocument';
 import { cpStep } from '../document/diagramSteps.fixtures';
 import { usePublishPageInView, type PagesInView } from './pageInView';
-import { currentDiagramPage, pageName, useCurrentDiagramPage, type CurrentDiagramPage } from './useCurrentDiagramPage';
+import {
+  currentDiagramPage,
+  pageName,
+  useCurrentDiagramPage,
+  type CurrentDiagramPage,
+} from './useCurrentDiagramPage';
 
 /**
  * The page a pane's "this page" means (`implementation-plans/diagram-flow-pages.md`,
@@ -28,22 +33,36 @@ import { currentDiagramPage, pageName, useCurrentDiagramPage, type CurrentDiagra
  * Steps `s0`… on flow pages of 4 with no title block, with a turn `t-…` before each step index in `turnsBefore`,
  * and one at the end where asked.
  */
-function diagram(size: number, turnsBefore: readonly number[] = [], trailingTurn = false): DiagramDocument {
+function diagram(
+  size: number,
+  turnsBefore: readonly number[] = [],
+  trailingTurn = false
+): DiagramDocument {
   const entries: DiagramEntry[] = [];
   for (let index = 0; index < size; index += 1) {
-    if (turnsBefore.includes(index)) entries.push(createTurn({ kind: 'turn-over', axis: 'vertical' }, () => `t-${index}`));
+    if (turnsBefore.includes(index))
+      entries.push(createTurn({ kind: 'turn-over', axis: 'vertical' }, () => `t-${index}`));
     entries.push(cpStep(`s${index}`));
   }
-  if (trailingTurn) entries.push(createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 't-end'));
-  return setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), entries, 0), {
-    layout: 'flow',
-    stepsPerPage: 4,
-    titleBlock: PAGE_SETTINGS.titleBlock.legacy,
-  });
+  if (trailingTurn)
+    entries.push(createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 't-end'));
+  return setPageSetup(
+    insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), entries, 0),
+    {
+      layout: 'flow',
+      stepsPerPage: 4,
+      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+    }
+  );
 }
 
 /** Where the Pages view stands: its middle page, the pages on screen (just the middle's, unless said) and the page pressed. */
-const at = (middle: number, first = middle, last = middle, pressed: number | null = null): PagesInView => ({
+const at = (
+  middle: number,
+  first = middle,
+  last = middle,
+  pressed: number | null = null
+): PagesInView => ({
   middle,
   first,
   last,

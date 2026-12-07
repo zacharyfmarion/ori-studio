@@ -4,7 +4,14 @@ import { PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
 import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
 import { FAKE_LAYER_ORDER_SOURCE } from '../engine/layerOrderEngine.fixtures';
-import { HOLDS, carried, dispatch, lastOf, openFactsOf, opened } from '../model/layerOrderModel.fixtures';
+import {
+  HOLDS,
+  carried,
+  dispatch,
+  lastOf,
+  openFactsOf,
+  opened,
+} from '../model/layerOrderModel.fixtures';
 import { untouchedApplyWrites } from '../model/layerOrderDecisions';
 import { layerOrderHeldFace, layerOrderRequestInit } from './layerOrderDialogInit';
 
@@ -37,7 +44,10 @@ function request(overrides: Partial<LayerOrderRequest> = {}): LayerOrderRequest 
 }
 
 /** A record restored whole, on the order it was saved with: what an untouched Apply would otherwise leave alone. */
-const RESTORED_WHOLE = openFactsOf({ constraints: [[2, 0, 1]], restore: { outcome: { kind: 'applied' }, carried: [] } });
+const RESTORED_WHOLE = openFactsOf({
+  constraints: [[2, 0, 1]],
+  restore: { outcome: { kind: 'applied' }, carried: [] },
+});
 
 /** What the reducer's Apply answers on `facts`, opened from `asked` through the shared init. */
 function untouchedApply(asked: LayerOrderRequest, facts = RESTORED_WHOLE) {
@@ -59,7 +69,11 @@ describe('the dialog’s init, read from the host’s request in one place', () 
     // The same record on a host that shows it: untouched, nothing to write (D16).
     expect(untouchedApply(request({ record: RECORD }))).toBe('no_change');
     // A flagged record writes too, so the host can clear its flag (D10).
-    expect(untouchedApply(request({ record: { ...RECORD, attention: { reason: 'conflict', count: 1 } } }))).toBe('changed');
+    expect(
+      untouchedApply(
+        request({ record: { ...RECORD, attention: { reason: 'conflict', count: 1 } } })
+      )
+    ).toBe('changed');
   });
 
   it('leaves an untouched Apply on a stale host with no record as nothing to write: the host’s plain Refold', () => {
@@ -75,12 +89,24 @@ describe('the dialog’s init, read from the host’s request in one place', () 
       constraints: [[2, 0, 1]],
       restore: {
         outcome: { kind: 'applied' },
-        carried: [carried({ index: 1, status: { status: 'ambiguous' }, subjectState: 'ambiguous', constraint: null })],
+        carried: [
+          carried({
+            index: 1,
+            status: { status: 'ambiguous' },
+            subjectState: 'ambiguous',
+            constraint: null,
+          }),
+        ],
       },
     });
-    const reviewed = opened(flagged, layerOrderRequestInit(request({ record: RECORD, review: true }))).state;
+    const reviewed = opened(
+      flagged,
+      layerOrderRequestInit(request({ record: RECORD, review: true }))
+    ).state;
     expect(reviewed.reviewRows).toEqual([reviewed.rows.carried[0]!.id]);
-    expect(opened(flagged, layerOrderRequestInit(request({ record: RECORD }))).state.reviewRows).toBeNull();
+    expect(
+      opened(flagged, layerOrderRequestInit(request({ record: RECORD }))).state.reviewRows
+    ).toBeNull();
   });
 
   it('carries the host’s X-ray into the view', () => {
@@ -103,7 +129,9 @@ describe('the dialog’s init, read from the host’s request in one place', () 
         armed: false,
       });
       // A host that saved no spot holds its face by none.
-      expect(layerOrderRequestInit(request({ source, held: { spot: null, restTurnDeg: 0 } })).hold).toEqual({
+      expect(
+        layerOrderRequestInit(request({ source, held: { spot: null, restTurnDeg: 0 } })).hold
+      ).toEqual({
         face: 2,
         spot: null,
         restTurnDeg: 0,
@@ -113,11 +141,19 @@ describe('the dialog’s init, read from the host’s request in one place', () 
     });
 
     it('shows a fold it holds anew from the side the host names (P1)', () => {
-      expect(layerOrderRequestInit(request({ source, held: { ...held, restSide: 'back' } })).hold?.restSide).toBe('back');
-      expect(layerOrderRequestInit(request({ source, held: { ...held, restSide: 'front' } })).hold?.restSide).toBe('front');
+      expect(
+        layerOrderRequestInit(request({ source, held: { ...held, restSide: 'back' } })).hold
+          ?.restSide
+      ).toBe('back');
+      expect(
+        layerOrderRequestInit(request({ source, held: { ...held, restSide: 'front' } })).hold
+          ?.restSide
+      ).toBe('front');
       // Into the model, whose pick then shows the held face from there.
       const asked = request({ source, held: { ...held, restSide: 'back' } });
-      expect(opened(openFactsOf({ holds: HOLDS }), layerOrderRequestInit(asked)).state.hold).toMatchObject({
+      expect(
+        opened(openFactsOf({ holds: HOLDS }), layerOrderRequestInit(asked)).state.hold
+      ).toMatchObject({
         restSide: 'back',
         restTurnDeg: 90,
       });
@@ -126,9 +162,12 @@ describe('the dialog’s init, read from the host’s request in one place', () 
     it('opens pressed only for a host that asks (P2)', () => {
       const asking = request({ source, held: { ...held, armed: true } });
       expect(layerOrderRequestInit(asking).hold?.armed).toBe(true);
-      expect(layerOrderRequestInit(request({ source, held: { ...held, armed: false } })).hold?.armed).toBe(false);
+      expect(
+        layerOrderRequestInit(request({ source, held: { ...held, armed: false } })).hold?.armed
+      ).toBe(false);
       // Into the model, which presses it once the session opens with poses.
-      const openedOn = (asked: LayerOrderRequest) => opened(openFactsOf({ holds: HOLDS }), layerOrderRequestInit(asked)).state;
+      const openedOn = (asked: LayerOrderRequest) =>
+        opened(openFactsOf({ holds: HOLDS }), layerOrderRequestInit(asked)).state;
       expect(openedOn(asking).hold?.armed).toBe(true);
       expect(openedOn(request({ source, held })).hold?.armed).toBe(false);
     });
@@ -137,7 +176,9 @@ describe('the dialog’s init, read from the host’s request in one place', () 
       expect(layerOrderRequestInit(request({ source })).hold).toBeNull();
       expect(layerOrderRequestInit(request({ source, held, rotate: false })).hold).toBeNull();
       for (const startingFaceId of [0, -1, 1.5]) {
-        expect(layerOrderHeldFace(request({ source: { ...source, startingFaceId }, held }))).toBeNull();
+        expect(
+          layerOrderHeldFace(request({ source: { ...source, startingFaceId }, held }))
+        ).toBeNull();
       }
     });
   });

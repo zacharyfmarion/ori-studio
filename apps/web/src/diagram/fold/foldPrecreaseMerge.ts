@@ -24,7 +24,9 @@ import type { FoldPullTarget } from './foldPull';
 import type { FoldMergedRun } from './foldStepMerge';
 
 /** Whether a step only creases: a precrease of its whole line, a segment or a pinch. */
-export function isPrecreaseStep(node: FoldStepNode | null | undefined): node is FoldStep & { op: FoldPrecreaseOp } {
+export function isPrecreaseStep(
+  node: FoldStepNode | null | undefined
+): node is FoldStep & { op: FoldPrecreaseOp } {
   return !!node && !isLockedStep(node) && node.op.kind === 'precrease';
 }
 
@@ -41,13 +43,17 @@ function repeatsPrecreases(node: FoldStepNode): node is FoldStep & { op: FoldRep
 /** Whether a run of steps, first to last on one path, is precreases and, last, a Repeat of precreases. */
 export function isRepeatRun(run: readonly FoldStepNode[]): boolean {
   const last = run.at(-1);
-  return run.length >= 2 && !!last && run.slice(0, -1).every(isPrecreaseStep) && repeatsPrecreases(last);
+  return (
+    run.length >= 2 && !!last && run.slice(0, -1).every(isPrecreaseStep) && repeatsPrecreases(last)
+  );
 }
 
 /**
  * The Repeats of precreases along `path` — its steps in order, turns
  * included — each with the run it repeats: the run just before it, whole,
  * and only precreases. A step is in one at most, the path's earliest first.
+ * The document cannot say which runs lie on a 3D model, which are not drawn
+ * whole: the session's states do (`foldStepMergeSession.ts`, `drawnWhole`).
  */
 export function precreaseRepeatRuns(path: readonly FoldStepNode[]): FoldMergedRun[] {
   const at = new Map(path.map((node, index) => [node.id, index]));
@@ -72,7 +78,10 @@ export function precreaseRepeatRuns(path: readonly FoldStepNode[]): FoldMergedRu
  * to Diagram sends with Merge symmetric steps on. A run only some of whose
  * steps are sent, or not one after another, is sent as its steps.
  */
-export function mergedPullTargets(targets: readonly FoldPullTarget[], runs: readonly FoldMergedRun[]): FoldPullTarget[] {
+export function mergedPullTargets(
+  targets: readonly FoldPullTarget[],
+  runs: readonly FoldMergedRun[]
+): FoldPullTarget[] {
   const out: FoldPullTarget[] = [];
   for (let index = 0; index < targets.length; index += 1) {
     const target = targets[index]!;
@@ -84,7 +93,9 @@ export function mergedPullTargets(targets: readonly FoldPullTarget[], runs: read
     const whole =
       run !== undefined &&
       sent.length === run.steps.length &&
-      sent.every((each, k) => each.kind === 'step' && each.moment === 'before' && each.step === run.steps[k]);
+      sent.every(
+        (each, k) => each.kind === 'step' && each.moment === 'before' && each.step === run.steps[k]
+      );
     if (!run || !whole) {
       out.push(target);
       continue;

@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createDiagram, createStep, insertSteps, type DiagramDocument, type DiagramPageSide } from '../document/diagramDocument';
+import {
+  createDiagram,
+  createStep,
+  insertSteps,
+  type DiagramDocument,
+  type DiagramPageSide,
+} from '../document/diagramDocument';
 import { fixedPicture } from '../document/diagramSteps.fixtures';
 import { FIXTURE_FONTS, fixtureSubsetter } from '../fonts/diagramFonts.fixtures';
 import type { FontSubsetter } from '../fonts/fontSubset';
@@ -8,7 +14,13 @@ import { preparedPages } from '../pages/diagramPages';
 import { prefixIds } from '../pictures/prefixIds';
 import { composeEveryPage, diagramPdfInput } from './diagramPdf';
 import { xrayCase } from '../xray/xray.cases';
-import { diagramSheetFile, diagramSheetLayout, diagramSheetSvg, sheetPagePrefix, SPREAD_GAP_MM } from './diagramSheet';
+import {
+  diagramSheetFile,
+  diagramSheetLayout,
+  diagramSheetSvg,
+  sheetPagePrefix,
+  SPREAD_GAP_MM,
+} from './diagramSheet';
 
 let subsetter: FontSubsetter;
 beforeAll(async () => {
@@ -19,7 +31,9 @@ const A4 = { width: 210, height: 297 };
 
 /** Each page's side, as the layout gives it: alternating from the first page's. */
 function sides(count: number, first: DiagramPageSide): DiagramPageSide[] {
-  return Array.from({ length: count }, (_, index) => ((index % 2 === 0) === (first === 'left') ? 'left' : 'right'));
+  return Array.from({ length: count }, (_, index) =>
+    (index % 2 === 0) === (first === 'left') ? 'left' : 'right'
+  );
 }
 
 /** A picture with ids of its own: a gradient its path is filled with. */
@@ -86,7 +100,12 @@ describe('diagramSheetLayout', () => {
   it('is one page wide for a single page, whichever side it is on', () => {
     for (const first of ['left', 'right'] as const) {
       const layout = diagramSheetLayout(sides(1, first), { width: 279.4, height: 215.9 });
-      expect(layout).toMatchObject({ across: 1, widthMm: 279.4, heightMm: 215.9, spreads: [[0, null]] });
+      expect(layout).toMatchObject({
+        across: 1,
+        widthMm: 279.4,
+        heightMm: 215.9,
+        spreads: [[0, null]],
+      });
       expect(layout.places).toEqual([{ x: 0, y: 0 }]);
     }
   });
@@ -106,27 +125,40 @@ describe('diagramSheetSvg', () => {
     expect(svg).toContain(`width="420mm" height="${height}mm" viewBox="0 0 420 ${height}"`);
     expect(svg).toContain('<title>Crane &amp; &lt;Frog&gt;</title>');
     // Each page on white, its viewport the page's own pt viewBox.
-    const viewports = [...svg.matchAll(/<svg x="([\d.]+)" y="([\d.]+)" width="210" height="297" viewBox="0 0 595.276 841.89">/g)];
+    const viewports = [
+      ...svg.matchAll(
+        /<svg x="([\d.]+)" y="([\d.]+)" width="210" height="297" viewBox="0 0 595.276 841.89">/g
+      ),
+    ];
     expect(viewports.map((match) => [Number(match[1]), Number(match[2])])).toEqual([
       [0, 0],
       [210, 0],
       [0, 297 + SPREAD_GAP_MM],
     ]);
-    expect(svg.match(/<rect x="[\d.]+" y="[\d.]+" width="210" height="297" fill="#ffffff"\/>/g)).toHaveLength(3);
+    expect(
+      svg.match(/<rect x="[\d.]+" y="[\d.]+" width="210" height="297" fill="#ffffff"\/>/g)
+    ).toHaveLength(3);
     // Nothing outside the document.
     expect(svg).not.toMatch(/(?:href|src)="(?!#|data:)/);
   });
 
   it('keeps every id unique across the pages, and every reference on its own page', () => {
     const document = diagram(20);
-    const { svg } = diagramSheetFile(document, preparedPages(document, FIXTURE_FONTS, subsetter), FIXTURE_FONTS, subsetter);
+    const { svg } = diagramSheetFile(
+      document,
+      preparedPages(document, FIXTURE_FONTS, subsetter),
+      FIXTURE_FONTS,
+      subsetter
+    );
     const ids = [...svg.matchAll(/\sid="([^"]*)"/g)].map((match) => match[1]!);
     // A gradient and a path in each of the twenty pictures, and the pages' own groups.
     expect(ids.length).toBeGreaterThanOrEqual(43);
     expect(new Set(ids).size).toBe(ids.length);
     const pages = svg.split(/<g id="page-\d+">/).slice(1);
     pages.forEach((page, index) => {
-      const references = [...page.matchAll(/(?:href="#|url\(#)([^")]*)/g)].map((match) => match[1]!);
+      const references = [...page.matchAll(/(?:href="#|url\(#)([^")]*)/g)].map(
+        (match) => match[1]!
+      );
       expect(references.length).toBeGreaterThan(0);
       for (const reference of references) {
         expect(reference.startsWith(sheetPagePrefix(index))).toBe(true);
@@ -137,7 +169,10 @@ describe('diagramSheetSvg', () => {
 
   it('draws x-ray windows on the sheet, each clip its page’s own (Revision 3, 18f)', () => {
     // A page of x-rayed crane steps, over and over: windows on many cells and on more than one page.
-    const steps = Array.from({ length: 14 }, (_, index) => ({ ...xrayCase(index % 2 ? 'crane-marks' : 'crane-enlarged'), id: `step-${index}` }));
+    const steps = Array.from({ length: 14 }, (_, index) => ({
+      ...xrayCase(index % 2 ? 'crane-marks' : 'crane-enlarged'),
+      id: `step-${index}`,
+    }));
     const document = insertSteps(createDiagram({ title: 'Crane' }), steps, 0);
     const prepared = preparedPages(document, FIXTURE_FONTS, subsetter);
     expect(prepared.layout.pages.length).toBeGreaterThan(1);
@@ -145,12 +180,15 @@ describe('diagramSheetSvg', () => {
     expect(svg.match(/<g data-x-ray-window="">/g)).toHaveLength(7 * 2 + 7);
     const ids = [...svg.matchAll(/\sid="([^"]*)"/g)].map((match) => match[1]!);
     expect(new Set(ids).size).toBe(ids.length);
-    svg.split(/<g id="page-\d+">/).slice(1).forEach((page, index) => {
-      for (const [, reference] of page.matchAll(/url\(#([^)]*x-ray[^)]*)\)/g)) {
-        expect(reference!.startsWith(sheetPagePrefix(index))).toBe(true);
-        expect(page).toContain(`id="${reference}"`);
-      }
-    });
+    svg
+      .split(/<g id="page-\d+">/)
+      .slice(1)
+      .forEach((page, index) => {
+        for (const [, reference] of page.matchAll(/url\(#([^)]*x-ray[^)]*)\)/g)) {
+          expect(reference!.startsWith(sheetPagePrefix(index))).toBe(true);
+          expect(page).toContain(`id="${reference}"`);
+        }
+      });
   });
 
   it('draws each page as the PDF does: the very markup the writer is handed', () => {
@@ -160,7 +198,10 @@ describe('diagramSheetSvg', () => {
     const pdf = diagramPdfInput(document, FIXTURE_FONTS, subsetter, 'home');
     expect(pdf.pages).toHaveLength(2);
     pdf.pages.forEach((page, index) => {
-      const body = page.replace(/^[\s\S]*?<\/defs>\s*/, '').replace(/<\/svg>\s*$/, '').trim();
+      const body = page
+        .replace(/^[\s\S]*?<\/defs>\s*/, '')
+        .replace(/<\/svg>\s*$/, '')
+        .trim();
       expect(svg).toContain(prefixIds(body, sheetPagePrefix(index)));
     });
   });
@@ -197,6 +238,8 @@ describe('diagramSheetSvg', () => {
     expect(svg).toContain("<defs><style>\n@font-face{font-family:'A'}\ntext{a:b}\n</style></defs>");
     expect(svg).toContain('<path id="p1-x"/>');
     expect(svg).toContain('<path id="p2-x"/>');
-    expect(() => diagramSheetSvg({ pages: ['<g/>'], layout, fonts: '', title: '' })).toThrow(/not a composed page/);
+    expect(() => diagramSheetSvg({ pages: ['<g/>'], layout, fonts: '', title: '' })).toThrow(
+      /not a composed page/
+    );
   });
 });
