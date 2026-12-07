@@ -19,7 +19,9 @@ A content and polish pass followed the first review, and a second followed the o
 - The simulated fold holds still under its slider: every caption is laid in one cell, and the readout keeps the width of "100%".
 - The page ends with the Pages view beside the four things it sets, four tiles for the formats, and a closing call to action. Every line was checked against the workspace.
 
-The new sentences are English literals marked `lang="en"` until the copy is approved for translation.
+A third round moved the tutorial into the page, as a poster that becomes the player. Every page of the site is cross-origin isolated for the wasm engine, and a browser refuses YouTube's player in a frame there unless the frame is `credentialless`, which Chromium has and Safari and Firefox do not; in those the poster is the link to YouTube it started as. The hero's two buttons say where each way in runs, "Open on web" and "Download", and the landing's Diagram section links here from the end of its lead.
+
+All of the page's copy is translated.
 
 ## Affected Areas
 
@@ -37,4 +39,5 @@ The new sentences are English literals marked `lang="en"` until the copy is appr
 - [x] Simulate step 16 of the Kawasaki Rose project and let readers scrub from the open sheet to the pinwheel in five-percent increments.
 - [x] Content and polish pass: hero notes, section leads, details section, closing call to action, type and controls.
 - [x] Second pass: the landing slideshow for Pose, Fold, Annotate and 3D; whole-window captures and the script that takes them; a still simulated-fold slider; a visual pages-and-formats section.
-- [ ] Translate the copy added in that pass once the English is approved.
+- [x] Third pass: the tutorial embedded, the hero's two ways in, Pose at full width, the landing's link in its lead.
+- [x] Translate the copy added in those passes.

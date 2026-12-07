@@ -29,7 +29,6 @@
  * and the heading read as a logo rather than as a sentence.
  */
 .intro h1 {
-  max-width: 11ch;
   margin: 0 0 20px;
   font-size: clamp(2.7rem, 5vw, 4.25rem);
   font-weight: 760;
@@ -416,7 +415,6 @@
   }
 
   .intro h1 {
-    max-width: none;
     font-size: clamp(2.5rem, 9vw, 3.6rem);
   }
 

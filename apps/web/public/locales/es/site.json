@@ -2,38 +2,38 @@
   "diagrams": {
     "annotate": {
       "arrows": {
-        "alt": "",
-        "body": "",
-        "title": ""
+        "alt": "La vista Anotar en un paso de la grulla: flechas de empujar a ambos lados, flechas de plegado curvas y líneas de monte y de valle sobre el papel, con la barra de herramientas a la izquierda.",
+        "body": "Un pliegue invertido interior en las dos solapas. Las flechas de empujar indican dónde presionar, y las líneas de monte y de valle, hacia dónde va cada pliegue.",
+        "title": "Flechas y líneas"
       },
       "callouts": {
-        "alt": "",
-        "body": "",
-        "title": ""
+        "alt": "La vista Anotar en un paso con una llamada recuadrada que dice «5-8», unida a una solapa por una línea guía.",
+        "body": "Una llamada señala una solapa e indica qué pasos hay que repetir detrás de ella.",
+        "title": "Llamadas"
       },
       "enlarge": {
-        "alt": "",
-        "body": "",
-        "title": ""
+        "alt": "La vista Anotar en un paso con un círculo grande dibujado alrededor de la cabeza de la grulla.",
+        "body": "Rodea con un círculo una parte pequeña del modelo. Los pasos siguientes muestran esa área ampliada.",
+        "title": "Marca un área"
       },
       "enlarged": {
-        "alt": "",
-        "body": "",
-        "title": ""
+        "alt": "La vista Anotar en un paso ampliado: la punta de la cabeza de la grulla con una línea de plegado discontinua y una flecha curva de doblar y desdoblar.",
+        "body": "La cabeza de la grulla, ampliada a partir del área marcada en el paso anterior. La línea de plegado y su flecha tienen espacio para leerse bien a tamaño de impresión.",
+        "title": "Pasos ampliados"
       },
       "hidden": {
-        "alt": "",
-        "body": "",
-        "title": ""
+        "alt": "La vista Anotar en un paso en el que una solapa se pliega hacia arriba: un contorno punteado por encima del papel marca dónde queda la solapa.",
+        "body": "Un contorno punteado muestra dónde quedará la solapa, para que el lector vea el resultado antes de hacer el pliegue.",
+        "title": "Líneas ocultas"
       },
-      "label": "",
+      "label": "Ejemplos de anotaciones",
       "marks": {
-        "alt": "",
-        "body": "",
-        "title": ""
+        "alt": "La vista Anotar en el primer paso: un cuadrado con dos flechas de doblar y desdoblar, líneas de plegado discontinuas y círculos en tres esquinas.",
+        "body": "El primer paso de la grulla. Las flechas de doblar y desdoblar marcan los dos pliegues, y los círculos señalan las esquinas que se juntan.",
+        "title": "Marcas de referencia"
       }
     },
-    "annotateBody": "Dibuja una flecha para indicar hacia dónde se mueve una solapa. Amplía un detalle cuando cueste ver una marca o un pequeño pliegue inverso.",
+    "annotateBody": "Dale al lector una dirección y un destino. Ajusta al papel una flecha de valle o de monte, marca por dónde va el pliegue y amplía un detalle pequeño. Para una solapa oculta bajo otra capa, añade una ventana de rayos X.",
     "annotateTitle": "Añade anotaciones a un paso",
     "boat": "Barco de papel",
     "boatDetail": "Con un último tirón, el rectángulo se abre y toma forma de barco.",
@@ -45,115 +45,115 @@
     "craneStep": "Paso 28 de 28",
     "description": "Crea diagramas de origami en el navegador. Separa capas, anota pliegues y captura pasos en 3D. Explora los diagramas imprimibles del barco, la caja y la grulla.",
     "details": {
-      "formatsLabel": "",
+      "formatsLabel": "Formatos de exportación",
       "layout": {
-        "body": "",
-        "title": ""
+        "body": "Los pasos siguen una cinta que serpentea página abajo, o se colocan en cuadrícula. Arrastra cualquiera para ajustarlo.",
+        "title": "Las páginas se maquetan solas"
       },
-      "lead": "",
-      "pagesAlt": "",
+      "lead": "Los pasos se colocan solos en la página. Ajusta lo que quieras y luego imprime o exporta.",
+      "pagesAlt": "La vista Páginas: la primera página del diagrama de la grulla, con su bloque de título y los pasos a lo largo de una cinta, junto a los ajustes de página.",
       "paper": {
-        "body": "",
-        "title": ""
+        "body": "A4, A5, B5 o Carta, con el título, los créditos y el patrón de pliegues en la primera página.",
+        "title": "Papel y bloque de título"
       },
-      "pdf": "",
-      "png": "",
+      "pdf": "Para imprimir en casa, o con 3 mm de sangrado y marcas de corte para la imprenta.",
+      "png": "Cada paso como una imagen aparte, a 300 o 600 ppp.",
       "print": {
-        "body": "",
-        "title": ""
+        "body": "Directamente desde el editor, con las mismas páginas que el PDF.",
+        "title": "Imprimir"
       },
       "script": {
-        "body": "",
-        "title": ""
+        "body": "El latino, el cirílico y el griego vienen incluidos. Las fuentes de chino, japonés y coreano se cargan cuando hacen falta.",
+        "title": "Textos en tu sistema de escritura"
       },
-      "svg": "",
-      "title": "",
+      "svg": "Todas las páginas en una sola hoja, y el texto sigue siendo texto.",
+      "title": "De la primera flecha al archivo de impresión",
       "turns": {
-        "body": "",
-        "title": ""
+        "body": "Las vueltas van entre los pasos, y su símbolo se imprime en el hueco.",
+        "title": "Dar la vuelta y girar"
       }
     },
     "examples": "Ejemplos de diagramas para imprimir",
-    "examplesLead": "",
-    "eyebrow": "",
+    "examplesLead": "Tres diagramas maquetados y exportados en Ori Studio. Abre uno para ver el resultado a tamaño de impresión.",
+    "eyebrow": "Software gratuito para diagramas de origami",
     "features": "Funciones del editor de diagramas",
-    "featuresLead": "",
+    "featuresLead": "Todas las imágenes de abajo son capturas del editor.",
     "fileDetails": "{{steps}} pasos · {{pages}} páginas · PDF",
     "fold": {
-      "body": "",
+      "body": "Resuelve la secuencia en el espacio de trabajo Plegar, sobre un papel que pliegas con el puntero: pliegues de valle y de monte, inversos, aplastados y de pétalo. Cada paso conserva su forma plegada y su patrón de pliegues, y cada uno es un paso de diagrama listo para elegir.",
       "import": {
-        "alt": "",
-        "body": "",
-        "title": ""
+        "alt": "La ventana Añadir desde Plegar de Diagrama: una tarjeta por cada pliegue de la base de pájaro, con sus flechas y su instrucción; las tres primeras están seleccionadas.",
+        "body": "En Diagrama, elige los pliegues que quieres traer. Cada uno llega ya dibujado, con sus líneas de plegado, sus flechas y su instrucción. Diagrama también importa archivos de patrones de pliegues y proyectos Defox.",
+        "title": "Importa los pasos"
       },
-      "label": "",
+      "label": "De Plegar a Diagrama",
       "sequence": {
-        "alt": "",
-        "body": "",
-        "title": ""
+        "alt": "El espacio de trabajo Plegar: una tira de diez pasos de plegado sobre una solapa amarilla con un pliegue de pétalo y su patrón de pliegues, con las herramientas de plegado a la izquierda.",
+        "body": "Una base de pájaro en el espacio de trabajo Plegar, que está en beta. Los pasos van en la parte superior; debajo, el papel tal como queda en el paso 7 y los pliegues que lo llevaron hasta ahí.",
+        "title": "Pliega el modelo"
       },
-      "title": ""
+      "title": "Primero pliega el modelo en pantalla"
     },
     "lead": "Parte de un patrón de pliegues o de una secuencia de plegado. Ori Studio dibuja cada paso a partir del modelo. Elige la vista, añade flechas y texto y exporta un PDF para imprimir.",
-    "openWeb": "",
+    "openWeb": "Abrir en la web",
     "pageTitle": "Software gratuito para diagramas de origami | Ori Studio",
     "pose": {
       "crane": {
-        "alt": "",
-        "body": "",
-        "title": ""
+        "alt": "Las capas puntiagudas de una grulla rosa plana se abren en abanico, primero hacia un lado y luego hacia el otro.",
+        "body": "En un dibujo plano, las dos alas de la grulla se superponen. Cambia la dirección de separación para dejar a la vista una u otra.",
+        "title": "Grulla · 2D"
       },
       "fan": {
-        "alt": "",
-        "body": "",
-        "title": ""
+        "alt": "Una pila plana de plisados se abre y luego gira hasta verse de canto, mostrando los pliegues en zigzag del abanico.",
+        "body": "Abre una pila de plisados y luego gira en perspectiva el abanico plegado en plano. Desde el extremo puedes contar los pliegues y seguir su zigzag.",
+        "title": "Abanico plisado · 2D"
       },
-      "label": "",
+      "label": "Ejemplos de pose",
       "penguin": {
-        "alt": "",
-        "body": "",
-        "title": ""
+        "alt": "Las aletas del pingüino se separan del cuerpo mientras la vista gira hacia su costado.",
+        "body": "Mira debajo de la aleta del pingüino. Un poco de espacio entre las capas deja ver su borde inferior. Al girar el modelo se ve dónde se une al cuerpo.",
+        "title": "Pingüino · 3D"
       },
-      "play": "",
-      "still": ""
+      "play": "Reproducir animación",
+      "still": "Mostrar imagen fija"
     },
     "simulate": {
-      "alt": "",
-      "amount": "",
-      "folded": "",
-      "half": "",
-      "open": "",
-      "quarter": "",
-      "threeQuarters": ""
+      "alt": "Rosa de Kawasaki, paso 16, simulada y plegada al {{amount}}%.",
+      "amount": "Porcentaje de plegado",
+      "folded": "Las cuatro crestas forman un molinete alrededor del centro. La cara blanca del papel asoma por las aberturas.",
+      "half": "Cuatro crestas se alzan alrededor del centro. Todavía puedes seguir cada una hasta su pliegue en la hoja abierta.",
+      "open": "Empieza con el patrón de pliegues de la rosa abierto. Cuatro grupos de pliegues se encuentran alrededor del pequeño cuadrado central.",
+      "quarter": "Las esquinas se levantan de la mesa cuando el papel empieza a curvarse alrededor del centro.",
+      "threeQuarters": "La cara inferior, blanca, aparece entre las crestas a medida que las esquinas se meten hacia dentro."
     },
-    "simulateBody": "Mueve el control de plegado hasta que el papel esté a medio doblar. Gira la vista y guarda ese instante como un paso del diagrama.",
+    "simulateBody": "En el paso 16 de la rosa de Kawasaki, las cuatro esquinas empujan hacia dentro alrededor del centro. Recorre el colapso con el control para ver dónde se levanta el papel. En el editor puedes girar la simulación y guardar el ángulo y el porcentaje de plegado como un paso del diagrama.",
     "simulateTitle": "Captura un pliegue simulado",
     "spatial": {
       "box": {
-        "alt": "",
-        "body": "",
-        "title": ""
+        "alt": "Una vista en ángulo de la caja mientras una solapa se pliega sobre la pared, junto a la caja abierta ya terminada.",
+        "body": "Una vista en ángulo muestra cómo la solapa envuelve la pared y se remete dentro de la caja.",
+        "title": "Caja de origami"
       },
-      "label": "",
+      "label": "Ejemplos en 3D",
       "rose": {
-        "body": "",
-        "title": ""
+        "body": "Dos pasos del diagrama en preparación de la rosa de Kawasaki muestran cómo gira el centro al colapsar el papel.",
+        "title": "Rosa de Kawasaki"
       }
     },
     "spatialAlt": "Dos vistas del colapso de la rosa de Kawasaki muestran cómo gira el centro y se levantan los lados.",
-    "spatialBody": "Gira un paso en 3D para mostrar la forma que toma el papel. Estas dos vistas de un diagrama en preparación de la rosa de Kawasaki muestran el giro central al colapsar el modelo.",
+    "spatialBody": "Una vista desde arriba muestra dónde queda un pliegue. Un ángulo más bajo muestra la altura de una pared o hacia dónde se abre un bolsillo. Elige el ángulo de cada paso, sobre todo cuando la hoja plana empieza a tomar forma.",
     "spatialTitle": "Muestra un pliegue en 3D",
-    "spreadBody": "En la vista de pose, elige qué cara del papel mostrar. Separa las capas para descubrir una solapa oculta y ajusta la distancia y la dirección hasta que se entienda el siguiente pliegue.",
+    "spreadBody": "Cuando dos solapas comparten contorno, ¿cuál debe levantar quien pliega? Separa las capas de una figura plegada en plano para mostrarlas por separado, o gira un modelo 3D hasta que la solapa se vea con claridad.",
     "spreadTitle": "Orienta la figura plegada",
     "start": {
-      "body": "",
-      "title": ""
+      "body": "El editor se abre en tu navegador sin instalar nada. Un diagrama vacío te ofrece abrir una grulla terminada, por si prefieres partir de un ejemplo.",
+      "title": "Empieza tu primer diagrama"
     },
     "title": "Crea diagramas de origami",
     "tutorial": {
-      "lead": "",
-      "play": "",
-      "title": ""
+      "lead": "El tutorial de primeros pasos, de principio a fin. Muestra una versión anterior del editor.",
+      "play": "Reproducir el tutorial: {{title}}",
+      "title": "Mira cómo toma forma un diagrama"
     }
   },
   "download": {
