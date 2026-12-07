@@ -2,8 +2,19 @@ import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { angleMarkAt, type PicturePoint } from './annotationModel';
 
 /** An equal-angle mark at `vertex` between the arms toward `first` and `second`, as the model writes one. */
-function mark(id: string, vertex: PicturePoint, first: PicturePoint, second: PicturePoint, ticks?: 1 | 2 | 3): KnownDiagramAnnotation {
-  return { id, kind: 'angle-mark', ...angleMarkAt(vertex, first, second)!, ...(ticks ? { ticks } : {}) };
+function mark(
+  id: string,
+  vertex: PicturePoint,
+  first: PicturePoint,
+  second: PicturePoint,
+  ticks?: 1 | 2 | 3
+): KnownDiagramAnnotation {
+  return {
+    id,
+    kind: 'angle-mark',
+    ...angleMarkAt(vertex, first, second)!,
+    ...(ticks ? { ticks } : {}),
+  };
 }
 
 /**

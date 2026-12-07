@@ -25,7 +25,12 @@ import { FOLD_PANE_DISPLAY_DEFAULT, foldedPaneScene, type FoldPaneDisplay } from
  * which keep their pt widths as on every page — at a card's size, about the
  * hairline the pane draws at its fit.
  */
-const CARD_PAGE = { sheet: { mm: 30 }, paddingMm: 0.5, background: null, keepHiddenFaces: false } as const;
+const CARD_PAGE = {
+  sheet: { mm: 30 },
+  paddingMm: 0.5,
+  background: null,
+  keepHiddenFaces: false,
+} as const;
 
 /** The style as the pane reads it, keyed by the style it was read from. */
 const surfaced = new WeakMap<PaperStyle, { style: PaperStyle; key: string }>();
@@ -34,20 +39,28 @@ function paneStyle(style: PaperStyle): { style: PaperStyle; key: string } {
   let read = surfaced.get(style);
   if (!read) {
     const seen = surfacePaperStyle(style, PAPER_STYLE_POLICIES.fold);
-    read = { style: seen, key: JSON.stringify(seen) };
+    // A 3D state's card is lit by the style's light (`foldPlacedPicture`, D14), which a flat card ignores.
+    const { enabled, azimuth, elevation } = style.light;
+    read = {
+      style: seen,
+      key: `${JSON.stringify(seen)}|light:${enabled ? `${azimuth},${elevation}` : 'off'}`,
+    };
     surfaced.set(style, read);
   }
   return read;
 }
 
 /**
- * The look every picture shares: the style as the pane reads it, and the
- * display switches the pane's scene reads. Two pictures of one state, with
+ * The look every picture shares: the style as the pane reads it — a 3D
+ * state's light with it — and the display switches the pane's scene reads. Two pictures of one state, with
  * one spread ({@link foldSpreadPictureKey}), under the same look are the same
  * picture, so a cache keys by the state, the spread and this; a change of
  * look repaints every card, a change of spread only the cards it reaches.
  */
-export function foldStatePictureKey(style: PaperStyle, display: FoldPaneDisplay = FOLD_PANE_DISPLAY_DEFAULT): string {
+export function foldStatePictureKey(
+  style: PaperStyle,
+  display: FoldPaneDisplay = FOLD_PANE_DISPLAY_DEFAULT
+): string {
   return `${display.precreases ? 'precreases' : 'bare'}|${paneStyle(style).key}`;
 }
 
@@ -77,8 +90,13 @@ export function foldStatePictureUrl(
  * state too complex to clip, in the pane's pens. A spread that cannot be
  * drawn fails the card, as it always has.
  */
-export async function connectedFoldStatePictureUrl(scene: FoldScene, style: PaperStyle,
-  display: FoldPaneDisplay, spread: LayerSpreadOptions, signal: AbortSignal): Promise<string | null> {
+export async function connectedFoldStatePictureUrl(
+  scene: FoldScene,
+  style: PaperStyle,
+  display: FoldPaneDisplay,
+  spread: LayerSpreadOptions,
+  signal: AbortSignal
+): Promise<string | null> {
   const { settledSpreadPicture } = await import('../../layer-spread/settledSpreadPicture');
   const pane = paneStyle(style).style;
   const settled = await settledSpreadPicture(scene, spread, {

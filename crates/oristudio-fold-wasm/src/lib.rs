@@ -55,6 +55,9 @@
 //!   step_summary(state: number): Outcome<{ summary: StepSummary | null }>;
 //!   step_action(state: number): Outcome<{ action: FoldActionGeometry | null }>;
 //!   scene(state: number): FoldScene;
+//!   /** Each face's pose, plane and isometry there, the planes, the order as
+//!    *  sides and each crease's angle, flat or 3D: what Repeat compares. */
+//!   poses(state: number): FoldStatePoses;
 //!   /** Landmarks with provenance and visibility; marks are sheet points. */
 //!   landmarks(state: number, marks: Point[]): Landmarks;
 //!   /** The face seen at a model-frame point, and the sheet point there. */
@@ -91,9 +94,11 @@ pub mod canonical;
 pub mod compound;
 pub mod io;
 pub mod joins;
+pub mod keys;
 pub mod order_selection;
 pub mod partial;
 pub mod resolve;
+pub mod spatial;
 pub mod steer;
 pub mod wire;
 // Compound folds, one module per family (`compound`).
@@ -170,7 +175,7 @@ impl FoldEngine {
 
     /// One step from `state`; `choices` may be `undefined` or `null`.
     pub fn apply(&mut self, state: u32, op: JsValue, choices: JsValue) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self
@@ -231,7 +236,7 @@ impl FoldEngine {
 
     /// What a fold along a line would move, without folding.
     pub fn analyse(&self, state: u32, op: JsValue, choices: JsValue) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self
@@ -243,7 +248,7 @@ impl FoldEngine {
 
     /// The picture of the fold the op would make, before it lands.
     pub fn action(&self, state: u32, op: JsValue, choices: JsValue) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self
@@ -261,13 +266,31 @@ impl FoldEngine {
         choices: JsValue,
         at: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         let at: Point = parse("at", at)?;
         to_js_value(
             &self
                 .inner
                 .depth_choices(state, &op, &choices, at)
+                .map_err(bridge_error)?,
+        )
+    }
+
+    /// The layers a precrease along the op's line can only crease together,
+    /// with the creases that join each group: its Layers section's picks.
+    pub fn chosen_layer_groups(
+        &self,
+        state: u32,
+        op: JsValue,
+        choices: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let op: Op = parse("op", op)?;
+        let choices = parse_choices(choices)?;
+        to_js_value(
+            &self
+                .inner
+                .chosen_layer_groups(state, &op, &choices)
                 .map_err(bridge_error)?,
         )
     }
@@ -314,6 +337,12 @@ impl FoldEngine {
         to_js_value(&self.inner.scene(state).map_err(bridge_error)?)
     }
 
+    /// Every face's pose, plane and isometry there, the planes' frames, the
+    /// order as sides and every crease's signed angle, flat or 3D.
+    pub fn poses(&self, state: u32) -> Result<JsValue, JsValue> {
+        to_js_value(&self.inner.poses(state).map_err(bridge_error)?)
+    }
+
     /// Landmarks with provenance and visibility; `marks` are sheet points.
     pub fn landmarks(&self, state: u32, marks: JsValue) -> Result<JsValue, JsValue> {
         let marks: Vec<Point> = parse("marks", marks)?;
@@ -330,6 +359,22 @@ impl FoldEngine {
 fn parse<T: DeserializeOwned>(name: &str, value: JsValue) -> Result<T, JsValue> {
     serde_wasm_bindgen::from_value(value)
         .map_err(|error| js_error("invalid_input", format!("{name}: {error}")))
+}
+
+/// An op, its own keys checked first ([`keys`]): a key this build does not
+/// read for the op's kind is `invalid_input`, never dropped.
+fn parse_op(value: JsValue) -> Result<Op, JsValue> {
+    let keys: keys::OpKeys = parse("op", value.clone())?;
+    keys::check_op_keys(&keys).map_err(bridge_error)?;
+    parse("op", value)
+}
+
+/// [`parse_op`] for a call that reads its op as one kind's
+/// ([`keys::check_keys_as`]).
+fn parse_op_as<T: DeserializeOwned>(kind: &str, value: JsValue) -> Result<T, JsValue> {
+    let keys: keys::OpKeys = parse("op", value.clone())?;
+    keys::check_keys_as(&keys, kind).map_err(bridge_error)?;
+    parse("op", value)
 }
 
 /// A step's choices, or none: `undefined` and `null` are none.

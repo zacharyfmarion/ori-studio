@@ -5,14 +5,31 @@
  * Refresh, link status and Fold's Import CP all use.
  */
 import { boundariesMatch, regionReferenceFor } from '../../cp-workspace/regions/regionReference';
-import { creasesMatch, type StepCreases, type KnownCreases } from '../../cp-workspace/regions/regionCreases';
-import type { DiagramCpRender, DiagramCpScope, DiagramCpSource, DiagramReferencesSource } from '../document/diagramDocument';
-export { chooseRegionCreases as chooseStepCreases, creasesMatch } from '../../cp-workspace/regions/regionCreases';
-export type { StepCreases, KnownCreases, StepCreaseChoice } from '../../cp-workspace/regions/regionCreases';
+import {
+  creasesMatch,
+  type StepCreases,
+  type KnownCreases,
+} from '../../cp-workspace/regions/regionCreases';
+import type {
+  DiagramCpRender,
+  DiagramCpScope,
+  DiagramCpSource,
+  DiagramReferencesSource,
+} from '../document/diagramDocument';
+export {
+  chooseRegionCreases as chooseStepCreases,
+  creasesMatch,
+} from '../../cp-workspace/regions/regionCreases';
+export type {
+  StepCreases,
+  KnownCreases,
+  StepCreaseChoice,
+} from '../../cp-workspace/regions/regionCreases';
 
 /** A linked step's source, or as much of it as says what it remembers. */
 export type LinkedCreasesSource =
-  | (Pick<DiagramCpSource, 'fingerprint' | 'render'> & Partial<Pick<DiagramCpSource, 'drawnFingerprint'>> & { kind?: 'cp' })
+  | (Pick<DiagramCpSource, 'fingerprint' | 'render'> &
+      Partial<Pick<DiagramCpSource, 'drawnFingerprint'>> & { kind?: 'cp' })
   | DiagramReferencesSource;
 
 /** What a linked step or a References step remembers of its creases. */
@@ -28,7 +45,10 @@ export function knownCreasesOf(source: LinkedCreasesSource): KnownCreases {
  * capture writes. A fold's picture draws its sheet's aux lines too, which
  * {@link drawnLinesFingerprint} keeps beside it.
  */
-export function creasesFingerprint(creases: StepCreases, render: Pick<DiagramCpRender, 'mode'>): string {
+export function creasesFingerprint(
+  creases: StepCreases,
+  render: Pick<DiagramCpRender, 'mode'>
+): string {
   return render.mode === 'crease-pattern' ? creases.drawnFingerprint : creases.fingerprint;
 }
 
@@ -39,8 +59,13 @@ export function creasesFingerprint(creases: StepCreases, render: Pick<DiagramCpR
  * whose fingerprint is of every line already, or a saved Defox view, which
  * draws none of the pattern's lines.
  */
-export function drawnLinesFingerprint(creases: StepCreases, render: Pick<DiagramCpRender, 'mode'>): string | undefined {
-  return render.mode === 'crease-pattern' || render.mode === 'defox' ? undefined : creases.drawnFingerprint;
+export function drawnLinesFingerprint(
+  creases: StepCreases,
+  render: Pick<DiagramCpRender, 'mode'>
+): string | undefined {
+  return render.mode === 'crease-pattern' || render.mode === 'defox'
+    ? undefined
+    : creases.drawnFingerprint;
 }
 
 /**

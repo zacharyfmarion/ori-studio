@@ -1,4 +1,9 @@
-import { degreesToRadians, formatPercent, radiansToDegrees, wrapDegrees } from '../../lib/angleUnits';
+import {
+  degreesToRadians,
+  formatPercent,
+  radiansToDegrees,
+  wrapDegrees,
+} from '../../lib/angleUnits';
 import type { PropertySheet } from '../../lib/propertyDescriptors';
 import type { AnnotationPaneDeps } from '../annotations/useAnnotationPaneDeps';
 import type { TargetOf } from '../canvasObjects/canvasObjectKinds';

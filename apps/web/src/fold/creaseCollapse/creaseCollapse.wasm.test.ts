@@ -3,12 +3,18 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import { applyIsometry, insideConvex, invertIsometry } from '../canvas/foldCanvasGeometry';
-import type { FoldCollapseCrease, FoldCollapseTo, FoldOp, FoldStep } from '../document/foldSequenceDocument';
+import type {
+  FoldCollapseCrease,
+  FoldCollapseTo,
+  FoldOp,
+  FoldStep,
+} from '../document/foldSequenceDocument';
 import { isLockedStep } from '../document/foldSequenceDocument';
 import { readFoldSequences } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineIoCalls, type FoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import type { FoldScene } from '../engine/foldEngineWire';
+import { withFlatScenes, type FlatScenes } from '../engine/foldFlatScenes.fixtures';
 import { collapseChoice } from './useFoldCreaseCollapseTool';
 
 /**
@@ -29,25 +35,35 @@ const WASM = resolve(ROOT, 'src/generated/oristudio-fold-wasm/oristudio_fold_was
 const FIXTURE = resolve(ROOT, '../../tests/fixtures/fold-regressions/collapse-person-step-28.osf');
 const available = existsSync(WASM) && existsSync(FIXTURE);
 
-type Calls = FoldEngineCalls & FoldEngineIoCalls;
+type Calls = FlatScenes<FoldEngineCalls & FoldEngineIoCalls>;
 
 async function engine(): Promise<{ calls: Calls; keys: (state: number) => string[] }> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const fold = new wasm.FoldEngine();
-  return { calls: { ...createFoldEngineCalls(fold), ...createFoldEngineIoCalls(fold) }, keys: (state) => fold.canonical_keys(state) };
+  return {
+    calls: withFlatScenes({ ...createFoldEngineCalls(fold), ...createFoldEngineIoCalls(fold) }),
+    keys: (state) => fold.canonical_keys(state),
+  };
 }
 
 function landed(calls: Calls, state: number, op: FoldOp, choices?: FoldStep['choices']): number {
   const result = calls.apply(state, op, choices);
-  if (result.status !== 'ok') throw new Error(`${op.kind} refused: ${JSON.stringify(result.refusal)}`);
+  if (result.status !== 'ok')
+    throw new Error(`${op.kind} refused: ${JSON.stringify(result.refusal)}`);
   return result.state;
 }
 
 /** The line the Import CP drew that the paper lacked: a Precrease on the top layer at its point. */
 const PRECREASE: FoldOp = {
   kind: 'precrease',
-  line: { via: 'free', through: [[0.12499999999999993, 0.8751558603491272], [0.125, 0.9998441396508728]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.12499999999999993, 0.8751558603491272],
+      [0.125, 0.9998441396508728],
+    ],
+  },
   moving: [0.115, 0.9375],
   seed: { scope: 'depth', at: [0.115, 0.9375], layers: 1 },
   direction: 'valley',
@@ -88,12 +104,20 @@ function foldedLines(keys: readonly string[]): string[] {
   for (const key of keys) {
     const m = /^c:(-?\d+),(-?\d+);(-?\d+),(-?\d+):([MV])$/.exec(key);
     if (!m) continue;
-    const [ax, ay, bx, by] = m.slice(1, 5).map((v) => Number(v) / 1e9) as [number, number, number, number];
+    const [ax, ay, bx, by] = m.slice(1, 5).map((v) => Number(v) / 1e9) as [
+      number,
+      number,
+      number,
+      number,
+    ];
     const length = Math.hypot(bx - ax, by - ay);
     let [dx, dy] = [(bx - ax) / length, (by - ay) / length];
     if (dx < -1e-9 || (Math.abs(dx) < 1e-9 && dy < 0)) [dx, dy] = [-dx, -dy];
     const off = ax * dy - ay * dx;
-    const line = `${m[5]}|${dx.toFixed(6)},${dy.toFixed(6)}|${off.toFixed(6)}`.replaceAll('-0.000000', '0.000000');
+    const line = `${m[5]}|${dx.toFixed(6)},${dy.toFixed(6)}|${off.toFixed(6)}`.replaceAll(
+      '-0.000000',
+      '0.000000'
+    );
     const [t0, t1] = [ax * dx + ay * dy, bx * dx + by * dy];
     lines.set(line, [...(lines.get(line) ?? []), [Math.min(t0, t1), Math.max(t0, t1)]]);
   }
@@ -151,7 +175,10 @@ describe.skipIf(!available)('Collapse against a real Import CP', () => {
     if (step.status !== 'ok') throw new Error(`refused: ${JSON.stringify(step.refusal)}`);
     expect(step.op.kind).toBe('collapse');
     const collapsed = landed(calls, precreased, step.op);
-    const turned = landed(calls, collapsed, { kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } });
+    const turned = landed(calls, collapsed, {
+      kind: 'rotate',
+      rotate: { amount: 'quarter', direction: 'ccw' },
+    });
 
     // The same folds.
     expect(foldedLines(keys(turned))).toEqual(foldedLines(keys(saved)));

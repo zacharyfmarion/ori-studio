@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import type { FoldDocument as SimulatorFoldDocument } from '@treemaker/origami-simulator';
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
 import type { KnownCreases } from './captureCreases';
 import { stepSheet } from './linkStatus';
-import { withRollAbsorbed, type SimulatorOrbitView } from '../../lib/simulatorOrbit';
+import { withRollAbsorbed, type SimulatorOrbitView } from '../../paper3d/orbit/simulatorOrbit';
 import { DEFAULT_SIMULATOR_SETTINGS, simulatorMaterialOptions } from '../../lib/simulatorSettings';
 import { FoldPlayhead } from '../../simulator/foldPlayhead';
 import type { SimulatorViewportHandle } from '../../simulator/SimulatorViewport';
@@ -15,15 +23,16 @@ import {
 } from '../../simulator/useSimulatorRuntime';
 import { useWorkerGpuSupport } from '../../simulator/workerGpuSupport';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import {
-  SIMULATED_FRAME_PX,
-  storeSimulationFold,
-} from '../../store/workspaceStore/diagramCapture';
+import { SIMULATED_FRAME_PX, storeSimulationFold } from '../../store/workspaceStore/diagramCapture';
 import {
   releaseSimulatorClient,
   retainSimulatorClient,
 } from '../../store/workspaceStore/simulatorRuntime';
-import type { DiagramCpScope, DiagramSimulatedShape, DiagramSimulatedView } from '../document/diagramDocument';
+import type {
+  DiagramCpScope,
+  DiagramSimulatedShape,
+  DiagramSimulatedView,
+} from '../document/diagramDocument';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { trackDiagramSimulationResumed } from '../../analytics';
 import { registerSimulatedSaveNow } from './openLinkedPose';
@@ -66,7 +75,9 @@ function samePose(
  * another build's, which an untouched Pose never replaces.
  */
 function keptWithoutPositions(render: DiagramSimulatedPoseRender): boolean {
-  return render.foldPercent === 0 || (render.shape !== undefined && savedShapeOf(render.shape) === null);
+  return (
+    render.foldPercent === 0 || (render.shape !== undefined && savedShapeOf(render.shape) === null)
+  );
 }
 
 /** A step's camera as the viewport's orbit holds it: its roll kept in the orientation. */
@@ -90,13 +101,7 @@ function poseView(orbit: SimulatorOrbitView): DiagramSimulatedView {
  * - `error`: the solver failed.
  */
 export type DiagramSimulatedPoseStatus =
-  | 'loading'
-  | 'ready'
-  | 'no-pattern'
-  | 'missing'
-  | 'unavailable'
-  | 'no-gpu'
-  | 'error';
+  'loading' | 'ready' | 'no-pattern' | 'missing' | 'unavailable' | 'no-gpu' | 'error';
 
 /** A step's simulated render, as Pose opens it and follows it. */
 export interface DiagramSimulatedPoseRender {
@@ -186,7 +191,10 @@ export function useDiagramSimulatedPose({
     () => (index ? stepSheet(scope, { fingerprint, drawn }, document, index) : undefined),
     [index, scope, fingerprint, drawn, document]
   );
-  const [model, setModel] = useState<{ sheet: CpSheetRegion; fold: SimulatorFoldDocument | null } | null>(null);
+  const [model, setModel] = useState<{
+    sheet: CpSheetRegion;
+    fold: SimulatorFoldDocument | null;
+  } | null>(null);
   useEffect(() => {
     if (!sheet) return undefined;
     let live = true;
@@ -292,15 +300,12 @@ export function useDiagramSimulatedPose({
     if (heldRef.current) hold(false);
   }, [hold]);
 
-  const handleFrame = useCallback(
-    (frame: SimulatorFrameView) => {
-      viewportRef.current?.showFrame(frame);
-      const wasConverged = convergedRef.current;
-      convergedRef.current = frame.converged;
-      if (frame.converged !== wasConverged) setSettled(frame.converged);
-    },
-    []
-  );
+  const handleFrame = useCallback((frame: SimulatorFrameView) => {
+    viewportRef.current?.showFrame(frame);
+    const wasConverged = convergedRef.current;
+    convergedRef.current = frame.converged;
+    if (frame.converged !== wasConverged) setSettled(frame.converged);
+  }, []);
 
   // The step's positions, for the model to open on: put back before its first
   // frame, and counted settled there, so nothing moves them until something
@@ -318,7 +323,15 @@ export function useDiagramSimulatedPose({
     initialShape,
     onFrame: handleFrame,
   });
-  const { setFoldPercent, setCamera, reset, restoreShape, stillCapture, status: runtimeStatus, model: loaded } = runtime;
+  const {
+    setFoldPercent,
+    setCamera,
+    reset,
+    restoreShape,
+    stillCapture,
+    status: runtimeStatus,
+    model: loaded,
+  } = runtime;
   useLayoutEffect(() => {
     captureRef.current = stillCapture;
     readyRef.current = runtimeStatus === 'ready';
@@ -417,7 +430,12 @@ export function useDiagramSimulatedPose({
   }, [reset, foldMoved]);
 
   const step = useCallback(() => {
-    scrub(Math.min(100, Math.floor(playheadRef.current.value / FOLD_STEP_PERCENT + 1) * FOLD_STEP_PERCENT));
+    scrub(
+      Math.min(
+        100,
+        Math.floor(playheadRef.current.value / FOLD_STEP_PERCENT + 1) * FOLD_STEP_PERCENT
+      )
+    );
   }, [scrub]);
 
   const togglePlay = useCallback(() => {
@@ -507,7 +525,8 @@ export function useDiagramSimulatedPose({
     },
   });
 
-  const atStored = (settled || held) && view !== null && !playing && samePose({ foldPercent, view }, render);
+  const atStored =
+    (settled || held) && view !== null && !playing && samePose({ foldPercent, view }, render);
 
   return {
     status,

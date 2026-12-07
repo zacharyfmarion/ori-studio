@@ -60,7 +60,9 @@ describe('cpDiagnosticMarkerStyle', () => {
 
   it('maps flat-foldability rules to their shapes', () => {
     const base = { kind: 'Check4', point: { x: 0, y: 0 } };
-    expect(cpDiagnosticMarkerStyle(entry({ ...base, rule: 'NumberOfFolds' })).shape).toBe('triangle');
+    expect(cpDiagnosticMarkerStyle(entry({ ...base, rule: 'NumberOfFolds' })).shape).toBe(
+      'triangle'
+    );
     expect(cpDiagnosticMarkerStyle(entry({ ...base, rule: 'Maekawa' })).shape).toBe('square');
     expect(cpDiagnosticMarkerStyle(entry({ ...base, rule: 'BigLittleBig' })).shape).toBe(
       'big-little-big'
@@ -98,7 +100,9 @@ describe('cpDiagnosticMarkerStyle', () => {
 
 describe('cpDiagnosticMarkerTone', () => {
   it('maps violation colours to tones, falling back to severity', () => {
-    expect(cpDiagnosticMarkerTone(entry({ violation_color: 'NotEnoughMountain' }))).toBe('mountain');
+    expect(cpDiagnosticMarkerTone(entry({ violation_color: 'NotEnoughMountain' }))).toBe(
+      'mountain'
+    );
     expect(cpDiagnosticMarkerTone(entry({ violation_color: 'NotEnoughValley' }))).toBe('valley');
     expect(cpDiagnosticMarkerTone(entry({ violation_color: 'Correct' }))).toBe('neutral');
     expect(cpDiagnosticMarkerTone(entry({ violation_color: 'Unknown' }))).toBe('unknown');

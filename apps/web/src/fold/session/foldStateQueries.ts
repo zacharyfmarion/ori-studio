@@ -7,26 +7,39 @@
  * answers are the committed step's.
  */
 import { canonicalJson } from '../document/foldDigest';
-import type { FoldChoices, FoldModelLine, SheetPoint } from '../document/foldSequenceDocument';
+import type {
+  FoldChoices,
+  FoldModelLine,
+  FoldPaperSide,
+  FoldWorkingPlane,
+  SheetPoint,
+} from '../document/foldSequenceDocument';
+import type { FoldPlaneLandmarks } from '../engine/foldEnginePlaneCalls';
 import { foldStepSummaryAnswer } from '../engine/foldEnginePreview';
+import type { FoldReached } from '../engine/foldEngineReachWire';
+import { isFoldPlacedParent } from '../engine/foldEngineSpatialWire';
 import {
   type FoldActed,
+  type FoldAnalysed,
   type FoldEngineOp,
   type FoldEngineOutcome,
   type FoldLandmarks,
-  type FoldScene,
+  type FoldLayerGrouped,
   type FoldSectioned,
   type FoldSide,
+  type FoldStateScene,
   type FoldStepSummarised,
 } from '../engine/foldEngineWire';
 import type { FoldStateCall } from './foldSession';
 import { foldStepInputKey } from './foldSessionEngine';
 
-/** The state's scene. */
-export const FOLD_SCENE_QUERY: FoldStateCall<FoldScene> = (engine, state) => engine.scene(state);
+/** The state's scene, flat or 3D: a flat surface narrows it (`flatSceneOf`). */
+export const FOLD_SCENE_QUERY: FoldStateCall<FoldStateScene> = (engine, state) =>
+  engine.scene(state);
 
 /** The pinch length a partial precrease's tool offers on the state's sheet (`defaultPinchLength`). */
-export const FOLD_PINCH_LENGTH_QUERY: FoldStateCall<number> = (engine, state) => engine.defaultPinchLength(state);
+export const FOLD_PINCH_LENGTH_QUERY: FoldStateCall<number> = (engine, state) =>
+  engine.defaultPinchLength(state);
 
 /**
  * The engine's summary of the step that landed a state: its counts, its diff
@@ -81,29 +94,156 @@ const actionQueries = argumentQueries<FoldEngineOutcome<FoldActed>>();
  * asks it, and a preview's turn in the worker answers it with the orders
  * (`foldEnginePreview.ts`).
  */
-export function foldActionQuery(op: FoldEngineOp, choices?: FoldChoices): FoldStateCall<FoldEngineOutcome<FoldActed>> {
-  return actionQueries(foldStepInputKey({ op, choices }), () => (engine, state) => engine.action(state, op, choices));
+export function foldActionQuery(
+  op: FoldEngineOp,
+  choices?: FoldChoices
+): FoldStateCall<FoldEngineOutcome<FoldActed>> {
+  return actionQueries(
+    foldStepInputKey({ op, choices }),
+    () => (engine, state) => engine.action(state, op, choices)
+  );
 }
 
-const landmarkQueries = argumentQueries<FoldLandmarks>();
+const analysisQueries = argumentQueries<FoldEngineOutcome<FoldAnalysed>>();
+
+/**
+ * What a fold would move from a state, or why the engine refuses it
+ * (`analyse`), as a pure query: what a 3D state's lines are judged by before
+ * they light (`placed/foldPlacedRefusedLines.ts`). The tool's own preview
+ * asks through `FoldSession.analyse`, which keeps one line's at a time.
+ */
+export function foldAnalyseQuery(
+  op: FoldEngineOp,
+  choices?: FoldChoices
+): FoldStateCall<FoldEngineOutcome<FoldAnalysed>> {
+  return analysisQueries(
+    foldStepInputKey({ op, choices }),
+    () => (engine, state) => engine.analyse(state, op, choices)
+  );
+}
+
+const landmarkQueries = argumentQueries<FoldLandmarks | null>();
 
 /**
  * A state's landmarks, with the Divide-line marks at `marks` (sheet points)
  * as point landmarks: what the canvas picks among (`useFoldStateView`). A
  * landed preview's are asked ahead with the marks on screen — the step it
  * becomes shows the same marks — so a commit finds them in.
+ *
+ * None for a 3D state: its landmarks are its planes' (the plane view,
+ * `implementation-plans/fold-3d-folds.md`, Phase 2), so the engine throws
+ * `placed_parent` for it, which is this answer, not a failure to report.
  */
-export function foldLandmarksQuery(marks: readonly SheetPoint[]): FoldStateCall<FoldLandmarks> {
-  return landmarkQueries(canonicalJson(marks), () => (engine, state) => engine.landmarks(state, marks));
+export function foldLandmarksQuery(
+  marks: readonly SheetPoint[]
+): FoldStateCall<FoldLandmarks | null> {
+  return landmarkQueries(
+    canonicalJson(marks),
+    () => (engine, state) =>
+      engine.landmarks(state, marks).catch((error: unknown) => {
+        if (isFoldPlacedParent(error)) return null;
+        throw error;
+      })
+  );
+}
+
+const reachQueries = argumentQueries<FoldEngineOutcome<FoldReached>>();
+
+/**
+ * How far a valley or mountain fold can turn each way from a state
+ * (`reach`, `foldEngineReachWire.ts`): the fold angle control's range, its
+ * detent and what is in the way. The engine sets the op's `angle` and
+ * `landing` aside, so ops that differ only there share one query and one
+ * answer: moving the control asks nothing (the plan's "One run per located
+ * line").
+ */
+export function foldReachQuery(
+  op: FoldEngineOp,
+  choices?: FoldChoices
+): FoldStateCall<FoldEngineOutcome<FoldReached>> {
+  const located =
+    op.kind === 'valley' || op.kind === 'mountain'
+      ? { ...op, angle: undefined, landing: undefined }
+      : op;
+  return reachQueries(
+    foldStepInputKey({ op: located, choices }),
+    () => (engine, state) => engine.reach(state, op, choices)
+  );
+}
+
+const planeLandmarkQueries = argumentQueries<FoldPlaneLandmarks>();
+
+/**
+ * One plane's landmarks on a 3D state (`planeLandmarks`): the plane of the
+ * face at the sheet point `on`, seen from that face's `seen` side, with the
+ * Divide-line marks at `marks`. What the 3D pane picks among on that plane
+ * (`placed/foldPlacedPicking.ts`), once nearer paper of other planes is
+ * taken away by the camera.
+ */
+export function foldPlaneLandmarksQuery(
+  on: SheetPoint,
+  seen: FoldPaperSide,
+  marks: readonly SheetPoint[]
+): FoldStateCall<FoldPlaneLandmarks> {
+  return planeLandmarkQueries(
+    canonicalJson({ on, seen, marks }),
+    () => (engine, state) => engine.planeLandmarks(state, on, seen, marks)
+  );
 }
 
 const sectionQueries = argumentQueries<FoldEngineOutcome<FoldSectioned>>();
 
 /**
- * The layers along a model line on one side of it (`crossSection`): the line
- * a fold is located on asks it, and an axiom's roots answer it for each root
- * (`foldEngineRoots.ts`).
+ * The layers along a line of a 3D state's plane on one side of it
+ * (`planeCrossSection`): the plane of the face at `on`, seen from that
+ * face's `seen` side, the line in the plane's frame. What a fold located on
+ * that plane reads its top flap from, as {@link foldCrossSectionQuery} is on
+ * flat paper.
  */
-export function foldCrossSectionQuery(line: FoldModelLine, side: FoldSide): FoldStateCall<FoldEngineOutcome<FoldSectioned>> {
-  return sectionQueries(`${canonicalJson(line)}|${side}`, () => (engine, state) => engine.crossSection(state, line, side));
+export function foldPlaneCrossSectionQuery(
+  on: SheetPoint,
+  line: FoldModelLine,
+  side: FoldSide,
+  seen: FoldPaperSide
+): FoldStateCall<FoldEngineOutcome<FoldSectioned>> {
+  return sectionQueries(
+    `plane|${canonicalJson({ on, line, side, seen })}`,
+    () => (engine, state) => engine.planeCrossSection(state, on, line, side, seen)
+  );
+}
+
+/**
+ * The layers along a line on its moving side, in the first pick's working
+ * plane on standing paper, or the model frame on flat paper.
+ */
+export function foldCrossSectionQuery(
+  line: FoldModelLine,
+  side: FoldSide,
+  plane?: FoldWorkingPlane | null
+): FoldStateCall<FoldEngineOutcome<FoldSectioned>> {
+  if (plane) return foldPlaneCrossSectionQuery(plane.on, line, side, plane.seen);
+  return sectionQueries(
+    `${canonicalJson(line)}|${side}`,
+    () => (engine, state) => engine.crossSection(state, line, side)
+  );
+}
+
+const layerGroupQueries = argumentQueries<FoldEngineOutcome<FoldLayerGrouped>>();
+
+/**
+ * The layers a precrease along a line (within its extent) can only crease
+ * together (`chosenLayerGroups`): what each pick of its Layers section
+ * creases (`tools/precrease/usePrecreaseLayerGroups`). Asked under `key`,
+ * the line, side and extent alone, since the op's seed does not change the
+ * answer.
+ */
+export function foldLayerGroupsQuery(
+  key: string,
+  op: FoldEngineOp,
+  choices?: FoldChoices
+): FoldStateCall<FoldEngineOutcome<FoldLayerGrouped>> {
+  return layerGroupQueries(
+    key,
+    () => (engine, state) => engine.chosenLayerGroups(state, op, choices)
+  );
 }

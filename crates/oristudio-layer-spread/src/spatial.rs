@@ -122,6 +122,10 @@ struct Samples {
     unpenalized: f64,
 }
 
+/// The area, in normalized units, below which a cell piece or an overlap
+/// covers no paper and yields no sample.
+const NEGLIGIBLE_AREA: f64 = 1e-12;
+
 /// Gap targets between neighbours, and crossing penalties between the layers
 /// each cell stacks within `reach` of each other.
 fn samples(input: &Input, reach: Reach, max_work: usize) -> Result<Samples, SpreadError> {
@@ -162,6 +166,13 @@ fn samples(input: &Input, reach: Reach, max_work: usize) -> Result<Samples, Spre
         let v = cross(n, u);
         let project = |p: V3| [dot(p, u), dot(p, v)];
         let support = convex::normalize(&cell.ring.iter().map(|&p| project(p)).collect::<Vec<_>>());
+        // Every overlap below lies inside the piece, so a piece with no area
+        // yields no sample. Cutting a cell into triangles where its outline
+        // runs straight through a corner leaves such a piece, whose winding
+        // is rounding's, so it is left out rather than judged convex.
+        if support.len() < 3 || convex::signed_area(&support).abs() < NEGLIGIBLE_AREA {
+            continue;
+        }
         if !convex::is_convex(&support, 1e-8) {
             return Err(invalid("non-convex spatial cell piece"));
         }
@@ -202,7 +213,7 @@ fn samples(input: &Input, reach: Reach, max_work: usize) -> Result<Samples, Spre
                     }
                     let overlap = convex::clip(&convex::clip(up, lo), &support);
                     let area = convex::signed_area(&overlap);
-                    if area < 1e-12 {
+                    if area < NEGLIGIBLE_AREA {
                         continue;
                     }
                     let gap = |p: [f64; 2]| {
@@ -556,5 +567,46 @@ mod tests {
         let prepared = samples(&stack(9), Reach::Near, MAX_WORK).unwrap();
         assert_eq!(prepared.unpenalized, 0.);
         assert_eq!(prepared.crossings.samples.len(), 3 * 36);
+    }
+
+    /// `stack(layers)` with one more piece of its cell, `ring`.
+    fn with_piece(layers: usize, ring: Vec<V3>) -> Input {
+        let mut input = stack(layers);
+        let faces = input.cells[0].faces.clone();
+        input.cells.push(Cell {
+            ring,
+            faces,
+            normal: [0., 0., 1.],
+        });
+        input
+    }
+
+    #[test]
+    fn a_piece_with_no_area_yields_nothing_and_refuses_nothing() {
+        // The cell's bottom edge, its midpoint a corner: what cutting a cell
+        // into triangles leaves where its outline runs straight through one.
+        let flat = with_piece(4, vec![[-1., -1., 0.], [0., -1., 0.], [1., -1., 0.]]);
+        let solved = solve(&flat).unwrap();
+        let without = solve(&stack(4)).unwrap();
+        assert_eq!(solved.displacements, without.displacements);
+        assert!(in_order(&solved, 4));
+        // So does one whose corners merge within the shortest edge.
+        let merged = with_piece(
+            4,
+            vec![[-1., -1., 0.], [-1., -1. + 1e-9, 0.], [1., -1., 0.]],
+        );
+        assert_eq!(solve(&merged).unwrap().displacements, without.displacements);
+    }
+
+    #[test]
+    fn a_piece_with_area_that_is_not_convex_is_still_refused() {
+        // A dart: its corner at the origin dents inward.
+        let dart = with_piece(
+            4,
+            vec![[-1., -1., 0.], [0., 0., 0.], [1., -1., 0.], [0., 1., 0.]],
+        );
+        assert!(
+            matches!(solve(&dart), Err(SpreadError::Invalid(message)) if message == "non-convex spatial cell piece")
+        );
     }
 }

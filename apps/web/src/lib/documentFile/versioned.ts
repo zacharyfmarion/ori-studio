@@ -40,7 +40,8 @@ export function readVersioned<D>(
   if (!isRecord(value)) return null;
   const formatVersion = typeof value.formatVersion === 'number' ? value.formatVersion : 1;
   const document = read(value);
-  const readOnly = formatVersion > version || (newerField !== undefined && newerField(value) !== null);
+  const readOnly =
+    formatVersion > version || (newerField !== undefined && newerField(value) !== null);
   return { document, readOnly, raw: value };
 }
 

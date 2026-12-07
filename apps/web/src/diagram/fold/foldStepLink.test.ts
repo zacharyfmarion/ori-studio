@@ -6,7 +6,12 @@ import { setFoldStartSide } from '../../fold/document/foldSequenceEdits';
 import type { FoldSequenceDocument, FoldStepNode } from '../../fold/document/foldSequenceDocument';
 import { foldStepSource } from '../document/diagramSteps.fixtures';
 import type { DiagramFoldStepSource } from '../document/diagramDocument';
-import { foldLinkNeedsReplay, foldStepLinkStatus, type FoldLinkReplay, type FoldReplayedNode } from './foldStepLink';
+import {
+  foldLinkNeedsReplay,
+  foldStepLinkStatus,
+  type FoldLinkReplay,
+  type FoldReplayedNode,
+} from './foldStepLink';
 
 const SEQUENCE = sequenceOf([
   step('fstep-1', null, valleyAt(0.5)),
@@ -22,13 +27,18 @@ function replayOf(
   patch: Record<string, FoldReplayedNode> = {},
   sheet: FoldReplayedNode = landed('fs1:sheet')
 ): FoldLinkReplay {
-  const nodes = new Map<string, FoldReplayedNode>(document.steps.map((node) => [node.id, landed(`fs1:${node.id}`)]));
+  const nodes = new Map<string, FoldReplayedNode>(
+    document.steps.map((node) => [node.id, landed(`fs1:${node.id}`)])
+  );
   for (const [id, node] of Object.entries(patch)) nodes.set(id, node);
   return { sequenceId: document.id, sheet, nodes };
 }
 
 /** A link to step 2 of `document`, as captured while it landed what the replay says. */
-function linkTo(document: FoldSequenceDocument, patch: Partial<DiagramFoldStepSource> = {}): DiagramFoldStepSource {
+function linkTo(
+  document: FoldSequenceDocument,
+  patch: Partial<DiagramFoldStepSource> = {}
+): DiagramFoldStepSource {
   return foldStepSource({
     sequence: document.id,
     step: 'fstep-2',
@@ -39,7 +49,10 @@ function linkTo(document: FoldSequenceDocument, patch: Partial<DiagramFoldStepSo
   });
 }
 
-const context = (document: FoldSequenceDocument, replay: FoldLinkReplay | null = replayOf(document)) => ({
+const context = (
+  document: FoldSequenceDocument,
+  replay: FoldLinkReplay | null = replayOf(document)
+) => ({
   sequences: [{ document }],
   replay,
 });
@@ -52,9 +65,15 @@ describe('a Fold step link’s status (D17)', () => {
   });
 
   it('reads the sheet’s state for the moment before a first step', () => {
-    const first = linkTo(SEQUENCE, { step: 'fstep-1', path: foldNodeDigest(SEQUENCE, 'fstep-1')!, state: 'fs1:sheet' });
+    const first = linkTo(SEQUENCE, {
+      step: 'fstep-1',
+      path: foldNodeDigest(SEQUENCE, 'fstep-1')!,
+      state: 'fs1:sheet',
+    });
     expect(foldStepLinkStatus(first, context(SEQUENCE))).toBe('current');
-    expect(foldStepLinkStatus(first, context(SEQUENCE, replayOf(SEQUENCE, {}, landed('fs1:another'))))).toBe('stale');
+    expect(
+      foldStepLinkStatus(first, context(SEQUENCE, replayOf(SEQUENCE, {}, landed('fs1:another'))))
+    ).toBe('stale');
   });
 
   it('is stale when the step lands another state — a changed engine, a changed state upstream — and counted', () => {
@@ -74,8 +93,20 @@ describe('a Fold step link’s status (D17)', () => {
   });
 
   it.each([
-    ['the sequence is gone', (link: DiagramFoldStepSource) => ({ link: { ...link, sequence: 'fold-gone' }, document: SEQUENCE })],
-    ['the step is gone', (link: DiagramFoldStepSource) => ({ link: { ...link, step: 'fstep-gone' }, document: SEQUENCE })],
+    [
+      'the sequence is gone',
+      (link: DiagramFoldStepSource) => ({
+        link: { ...link, sequence: 'fold-gone' },
+        document: SEQUENCE,
+      }),
+    ],
+    [
+      'the step is gone',
+      (link: DiagramFoldStepSource) => ({
+        link: { ...link, step: 'fstep-gone' },
+        document: SEQUENCE,
+      }),
+    ],
   ])('is missing when %s', (_label, make) => {
     const { link, document } = make(linkTo(SEQUENCE));
     expect(foldStepLinkStatus(link, context(document))).toBe('missing');
@@ -83,7 +114,12 @@ describe('a Fold step link’s status (D17)', () => {
 
   it('is missing when the step no longer folds (broken), its own refusal or one above it', () => {
     const broken: FoldReplayedNode = { status: 'broken', fingerprint: null };
-    expect(foldStepLinkStatus(linkTo(SEQUENCE), context(SEQUENCE, replayOf(SEQUENCE, { 'fstep-2': broken })))).toBe('missing');
+    expect(
+      foldStepLinkStatus(
+        linkTo(SEQUENCE),
+        context(SEQUENCE, replayOf(SEQUENCE, { 'fstep-2': broken }))
+      )
+    ).toBe('missing');
   });
 
   it('is unknown while nothing replays it: no session held, another sequence shown, or its replay pending', () => {
@@ -91,15 +127,32 @@ describe('a Fold step link’s status (D17)', () => {
     const other = { ...replayOf(SEQUENCE), sequenceId: 'fold-other' };
     expect(foldStepLinkStatus(linkTo(SEQUENCE), context(SEQUENCE, other))).toBe('unknown');
     const pending: FoldReplayedNode = { status: 'pending', fingerprint: null };
-    expect(foldStepLinkStatus(linkTo(SEQUENCE), context(SEQUENCE, replayOf(SEQUENCE, { 'fstep-2': pending })))).toBe('unknown');
+    expect(
+      foldStepLinkStatus(
+        linkTo(SEQUENCE),
+        context(SEQUENCE, replayOf(SEQUENCE, { 'fstep-2': pending }))
+      )
+    ).toBe('unknown');
     // The step landed, the state it folds from not yet reported.
-    expect(foldStepLinkStatus(linkTo(SEQUENCE), context(SEQUENCE, replayOf(SEQUENCE, { 'fstep-1': pending })))).toBe('unknown');
+    expect(
+      foldStepLinkStatus(
+        linkTo(SEQUENCE),
+        context(SEQUENCE, replayOf(SEQUENCE, { 'fstep-1': pending }))
+      )
+    ).toBe('unknown');
   });
 
   it('is unknown for a step a newer build made, or one folded from such a step: locked', () => {
-    const locked: FoldStepNode = { id: 'fstep-1', parent: null, unknown: { id: 'fstep-1', parent: null, op: { kind: 'swivel' } } };
+    const locked: FoldStepNode = {
+      id: 'fstep-1',
+      parent: null,
+      unknown: { id: 'fstep-1', parent: null, op: { kind: 'swivel' } },
+    };
     const document = sequenceOf([locked, step('fstep-2', 'fstep-1', valleyAt(0.25))]);
-    const replay = replayOf(document, { 'fstep-1': { status: 'locked', fingerprint: null }, 'fstep-2': { status: 'locked', fingerprint: null } });
+    const replay = replayOf(document, {
+      'fstep-1': { status: 'locked', fingerprint: null },
+      'fstep-2': { status: 'locked', fingerprint: null },
+    });
     expect(foldStepLinkStatus(linkTo(document), context(document, replay))).toBe('unknown');
   });
 });
@@ -110,7 +163,11 @@ describe('the status of a link to a run of steps drawn as one', () => {
     linkTo(document, { through: 'fstep-3', path: foldNodeDigest(document, 'fstep-3')!, ...patch });
   /** `document` with step `id` folding another way: a Repeat rebuilt, a Collapse updated in place. */
   const edited = (document: FoldSequenceDocument, id: string) =>
-    sequenceOf(document.steps.map((node) => (node.id === id ? step(node.id, node.parent, valleyAt(0.6)) : node)));
+    sequenceOf(
+      document.steps.map((node) =>
+        node.id === id ? step(node.id, node.parent, valleyAt(0.6)) : node
+      )
+    );
 
   it('is current while the run lands what it was captured showing: the state before its first step', () => {
     expect(foldStepLinkStatus(runOf(SEQUENCE), context(SEQUENCE))).toBe('current');
@@ -122,7 +179,9 @@ describe('the status of a link to a run of steps drawn as one', () => {
     for (const id of ['fstep-2', 'fstep-3']) {
       const document = edited(SEQUENCE, id);
       expect(foldNodeDigest(document, 'fstep-3')).not.toBe(foldNodeDigest(SEQUENCE, 'fstep-3'));
-      expect(foldStepLinkStatus(runOf(SEQUENCE), context(document, replayOf(document)))).toBe('stale');
+      expect(foldStepLinkStatus(runOf(SEQUENCE), context(document, replayOf(document)))).toBe(
+        'stale'
+      );
     }
   });
 
@@ -132,12 +191,22 @@ describe('the status of a link to a run of steps drawn as one', () => {
     const backwards = linkTo(SEQUENCE, { step: 'fstep-3', through: 'fstep-2' });
     expect(foldStepLinkStatus(backwards, context(SEQUENCE))).toBe('missing');
     const broken: FoldReplayedNode = { status: 'broken', fingerprint: null };
-    expect(foldStepLinkStatus(runOf(SEQUENCE), context(SEQUENCE, replayOf(SEQUENCE, { 'fstep-3': broken })))).toBe('missing');
+    expect(
+      foldStepLinkStatus(
+        runOf(SEQUENCE),
+        context(SEQUENCE, replayOf(SEQUENCE, { 'fstep-3': broken }))
+      )
+    ).toBe('missing');
   });
 
   it('is unknown until its last step has landed', () => {
     const pending: FoldReplayedNode = { status: 'pending', fingerprint: null };
-    expect(foldStepLinkStatus(runOf(SEQUENCE), context(SEQUENCE, replayOf(SEQUENCE, { 'fstep-3': pending })))).toBe('unknown');
+    expect(
+      foldStepLinkStatus(
+        runOf(SEQUENCE),
+        context(SEQUENCE, replayOf(SEQUENCE, { 'fstep-3': pending }))
+      )
+    ).toBe('unknown');
     expect(foldLinkNeedsReplay(runOf(SEQUENCE), [{ document: SEQUENCE }])).toBe(true);
   });
 });
@@ -145,12 +214,18 @@ describe('the status of a link to a run of steps drawn as one', () => {
 describe('whether a Fold step link needs the session’s replay (D17)', () => {
   const OTHER = sequenceOf(SEQUENCE.steps, undefined, 'fold-other');
   const LOCKED = sequenceOf([
-    { id: 'fstep-1', parent: null, unknown: { id: 'fstep-1', parent: null, op: { kind: 'swivel' } } },
+    {
+      id: 'fstep-1',
+      parent: null,
+      unknown: { id: 'fstep-1', parent: null, op: { kind: 'swivel' } },
+    },
     step('fstep-2', 'fstep-1', valleyAt(0.25)),
   ]);
 
   it('needs it for a step of the sequence Fold shows, the only one the session replays', () => {
-    expect(foldLinkNeedsReplay(linkTo(SEQUENCE), [{ document: SEQUENCE }, { document: OTHER }])).toBe(true);
+    expect(
+      foldLinkNeedsReplay(linkTo(SEQUENCE), [{ document: SEQUENCE }, { document: OTHER }])
+    ).toBe(true);
   });
 
   it.each([
@@ -159,16 +234,28 @@ describe('whether a Fold step link needs the session’s replay (D17)', () => {
     ['its step is a newer build’s', linkTo(LOCKED), [LOCKED]],
     ['its sequence is not the one Fold shows', linkTo(OTHER), [SEQUENCE, OTHER]],
     ['there is no sequence at all', linkTo(SEQUENCE), []],
-  ])('does not when %s: the link reads the same whatever the session replays', (_label, link, documents) => {
-    const sequences = documents.map((document) => ({ document }));
-    expect(foldLinkNeedsReplay(link, sequences)).toBe(false);
-    const shown = documents[0];
-    const replays: (FoldLinkReplay | null)[] = [null];
-    if (shown) {
-      replays.push(replayOf(shown));
-      replays.push(replayOf(shown, Object.fromEntries(shown.steps.map((node) => [node.id, { status: 'broken', fingerprint: null }]))));
+  ])(
+    'does not when %s: the link reads the same whatever the session replays',
+    (_label, link, documents) => {
+      const sequences = documents.map((document) => ({ document }));
+      expect(foldLinkNeedsReplay(link, sequences)).toBe(false);
+      const shown = documents[0];
+      const replays: (FoldLinkReplay | null)[] = [null];
+      if (shown) {
+        replays.push(replayOf(shown));
+        replays.push(
+          replayOf(
+            shown,
+            Object.fromEntries(
+              shown.steps.map((node) => [node.id, { status: 'broken', fingerprint: null }])
+            )
+          )
+        );
+      }
+      const told = new Set(
+        replays.map((replay) => foldStepLinkStatus(link, { sequences, replay }))
+      );
+      expect([...told]).toHaveLength(1);
     }
-    const told = new Set(replays.map((replay) => foldStepLinkStatus(link, { sequences, replay })));
-    expect([...told]).toHaveLength(1);
-  });
+  );
 });

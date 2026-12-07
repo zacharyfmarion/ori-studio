@@ -26,6 +26,13 @@
 //!   gate, so a drifted letter is refused there.
 //! - **Crease marks** are carried, less what a new crease along one covers
 //!   (`crate::crease_marks::carry`).
+//!
+//! What a 3D fold's landing reuses (`fold-3d-folds.md`, "The 3D fold") runs
+//! on borrowed views rather than on a flat state: the split and the topology
+//! on a borrowed crease pattern ([`crate::pattern::Pattern`]); the carry's
+//! overlap test, the placement and the sliver guard on the paper landed in
+//! one plane ([`Arrival`], over any [`Layers`]); and the letters' rule on two
+//! faces and their order ([`letter_from_order`]).
 
 use std::collections::BTreeSet;
 
@@ -35,6 +42,7 @@ use oristudio_layer_order::{FacePair, LayerOrder, LayerOrderBuilder, Letter, Vio
 use crate::crease_marks;
 use crate::flat_panels::FlatPanels;
 use crate::fold::closure::Analysis;
+use crate::fold::layers::{FlatLayers, Layers};
 use crate::fold::score::{self, Piece};
 use crate::index::BoxIndex;
 use crate::numerics::{MIN_FEATURE, TOL};
@@ -91,7 +99,7 @@ pub(crate) fn land(
     // Split the moving faces that cross ℓ; a whole face moves with U, a
     // piece with its side.
     let scored = score::score(
-        parts,
+        parts.pattern(),
         state.topology(),
         classes,
         &analysis.classified.distances,
@@ -146,7 +154,7 @@ pub(crate) fn land(
         step,
         marks,
     };
-    let new_topology = Topology::build(&next)?;
+    let new_topology = Topology::build(next.pattern())?;
 
     // Hinges: creases between a moving and a stationary face.
     let mut unfolded = Vec::new();
@@ -198,7 +206,15 @@ pub(crate) fn land(
         }
     }
 
-    next.order = carry_and_place(state, analysis, &new_faces, &child_of, &next, &new_geometry)?;
+    next.order = carry_and_place(
+        state,
+        analysis,
+        &new_faces,
+        &child_of,
+        &next,
+        &new_topology,
+        &new_geometry,
+    )?;
 
     // Letters of the new creases and the refolds.
     let mut refolded = Vec::with_capacity(refolds.len());
@@ -251,45 +267,15 @@ fn carry_and_place(
     new_faces: &[NewFace],
     child_of: &[Vec<usize>],
     next: &StateParts,
+    topology: &Topology,
     geometry: &Geometry,
 ) -> Result<LayerOrder, FoldRefusal> {
+    let landed = FlatLayers::new(next, topology, geometry);
+    let arrival = Arrival::new(&landed);
     let faces = state.faces();
     let touched_old: Vec<bool> = (0..faces.len())
         .map(|f| analysis.moving[f] || child_of[f].len() > 1)
         .collect();
-    // Each new face meets many others: its edges' planes once, not per test.
-    let planes: Vec<Vec<HalfPlane>> = geometry
-        .images
-        .iter()
-        .map(|image| convex::edge_planes(image))
-        .collect();
-    let depth = |a: usize, b: usize| {
-        convex::penetration_with_planes(
-            &geometry.images[a],
-            &planes[a],
-            &geometry.images[b],
-            &planes[b],
-        )
-    };
-    let overlap = |a: usize, b: usize| {
-        convex::boxes_overlap(&geometry.boxes[a], &geometry.boxes[b], 0.0)
-            && convex::overlaps_with_planes(
-                &geometry.images[a],
-                &planes[a],
-                &geometry.images[b],
-                &planes[b],
-                TOL,
-            )
-    };
-    let id = |a: usize| next.faces[a].id;
-    let set = |order: &mut LayerOrderBuilder, upper: usize, lower: usize| {
-        order
-            .set_above(id(upper), id(lower))
-            .map_err(|_| FoldRefusal::DuplicateId {
-                what: "face",
-                id: id(upper).0,
-            })
-    };
 
     let mut order = LayerOrderBuilder::with_capacity(state.order().len());
     for (pair, lo_above) in state.order().pairs() {
@@ -305,83 +291,209 @@ fn carry_and_place(
         if !touched_old[f] && !touched_old[g] {
             let (a, b) = (child_of[f][0], child_of[g][0]);
             if lo_above {
-                set(&mut order, a, b)?;
+                arrival.set(&mut order, a, b)?;
             } else {
-                set(&mut order, b, a)?;
+                arrival.set(&mut order, b, a)?;
             }
             continue;
         }
         for &a in &child_of[f] {
             for &b in &child_of[g] {
-                if new_faces[a].moving != new_faces[b].moving || !overlap(a, b) {
+                if new_faces[a].moving != new_faces[b].moving || !arrival.overlap(a, b) {
                     continue;
                 }
                 // A moving block turns over, so its inner order reverses.
                 let a_above = lo_above != new_faces[a].moving;
                 if a_above {
-                    set(&mut order, a, b)?;
+                    arrival.set(&mut order, a, b)?;
                 } else {
-                    set(&mut order, b, a)?;
+                    arrival.set(&mut order, b, a)?;
                 }
             }
         }
     }
 
-    let stationary_boxes: Vec<[f64; 4]> = new_faces
+    let arrived: Vec<Arrived> = new_faces
         .iter()
-        .zip(&geometry.boxes)
-        .map(|(n, b)| {
-            if n.moving {
-                convex::bounding_box(&[])
-            } else {
-                *b
-            }
+        .map(|n| Arrived {
+            moving: n.moving,
+            parent: faces[n.old].id,
         })
         .collect();
-    let index = BoxIndex::new(stationary_boxes);
     let on_top = analysis.direction == Direction::Valley;
-    let mut panels = None;
-    let mut narrow_geometry = None;
-    for a in (0..new_faces.len()).filter(|&a| new_faces[a].moving) {
-        for b in index.query(&geometry.boxes[a], 0.0) {
-            let penetration = depth(a, b);
-            if penetration <= TOL {
-                continue;
-            }
-            if penetration < MIN_FEATURE && penetration < thinner(geometry, a, b) - TOL {
-                if panels.is_none() {
-                    panels = Some(FlatPanels::new(next, geometry, |x, y| {
-                        new_faces[x].moving == new_faces[y].moving
-                    })?);
-                }
-                if let Some(depth) = panels.as_ref().and_then(|p| p.sliver(geometry, a, b)) {
-                    // Width alone does not make an overlap invalid. Ask the
-                    // actual layer-order arrangement whether its pair, cells,
-                    // hinges and constraints agree at TOL. The final state
-                    // still has to pass every ordering constraint below.
-                    if narrow_geometry.is_none() {
-                        narrow_geometry = Some(crate::Unordered::new(next.clone(), [])?);
-                    }
-                    if narrow_geometry
-                        .as_ref()
-                        .is_some_and(|u| !u.problem().ambiguities().is_empty())
-                    {
-                        return Err(sliver(state, new_faces, next, geometry, a, b, depth));
-                    }
-                }
-            }
-            let moving_above = match &analysis.tuck {
+    arrival.place::<FoldRefusal>(
+        &arrived,
+        |_, b| {
+            Ok(match &analysis.tuck {
                 Some(tuck) => !tuck.ends_above[new_faces[b].old],
                 None => on_top,
-            };
-            if moving_above {
-                set(&mut order, a, b)?;
-            } else {
-                set(&mut order, b, a)?;
+            })
+        },
+        || {
+            let narrow = crate::Unordered::new(next.clone(), [])?;
+            Ok(!narrow.problem().ambiguities().is_empty())
+        },
+        &mut order,
+    )?;
+    Ok(order.build())
+}
+
+/// A face of the paper a fold landed, as the placement reads it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Arrived {
+    /// Whether it moved.
+    pub(crate) moving: bool,
+    /// The parent's face it is, or was split from: what a sliver names, in
+    /// the state the user is looking at.
+    pub(crate) parent: FaceId,
+}
+
+/// The paper a fold landed in one plane, with every image's edges as
+/// half-planes, made once for the order's carry and its placement: each new
+/// face meets many others.
+///
+/// For a flat fold the plane is the whole landed state, before its gate
+/// ([`FlatLayers`]); a 3D fold's is the plane its movers arrive in, where the
+/// placement and the sliver guard run unchanged (`fold-3d-folds.md`, "Order
+/// carry and placement").
+pub(crate) struct Arrival<'a, L> {
+    landed: &'a L,
+    /// Per face position, its image's edge planes.
+    planes: Vec<Vec<HalfPlane>>,
+}
+
+impl<'a, L: Layers> Arrival<'a, L> {
+    pub(crate) fn new(landed: &'a L) -> Arrival<'a, L> {
+        let planes = landed
+            .images()
+            .iter()
+            .map(|image| convex::edge_planes(image))
+            .collect();
+        Arrival { landed, planes }
+    }
+
+    /// Whether the images of the faces at positions `a` and `b` overlap by
+    /// more than the tolerance: which children of an ordered pair the carry
+    /// keeps ordered.
+    pub(crate) fn overlap(&self, a: usize, b: usize) -> bool {
+        let (images, boxes) = (self.landed.images(), self.landed.boxes());
+        convex::boxes_overlap(&boxes[a], &boxes[b], 0.0)
+            && convex::overlaps_with_planes(
+                &images[a],
+                &self.planes[a],
+                &images[b],
+                &self.planes[b],
+                TOL,
+            )
+    }
+
+    /// How deep the images of the faces at `a` and `b` overlap.
+    fn depth(&self, a: usize, b: usize) -> f64 {
+        let images = self.landed.images();
+        convex::penetration_with_planes(&images[a], &self.planes[a], &images[b], &self.planes[b])
+    }
+
+    /// Order the face at position `upper` above the one at `lower`.
+    pub(crate) fn set(
+        &self,
+        order: &mut LayerOrderBuilder,
+        upper: usize,
+        lower: usize,
+    ) -> Result<(), FoldRefusal> {
+        let faces = self.landed.faces();
+        order
+            .set_above(faces[upper].id, faces[lower].id)
+            .map_err(|_| FoldRefusal::DuplicateId {
+                what: "face",
+                id: faces[upper].id.0,
+            })
+    }
+
+    /// The placement: every moving face against every stationary face of the
+    /// landed paper that its image now overlaps by more than the tolerance,
+    /// in `order`, on top when `moving_above` says so and underneath
+    /// otherwise. `arrived` has one entry per face position.
+    ///
+    /// The sliver guard first: an overlap thinner than the minimum feature
+    /// and than both faces is refused, naming the moving vertex deepest in
+    /// the stationary face, when the flat panels the faces belong to overlap
+    /// as thinly and `ambiguous` (asked once, and only then) says the landed
+    /// arrangement cannot represent it at the tolerance. Width alone does not
+    /// make an overlap invalid; the landed state still has to pass every
+    /// ordering constraint.
+    ///
+    /// `moving_above` may refuse a pair, with the caller's own error: a 3D
+    /// fold's mover that arrives edge on (`crate::spatial`).
+    pub(crate) fn place<E: From<FoldRefusal>>(
+        &self,
+        arrived: &[Arrived],
+        moving_above: impl Fn(usize, usize) -> Result<bool, E>,
+        mut ambiguous: impl FnMut() -> Result<bool, E>,
+        order: &mut LayerOrderBuilder,
+    ) -> Result<(), E> {
+        let landed = self.landed;
+        let (images, boxes) = (landed.images(), landed.boxes());
+        let stationary_boxes: Vec<[f64; 4]> = arrived
+            .iter()
+            .zip(boxes)
+            .enumerate()
+            .map(|(a, (n, b))| {
+                if n.moving || !landed.contains(a) {
+                    convex::bounding_box(&[])
+                } else {
+                    *b
+                }
+            })
+            .collect();
+        let index = BoxIndex::new(stationary_boxes);
+        let mut panels = None;
+        let mut ambiguity = None;
+        for a in (0..arrived.len()).filter(|&a| arrived[a].moving && landed.contains(a)) {
+            for b in index.query(&boxes[a], 0.0) {
+                let penetration = self.depth(a, b);
+                if penetration <= TOL {
+                    continue;
+                }
+                if penetration < MIN_FEATURE && penetration < thinner(&images[a], &images[b]) - TOL
+                {
+                    let panels = panels.get_or_insert_with(|| {
+                        FlatPanels::new(landed, |x, y| arrived[x].moving == arrived[y].moving)
+                    });
+                    if let Some(depth) = panels.sliver(images, a, b) {
+                        let ambiguous = match ambiguity {
+                            Some(known) => known,
+                            None => *ambiguity.insert(ambiguous()?),
+                        };
+                        if ambiguous {
+                            return Err(self.sliver(arrived, a, b, depth).into());
+                        }
+                    }
+                }
+                if moving_above(a, b)? {
+                    self.set(order, a, b)?;
+                } else {
+                    self.set(order, b, a)?;
+                }
             }
         }
+        Ok(())
     }
-    Ok(order.build())
+
+    /// A sliver between the moving face at position `a` and the stationary
+    /// face at `b`, named in the parent state the user is looking at: the
+    /// moving vertex that lands deepest inside the stationary face, and that
+    /// face (the parent's face, should the fold have split it).
+    fn sliver(&self, arrived: &[Arrived], a: usize, b: usize, penetration: f64) -> FoldRefusal {
+        let images = self.landed.images();
+        let (at, _) = deepest(&images[a], &images[b]);
+        let ring = &self.landed.faces()[a].ring;
+        let front_up = self.landed.isometries()[a].front_up();
+        FoldRefusal::Sliver {
+            vertex: ring[ring_position(at, ring.len(), front_up)],
+            face: arrived[b].parent,
+            penetration,
+        }
+    }
 }
 
 /// The lesser width of two faces' images.
@@ -392,31 +504,8 @@ fn carry_and_place(
 /// only refuses an overlap thinner than both faces. On the random campaign
 /// this exempted 31 of 685 sliver refusals; the rest were overlaps of 1e-4 to
 /// 1e-3 between faces several times wider.
-pub(crate) fn thinner(geometry: &Geometry, a: usize, b: usize) -> f64 {
-    convex::width(&geometry.images[a]).min(convex::width(&geometry.images[b]))
-}
-
-/// A sliver between the moving face at position `a` and the stationary face
-/// at `b`, named in the parent state the user is looking at: the moving
-/// vertex that lands deepest inside the stationary face, and that face (the
-/// parent's face, should the fold have split it).
-fn sliver(
-    state: &State,
-    new_faces: &[NewFace],
-    next: &StateParts,
-    geometry: &Geometry,
-    a: usize,
-    b: usize,
-    penetration: f64,
-) -> FoldRefusal {
-    let (at, _) = deepest(&geometry.images[a], &geometry.images[b]);
-    let ring = &next.faces[a].ring;
-    let front_up = geometry.isometries[a].front_up();
-    FoldRefusal::Sliver {
-        vertex: ring[ring_position(at, ring.len(), front_up)],
-        face: state.faces()[new_faces[b].old].id,
-        penetration,
-    }
+pub(crate) fn thinner(p: &[Point], q: &[Point]) -> f64 {
+    convex::width(p).min(convex::width(q))
 }
 
 /// The vertex of `p` deepest inside `q` (the least distance to `q`'s edge
@@ -438,8 +527,8 @@ pub(crate) fn deepest(p: &[Point], q: &[Point]) -> (usize, f64) {
     best
 }
 
-/// A folded crease's letter from the order: valley iff its front-up face lies
-/// below the other.
+/// The letter of the folded crease at position `k` of the landed parts, from
+/// their order ([`letter_from_order`]).
 fn derived_letter(
     next: &StateParts,
     topology: &Topology,
@@ -456,24 +545,35 @@ fn derived_letter(
             });
         }
     };
-    let (f_up, g_up) = (
-        geometry.isometries[f].front_up(),
-        geometry.isometries[g].front_up(),
-    );
-    let ids = [next.faces[f].id, next.faces[g].id];
+    letter_from_order(
+        crease.id,
+        [f, g].map(|x| (next.faces[x].id, geometry.isometries[x].front_up())),
+        &next.order,
+    )
+}
+
+/// A folded crease's letter from the order: valley iff the face of its two
+/// that shows its front lies below the other (research §3.1). `faces` are
+/// the crease's two faces, each with whether it shows its front toward the
+/// frame's up, and `order` is theirs toward the same up: the model frame of
+/// a flat state, or one plane of a 3D state (`fold-3d-folds.md`, "Letters":
+/// reused per plane). Refused when both show the same side, or when the
+/// order does not relate them.
+pub(crate) fn letter_from_order(
+    edge: EdgeId,
+    faces: [(FaceId, bool); 2],
+    order: &LayerOrder,
+) -> Result<Letter, FoldRefusal> {
+    let [(f, f_up), (g, g_up)] = faces;
     if f_up == g_up {
         return Err(FoldRefusal::HingeOrientation {
-            edge: crease.id,
-            faces: ids,
+            edge,
+            faces: [f, g],
             kind: "folded",
         });
     }
-    let (up, other) = if f_up {
-        (ids[0], ids[1])
-    } else {
-        (ids[1], ids[0])
-    };
-    match next.order.above(other, up) {
+    let (up, other) = if f_up { (f, g) } else { (g, f) };
+    match order.above(other, up) {
         Some(true) => Ok(Letter::Valley),
         Some(false) => Ok(Letter::Mountain),
         None => Err(FoldRefusal::LayerOrder {

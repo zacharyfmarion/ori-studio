@@ -57,7 +57,11 @@ afterEach(() => {
 const face = (k: number) => ({ at: FAKE_LAYER_ORDER_FIGURE.facePoints[k]!, area: 100 });
 
 /** "D in front of A" (faces 3 and 0): 3 above 0. */
-const D_ABOVE_A: LayerOrderRecord = { faces: [face(3), face(0)], constraints: [[0, 1, 1]], order: [] };
+const D_ABOVE_A: LayerOrderRecord = {
+  faces: [face(3), face(0)],
+  constraints: [[0, 1, 1]],
+  order: [],
+};
 
 /** That, and a constraint on a face no longer there. */
 const WITH_A_GONE_FACE: LayerOrderRecord = {
@@ -134,7 +138,15 @@ describe('a solutions cursor', () => {
     expectStep(on, 'moved');
     expect(on.position).toEqual({ index: 2, total: { n: 2, exact: true } });
     expect(on.applied.record.order).not.toEqual(back.applied.record.order);
-    expect(worker().backend.calls).toEqual(['restore', 'step', 'relations', 'save', 'step', 'relations', 'save']);
+    expect(worker().backend.calls).toEqual([
+      'restore',
+      'step',
+      'relations',
+      'save',
+      'step',
+      'relations',
+      'save',
+    ]);
     expect(fake.workers).toHaveLength(1);
     expect(worker().terminated).toBe(false);
     expect(cursor.alive()).toBe(true);
@@ -149,18 +161,31 @@ describe('a solutions cursor', () => {
   it('steps through every layer order with X-ray on (D5), and answers its end with where it stands, writing nothing', async () => {
     const { cursor, worker } = cursorOverFakes();
     const indices: number[] = [];
-    for (let step = await cursor.step('next', 'layer_order'); step.outcome === 'moved'; step = await cursor.step('next', 'layer_order')) {
+    for (
+      let step = await cursor.step('next', 'layer_order');
+      step.outcome === 'moved';
+      step = await cursor.step('next', 'layer_order')
+    ) {
       indices.push(step.position.index);
       expect(step.position.total).toEqual({ n: 4, exact: true });
     }
     expect(indices).toEqual([3, 4]);
     const end = await cursor.step('next', 'layer_order');
-    expect(end).toEqual({ outcome: 'end', position: { index: 4, total: { n: 4, exact: true } }, counted: true });
+    expect(end).toEqual({
+      outcome: 'end',
+      position: { index: 4, total: { n: 4, exact: true } },
+      counted: true,
+    });
     // An end asks where it stands, and saves nothing.
     expect(worker().backend.calls.slice(-2)).toEqual(['step', 'position']);
     // Where it stands from either side, as a host turned over asks.
-    await expect(cursor.place(FRONT)).resolves.toEqual({ position: { index: 2, total: { n: 2, exact: true } }, counted: true });
-    await expect(cursor.place({ picture: 'back' })).resolves.toMatchObject({ position: { total: { n: 2 } } });
+    await expect(cursor.place(FRONT)).resolves.toEqual({
+      position: { index: 2, total: { n: 2, exact: true } },
+      counted: true,
+    });
+    await expect(cursor.place({ picture: 'back' })).resolves.toMatchObject({
+      position: { total: { n: 2 } },
+    });
     cursor.close();
   });
 
@@ -184,19 +209,32 @@ describe('a solutions cursor', () => {
 
   it('answers a restore out of time and stays; Keep trying restores the record again on the session open, longer', async () => {
     const asked: [string, number][] = [];
-    const { cursor, worker } = cursorOverFakes(D_ABOVE_A, (backend) => {
-      for (const call of ['restore', 'restoreRecord'] as const) {
-        const answer = backend[call] as (...args: never[]) => Promise<unknown>;
-        (backend as unknown as Record<string, unknown>)[call] = (...args: never[]) => {
-          asked.push([call, (args.at(-1) as unknown as { deadlineMs: number }).deadlineMs]);
-          return answer(...args);
-        };
-      }
-    }, { restore: FAKE_NO_NODES, step: FAKE_LIMITS });
-    await expect(cursor.step('next', FRONT)).resolves.toEqual({ outcome: 'timed_out', stage: 'restore' });
+    const { cursor, worker } = cursorOverFakes(
+      D_ABOVE_A,
+      (backend) => {
+        for (const call of ['restore', 'restoreRecord'] as const) {
+          const answer = backend[call] as (...args: never[]) => Promise<unknown>;
+          (backend as unknown as Record<string, unknown>)[call] = (...args: never[]) => {
+            asked.push([call, (args.at(-1) as unknown as { deadlineMs: number }).deadlineMs]);
+            return answer(...args);
+          };
+        }
+      },
+      { restore: FAKE_NO_NODES, step: FAKE_LIMITS }
+    );
+    await expect(cursor.step('next', FRONT)).resolves.toEqual({
+      outcome: 'timed_out',
+      stage: 'restore',
+    });
     expect(cursor.alive()).toBe(true);
-    await expect(cursor.step('next', FRONT, { tries: 1 })).resolves.toEqual({ outcome: 'timed_out', stage: 'restore' });
-    await expect(cursor.step('next', FRONT, { tries: 2 })).resolves.toEqual({ outcome: 'timed_out', stage: 'restore' });
+    await expect(cursor.step('next', FRONT, { tries: 1 })).resolves.toEqual({
+      outcome: 'timed_out',
+      stage: 'restore',
+    });
+    await expect(cursor.step('next', FRONT, { tries: 2 })).resolves.toEqual({
+      outcome: 'timed_out',
+      stage: 'restore',
+    });
     // The open held: the record again on it, a longer deadline each time, on the one worker.
     expect(asked).toEqual([
       ['restore', FAKE_NO_NODES.deadlineMs],
@@ -212,7 +250,10 @@ describe('a solutions cursor', () => {
       restore: { ...FAKE_LIMITS, deadlineMs: 0 },
       step: FAKE_LIMITS,
     });
-    await expect(cursor.step('next', FRONT)).resolves.toEqual({ outcome: 'timed_out', stage: 'restore' });
+    await expect(cursor.step('next', FRONT)).resolves.toEqual({
+      outcome: 'timed_out',
+      stage: 'restore',
+    });
     await cursor.step('next', FRONT, { tries: 1 });
     expect(worker().backend.calls).toEqual(['restore', 'restore']);
     cursor.close();
@@ -232,7 +273,10 @@ describe('a solutions cursor', () => {
 
   it('has nothing to step from on a record whose constraints clash: unrestored, and spent', async () => {
     const { fake, cursor, worker } = cursorOverFakes(CLASHING);
-    await expect(cursor.step('next', FRONT)).resolves.toEqual({ outcome: 'unrestored', why: 'clash' });
+    await expect(cursor.step('next', FRONT)).resolves.toEqual({
+      outcome: 'unrestored',
+      why: 'clash',
+    });
     expect(worker().backend.calls).toEqual(['restore']);
     expect(worker().terminated).toBe(true);
     expect(cursor.alive()).toBe(false);
@@ -246,7 +290,9 @@ describe('a Stop', () => {
     const { fake, cursor, worker } = cursorOverFakes(D_ABOVE_A, (backend) => backend.hold('step'));
     const stop = new AbortController();
     const running = cursor.step('next', FRONT, { signal: stop.signal });
-    await vi.waitFor(() => expect(worker()?.backend.calls).toEqual(['restore', 'step']), { interval: 2 });
+    await vi.waitFor(() => expect(worker()?.backend.calls).toEqual(['restore', 'step']), {
+      interval: 2,
+    });
 
     stop.abort();
     await expect(running).resolves.toEqual({ outcome: 'cancelled' });
@@ -261,7 +307,9 @@ describe('a Stop', () => {
     const { fake, cursor } = cursorOverFakes();
     const stop = new AbortController();
     stop.abort();
-    await expect(cursor.step('next', FRONT, { signal: stop.signal })).resolves.toEqual({ outcome: 'cancelled' });
+    await expect(cursor.step('next', FRONT, { signal: stop.signal })).resolves.toEqual({
+      outcome: 'cancelled',
+    });
     expect(fake.workers).toHaveLength(0);
   });
 });
@@ -270,7 +318,9 @@ describe('engine loss', () => {
   it('a worker that dies mid-step answers lost, reported once by the runtime, and spends the cursor', async () => {
     const { cursor, worker } = cursorOverFakes(D_ABOVE_A, (backend) => backend.hold('step'));
     const running = cursor.step('next', FRONT);
-    await vi.waitFor(() => expect(worker()?.backend.calls).toEqual(['restore', 'step']), { interval: 2 });
+    await vi.waitFor(() => expect(worker()?.backend.calls).toEqual(['restore', 'step']), {
+      interval: 2,
+    });
     worker().crash('out of memory');
     await expect(running).resolves.toEqual({ outcome: 'lost', cause: 'crashed' });
     expect(cursor.alive()).toBe(false);
@@ -303,14 +353,19 @@ describe('engine loss', () => {
     const workers = inProcessLayerOrderWorkers(() => {
       throw new TypeError('Failed to fetch');
     });
-    const cursor = createLayerOrderSolutionCursor(FAKE_LAYER_ORDER_SOURCE, D_ABOVE_A, { spawn: workers.spawn });
+    const cursor = createLayerOrderSolutionCursor(FAKE_LAYER_ORDER_SOURCE, D_ABOVE_A, {
+      spawn: workers.spawn,
+    });
     await expect(cursor.step('next', FRONT)).resolves.toEqual({ outcome: 'lost', cause: 'load' });
     expect(monitoring.reportError).not.toHaveBeenCalled();
   });
 
   it('an engine that traps answers lost, reported once', async () => {
     const { cursor } = cursorOverFakes(D_ABOVE_A, (backend) => backend.trapNext('relations'));
-    await expect(cursor.step('previous', FRONT)).resolves.toEqual({ outcome: 'lost', cause: 'crashed' });
+    await expect(cursor.step('previous', FRONT)).resolves.toEqual({
+      outcome: 'lost',
+      cause: 'crashed',
+    });
     expect(monitoring.reportError).toHaveBeenCalledTimes(1);
     expect(monitoring.reportError.mock.calls[0]![1]).toEqual({
       surface: 'layer-order:engine',

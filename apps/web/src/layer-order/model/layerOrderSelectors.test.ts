@@ -6,7 +6,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { dispatch, openFactsOf, opened, picked, play } from './layerOrderModel.fixtures';
-import { hintLine, listControls, openSpotsOf, paneMarks, refusalMessage } from './layerOrderSelectors';
+import {
+  hintLine,
+  listControls,
+  openSpotsOf,
+  paneMarks,
+  refusalMessage,
+} from './layerOrderSelectors';
 
 const hint = (text: unknown) => ({ tone: 'quiet', action: null, text });
 
@@ -29,7 +35,11 @@ describe('the hint line, choosing a subject', () => {
   });
 
   it('a hovered slot wins over the panes', () => {
-    const hovered = play(opened().state, { type: 'face_hovered', face: 2 }, { type: 'slot_hovered', slot: 'subject' });
+    const hovered = play(
+      opened().state,
+      { type: 'face_hovered', face: 2 },
+      { type: 'slot_hovered', slot: 'subject' }
+    );
     expect(hintLine(hovered.state)).toEqual(hint({ key: 'pick_face', choosers: 5 }));
   });
 
@@ -39,18 +49,24 @@ describe('the hint line, choosing a subject', () => {
       { type: 'face_picked', face: 2, origin: 'pattern' },
       { type: 'slot_activated', slot: 'subject' }
     );
-    expect(hintLine(replacing.state)).toEqual(hint({ key: 'replace_subject', subject: 2, choosers: 5 }));
+    expect(hintLine(replacing.state)).toEqual(
+      hint({ key: 'replace_subject', subject: 2, choosers: 5 })
+    );
   });
 
   it('when every overlap is settled, it says so', () => {
-    expect(hintLine(opened(openFactsOf({ openPairs: new Uint32Array() })).state)).toEqual(hint({ key: 'all_settled' }));
+    expect(hintLine(opened(openFactsOf({ openPairs: new Uint32Array() })).state)).toEqual(
+      hint({ key: 'all_settled' })
+    );
   });
 });
 
 describe('the hint line, choosing an object', () => {
   it('“Pick one of the N labelled faces”', () => {
     const subject = dispatch(opened().state, { type: 'face_picked', face: 2, origin: 'pattern' });
-    expect(hintLine(subject.state)).toEqual(hint({ key: 'pick_object', objects: 2, tinted: false }));
+    expect(hintLine(subject.state)).toEqual(
+      hint({ key: 'pick_object', objects: 2, tinted: false })
+    );
   });
 
   it('a subject with one open face: “D is the only face to choose”', () => {
@@ -74,7 +90,13 @@ describe('the hint line, choosing an object', () => {
 describe('the panes’ tints and labels', () => {
   it('choosing a subject, every face with choices is pickable and faint; nothing is labelled', () => {
     const marks = paneMarks(opened().state);
-    expect(marks).toMatchObject({ active: 'subject', subject: null, pickable: [0, 2, 3, 4, 5], labelled: [], lit: [] });
+    expect(marks).toMatchObject({
+      active: 'subject',
+      subject: null,
+      pickable: [0, 2, 3, 4, 5],
+      labelled: [],
+      lit: [],
+    });
   });
 
   it('a face lights only when the active slot can take it', () => {
@@ -93,21 +115,39 @@ describe('the panes’ tints and labels', () => {
       labelled: [2, 0, 3],
     });
     // A face outside them is inert: it doesn't light.
-    expect(paneMarks(dispatch(subject.state, { type: 'face_hovered', face: 4 }).state).lit).toEqual([]);
+    expect(paneMarks(dispatch(subject.state, { type: 'face_hovered', face: 4 }).state).lit).toEqual(
+      []
+    );
   });
 
   it('a hovered slot lights its face', () => {
     const full = picked(opened().state, 2, 0);
-    expect(paneMarks(dispatch(full.state, { type: 'slot_hovered', slot: 'subject' }).state).lit).toEqual([2]);
-    expect(paneMarks(dispatch(full.state, { type: 'slot_hovered', slot: 'object' }).state).lit).toEqual([0]);
+    expect(
+      paneMarks(dispatch(full.state, { type: 'slot_hovered', slot: 'subject' }).state).lit
+    ).toEqual([2]);
+    expect(
+      paneMarks(dispatch(full.state, { type: 'slot_hovered', slot: 'object' }).state).lit
+    ).toEqual([0]);
   });
 
   it('nothing is pickable while the dialog is still opening', () => {
     const { state } = opened();
-    const closing = { ...state, phase: { kind: 'opening' as const, request: 9, limits: { maxNodes: 1, fastNodes: 1, deadlineMs: 1 } } };
+    const closing = {
+      ...state,
+      phase: {
+        kind: 'opening' as const,
+        request: 9,
+        limits: { maxNodes: 1, fastNodes: 1, deadlineMs: 1 },
+      },
+    };
     expect(paneMarks(closing).pickable).toEqual([]);
     expect(hintLine(closing)).toBeNull();
-    expect(listControls(closing)).toMatchObject({ undo: false, clearAll: false, clearSentence: false, remove: false });
+    expect(listControls(closing)).toMatchObject({
+      undo: false,
+      clearAll: false,
+      clearSentence: false,
+      remove: false,
+    });
   });
 });
 
@@ -116,13 +156,19 @@ describe('open spots', () => {
     const { state } = opened();
     expect(openSpotsOf(state, 'front')).toEqual([1, 2, 4]);
     expect(openSpotsOf(state, 'back')).toEqual([1, 2, 4]);
-    expect(openSpotsOf(opened(openFactsOf({ openPairs: Uint32Array.of(4, 5) })).state)).toEqual([4]);
+    expect(openSpotsOf(opened(openFactsOf({ openPairs: Uint32Array.of(4, 5) })).state)).toEqual([
+      4,
+    ]);
   });
 });
 
 describe('refusals, by code', () => {
   it('name the face, and offer Keep trying only for a timeout', () => {
-    expect(refusalMessage({ code: 'source_non_convex_face', face: 4 })).toEqual({ key: 'non_convex_face', face: 4, retry: null });
+    expect(refusalMessage({ code: 'source_non_convex_face', face: 4 })).toEqual({
+      key: 'non_convex_face',
+      face: 4,
+      retry: null,
+    });
     expect(refusalMessage({ code: 'source_digest_mismatch', expected: 'a', actual: 'b' })).toEqual({
       key: 'digest_mismatch',
       retry: null,
@@ -131,9 +177,13 @@ describe('refusals, by code', () => {
       key: 'open_timed_out',
       retry: 'keep_trying',
     });
-    expect(refusalMessage({ code: 'source_too_many_faces', face_count: 5000, limit: 4096 }).key).toBe('too_large');
+    expect(
+      refusalMessage({ code: 'source_too_many_faces', face_count: 5000, limit: 4096 }).key
+    ).toBe('too_large');
     expect(refusalMessage({ code: 'record_newer' }).key).toBe('record_newer');
-    expect(refusalMessage({ code: 'record_damaged', damage: 'not-json' }).key).toBe('record_unreadable');
+    expect(refusalMessage({ code: 'record_damaged', damage: 'not-json' }).key).toBe(
+      'record_unreadable'
+    );
     expect(refusalMessage({ code: 'source_kernel', kernel_code: 'x' })).toEqual({
       key: 'source_unreadable',
       code: 'source_kernel',

@@ -8,6 +8,12 @@
  * once can be repeated again, across another axis. A drawn axis is
  * `repeatDrawn`'s.
  *
+ * A 3D state is no different here (`implementation-plans/fold-3d-repeat.md`,
+ * R1): a range may start at a 3D step, pass through 3D steps and end at one,
+ * and its starting state may be 3D. Whether a repeat lands is decided per
+ * axis, as on flat paper, and an axis whose repeat is refused is offered
+ * disabled, with why (`repeatPrepared`).
+ *
  * Pure.
  */
 import type { FoldModelLine } from '../document/foldSequenceDocument';
@@ -34,7 +40,7 @@ export interface RepeatRange {
   last: FoldPathEntry;
   /** Its index in the path. */
   end: number;
-  /** The state before the range — the flat sheet, or a step — on which its axes are found. */
+  /** The state before the range — the flat sheet, or a step, flat or 3D — on which its axes are found. */
   baseline: FoldPathEntry;
   /** How many operations the range holds, first through last. */
   count: number;
@@ -60,7 +66,9 @@ export function repeatRange(
   if (cursor < 1 || cursor >= entries.length) return null;
   const here = entries[cursor]!;
   if (here.session.state === null) return null;
-  const starts = entries.slice(1, cursor + 1).filter((entry, k) => entry.session.state !== null && entries[k]!.session.state !== null);
+  const starts = entries
+    .slice(1, cursor + 1)
+    .filter((entry, k) => entry.session.state !== null && entries[k]!.session.state !== null);
   const chosen = starts.find((entry) => entry.id === chosenFirst);
   const repeated = chosen ? null : repeatedRange(entries, cursor, starts);
   const first = chosen ?? repeated?.first ?? (starts.includes(here) ? here : null);
@@ -68,16 +76,33 @@ export function repeatRange(
   const start = entries.indexOf(first);
   const ends = endsFrom(entries, start, cursor);
   // A last step before the first, or off the path, gives way to the default: the Repeat's own, or the step on screen.
-  const last = ends.find((entry) => entry.id === chosenLast) ?? repeated?.last ?? (ends.includes(here) ? here : null);
+  const last =
+    ends.find((entry) => entry.id === chosenLast) ??
+    repeated?.last ??
+    (ends.includes(here) ? here : null);
   if (!last) return null;
   const end = entries.indexOf(last);
-  return { starts, ends, first, start, last, end, baseline: entries[start - 1]!, count: end - start + 1 };
+  return {
+    starts,
+    ends,
+    first,
+    start,
+    last,
+    end,
+    baseline: entries[start - 1]!,
+    count: end - start + 1,
+  };
 }
 
 /** The steps a range from `start` may end with: it, and each after it through the step on screen while every step up to it has landed. */
-function endsFrom(entries: readonly FoldPathEntry[], start: number, cursor: number): FoldPathEntry[] {
+function endsFrom(
+  entries: readonly FoldPathEntry[],
+  start: number,
+  cursor: number
+): FoldPathEntry[] {
   const ends: FoldPathEntry[] = [];
-  for (let at = start; at <= cursor && entries[at]!.session.state !== null; at++) ends.push(entries[at]!);
+  for (let at = start; at <= cursor && entries[at]!.session.state !== null; at++)
+    ends.push(entries[at]!);
   return ends;
 }
 
@@ -95,7 +120,9 @@ function repeatedRange(
   const op = entries[cursor]!.node?.op;
   if (op?.kind !== 'repeat') return null;
   const first = starts.find((entry) => entry.id === op.source.first);
-  const last = first ? endsFrom(entries, entries.indexOf(first), cursor).find((entry) => entry.id === op.source.last) : undefined;
+  const last = first
+    ? endsFrom(entries, entries.indexOf(first), cursor).find((entry) => entry.id === op.source.last)
+    : undefined;
   return first && last ? { first, last } : null;
 }
 
@@ -114,7 +141,10 @@ export function sameRepeatLine(a: FoldModelLine, b: FoldModelLine): boolean {
  * else the first; -1 when there is none. A remembered axis the range lacks
  * is not forgotten: the next range that has it takes it again.
  */
-export function repeatAxisIndex(axes: readonly RepeatSymmetry[], remembered: FoldModelLine | null): number {
+export function repeatAxisIndex(
+  axes: readonly RepeatSymmetry[],
+  remembered: FoldModelLine | null
+): number {
   const known = remembered ? axes.findIndex((axis) => sameRepeatLine(axis.sheet, remembered)) : -1;
   return known >= 0 ? known : axes.length > 0 ? 0 : -1;
 }

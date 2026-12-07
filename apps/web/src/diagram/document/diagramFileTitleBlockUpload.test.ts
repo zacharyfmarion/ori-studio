@@ -23,10 +23,14 @@ import { resolveTitleBlock } from '../pages/titleBlockContent';
  * A change that reads it otherwise, or writes it back otherwise, changes what
  * a saved upload means, and fails here first.
  */
-type SavedDiagram = Record<string, unknown> & { titleBlockContent: Record<string, unknown>; assets: Record<string, Record<string, unknown>> };
+type SavedDiagram = Record<string, unknown> & {
+  titleBlockContent: Record<string, unknown>;
+  assets: Record<string, Record<string, unknown>>;
+};
 const fixture = () => JSON.parse(JSON.stringify(saved)) as SavedDiagram;
 const read = (value: unknown = fixture()) => readDiagram(value)!;
-const written = (document: DiagramDocument) => JSON.parse(JSON.stringify(writeDiagram(document))) as SavedDiagram;
+const written = (document: DiagramDocument) =>
+  JSON.parse(JSON.stringify(writeDiagram(document))) as SavedDiagram;
 const ASSET = 'asset-final-cp';
 
 describe('a diagram whose title block draws an uploaded crease pattern', () => {
@@ -49,8 +53,12 @@ describe('a diagram whose title block draws an uploaded crease pattern', () => {
   it('draws the file’s folds and edge in the block, leaving its aux line out', () => {
     const { pattern } = resolveTitleBlock(read().document);
     expect([pattern.from, pattern.step, pattern.number]).toEqual(['upload', null, null]);
-    const roles = pattern.scene?.items.map((item) => (item.kind === 'line' ? item.role : item.kind));
-    expect(roles?.sort()).toEqual(['edge', 'edge', 'edge', 'edge', 'mountain', 'mountain', 'valley', 'valley'].sort());
+    const roles = pattern.scene?.items.map((item) =>
+      item.kind === 'line' ? item.role : item.kind
+    );
+    expect(roles?.sort()).toEqual(
+      ['edge', 'edge', 'edge', 'edge', 'mountain', 'mountain', 'valley', 'valley'].sort()
+    );
     expect(pattern.scene?.bounds).toEqual({ minX: 0, minY: 0, maxX: 1000, maxY: 1000 });
   });
 
@@ -63,7 +71,11 @@ describe('a diagram whose title block draws an uploaded crease pattern', () => {
     const edited = withReferencedAssets(setStepText(document, 'step-base', 'Fold in half.'));
     expect(Object.keys(edited.assets)).toEqual([ASSET]);
     expect(written(edited).titleBlockContent).toEqual(fixture().titleBlockContent);
-    for (const pattern of ['auto', { kind: 'none' as const }, { kind: 'step' as const, stepId: 'step-base' }] as const) {
+    for (const pattern of [
+      'auto',
+      { kind: 'none' as const },
+      { kind: 'step' as const, stepId: 'step-base' },
+    ] as const) {
       const set = withReferencedAssets(setTitleBlockContent(document, { pattern }));
       expect(set.assets, JSON.stringify(pattern)).toEqual({});
       expect(written(set).assets, JSON.stringify(pattern)).toEqual({});
@@ -79,7 +91,14 @@ describe('a diagram whose title block draws an uploaded crease pattern', () => {
     expect(resolveTitleBlock(opened).pattern.from).toBe('auto');
     const picture = fixture();
     picture.assets = {
-      [ASSET]: { id: ASSET, kind: 'raster', src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAAAAAA', widthPx: 1, heightPx: 1, bytes: 66 },
+      [ASSET]: {
+        id: ASSET,
+        kind: 'raster',
+        src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAAAAAA',
+        widthPx: 1,
+        heightPx: 1,
+        bytes: 66,
+      },
     };
     expect(read(picture).document.titleBlockContent).not.toHaveProperty('pattern');
     const noId = fixture();
@@ -90,7 +109,9 @@ describe('a diagram whose title block draws an uploaded crease pattern', () => {
   it('carries a newer build’s upload, and its asset, as they came, showing Auto', () => {
     // Lines with a role this build has no name for: the asset is a newer build's, and so the pattern naming it.
     const newerLines = fixture();
-    const lines = JSON.parse(newerLines.assets[ASSET]!.pattern as string) as { strokes: Record<string, unknown>[] };
+    const lines = JSON.parse(newerLines.assets[ASSET]!.pattern as string) as {
+      strokes: Record<string, unknown>[];
+    };
     lines.strokes[0]!.role = 'cut';
     newerLines.assets[ASSET]!.pattern = JSON.stringify(lines);
     // A field of the part, or of the asset, this build has no name for.
@@ -98,10 +119,16 @@ describe('a diagram whose title block draws an uploaded crease pattern', () => {
     newerPart.titleBlockContent.pattern = { kind: 'upload', assetId: ASSET, turn: 90 };
     const newerAsset = fixture();
     newerAsset.assets[ASSET]!.units = 'mm';
-    for (const [label, file] of [['lines', newerLines], ['part', newerPart], ['asset', newerAsset]] as const) {
+    for (const [label, file] of [
+      ['lines', newerLines],
+      ['part', newerPart],
+      ['asset', newerAsset],
+    ] as const) {
       const { document } = read(file);
       expect(document.titleBlockContent ?? {}, label).not.toHaveProperty('pattern');
-      expect(document.newer?.titleBlockContent?.pattern, label).toEqual(file.titleBlockContent.pattern);
+      expect(document.newer?.titleBlockContent?.pattern, label).toEqual(
+        file.titleBlockContent.pattern
+      );
       expect(resolveTitleBlock(document).pattern.from, label).toBe('auto');
       expect(JSON.stringify(written(document)), label).toBe(JSON.stringify(file));
     }
@@ -109,7 +136,10 @@ describe('a diagram whose title block draws an uploaded crease pattern', () => {
 
   it('takes no file for the model: a model of kind `upload` is a newer build’s, carried and shown as Auto', () => {
     const file = fixture();
-    file.titleBlockContent = { ...file.titleBlockContent, model: { kind: 'upload', assetId: ASSET } };
+    file.titleBlockContent = {
+      ...file.titleBlockContent,
+      model: { kind: 'upload', assetId: ASSET },
+    };
     const { document } = read(file);
     expect(document.titleBlockContent).not.toHaveProperty('model');
     expect(document.newer?.titleBlockContent?.model).toEqual({ kind: 'upload', assetId: ASSET });
@@ -135,14 +165,20 @@ describe('setTitleBlockPatternUpload', () => {
     id: 'asset-second',
     kind: 'crease-pattern',
     name: 'crane.fold',
-    pattern: { viewBox: '0 0 1000 1000', strokes: [{ x1: 0, y1: 0, x2: 1000, y2: 1000, role: 'valley' }] },
+    pattern: {
+      viewBox: '0 0 1000 1000',
+      strokes: [{ x1: 0, y1: 0, x2: 1000, y2: 1000, role: 'valley' }],
+    },
     bytes: 1,
   };
 
   it('adds the asset and sets the pattern to it in one edit; the file it replaces goes when the edit lands', () => {
     const { document } = read();
     const replaced = setTitleBlockPatternUpload(document, second);
-    expect(replaced.titleBlockContent?.pattern).toEqual({ kind: 'upload', assetId: 'asset-second' });
+    expect(replaced.titleBlockContent?.pattern).toEqual({
+      kind: 'upload',
+      assetId: 'asset-second',
+    });
     expect(replaced.titleBlockContent?.subtitle).toBe('Traditional');
     expect(Object.keys(withReferencedAssets(replaced).assets)).toEqual(['asset-second']);
     expect(resolveTitleBlock(replaced).pattern.scene?.items).toHaveLength(1);
@@ -155,6 +191,9 @@ describe('setTitleBlockPatternUpload', () => {
     expect(document.newer?.titleBlockContent).toHaveProperty('pattern');
     const set = setTitleBlockPatternUpload(document, second);
     expect(set.newer).toBeUndefined();
-    expect(written(set).titleBlockContent.pattern).toEqual({ kind: 'upload', assetId: 'asset-second' });
+    expect(written(set).titleBlockContent.pattern).toEqual({
+      kind: 'upload',
+      assetId: 'asset-second',
+    });
   });
 });

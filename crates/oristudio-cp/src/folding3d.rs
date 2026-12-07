@@ -30,6 +30,9 @@
 //!   as scalars, and [`wire`] gives every enum a stable code.
 //! - [`session`] is the only place those are composed, and is what a handle
 //!   holds.
+//! - [`given`] stands in for [`order`] when the order comes with the creases
+//!   (the Fold workspace's Send to Edit): read against the placement, never
+//!   searched. Only [`Fold3dSession::with_given_order`] reaches it.
 //!
 //! # Residuals in, verdict once
 //!
@@ -50,6 +53,7 @@ pub mod aux_lines;
 pub mod cells;
 pub mod census;
 pub mod constraints;
+pub mod given;
 pub mod interchange;
 pub mod model;
 pub mod order;
@@ -67,8 +71,12 @@ pub use census::{
     folded_line_index, tolerance_refusal,
 };
 pub use constraints::{
-    Coupling, Fold3dConstraints, Fold3dCrossing, Fold3dSeed, Interleaving, SeedKind,
-    build_constraints, initial_hierarchy_3d, interleavings,
+    Coupling, CouplingCondition, Fold3dConstraints, Fold3dCrossing, Fold3dSeed, Interleaving,
+    SeedKind, build_constraints, initial_hierarchy_3d, interleavings,
+};
+pub use given::{
+    Fold3dGivenCell, Fold3dGivenOrder, GIVEN_ORDER_MAX_BYTES, GivenOrderError, given_figure,
+    given_ordering,
 };
 pub use model::{
     FOLDED_3D_CELL_ATTR_STRIDE, FOLDED_3D_EDGE_ATTR_STRIDE, FOLDED_3D_FACE_ATTR_STRIDE,

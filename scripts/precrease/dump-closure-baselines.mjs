@@ -57,10 +57,14 @@ function currentTable() {
   return table;
 }
 
-execFileSync('cargo', ['build', '--release', '-p', 'oristudio-precrease', '--example', 'dump_closure'], {
-  cwd: repoRoot,
-  stdio: 'inherit',
-});
+execFileSync(
+  'cargo',
+  ['build', '--release', '-p', 'oristudio-precrease', '--example', 'dump_closure'],
+  {
+    cwd: repoRoot,
+    stdio: 'inherit',
+  }
+);
 
 const table = currentTable();
 if (process.argv.includes('--print')) {
@@ -77,7 +81,8 @@ for (const file of new Set([...Object.keys(golden), ...Object.keys(table)])) {
   for (const mode of ['closure', 'plan']) {
     const want = golden[file]?.[mode];
     const got = table[file]?.[mode];
-    if (want !== got) mismatches.push(`${file} [${mode}]: want ${want ?? 'none'}, got ${got ?? 'none'}`);
+    if (want !== got)
+      mismatches.push(`${file} [${mode}]: want ${want ?? 'none'}, got ${got ?? 'none'}`);
   }
 }
 if (mismatches.length > 0) {

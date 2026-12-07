@@ -16,7 +16,11 @@ import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes'
 import { createCpTaskSession, type CpTaskSession } from '../../engines/cpTaskSession';
 import { droppedFileExtension } from '../../lib/fileDrop';
 import type { ImportedCreasePatternFormat } from '../../lib/fileFormats';
-import { CREASE_PATTERN_ASSET_BOX, titleBlockLine, type DiagramCreasePatternAsset } from '../document/diagramDocument';
+import {
+  CREASE_PATTERN_ASSET_BOX,
+  titleBlockLine,
+  type DiagramCreasePatternAsset,
+} from '../document/diagramDocument';
 import { thumbnailJson } from '../document/diagramFile';
 
 /**
@@ -25,12 +29,19 @@ import { thumbnailJson } from '../document/diagramFile';
  * (`fold/io/foldImportFiles.ts`), whose module is not imported here since it
  * brings Fold's samples with it.
  */
-export const PATTERN_FILE_EXTENSIONS: readonly ImportedCreasePatternFormat[] = ['cp', 'fold', 'ori', 'orh'];
+export const PATTERN_FILE_EXTENSIONS: readonly ImportedCreasePatternFormat[] = [
+  'cp',
+  'fold',
+  'ori',
+  'orh',
+];
 
 /** A file's format by its extension; null for one no loader takes, which is refused rather than guessed. */
 export function patternFileFormat(name: string): ImportedCreasePatternFormat | null {
   const extension = droppedFileExtension(name);
-  return (PATTERN_FILE_EXTENSIONS as readonly string[]).includes(extension) ? (extension as ImportedCreasePatternFormat) : null;
+  return (PATTERN_FILE_EXTENSIONS as readonly string[]).includes(extension)
+    ? (extension as ImportedCreasePatternFormat)
+    : null;
 }
 
 /** How long a file may take to load before it is given up, ms: the import dialog's limit for the same load. */
@@ -84,7 +95,11 @@ export function creasePatternAsset(
  * loader takes, a file the kernel refuses, or one that takes past
  * {@link READ_TIMEOUT_MS}.
  */
-export async function readPatternFile(bytes: Uint8Array, name: string, id: string): Promise<PatternFileResult> {
+export async function readPatternFile(
+  bytes: Uint8Array,
+  name: string,
+  id: string
+): Promise<PatternFileResult> {
   const format = patternFileFormat(name);
   if (!format) return { ok: false, reason: 'unreadable' };
   const text = new TextDecoder().decode(bytes);
@@ -94,7 +109,12 @@ export async function readPatternFile(bytes: Uint8Array, name: string, id: strin
     const { client } = session;
     // The session is closed after, which frees every document it loaded.
     const document = await session.run(
-      async () => decodeCpGeometryToSnapshot(await client.documentGeometry(await loadCpFile(client, format, text, { title: titleFromFilename(name) }))),
+      async () =>
+        decodeCpGeometryToSnapshot(
+          await client.documentGeometry(
+            await loadCpFile(client, format, text, { title: titleFromFilename(name) })
+          )
+        ),
       new AbortController().signal,
       READ_TIMEOUT_MS
     );

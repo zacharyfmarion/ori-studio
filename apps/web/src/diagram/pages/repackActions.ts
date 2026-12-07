@@ -30,7 +30,10 @@ export function repackAllPages(via: DiagramRepackVia): boolean {
 }
 
 /** What the page verbs are gated on: the flow, and a diagram that may change. */
-export function pageActionState(document: DiagramDocument, readOnly: boolean): DiagramPageActionState {
+export function pageActionState(
+  document: DiagramDocument,
+  readOnly: boolean
+): DiagramPageActionState {
   return { flow: document.page.layout === 'flow', readOnly };
 }
 
@@ -57,7 +60,11 @@ export function bindDiagramPageActions(
  * it now: what a page's context menu offers as it opens. None on a grid, with
  * no diagram, or for a page that is not there.
  */
-export function diagramPageActions(pageIndex: number, t: TFunction, via: DiagramRepackVia): DiagramPageCommand[] {
+export function diagramPageActions(
+  pageIndex: number,
+  t: TFunction,
+  via: DiagramRepackVia
+): DiagramPageCommand[] {
   const { diagram, diagramReadOnly } = useWorkspaceStore.getState();
   const page = diagram ? paginate(stepsOf(diagram), diagram.page)[pageIndex] : undefined;
   return diagram && page ? bindDiagramPageActions(diagram, diagramReadOnly, pageIndex, t, via) : [];

@@ -2,16 +2,10 @@ import { FOLD_LINE_MODES } from '../foldToolCatalog';
 import { describe, expect, it } from 'vitest';
 import { activeFoldLineMode, createFoldTools, isLocated, FOLD_EVERY_LAYER } from '../foldToolState';
 import { foldPickIndex, type FoldPick } from '../../canvas/foldPicking';
-import {
-  flatSquareScene,
-  flatSquareLandmarks,
-} from '../../canvas/foldCanvas.fixtures';
+import { flatSquareScene, flatSquareLandmarks } from '../../canvas/foldCanvas.fixtures';
 import { buildPleatStep } from './pleatStep';
 import { lineSectionProbe } from '../topFlapSeed';
-import {
-  foldFreeLineStart,
-  foldLocatedLines,
-} from '../../canvas/foldCanvasModel';
+import { foldFreeLineStart, foldLocatedLines } from '../../canvas/foldCanvasModel';
 const free = (x: number, y: number): FoldPick => ({
   kind: 'free',
   pane: 'folded',
@@ -49,14 +43,10 @@ describe('Pleat authoring', () => {
   it('defaults the moving side toward the valley line, with the same side in the layer picker', () => {
     const tools = createFoldTools();
     tools.selectTool('pleat');
-    for (const p of [free(0, 0.6), free(1, 0.6), free(0, 0.5), free(1, 0.5)])
-      tools.pick(p);
+    for (const p of [free(0, 0.6), free(1, 0.6), free(0, 0.5), free(1, 0.5)]) tools.pick(p);
     const index = foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []);
     const state = tools.store.getState();
-    const build = buildPleatStep(
-      { ...state, seed: FOLD_EVERY_LAYER, candidate: null },
-      index,
-    );
+    const build = buildPleatStep({ ...state, seed: FOLD_EVERY_LAYER, candidate: null }, index);
     expect(build.status).toBe('built');
     if (build.status !== 'built') return;
     expect(build.movingSign).toBe(-1);
@@ -68,10 +58,12 @@ describe('Pleat authoring', () => {
     const tools = createFoldTools();
     tools.selectTool('pleat');
     // Mountain at y = 0.6, valley at y = 0.5.
-    for (const p of [free(0, 0.6), free(1, 0.6), free(0, 0.5), free(1, 0.5)])
-      tools.pick(p);
+    for (const p of [free(0, 0.6), free(1, 0.6), free(0, 0.5), free(1, 0.5)]) tools.pick(p);
     const index = foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []);
-    const plain = buildPleatStep({ ...tools.store.getState(), seed: FOLD_EVERY_LAYER, candidate: null }, index);
+    const plain = buildPleatStep(
+      { ...tools.store.getState(), seed: FOLD_EVERY_LAYER, candidate: null },
+      index
+    );
     tools.swapSide();
     const state = tools.store.getState();
     const swapped = buildPleatStep({ ...state, seed: FOLD_EVERY_LAYER, candidate: null }, index);
@@ -95,7 +87,9 @@ describe('Pleat authoring', () => {
     expect(Math.abs(probe!.line.d)).toBeCloseTo(0.5);
     // Swapping back is the pleat as it was.
     tools.swapSide();
-    expect(buildPleatStep({ ...tools.store.getState(), seed: FOLD_EVERY_LAYER, candidate: null }, index)).toEqual(plain);
+    expect(
+      buildPleatStep({ ...tools.store.getState(), seed: FOLD_EVERY_LAYER, candidate: null }, index)
+    ).toEqual(plain);
   });
 });
 
@@ -103,7 +97,8 @@ it.each(FOLD_LINE_MODES)('changes only the active valley construction to %s', (m
   const tools = createFoldTools();
   tools.selectTool('pleat');
   tools.selectLineMode('axiom-3');
-  tools.pick(free(0, 0.6)); tools.pick(free(1, 0.6));
+  tools.pick(free(0, 0.6));
+  tools.pick(free(1, 0.6));
   tools.stepRoot(1, 2);
   const mountain = tools.store.getState();
   tools.pick(free(0.2, 0.5));

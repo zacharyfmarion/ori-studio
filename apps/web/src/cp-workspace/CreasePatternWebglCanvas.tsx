@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createReglRenderer } from './renderer/reglRenderer';
 import { CpRendererUnavailable, type CpRendererStatus } from './CpRendererUnavailable';
 import {
@@ -46,10 +46,7 @@ import { applyPinchToCamera } from './gestures/pinchCamera';
 import type { GesturePoint, PinchTransform } from '../lib/gestures/pinchTransform';
 import { previewGroupsToStrokes, previewSegmentsToStrokes } from './renderer/previewStrokes';
 import { candidatePreviewGroups } from './adapters/candidatePreviewGroups';
-import {
-  FOLD_ANGLE_ANCHOR_FALLBACK,
-  FOLD_ANGLE_ANCHOR_VAR,
-} from './foldAngle/foldAngleRamp';
+import { FOLD_ANGLE_ANCHOR_FALLBACK, FOLD_ANGLE_ANCHOR_VAR } from './foldAngle/foldAngleRamp';
 import {
   type FoldedGeometry,
   type MarkerGeometry,
@@ -74,11 +71,7 @@ import {
 import { cpGeometryStrokesToScene } from './adapters/cpGeometryToScene';
 import { matrixFromPointPairs } from './tools/creaseTransform';
 import type { CpStepSnap } from './tools/inputModelRegistry';
-import {
-  isCreaseStep,
-  loneCandidateAutoPick,
-  requiresCreaseInRange,
-} from './tools/sequenceSteps';
+import { isCreaseStep, loneCandidateAutoPick, requiresCreaseInRange } from './tools/sequenceSteps';
 import {
   createTransformGhost,
   ghostBaseFromGeometry,
@@ -95,7 +88,12 @@ import {
   unionBounds,
 } from './cpContentBounds';
 import { cpDpr } from './cpDpr';
-import { cpCreaseStrokeWidthPx, cpSizingScales, cpVertexCrowding, cpVertexSpacingModel } from './cpSizingScales';
+import {
+  cpCreaseStrokeWidthPx,
+  cpSizingScales,
+  cpVertexCrowding,
+  cpVertexSpacingModel,
+} from './cpSizingScales';
 import { cpPointsToScene } from './adapters/cpPointsToScene';
 import { createCpLineAppearanceResolver } from './adapters/cpLineStyle';
 import { cpLineStyleDashPatterns } from '../lib/oristudioCpLineStyle';
@@ -112,15 +110,19 @@ import { cpAuxLinesKey } from './folded/foldedAuxSource';
 import { useFoldedFlatAux } from './folded/useFoldedFlatAux';
 import { useFoldedFlatSpread, type FoldedSpreadCanvasView } from './folded/useFoldedFlatSpread';
 import { useFoldedFigureSpreadReachVersion } from './folded/foldedFigureSpreadReach';
+import {
+  clearHeldFacePickHover,
+  heldFacePickArmed,
+  heldFacePickClaimsAt,
+  hoverHeldFacePickAt,
+  pickHeldFaceAt,
+} from './held/heldFacePick';
+import { heldFacePickHover, subscribeHeldFacePickHover } from './held/heldFacePickHover';
 import { useObjectEdgePenWidth, useObjectPaperStyleOf } from './paper/objectPaperStyle';
 import { ptToDevicePx } from '../lib/paper/paperStyle';
 import type { CpContextMenuRequest } from './contextMenuTarget';
 import { cpHasSelection, cpRightClickOutcome } from './contextMenu/cpRightClick';
-import {
-  cpGridLinesToStrokes,
-  gridBoundsKey,
-  visibleGridBounds,
-} from './adapters/cpGridToScene';
+import { cpGridLinesToStrokes, gridBoundsKey, visibleGridBounds } from './adapters/cpGridToScene';
 import {
   cpVertexId,
   orieditaGridLinesForModelBounds,
@@ -305,10 +307,7 @@ function segmentsIntersect(
   const d2 = side(p3, p4, p2);
   const d3 = side(p1, p2, p3);
   const d4 = side(p1, p2, p4);
-  return (
-    ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
-    ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
-  );
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
 }
 
 /** The nearest of `candidates` to `raw` within `maxDistance`, else null. */
@@ -372,9 +371,7 @@ function sequenceOverlayPoints(
  * derived line endpoints and are not (they merely follow the lines).
  */
 export type CpSelectHit =
-  | { kind: 'line'; id: number }
-  | { kind: 'point'; id: number }
-  | { kind: 'circle'; id: number };
+  { kind: 'line'; id: number } | { kind: 'point'; id: number } | { kind: 'circle'; id: number };
 
 /** Ids touched by a marquee, by primitive type. */
 export interface CpBoxSelection {
@@ -945,9 +942,7 @@ export function CreasePatternWebglCanvas({
    * the moment a fold completed, advertising a turn everywhere except the one
    * place it worked.
    */
-  const [foldedOrbitPointer, setFoldedOrbitPointer] = useState<'none' | 'over' | 'turning'>(
-    'none'
-  );
+  const [foldedOrbitPointer, setFoldedOrbitPointer] = useState<'none' | 'over' | 'turning'>('none');
   const foldedOrbitPointerRef = useRef<'none' | 'over' | 'turning'>('none');
   /**
    * Whether something selectable is under the cursor, so a crease reads as
@@ -1396,8 +1391,7 @@ export function CreasePatternWebglCanvas({
           // The Move Vertex grab target. Passed in by the imperative caller for
           // the same reason `buildStrokes` takes its picked ids that way — this
           // runs on the render path, where a ref read would be a torn value.
-          vertexIdx:
-            grabbableVertexIdx == null ? undefined : new Set([grabbableVertexIdx]),
+          vertexIdx: grabbableVertexIdx == null ? undefined : new Set([grabbableVertexIdx]),
           pinnedIdx: pinnedVertexIdx,
           color: readCssVarColor(document.documentElement, SELECTED_COLOR_VAR, SELECTED_FALLBACK),
         }
@@ -1468,7 +1462,7 @@ export function CreasePatternWebglCanvas({
     circleRadiusToSvg,
     foldedFigures,
     foldedBounds,
-          selectedLineSet,
+    selectedLineSet,
     // The raw id lists too, not just the line set: the right-button rule asks
     // whether *anything* is selected, and points and circles are selections the
     // line set cannot see.
@@ -1479,7 +1473,7 @@ export function CreasePatternWebglCanvas({
     buildPoints,
     onSelect,
     onBoxSelect,
-      onTranslateSelection,
+    onTranslateSelection,
     resolveMoveSnap,
     activeToolInputMode,
     panToolActive,
@@ -1547,32 +1541,29 @@ export function CreasePatternWebglCanvas({
    * and from the effect below for the tools whose candidates only appear once the
    * kernel answers. Returns whether it acted.
    */
-  const tryLoneCandidateAutoPick = useCallback(
-    (runtime: ToolRuntime): boolean => {
-      const stepKinds = dynamicStepKindsRef.current ?? liveRef.current.activeToolStepKinds;
-      const auto = loneCandidateAutoPick(
-        stepKinds,
-        sequenceStepRef.current,
-        liveRef.current.toolCommandPreviewSegments,
-        liveRef.current.activeToolCommitsLoneCandidate
-      );
-      if (!auto) return false;
-      const out = runtime.feed({ kind: 'down', point: auto });
-      if (out.commit) {
-        liveRef.current.onToolCommit(out.commit);
-        liveRef.current.onToolPreviewInput([], []);
-        sequenceStepRef.current = 0;
-        dynamicStepKindsRef.current = null;
-        armedCandidateRef.current = null;
-        liveRef.current.onToolPickProgress(0);
-        return true;
-      }
-      sequenceStepRef.current += 1;
-      liveRef.current.onToolPickProgress(sequenceStepRef.current);
+  const tryLoneCandidateAutoPick = useCallback((runtime: ToolRuntime): boolean => {
+    const stepKinds = dynamicStepKindsRef.current ?? liveRef.current.activeToolStepKinds;
+    const auto = loneCandidateAutoPick(
+      stepKinds,
+      sequenceStepRef.current,
+      liveRef.current.toolCommandPreviewSegments,
+      liveRef.current.activeToolCommitsLoneCandidate
+    );
+    if (!auto) return false;
+    const out = runtime.feed({ kind: 'down', point: auto });
+    if (out.commit) {
+      liveRef.current.onToolCommit(out.commit);
+      liveRef.current.onToolPreviewInput([], []);
+      sequenceStepRef.current = 0;
+      dynamicStepKindsRef.current = null;
+      armedCandidateRef.current = null;
+      liveRef.current.onToolPickProgress(0);
       return true;
-    },
-    []
-  );
+    }
+    sequenceStepRef.current += 1;
+    liveRef.current.onToolPickProgress(sequenceStepRef.current);
+    return true;
+  }, []);
 
   useEffect(() => {
     const runtime = persistentToolRuntimeRef.current;
@@ -1660,7 +1651,14 @@ export function CreasePatternWebglCanvas({
         foldedPaperStyle,
         foldedSpread
       ),
-    [drawnFoldedFigures, staleFoldedFigureIds, foldedPenWidth, foldedAux, foldedPaperStyle, foldedSpread]
+    [
+      drawnFoldedFigures,
+      staleFoldedFigureIds,
+      foldedPenWidth,
+      foldedAux,
+      foldedPaperStyle,
+      foldedSpread,
+    ]
   );
 
   // Red fill for the two faces of any folded figure whose fold hit a global
@@ -2158,7 +2156,12 @@ export function CreasePatternWebglCanvas({
       cpSnapRadiusModel(liveRef.current.snapRadius, zoomOf(), CP_SNAP_RATIO);
     // Hit radii never tighten below pointer precision — see `cpHitRadiusModel`.
     const lineHitTolerance = (): number =>
-      cpHitRadiusModel(liveRef.current.snapRadius, zoomOf(), CP_LINE_HIT_RATIO, CP_LINE_HIT_MIN_CSS);
+      cpHitRadiusModel(
+        liveRef.current.snapRadius,
+        zoomOf(),
+        CP_LINE_HIT_RATIO,
+        CP_LINE_HIT_MIN_CSS
+      );
     const pointHitTolerance = (): number =>
       cpHitRadiusModel(
         liveRef.current.snapRadius,
@@ -2383,7 +2386,11 @@ export function CreasePatternWebglCanvas({
      */
     let vertexDrag: { anchor: ModelPoint; endpoints: ReadonlySet<number> } | null = null;
     const NO_LINE_IDS: ReadonlySet<number> = new Set();
-    const feedTool = (kind: 'down' | 'move' | 'up' | 'cancel', clientX: number, clientY: number) => {
+    const feedTool = (
+      kind: 'down' | 'move' | 'up' | 'cancel',
+      clientX: number,
+      clientY: number
+    ) => {
       const runtime = drawRuntime();
       if (!runtime) return;
       // Only crease-drawing snaps to grid/vertices; selection/erase boxes (drag-box)
@@ -2482,9 +2489,7 @@ export function CreasePatternWebglCanvas({
         // Same raw-cursor rule as the preview: the engine saw the snapped point so its
         // arming rule holds, but the endpoint the kernel angle-snaps is the cursor.
         const points =
-          kernelPreviewed && out.commit.points
-            ? [out.commit.points[0], raw]
-            : out.commit.points;
+          kernelPreviewed && out.commit.points ? [out.commit.points[0], raw] : out.commit.points;
         liveRef.current.onToolCommit({ ...out.commit, points, additive: dragShift });
       }
     };
@@ -2557,7 +2562,11 @@ export function CreasePatternWebglCanvas({
     // controller kernel-previews the live points and renders the result.
     const feedPersistent = (kind: 'down' | 'move' | 'cancel', clientX: number, clientY: number) => {
       if (liveRef.current.activeToolInputMode !== 'sequence') return;
-      const accent = readCssVarColor(document.documentElement, SELECTION_COLOR_VAR, SELECTION_FALLBACK);
+      const accent = readCssVarColor(
+        document.documentElement,
+        SELECTION_COLOR_VAR,
+        SELECTION_FALLBACK
+      );
       if (kind === 'cancel') {
         persistentToolRuntimeRef.current?.feed({ kind: 'cancel', point: { x: 0, y: 0 } });
         sequenceStepRef.current = 0;
@@ -2575,11 +2584,7 @@ export function CreasePatternWebglCanvas({
       // Mirror Line decides its step kinds on the first press: a pick on a
       // vertex/point runs a 3-point sequence, a pick on a bare crease a 2-line one.
       if (liveRef.current.activeToolDualMirror && !persistentToolRuntimeRef.current) {
-        const firstPickKind = liveRef.current.resolveFirstPickKind(
-          raw,
-          tol,
-          pointHitTolerance()
-        );
+        const firstPickKind = liveRef.current.resolveFirstPickKind(raw, tol, pointHitTolerance());
         if (kind !== 'down') {
           // Hovering before the first pick — preview the mode the click will enter so
           // the two modes are legible: highlight the crease it would pick in line mode,
@@ -2607,11 +2612,7 @@ export function CreasePatternWebglCanvas({
       // outright. Same classifier as Mirror Line, so "vertex wins over line" reads
       // identically in both tools.
       if (liveRef.current.activeToolMeasureCreasePick && !persistentToolRuntimeRef.current) {
-        const firstPickKind = liveRef.current.resolveFirstPickKind(
-          raw,
-          tol,
-          pointHitTolerance()
-        );
+        const firstPickKind = liveRef.current.resolveFirstPickKind(raw, tol, pointHitTolerance());
         if (firstPickKind === 'line') {
           const lineId = liveRef.current.hitIndex.query(raw.x, raw.y, tol);
           if (lineId > 0) {
@@ -2667,11 +2668,7 @@ export function CreasePatternWebglCanvas({
         if (
           requiresCreaseInRange(stepKind) &&
           kind === 'down' &&
-          liveRef.current.hitIndex.query(
-            point.x,
-            point.y,
-            kernelSnapTolerance()
-          ) <= 0
+          liveRef.current.hitIndex.query(point.x, point.y, kernelSnapTolerance()) <= 0
         ) {
           return;
         }
@@ -2767,7 +2764,11 @@ export function CreasePatternWebglCanvas({
     // two point picks — then the previewed converging rays throw off intersection
     // points; picking one draws the two creases from the base endpoints to it.
     const feedConverging = (kind: 'down' | 'move' | 'cancel', clientX: number, clientY: number) => {
-      const accent = readCssVarColor(document.documentElement, SELECTION_COLOR_VAR, SELECTION_FALLBACK);
+      const accent = readCssVarColor(
+        document.documentElement,
+        SELECTION_COLOR_VAR,
+        SELECTION_FALLBACK
+      );
       if (kind === 'cancel') {
         convergingBaseRef.current = [];
         liveRef.current.onToolPreviewInput([], []);
@@ -2823,7 +2824,9 @@ export function CreasePatternWebglCanvas({
           // Hover for the second base point.
           liveRef.current.onToolPreviewInput([], []);
           const snap = liveRef.current.resolveDrawPoint(raw, tol);
-          renderer.setOverlayPoints(sequenceOverlayPoints(base, snap.snapped ? snap.point : null, accent));
+          renderer.setOverlayPoints(
+            sequenceOverlayPoints(base, snap.snapped ? snap.point : null, accent)
+          );
         }
         renderNow();
         return;
@@ -2853,8 +2856,16 @@ export function CreasePatternWebglCanvas({
     // points. A crease starts 2-line mode — collect 2 source crease ids then a
     // destination crease id, commit 3 line ids. Picked source creases render in the
     // selection style; point mode shows placed dots + the kernel bisector preview.
-    const feedSquareBisector = (kind: 'down' | 'move' | 'cancel', clientX: number, clientY: number) => {
-      const accent = readCssVarColor(document.documentElement, SELECTION_COLOR_VAR, SELECTION_FALLBACK);
+    const feedSquareBisector = (
+      kind: 'down' | 'move' | 'cancel',
+      clientX: number,
+      clientY: number
+    ) => {
+      const accent = readCssVarColor(
+        document.documentElement,
+        SELECTION_COLOR_VAR,
+        SELECTION_FALLBACK
+      );
       const state = squareBisectorRef.current;
       const reset = () => {
         squareBisectorRef.current = { mode: null, points: [], lineIds: [] };
@@ -2897,7 +2908,9 @@ export function CreasePatternWebglCanvas({
             renderer.setOverlayPoints(sequenceOverlayPoints(state.points, null, accent));
           } else {
             setLinePickHighlight([]);
-            renderer.setOverlayPoints(sequenceOverlayPoints([], snap.snapped ? snap.point : null, accent));
+            renderer.setOverlayPoints(
+              sequenceOverlayPoints([], snap.snapped ? snap.point : null, accent)
+            );
           }
         }
         renderNow();
@@ -2913,7 +2926,9 @@ export function CreasePatternWebglCanvas({
             if (pts.length === 3) liveRef.current.onToolPreviewInput(pts, []);
             renderer.setOverlayPoints(sequenceOverlayPoints(pts, null, accent));
           } else {
-            renderer.setOverlayPoints(sequenceOverlayPoints(pts, snap.snapped ? snap.point : null, accent));
+            renderer.setOverlayPoints(
+              sequenceOverlayPoints(pts, snap.snapped ? snap.point : null, accent)
+            );
           }
         } else {
           // Destination crease: the 4th point resolves the nearest line kernel-side.
@@ -2957,7 +2972,9 @@ export function CreasePatternWebglCanvas({
             if (lines.length === 2) liveRef.current.onToolPreviewInput([], [], [...lines]);
           }
         } else {
-          setLinePickHighlight(lineId > 0 && !lines.includes(lineId) ? [...lines, lineId] : [...lines]);
+          setLinePickHighlight(
+            lineId > 0 && !lines.includes(lineId) ? [...lines, lineId] : [...lines]
+          );
         }
         renderNow();
         return;
@@ -2980,7 +2997,9 @@ export function CreasePatternWebglCanvas({
           }
         }
       } else {
-        setLinePickHighlight(lineId > 0 && !lines.includes(lineId) ? [...lines, lineId] : [...lines]);
+        setLinePickHighlight(
+          lineId > 0 && !lines.includes(lineId) ? [...lines, lineId] : [...lines]
+        );
       }
       renderNow();
     };
@@ -2999,7 +3018,11 @@ export function CreasePatternWebglCanvas({
     };
     // Dispatch a click-based `sequence` gesture to the right bespoke handler, else the
     // generic point-sequence engine.
-    const feedSequenceTool = (kind: 'down' | 'move' | 'cancel', clientX: number, clientY: number) => {
+    const feedSequenceTool = (
+      kind: 'down' | 'move' | 'cancel',
+      clientX: number,
+      clientY: number
+    ) => {
       if (liveRef.current.activeToolConverging) feedConverging(kind, clientX, clientY);
       else if (liveRef.current.activeToolSquareBisector) feedSquareBisector(kind, clientX, clientY);
       else if (liveRef.current.activeToolVoronoi) feedVoronoi(kind, clientX, clientY);
@@ -3068,7 +3091,11 @@ export function CreasePatternWebglCanvas({
     ) => {
       if (liveRef.current.activeToolInputMode !== 'lengthen') return;
       const state = lengthenRef.current;
-      const accent = readCssVarColor(document.documentElement, SELECTION_COLOR_VAR, SELECTION_FALLBACK);
+      const accent = readCssVarColor(
+        document.documentElement,
+        SELECTION_COLOR_VAR,
+        SELECTION_FALLBACK
+      );
       // The crease ids the selection line picks, mirroring the kernel: every crease it
       // strictly crosses, or — when degenerate (a click) — the nearest crease. Rendered
       // in the selection style so they read as selected as the line is drawn through them.
@@ -3175,6 +3202,9 @@ export function CreasePatternWebglCanvas({
     // Turning a focused 3D folded figure. The overlay has made its body inert,
     // so its presses arrive here instead of moving it.
     let orbiting = false;
+    // A press taken by the Hold still pick (`held/heldFacePick.ts`), which a
+    // release without a drag turns into the pick. No tool sees it.
+    let facePicking = false;
     // Whether the wheel gesture in flight is turning a focused folded figure,
     // and which gesture that answer was worked out for. See `onWheel`.
     let foldedWheelBurst: { id: number; claimed: boolean } | null = null;
@@ -3257,6 +3287,8 @@ export function CreasePatternWebglCanvas({
      * the decision, not the rollback.
      */
     const abortInFlightGesture = () => {
+      // A pick waits for its release, so taking the press back costs nothing; the pick stays armed.
+      facePicking = false;
       if (orbiting) {
         // Committed, not rolled back. The figure has been drawn turned on every
         // move and commit is the only thing that writes its camera to the store,
@@ -3412,6 +3444,12 @@ export function CreasePatternWebglCanvas({
         e.preventDefault();
         panning = true;
         setPanDragging(true);
+      } else if (e.button === 0 && heldFacePickArmed()) {
+        // The Hold still pick takes the primary press ahead of every tool, so
+        // no tool draws, selects or deselects through it; the release decides
+        // (`onPointerUp`). Below erase and pan, which are unclaimable by design.
+        e.preventDefault();
+        facePicking = true;
       } else if (orbitClaims) {
         // A focused 3D folded figure turns instead of anything else happening.
         // Above the tool branches because a tool must not draw through a figure
@@ -3419,8 +3457,7 @@ export function CreasePatternWebglCanvas({
         // unclaimable by design — the same precedence the overlay gives a focused
         // simulation window.
         e.preventDefault();
-        orbiting =
-          liveRef.current.foldedOrbit?.begin({ x: e.clientX, y: e.clientY }) ?? false;
+        orbiting = liveRef.current.foldedOrbit?.begin({ x: e.clientX, y: e.clientY }) ?? false;
         if (orbiting) setOrbitPointer('turning');
       } else if (toolMode === 'sequence') {
         // Click-based tool: place a point / pick a crease (no drag). Hover previews.
@@ -3515,9 +3552,7 @@ export function CreasePatternWebglCanvas({
         // A plain drag that starts on an already-selected crease moves the whole
         // line selection; otherwise it selects (click or marquee).
         const m = clientToModel(e.clientX, e.clientY);
-        const lineId = m
-          ? liveRef.current.hitIndex.query(m.x, m.y, lineHitTolerance())
-          : -1;
+        const lineId = m ? liveRef.current.hitIndex.query(m.x, m.y, lineHitTolerance()) : -1;
         if (m && lineId > 0 && liveRef.current.selectedLineSet.has(lineId)) {
           e.preventDefault();
           movingSelection = true;
@@ -3555,11 +3590,15 @@ export function CreasePatternWebglCanvas({
         // app's hottest surface — with no focused figure there is nothing to be
         // over, so the answer is 'none' without touching layout.
         setOrbitPointer(
-          liveRef.current.foldedOrbit?.focusedId != null &&
-            orbitClaimsPressAt(e.clientX, e.clientY)
+          liveRef.current.foldedOrbit?.focusedId != null && orbitClaimsPressAt(e.clientX, e.clientY)
             ? 'over'
             : 'none'
         );
+        // While the Hold still pick is armed, what a click takes is the face
+        // under the pointer, not a crease or a vertex: it is what lights up.
+        const facePickArmed = heldFacePickArmed();
+        if (facePickArmed) hoverHeldFacePickAt(clientToModel(e.clientX, e.clientY));
+        else clearHeldFacePickHover();
         // Only where a click would select what is under the cursor.
         //
         // That is *not* the same as "no tool armed": the canvas rests with Box
@@ -3570,7 +3609,7 @@ export function CreasePatternWebglCanvas({
         // no-tool fallback does. A draw tool has its own cursor and its own
         // hover preview, and a drag in flight has already committed to what it
         // is doing.
-        if (clickSelectsUnderCursor() && !movingSelection && !selecting) {
+        if (!facePickArmed && clickSelectsUnderCursor() && !movingSelection && !selecting) {
           probeCreaseHover(e.clientX, e.clientY);
         } else {
           clearCreaseHover();
@@ -3582,6 +3621,7 @@ export function CreasePatternWebglCanvas({
         // reads as actionable before the press that would otherwise silently do
         // nothing. Which glyph that becomes is the cursor's business.
         if (
+          !facePickArmed &&
           (liveRef.current.activeToolInputMode === 'drag-vertex' ||
             liveRef.current.activeToolInputMode === 'pick-vertex') &&
           !selecting
@@ -3607,10 +3647,10 @@ export function CreasePatternWebglCanvas({
       } else if (liveRef.current.panToolActive && !panning) {
         // Hand tool on but not dragging: suppress every tool hover preview, so
         // no ghost snap indicator trails the grab cursor.
-      } else if (
-        liveRef.current.activeToolInputMode === 'lengthen' &&
-        !panning
-      ) {
+      } else if (facePicking || (!panning && heldFacePickArmed())) {
+        // The Hold still pick owns the pointer: no tool previews where a click
+        // would pick a face, and a drag after its press does nothing.
+      } else if (liveRef.current.activeToolInputMode === 'lengthen' && !panning) {
         // Lengthen: draw the selection line while dragging, or (in the extension
         // phase) track the target-point cursor. Fires on hover too.
         feedLengthen('move', e.clientX, e.clientY);
@@ -3649,10 +3689,7 @@ export function CreasePatternWebglCanvas({
             const rawDelta = { x: m.x - moveStart.x, y: m.y - moveStart.y };
             // Snap the translation to nearby grid/vertices/lines (screen-fixed
             // tolerance from the WebGL camera), matching the SVG move.
-            moveDelta = liveRef.current.resolveMoveSnap(
-              rawDelta,
-              snapTolerance()
-            ).delta;
+            moveDelta = liveRef.current.resolveMoveSnap(rawDelta, snapTolerance()).delta;
             // Redraw the selected lines shifted in place — the real strokes move,
             // no separate copy — and let their derived vertices follow. Only the
             // stroke + point buffers are re-uploaded per frame.
@@ -3710,6 +3747,16 @@ export function CreasePatternWebglCanvas({
         orbiting = false;
         setOrbitPointer(orbitClaimsPressAt(e.clientX, e.clientY) ? 'over' : 'none');
         liveRef.current.foldedOrbit?.commit();
+        if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        return;
+      }
+      if (facePicking) {
+        // Handled here for the reason the orbit is: the pick took the press in
+        // the first branches of pointerdown, so nothing else is in flight. A
+        // click picks the face under it; a drag or a cancel picks nothing, and
+        // the pick stays armed for the next click.
+        facePicking = false;
+        if (!cancelled && !moved) pickHeldFaceAt(clientToModel(e.clientX, e.clientY));
         if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         return;
       }
@@ -3790,7 +3837,8 @@ export function CreasePatternWebglCanvas({
             // armed feeds every later drag to a stale runtime (see
             // `pointerRelease.ts`).
             eraseRuntime.feed({ kind: 'cancel', point: raw });
-            const figureId = outcome === 'folded-figure-menu' ? figureAt(e.clientX, e.clientY) : null;
+            const figureId =
+              outcome === 'folded-figure-menu' ? figureAt(e.clientX, e.clientY) : null;
             liveRef.current.onRequestContextMenu({
               clientX: e.clientX,
               clientY: e.clientY,
@@ -3846,11 +3894,7 @@ export function CreasePatternWebglCanvas({
         // committed a translation would be a document edit the user never
         // released. `cpPointerReleaseRoute` has always carried the flag for
         // exactly this; these two routes were the ones ignoring it.
-        if (
-          !cancelled &&
-          moved &&
-          (Math.abs(moveDelta.x) > 1e-9 || Math.abs(moveDelta.y) > 1e-9)
-        ) {
+        if (!cancelled && moved && (Math.abs(moveDelta.x) > 1e-9 || Math.abs(moveDelta.y) > 1e-9)) {
           // Commit: the document update re-renders the strokes at their final
           // position, so we leave the shifted strokes in place (no snap-back).
           liveRef.current.onTranslateSelection(moveDelta);
@@ -3958,6 +4002,7 @@ export function CreasePatternWebglCanvas({
       // bit-identical to before touch existed.
       if (isCoarsePointer(e.pointerType)) return;
       if (!orbiting) setOrbitPointer('none');
+      clearHeldFacePickHover();
       clearCreaseHover();
       parkDrawPreview();
       renderNow();
@@ -3991,6 +4036,8 @@ export function CreasePatternWebglCanvas({
      * one, and the gap would be a ring around every crease where the overlay
      * declines and the canvas picks nothing either.
      */
+    const facePickAt = (clientX: number, clientY: number) => () =>
+      heldFacePickClaimsAt(clientToModel(clientX, clientY));
     const detachSurfacePress = registerCpSurfacePress({
       pressClaim: (event) =>
         surfacePressClaim({
@@ -3998,6 +4045,7 @@ export function CreasePatternWebglCanvas({
           metaKey: event.metaKey,
           panToolActive: liveRef.current.panToolActive,
           hit: () => hitTest(event.clientX, event.clientY),
+          facePick: facePickAt(event.clientX, event.clientY),
         }),
       press: onPointerDown,
       /**
@@ -4007,11 +4055,13 @@ export function CreasePatternWebglCanvas({
        * so its own cursor is not an answer to anything.
        */
       hoverCursor: (point) => {
+        const facePick = facePickAt(point.clientX, point.clientY);
         const claim = surfacePressClaim({
           button: point.button,
           metaKey: point.metaKey,
           panToolActive: liveRef.current.panToolActive,
           hit: () => hitTest(point.clientX, point.clientY),
+          facePick,
         });
         if (!claim) return null;
         return (
@@ -4019,6 +4069,7 @@ export function CreasePatternWebglCanvas({
             panToolActive: liveRef.current.panToolActive,
             panModifierHeld: point.metaKey || isPanModifierHeld(),
             panDragging: false,
+            facePickable: claim === 'crease' && facePick(),
             // The claim already carries the hit test's answer, so a `'pan'`
             // verdict reaches this without one having run — which is the common
             // case while the modifier is held, once per probe frame.
@@ -4206,9 +4257,7 @@ export function CreasePatternWebglCanvas({
     renderNowRef.current();
   }, [diagnosticMarkers, rendererGeneration]);
   useEffect(() => {
-    rendererRef.current?.setDiagnosticWedges(
-      diagnosticWedges.count > 0 ? diagnosticWedges : null
-    );
+    rendererRef.current?.setDiagnosticWedges(diagnosticWedges.count > 0 ? diagnosticWedges : null);
     renderNowRef.current();
   }, [diagnosticWedges, rendererGeneration]);
   useEffect(() => {
@@ -4333,12 +4382,19 @@ export function CreasePatternWebglCanvas({
     setFoldedOrbitPointer('none');
   }, [focusedFigureId]);
 
+  // A face under the pointer while the Hold still pick is armed: the pick
+  // publishes it only when it changes, so this renders the canvas only then.
+  const facePickable = useSyncExternalStore(
+    subscribeHeldFacePickHover,
+    () => heldFacePickHover() !== null
+  );
   const cursor = cpCanvasCursor({
     panToolActive,
     panModifierHeld,
     panDragging,
     foldedOrbitHovered: foldedOrbitPointer === 'over',
     foldedOrbitDragging: foldedOrbitPointer === 'turning',
+    facePickable,
     creaseHovered,
     // One probe, two tools, told apart here: Move Vertex refuses a pinned
     // vertex, so an already-pinned target under that tool is neither grabbable

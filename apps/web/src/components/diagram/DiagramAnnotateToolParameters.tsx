@@ -1,6 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import type { AnnotateTool } from '../../diagram/annotate/annotateTools';
-import { annotateToolParameters, type AnnotateToolParameter } from '../../diagram/annotate/annotateToolParameters';
+import {
+  annotateToolParameters,
+  type AnnotateToolParameter,
+} from '../../diagram/annotate/annotateToolParameters';
 import type { CircleDrawingMode } from '../../diagram/annotate/circleDrawing';
 import { useSettingsStore } from '../../store/settingsStore';
 import { SegmentedControl } from '../ui/SegmentedControl';
@@ -10,7 +13,9 @@ import styles from './DiagramAnnotateToolParameters.module.css';
 
 /** Each parameter owns its bindings; the window just composes these beside instructions. */
 export function DiagramAnnotateToolParameters({ tool }: { tool: AnnotateTool }) {
-  return annotateToolParameters(tool).map((parameter) => <Parameter key={parameter} parameter={parameter} />);
+  return annotateToolParameters(tool).map((parameter) => (
+    <Parameter key={parameter} parameter={parameter} />
+  ));
 }
 
 function Parameter({ parameter }: { parameter: AnnotateToolParameter }) {

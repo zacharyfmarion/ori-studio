@@ -4,60 +4,58 @@ import { newDiagram } from '../../diagram/document/newDiagram';
 import {
   emptyOristudioCpSelection,
   getEditableCpModelBounds,
-} from "../../lib/creasePatternViewport";
-import { occupiedModelSpace } from "./occupiedModelSpace";
+} from '../../lib/creasePatternViewport';
+import { occupiedModelSpace } from './occupiedModelSpace';
 import {
   MAX_CP_HISTORY,
   cpHistoryDocumentOf,
   restoreCpHistoryDocument,
   withCpHistoryEntry,
-} from "./cpHistory";
-import { useWorkspaceStore } from "../workspaceStore";
-import type { OristudioCpHistoryEntry, WorkspaceState } from "./types";
+} from './cpHistory';
+import { useWorkspaceStore } from '../workspaceStore';
+import type { OristudioCpHistoryEntry, WorkspaceState } from './types';
 import {
   countOristudioCpDocumentChange,
   getOristudioCpClient,
   refreshOristudioCpDocument,
   creasePatternHoldsNothingOfItsOwn,
-} from "./oristudioCpRuntime";
+} from './oristudioCpRuntime';
 import {
   retainFoldedFigureHandles,
   releaseFoldedFigureHandles,
-} from "../../cp-workspace/folded/foldedFigureHandles";
-import { foldedFiguresAtRest, foldedSelectionAtRest } from "../../cp-workspace/folded/foldedFiguresAtRest";
-import { staleFoldArtifactResourceState } from "./foldArtifactResource";
+} from '../../cp-workspace/folded/foldedFigureHandles';
 import {
-  snapshotEntry,
-  recordSnapshot,
-  undoSnapshot,
-  redoSnapshot,
-} from "./snapshotHistory";
-import { trimDiagramHistory } from "./diagramState";
+  foldedFiguresAtRest,
+  foldedSelectionAtRest,
+} from '../../cp-workspace/folded/foldedFiguresAtRest';
+import { staleFoldArtifactResourceState } from './foldArtifactResource';
+import { snapshotEntry, recordSnapshot, undoSnapshot, redoSnapshot } from './snapshotHistory';
+import { trimDiagramHistory } from './diagramState';
 import {
   placeImportedSteps,
   type DiagramStep,
   type DiagramPictureAsset,
-} from "../../diagram/document/diagramDocument";
-import { retainPageCounts } from "../../diagram/pages/pageCounts";
-import { followPageArrangements } from "../../diagram/pages/pageArrangements";
-import { settlePlaces } from "../../diagram/pages/stepPlaces";
+} from '../../diagram/document/diagramDocument';
+import { retainPageCounts } from '../../diagram/pages/pageCounts';
+import { followPageArrangements } from '../../diagram/pages/pageArrangements';
+import { settlePlaces } from '../../diagram/pages/stepPlaces';
 import {
   batchPlacement,
   contentBounds,
   geometryBounds,
   placedGeometry,
-} from "../../diagram/import/batchPlacement";
-import type { CpGeometryTransport } from "../../engine/oristudioCpGeometry";
+} from '../../diagram/import/batchPlacement';
+import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
 
 export interface ImportTarget {
   loadId: number;
   cpLoadSerial: number | null;
   cpRevision: number;
-  diagram: WorkspaceState["diagram"];
+  diagram: WorkspaceState['diagram'];
   anchor: string | null;
-  annotations: WorkspaceState["oristudioCpAnnotations"];
-  figures: WorkspaceState["oristudioCpFoldedFigures"];
-  simulations: WorkspaceState["oristudioCpInlineSimulations"];
+  annotations: WorkspaceState['oristudioCpAnnotations'];
+  figures: WorkspaceState['oristudioCpFoldedFigures'];
+  simulations: WorkspaceState['oristudioCpInlineSimulations'];
 }
 export interface ImportGroup {
   geometry?: CpGeometryTransport;
@@ -67,8 +65,8 @@ export interface ImportGroup {
 /** Said when what the import was prepared against is no longer there to publish into. */
 const destinationChanged = () =>
   i18n.t(
-    "panels:diagram.import.destinationChanged",
-    "The diagram changed while importing. Start the import again.",
+    'panels:diagram.import.destinationChanged',
+    'The diagram changed while importing. Start the import again.'
   );
 export function importTarget(): ImportTarget {
   const s = useWorkspaceStore.getState();
@@ -84,11 +82,7 @@ export function importTarget(): ImportTarget {
   };
 }
 /** A new compound entry of what is live: it takes a reference to each figure's handle, the live list keeps its own. */
-function captureCp(
-  s: WorkspaceState,
-  label: string,
-  compoundId: string,
-): OristudioCpHistoryEntry {
+function captureCp(s: WorkspaceState, label: string, compoundId: string): OristudioCpHistoryEntry {
   const entry = cpEntryOf(s, label, compoundId);
   retainFoldedFigureHandles(entry.foldedFigures ?? []);
   return entry;
@@ -99,19 +93,19 @@ function captureCp(
  * entry's move to the live list, so each keeps the reference it had
  * (`historySlice.ts`, `swappedCpHistoryEntry`).
  */
-function cpEntryOf(
-  s: WorkspaceState,
-  label: string,
-  compoundId: string,
-): OristudioCpHistoryEntry {
+function cpEntryOf(s: WorkspaceState, label: string, compoundId: string): OristudioCpHistoryEntry {
   return {
     document: cpHistoryDocumentOf(s.oristudioCpDocument!),
     selection: s.oristudioCpSelection,
     annotations: s.oristudioCpAnnotations,
     // Never a figure mid-press (`foldedFiguresAtRest.ts`).
     foldedFigures: foldedFiguresAtRest(s.oristudioCpFoldedFigures),
-    activeFoldedFigureId: foldedSelectionAtRest(s.oristudioCpActiveFoldedFigureId, s.oristudioCpFoldedFigures),
+    activeFoldedFigureId: foldedSelectionAtRest(
+      s.oristudioCpActiveFoldedFigureId,
+      s.oristudioCpFoldedFigures
+    ),
     inlineSimulations: s.oristudioCpInlineSimulations,
+    heldSpots: s.oristudioCpHeldSpots,
     label,
     timestamp: new Date().toISOString(),
     compoundId,
@@ -131,20 +125,17 @@ function matches(target: ImportTarget, s: WorkspaceState): boolean {
 }
 
 /** Provision the same empty Edit canvas as visiting Edit, without changing the active workspace. */
-export async function ensureDiagramImportTarget(
-  target: ImportTarget,
-): Promise<ImportTarget> {
+export async function ensureDiagramImportTarget(target: ImportTarget): Promise<ImportTarget> {
   if (target.cpLoadSerial !== null) return target;
   const before = useWorkspaceStore.getState();
-  if (!matches(target, before))
-    throw new Error(destinationChanged());
+  if (!matches(target, before)) throw new Error(destinationChanged());
   // A refused file or pending share needs its existing load flow, not a new blank document.
   if (before.cpLoadFailure || before.pendingSharedCp)
     throw new Error(
       i18n.t(
-        "panels:diagram.import.pendingFile",
-        "Open the Edit workspace to resolve its pending file before importing crease patterns.",
-      ),
+        'panels:diagram.import.pendingFile',
+        'Open the Edit workspace to resolve its pending file before importing crease patterns.'
+      )
     );
   await before.ensureEditCreasePattern();
   const after = useWorkspaceStore.getState();
@@ -157,7 +148,7 @@ export async function ensureDiagramImportTarget(
   if (!after.oristudioCpDocument)
     throw new Error(
       after.oristudioCpError ??
-        i18n.t("panels:diagram.import.noCanvas", "Couldn’t create an Edit canvas for the import."),
+        i18n.t('panels:diagram.import.noCanvas', 'Couldn’t create an Edit canvas for the import.')
     );
   return { ...importTarget(), anchor: target.anchor };
 }
@@ -166,7 +157,7 @@ export async function commitDiagramImport(
   groups: ImportGroup[],
   target: ImportTarget,
   columns: number,
-  gap: number,
+  gap: number
 ): Promise<number> {
   const get = useWorkspaceStore.getState,
     set = useWorkspaceStore.setState;
@@ -181,23 +172,25 @@ export async function commitDiagramImport(
         !g.geometry &&
         g.assets?.length === 1 &&
         g.steps.length === 1 &&
-        g.steps[0]?.source?.kind === "upload",
+        g.steps[0]?.source?.kind === 'upload'
     )
   ) {
     return (
       before.addDiagramPictures(
         groups.flatMap((g) => g.assets!),
-        { loadId: target.loadId, anchorStepId: target.anchor },
+        { loadId: target.loadId, anchorStepId: target.anchor }
       )?.stepIds.length ?? 0
     );
   }
-  const cpGroups = groups.filter(
-    (g): g is ImportGroup & { geometry: CpGeometryTransport } =>
-      Boolean(g.geometry),
+  const cpGroups = groups.filter((g): g is ImportGroup & { geometry: CpGeometryTransport } =>
+    Boolean(g.geometry)
   );
   if (cpGroups.length && !before.oristudioCpDocument)
     throw new Error(
-      i18n.t("panels:diagram.import.openEditFirst", "Open the Edit workspace once before importing crease patterns."),
+      i18n.t(
+        'panels:diagram.import.openEditFirst',
+        'Open the Edit workspace once before importing crease patterns.'
+      )
     );
   const replaceStarter =
     before.oristudioCpAnnotations.length === 0 &&
@@ -228,7 +221,7 @@ export async function commitDiagramImport(
     cpGroups.map((g) => geometryBounds(g.geometry)),
     existing,
     columns,
-    gap,
+    gap
   );
   let cpIndex = 0;
   const steps: DiagramStep[] = [],
@@ -237,7 +230,7 @@ export async function commitDiagramImport(
     const placement = group.geometry ? placements[cpIndex++]! : null;
     for (const step of group.steps) {
       const source = step.source;
-      if (placement && source?.kind === "cp") {
+      if (placement && source?.kind === 'cp') {
         const r = source.scope.region,
           b = r.bounds,
           p = placement;
@@ -246,11 +239,11 @@ export async function commitDiagramImport(
           source: {
             ...source,
             scope: {
-              kind: "segment",
+              kind: 'segment',
               region: {
                 segmentIdHint: null,
                 boundary: r.boundary.map((ring) =>
-                  ring.map((v) => ({ x: v.x + p.x, y: v.y + p.y })),
+                  ring.map((v) => ({ x: v.x + p.x, y: v.y + p.y }))
                 ),
                 bounds: {
                   minX: b.minX + p.x,
@@ -272,9 +265,9 @@ export async function commitDiagramImport(
   const placed = placeImportedSteps({ ...base, assets }, steps, target.anchor);
   const next = settlePlaces(
     base,
-    followPageArrangements(base, retainPageCounts(base, placed.document)),
+    followPageArrangements(base, retainPageCounts(base, placed.document))
   ).document;
-  const label = "Import steps",
+  const label = 'Import steps',
     compoundId = cpGroups.length ? crypto.randomUUID() : undefined;
   const entry = {
     ...snapshotEntry(before.diagram, label),
@@ -288,29 +281,24 @@ export async function commitDiagramImport(
       // landing meanwhile must not write its flags into it (`cpSelectedLines.ts`).
       countOristudioCpDocumentChange();
       const api = await getOristudioCpClient();
-      if (!matches(target, get()))
-        throw new Error(destinationChanged());
+      if (!matches(target, get())) throw new Error(destinationChanged());
       countOristudioCpDocumentChange();
       await api.appendDisjoint(
         cp.handle,
         cpGroups.map((g, i) => placedGeometry(g.geometry, placements[i]!)),
-        replaceStarter,
+        replaceStarter
       );
       try {
         cp = await refreshOristudioCpDocument();
-        if (!cp || !matches(target, get()))
-          throw new Error(destinationChanged());
+        if (!cp || !matches(target, get())) throw new Error(destinationChanged());
       } catch (error) {
         // The kernel mutation succeeded but publication did not. Restore the
         // original handle directly; a second failed refresh must not prevent rollback.
-        if (
-          get().oristudioCpDocument?.loadSerial ===
-          before.oristudioCpDocument!.loadSerial
-        ) {
+        if (get().oristudioCpDocument?.loadSerial === before.oristudioCpDocument!.loadSerial) {
           countOristudioCpDocumentChange();
           await api.restoreDocument(
             before.oristudioCpDocument!.handle,
-            before.oristudioCpDocument!.document,
+            before.oristudioCpDocument!.document
           );
         }
         throw error;
@@ -322,10 +310,7 @@ export async function commitDiagramImport(
         releaseFoldedFigureHandles(entry.foldedFigures);
     set({
       diagram: next,
-      diagramHistory: trimDiagramHistory(
-        recordSnapshot(before.diagramHistory, entry),
-        next,
-      ),
+      diagramHistory: trimDiagramHistory(recordSnapshot(before.diagramHistory, entry), next),
       dirty: true,
       projectMessage: label,
       ...(cpEntry && cp
@@ -352,28 +337,20 @@ export async function commitDiagramImport(
 }
 
 /** Returns null for ordinary history. A compound entry travels only when both histories agree. */
-export function compoundImportTravel(
-  direction: "undo" | "redo",
-): Promise<boolean> | null {
+export function compoundImportTravel(direction: 'undo' | 'redo'): Promise<boolean> | null {
   const get = useWorkspaceStore.getState,
     set = useWorkspaceStore.setState,
     s = get();
-  const cp =
-    direction === "undo"
-      ? s.oristudioCpHistoryPast.at(-1)
-      : s.oristudioCpHistoryFuture[0];
-  const diagram =
-    direction === "undo"
-      ? s.diagramHistory.past.at(-1)
-      : s.diagramHistory.future[0];
+  const cp = direction === 'undo' ? s.oristudioCpHistoryPast.at(-1) : s.oristudioCpHistoryFuture[0];
+  const diagram = direction === 'undo' ? s.diagramHistory.past.at(-1) : s.diagramHistory.future[0];
   if (!cp?.compoundId && !diagram?.compoundId) return null;
   // The caller only invokes this for its own compound head; an ordinary edit on the other surface must still travel normally.
   if (!cp?.compoundId || cp.compoundId !== diagram?.compoundId) {
     toast.message(
       i18n.t(
-        "toasts:diagram.import.otherWorkspaceFirst",
-        "Undo or redo the later edits in the other workspace first: the import changed both Edit and Diagram.",
-      ),
+        'toasts:diagram.import.otherWorkspaceFirst',
+        'Undo or redo the later edits in the other workspace first: the import changed both Edit and Diagram.'
+      )
     );
     return Promise.resolve(false);
   }
@@ -382,7 +359,7 @@ export function compoundImportTravel(
   const id = cp.compoundId,
     currentDiagram = { ...snapshotEntry(s.diagram, cp.label), compoundId: id };
   const result =
-    direction === "undo"
+    direction === 'undo'
       ? undoSnapshot(s.diagramHistory, currentDiagram)
       : redoSnapshot(s.diagramHistory, currentDiagram);
   if (!result) return Promise.resolve(false);
@@ -393,7 +370,7 @@ export function compoundImportTravel(
       const restored = await restoreCpHistoryDocument(
         cp.document,
         s.oristudioCpDocument!.source,
-        null,
+        null
       );
       // A swap: the entry's figures go live and the live ones into the pushed
       // entry, each handle keeping the one reference it had.
@@ -407,22 +384,24 @@ export function compoundImportTravel(
         oristudioCpActiveDiagnosticId: null,
         oristudioCpError: null,
         error: null,
-        status: "crease_pattern_ready",
+        status: 'crease_pattern_ready',
         oristudioCpAnnotations: cp.annotations,
         oristudioCpSelectedAnnotationId: cp.annotations.some(
-          (annotation) => annotation.id === s.oristudioCpSelectedAnnotationId,
+          (annotation) => annotation.id === s.oristudioCpSelectedAnnotationId
         )
           ? s.oristudioCpSelectedAnnotationId
           : null,
         oristudioCpFoldedFigures: cp.foldedFigures,
         oristudioCpActiveFoldedFigureId: cp.activeFoldedFigureId,
         oristudioCpInlineSimulations: cp.inlineSimulations ?? [],
+        // An entry from before held spots leaves them alone, as `historySlice` does.
+        ...(cp.heldSpots ? { oristudioCpHeldSpots: cp.heldSpots } : {}),
         oristudioCpHistoryPast:
-          direction === "undo"
+          direction === 'undo'
             ? s.oristudioCpHistoryPast.slice(0, -1)
             : withCpHistoryEntry(s.oristudioCpHistoryPast, current),
         oristudioCpHistoryFuture:
-          direction === "undo"
+          direction === 'undo'
             ? [current, ...s.oristudioCpHistoryFuture].slice(0, MAX_CP_HISTORY)
             : s.oristudioCpHistoryFuture.slice(1),
         diagram: result.restore.snapshot,
@@ -438,8 +417,8 @@ export function compoundImportTravel(
       return true;
     } catch (error) {
       toast.error(
-        i18n.t("toasts:diagram.import.restoreFailed", "Couldn’t restore the imported steps."),
-        error instanceof Error ? { description: error.message } : undefined,
+        i18n.t('toasts:diagram.import.restoreFailed', 'Couldn’t restore the imported steps.'),
+        error instanceof Error ? { description: error.message } : undefined
       );
       return false;
     } finally {

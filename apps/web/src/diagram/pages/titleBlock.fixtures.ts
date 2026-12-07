@@ -14,7 +14,12 @@ import {
   type DiagramTitleBlockContentPatch,
 } from '../document/diagramDocument';
 import { cpSource, cpStep, foldStepStep } from '../document/diagramSteps.fixtures';
-import { titleBlockBand, titleBlockParts, type TitleBlockGeometry, type TitleBlockSizes } from './titleBlockGeometry';
+import {
+  titleBlockBand,
+  titleBlockParts,
+  type TitleBlockGeometry,
+  type TitleBlockSizes,
+} from './titleBlockGeometry';
 
 /**
  * The steps and diagrams the title block's tests build: one of each kind
@@ -24,7 +29,8 @@ import { titleBlockBand, titleBlockParts, type TitleBlockGeometry, type TitleBlo
  */
 
 /** A turn, which has no number and is never the block's. */
-export const turnOver = (id: string) => createTurn({ kind: 'turn-over', axis: 'vertical' }, () => id);
+export const turnOver = (id: string) =>
+  createTurn({ kind: 'turn-over', axis: 'vertical' }, () => id);
 
 /** A step with nothing in it yet. */
 export const emptyStep = (id: string) => createStep(() => id);
@@ -40,15 +46,24 @@ export const uploadStep = (id: string): DiagramStep => ({
 });
 
 /** A valley across a 100-unit square: another pattern than `cpStep`'s. */
-export const OTHER_PATTERN: readonly SheetStroke[] = [{ x1: 0, y1: 0, x2: 100, y2: 100, role: 'valley' }];
+export const OTHER_PATTERN: readonly SheetStroke[] = [
+  { x1: 0, y1: 0, x2: 100, y2: 100, role: 'valley' },
+];
 
 /**
  * A step linked to a pattern whose stored thumbnail is `strokes` in a
  * 100-unit square: by default {@link OTHER_PATTERN}; none, or aux lines only,
  * for a link with no line the block draws.
  */
-export function patternStep(id: string, strokes: readonly SheetStroke[] = OTHER_PATTERN, render?: DiagramCpRender): DiagramStep {
-  return { ...cpStep(id), source: { ...cpSource(render), thumbnail: { viewBox: '0 0 100 100', strokes: [...strokes] } } };
+export function patternStep(
+  id: string,
+  strokes: readonly SheetStroke[] = OTHER_PATTERN,
+  render?: DiagramCpRender
+): DiagramStep {
+  return {
+    ...cpStep(id),
+    source: { ...cpSource(render), thumbnail: { viewBox: '0 0 100 100', strokes: [...strokes] } },
+  };
 }
 
 /**
@@ -61,16 +76,30 @@ export function foldPatternStep(
   strokes: readonly SheetStroke[] = OTHER_PATTERN,
   patch: Partial<DiagramFoldStepSource> = {}
 ): DiagramStep {
-  return foldStepStep(id, { thumbnail: { viewBox: '0 0 100 100', strokes: [...strokes] }, ...patch });
+  return foldStepStep(id, {
+    thumbnail: { viewBox: '0 0 100 100', strokes: [...strokes] },
+    ...patch,
+  });
 }
 
 /** The band and its parts at once, as the layout takes them: `titleBlockBand`, then `titleBlockParts`. */
-export function titleBlockGeometry(setup: DiagramPageSetup, headMm: number, footMm: number, sizes: TitleBlockSizes): TitleBlockGeometry | null {
+export function titleBlockGeometry(
+  setup: DiagramPageSetup,
+  headMm: number,
+  footMm: number,
+  sizes: TitleBlockSizes
+): TitleBlockGeometry | null {
   const band = titleBlockBand(setup, headMm, footMm);
   return band ? titleBlockParts(band, sizes) : null;
 }
 
 /** A diagram of `entries`, its title block's content set by `content`. */
-export function titleBlockDiagram(entries: DiagramEntry[], content: DiagramTitleBlockContentPatch = {}): DiagramDocument {
-  return setTitleBlockContent(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), entries, 0), content);
+export function titleBlockDiagram(
+  entries: DiagramEntry[],
+  content: DiagramTitleBlockContentPatch = {}
+): DiagramDocument {
+  return setTitleBlockContent(
+    insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), entries, 0),
+    content
+  );
 }

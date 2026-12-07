@@ -19,6 +19,7 @@
 use oristudio_geometry::{Line, convex};
 use serde::{Deserialize, Serialize};
 
+use crate::fold::layers::Layers;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::FaceId;
 use crate::state::State;
@@ -68,8 +69,7 @@ impl State {
     /// The model-frame image of a sheet point anywhere on the paper: inside a
     /// face, on a crease or at a vertex.
     pub fn resolve_point(&self, p: Point) -> Option<Point> {
-        let f = *self.holding_positions(p).first()?;
-        Some(self.geometry().isometries[f].apply(p))
+        Layers::resolve(self, p)
     }
 
     /// The faces holding the segment, in id order (see the module docs): one
@@ -87,57 +87,75 @@ impl State {
     /// segment is shorter than the minimum feature (its direction would be
     /// set by rounding) or a folded crease bends it (see the module docs).
     pub fn resolve_segment(&self, segment: &SheetSegment) -> Option<Line> {
-        if segment.length() < MIN_FEATURE {
-            return None;
-        }
-        let f = *self.segment_positions(segment).first()?;
-        let t = self.geometry().isometries[f];
-        Line::from_points(t.apply(segment.a), t.apply(segment.b))
+        resolve_segment_in(self, segment)
     }
 
     /// Positions of the faces holding `p`.
     pub(crate) fn holding_positions(&self, p: Point) -> Vec<usize> {
-        (0..self.faces().len())
-            .filter(|&f| holds(&self.sheet_polygon(f), p))
-            .collect()
+        Layers::holding(self, p)
     }
 
-    /// Positions of the faces holding `segment` as one rigid piece of paper:
-    /// those holding both of its ends, or else every face holding a piece of
-    /// it longer than the tolerance, when they all map its line alike. Empty
-    /// when an end is off the paper or the faces disagree (a folded crease
-    /// bends it).
+    /// Positions of the faces holding `segment` as one rigid piece of paper
+    /// ([`segment_positions_in`]).
     pub(crate) fn segment_positions(&self, segment: &SheetSegment) -> Vec<usize> {
-        let polygons: Vec<Vec<Point>> = (0..self.faces().len())
-            .map(|f| self.sheet_polygon(f))
-            .collect();
-        let whole: Vec<usize> = (0..polygons.len())
-            .filter(|&f| holds(&polygons[f], segment.a) && holds(&polygons[f], segment.b))
-            .collect();
-        if !whole.is_empty() {
-            return whole;
-        }
-        // The sheet is convex, so with both ends on it the faces it crosses
-        // cover the segment.
-        if self.holding_positions(segment.a).is_empty()
-            || self.holding_positions(segment.b).is_empty()
-        {
+        segment_positions_in(self, segment)
+    }
+}
+
+/// [`State::resolve_segment`] on `layers`' paper, in their frame: on one
+/// plane of a 3D state, its paper alone (`crate::spatial`).
+pub(crate) fn resolve_segment_in<L: Layers>(layers: &L, segment: &SheetSegment) -> Option<Line> {
+    if segment.length() < MIN_FEATURE {
+        return None;
+    }
+    let f = *segment_positions_in(layers, segment).first()?;
+    let t = layers.isometries()[f];
+    Line::from_points(t.apply(segment.a), t.apply(segment.b))
+}
+
+/// Positions of the faces of `layers` holding `segment` as one rigid piece
+/// of paper: those holding both of its ends, or else every face holding a
+/// piece of it longer than the tolerance, when they all map its line alike.
+/// Empty when an end is off their paper or the faces disagree (a folded
+/// crease bends it).
+pub(crate) fn segment_positions_in<L: Layers>(layers: &L, segment: &SheetSegment) -> Vec<usize> {
+    let polygons: Vec<Vec<Point>> = (0..layers.faces().len())
+        .map(|f| layers.sheet_polygon(f))
+        .collect();
+    let whole: Vec<usize> = (0..polygons.len())
+        .filter(|&f| {
+            layers.contains(f) && holds(&polygons[f], segment.a) && holds(&polygons[f], segment.b)
+        })
+        .collect();
+    if !whole.is_empty() {
+        return whole;
+    }
+    // The sheet is convex, so with both ends on it the faces it crosses
+    // cover the segment.
+    if layers.holding(segment.a).is_empty() || layers.holding(segment.b).is_empty() {
+        return Vec::new();
+    }
+    let inside = |f: usize| convex::segment_length_inside(segment.a, segment.b, &polygons[f], -TOL);
+    let pieces: Vec<usize> = (0..polygons.len())
+        .filter(|&f| layers.contains(f) && inside(f) > TOL)
+        .collect();
+    // Layers holding part of the paper (one plane of a 3D state) need not
+    // be convex: between its ends the segment may cross paper they do not
+    // hold, which no line of theirs names.
+    let partial = (0..polygons.len()).any(|f| !layers.contains(f));
+    if partial {
+        let covered: f64 = pieces.iter().map(|&f| inside(f)).sum();
+        if covered < segment.length() - TOL {
             return Vec::new();
         }
-        let pieces: Vec<usize> = (0..polygons.len())
-            .filter(|&f| {
-                convex::segment_length_inside(segment.a, segment.b, &polygons[f], -TOL) > TOL
-            })
-            .collect();
-        // Two isometries that agree at both ends agree along the whole line.
-        let isometries = &self.geometry().isometries;
-        let rigid = pieces.split_first().is_some_and(|(&first, rest)| {
-            rest.iter().all(|&f| {
-                isometries[f].distance_on(&isometries[first], [segment.a, segment.b]) <= TOL
-            })
-        });
-        if rigid { pieces } else { Vec::new() }
     }
+    // Two isometries that agree at both ends agree along the whole line.
+    let isometries = layers.isometries();
+    let rigid = pieces.split_first().is_some_and(|(&first, rest)| {
+        rest.iter()
+            .all(|&f| isometries[f].distance_on(&isometries[first], [segment.a, segment.b]) <= TOL)
+    });
+    if rigid { pieces } else { Vec::new() }
 }
 
 /// Whether a counter-clockwise convex polygon holds `p`, its boundary

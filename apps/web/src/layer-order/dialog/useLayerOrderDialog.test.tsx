@@ -21,6 +21,7 @@ import {
 import { layerOrderReducer } from '../model/layerOrderReducer';
 import { rowKeyOf } from '../model/layerOrderRowGroups';
 import { applyState } from '../model/layerOrderSelectors';
+import { sideSeen } from '../panes/layerPaneMarks';
 import {
   beginLayerOrderDialog,
   registerLayerOrderDialogMount,
@@ -92,7 +93,8 @@ describe('useLayerOrderDialog', () => {
       return {
         ...base,
         // The dialog's first restore runs out (no nodes); Keep trying's, on the open session, does not.
-        restore: (source, record, limits) => base.restore(source, record, { ...limits, maxNodes: 0 }),
+        restore: (source, record, limits) =>
+          base.restore(source, record, { ...limits, maxNodes: 0 }),
         // As the real engine says of a restore that applied every row on the order it saved: held.
         restoreRecord: async (record, limits) => {
           const out = await base.restoreRecord(record, limits);
@@ -105,14 +107,19 @@ describe('useLayerOrderDialog', () => {
     expect(h.out.current!.state.settle.kind).toBe('timed_out');
     await act(async () => h.out.current!.dispatch({ type: 'keep_trying' }));
     await vi.waitFor(() => expect(h.out.current?.state.settle.kind).toBe('settled'));
-    const asked = layerOrderReducer(h.out.current!.state, { type: 'apply', at: 0 }).effects.find((e) => e.type === 'apply');
+    const asked = layerOrderReducer(h.out.current!.state, { type: 'apply', at: 0 }).effects.find(
+      (e) => e.type === 'apply'
+    );
     expect(asked).toMatchObject({ result: { kind: 'no_change' } });
     analytics.track.mockClear();
     await act(async () => h.out.current!.apply());
     const outcome = await h.outcome;
     await h.done();
     expect(outcome.kind).toBe('unchanged');
-    expect(analytics.track).toHaveBeenCalledWith('layer order dialog closed', expect.objectContaining({ outcome: 'unchanged' }));
+    expect(analytics.track).toHaveBeenCalledWith(
+      'layer order dialog closed',
+      expect.objectContaining({ outcome: 'unchanged' })
+    );
   });
 
   it('Rotate alone: Apply answers unchanged with the host’s new turn, and says it was rotated', async () => {
@@ -136,7 +143,12 @@ describe('useLayerOrderDialog', () => {
   });
 
   it('a host that never stores a turn asks for no Rotate: the panes get no listener, and no answer carries a turn', async () => {
-    const still = { ...REQUEST, record: null, rotate: false, look: { ...REQUEST.look, turnDeg: 90 } };
+    const still = {
+      ...REQUEST,
+      record: null,
+      rotate: false,
+      look: { ...REQUEST.look, turnDeg: 90 },
+    };
     const h = await mount(still, () => createFakeLayerOrderBackend());
     await vi.waitFor(() => expect(h.out.current?.state.phase.kind).toBe('open'));
     expect(h.out.current!.events.onTurn).toBeUndefined();
@@ -157,12 +169,21 @@ describe('useLayerOrderDialog', () => {
         ...base,
         save: async (keep?: readonly number[]) => {
           saves.push(keep);
-          return refuse ? { status: 'refused', refusal: { code: 'record_over_budget', bytes: 2, budget: 1 } } : base.save(keep);
+          return refuse
+            ? { status: 'refused', refusal: { code: 'record_over_budget', bytes: 2, budget: 1 } }
+            : base.save(keep);
         },
       } as FakeLayerOrderBackend;
     };
     const off = { at: [9_999, 9_999] as [number, number], area: 1 };
-    const gone: LayerOrderRecord = { faces: [off, pt(0), pt(1)], constraints: [[0, 1, 1], [0, 2, 1]], order: [] };
+    const gone: LayerOrderRecord = {
+      faces: [off, pt(0), pt(1)],
+      constraints: [
+        [0, 1, 1],
+        [0, 2, 1],
+      ],
+      order: [],
+    };
     const h = await mount({ ...REQUEST, record: gone }, backend);
     await vi.waitFor(() => expect(h.out.current?.state.phase.kind).toBe('open'));
     const carried = h.out.current!.state.rows.carried;
@@ -186,6 +207,142 @@ describe('useLayerOrderDialog', () => {
     expect(outcome.applied.record.constraints).toHaveLength(2);
   });
 
+  describe('the Hold still pin (`LayerOrderRequest.held`)', () => {
+    /** An Edit host's request: its fold holds face 1 (from 1), by no saved spot. */
+    const pinned: LayerOrderRequest = {
+      ...REQUEST,
+      record: null,
+      source: { ...FAKE_LAYER_ORDER_SOURCE, startingFaceId: 1 },
+      held: { spot: null, restTurnDeg: 0 },
+    };
+
+    it('is offered to a host that asks: pressed, a face pointed at previews, a pick holds it, and Apply answers applied with it', async () => {
+      const h = await mount(pinned, () => createFakeLayerOrderBackend());
+      await vi.waitFor(() => expect(h.out.current?.hold).toEqual({ armed: false, enabled: true }));
+      expect(h.out.current!.held).toEqual({ face: 0 });
+      await act(async () => h.out.current!.events.onHoldToggle?.());
+      expect(h.out.current!.hold?.armed).toBe(true);
+      // While pressed, the panes show the pick alone: every face on offer.
+      expect(h.out.current!.marks).toMatchObject({
+        picking: 'hold',
+        pickable: [0, 1, 2, 3],
+        subject: null,
+      });
+      await act(async () =>
+        h.out.current!.events.onFaceHovered?.({ face: 2, origin: 'pattern', input: 'pointer' })
+      );
+      expect(h.out.current!.state.hold?.preview).toBe(2);
+      await act(async () =>
+        h.out.current!.events.onFacePicked?.({
+          face: 2,
+          origin: 'pattern',
+          input: 'pointer',
+          shift: false,
+        })
+      );
+      expect(h.out.current!.hold?.armed).toBe(false);
+      // The face's middle on the crease pattern holds it, and the pane dots that face.
+      expect(h.out.current!.state.hold?.held.spot).toEqual({ x: 10, y: 30 });
+      expect(h.out.current!.held).toEqual({ face: 2 });
+      expect(h.out.current!.state.sentence.subject).toBeNull();
+      analytics.track.mockClear();
+      await act(async () => h.out.current!.apply());
+      const outcome = await h.outcome;
+      await h.done();
+      if (outcome.kind !== 'applied') throw new Error(outcome.kind);
+      expect(outcome.held).toEqual({
+        spot: { x: 10, y: 30 },
+        startingFaceId: 3,
+        sideChanged: false,
+        relations: outcome.applied.relations,
+      });
+      expect(outcome.turnDeg).toBe(0);
+      expect(analytics.track).toHaveBeenCalledWith(
+        'layer order dialog closed',
+        expect.objectContaining({ outcome: 'applied' })
+      );
+    });
+
+    it('pressed again, it lets go; an Apply with the hold where it was answers as without a pin', async () => {
+      const h = await mount(pinned, () => createFakeLayerOrderBackend());
+      await vi.waitFor(() => expect(h.out.current?.hold?.enabled).toBe(true));
+      await act(async () => h.out.current!.events.onHoldToggle?.());
+      await act(async () => h.out.current!.events.onHoldToggle?.());
+      expect(h.out.current!.hold?.armed).toBe(false);
+      await act(async () => h.out.current!.apply());
+      const outcome = await h.outcome;
+      await h.done();
+      expect(outcome).toEqual({ kind: 'unchanged' });
+    });
+
+    it('a host that shows a fold held anew from its back: the pick reads Back, and Apply hands back the turn from there (P1)', async () => {
+      // Fold's sequence from the back: the host shows the sheet from its back at 30°, as any face held there.
+      const fromBack: LayerOrderRequest = {
+        ...pinned,
+        look: { ...pinned.look, side: 'back', turnDeg: 30 },
+        held: { spot: null, restTurnDeg: 30, restSide: 'back' },
+      };
+      const h = await mount(fromBack, () => createFakeLayerOrderBackend());
+      await vi.waitFor(() => expect(h.out.current?.hold?.enabled).toBe(true));
+      await act(async () => h.out.current!.events.onHoldToggle?.());
+      await act(async () =>
+        h.out.current!.events.onFacePicked?.({
+          face: 2,
+          origin: 'pattern',
+          input: 'pointer',
+          shift: false,
+        })
+      );
+      expect(h.out.current!.held).toEqual({ face: 2 });
+      // The held face's back toward you, at the rest turn: Side reads Back.
+      expect(sideSeen(h.out.current!.view)).toBe('back');
+      expect(h.out.current!.view.turnDeg).toBe(30);
+      // Right, as the pane shows the face's back: a step clockwise from the rest turn, in the back's terms.
+      await act(async () => h.out.current!.events.onTurn?.('right'));
+      await act(async () => h.out.current!.apply());
+      const outcome = await h.outcome;
+      await h.done();
+      if (outcome.kind !== 'applied') throw new Error(outcome.kind);
+      expect(outcome.held).toMatchObject({ startingFaceId: 3, sideChanged: false });
+      expect(outcome.turnDeg).toBe(45);
+    });
+
+    it('opens pressed for a host that asks, once the session can offer it, with nothing to undo (P2)', async () => {
+      const h = await mount({ ...pinned, held: { spot: null, restTurnDeg: 0, armed: true } }, () =>
+        createFakeLayerOrderBackend()
+      );
+      await vi.waitFor(() => expect(h.out.current?.hold).toEqual({ armed: true, enabled: true }));
+      expect(h.out.current!.history.canUndo()).toBe(false);
+      expect(h.out.current!.marks).toMatchObject({ picking: 'hold', pickable: [0, 1, 2, 3] });
+      // A pick holds the face, as after a press of the pin.
+      await act(async () =>
+        h.out.current!.events.onFacePicked?.({
+          face: 2,
+          origin: 'pattern',
+          input: 'pointer',
+          shift: false,
+        })
+      );
+      expect(h.out.current!.hold?.armed).toBe(false);
+      expect(h.out.current!.held).toEqual({ face: 2 });
+      expect(h.out.current!.history.canUndo()).toBe(true);
+      await act(async () => h.out.current!.cancel());
+      await h.outcome;
+      await h.done();
+    });
+
+    it('is not offered to a host that asks for none', async () => {
+      const h = await mount({ ...pinned, held: undefined }, () => createFakeLayerOrderBackend());
+      await vi.waitFor(() => expect(h.out.current?.state.phase.kind).toBe('open'));
+      expect(h.out.current!.events.onHoldToggle).toBeUndefined();
+      expect(h.out.current!.hold).toBeNull();
+      expect(h.out.current!.held).toBeNull();
+      await act(async () => h.out.current!.cancel());
+      await h.outcome;
+      await h.done();
+    });
+  });
+
   describe('its init, read from the request (`layerOrderRequestInit`)', () => {
     /** The record restored whole, on the order the host shows: what an untouched Apply leaves alone (D16). */
     const restoredWhole = () => {
@@ -202,7 +359,9 @@ describe('useLayerOrderDialog', () => {
     async function untouchedApply(request: LayerOrderRequest) {
       const h = await mount(request, restoredWhole);
       // Settled, and the solutions' count quiet: Apply can go.
-      await vi.waitFor(() => expect(h.out.current && applyState(h.out.current.state).enabled).toBe(true));
+      await vi.waitFor(() =>
+        expect(h.out.current && applyState(h.out.current.state).enabled).toBe(true)
+      );
       const review = h.out.current!.state.review;
       await act(async () => h.out.current!.apply());
       const outcome = await h.outcome;

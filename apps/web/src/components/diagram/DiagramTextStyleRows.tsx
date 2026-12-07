@@ -31,7 +31,10 @@ export function DiagramTextStyleRows({
       />
       <ToggleRow
         label={t('panels:diagram.annotations.halo', 'Halo')}
-        help={t('panels:diagram.annotations.haloHelp', 'Outlines the text so it reads over lines: in the colour of a References sheet under it, and in white anywhere else.')}
+        help={t(
+          'panels:diagram.annotations.haloHelp',
+          'Outlines the text so it reads over lines: in the colour of a References sheet under it, and in white anywhere else.'
+        )}
         checked={style.halo}
         disabled={!editable}
         onChange={(value) => onChange({ option: 'halo', value })}

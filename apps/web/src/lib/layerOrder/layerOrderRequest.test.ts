@@ -7,7 +7,13 @@ import { foldedFigureLayerOrder } from './foldedFigureLayerOrder';
 import type { LayerOrderRecord } from './layerOrderRecord';
 import type { LayerOrderApplied, LayerOrderRequest } from './layerOrderRequest';
 
-function segment(ax: number, ay: number, bx: number, by: number, color: string): OristudioCpLineSegment {
+function segment(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  color: string
+): OristudioCpLineSegment {
   return {
     a: { x: ax, y: ay },
     b: { x: bx, y: by },

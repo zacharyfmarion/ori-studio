@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Rgba } from '../../cp-workspace/renderer/types';
 import { bookScene } from './foldCanvas.fixtures';
 import type { Point } from '../../lib/geometry';
-import { foldHoverEcho, foldPaneOverlay, type FoldOverlayInks } from './foldPaneOverlays';
+import {
+  foldHoverEcho,
+  foldHoverRetaken,
+  foldPaneOverlay,
+  type FoldOverlayInks,
+} from './foldPaneOverlays';
 import type { FoldPaneSpreadMap } from './foldPaneSpreadMap';
 import {
   foldPickIndex,
@@ -29,7 +34,10 @@ const round = (value: number) => Math.round(value * 1e6) / 1e6;
 function dots(overlay: ReturnType<typeof foldPaneOverlay>): [number, number][] {
   const points = overlay.points;
   if (!points) return [];
-  return Array.from({ length: points.count }, (_, k) => [round(points.center[k * 2]!), round(points.center[k * 2 + 1]!)]);
+  return Array.from({ length: points.count }, (_, k) => [
+    round(points.center[k * 2]!),
+    round(points.center[k * 2 + 1]!),
+  ]);
 }
 
 describe('a free line drawn on the crease-pattern pane', () => {
@@ -73,9 +81,26 @@ describe('a free line drawn on the crease-pattern pane', () => {
   });
 
   it('draws a partial precrease’s line on each pane, its points along it, and a segment to the pointer', () => {
-    const along: FoldPick = { kind: 'point', provenance: 'crossing', sheet: [0.75, 0.5], mark: null, scene: { x: 0.25, y: 0.5 } };
-    const hover: FoldPick = { kind: 'point', provenance: 'midpoint', sheet: [0.9, 0.5], mark: null, scene: { x: 0.1, y: 0.5 } };
-    const pieces = [[{ x: 0, y: 0.5 }, { x: 0.5, y: 0.5 }]] as const;
+    const along: FoldPick = {
+      kind: 'point',
+      provenance: 'crossing',
+      sheet: [0.75, 0.5],
+      mark: null,
+      scene: { x: 0.25, y: 0.5 },
+    };
+    const hover: FoldPick = {
+      kind: 'point',
+      provenance: 'midpoint',
+      sheet: [0.9, 0.5],
+      mark: null,
+      scene: { x: 0.1, y: 0.5 },
+    };
+    const pieces = [
+      [
+        { x: 0, y: 0.5 },
+        { x: 0.5, y: 0.5 },
+      ],
+    ] as const;
     const drawn = (faint: boolean) =>
       foldPaneOverlay({
         pane: 'folded',
@@ -106,9 +131,23 @@ describe('a free line drawn on the crease-pattern pane', () => {
 
   it('draws a located line awaiting its picture on the folded pane only, under the picks', () => {
     const first = click('folded', 0.1, 0.5);
-    const located = [[{ x: 0, y: 0.6 }, { x: 0.5, y: 0.6 }]] as const;
+    const located = [
+      [
+        { x: 0, y: 0.6 },
+        { x: 0.5, y: 0.6 },
+      ],
+    ] as const;
     const drawn = (pane: FoldPaneId) =>
-      foldPaneOverlay({ pane, scene, picks: [first], hovered: null, freeFrom: null, located, marks: [], inks: INKS }).strokes;
+      foldPaneOverlay({
+        pane,
+        scene,
+        picks: [first],
+        hovered: null,
+        freeFrom: null,
+        located,
+        marks: [],
+        inks: INKS,
+      }).strokes;
     const folded = drawn('folded');
     expect(folded?.count).toBe(1);
     expect(Array.from(folded!.a).map(round)).toEqual([0, 0.6]);
@@ -122,13 +161,28 @@ describe('a free line drawn on the crease-pattern pane', () => {
     const shift = { x: 0.1, y: 0 };
     const placed = (at: Point | null) => at && { x: at.x + shift.x, y: at.y + shift.y };
     const spread: FoldPaneSpreadMap = {
-      onFace: (_face, point) => placed(point)!,
       sheet: (sheet) => placed(sheetToScene(scene, sheet)),
-      segment: (ends, at) => [placed(sheetToScene(scene, ends[0]) ?? at[0])!, placed(sheetToScene(scene, ends[1]) ?? at[1])!],
+      segment: (ends, at) => [
+        placed(sheetToScene(scene, ends[0]) ?? at[0])!,
+        placed(sheetToScene(scene, ends[1]) ?? at[1])!,
+      ],
       under: () => null,
+      planeOf: () => 0,
+      visible: () => true,
     };
-    const corner: FoldPick = { kind: 'point', provenance: 'vertex', sheet: [1, 1], mark: null, scene: { x: 0, y: 1 } };
-    const mark = { id: 'fmark-1', from: [0.5, 0] as const, to: [0.5, 1] as const, divide: { mode: 'count' as const, parts: 2 } };
+    const corner: FoldPick = {
+      kind: 'point',
+      provenance: 'vertex',
+      sheet: [1, 1],
+      mark: null,
+      scene: { x: 0, y: 1 },
+    };
+    const mark = {
+      id: 'fmark-1',
+      from: [0.5, 0] as const,
+      to: [0.5, 1] as const,
+      divide: { mode: 'count' as const, parts: 2 },
+    };
     const drawn = (pane: FoldPaneId, with_: FoldPaneSpreadMap | null) =>
       dots(
         foldPaneOverlay({
@@ -143,10 +197,19 @@ describe('a free line drawn on the crease-pattern pane', () => {
         })
       );
     // The mark's middle and the hovered corner: moved with the paper on the folded pane.
-    expect(drawn('folded', spread)).toEqual([[0.6, 0.5], [0.1, 1]]);
-    expect(drawn('folded', null)).toEqual([[0.5, 0.5], [0, 1]]);
+    expect(drawn('folded', spread)).toEqual([
+      [0.6, 0.5],
+      [0.1, 1],
+    ]);
+    expect(drawn('folded', null)).toEqual([
+      [0.5, 0.5],
+      [0, 1],
+    ]);
     // The crease-pattern pane is never spread.
-    expect(drawn('crease-pattern', spread)).toEqual([[0.5, 0.5], [1, 1]]);
+    expect(drawn('crease-pattern', spread)).toEqual([
+      [0.5, 0.5],
+      [1, 1],
+    ]);
   });
 
   it('keeps a folded-pane free end on the sheet too, and none off the paper', () => {
@@ -196,7 +259,14 @@ describe('a free line drawn on the crease-pattern pane', () => {
     if (!edge) throw new Error('no line');
     const [a, b] = edge.sheet;
     const sheet: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    const onFold: FoldPick = { kind: 'point', provenance: 'fold', sheet, mark: null, scene: { x: sheet[0], y: sheet[1] }, fold: edge };
+    const onFold: FoldPick = {
+      kind: 'point',
+      provenance: 'fold',
+      sheet,
+      mark: null,
+      scene: { x: sheet[0], y: sheet[1] },
+      fold: edge,
+    };
     for (const [picks, hovered] of [
       [[onFold], null],
       [[], onFold],
@@ -218,15 +288,24 @@ describe('a free line drawn on the crease-pattern pane', () => {
   it('shows a given swivel meeting point as a dot on hover and after picking, on both panes', () => {
     const edge = index.creasePattern.segments.find((segment) => segment.segment === 'bend')!;
     const meeting: FoldPick = {
-      kind: 'point', provenance: 'fold', sheet: [0.5, 0.4], scene: { x: 0.5, y: 0.4 },
-      mark: null, fold: edge, foldLocation: 'given',
+      kind: 'point',
+      provenance: 'fold',
+      sheet: [0.5, 0.4],
+      scene: { x: 0.5, y: 0.4 },
+      mark: null,
+      fold: edge,
+      foldLocation: 'given',
     };
     for (const pane of ['folded', 'crease-pattern'] as const) {
       for (const picked of [false, true]) {
         const drawn = foldPaneOverlay({
-          pane, scene, picks: picked ? [meeting] : [],
+          pane,
+          scene,
+          picks: picked ? [meeting] : [],
           hovered: picked ? null : { pane, at: { x: 0.5, y: 0.4 }, pick: meeting },
-          freeFrom: null, marks: [], inks: INKS,
+          freeFrom: null,
+          marks: [],
+          inks: INKS,
         });
         expect(dots(drawn)).toEqual([[0.5, 0.4]]);
         expect(drawn.strokes).toBeNull();
@@ -236,11 +315,27 @@ describe('a free line drawn on the crease-pattern pane', () => {
 
   it('marks on the crease pattern the point a click on the folded pane would take, before the click', () => {
     // The book's corner on the folded pane is the right half's (1, 0), lying over the left half's (0, 0).
-    const corner: FoldPick = { kind: 'point', pane: 'folded', provenance: 'vertex', sheet: [1, 0], mark: null, scene: { x: 0, y: 0 } };
+    const corner: FoldPick = {
+      kind: 'point',
+      pane: 'folded',
+      provenance: 'vertex',
+      sheet: [1, 0],
+      mark: null,
+      scene: { x: 0, y: 0 },
+    };
     const hit = { pane: 'folded' as const, at: { x: 0.01, y: 0.01 }, pick: corner };
     const echo = foldHoverEcho(hit, null);
     expect(echo).toBe(corner);
-    const drawn = foldPaneOverlay({ pane: 'crease-pattern', scene, picks: [], hovered: null, freeFrom: null, marks: [], inks: INKS, echo });
+    const drawn = foldPaneOverlay({
+      pane: 'crease-pattern',
+      scene,
+      picks: [],
+      hovered: null,
+      freeFrom: null,
+      marks: [],
+      inks: INKS,
+      echo,
+    });
     expect(dots(drawn)).toEqual([[1, 0]]);
     // As a picked point is marked: the accent's dot, outlined.
     expect(drawn.points?.radius[0]).toBe(4.5);
@@ -251,5 +346,63 @@ describe('a free line drawn on the crease-pattern pane', () => {
     expect(foldHoverEcho(null, echo)).toBeNull();
     const bend = index.creasePattern.segments.find((segment) => segment.segment === 'bend')!;
     expect(foldHoverEcho({ ...hit, pick: bend }, echo)).toBeNull();
+  });
+
+  it('draws the picks so far where a target on another plane would take them, on either pane, before the click', () => {
+    // A 3D state's first pick, and the same place on another plane's paper, which a target there takes it as.
+    const first: FoldPick = {
+      kind: 'point',
+      pane: 'crease-pattern',
+      provenance: 'vertex',
+      sheet: [1, 0],
+      mark: null,
+      scene: { x: 0, y: 0 },
+    };
+    const again: FoldPick = { ...first, sheet: [0.5, 0] };
+    const target: FoldPick = {
+      kind: 'point',
+      pane: 'crease-pattern',
+      provenance: 'vertex',
+      sheet: [0, 1],
+      mark: null,
+      scene: { x: 0, y: 1 },
+    };
+    const hit = {
+      pane: 'crease-pattern' as const,
+      at: { x: 0, y: 1 },
+      pick: target,
+      retaken: [again],
+    };
+    const overlay = (input: Partial<Parameters<typeof foldPaneOverlay>[0]>) =>
+      dots(
+        foldPaneOverlay({
+          pane: 'crease-pattern',
+          scene,
+          picks: [first],
+          hovered: null,
+          freeFrom: null,
+          marks: [],
+          inks: INKS,
+          ...input,
+        })
+      );
+    // Hovered on this pane: the first pick drawn where the target takes it, and the target.
+    expect(overlay({ hovered: hit })).toEqual([
+      [0.5, 0],
+      [0, 1],
+    ]);
+    // Hovered on the other pane: told through `retaken`, the same.
+    const retaken = foldHoverRetaken(hit, null);
+    expect(retaken).toBe(hit.retaken);
+    expect(overlay({ retaken })).toEqual([[0.5, 0]]);
+    // No target on another plane: the picks where they are.
+    expect(overlay({ hovered: { ...hit, retaken: undefined } })).toEqual([
+      [1, 0],
+      [0, 1],
+    ]);
+    // The same picks a frame later are the ones handed out; a hit on the first pick's plane, or none, hands out none.
+    expect(foldHoverRetaken({ ...hit, retaken: [{ ...again }] }, retaken)).toBe(retaken);
+    expect(foldHoverRetaken({ ...hit, retaken: undefined }, retaken)).toBeNull();
+    expect(foldHoverRetaken(null, retaken)).toBeNull();
   });
 });

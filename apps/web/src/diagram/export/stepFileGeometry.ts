@@ -45,7 +45,10 @@ export interface StepFileOptions {
 /** The smallest canvas height that leaves the picture its box under the number and over the text. */
 export function stepFileMinHeightMm(options: Pick<StepFileOptions, 'number' | 'text'>): number {
   return (
-    2 * PAD_MM + (options.number ? PICTURE_TOP_MM : 0) + (options.text ? textSlotMm() : 0) + MIN_PICTURE_MM
+    2 * PAD_MM +
+    (options.number ? PICTURE_TOP_MM : 0) +
+    (options.text ? textSlotMm() : 0) +
+    MIN_PICTURE_MM
   );
 }
 

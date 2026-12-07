@@ -116,7 +116,11 @@ export const StepCard = forwardRef<HTMLDivElement, StepCardProps>(function StepC
         {verbs ? <span className={styles.verbs}>{verbs}</span> : null}
         {overlay}
       </div>
-      <p id={instructionId} className={styles.instruction} data-empty={instructionEmpty || undefined}>
+      <p
+        id={instructionId}
+        className={styles.instruction}
+        data-empty={instructionEmpty || undefined}
+      >
         {instruction}
       </p>
     </div>

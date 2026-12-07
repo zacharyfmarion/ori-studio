@@ -11,6 +11,11 @@
  * shared vocabulary: the sheet's own edges, corners and diagonals by
  * description, anything else by its letter.
  *
+ * A fold short of flat is said the same way: its sentence and "Stop at 90°.",
+ * or its partial variant where its sentence says where paper lands; a fold
+ * that stands, set to another angle, has words of its own
+ * (`stepSentenceAngle`).
+ *
  * A precrease of part of its line is its precrease's sentence followed by a
  * second whole sentence saying how much of it is creased ("Crease only a
  * short pinch at point R."): one key that takes the first sentence whole, so
@@ -45,8 +50,15 @@ import {
 import type { TurnKind } from '../lib/steps/turn';
 import { turnName } from '../lib/steps/turnWords';
 import type { FoldVertexOpKind } from './document/foldSequenceDocument';
+import {
+  partialFoldSentence,
+  partialSentenceFamily,
+  standingFoldSentence,
+  stopAtSentence,
+} from './stepSentenceAngle';
 import { vertexSentence } from './stepSentenceVertex';
 import {
+  chosenLayersPrecreaseSentence,
   crimpSentence,
   plainFoldSentence,
   reverseFoldSentence,
@@ -103,6 +115,12 @@ export type FoldLayerScope =
   /** Picked flaps. */
   | { kind: 'flaps'; flaps: number };
 
+/**
+ * Which layers a precrease takes: a fold's scope, or `layers` chosen one by
+ * one (`FoldPrecreaseOp.layers: 'chosen'`), which only a precrease can take.
+ */
+export type FoldPrecreaseScope = FoldLayerScope | { kind: 'layers'; layers: number };
+
 /** Which way a point sinks, or the unsink back. */
 export type FoldSinkSentenceKind = 'open' | 'closed' | 'unsink';
 
@@ -144,6 +162,24 @@ export type FoldSentenceExtent =
   | { kind: 'pinch'; at: FoldSentenceReference }
   | { kind: 'segment'; from: FoldSentenceReference; to: FoldSentenceReference };
 
+/**
+ * How far a valley or mountain fold of a 3D step goes
+ * (`implementation-plans/fold-3d-folds.md` §1 "Words", §4), in degrees: the
+ * angle its crease ends at, 180 folded flat, 0 open.
+ *
+ * - `partial`: a new fold that stops short of flat: today's sentence and
+ *   "Stop at 90°.", or, where today's sentence says where paper lands, its
+ *   partial variant ("towards", not "onto").
+ * - `further`, `open`, `over`, `flat`: a fold that stands, set to another
+ *   angle — folded further, opened, swung over to the other side through
+ *   open, or folded flat ("Fold the flap to 135°.").
+ * - `none`: a 3D step that folds flat with no change to say: today's
+ *   sentence, and its angle in the Step pane.
+ */
+export type FoldSentenceAngle =
+  | { change: 'partial' | 'further' | 'open' | 'over'; degrees: number }
+  | { change: 'flat' | 'none'; degrees: number };
+
 /** Where a Repeat's range lies when it ends before the step the repeat is added after: its ends' step numbers. */
 export interface RepeatEarlierRange {
   first: number | null;
@@ -160,12 +196,26 @@ export type FoldSentenceStep =
    */
   | { op: 'repeat'; count: number; behind?: true; earlier?: RepeatEarlierRange }
   | { op: 'unfold-to'; sheet: boolean; number?: number }
-  | { op: 'fold'; direction: FoldDirection; line: FoldSentenceLine; scope: FoldLayerScope; inserted?: boolean }
+  /** `angle`: a 3D step's, how far it goes ({@link FoldSentenceAngle}); absent for a fold folded flat as every fold before 3D folds was. */
+  | {
+      op: 'fold';
+      direction: FoldDirection;
+      line: FoldSentenceLine;
+      scope: FoldLayerScope;
+      inserted?: boolean;
+      angle?: FoldSentenceAngle;
+    }
   /**
    * Fold and unfold: the creases stay, flat, remembering their letters — or,
    * with an extent, only part of the line is creased.
    */
-  | { op: 'precrease'; direction: FoldDirection; line: FoldSentenceLine; scope: FoldLayerScope; extent?: FoldSentenceExtent }
+  | {
+      op: 'precrease';
+      direction: FoldDirection;
+      line: FoldSentenceLine;
+      scope: FoldPrecreaseScope;
+      extent?: FoldSentenceExtent;
+    }
   /**
    * A fold along a bend that lays its layers flat again (plan D3): always
    * along an existing crease, so it has no line to describe.
@@ -186,8 +236,20 @@ export type FoldSentenceStep =
    * its layers the tip's anchor, as a reverse fold's are.
    */
   /** `end`: the end beyond the mountain line moves, the valley folding first (`FoldPleatOp.end`). */
-  | { op: 'pleat'; line: FoldSentenceLine; second: FoldSentenceLine; scope: FoldLayerScope; end?: 'mountain' }
-  | { op: 'crimp'; crimp: 'inside' | 'outside'; line: FoldSentenceLine; second: CrimpSecondLine; scope: FoldLayerScope }
+  | {
+      op: 'pleat';
+      line: FoldSentenceLine;
+      second: FoldSentenceLine;
+      scope: FoldLayerScope;
+      end?: 'mountain';
+    }
+  | {
+      op: 'crimp';
+      crimp: 'inside' | 'outside';
+      line: FoldSentenceLine;
+      second: CrimpSecondLine;
+      scope: FoldLayerScope;
+    }
   /**
    * A fold slid under the chosen layer (a valley) or over it (a mountain), as
    * the viewer sees it, along its line (which its Step pane row names).
@@ -198,7 +260,12 @@ export type FoldSentenceStep =
    * line (`stepSentenceVertex`) — but a petal fold says how its hinge was
    * named, and a swivel its form (`form`).
    */
-  | { op: 'vertex'; fold: FoldVertexOpKind; direction: FoldDirection; form?: FoldVertexSentenceForm }
+  | {
+      op: 'vertex';
+      fold: FoldVertexOpKind;
+      direction: FoldDirection;
+      form?: FoldVertexSentenceForm;
+    }
   /** A sink of the point a seed names, or the unsink of a sunk one (plan Phase 11). */
   | { op: 'sink'; kind: FoldSinkSentenceKind; line: FoldSentenceLine }
   /** An operation a newer build wrote: locked, never described (plan D6). */
@@ -230,14 +297,22 @@ export function extentReferences(extent: FoldSentenceExtent): FoldSentenceRefere
  * (an axiom's; none for a free line or a crease), in the same scheme, so the
  * picture and the sentence letter them alike.
  */
-export function sentenceExtentLetters(line: FoldSentenceLine, extent: FoldSentenceExtent): string[] {
+export function sentenceExtentLetters(
+  line: FoldSentenceLine,
+  extent: FoldSentenceExtent
+): string[] {
   const inputs = line.via === 'axiom' ? line.inputs : [];
   const points = extentReferences(extent);
   return sentenceInputLetters([...inputs, ...points]).byInput.slice(inputs.length);
 }
 
 /** A precrease's sentence with what of its line it creases said after it, a whole sentence of its own. */
-function extentSentence(t: TFunction, sentence: string, line: FoldSentenceLine, extent: FoldSentenceExtent): string {
+function extentSentence(
+  t: TFunction,
+  sentence: string,
+  line: FoldSentenceLine,
+  extent: FoldSentenceExtent
+): string {
   const letters = sentenceExtentLetters(line, extent);
   const name = (reference: FoldSentenceReference, k: number) => {
     const letter = letters[k];
@@ -248,11 +323,15 @@ function extentSentence(t: TFunction, sentence: string, line: FoldSentenceLine, 
         sentence,
         at: name(extent.at, 0),
       })
-    : t('panels:fold.sentence.extent.segment', '{{sentence}} Crease only the stretch from {{from}} to {{to}}.', {
-        sentence,
-        from: name(extent.from, 0),
-        to: name(extent.to, 1),
-      });
+    : t(
+        'panels:fold.sentence.extent.segment',
+        '{{sentence}} Crease only the stretch from {{from}} to {{to}}.',
+        {
+          sentence,
+          from: name(extent.from, 0),
+          to: name(extent.to, 1),
+        }
+      );
 }
 
 /** One reference's name in a sentence. */
@@ -350,11 +429,31 @@ function plainOp(op: 'fold' | 'precrease', direction: FoldDirection): PlainFoldS
 /** The sentence for one step, in the reader's language. */
 export function foldStepSentence(t: TFunction, step: FoldSentenceStep): string {
   switch (step.op) {
-    case 'fold':
-      if (step.inserted) return foldStepSentence(t, { op: 'tuck', direction: step.direction, line: step.line });
-      return plainFoldSentence(t, plainOp(step.op, step.direction), lineClause(t, step.line), step.scope);
+    case 'fold': {
+      if (step.inserted)
+        return foldStepSentence(t, { op: 'tuck', direction: step.direction, line: step.line });
+      const clause = lineClause(t, step.line);
+      const angle = step.angle;
+      if (!angle || angle.change === 'none')
+        return plainFoldSentence(t, plainOp(step.op, step.direction), clause, step.scope);
+      if (angle.change !== 'partial') return standingFoldSentence(t, angle.change, angle.degrees);
+      // Short of flat: today's words and where it stops, or, where they say where paper lands, the partial variant.
+      const family = partialSentenceFamily(clause.line);
+      return family
+        ? partialFoldSentence(t, step.direction, family, clause.names, step.scope, angle.degrees)
+        : stopAtSentence(
+            t,
+            plainFoldSentence(t, plainOp(step.op, step.direction), clause, step.scope),
+            angle.degrees
+          );
+    }
     case 'precrease': {
-      const sentence = plainFoldSentence(t, plainOp(step.op, step.direction), lineClause(t, step.line), step.scope);
+      const clause = lineClause(t, step.line);
+      // Layers chosen one by one are named as layers, never as flaps.
+      const sentence =
+        step.scope.kind === 'layers'
+          ? chosenLayersPrecreaseSentence(t, step.direction, clause, step.scope.layers)
+          : plainFoldSentence(t, plainOp(step.op, step.direction), clause, step.scope);
       // Part of the line only: the precrease as it is located, then how much of it is creased.
       return step.extent ? extentSentence(t, sentence, step.line, step.extent) : sentence;
     }
@@ -365,7 +464,8 @@ export function foldStepSentence(t: TFunction, step: FoldSentenceStep): string {
       // sentence by a key of its own so the full stop is the language's.
       return t('panels:fold.sentence.turn', '{{turn}}.', { turn: turnName(step.turn, t) });
     case 'repeat':
-      if (step.earlier) return repeatEarlierSentence(t, step.count, step.earlier, step.behind === true);
+      if (step.earlier)
+        return repeatEarlierSentence(t, step.count, step.earlier, step.behind === true);
       if (step.behind)
         return t('panels:fold.repeat.sentenceBehind', {
           count: step.count,
@@ -378,11 +478,25 @@ export function foldStepSentence(t: TFunction, step: FoldSentenceStep): string {
         defaultValue_other: 'Repeat the previous {{count}} operations on the other side.',
       });
     case 'unfold-to':
-      return step.sheet ? t('panels:fold.return.sheetSentence', 'Unfold to the starting sheet, keeping all creases.')
-        : step.number !== undefined ? t('panels:fold.return.numberedSentence', 'Return to step {{number}}, keeping all creases.', { number: step.number })
-        : t('panels:fold.return.sentence', 'Return to the earlier folded pose, keeping all creases.');
+      return step.sheet
+        ? t(
+            'panels:fold.return.sheetSentence',
+            'Unfold to the starting sheet, keeping all creases.'
+          )
+        : step.number !== undefined
+          ? t(
+              'panels:fold.return.numberedSentence',
+              'Return to step {{number}}, keeping all creases.',
+              { number: step.number }
+            )
+          : t(
+              'panels:fold.return.sentence',
+              'Return to the earlier folded pose, keeping all creases.'
+            );
     case 'cp-jump':
-      return step.collapse ? t('panels:fold.sentence.collapse', 'Collapse along the saved crease pattern.') : t('panels:fold.sentence.cpJump', 'Collapse into the imported crease pattern.');
+      return step.collapse
+        ? t('panels:fold.sentence.collapse', 'Collapse along the saved crease pattern.')
+        : t('panels:fold.sentence.cpJump', 'Collapse into the imported crease pattern.');
     case 'adjust-order':
       return t('panels:fold.sentence.adjustOrder', 'Adjust the layer order, with no new crease.');
     case 'collapse':
@@ -391,14 +505,26 @@ export function foldStepSentence(t: TFunction, step: FoldSentenceStep): string {
       return reverseFoldSentence(t, step.kind, lineClause(t, step.line), step.scope);
     case 'pleat':
       return step.end === 'mountain'
-        ? t('panels:fold.sentence.pleatMountainEnd', 'Pleat along the two lines: valley first, then mountain.')
-        : t('panels:fold.sentence.pleat', 'Pleat along the two lines: mountain first, then valley.');
+        ? t(
+            'panels:fold.sentence.pleatMountainEnd',
+            'Pleat along the two lines: valley first, then mountain.'
+          )
+        : t(
+            'panels:fold.sentence.pleat',
+            'Pleat along the two lines: mountain first, then valley.'
+          );
     case 'crimp':
       return crimpSentence(t, step.crimp, lineClause(t, step.line), step.second, step.scope);
     case 'tuck':
       return step.direction === 'valley'
-        ? t('panels:fold.sentence.tuckValley', 'Valley fold and tuck the flap in, under the chosen layer.')
-        : t('panels:fold.sentence.tuckMountain', 'Mountain fold and tuck the flap in at the back, over the chosen layer.');
+        ? t(
+            'panels:fold.sentence.tuckValley',
+            'Valley fold and tuck the flap in, under the chosen layer.'
+          )
+        : t(
+            'panels:fold.sentence.tuckMountain',
+            'Mountain fold and tuck the flap in at the back, over the chosen layer.'
+          );
     case 'vertex':
       return vertexSentence(t, step.fold, step.direction, step.form);
     case 'sink':
@@ -412,9 +538,15 @@ export function foldStepSentence(t: TFunction, step: FoldSentenceStep): string {
 function sinkSentence(t: TFunction, kind: FoldSinkSentenceKind): string {
   switch (kind) {
     case 'open':
-      return t('panels:fold.sentence.openSink', 'Open-sink the point: push its tip in, turning every layer inside out.');
+      return t(
+        'panels:fold.sentence.openSink',
+        'Open-sink the point: push its tip in, turning every layer inside out.'
+      );
     case 'closed':
-      return t('panels:fold.sentence.closedSink', 'Closed-sink the point: push its tip in, its layers kept together.');
+      return t(
+        'panels:fold.sentence.closedSink',
+        'Closed-sink the point: push its tip in, its layers kept together.'
+      );
     case 'unsink':
       return t('panels:fold.sentence.unsink', 'Unsink the point: pull its tip back out.');
   }
@@ -425,15 +557,31 @@ function sinkSentence(t: TFunction, kind: FoldSinkSentenceKind): string {
  * number — a radial repeat says which steps it folds again — or, where an end
  * is a turn and has none, how many earlier operations.
  */
-function repeatEarlierSentence(t: TFunction, count: number, { first, last }: RepeatEarlierRange, behind: boolean): string {
+function repeatEarlierSentence(
+  t: TFunction,
+  count: number,
+  { first, last }: RepeatEarlierRange,
+  behind: boolean
+): string {
   if (first !== null && last !== null && first === last)
     return behind
-      ? t('panels:fold.repeat.sentenceStepBehind', 'Repeat step {{number}} behind.', { number: first })
-      : t('panels:fold.repeat.sentenceStep', 'Repeat step {{number}} on the other side.', { number: first });
+      ? t('panels:fold.repeat.sentenceStepBehind', 'Repeat step {{number}} behind.', {
+          number: first,
+        })
+      : t('panels:fold.repeat.sentenceStep', 'Repeat step {{number}} on the other side.', {
+          number: first,
+        });
   if (first !== null && last !== null)
     return behind
-      ? t('panels:fold.repeat.sentenceStepsBehind', 'Repeat steps {{first}}–{{last}} behind.', { first, last })
-      : t('panels:fold.repeat.sentenceSteps', 'Repeat steps {{first}}–{{last}} on the other side.', { first, last });
+      ? t('panels:fold.repeat.sentenceStepsBehind', 'Repeat steps {{first}}–{{last}} behind.', {
+          first,
+          last,
+        })
+      : t(
+          'panels:fold.repeat.sentenceSteps',
+          'Repeat steps {{first}}–{{last}} on the other side.',
+          { first, last }
+        );
   return behind
     ? t('panels:fold.repeat.sentenceEarlierBehind', {
         count,

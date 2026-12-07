@@ -15,14 +15,17 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
  * React-free, store-free and DOM-free.
  */
 
-import type { FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type {
   AffineSpreadOptions,
   DepthSpreadOptions,
   LayerSpreadOptions,
   SpreadKind,
 } from '../../cp-workspace/folded/foldedLayerSpread';
-import { spreadStartsAmong, type LayerSpreadStarts } from '../../cp-workspace/folded/layerSpreadSettings';
+import {
+  spreadStartsAmong,
+  type LayerSpreadStarts,
+} from '../../cp-workspace/folded/layerSpreadSettings';
 import type { DiagramWhiteArrowWidth } from '../../lib/stepDiagram/diagramInk';
 import type { StepDiagramModel } from '../../lib/stepDiagram/stepDiagramModel';
 import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
@@ -38,11 +41,23 @@ import {
 import { sameTurnKind, type TurnKind, type TurnRotation } from '../../lib/steps/turn';
 import { xmlText } from '../../lib/xmlEscape';
 import { withCarriedAnnotations } from '../annotate/annotationCarry';
-import { cleanAnnotation, MAX_STEP_ANNOTATIONS, sameAnnotation, withAnnotationReach } from '../annotate/annotationModel';
+import {
+  cleanAnnotation,
+  MAX_STEP_ANNOTATIONS,
+  sameAnnotation,
+  withAnnotationReach,
+} from '../annotate/annotationModel';
 import { followAreaRecords, recordAreaBeforeEdit } from '../zoom/areaRecord';
 import { marksIntoUnits, startsWhole } from '../zoom/zoomFrames';
 import { stepReach } from '../zoom/zoomModel';
-import { authorMarksChanged, authorMarksOf, editedCardMarksGone, isCardMark, releaseCardMarks, withEditTags } from './cardMarks';
+import {
+  authorMarksChanged,
+  authorMarksOf,
+  editedCardMarksGone,
+  isCardMark,
+  releaseCardMarks,
+  withEditTags,
+} from './cardMarks';
 import { samePageArrangements } from './pageArrangements';
 import {
   FLOW_BANDS_RANGE,
@@ -86,11 +101,14 @@ export type DiagramPageLayout = 'grid' | 'flow';
 export type DiagramPageSide = 'left' | 'right';
 export const DIAGRAM_PAGE_SIDES: readonly DiagramPageSide[] = ['left', 'right'];
 
+export const FLOW_CONTINUATIONS = ['stacked', 'spread'] as const;
+export type DiagramFlowContinuation = (typeof FLOW_CONTINUATIONS)[number];
+
 /**
  * How a diagram's pages are set up. Every setting is written to the file,
  * always; one a file does not say reads as its legacy value, and a new
  * diagram starts from each one's default: both are in one table
- * (`PAGE_SETTINGS`, `pageSettings.ts`).
+ * (`PAGE_SETTINGS`, `pageSettings.ts`). Older files retain their implicit spread flow on save.
  */
 export interface DiagramPageSetup {
   size: DiagramPaperSize;
@@ -119,6 +137,8 @@ export interface DiagramPageSetup {
   pathColor: string;
   /** The side the first page prints on ({@link DiagramPageSide}). */
   firstPageSide: DiagramPageSide;
+  /** How the flow ribbon continues between pages in a scrolling PDF or a printed spread. */
+  flowContinuation: DiagramFlowContinuation;
   /** Draws {@link DiagramDocument.title} in a tab at the top of every page. */
   showTitle: boolean;
   pageNumbers: { enabled: boolean; first: number };
@@ -188,7 +208,8 @@ export type ResolvedDiagramStyle = ResolvedDocumentPaperStyle;
 export type DiagramStyle = DocumentPaperStyle;
 
 /** Freeze a legacy id-only style when saving or explicitly choosing it. */
-export const snapshotDiagramStyle: (style: DiagramStyle) => ResolvedDiagramStyle = snapshotDocumentPaperStyle;
+export const snapshotDiagramStyle: (style: DiagramStyle) => ResolvedDiagramStyle =
+  snapshotDocumentPaperStyle;
 
 /** A quarter-turn count, clockwise. */
 export type QuarterTurns = 0 | 1 | 2 | 3;
@@ -254,7 +275,12 @@ export type DiagramCpRender =
       spread?: DiagramLayerSpread;
       presentation?: SpreadPresentation;
     }
-  | { mode: 'folded-3d'; camera: FoldedFigureCamera; side: 'front' | 'back'; spread?: import('../../cp-workspace/folded/foldedFigureSpread').SpatialSpread }
+  | {
+      mode: 'folded-3d';
+      camera: FoldedFigureCamera;
+      side: 'front' | 'back';
+      spread?: import('../../cp-workspace/folded/foldedFigureSpread').SpatialSpread;
+    }
   | {
       /** The simulator's model at a fold %, from a camera (D19). */
       mode: 'simulated';
@@ -368,7 +394,10 @@ export function nearestEarlierSpread(
  * no link (review fix 3), so a step after a folded run links folded. Null when
  * no step before it is posed.
  */
-export function nearestEarlierShowAs(document: DiagramDocument, stepId: string): DiagramShowAs | null {
+export function nearestEarlierShowAs(
+  document: DiagramDocument,
+  stepId: string
+): DiagramShowAs | null {
   for (let index = stepIndex(document, stepId) - 1; index >= 0; index -= 1) {
     const entry = document.steps[index]!;
     if (isTurn(entry) || isLockedStep(entry)) continue;
@@ -392,7 +421,11 @@ export function spreadStartsFor(document: DiagramDocument, stepId: string): Diag
 export type DiagramSimulatedView = FoldedFigureCamera;
 
 /** The camera a simulated step opens at: Simulate's own default view (`DEFAULT_SIMULATOR_VIEW`). */
-export const DEFAULT_SIMULATED_VIEW: DiagramSimulatedView = { yaw: Math.PI / 4, pitch: -0.955, zoom: 1.4 };
+export const DEFAULT_SIMULATED_VIEW: DiagramSimulatedView = {
+  yaw: Math.PI / 4,
+  pitch: -0.955,
+  zoom: 1.4,
+};
 
 /**
  * A way a linked pattern is shown (D19): its crease pattern, its folded form
@@ -428,12 +461,19 @@ export function creasesFlipped(render: DiagramCreasePatternRender): boolean {
 }
 
 /** A crease pattern with Flip creases on or off, its turn and side as they were: off written as nothing. */
-export function withCreasesFlipped(render: DiagramCreasePatternRender, on: boolean): DiagramCreasePatternRender {
+export function withCreasesFlipped(
+  render: DiagramCreasePatternRender,
+  on: boolean
+): DiagramCreasePatternRender {
   return creasePatternRender(render.rotationDeg, creasePatternSide(render), on);
 }
 
 /** A crease pattern's render, its fields in the order the file writes them, each optional one only when said. */
-function creasePatternRender(rotationDeg: number, side: 'front' | 'back', flipCreases: boolean): DiagramCreasePatternRender {
+function creasePatternRender(
+  rotationDeg: number,
+  side: 'front' | 'back',
+  flipCreases: boolean
+): DiagramCreasePatternRender {
   return {
     mode: 'crease-pattern',
     rotationDeg,
@@ -471,6 +511,23 @@ export function showAsOf(render: DiagramCpRender): DiagramShowAs {
       return 'folded';
   }
 }
+
+/**
+ * The face a linked step's fold holds still, as it was captured
+ * (`implementation-plans/hold-still-face.md`, build decision 11): `middle`,
+ * the middle of its sheet's paper, which a sheet with no picked spot holds;
+ * or its sheet's picked spot, `at`, measured from the sheet outline's least
+ * corner in pattern units, as the sheet keeps its spot (`HeldSpot.at`), so
+ * the two compare exactly and move with the sheet.
+ *
+ * `own`: a spot picked for this step alone, in its Layer order dialog
+ * (`implementation-plans/hold-still-face.md`, P3), measured the same way. It
+ * never follows its sheet's spot, so a pick in Edit leaves the step as it is;
+ * the step's Held face row puts it back on its sheet's. Only `true` is
+ * written: a step without it follows its sheet.
+ */
+export type DiagramHeldFace =
+  'middle' | { readonly at: readonly [number, number]; readonly own?: true };
 
 /** A step drawn from the open crease pattern, and linked to it (D3). */
 export interface DiagramCpSource {
@@ -513,6 +570,16 @@ export interface DiagramCpSource {
    * field it has no name for, and so does this one a newer build's record.
    */
   layerOrder?: string;
+  /**
+   * The face its fold holds still (`stepHold.ts`), written by every capture
+   * of a link made since held faces: its sheet's, or one picked for the step
+   * alone (`own`). Absent on a step captured before: it keeps folding from
+   * face 1, its picture as it was, until its sheet's spot is picked, when it
+   * shows out of date and a Refresh holds that spot. Its turn, side and layer
+   * order are relative to it. A build without the field carries the step
+   * locked, as any source field it has no name for.
+   */
+  held?: DiagramHeldFace;
 }
 
 /**
@@ -569,7 +636,11 @@ export interface DiagramFoldStepSource {
   engine: number;
   /** The step's crease pattern as it was linked, for the card and a step whose sequence is gone. */
   thumbnail: SheetThumbnail;
-  /** A crease pattern or a flat fold (`foldCase` 1), never 3D or simulated. */
+  /**
+   * A crease pattern, a flat fold (`foldCase` 1) of a flat state, or a 3D
+   * state in 3D (`folded-3d`: its camera, side and spatial spread, as a
+   * linked pattern's); never simulated.
+   */
   render: DiagramCpRender;
   /** The pose the other way of showing it last had, as a linked pattern's (D19); absent when empty. */
   remembered?: Partial<Record<DiagramShowAs, DiagramCpRender>>;
@@ -601,7 +672,9 @@ export const DIAGRAM_FOLD_SHOW_AS: readonly DiagramShowAs[] = ['crease-pattern',
 export type DiagramPosedSource = DiagramCpSource | DiagramFoldStepSource;
 
 /** Whether a source is captured in a pose ({@link DiagramPosedSource}). */
-export function isPosedSource(source: DiagramStepSource | null | undefined): source is DiagramPosedSource {
+export function isPosedSource(
+  source: DiagramStepSource | null | undefined
+): source is DiagramPosedSource {
   return source?.kind === 'cp' || source?.kind === 'fold-step';
 }
 
@@ -610,7 +683,9 @@ export function isPosedSource(source: DiagramStepSource | null | undefined): sou
  * goes through, so a source that is not a region of Edit's pattern shares
  * them. Null for a source with no pose — an upload, a References card.
  */
-export function posedRenderOf(source: DiagramStepSource | null | undefined): DiagramCpRender | null {
+export function posedRenderOf(
+  source: DiagramStepSource | null | undefined
+): DiagramCpRender | null {
   return isPosedSource(source) ? source.render : null;
 }
 
@@ -635,11 +710,16 @@ export function renderToShowAs(
   const { render } = source;
   if (showAsOf(render) === way && render.mode !== 'defox') return render;
   const kept = source.remembered?.[way];
-  if (kept && showAsOf(kept) === way && kept.mode !== 'simulated' && kept.mode !== 'defox') return kept;
+  if (kept && showAsOf(kept) === way && kept.mode !== 'simulated' && kept.mode !== 'defox')
+    return kept;
   // Back to Simulated from another way: its camera is kept, its picture rebuilt
   // at 0%, the one fold % a picture can be taken at without Pose.
   if (way === 'simulated') {
-    return { mode: 'simulated', foldPercent: 0, view: kept?.mode === 'simulated' ? kept.view : DEFAULT_SIMULATED_VIEW };
+    return {
+      mode: 'simulated',
+      foldPercent: 0,
+      view: kept?.mode === 'simulated' ? kept.view : DEFAULT_SIMULATED_VIEW,
+    };
   }
   const turnedOver =
     (render.mode === 'crease-pattern' && creasesFlipped(render)) ||
@@ -652,14 +732,23 @@ export function renderToShowAs(
       : 0;
   return way === 'crease-pattern'
     ? { mode: 'crease-pattern', rotationDeg: turn }
-    : { mode: 'folded-flat', side: 'front', rotationDeg: turn, foldCase: 1, ...(spread ? { spread } : {}) };
+    : {
+        mode: 'folded-flat',
+        side: 'front',
+        rotationDeg: turn,
+        foldCase: 1,
+        ...(spread ? { spread } : {}),
+      };
 }
 
 /**
  * `after`, a new capture's source, keeping what the step's source before it
  * remembered and, when the way it is shown changes, the pose it had (D19).
  */
-export function withRememberedPoses<S extends DiagramPosedSource>(before: DiagramStepSource | null, after: S): S {
+export function withRememberedPoses<S extends DiagramPosedSource>(
+  before: DiagramStepSource | null,
+  after: S
+): S {
   const { remembered: _ignored, ...rest } = after;
   // Only a pose of the same kind of source is the same picture's other way.
   const same = isPosedSource(before) && before.kind === after.kind ? before : null;
@@ -752,10 +841,7 @@ export interface DiagramReferencesSource {
  * unknown, locked one (see {@link DiagramStep.unknown}).
  */
 export type DiagramStepSource =
-  | DiagramUploadSource
-  | DiagramCpSource
-  | DiagramReferencesSource
-  | DiagramFoldStepSource;
+  DiagramUploadSource | DiagramCpSource | DiagramReferencesSource | DiagramFoldStepSource;
 
 /**
  * A picture held in the assets table: an upload, or (from Phase 3) a capture
@@ -841,7 +927,20 @@ export interface DiagramPaperFaces {
   triangles?: [number, number, number][][];
   /** Whole projected rings, separate from the visible clipped pieces. */
   drawn?: [number, number][][];
+  /**
+   * Each face's own aux creases (the kernel's `aux_lines`, Revision 3,
+   * R3-16b B), on the unspread picture as `points`' last two are:
+   * `[face, ax, ay, bx, by, ends]`, `ends` saying which of its ends retreats
+   * under erode as the picture's own creases do — 1 the first, 2 the second,
+   * 3 both. What an x-ray's window draws on the faces it shows: the stored
+   * scene has only the creases of the faces that show, where they show.
+   * Absent on a capture made before they were kept.
+   */
+  creases?: DiagramPaperCrease[];
 }
+
+/** One of {@link DiagramPaperFaces.creases}: `[face, ax, ay, bx, by, ends]`. */
+export type DiagramPaperCrease = [number, number, number, number, number, number];
 
 /**
  * A fold with no layer order (D4): the kernel's transparent development, which
@@ -869,10 +968,7 @@ export interface DiagramStepDiagramPicture {
 
 /** A step's captured picture. Variants arrive with their phases, as sources do. */
 export type DiagramPicture =
-  | DiagramAssetPicture
-  | DiagramScenePicture
-  | DiagramFixedPicture
-  | DiagramStepDiagramPicture;
+  DiagramAssetPicture | DiagramScenePicture | DiagramFixedPicture | DiagramStepDiagramPicture;
 
 /**
  * What an annotation draws (D8): a fold arrow — kept (valley, mountain) or
@@ -1318,7 +1414,9 @@ export interface UnknownDiagramAnnotation {
 
 export type DiagramAnnotation = KnownDiagramAnnotation | UnknownDiagramAnnotation;
 
-export function isKnownAnnotation(annotation: DiagramAnnotation): annotation is KnownDiagramAnnotation {
+export function isKnownAnnotation(
+  annotation: DiagramAnnotation
+): annotation is KnownDiagramAnnotation {
   return annotation.unknown === undefined;
 }
 
@@ -1394,7 +1492,9 @@ export function isPictureAsset(asset: DiagramAsset | undefined): asset is Diagra
 }
 
 /** Whether an asset is an uploaded crease pattern this build reads. */
-export function isCreasePatternAsset(asset: DiagramAsset | undefined): asset is DiagramCreasePatternAsset {
+export function isCreasePatternAsset(
+  asset: DiagramAsset | undefined
+): asset is DiagramCreasePatternAsset {
   return asset !== undefined && isKnownAsset(asset) && asset.kind === 'crease-pattern';
 }
 
@@ -1503,6 +1603,8 @@ export interface DiagramDocument {
   hanStyle: DiagramHanStyle;
   style: DiagramStyle;
   page: DiagramPageSetup;
+  /** An older file omitted the continuation setting. Preserve that spelling until its flow is changed. */
+  implicitSpreadFlow?: true;
   /** The steps and the turns between them, in order (D22): a step's number counts the steps before it. */
   steps: DiagramEntry[];
   /** Uploaded art, shared by id between steps, duplicates and undo snapshots. */
@@ -1544,7 +1646,8 @@ export type DiagramTitleBlockSource = { kind: 'step'; stepId: string } | { kind:
  * ({@link DiagramCreasePatternAsset}; `implementation-plans/
  * diagram-title-block-final-cp.md`). The model takes no file.
  */
-export type DiagramTitleBlockPatternSource = DiagramTitleBlockSource | { kind: 'upload'; assetId: string };
+export type DiagramTitleBlockPatternSource =
+  DiagramTitleBlockSource | { kind: 'upload'; assetId: string };
 
 /**
  * The parts of the first page's title block set by hand ({@link DiagramDocument.titleBlockContent};
@@ -1614,7 +1717,17 @@ export interface DiagramTitleBlockContentPatch {
 }
 
 /** The parts of the title block's content, in the order a file writes them. */
-export const TITLE_BLOCK_PARTS = ['model', 'pattern', 'subtitle', 'credits', 'note', 'modelSize', 'patternSize', 'bandColor', 'room'] as const;
+export const TITLE_BLOCK_PARTS = [
+  'model',
+  'pattern',
+  'subtitle',
+  'credits',
+  'note',
+  'modelSize',
+  'patternSize',
+  'bandColor',
+  'room',
+] as const;
 
 export { TITLE_BLOCK_ART_SIZE_DEFAULTS, TITLE_BLOCK_ART_SIZE_RANGE };
 
@@ -1739,13 +1852,15 @@ export function defaultHanStyle(locale: string | null | undefined): DiagramHanSt
   return 'sc';
 }
 
-export function createDiagram(options: {
-  title?: string;
-  hanStyle?: DiagramHanStyle;
-  /** What its title block says from the start ({@link defaultTitleBlockContent}); none where unsaid. */
-  titleBlockContent?: DiagramTitleBlockContent;
-  newId?: DiagramIdFactory;
-} = {}): DiagramDocument {
+export function createDiagram(
+  options: {
+    title?: string;
+    hanStyle?: DiagramHanStyle;
+    /** What its title block says from the start ({@link defaultTitleBlockContent}); none where unsaid. */
+    titleBlockContent?: DiagramTitleBlockContent;
+    newId?: DiagramIdFactory;
+  } = {}
+): DiagramDocument {
   const newId = options.newId ?? randomDiagramId;
   const content = options.titleBlockContent;
   return {
@@ -1781,7 +1896,9 @@ export interface TitleBlockDefaultWords {
  * prints whole from the start (an empty credit is not drawn). From then on they are the author's, in the file; a
  * diagram that does not say them has none.
  */
-export function defaultTitleBlockContent(words: Omit<TitleBlockDefaultWords, 'title'>): DiagramTitleBlockContent {
+export function defaultTitleBlockContent(
+  words: Omit<TitleBlockDefaultWords, 'title'>
+): DiagramTitleBlockContent {
   const credits: DiagramTitleBlockCredit[] = [
     { label: titleBlockLine(words.author), value: titleBlockLine(words.authorName) },
     { label: titleBlockLine(words.steps), value: { kind: 'step-count' } },
@@ -1805,7 +1922,10 @@ export function createStep(newId: DiagramIdFactory = randomDiagramId): DiagramSt
 }
 
 /** A turn (D22): a turn-over about the vertical axis, unless asked otherwise. */
-export function createTurn(kind: DiagramTurnKind, newId: DiagramIdFactory = randomDiagramId): DiagramTurn {
+export function createTurn(
+  kind: DiagramTurnKind,
+  newId: DiagramIdFactory = randomDiagramId
+): DiagramTurn {
   return { ...kind, id: newId('turn') };
 }
 
@@ -1873,19 +1993,31 @@ export function stepNumber(document: DiagramDocument, stepId: string): number | 
  * The numbers of the steps either side of an entry: for a turn, the steps it
  * turns the model between. Null at either end.
  */
-export function stepsAround(document: DiagramDocument, entryId: string): { before: number | null; after: number | null } {
+export function stepsAround(
+  document: DiagramDocument,
+  entryId: string
+): { before: number | null; after: number | null } {
   const index = stepIndex(document, entryId);
   if (index < 0) return { before: null, after: null };
   const numbers = stepNumbers(document);
   const before = document.steps.slice(0, index).reverse().find(isStep);
   const after = document.steps.slice(index + 1).find(isStep);
-  return { before: before ? numbers.get(before.id)! : null, after: after ? numbers.get(after.id)! : null };
+  return {
+    before: before ? numbers.get(before.id)! : null,
+    after: after ? numbers.get(after.id)! : null,
+  };
 }
 
 /** The steps and their numbers, once per order: every step card, page cell and export reads them. */
-const numberings = new WeakMap<readonly DiagramEntry[], { steps: DiagramStep[]; numbers: Map<string, number> }>();
+const numberings = new WeakMap<
+  readonly DiagramEntry[],
+  { steps: DiagramStep[]; numbers: Map<string, number> }
+>();
 
-function numbering(entries: readonly DiagramEntry[]): { steps: DiagramStep[]; numbers: Map<string, number> } {
+function numbering(entries: readonly DiagramEntry[]): {
+  steps: DiagramStep[];
+  numbers: Map<string, number>;
+} {
   let found = numberings.get(entries);
   if (!found) {
     const steps = entries.filter(isStep);
@@ -1937,7 +2069,8 @@ export function placeImportedSteps(
   anchorStepId: string | null
 ): { document: DiagramDocument; stepIds: string[] } {
   const [first, ...rest] = steps;
-  const fill: DiagramPullAnchor | null = anchorStepId === null ? null : { kind: 'fill', stepId: anchorStepId };
+  const fill: DiagramPullAnchor | null =
+    anchorStepId === null ? null : { kind: 'fill', stepId: anchorStepId };
   if (!first || !stepHasPicture(first) || !fill || !anchorTakesCard(document, fill)) {
     return {
       document: insertSteps(document, steps, insertionIndex(document, anchorStepId)),
@@ -1967,14 +2100,21 @@ export function placeImportedSteps(
   };
 }
 
-export function removeSteps(document: DiagramDocument, stepIds: readonly string[]): DiagramDocument {
+export function removeSteps(
+  document: DiagramDocument,
+  stepIds: readonly string[]
+): DiagramDocument {
   const removing = new Set(stepIds);
   const steps = document.steps.filter((step) => !removing.has(step.id));
   return steps.length === document.steps.length ? document : { ...document, steps };
 }
 
 /** Move an entry — a step or a turn — so it ends up at `toIndex` among the entries (clamped). */
-export function moveStep(document: DiagramDocument, stepId: string, toIndex: number): DiagramDocument {
+export function moveStep(
+  document: DiagramDocument,
+  stepId: string,
+  toIndex: number
+): DiagramDocument {
   const from = stepIndex(document, stepId);
   if (from < 0) return document;
   const to = clampInteger(toIndex, 0, document.steps.length - 1);
@@ -1990,7 +2130,11 @@ export function moveStep(document: DiagramDocument, stepId: string, toIndex: num
  * before the step that will come after it, so a turn before that step stays
  * before it; as the last number, just after the last step.
  */
-export function indexForStepNumber(document: DiagramDocument, stepId: string, number: number): number {
+export function indexForStepNumber(
+  document: DiagramDocument,
+  stepId: string,
+  number: number
+): number {
   const rest = document.steps.filter((entry) => entry.id !== stepId);
   const others = rest.filter(isStep);
   const n = clampInteger(Math.round(number), 1, others.length + 1);
@@ -2049,11 +2193,19 @@ export function uploadPictureKey(assetId: string): string {
 export function uploadStepParts(asset: KnownDiagramAsset): Pick<DiagramStep, 'source' | 'picture'> {
   return {
     source: { kind: 'upload', assetId: asset.id, rotationQuarterTurns: 0, mirrored: false },
-    picture: { kind: 'asset', assetId: asset.id, paperScale: null, key: uploadPictureKey(asset.id) },
+    picture: {
+      kind: 'asset',
+      assetId: asset.id,
+      paperScale: null,
+      key: uploadPictureKey(asset.id),
+    },
   };
 }
 
-function withAssets(document: DiagramDocument, assets: readonly KnownDiagramAsset[]): DiagramDocument {
+function withAssets(
+  document: DiagramDocument,
+  assets: readonly KnownDiagramAsset[]
+): DiagramDocument {
   if (assets.length === 0) return document;
   const table = { ...document.assets };
   for (const asset of assets) table[asset.id] = asset;
@@ -2163,7 +2315,11 @@ export function setLinkedPicture(
  * source changes, so its link still says whether the picture is behind its
  * pattern. The same record again is no edit.
  */
-export function setLinkedLayerOrder(document: DiagramDocument, stepId: string, layerOrder: string): DiagramDocument {
+export function setLinkedLayerOrder(
+  document: DiagramDocument,
+  stepId: string,
+  layerOrder: string
+): DiagramDocument {
   return updateStep(document, stepId, (step) => {
     if (step.source?.kind !== 'cp' || step.source.layerOrder === layerOrder) return step;
     return { ...step, source: { ...step.source, layerOrder }, revision: step.revision + 1 };
@@ -2220,7 +2376,8 @@ export function setFoldStepPicture(
   const next = updatePicture(withAsset, stepId, (current) => {
     // Its words are Fold's while they are still the sentence it was captured with (D20's rule): they follow the step's.
     const own = was?.sentence;
-    const text = own !== undefined && current.text === own ? xmlText(source.sentence ?? '') : current.text;
+    const text =
+      own !== undefined && current.text === own ? xmlText(source.sentence ?? '') : current.text;
     const captured: DiagramStep = {
       ...current,
       // An import's fold notice is about the picture this replaces.
@@ -2237,11 +2394,14 @@ export function setFoldStepPicture(
       // normally. Other imported marks retain their shaped geometry as before.
       const callouts = link.marks.filter((mark) => mark.kind === 'callout');
       let calloutIndex = 0;
-      return { ...carried, annotations: carried.annotations.map((mark) => {
-        if (!isKnownAnnotation(mark) || mark.kind !== 'callout' || !mark.imported) return mark;
-        const fresh = callouts[calloutIndex++];
-        return mark.imported === 'untouched' && fresh ? { ...fresh, id: mark.id } : mark;
-      }) };
+      return {
+        ...carried,
+        annotations: carried.annotations.map((mark) => {
+          if (!isKnownAnnotation(mark) || mark.kind !== 'callout' || !mark.imported) return mark;
+          const fresh = callouts[calloutIndex++];
+          return mark.imported === 'untouched' && fresh ? { ...fresh, id: mark.id } : mark;
+        }),
+      };
     }
     const swapped = swapCardMarks(current, carried, link.marks, withAsset.assets);
     replaced = editedCardMarksGone(current, swapped);
@@ -2340,9 +2500,13 @@ export type SentDiagramEntry = SentDiagramStep | DiagramTurnKind;
  * whole picture shows them. The Fold browser draws its cards so
  * (`foldPullPreviews.ts`), as the step Add makes.
  */
-export function sentStep(card: SentDiagramStep, newId: DiagramIdFactory = randomDiagramId): { step: DiagramStep; baked: boolean } {
+export function sentStep(
+  card: SentDiagramStep,
+  newId: DiagramIdFactory = randomDiagramId
+): { step: DiagramStep; baked: boolean } {
   const step = createStep(newId);
-  const lifted = card.lifted && card.lifted.annotations.length <= MAX_STEP_ANNOTATIONS ? card.lifted : null;
+  const lifted =
+    card.lifted && card.lifted.annotations.length <= MAX_STEP_ANNOTATIONS ? card.lifted : null;
   const picture = lifted?.picture ?? card.picture;
   return {
     step: {
@@ -2388,15 +2552,27 @@ export function pullReferencesSteps(
       turnIds: entries.filter(isTurn).map((turn) => turn.id),
     };
   };
-  if (anchor.kind === 'end') return { ...insertAt(document.steps.length, sent), baked, replaced: 0 };
+  if (anchor.kind === 'end')
+    return { ...insertAt(document.steps.length, sent), baked, replaced: 0 };
   const at = stepIndex(document, anchor.stepId);
   const target = stepById(document, anchor.stepId);
   const firstStep = sent.findIndex((card) => !('kind' in card));
-  if (at < 0 || !target || anchor.kind === 'after' || !anchorTakesCard(document, anchor) || firstStep < 0) {
+  if (
+    at < 0 ||
+    !target ||
+    anchor.kind === 'after' ||
+    !anchorTakesCard(document, anchor) ||
+    firstStep < 0
+  ) {
     // Into a step that cannot take a card, or with no card that makes one: after it — a turn sent for
     // an empty step goes before it, which stays for the card that fills it.
-    const before = target && firstStep < 0 && anchor.kind !== 'after' && anchorTakesCard(document, anchor);
-    return { ...insertAt(at < 0 ? document.steps.length : before ? at : at + 1, sent), baked, replaced: 0 };
+    const before =
+      target && firstStep < 0 && anchor.kind !== 'after' && anchorTakesCard(document, anchor);
+    return {
+      ...insertAt(at < 0 ? document.steps.length : before ? at : at + 1, sent),
+      baked,
+      replaced: 0,
+    };
   }
   const first = sent[firstStep] as SentDiagramStep;
   const leading = sent.slice(0, firstStep);
@@ -2442,7 +2618,10 @@ export function pullReferencesSteps(
 }
 
 /** Whether a card's lifted marks fit on `step` beside the author's own (17d): a step holds no more than a file keeps. */
-function fits<P extends DiagramPicture>(step: DiagramStep, lifted: LiftedCard<P> | null | undefined): lifted is LiftedCard<P> {
+function fits<P extends DiagramPicture>(
+  step: DiagramStep,
+  lifted: LiftedCard<P> | null | undefined
+): lifted is LiftedCard<P> {
   return !!lifted && lifted.annotations.length + authorMarksOf(step).length <= MAX_STEP_ANNOTATIONS;
 }
 
@@ -2452,7 +2631,9 @@ function fits<P extends DiagramPicture>(step: DiagramStep, lifted: LiftedCard<P>
  * source's, and a source that brings others replaces them.
  */
 export function sourceSentenceOf(source: DiagramStepSource | null): string | undefined {
-  return source?.kind === 'references-step' || source?.kind === 'fold-step' ? source.sentence : undefined;
+  return source?.kind === 'references-step' || source?.kind === 'fold-step'
+    ? source.sentence
+    : undefined;
 }
 
 /**
@@ -2475,7 +2656,10 @@ export function swapCardMarks(
 ): DiagramStep {
   const own = next.annotations.filter((annotation) => !isCardMark(was, annotation));
   const placed = arriving.length > 0 ? marksIntoUnits(next, arriving, assets) : [];
-  const key = own.length === 0 || sameSheetInStep(was, next) ? (next.picture?.key ?? null) : next.annotatedPictureKey;
+  const key =
+    own.length === 0 || sameSheetInStep(was, next)
+      ? (next.picture?.key ?? null)
+      : next.annotatedPictureKey;
   if (placed.length === 0 && own.length === next.annotations.length) {
     return key === next.annotatedPictureKey ? next : { ...next, annotatedPictureKey: key };
   }
@@ -2497,13 +2681,20 @@ export function swapCardMarks(
  * `lifted` is not the step's card, brings nothing, or does not fit beside
  * the author's marks.
  */
-export function makeCardMarksEditable(document: DiagramDocument, stepId: string, lifted: LiftedCard): DiagramDocument {
+export function makeCardMarksEditable(
+  document: DiagramDocument,
+  stepId: string,
+  lifted: LiftedCard
+): DiagramDocument {
   return updateStep(document, stepId, (step) => {
     const { picture, source } = step;
     if (source?.kind !== 'references-step' || picture?.kind !== 'step-diagram') return step;
     const card = lifted.picture;
-    const same = card.mirrored === picture.mirrored && stepDiagramCardKey(card.key) === stepDiagramCardKey(picture.key);
-    if (!same || card.key === picture.key || lifted.annotations.length === 0 || !fits(step, lifted)) return step;
+    const same =
+      card.mirrored === picture.mirrored &&
+      stepDiagramCardKey(card.key) === stepDiagramCardKey(picture.key);
+    if (!same || card.key === picture.key || lifted.annotations.length === 0 || !fits(step, lifted))
+      return step;
     const next: DiagramStep = {
       ...step,
       source: source.marks ? { ...source, marks: { letters: true, highlights: true } } : source,
@@ -2537,7 +2728,10 @@ function sameSheetInStep(was: DiagramStep, next: DiagramStep): boolean {
  * step that got a picture some other way, or was taken away, takes nothing,
  * and every card goes after it (or at the end).
  */
-export function anchorTakesCard(document: DiagramDocument | null, anchor: DiagramPullAnchor): boolean {
+export function anchorTakesCard(
+  document: DiagramDocument | null,
+  anchor: DiagramPullAnchor
+): boolean {
   if (!document || (anchor.kind !== 'fill' && anchor.kind !== 'replace')) return false;
   const step = stepById(document, anchor.stepId);
   if (!step || isLockedStep(step)) return false;
@@ -2581,9 +2775,14 @@ export function liftedStepDiagramKey(cardKey: string, mirrored: boolean): string
  * arrow a mountain, and back); the source keeps the side the card was sent
  * from.
  */
-export function setReferencesSide(document: DiagramDocument, stepId: string, mirrored: boolean): DiagramDocument {
+export function setReferencesSide(
+  document: DiagramDocument,
+  stepId: string,
+  mirrored: boolean
+): DiagramDocument {
   return updatePicture(document, stepId, (step) => {
-    if (step.source?.kind !== 'references-step' || step.picture?.kind !== 'step-diagram') return step;
+    if (step.source?.kind !== 'references-step' || step.picture?.kind !== 'step-diagram')
+      return step;
     if (step.picture.mirrored === mirrored) return step;
     const turned: DiagramStep = {
       ...step,
@@ -2604,12 +2803,21 @@ export function setReferencesSide(document: DiagramDocument, stepId: string, mir
 export function setReferencesWay(
   document: DiagramDocument,
   stepId: string,
-  way: { signature: string; picture: DiagramStepDiagramPicture; sentence: string; lifted?: LiftedCard | null }
+  way: {
+    signature: string;
+    picture: DiagramStepDiagramPicture;
+    sentence: string;
+    lifted?: LiftedCard | null;
+  }
 ): DiagramDocument {
   return updatePicture(document, stepId, (step) => {
-    if (step.source?.kind !== 'references-step' || step.picture?.kind !== 'step-diagram') return step;
+    if (step.source?.kind !== 'references-step' || step.picture?.kind !== 'step-diagram')
+      return step;
     // The way it shows, baked or lifted: the same card.
-    if (step.source.way === way.signature && stepDiagramCardKey(step.picture.key) === stepDiagramCardKey(way.picture.key)) {
+    if (
+      step.source.way === way.signature &&
+      stepDiagramCardKey(step.picture.key) === stepDiagramCardKey(way.picture.key)
+    ) {
       return step;
     }
     const sentence = xmlText(way.sentence);
@@ -2624,7 +2832,12 @@ export function setReferencesWay(
       revision: step.revision + 1,
     };
     // The card's marks follow the card (RM6); the author's stay where they were on a picture that changed (D8).
-    return swapCardMarks(step, withCarriedAnnotations(step, chosen, document.assets), lifted?.annotations ?? [], document.assets);
+    return swapCardMarks(
+      step,
+      withCarriedAnnotations(step, chosen, document.assets),
+      lifted?.annotations ?? [],
+      document.assets
+    );
   });
 }
 
@@ -2673,10 +2886,15 @@ export function setUploadPose(
   return updatePicture(document, stepId, (step) => {
     if (poseBlocker(step) !== null || step.source?.kind !== 'upload') return step;
     const { rotationQuarterTurns, mirrored } = step.source;
-    if (rotationQuarterTurns === pose.rotationQuarterTurns && mirrored === pose.mirrored) return step;
+    if (rotationQuarterTurns === pose.rotationQuarterTurns && mirrored === pose.mirrored)
+      return step;
     const posed: DiagramStep = {
       ...step,
-      source: { ...step.source, rotationQuarterTurns: pose.rotationQuarterTurns, mirrored: pose.mirrored },
+      source: {
+        ...step.source,
+        rotationQuarterTurns: pose.rotationQuarterTurns,
+        mirrored: pose.mirrored,
+      },
       revision: step.revision + 1,
     };
     return withCarriedAnnotations(step, posed, document.assets);
@@ -2707,7 +2925,8 @@ export function editStepAnnotations(
     );
     if (sameAnnotations(edited, known)) return step;
     // A step holds no more than a file keeps.
-    if (edited.length + (step.annotations.length - known.length) > MAX_STEP_ANNOTATIONS) return step;
+    if (edited.length + (step.annotations.length - known.length) > MAX_STEP_ANNOTATIONS)
+      return step;
     const next: DiagramStep = { ...step, annotations: mergeAnnotations(step.annotations, edited) };
     const touched = !annotationsOutOfStep(step) || authorMarksChanged(step, next);
     return touched ? { ...next, annotatedPictureKey: step.picture.key } : next;
@@ -2722,7 +2941,9 @@ export function editStepAnnotations(
  */
 export function keepStepAnnotations(document: DiagramDocument, stepId: string): DiagramDocument {
   return updateStep(document, stepId, (step) =>
-    step.picture === null || step.annotations.length === 0 || step.annotatedPictureKey === step.picture.key
+    step.picture === null ||
+    step.annotations.length === 0 ||
+    step.annotatedPictureKey === step.picture.key
       ? step
       : { ...step, annotatedPictureKey: step.picture.key }
   );
@@ -2764,8 +2985,13 @@ function mergeAnnotations(
  * Whether two lists say the same, field for field: a control pressed on the
  * value it already shows builds a new annotation, and must not cost an undo step.
  */
-function sameAnnotations(a: readonly KnownDiagramAnnotation[], b: readonly KnownDiagramAnnotation[]): boolean {
-  return a.length === b.length && a.every((annotation, index) => sameAnnotation(annotation, b[index]));
+function sameAnnotations(
+  a: readonly KnownDiagramAnnotation[],
+  b: readonly KnownDiagramAnnotation[]
+): boolean {
+  return (
+    a.length === b.length && a.every((annotation, index) => sameAnnotation(annotation, b[index]))
+  );
 }
 
 /**
@@ -2775,7 +3001,13 @@ function sameAnnotations(a: readonly KnownDiagramAnnotation[], b: readonly Known
 export function removeStepPicture(document: DiagramDocument, stepId: string): DiagramDocument {
   return updateStep(document, stepId, (step) =>
     stepHasPicture(step)
-      ? releaseCardMarks({ ...step, importStatus: undefined, source: null, picture: null, revision: step.revision + 1 })
+      ? releaseCardMarks({
+          ...step,
+          importStatus: undefined,
+          source: null,
+          picture: null,
+          revision: step.revision + 1,
+        })
       : step
   );
 }
@@ -2784,7 +3016,10 @@ export function removeStepPicture(document: DiagramDocument, stepId: string): Di
  * The asset a step's picture is drawn from, when it is one this build can
  * draw — a newer build's step's too, which is drawn as far as it reads.
  */
-export function stepAsset(document: DiagramDocument, step: DiagramStep): DiagramPictureAsset | null {
+export function stepAsset(
+  document: DiagramDocument,
+  step: DiagramStep
+): DiagramPictureAsset | null {
   if (step.picture?.kind !== 'asset') return null;
   const asset = document.assets[step.picture.assetId];
   return isPictureAsset(asset) ? asset : null;
@@ -2810,7 +3045,9 @@ function jsonOnce(value: object): string {
  * only that newer build knows what the name is for. The thumbnails carried
  * for those steps are no part of it: they are what it keeps.
  */
-export function carriedJson(document: Pick<DiagramDocument, 'steps' | 'assets' | 'newer'>): string[] {
+export function carriedJson(
+  document: Pick<DiagramDocument, 'steps' | 'assets' | 'newer'>
+): string[] {
   const parts: string[] = [];
   for (const entry of document.steps) {
     if (entry.unknown) parts.push(jsonOnce(entry.unknown));
@@ -2824,7 +3061,13 @@ export function carriedJson(document: Pick<DiagramDocument, 'steps' | 'assets' |
     if (!isKnownAsset(asset)) parts.push(jsonOnce(asset.unknown));
   }
   const { newer } = document;
-  for (const part of [newer?.fields, newer?.page, newer?.style, newer?.pageArrangements, newer?.titleBlockContent]) {
+  for (const part of [
+    newer?.fields,
+    newer?.page,
+    newer?.style,
+    newer?.pageArrangements,
+    newer?.titleBlockContent,
+  ]) {
     if (part) parts.push(jsonOnce(part));
   }
   return parts;
@@ -2856,14 +3099,22 @@ export function withReferencedAssets(document: DiagramDocument): DiagramDocument
   let dropped = false;
   const assets: Record<string, DiagramAsset> = {};
   for (const [id, asset] of Object.entries(document.assets)) {
-    if (kept.has(id) || !isKnownAsset(asset) || (carried ??= carriedJson(document)).some((json) => json.includes(id))) {
+    if (
+      kept.has(id) ||
+      !isKnownAsset(asset) ||
+      (carried ??= carriedJson(document)).some((json) => json.includes(id))
+    ) {
       assets[id] = asset;
     } else dropped = true;
   }
   return dropped ? { ...document, assets } : document;
 }
 
-export function setStepText(document: DiagramDocument, stepId: string, text: string): DiagramDocument {
+export function setStepText(
+  document: DiagramDocument,
+  stepId: string,
+  text: string
+): DiagramDocument {
   const clean = xmlText(text);
   return updateStep(document, stepId, (step) =>
     step.text === clean ? step : { ...step, text: clean }
@@ -2892,7 +3143,10 @@ export interface DiagramPageStart {
  * does not have and a newer build's step are left as they are, as every edit
  * leaves them (`updateStep`); the same document when nothing changes.
  */
-export function setPageStarts(document: DiagramDocument, starts: ReadonlyMap<string, DiagramPageStart>): DiagramDocument {
+export function setPageStarts(
+  document: DiagramDocument,
+  starts: ReadonlyMap<string, DiagramPageStart>
+): DiagramDocument {
   if (starts.size === 0) return document;
   let changed = false;
   const steps = document.steps.map((entry) => {
@@ -2935,9 +3189,13 @@ export function setDiagramTitle(document: DiagramDocument, title: string): Diagr
  * build's value for it, even one shown as this value; the same document when
  * nothing changes.
  */
-export function setTitleBlockContent(document: DiagramDocument, patch: DiagramTitleBlockContentPatch): DiagramDocument {
+export function setTitleBlockContent(
+  document: DiagramDocument,
+  patch: DiagramTitleBlockContentPatch
+): DiagramDocument {
   const was = document.titleBlockContent ?? {};
-  const source = (asked: DiagramTitleBlockSource | 'auto') => (asked === 'auto' ? undefined : (titleBlockSource(asked) ?? undefined));
+  const source = (asked: DiagramTitleBlockSource | 'auto') =>
+    asked === 'auto' ? undefined : (titleBlockSource(asked) ?? undefined);
   const text = (key: 'subtitle' | 'note', clean: (text: string) => string) => {
     const asked = patch[key];
     if (asked === undefined) return was[key];
@@ -2950,7 +3208,8 @@ export function setTitleBlockContent(document: DiagramDocument, patch: DiagramTi
     return asked === 'default' ? undefined : titleBlockArtSize(key, asked);
   };
   const credits = patch.credits ? editedCredits(was.credits ?? [], patch.credits) : was.credits;
-  const bandColor = patch.bandColor === 'paper' ? undefined : (readHexColor(patch.bandColor) ?? was.bandColor);
+  const bandColor =
+    patch.bandColor === 'paper' ? undefined : (readHexColor(patch.bandColor) ?? was.bandColor);
   const next = titleBlockContentOf({
     model: patch.model === undefined ? was.model : source(patch.model),
     pattern: patch.pattern === undefined ? was.pattern : source(patch.pattern),
@@ -2966,7 +3225,8 @@ export function setTitleBlockContent(document: DiagramDocument, patch: DiagramTi
     document.newer?.titleBlockContent,
     TITLE_BLOCK_PARTS.filter((key) => key !== 'room' && patch[key] !== undefined)
   );
-  if (sameTitleBlockContent(was, next) && newer === document.newer?.titleBlockContent) return document;
+  if (sameTitleBlockContent(was, next) && newer === document.newer?.titleBlockContent)
+    return document;
   const { titleBlockContent: _was, ...rest } = document;
   const content = Object.keys(next).length > 0 ? { ...rest, titleBlockContent: next } : rest;
   return withNewer(content, { ...document.newer, titleBlockContent: newer });
@@ -2980,20 +3240,37 @@ export function setTitleBlockContent(document: DiagramDocument, patch: DiagramTi
  * any setting of it does. An asset an earlier upload named goes when the edit
  * lands, as every asset nothing names (`withReferencedAssets`).
  */
-export function setTitleBlockPatternUpload(document: DiagramDocument, asset: DiagramCreasePatternAsset): DiagramDocument {
-  const content = titleBlockContentOf({ ...document.titleBlockContent, pattern: { kind: 'upload', assetId: asset.id } });
-  const added: DiagramDocument = { ...document, assets: { ...document.assets, [asset.id]: asset }, titleBlockContent: content };
-  return withNewer(added, { ...document.newer, titleBlockContent: withoutKeys(document.newer?.titleBlockContent, ['pattern']) });
+export function setTitleBlockPatternUpload(
+  document: DiagramDocument,
+  asset: DiagramCreasePatternAsset
+): DiagramDocument {
+  const content = titleBlockContentOf({
+    ...document.titleBlockContent,
+    pattern: { kind: 'upload', assetId: asset.id },
+  });
+  const added: DiagramDocument = {
+    ...document,
+    assets: { ...document.assets, [asset.id]: asset },
+    titleBlockContent: content,
+  };
+  return withNewer(added, {
+    ...document.newer,
+    titleBlockContent: withoutKeys(document.newer?.titleBlockContent, ['pattern']),
+  });
 }
 
 /**
  * The crease-pattern asset the title block's pattern names, where it is set
  * to a file and the asset is this build's; null for any other pattern.
  */
-export function titleBlockPatternAsset(document: Pick<DiagramDocument, 'titleBlockContent' | 'assets'>): DiagramCreasePatternAsset | null {
+export function titleBlockPatternAsset(
+  document: Pick<DiagramDocument, 'titleBlockContent' | 'assets'>
+): DiagramCreasePatternAsset | null {
   const pattern = document.titleBlockContent?.pattern;
   if (pattern?.kind !== 'upload') return null;
-  const asset = Object.hasOwn(document.assets, pattern.assetId) ? document.assets[pattern.assetId] : undefined;
+  const asset = Object.hasOwn(document.assets, pattern.assetId)
+    ? document.assets[pattern.assetId]
+    : undefined;
   return isCreasePatternAsset(asset) ? asset : null;
 }
 
@@ -3003,8 +3280,12 @@ export function titleBlockPatternAsset(document: Pick<DiagramDocument, 'titleBlo
  * says that already, and for a room that is no length.
  */
 export function setTitleBlockRoom(document: DiagramDocument, roomMm: number): DiagramDocument {
-  if (!Number.isFinite(roomMm) || !(roomMm > 0) || document.titleBlockContent?.room === roomMm) return document;
-  return { ...document, titleBlockContent: titleBlockContentOf({ ...document.titleBlockContent, room: roomMm }) };
+  if (!Number.isFinite(roomMm) || !(roomMm > 0) || document.titleBlockContent?.room === roomMm)
+    return document;
+  return {
+    ...document,
+    titleBlockContent: titleBlockContentOf({ ...document.titleBlockContent, room: roomMm }),
+  };
 }
 
 /**
@@ -3015,26 +3296,41 @@ export function setTitleBlockRoom(document: DiagramDocument, roomMm: number): Di
  * (Zach, 2026-10-15). Off: its share and its words kept. The author's own act, so the pages may move; the same
  * document where the block is already so.
  */
-export function setTitleBlockShown(document: DiagramDocument, enabled: boolean, words: TitleBlockDefaultWords): DiagramDocument {
+export function setTitleBlockShown(
+  document: DiagramDocument,
+  enabled: boolean,
+  words: TitleBlockDefaultWords
+): DiagramDocument {
   const { titleBlock } = document.page;
   if (titleBlock.enabled === enabled) return document;
-  const shown = setPageSetup(document, { titleBlock: enabled ? DEFAULT_PAGE_SETUP.titleBlock : { ...titleBlock, enabled } });
+  const shown = setPageSetup(document, {
+    titleBlock: enabled ? DEFAULT_PAGE_SETUP.titleBlock : { ...titleBlock, enabled },
+  });
   if (!enabled) return shown;
   const titled = shown.title.trim() === '' ? setDiagramTitle(shown, words.title) : shown;
   if (saysTitleBlockWords(document)) return titled;
   const { subtitle, credits } = defaultTitleBlockContent(words);
-  return { ...titled, titleBlockContent: titleBlockContentOf({ ...titled.titleBlockContent, subtitle, credits }) };
+  return {
+    ...titled,
+    titleBlockContent: titleBlockContentOf({ ...titled.titleBlockContent, subtitle, credits }),
+  };
 }
 
 /** Whether the title block's content, or a newer build's carried with it, says anything of its subtitle or credits. */
 function saysTitleBlockWords(document: DiagramDocument): boolean {
   const own = document.titleBlockContent;
   const newer = document.newer?.titleBlockContent;
-  return own?.subtitle !== undefined || own?.credits !== undefined || (newer !== undefined && ('subtitle' in newer || 'credits' in newer));
+  return (
+    own?.subtitle !== undefined ||
+    own?.credits !== undefined ||
+    (newer !== undefined && ('subtitle' in newer || 'credits' in newer))
+  );
 }
 
 /** The content with only the parts that say something, in {@link TITLE_BLOCK_PARTS}' order. */
-function titleBlockContentOf(parts: { [K in keyof DiagramTitleBlockContent]: DiagramTitleBlockContent[K] | undefined }): DiagramTitleBlockContent {
+function titleBlockContentOf(parts: {
+  [K in keyof DiagramTitleBlockContent]: DiagramTitleBlockContent[K] | undefined;
+}): DiagramTitleBlockContent {
   return Object.fromEntries(
     TITLE_BLOCK_PARTS.flatMap((key) => (parts[key] === undefined ? [] : [[key, parts[key]]]))
   ) as DiagramTitleBlockContent;
@@ -3048,13 +3344,19 @@ function editedCredits(
   const inList = (at: number) => Number.isInteger(at) && at >= 0 && at < credits.length;
   if (edit.op === 'add') {
     const credit = titleBlockCredit(edit.credit ?? { label: '', value: '' });
-    const at = edit.at !== undefined && Number.isInteger(edit.at) ? Math.min(Math.max(edit.at, 0), credits.length) : credits.length;
+    const at =
+      edit.at !== undefined && Number.isInteger(edit.at)
+        ? Math.min(Math.max(edit.at, 0), credits.length)
+        : credits.length;
     return [...credits.slice(0, at), credit, ...credits.slice(at)];
   }
   if (!inList(edit.at)) return credits;
   if (edit.op === 'remove') return credits.filter((_, index) => index !== edit.at);
   const was = credits[edit.at]!;
-  const credit = titleBlockCredit({ label: edit.label ?? was.label, value: edit.value ?? was.value });
+  const credit = titleBlockCredit({
+    label: edit.label ?? was.label,
+    value: edit.value ?? was.value,
+  });
   if (sameCredit(credit, was)) return credits;
   return credits.map((entry, index) => (index === edit.at ? credit : entry));
 }
@@ -3069,12 +3371,18 @@ export function titleBlockLine(text: string): string {
 
 /** A credit as stored: its label and its text value each one line. */
 export function titleBlockCredit(credit: DiagramTitleBlockCredit): DiagramTitleBlockCredit {
-  const value = typeof credit.value === 'string' ? titleBlockLine(credit.value) : { kind: 'step-count' as const };
+  const value =
+    typeof credit.value === 'string'
+      ? titleBlockLine(credit.value)
+      : { kind: 'step-count' as const };
   return { label: titleBlockLine(credit.label), value };
 }
 
 /** A size as stored: held to {@link TITLE_BLOCK_ART_SIZE_RANGE}, and none at its default. */
-export function titleBlockArtSize(key: 'modelSize' | 'patternSize', value: number): number | undefined {
+export function titleBlockArtSize(
+  key: 'modelSize' | 'patternSize',
+  value: number
+): number | undefined {
   const held = clampNumber(value, TITLE_BLOCK_ART_SIZE_RANGE, TITLE_BLOCK_ART_SIZE_DEFAULTS[key]);
   return held === TITLE_BLOCK_ART_SIZE_DEFAULTS[key] ? undefined : held;
 }
@@ -3083,9 +3391,14 @@ export function titleBlockArtSize(key: 'modelSize' | 'patternSize', value: numbe
  * The model's and the pattern's sizes the block is laid out at: the content's, or the defaults — and the default for
  * a part set to none, which draws nothing, so that a size kept for when it comes back moves nothing meanwhile.
  */
-export function titleBlockArtSizes(content: DiagramTitleBlockContent | undefined): { modelSize: number; patternSize: number } {
+export function titleBlockArtSizes(content: DiagramTitleBlockContent | undefined): {
+  modelSize: number;
+  patternSize: number;
+} {
   const size = (key: 'modelSize' | 'patternSize', part: 'model' | 'pattern') =>
-    content?.[part]?.kind === 'none' ? TITLE_BLOCK_ART_SIZE_DEFAULTS[key] : (content?.[key] ?? TITLE_BLOCK_ART_SIZE_DEFAULTS[key]);
+    content?.[part]?.kind === 'none'
+      ? TITLE_BLOCK_ART_SIZE_DEFAULTS[key]
+      : (content?.[key] ?? TITLE_BLOCK_ART_SIZE_DEFAULTS[key]);
   return { modelSize: size('modelSize', 'model'), patternSize: size('patternSize', 'pattern') };
 }
 
@@ -3100,7 +3413,10 @@ export function titleBlockStepCount(document: DiagramDocument): number {
  * for both the file (`readDiagram` drops such a part) and an edit (which
  * takes it as Auto), so that what is set reads back the same.
  */
-export function titleBlockSource(value: { readonly kind?: unknown; readonly stepId?: unknown }): DiagramTitleBlockSource | null {
+export function titleBlockSource(value: {
+  readonly kind?: unknown;
+  readonly stepId?: unknown;
+}): DiagramTitleBlockSource | null {
   if (value.kind === 'none') return { kind: 'none' };
   return value.kind === 'step' && typeof value.stepId === 'string' && value.stepId.length > 0
     ? { kind: 'step', stepId: value.stepId }
@@ -3123,12 +3439,20 @@ function sameTitleBlockContent(a: DiagramTitleBlockContent, b: DiagramTitleBlock
 }
 
 function sameCredit(a: DiagramTitleBlockCredit, b: DiagramTitleBlockCredit): boolean {
-  return a.label === b.label && (typeof a.value === 'string' ? a.value === b.value : typeof b.value !== 'string');
+  return (
+    a.label === b.label &&
+    (typeof a.value === 'string' ? a.value === b.value : typeof b.value !== 'string')
+  );
 }
 
-function sameSource(a: DiagramTitleBlockPatternSource | undefined, b: DiagramTitleBlockPatternSource | undefined): boolean {
-  if (a?.kind === 'step' || b?.kind === 'step') return a?.kind === 'step' && b?.kind === 'step' && a.stepId === b.stepId;
-  if (a?.kind === 'upload' || b?.kind === 'upload') return a?.kind === 'upload' && b?.kind === 'upload' && a.assetId === b.assetId;
+function sameSource(
+  a: DiagramTitleBlockPatternSource | undefined,
+  b: DiagramTitleBlockPatternSource | undefined
+): boolean {
+  if (a?.kind === 'step' || b?.kind === 'step')
+    return a?.kind === 'step' && b?.kind === 'step' && a.stepId === b.stepId;
+  if (a?.kind === 'upload' || b?.kind === 'upload')
+    return a?.kind === 'upload' && b?.kind === 'upload' && a.assetId === b.assetId;
   return a?.kind === b?.kind;
 }
 
@@ -3138,8 +3462,12 @@ export function setHanStyle(document: DiagramDocument, hanStyle: DiagramHanStyle
 }
 
 export function setDiagramStyle(document: DiagramDocument, style: DiagramStyle): DiagramDocument {
-  if (diagramStyleEquals(document.style, style) && document.newer?.style === undefined) return document;
-  return withNewer({ ...document, style: snapshotDiagramStyle(style) }, { ...document.newer, style: undefined });
+  if (diagramStyleEquals(document.style, style) && document.newer?.style === undefined)
+    return document;
+  return withNewer(
+    { ...document, style: snapshotDiagramStyle(style) },
+    { ...document.newer, style: undefined }
+  );
 }
 
 /**
@@ -3153,7 +3481,9 @@ export function setPageSetup(
   const next = normalizePageSetup({ ...document.page, ...patch });
   const newerPage = withoutKeys(document.newer?.page, Object.keys(patch));
   if (pageSetupEquals(document.page, next) && newerPage === document.newer?.page) return document;
-  return withNewer({ ...document, page: next }, { ...document.newer, page: newerPage });
+  const updated = { ...document, page: next };
+  if (patch.flowContinuation !== undefined) delete updated.implicitSpreadFlow;
+  return withNewer(updated, { ...document.newer, page: newerPage });
 }
 
 /**
@@ -3178,7 +3508,10 @@ export function withPageArrangements(
  * re-pack here lets go of: Re-pack Page and Re-pack All Pages. The same
  * document when none is stored there.
  */
-export function withoutPageArrangements(document: DiagramDocument, firstStepIds: readonly string[] | null): DiagramDocument {
+export function withoutPageArrangements(
+  document: DiagramDocument,
+  firstStepIds: readonly string[] | null
+): DiagramDocument {
   const own = document.pageArrangements;
   const newer = document.newer?.pageArrangements;
   const keys = firstStepIds ?? [...Object.keys(own ?? {}), ...Object.keys(newer ?? {})];
@@ -3186,14 +3519,20 @@ export function withoutPageArrangements(document: DiagramDocument, firstStepIds:
   const keptNewer = withoutKeys(newer, keys);
   if (keptOwn === own && keptNewer === newer) return document;
   const { pageArrangements: _was, ...rest } = document;
-  const next = keptOwn ? { ...rest, pageArrangements: keptOwn as Readonly<Record<string, DiagramPageArrangement>> } : rest;
-  return keptNewer === newer ? next : withNewer(next, { ...document.newer, pageArrangements: keptNewer });
+  const next = keptOwn
+    ? { ...rest, pageArrangements: keptOwn as Readonly<Record<string, DiagramPageArrangement>> }
+    : rest;
+  return keptNewer === newer
+    ? next
+    : withNewer(next, { ...document.newer, pageArrangements: keptNewer });
 }
 
 /** A document with the newer build's values that still stand, and no `newer` at all when none does. */
 function withNewer(document: DiagramDocument, newer: DiagramNewerFields): DiagramDocument {
   const { newer: _was, ...rest } = document;
-  const standing = Object.fromEntries(Object.entries(newer).filter(([, value]) => value !== undefined));
+  const standing = Object.fromEntries(
+    Object.entries(newer).filter(([, value]) => value !== undefined)
+  );
   return Object.keys(standing).length > 0 ? { ...rest, newer: standing } : rest;
 }
 
@@ -3236,7 +3575,8 @@ export function stepToTurn(
   if (entry.breakBefore) {
     const next = steps.findIndex((candidate, at) => at > index && isStep(candidate));
     const following = steps[next];
-    if (following && isStep(following) && !isLockedStep(following)) steps[next] = { ...following, breakBefore: true };
+    if (following && isStep(following) && !isLockedStep(following))
+      steps[next] = { ...following, breakBefore: true };
   }
   return { document: { ...document, steps }, turnId: turn.id };
 }
@@ -3246,7 +3586,11 @@ export function stepToTurn(
  * it rotates. What it is already is no change; a newer build's turn is never
  * changed.
  */
-export function setTurn(document: DiagramDocument, turnId: string, kind: DiagramTurnKind): DiagramDocument {
+export function setTurn(
+  document: DiagramDocument,
+  turnId: string,
+  kind: DiagramTurnKind
+): DiagramDocument {
   const index = stepIndex(document, turnId);
   const turn = document.steps[index];
   if (!turn || !isTurn(turn) || isLockedTurn(turn) || sameTurnKind(turn, kind)) return document;
@@ -3298,15 +3642,20 @@ export const PAPER_SIZES: readonly DiagramPaperSize[] = ['a4', 'a5', 'b5-jis', '
  * a hand-edited file and a stepper reach the same legal values.
  */
 export function normalizePageSetup(value: unknown): DiagramPageSetup {
-  const legacy = <K extends Exclude<keyof DiagramPageSetup, 'stepsPerPage'>>(key: K) => PAGE_SETTINGS[key].legacy;
+  const legacy = <K extends Exclude<keyof DiagramPageSetup, 'stepsPerPage'>>(key: K) =>
+    PAGE_SETTINGS[key].legacy;
   const source = isRecord(value) ? value : {};
   const numbers = isRecord(source.pageNumbers) ? source.pageNumbers : {};
   const columns = clampWhole(source.columns, PAGE_COLUMNS_RANGE, legacy('columns'));
   const rows = clampWhole(source.rows, PAGE_ROWS_RANGE, legacy('rows'));
   return {
-    size: PAPER_SIZES.includes(source.size as DiagramPaperSize) ? (source.size as DiagramPaperSize) : legacy('size'),
+    size: PAPER_SIZES.includes(source.size as DiagramPaperSize)
+      ? (source.size as DiagramPaperSize)
+      : legacy('size'),
     orientation:
-      source.orientation === 'landscape' || source.orientation === 'portrait' ? source.orientation : legacy('orientation'),
+      source.orientation === 'landscape' || source.orientation === 'portrait'
+        ? source.orientation
+        : legacy('orientation'),
     marginMm: clampNumber(source.marginMm, PAGE_MARGIN_MM_RANGE, legacy('marginMm')),
     layout: source.layout === 'flow' || source.layout === 'grid' ? source.layout : legacy('layout'),
     columns,
@@ -3314,7 +3663,10 @@ export function normalizePageSetup(value: unknown): DiagramPageSetup {
     stepsPerPage: clampWhole(
       source.stepsPerPage,
       STEPS_PER_PAGE_RANGE,
-      PAGE_SETTINGS.stepsPerPage.legacy({ columns: wholeOr(source.columns, columns), rows: wholeOr(source.rows, rows) })
+      PAGE_SETTINGS.stepsPerPage.legacy({
+        columns: wholeOr(source.columns, columns),
+        rows: wholeOr(source.rows, rows),
+      })
     ),
     showPath: typeof source.showPath === 'boolean' ? source.showPath : legacy('showPath'),
     pathWidthMm: clampNumber(source.pathWidthMm, PATH_WIDTH_MM_RANGE, legacy('pathWidthMm')),
@@ -3322,14 +3674,25 @@ export function normalizePageSetup(value: unknown): DiagramPageSetup {
     firstPageSide: DIAGRAM_PAGE_SIDES.includes(source.firstPageSide as DiagramPageSide)
       ? (source.firstPageSide as DiagramPageSide)
       : legacy('firstPageSide'),
+    flowContinuation: FLOW_CONTINUATIONS.includes(
+      source.flowContinuation as DiagramFlowContinuation
+    )
+      ? (source.flowContinuation as DiagramFlowContinuation)
+      : legacy('flowContinuation'),
     showTitle: typeof source.showTitle === 'boolean' ? source.showTitle : legacy('showTitle'),
     pageNumbers: {
-      enabled: typeof numbers.enabled === 'boolean' ? numbers.enabled : legacy('pageNumbers').enabled,
+      enabled:
+        typeof numbers.enabled === 'boolean' ? numbers.enabled : legacy('pageNumbers').enabled,
       first: clampWhole(numbers.first, FIRST_PAGE_NUMBER_RANGE, legacy('pageNumbers').first),
     },
     flowBands: readFlowBands(source.flowBands),
-    flowPreferBands: clampNumber(source.flowPreferBands, FLOW_WEIGHT_RANGE, legacy('flowPreferBands')),
-    flowBendSteps: typeof source.flowBendSteps === 'boolean' ? source.flowBendSteps : legacy('flowBendSteps'),
+    flowPreferBands: clampNumber(
+      source.flowPreferBands,
+      FLOW_WEIGHT_RANGE,
+      legacy('flowPreferBands')
+    ),
+    flowBendSteps:
+      typeof source.flowBendSteps === 'boolean' ? source.flowBendSteps : legacy('flowBendSteps'),
     flowNesting: clampNumber(source.flowNesting, FLOW_WEIGHT_RANGE, legacy('flowNesting')),
     flowSteadiness: clampNumber(source.flowSteadiness, FLOW_WEIGHT_RANGE, legacy('flowSteadiness')),
     titleBlock: readTitleBlockSetup(source.titleBlock),
@@ -3369,6 +3732,7 @@ export function pageSetupEquals(a: DiagramPageSetup, b: DiagramPageSetup): boole
     a.pathWidthMm === b.pathWidthMm &&
     a.pathColor === b.pathColor &&
     a.firstPageSide === b.firstPageSide &&
+    a.flowContinuation === b.flowContinuation &&
     a.showTitle === b.showTitle &&
     a.pageNumbers.enabled === b.pageNumbers.enabled &&
     a.pageNumbers.first === b.pageNumbers.first &&
@@ -3389,8 +3753,13 @@ export function readHexColor(value: unknown): string | null {
 
 function diagramStyleEquals(a: DiagramStyle, b: DiagramStyle): boolean {
   if ('preset' in a || 'preset' in b) {
-    return 'preset' in a && 'preset' in b && a.preset === b.preset
-      && JSON.stringify(snapshotDiagramStyle(a).style) === JSON.stringify(snapshotDiagramStyle(b).style);
+    return (
+      'preset' in a &&
+      'preset' in b &&
+      a.preset === b.preset &&
+      JSON.stringify(snapshotDiagramStyle(a).style) ===
+        JSON.stringify(snapshotDiagramStyle(b).style)
+    );
   }
   return JSON.stringify(a.style) === JSON.stringify(b.style);
 }

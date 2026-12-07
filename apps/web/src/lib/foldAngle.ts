@@ -79,9 +79,7 @@ export function foldDirectionHintFromCode(
 }
 
 /** Encode a hint back to its transport code. Inverse of {@link foldDirectionHintFromCode}. */
-export function foldDirectionHintCode(
-  hint: OristudioCpFoldDirectionHint | undefined
-): number {
+export function foldDirectionHintCode(hint: OristudioCpFoldDirectionHint | undefined): number {
   if (hint === 'Mountain') return HINT_MOUNTAIN;
   if (hint === 'Valley') return HINT_VALLEY;
   return HINT_NONE;
@@ -118,9 +116,7 @@ export function foldAngleFromParts(
  * direction. Mirrors `FoldDirection::of_signed_angle` in the kernel, so the two
  * ends of the wire read a sign the same way.
  */
-export function foldDirectionOfSignedAngle(
-  degrees: number
-): OristudioCpFoldDirectionHint | null {
+export function foldDirectionOfSignedAngle(degrees: number): OristudioCpFoldDirectionHint | null {
   if (!Number.isFinite(degrees) || degrees === 0) return null;
   return degrees < 0 ? 'Mountain' : 'Valley';
 }

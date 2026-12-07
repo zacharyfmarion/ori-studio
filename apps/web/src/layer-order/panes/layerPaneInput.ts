@@ -79,6 +79,11 @@ export interface LayerPanesEvents {
    * seen. Left out, the folded pane's bar offers no Rotate.
    */
   readonly onTurn?: (direction: 'left' | 'right') => void;
+  /**
+   * The crease pattern pane's Hold still pin, pressed (it arms or lets go of a
+   * pick of the face that stays put). Left out, the bar offers no pin.
+   */
+  readonly onHoldToggle?: () => void;
 }
 
 /** A pointer type as the events name it: a finger taps; a mouse and a pen point. */
@@ -102,7 +107,11 @@ export const DOUBLE_TAP_SLOP_PX = 24;
 export function isDoubleTap(previous: LayerPaneTap | null, next: LayerPaneTap): boolean {
   if (!previous) return false;
   const gap = next.at - previous.at;
-  return gap >= 0 && gap <= DOUBLE_TAP_MS && Math.hypot(next.x - previous.x, next.y - previous.y) <= DOUBLE_TAP_SLOP_PX;
+  return (
+    gap >= 0 &&
+    gap <= DOUBLE_TAP_MS &&
+    Math.hypot(next.x - previous.x, next.y - previous.y) <= DOUBLE_TAP_SLOP_PX
+  );
 }
 
 /** The flash's one fade, ms (Round3:172-176). */

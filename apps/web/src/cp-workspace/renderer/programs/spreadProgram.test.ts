@@ -22,7 +22,10 @@ vi.mock('./strokeProgram', () => ({
     return {
       setData: (geometry: StrokeGeometry) => recorded.ink.push(geometry),
       draw: () => recorded.draws.push({ command: `ink:${id}` }),
-      drawMasked: (_props: unknown, ranges: readonly { first: number; count: number; stencilBit: number }[]) =>
+      drawMasked: (
+        _props: unknown,
+        ranges: readonly { first: number; count: number; stencilBit: number }[]
+      ) =>
         recorded.draws.push({
           command: `ink:${id}[${ranges.map(({ first, count, stencilBit }) => `${first}+${count}@${stencilBit}`).join(' ')}]`,
           props: { ranges },
@@ -90,7 +93,11 @@ function recordingRegl() {
     buffer,
     clear: (options: Record<string, unknown>) =>
       recorded.draws.push({ command: `clear:${Object.keys(options).join(',')}` }),
-    _gl: { DEPTH_BITS: 0x0d56, STENCIL_BITS: 0x0d57, getParameter: (name: number) => (name === 0x0d57 ? 8 : DEPTH_BITS) },
+    _gl: {
+      DEPTH_BITS: 0x0d56,
+      STENCIL_BITS: 0x0d57,
+      getParameter: (name: number) => (name === 0x0d57 ? 8 : DEPTH_BITS),
+    },
   }) as unknown as Parameters<typeof createSpreadProgram>[0];
 }
 
@@ -147,13 +154,9 @@ describe('spreadDrawPlan', () => {
       { kind: 'fills', faces, depth: 'write' },
       { kind: 'ink', faces },
     ]);
-    expect(spreadDrawPlan(CYCLIC, WHOLE_CHANNEL_SPREAD, faces, faces).map((pass) => pass.kind)).toEqual([
-      'fills',
-      'ink',
-      'clear-depth',
-      'corrected-fills',
-      'corrected-ink',
-    ]);
+    expect(
+      spreadDrawPlan(CYCLIC, WHOLE_CHANNEL_SPREAD, faces, faces).map((pass) => pass.kind)
+    ).toEqual(['fills', 'ink', 'clear-depth', 'corrected-fills', 'corrected-ink']);
   });
 
   it('never clears depth inside a band: a cycle resets its own footprint', () => {
@@ -172,7 +175,9 @@ describe('spreadDrawPlan', () => {
 
   it('draws X-ray back to front writing no depth, then every line, then the depth', () => {
     for (const visibility of [ACYCLIC, CYCLIC]) {
-      expect(spreadDrawPlan(visibility, { ...BAND, xray: { faceAlpha: 0.3 } }, faces, [1, 0])).toEqual([
+      expect(
+        spreadDrawPlan(visibility, { ...BAND, xray: { faceAlpha: 0.3 } }, faces, [1, 0])
+      ).toEqual([
         { kind: 'fills', faces: [1, 0], depth: 'test' },
         { kind: 'ink', faces },
         { kind: 'fills', faces, depth: 'only' },
@@ -193,13 +198,15 @@ describe('spreadSeesThrough', () => {
 
 describe('spreadXrayOrder', () => {
   it('goes by global rank, then height, then face', () => {
-    expect(spreadXrayOrder({ ranks: [2, 0, 1, 0], cyclic: false, above: [] }, [0.1, 0.9, 0.5, 0.2])).toEqual([
-      3, 1, 2, 0,
-    ]);
+    expect(
+      spreadXrayOrder({ ranks: [2, 0, 1, 0], cyclic: false, above: [] }, [0.1, 0.9, 0.5, 0.2])
+    ).toEqual([3, 1, 2, 0]);
   });
 
   it('goes by height alone through a cycle', () => {
-    expect(spreadXrayOrder({ ranks: null, cyclic: true, above: [] }, [0.7, 0.2, 0.2])).toEqual([1, 2, 0]);
+    expect(spreadXrayOrder({ ranks: null, cyclic: true, above: [] }, [0.7, 0.2, 0.2])).toEqual([
+      1, 2, 0,
+    ]);
   });
 });
 
@@ -231,13 +238,23 @@ describe('createSpreadProgram', () => {
     program.draw(DRAW);
     expect(commands()).toEqual(['fill:write:lequal', 'ink:0']);
     const [every] = fills();
-    expect(every!.props).toMatchObject({ base: 0, span: 1, alpha: 1, bands: 2, color: true, first: 0, count: 6 });
+    expect(every!.props).toMatchObject({
+      base: 0,
+      span: 1,
+      alpha: 1,
+      bands: 2,
+      color: true,
+      first: 0,
+      count: 6,
+    });
     // Each face's rank on its own vertices, in face order: the band a draw per face set.
     expect(ranksOf(every!)).toEqual([1, 1, 1, 0, 0, 0]);
     // #563's line depth, to the bit, face by face: (rank + 0.1 + 0.8 z) / bands + bias.
     const bias = spreadInkDepthBias(2, DEPTH_BITS);
     expect(Array.from(recorded.ink[0]!.depth!)).toEqual(
-      Array.from(Float32Array.of((1 + 0.1 + 0.8 * 0.25) / 2 + bias, (0 + 0.1 + 0.8 * 0.75) / 2 + bias))
+      Array.from(
+        Float32Array.of((1 + 0.1 + 0.8 * 0.25) / 2 + bias, (0 + 0.1 + 0.8 * 0.75) / 2 + bias)
+      )
     );
     // Their own colours, face after face.
     expect(Array.from(recorded.ink[0]!.color)).toEqual([
@@ -249,7 +266,13 @@ describe('createSpreadProgram', () => {
   it('draws any number of faces in one fill draw and one line draw', () => {
     const program = createSpreadProgram(recordingRegl());
     const heights = Array.from({ length: 500 }, (_, f) => f / 500);
-    program.setData(geometry(heights, { ranks: heights.map((_, f) => f % 7), cyclic: false, above: heights.map(() => []) }));
+    program.setData(
+      geometry(heights, {
+        ranks: heights.map((_, f) => f % 7),
+        cyclic: false,
+        above: heights.map(() => []),
+      })
+    );
     program.draw(DRAW);
     expect(commands()).toEqual(['fill:write:lequal', 'ink:0']);
     expect(fills()[0]!.props).toMatchObject({ first: 0, count: 1500, bands: 7 });
@@ -272,7 +295,13 @@ describe('createSpreadProgram', () => {
     const resets = recorded.draws.filter(({ command }) => command === 'fill:write:always');
     expect(resets).toHaveLength(1);
     // At the band's floor, below every fill of the figure and above every band beneath it.
-    expect(resets[0]!.props).toMatchObject({ base: 0.5 + 0.25 * 0.05, span: 0, color: false, first: 0, count: 6 });
+    expect(resets[0]!.props).toMatchObject({
+      base: 0.5 + 0.25 * 0.05,
+      span: 0,
+      color: false,
+      first: 0,
+      count: 6,
+    });
   });
 
   it('draws a cycle’s corrected faces in batches, each against its blockers’ mask in a stencil bit of its own', () => {
@@ -329,7 +358,11 @@ describe('createSpreadProgram', () => {
 
   it('leaves a cycle’s faces off the buffer out of its corrected passes, and scissors the rest', () => {
     // Faces 0 and 1 cover each other on the 10 px buffer; face 2 sits far off it.
-    const picture = geometry([0.25, 0.75, 0.5], { ranks: null, cyclic: true, above: [[1], [0], [1]] });
+    const picture = geometry([0.25, 0.75, 0.5], {
+      ranks: null,
+      cyclic: true,
+      above: [[1], [0], [1]],
+    });
     const far = picture.faces[2]!;
     far.fills.position = far.fills.position.map((v) => v + 1000);
     far.strokes.a = far.strokes.a.map((v) => v + 1000);
@@ -360,16 +393,28 @@ describe('createSpreadProgram', () => {
   it('goes through a cycle eight faces at a time, in face order, clearing the stencil once', () => {
     // A ring of faces, each under the next.
     const count = 20;
-    const ring: Visibility = { ranks: null, cyclic: true, above: Array.from({ length: count }, (_, f) => [(f + 1) % count]) };
+    const ring: Visibility = {
+      ranks: null,
+      cyclic: true,
+      above: Array.from({ length: count }, (_, f) => [(f + 1) % count]),
+    };
     const program = createSpreadProgram(recordingRegl());
-    program.setData(geometry(Array.from({ length: count }, (_, f) => f / count), ring), BAND);
+    program.setData(
+      geometry(
+        Array.from({ length: count }, (_, f) => f / count),
+        ring
+      ),
+      BAND
+    );
     program.draw(DRAW);
     expect(commands().filter((command) => command === 'clear:stencil')).toHaveLength(1);
     // Every face is drawn once in the corrected fills, in face order, in its lane.
     const corrected = fills().filter(({ command }) => command.startsWith('fill:write:lequal@'));
-    expect(corrected.map(({ props }) => props!.first)).toEqual(Array.from({ length: count }, (_, f) => f * 3));
+    expect(corrected.map(({ props }) => props!.first)).toEqual(
+      Array.from({ length: count }, (_, f) => f * 3)
+    );
     expect(corrected.map(({ props }) => props!.stencilBit)).toEqual(
-      Array.from({ length: count }, (_, f) => 1 << f % 8)
+      Array.from({ length: count }, (_, f) => 1 << (f % 8))
     );
     // Three chunks a pass, each opening with the footprint.
     expect(commands().filter((command) => command === 'mask@clear')).toHaveLength(6);
@@ -410,7 +455,11 @@ describe('createSpreadProgram', () => {
 
   it('draws X-ray see-through: back to front at its alpha, writing no depth, lines after, depth last', () => {
     const program = createSpreadProgram(recordingRegl());
-    program.setData(geometry([0.25, 0.75], ACYCLIC), { ...BAND, opacity: 0.5, xray: { faceAlpha: 0.4 } });
+    program.setData(geometry([0.25, 0.75], ACYCLIC), {
+      ...BAND,
+      opacity: 0.5,
+      xray: { faceAlpha: 0.4 },
+    });
     program.draw(DRAW);
     expect(commands()).toEqual(['fill:keep:lequal', 'ink:0', 'fill:write:lequal']);
     const [see, depth] = fills();
@@ -433,7 +482,16 @@ describe('createSpreadProgram', () => {
     });
     program.setData(picture);
     program.draw(DRAW);
-    expect(commands()).toEqual(['fill:write:lequal', 'ink:0', 'ink:1', 'ink:2', 'ink:3', 'ink:4', 'ink:5', 'ink:6']);
+    expect(commands()).toEqual([
+      'fill:write:lequal',
+      'ink:0',
+      'ink:1',
+      'ink:2',
+      'ink:3',
+      'ink:4',
+      'ink:5',
+      'ink:6',
+    ]);
   });
 
   it('uploads nothing for the picture it holds, and only the lines for a new layout', () => {
@@ -455,16 +513,28 @@ describe('scissorOnBuffer', () => {
   const viewport = { width: 100, height: 50, dpr: 1 };
   it('maps a box through the view, from the bottom left of the buffer', () => {
     const view = { origin: [20, 10] as const, ex: [2, 0] as const, ey: [0, 2] as const };
-    expect(scissorOnBuffer([0, 0, 10, 5], view, viewport, 0)).toEqual({ x: 20, y: 30, width: 20, height: 10 });
+    expect(scissorOnBuffer([0, 0, 10, 5], view, viewport, 0)).toEqual({
+      x: 20,
+      y: 30,
+      width: 20,
+      height: 10,
+    });
   });
 
   it('pads it, rounds it out to whole pixels and keeps it on the buffer', () => {
-    expect(scissorOnBuffer([0.5, 0.5, 10.2, 5.2], VIEW, viewport, 1)).toEqual({ x: 0, y: 43, width: 12, height: 7 });
+    expect(scissorOnBuffer([0.5, 0.5, 10.2, 5.2], VIEW, viewport, 1)).toEqual({
+      x: 0,
+      y: 43,
+      width: 12,
+      height: 7,
+    });
   });
 
   it('is null off the buffer, and for a face with no fill', () => {
     expect(scissorOnBuffer([200, 200, 300, 300], VIEW, viewport, 1)).toBeNull();
-    expect(scissorOnBuffer([Infinity, Infinity, -Infinity, -Infinity], VIEW, viewport, 1)).toBeNull();
+    expect(
+      scissorOnBuffer([Infinity, Infinity, -Infinity, -Infinity], VIEW, viewport, 1)
+    ).toBeNull();
   });
 });
 
@@ -491,7 +561,11 @@ describe('footprintTriangles', () => {
 
 describe('mergedSpreadInk', () => {
   /** Lines with a dash table of their own and a slot per line. */
-  function dashed(patterns: number[][] | undefined, slots: number[] | undefined, count: number): StrokeGeometry {
+  function dashed(
+    patterns: number[][] | undefined,
+    slots: number[] | undefined,
+    count: number
+  ): StrokeGeometry {
     return {
       a: new Float32Array(count * 2),
       b: new Float32Array(count * 2).fill(1),
@@ -500,7 +574,12 @@ describe('mergedSpreadInk', () => {
       count,
       depth: Float32Array.from({ length: count }, (_, k) => k / 10),
       ...(patterns ? { dashPatterns: patterns } : {}),
-      ...(slots ? { dashSlot: Float32Array.from(slots), dashPhase: Float32Array.from(slots, (_, k) => k + 1) } : {}),
+      ...(slots
+        ? {
+            dashSlot: Float32Array.from(slots),
+            dashPhase: Float32Array.from(slots, (_, k) => k + 1),
+          }
+        : {}),
     };
   }
   const valley = [4, 2];
@@ -527,13 +606,20 @@ describe('mergedSpreadInk', () => {
   });
 
   it('leaves solid lines without a table', () => {
-    const merged = mergedSpreadInk([dashed(undefined, undefined, 2), dashed(undefined, undefined, 1)]);
+    const merged = mergedSpreadInk([
+      dashed(undefined, undefined, 2),
+      dashed(undefined, undefined, 1),
+    ]);
     expect(merged).not.toHaveProperty('dashPatterns');
     expect(merged!.count).toBe(3);
   });
 
   it('is null when the join needs more slots than the stroke program has', () => {
-    expect(mergedSpreadInk(Array.from({ length: 7 }, (_, k) => dashed([[k + 1, 1]], [1], 1)))).toBeNull();
-    expect(mergedSpreadInk(Array.from({ length: 6 }, (_, k) => dashed([[k + 1, 1]], [1], 1)))).not.toBeNull();
+    expect(
+      mergedSpreadInk(Array.from({ length: 7 }, (_, k) => dashed([[k + 1, 1]], [1], 1)))
+    ).toBeNull();
+    expect(
+      mergedSpreadInk(Array.from({ length: 6 }, (_, k) => dashed([[k + 1, 1]], [1], 1)))
+    ).not.toBeNull();
   });
 });

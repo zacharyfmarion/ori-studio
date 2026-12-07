@@ -15,7 +15,7 @@ export function spreadFrame(
   height: number,
   zoom = 1,
   style: PaperStyle = DEFAULT_PAPER_STYLE,
-  pixelRatio = 1,
+  pixelRatio = 1
 ) {
   const turn = turnClockwise(rotationDeg);
   let minX = Infinity,
@@ -31,17 +31,25 @@ export function spreadFrame(
   }
   // Match the ordinary Pose picture's contain fit, including its print margin
   // and toolbar clearance. Spread changes positions, never this flat frame.
-  const page = { sheet: { mm: DEFAULT_PAPER_SIZE_MM }, paddingMm: STEP_CARD_PADDING_MM, background: null, keepHiddenFaces: false };
+  const page = {
+    sheet: { mm: DEFAULT_PAPER_SIZE_MM },
+    paddingMm: STEP_CARD_PADDING_MM,
+    background: null,
+    keepHiddenFaces: false,
+  };
   const flat = { items: [], sheet: 1, bounds: { minX, minY, maxX, maxY } };
   const margin = pageMarginPt(style, page) / pagePtPerPx(flat, page, 'figure');
-  const horizontal = 40 * pixelRatio, vertical = 84 * pixelRatio;
+  const horizontal = 40 * pixelRatio,
+    vertical = 84 * pixelRatio;
   const scale = spatial
     ? Math.min(width, height) / Math.max(1.2 * Math.hypot(maxX - minX, maxY - minY), 1e-9)
-    : Math.min(Math.max(1, width - horizontal) / Math.max(maxX - minX + 2 * margin, 1e-9),
-      Math.max(1, height - vertical) / Math.max(maxY - minY + 2 * margin, 1e-9)) * zoom;
+    : Math.min(
+        Math.max(1, width - horizontal) / Math.max(maxX - minX + 2 * margin, 1e-9),
+        Math.max(1, height - vertical) / Math.max(maxY - minY + 2 * margin, 1e-9)
+      ) * zoom;
   return {
     scale,
     x: width / 2 - (spatial ? 0 : (minX + maxX) / 2) * scale,
-    y: height / 2 - (spatial ? 0 : 22 * pixelRatio + (minY + maxY) / 2 * scale),
+    y: height / 2 - (spatial ? 0 : 22 * pixelRatio + ((minY + maxY) / 2) * scale),
   };
 }

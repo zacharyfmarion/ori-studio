@@ -52,11 +52,12 @@ export interface CpToolOptionBounds {
 
 export interface CpToolOptionWindow {
   /**
-   * The region the choice is about, in model space — the three creases being
-   * solved, the crease being offered alternatives. The window frames it, so this
-   * is what the user sees change as they step.
+   * The model-space region to frame during review. A vertex solve uses the
+   * whole pattern so stepping through its answers keeps the controls still.
    */
   bounds: CpToolOptionBounds;
+  /** Frame the portion of these bounds visible in the pane as the camera moves. */
+  clipFrameToViewport?: boolean;
   /**
    * What the header calls this window, shown only when there is no stepper.
    *

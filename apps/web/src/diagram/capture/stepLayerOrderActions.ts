@@ -24,14 +24,25 @@
  *   An `unchanged` that turned it captures the step's flat fold again at that
  *   turn, its record carried, one undo step of its own; `cancelled`, `busy`
  *   and `unavailable` write nothing.
+ * - **The Hold still pin** (`implementation-plans/hold-still-face.md`, P3–P7)
+ *   is offered on every step's request, where its fold is held now; an Apply
+ *   after it moved holds the face picked for that step alone
+ *   ({@link applyHeldToStep}): the sheet's spot, Edit's figures and the
+ *   sheet's other steps never change.
  */
 import { toast } from 'sonner';
+import { trackHeldFaceChanged } from '../../analytics';
 import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
 import { layerOrderRegionOf } from '../../cp-workspace/regions/layerOrderRegion';
 import i18n from '../../i18n';
-import { openLayerOrderDialog } from '../../layer-order/dialog/layerOrderDialogGateway';
+import {
+  openLayerOrderDialog,
+  type LayerOrderDialogOutcome,
+} from '../../layer-order/dialog/layerOrderDialogGateway';
+import { heldStartingFace } from '../../lib/cpFoldRuntime';
 import { lineContentFingerprint } from '../../lib/creaseFingerprint';
+import type { Point } from '../../lib/geometry';
 import {
   DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   DEFAULT_ORISTUDIO_CP_LINE_STYLE,
@@ -40,6 +51,8 @@ import {
 } from '../../lib/creasePatternViewport';
 import type {
   LayerOrderApplied,
+  LayerOrderHeld,
+  LayerOrderHeldAnswer,
   LayerOrderLook,
   LayerOrderRegion,
   LayerOrderRequest,
@@ -68,9 +81,15 @@ import {
 import { DIAGRAM_STYLE_POLICY, diagramScenePaintStyle } from '../pictures/diagramPaperStyle';
 import { chooseStepCreases, knownCreasesOf } from './captureCreases';
 import { captureModel } from './captureFolded';
-import { stepFoldSource, stepLayerOrderOf, type StepFoldSource, type StepLayerOrder } from './captureLayerOrder';
+import {
+  stepFoldSource,
+  stepLayerOrderOf,
+  type StepFoldSource,
+  type StepLayerOrder,
+} from './captureLayerOrder';
 import { abandonOnEngineLoss } from './engineLoss';
 import { layerOrderOf, sayCaptureOutcome } from './stepCaptureActions';
+import { heldSpotOf, keepStepHold, sheetOrigin, stepOwnHold } from './stepHold';
 
 const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
 
@@ -105,7 +124,10 @@ export function diagramStepLayerOrderLook(
 }
 
 /** What a step's look takes from Edit's view: the crease pattern pane's pen. */
-type StepLayerOrderView = Pick<OristudioCpViewportOptions, 'lineStyle' | 'lineWidth' | 'foldAngleDisplay'>;
+type StepLayerOrderView = Pick<
+  OristudioCpViewportOptions,
+  'lineStyle' | 'lineWidth' | 'foldAngleDisplay'
+>;
 
 /** A flat fold's pose, as a step keeps it. */
 export type FlatRender = Extract<DiagramCpRender, { mode: 'folded-flat' }>;
@@ -124,10 +146,19 @@ export function flatPoseOf(stepId: string, linked: DiagramCpSource): FlatRender 
   if (linked.render.mode === 'folded-flat') return linked.render;
   if (linked.render.mode === 'folded-3d' || linked.render.mode === 'defox') return null;
   const { diagram } = store.get();
-  const target = renderToShowAs(linked, 'folded', diagram ? spreadStartsFor(diagram, stepId).any : undefined);
+  const target = renderToShowAs(
+    linked,
+    'folded',
+    diagram ? spreadStartsFor(diagram, stepId).any : undefined
+  );
   return target.mode === 'folded-flat'
     ? target
-    : { mode: 'folded-flat', side: target.mode === 'folded-3d' ? target.side : 'front', rotationDeg: 0, foldCase: 1 };
+    : {
+        mode: 'folded-flat',
+        side: target.mode === 'folded-3d' ? target.side : 'front',
+        rotationDeg: 0,
+        foldCase: 1,
+      };
 }
 
 /** The step and pattern a request was made from: an Apply onto anything else commits nothing. */
@@ -149,7 +180,11 @@ export interface StepLayerOrderOpening {
 
 /** The guard for a request made in this capture: the step and pattern as they are as it runs. */
 export function stepLayerOrderGuard(start: StepCaptureStart): StepLayerOrderGuard {
-  return { loadId: start.guard.loadId, revision: start.guard.revision, content: lineContentFingerprint(start.cp.document) };
+  return {
+    loadId: start.guard.loadId,
+    revision: start.guard.revision,
+    content: lineContentFingerprint(start.cp.document),
+  };
 }
 
 /** Whether the step is still linked, and it and the pattern are as they were when `guard` was taken. */
@@ -158,7 +193,41 @@ export function stillOpenedOn(stepId: string, guard: StepLayerOrderGuard): boole
   const step = now.diagram ? stepById(now.diagram, stepId) : null;
   const document = now.oristudioCpDocument?.document;
   if (step?.source?.kind !== 'cp' || !document) return false;
-  return now.diagramLoadId === guard.loadId && step.revision === guard.revision && lineContentFingerprint(document) === guard.content;
+  return (
+    now.diagramLoadId === guard.loadId &&
+    step.revision === guard.revision &&
+    lineContentFingerprint(document) === guard.content
+  );
+}
+
+/**
+ * Where a step's fold is held now, for the dialog's Hold still pin
+ * (`implementation-plans/hold-still-face.md`, P5), and whether the pin opens
+ * pressed.
+ */
+export interface StepLayerOrderHold {
+  /** The spot its fold is held by, its own or its sheet's (`heldSpotOf`); null for the middle, or face 1. */
+  readonly spot: Point | null;
+  /** Opened by the Held face row's Pick: the pin starts pressed, so the next face picked is held (P2). */
+  readonly armed?: boolean;
+}
+
+/** Where a step's fold is held now, its sheet's least corner at `origin` (`sheetOrigin` of its creases). */
+export function stepLayerOrderHold(
+  linked: Pick<DiagramCpSource, 'held'>,
+  origin: Point,
+  armed = false
+): StepLayerOrderHold {
+  return { spot: heldSpotOf(linked.held, origin), ...(armed ? { armed: true } : {}) };
+}
+
+/**
+ * The pin a step's request offers: where it is held now, and the turn a fold
+ * held by a new face rests at — 0, since a step's turn is its own Rotation
+ * (`look.turnDeg`), which a pick starts over (D5), from the front.
+ */
+function stepHeldPin(hold: StepLayerOrderHold): LayerOrderHeld {
+  return { spot: hold.spot, restTurnDeg: 0, ...(hold.armed ? { armed: true } : {}) };
 }
 
 /**
@@ -170,7 +239,8 @@ export function stillOpenedOn(stepId: string, guard: StepLayerOrderGuard): boole
  * scene it shows, so the dialog opens on the order the step draws; with one,
  * the dialog restores it. `region` is the step's sheet, out of every pattern
  * the document holds (`layerOrderRegionOf`): the crease-pattern pane shows it
- * alone, as the step's crease-pattern picture does.
+ * alone, as the step's crease-pattern picture does. `hold` is where `folded`
+ * was held, which the Hold still pin starts from.
  */
 export function stepLayerOrderRequest(
   stepId: string,
@@ -180,7 +250,8 @@ export function stepLayerOrderRequest(
   render: FlatRender,
   folded: StepFoldSource,
   saved: StepLayerOrder | null,
-  region: LayerOrderRegion
+  region: LayerOrderRegion,
+  hold: StepLayerOrderHold
 ): LayerOrderRequest {
   const diagram = store.get().diagram;
   const number = diagram ? stepNumber(diagram, stepId) : null;
@@ -191,7 +262,10 @@ export function stepLayerOrderRequest(
     record: saved ? layerOrderRecordToSource(saved.record, folded.frame) : null,
     look: diagramStepLayerOrderLook(style, render, view),
     ...(saved || !folded.scene ? {} : { shown: folded.scene }),
-    ...(number !== null ? { name: i18n.t('panels:diagram.layerOrder.stepName', 'Step {{number}}', { number }) } : {}),
+    ...(number !== null
+      ? { name: i18n.t('panels:diagram.layerOrder.stepName', 'Step {{number}}', { number }) }
+      : {}),
+    held: stepHeldPin(hold),
   };
 }
 
@@ -209,7 +283,8 @@ export function sayStepFoldsIn3d(): void {
 async function openingFor(
   stepId: string,
   linked: DiagramCpSource,
-  render: FlatRender
+  render: FlatRender,
+  armHold: boolean
 ): Promise<StepLayerOrderOpening | DiagramCaptureOutcome | 'spatial'> {
   const start = beginStepCapture(store, stepId);
   if ('status' in start) return start;
@@ -222,9 +297,18 @@ async function openingFor(
     if (route.kind === 'none') return { status: 'missing' };
     if (route.kind === 'spatial') return 'spatial';
     const saved = stepLayerOrderOf(linked.layerOrder);
-    // With no record the dialog opens on the order the step draws: the kernel's, at the step's case.
-    const folded = await runStepFold(store, start, 'diagram-capture', (runtime) =>
-      stepFoldSource(runtime, route.lineIds, captureModel(document, render.side), saved ? 1 : render.foldCase)
+    const origin = sheetOrigin(choice.creases);
+    // With no record the dialog opens on the order the step draws: the kernel's, at the step's case, from
+    // the face its picture holds (`stepOwnHold`), which its Apply keeps.
+    const folded = await runStepFold(store, start, 'diagram-capture', async (runtime) =>
+      stepFoldSource(runtime, route.lineIds, captureModel(document, render.side), {
+        startingFace: await heldStartingFace(
+          runtime,
+          route.lineIds,
+          stepOwnHold(linked.held, { origin })
+        ),
+        foldCase: saved ? 1 : render.foldCase,
+      })
     );
     return {
       request: stepLayerOrderRequest(
@@ -235,7 +319,8 @@ async function openingFor(
         render,
         folded,
         saved,
-        layerOrderRegionOf(document, choice.creases)
+        layerOrderRegionOf(document, choice.creases),
+        stepLayerOrderHold(linked, origin, armHold)
       ),
       frame: folded.frame,
       render,
@@ -272,9 +357,60 @@ async function applyToStep(
     render: turnedFlatRender(opening.render, turnDeg),
     kind: 'diagram-capture',
     label: APPLY_LAYER_ORDER_LABEL,
+    // Held by the face the dialog's source was folded from: the step's own.
+    hold: keepStepHold(step.source),
     layerOrderApplied: { applied, frame: opening.frame },
   });
   sayCaptureOutcome(outcome);
+  return outcome.status === 'captured';
+}
+
+/** An Apply after the dialog's Hold still pin moved the step's hold: its turn is then always set, in the new fold's terms. */
+export type HeldApply = Extract<LayerOrderDialogOutcome, { readonly held: LayerOrderHeldAnswer }>;
+
+/**
+ * Commit an Apply after the dialog's Hold still pin moved the step's hold
+ * (`implementation-plans/hold-still-face.md`, P5): the face picked is held
+ * for this step alone, as its own hold (`pick`) — its sheet's spot, Edit's
+ * figures and the sheet's other steps never change. One capture, one undo
+ * step ("Change layer order"): the dialog's source held by the face under
+ * the spot — the face the dialog held, or nothing is written — its order
+ * kept as it was on screen and its record saved, the picture drawn from the
+ * front at the dialog's turn (its pose started over, D5). From the Step
+ * pane, or from Pose, which ends its preview first and refolds on the new
+ * hold once it lands: either way a capture outside Pose, as Refresh is, so
+ * a step already capturing answers as a Refresh does. Onto the step and
+ * pattern the dialog opened on, or not at all. Counted once it lands (P7).
+ * Whether it captured.
+ */
+export async function applyHeldToStep(
+  stepId: string,
+  opening: Pick<StepLayerOrderOpening, 'frame' | 'render' | 'guard'>,
+  { applied, turnDeg, held }: HeldApply
+): Promise<boolean> {
+  if (!stillOpenedOn(stepId, opening.guard)) return false;
+  const now = store.get();
+  const step = now.diagram ? stepById(now.diagram, stepId) : null;
+  if (step?.source?.kind !== 'cp') return false;
+  const outcome = await now.captureDiagramStep(stepId, {
+    scope: step.source.scope,
+    known: knownCreasesOf(step.source),
+    // Started over from the front (D5), turned as the dialog left it.
+    render: turnedFlatRender({ ...opening.render, side: 'front' }, turnDeg),
+    kind: 'diagram-capture',
+    label: APPLY_LAYER_ORDER_LABEL,
+    hold: { follow: 'pick', spot: held.spot },
+    // Folded from the face the dialog held, and only that face: never a neighbour the kernel resolves the spot to.
+    layerOrderApplied: {
+      applied,
+      frame: opening.frame,
+      held: { spot: held.spot, startingFaceId: held.startingFaceId },
+    },
+  });
+  sayCaptureOutcome(outcome);
+  if (outcome.status === 'captured' && outcome.changed) {
+    trackHeldFaceChanged({ via: 'dialog_diagram_step', side_changed: held.sideChanged });
+  }
   return outcome.status === 'captured';
 }
 
@@ -302,7 +438,11 @@ export function stepTurnedRender(stepId: string, turnDeg: number): FlatRender | 
  * labelled as a pose; onto the step and pattern it was opened on, or not at
  * all.
  */
-async function turnStep(stepId: string, opening: StepLayerOrderOpening, turnDeg: number): Promise<boolean> {
+async function turnStep(
+  stepId: string,
+  opening: StepLayerOrderOpening,
+  turnDeg: number
+): Promise<boolean> {
   if (!stillOpenedOn(stepId, opening.guard)) return false;
   const render = stepTurnedRender(stepId, turnDeg);
   const now = store.get();
@@ -314,28 +454,42 @@ async function turnStep(stepId: string, opening: StepLayerOrderOpening, turnDeg:
     render,
     kind: 'diagram-capture',
     label: TURN_STEP_LABEL,
+    // The turn is of the picture the dialog showed: from the step's own face.
+    hold: keepStepHold(step.source),
     ...layerOrderOf(step.source),
   });
   sayCaptureOutcome(outcome);
   return outcome.status === 'captured';
 }
 
+/** How a host opens the step's dialog: `armHold`, from the Held face row's Pick, with the Hold still pin pressed (P2). */
+export interface StepLayerOrderOptions {
+  readonly armHold?: boolean;
+}
+
 /**
  * Open the Layer order dialog on a linked step and commit an Apply: from the
  * Step pane's Edit…, on the flat fold the step shows; or from its flag's
  * Review… (D14), whatever it is shown as while its creases fold flat, on the
- * flat fold it would show. Whether it applied an order.
+ * flat fold it would show. An Apply after the Hold still pin moved holds the
+ * face picked for this step alone ({@link applyHeldToStep}). Whether it
+ * applied an order.
  */
-export async function openDiagramStepLayerOrder(stepId: string, via: DiagramStepLayerOrderVia = 'edit'): Promise<boolean> {
+export async function openDiagramStepLayerOrder(
+  stepId: string,
+  via: DiagramStepLayerOrderVia = 'edit',
+  { armHold = false }: StepLayerOrderOptions = {}
+): Promise<boolean> {
   const state = store.get();
   const step = state.diagram ? stepById(state.diagram, stepId) : null;
-  if (!step || isLockedStep(step) || state.diagramReadOnly || step.source?.kind !== 'cp') return false;
+  if (!step || isLockedStep(step) || state.diagramReadOnly || step.source?.kind !== 'cp')
+    return false;
   const linked = step.source;
   // Edit… is the Layer order row's, which only a flat fold has.
   if (via === 'edit' && linked.render.mode !== 'folded-flat') return false;
   const render = flatPoseOf(stepId, linked);
   if (!render) return false;
-  const opening = await openingFor(stepId, linked, render);
+  const opening = await openingFor(stepId, linked, render, armHold);
   if (opening === 'spatial') {
     sayStepFoldsIn3d();
     return false;
@@ -345,8 +499,12 @@ export async function openDiagramStepLayerOrder(stepId: string, via: DiagramStep
     return false;
   }
   // From the flag's Review…: the dialog opens on the rows that need attention (D14).
-  const outcome = await openLayerOrderDialog(via === 'review' ? { ...opening.request, review: true } : opening.request);
-  if (outcome.kind === 'unchanged' && outcome.turnDeg !== undefined) await turnStep(stepId, opening, outcome.turnDeg);
+  const outcome = await openLayerOrderDialog(
+    via === 'review' ? { ...opening.request, review: true } : opening.request
+  );
+  if (outcome.kind === 'unchanged' && outcome.turnDeg !== undefined)
+    await turnStep(stepId, opening, outcome.turnDeg);
   if (outcome.kind !== 'applied') return false;
+  if (outcome.held) return applyHeldToStep(stepId, opening, outcome);
   return applyToStep(stepId, opening, outcome.applied, outcome.turnDeg);
 }

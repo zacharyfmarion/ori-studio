@@ -58,13 +58,24 @@ export function DiagramTitleBlockOverlay({
           file
             ? t('panels:diagram.pages.titleBlock.fileNoPattern', 'The uploaded file has no folds')
             : step
-              ? t('panels:diagram.pages.titleBlock.stepNoPattern', 'Step {{number}} has no crease pattern', { number })
-              : t('panels:diagram.pages.titleBlock.noPattern', 'No step is linked to a crease pattern'),
+              ? t(
+                  'panels:diagram.pages.titleBlock.stepNoPattern',
+                  'Step {{number}} has no crease pattern',
+                  { number }
+                )
+              : t(
+                  'panels:diagram.pages.titleBlock.noPattern',
+                  'No step is linked to a crease pattern'
+                ),
         ];
       case 'model':
         return [
           step
-            ? t('panels:diagram.pages.titleBlock.stepNoPicture', 'Step {{number}} has no picture yet', { number })
+            ? t(
+                'panels:diagram.pages.titleBlock.stepNoPicture',
+                'Step {{number}} has no picture yet',
+                { number }
+              )
             : t('panels:diagram.pages.titleBlock.noModel', 'No step has a picture yet'),
         ];
       case 'credits':
@@ -72,14 +83,24 @@ export function DiagramTitleBlockOverlay({
     }
   };
   const { x, y, w, h } = block.geometry.block;
-  const at = (box: PageBox) => ({ left: px(box.x), top: px(box.y), width: px(box.w), height: px(box.h) });
+  const at = (box: PageBox) => ({
+    left: px(box.x),
+    top: px(box.y),
+    width: px(box.w),
+    height: px(box.h),
+  });
   return (
     <>
       {/* The margin's guide draws the block's top and sides: its foot alone says where the steps begin. */}
       <PageGuide
         data-title-block=""
         edges="foot"
-        style={{ left: px(x), top: px(y), right: px(paper.widthMm - x - w), bottom: px(paper.heightMm - y - h) }}
+        style={{
+          left: px(x),
+          top: px(y),
+          right: px(paper.widthMm - x - w),
+          bottom: px(paper.heightMm - y - h),
+        }}
       />
       {missingTitleBlockParts(block, content, model).map(({ room, key, box, missing }) => (
         <PagePlaceholder

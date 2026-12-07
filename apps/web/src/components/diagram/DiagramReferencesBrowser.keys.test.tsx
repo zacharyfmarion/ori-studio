@@ -13,7 +13,18 @@ import { DiagramReferencesBrowser } from './DiagramReferencesBrowser';
  * where its cards come from stood in: the selection's updates, which a card's
  * own focus event joins in the same key press, are what is under test.
  */
-const PATTERN = { id: 'plan-a', number: 1, component: { outline: [[0, 0], [1, 0], [1, 1]] }, listing: {} } as unknown as BrowserPattern;
+const PATTERN = {
+  id: 'plan-a',
+  number: 1,
+  component: {
+    outline: [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ],
+  },
+  listing: {},
+} as unknown as BrowserPattern;
 vi.mock('../../diagram/references/useReferencesSheets', () => ({
   useReferencesSheets: () => ({
     geometry: {},
@@ -40,11 +51,21 @@ function card(index: number): BrowserCard {
     badge: '',
     sentence: `Fold ${index}.`,
     ways: null,
-    step: { card: { card: index + 1, line: null }, picture: null, way: null } as unknown as BrowserCard['step'],
+    step: {
+      card: { card: index + 1, line: null },
+      picture: null,
+      way: null,
+    } as unknown as BrowserCard['step'],
   };
 }
 
-const STATE: DiagramReferencesBrowserState = { anchor: { kind: 'end' }, opening: 1, mode: 'sequence', pattern: null, shown: null };
+const STATE: DiagramReferencesBrowserState = {
+  anchor: { kind: 'end' },
+  opening: 1,
+  mode: 'sequence',
+  pattern: null,
+  shown: null,
+};
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -66,7 +87,12 @@ afterEach(() => {
 const options = () => [...host!.querySelectorAll<HTMLElement>('[role="option"]')];
 const chosen = () => options().map((option) => option.getAttribute('aria-selected') === 'true');
 const key = (init: KeyboardEventInit) =>
-  act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })));
+  act(
+    () =>
+      void document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      )
+  );
 
 describe('the References browser’s keys, through its own selection', () => {
   it('extends the selection with Shift and an arrow, Home or End, from the card last pressed', () => {

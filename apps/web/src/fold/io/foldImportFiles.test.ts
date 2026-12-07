@@ -12,7 +12,10 @@ import {
 } from './foldImportFiles';
 
 /** A picked file whose read answers `read`, and says what cap it was read under. */
-function picked(name: string, read: (maxBytes: number) => Promise<Uint8Array>): PickedFile & { caps: number[] } {
+function picked(
+  name: string,
+  read: (maxBytes: number) => Promise<Uint8Array>
+): PickedFile & { caps: number[] } {
   const caps: number[] = [];
   return {
     name,
@@ -28,14 +31,15 @@ function picked(name: string, read: (maxBytes: number) => Promise<Uint8Array>): 
 
 describe('Import CP files', () => {
   it('reads the four formats the CP kernel loads, by extension, whatever its case', () => {
-    expect(['a.cp', 'b.FOLD', 'c.ori', 'd.orh'].map(foldImportFormatOf)).toEqual(['cp', 'fold', 'ori', 'orh']);
-    expect(['project.osf', 'tree.tmd5', 'photo.png', 'noextension', 'cp'].map(foldImportFormatOf)).toEqual([
-      null,
-      null,
-      null,
-      null,
-      null,
+    expect(['a.cp', 'b.FOLD', 'c.ori', 'd.orh'].map(foldImportFormatOf)).toEqual([
+      'cp',
+      'fold',
+      'ori',
+      'orh',
     ]);
+    expect(
+      ['project.osf', 'tree.tmd5', 'photo.png', 'noextension', 'cp'].map(foldImportFormatOf)
+    ).toEqual([null, null, null, null, null]);
   });
 
   it('sends a file as its bytes, and nothing for a format it cannot read', () => {
@@ -45,8 +49,16 @@ describe('Import CP files', () => {
   });
 
   it('imports the crease patterns of a drop by the numbers in their names, and leaves the rest out', () => {
-    const files = ['10.cp', 'notes.txt', '9.cp', '25.fold', '7.CP', '.DS_Store', '8.orh'].map((name) => ({ name }));
-    expect(foldImportFileOrder(files).map((file) => file.name)).toEqual(['7.CP', '8.orh', '9.cp', '10.cp', '25.fold']);
+    const files = ['10.cp', 'notes.txt', '9.cp', '25.fold', '7.CP', '.DS_Store', '8.orh'].map(
+      (name) => ({ name })
+    );
+    expect(foldImportFileOrder(files).map((file) => file.name)).toEqual([
+      '7.CP',
+      '8.orh',
+      '9.cp',
+      '10.cp',
+      '25.fold',
+    ]);
   });
 
   it('keeps the first file of a drop with no crease pattern, so the dialog can say what it is not', () => {
@@ -68,7 +80,11 @@ describe('Import CP files', () => {
 
   it('never reads a file with no crease-pattern extension', async () => {
     const file = picked('notes.txt', async () => new Uint8Array());
-    await expect(foldImportFileRequest(file)).resolves.toEqual({ kind: 'file', name: 'notes.txt', source: null });
+    await expect(foldImportFileRequest(file)).resolves.toEqual({
+      kind: 'file',
+      name: 'notes.txt',
+      source: null,
+    });
     expect(file.caps).toEqual([]);
   });
 

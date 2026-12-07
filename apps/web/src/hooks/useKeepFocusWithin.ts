@@ -24,7 +24,9 @@ export function useKeepFocusWithin<T extends HTMLElement>(): [
     const container = ref.current;
     if (!container || container.contains(document.activeElement)) return;
     container
-      .querySelector<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), [tabindex="0"]')
+      .querySelector<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled), [tabindex="0"]'
+      )
       ?.focus({ preventScroll: true });
   });
 

@@ -40,12 +40,21 @@ const PATTERN_VERBS: readonly DiagramStepActionId[] = [
   'open-in-references',
   'open-in-fold',
 ];
-const FILE_VERBS: readonly DiagramStepActionId[] = ['upload-picture', 'export-picture', 'remove-picture'];
+const FILE_VERBS: readonly DiagramStepActionId[] = [
+  'upload-picture',
+  'export-picture',
+  'remove-picture',
+];
 /**
  * An empty step's: the ways to give it a picture. Linking it is the pattern
  * picker under them, which stands open for an empty step.
  */
-const WAYS_IN: readonly DiagramStepActionId[] = ['upload-picture', 'from-references', 'from-fold', 'import-steps'];
+const WAYS_IN: readonly DiagramStepActionId[] = [
+  'upload-picture',
+  'from-references',
+  'from-fold',
+  'import-steps',
+];
 /** Or to make it a turn instead (D24). */
 const TURN_INSTEAD: readonly DiagramStepActionId[] = ['make-turn-over', 'make-rotate'];
 
@@ -100,7 +109,9 @@ export function DiagramStepPicture({
 }) {
   const { t } = useTranslation();
   const source =
-    step.source?.kind === 'cp' || step.source?.kind === 'references-step' || step.source?.kind === 'fold-step'
+    step.source?.kind === 'cp' ||
+    step.source?.kind === 'references-step' ||
+    step.source?.kind === 'fold-step'
       ? step.source
       : null;
   // A pick or Cancel closes the picker under the focus: back to the verb
@@ -129,8 +140,22 @@ export function DiagramStepPicture({
     });
   return (
     <div ref={section} className={styles.picture}>
-      {source?.kind === 'cp' && source.render.mode === 'defox' && <Notice>{t('panels:diagram.import.savedViewNotice', 'This is the saved Defox view. Choosing a mode in Adjust Pose replaces it with an Ori Studio capture; Undo restores it.')}</Notice>}
-      {step.importStatus && <Notice>{t('panels:diagram.import.previewNotice', 'This step keeps its crease pattern preview. Choose Folded in Adjust Pose to try folding it.')}</Notice>}
+      {source?.kind === 'cp' && source.render.mode === 'defox' && (
+        <Notice>
+          {t(
+            'panels:diagram.import.savedViewNotice',
+            'This is the saved Defox view. Choosing a mode in Adjust Pose replaces it with an Ori Studio capture; Undo restores it.'
+          )}
+        </Notice>
+      )}
+      {step.importStatus && (
+        <Notice>
+          {t(
+            'panels:diagram.import.previewNotice',
+            'This step keeps its crease pattern preview. Choose Folded in Adjust Pose to try folding it.'
+          )}
+        </Notice>
+      )}
       <FieldRow label={t('panels:diagram.picture.source', 'Source')} kind="text">
         {source?.kind === 'references-step'
           ? describeSent(source, step.picture, t)
@@ -142,11 +167,15 @@ export function DiagramStepPicture({
                 ? describeAsset(asset, t)
                 : t('panels:diagram.picture.none', 'No picture yet')}
       </FieldRow>
-      {source?.kind === 'cp' && source.render.mode === 'folded-3d' && step.picture !== null && (
-        <FieldRow label={t('panels:diagram.picture.view', 'View')} kind="text">
-          {t('panels:diagram.pose.cameraReadout', 'Yaw {{yaw}}° · Pitch {{pitch}}°', { ...cameraDegrees(source.render.camera) })}
-        </FieldRow>
-      )}
+      {(source?.kind === 'cp' || source?.kind === 'fold-step') &&
+        source.render.mode === 'folded-3d' &&
+        step.picture !== null && (
+          <FieldRow label={t('panels:diagram.picture.view', 'View')} kind="text">
+            {t('panels:diagram.pose.cameraReadout', 'Yaw {{yaw}}° · Pitch {{pitch}}°', {
+              ...cameraDegrees(source.render.camera),
+            })}
+          </FieldRow>
+        )}
       {source && (
         <FieldRow label={t('panels:diagram.picture.pattern', 'Pattern')} kind="text">
           <span className={styles.pattern}>
@@ -165,16 +194,18 @@ export function DiagramStepPicture({
           </span>
         </FieldRow>
       )}
-      {source?.kind === 'cp' && source.render.mode === 'folded-flat' && step.picture?.kind === 'fixed' && (
-        <div className={styles.notice}>
-          <Notice>
-            {t(
-              'panels:diagram.picture.noLayerOrder',
-              'Its layers couldn’t be put in order, so it shows the folded paper see-through.'
-            )}
-          </Notice>
-        </div>
-      )}
+      {source?.kind === 'cp' &&
+        source.render.mode === 'folded-flat' &&
+        step.picture?.kind === 'fixed' && (
+          <div className={styles.notice}>
+            <Notice>
+              {t(
+                'panels:diagram.picture.noLayerOrder',
+                'Its layers couldn’t be put in order, so it shows the folded paper see-through.'
+              )}
+            </Notice>
+          </div>
+        )}
       {layerOrderFlag && (
         // Where the link status is: the record's own summary, at rest (States board).
         <div className={styles.notice}>
@@ -207,14 +238,18 @@ export function DiagramStepPicture({
       {notices.length > 0 && (
         <div className={styles.notice}>
           <Notice tone="warning">
-            <strong>{t('panels:diagram.picture.simplified', 'This picture was simplified.')}</strong>{' '}
+            <strong>
+              {t('panels:diagram.picture.simplified', 'This picture was simplified.')}
+            </strong>{' '}
             {notices.map((notice) => noticeSentence(notice, t)).join(' ')}
           </Notice>
         </div>
       )}
       <ActionList
         aria-label={t('panels:diagram.picture.verbs', 'Picture actions')}
-        groups={empty ? [items(WAYS_IN), items(TURN_INSTEAD)] : [items(PATTERN_VERBS), items(FILE_VERBS)]}
+        groups={
+          empty ? [items(WAYS_IN), items(TURN_INSTEAD)] : [items(PATTERN_VERBS), items(FILE_VERBS)]
+        }
       />
       {picker}
     </div>
@@ -226,10 +261,14 @@ function describeLinked(source: DiagramCpSource, posed: boolean, t: TFunction): 
   if (!posed) return t('panels:diagram.picture.linkedUnposed', 'A pattern, not captured yet');
   const { render } = source;
   switch (render.mode) {
-    case 'defox': return t('panels:diagram.picture.linkedDefox', 'Saved Defox view');
+    case 'defox':
+      return t('panels:diagram.picture.linkedDefox', 'Saved Defox view');
     case 'crease-pattern':
       if (creasesFlipped(render)) {
-        return t('panels:diagram.picture.linkedCreasePatternFlipped', 'Crease pattern, turned over');
+        return t(
+          'panels:diagram.picture.linkedCreasePatternFlipped',
+          'Crease pattern, turned over'
+        );
       }
       return render.side === 'back'
         ? t('panels:diagram.picture.linkedCreasePatternBack', 'Crease pattern, back color')
@@ -260,7 +299,9 @@ function describeSent(
     source.card === null
       ? t('panels:diagram.picture.sentCard', 'A card from References')
       : source.mode === 'find'
-        ? t('panels:diagram.picture.sentFind', 'Step {{number}} of a reference', { number: source.card })
+        ? t('panels:diagram.picture.sentFind', 'Step {{number}} of a reference', {
+            number: source.card,
+          })
         : t('panels:diagram.picture.sentSequence', 'Step {{number}} of the folding sequence', {
             number: source.card,
           });
@@ -297,9 +338,12 @@ function describeFoldStep(source: DiagramFoldStepSource, t: TFunction): string {
         : render.side === 'back'
           ? t('panels:diagram.picture.linkedCreasePatternBack', 'Crease pattern, back color')
           : t('panels:diagram.picture.linkedCreasePattern', 'Crease pattern')
-      : render.mode === 'folded-flat' && render.side === 'back'
-        ? t('panels:diagram.picture.linkedFoldedBack', 'Folded, from the back')
-        : t('panels:diagram.picture.linkedFolded', 'Folded');
+      : render.mode === 'folded-3d'
+        ? // A 3D state, named as a linked pattern's 3D picture is: its side is where the eye stands.
+          t('panels:diagram.picture.linkedFolded3d', 'Folded, in 3D')
+        : render.mode === 'folded-flat' && render.side === 'back'
+          ? t('panels:diagram.picture.linkedFoldedBack', 'Folded, from the back')
+          : t('panels:diagram.picture.linkedFolded', 'Folded');
   return source.moment === 'after'
     ? t('panels:diagram.fold.sourceAfter', 'A Fold step’s result · {{shown}}', { shown })
     : t('panels:diagram.fold.sourceBefore', 'A Fold step · {{shown}}', { shown });

@@ -149,7 +149,10 @@ export function WorkspaceTab({
       {editor ?? (
         <Tabs.Trigger value={value} className={styles.trigger} title={hint} disabled={disabled}>
           {icon}
-          <span className={styles.title} data-hidden={(iconOnly && icon !== undefined) || undefined}>
+          <span
+            className={styles.title}
+            data-hidden={(iconOnly && icon !== undefined) || undefined}
+          >
             {title}
           </span>
         </Tabs.Trigger>

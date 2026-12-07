@@ -28,7 +28,11 @@ export function SiteHeader() {
           {SITE_NAME}
         </Link>
         <Link
-          className={buttonClassName({ variant: 'primary', size: 'sm', className: 'site-header__cta' })}
+          className={buttonClassName({
+            variant: 'primary',
+            size: 'sm',
+            className: 'site-header__cta',
+          })}
           to={EDIT_PATH}
         >
           {t('site:header.openApp', 'Open the app')}

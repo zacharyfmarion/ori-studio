@@ -25,7 +25,8 @@ const marks = (over: Partial<LayerFaceMarks>): LayerFaceMarks => ({ ...NO_FACE_M
 /** Each tint as `ink alpha: faces or spots`, in drawing order, the alpha to 3 places. */
 const read = (tints: readonly LayerPaneTint[]) =>
   tints.map(
-    (tint) => `${tint.ink} ${+tint.alpha.toFixed(3)}: ${'faces' in tint ? `faces ${tint.faces.join(',')}` : `spots ${tint.spots.join(',')}`}`
+    (tint) =>
+      `${tint.ink} ${+tint.alpha.toFixed(3)}: ${'faces' in tint ? `faces ${tint.faces.join(',')}` : `spots ${tint.spots.join(',')}`}`
   );
 
 /** Two tints of one ink, one over the other, as the renderer composes them. */
@@ -39,7 +40,9 @@ describe('the crease pattern’s marks, by role', () => {
 
   it('tints every face with choices faintly while a subject is chosen; the pointer takes its face to the hover rung', () => {
     const lit = marks({ picking: 'subject', pickable: [0, 1, 2], pointed: 1 });
-    expect(read(basePatternPaint(baseMarks(lit)).tints)).toEqual([`pick ${TINT.faint}: faces 0,1,2`]);
+    expect(read(basePatternPaint(baseMarks(lit)).tints)).toEqual([
+      `pick ${TINT.faint}: faces 0,1,2`,
+    ]);
     const pointer = pointerPanePaint(lit, 'pattern');
     // Over the faint tint the face already has: together, exactly the hover rung.
     expect(pointer.tints).toHaveLength(1);
@@ -50,7 +53,9 @@ describe('the crease pattern’s marks, by role', () => {
   });
 
   it('draws the subject strongest, with the only 2 px ring, and several objects alike (D21)', () => {
-    const paint = basePatternPaint(marks({ picking: 'object', pickable: [1, 2, 3, 4], subject: 0, objects: [2, 3] }));
+    const paint = basePatternPaint(
+      marks({ picking: 'object', pickable: [1, 2, 3, 4], subject: 0, objects: [2, 3] })
+    );
     expect(read(paint.tints)).toEqual([
       `pick ${TINT.faint}: faces 1,4`,
       `pick ${TINT.emphasis}: faces 0`,
@@ -70,12 +75,24 @@ describe('the crease pattern’s marks, by role', () => {
     expect(read(paint.tints)).toEqual([`pick ${TINT.picked}: faces 5,6,7`]);
     expect(paint.rings.map((ring) => ring.face)).toEqual([5, 6, 7]);
     // A row face that is faint already lands on the same rung.
-    const faint = pointerPanePaint(marks({ picking: 'subject', pickable: [5], row: [5, 6] }), 'pattern');
-    expect(read(faint.tints)).toEqual([`pick ${TINT.picked}: faces 6`, `pick ${+overAlpha(TINT.picked, TINT.faint).toFixed(3)}: faces 5`]);
+    const faint = pointerPanePaint(
+      marks({ picking: 'subject', pickable: [5], row: [5, 6] }),
+      'pattern'
+    );
+    expect(read(faint.tints)).toEqual([
+      `pick ${TINT.picked}: faces 6`,
+      `pick ${+overAlpha(TINT.picked, TINT.faint).toFixed(3)}: faces 5`,
+    ]);
   });
 
   it('draws a clash in danger, stronger while its reason is pointed at, and an object in it as the clash', () => {
-    const clash = marks({ picking: 'object', pickable: [1, 2, 3], subject: 0, objects: [1, 2], clash: [2, 9] });
+    const clash = marks({
+      picking: 'object',
+      pickable: [1, 2, 3],
+      subject: 0,
+      objects: [1, 2],
+      clash: [2, 9],
+    });
     const paint = basePatternPaint(clash);
     expect(read(paint.tints)).toEqual([
       `pick ${TINT.faint}: faces 3`,
@@ -89,9 +106,12 @@ describe('the crease pattern’s marks, by role', () => {
       { face: 0, ink: 'pick', widthPx: SUBJECT_RING_PX },
       { face: 1, ink: 'pick', widthPx: FACE_RING_PX },
     ]);
-    expect(read(basePatternPaint({ ...clash, clashStrong: true }).tints).at(-1)).toBe(`danger ${TINT.picked}: faces 2,9`);
+    expect(read(basePatternPaint({ ...clash, clashStrong: true }).tints).at(-1)).toBe(
+      `danger ${TINT.picked}: faces 2,9`
+    );
     // Pointing at a face of the clash, or at the subject or an object, lights nothing more.
-    for (const pointed of [9, 0, 1]) expect(pointerPanePaint({ ...clash, pointed }, 'pattern')).toEqual({ tints: [], rings: [] });
+    for (const pointed of [9, 0, 1])
+      expect(pointerPanePaint({ ...clash, pointed }, 'pattern')).toEqual({ tints: [], rings: [] });
   });
 
   it('keeps what follows the pointer out of the base: a hover changes the base marks not at all', () => {
@@ -112,15 +132,29 @@ describe('the folded figure’s marks, by role', () => {
   it('tints the undecided spots of the side shown, only while the view’s Undecided is on', () => {
     const undecided = marks({ undecided: { front: [1], back: [0] } });
     expect(baseFoldedPaint(undecided, scene, FRONT).tints).toEqual([]);
-    expect(read(baseFoldedPaint(undecided, scene, { ...FRONT, undecided: true }).tints)).toEqual([`pick ${TINT.faint}: spots 1`]);
-    const back = baseFoldedPaint(undecided, zScene('back'), { side: 'back', xray: false, undecided: true, turnDeg: 0 });
+    expect(read(baseFoldedPaint(undecided, scene, { ...FRONT, undecided: true }).tints)).toEqual([
+      `pick ${TINT.faint}: spots 1`,
+    ]);
+    const back = baseFoldedPaint(undecided, zScene('back'), {
+      side: 'back',
+      xray: false,
+      undecided: true,
+      turnDeg: 0,
+    });
     expect(read(back.tints)).toEqual([`pick ${TINT.faint}: spots 0`]);
   });
 
   it('choosing objects: their spots on top faintly, the subject’s other spots a rung up, its ring and the objects’ rings', () => {
     // Face 2 is on top of spot 1; the subject, face 0, lies under it there and alone on spot 0.
-    const paint = baseFoldedPaint(marks({ picking: 'object', pickable: [1, 2], subject: 0, objects: [1, 2] }), scene, FRONT);
-    expect(read(paint.tints)).toEqual([`pick ${TINT.faint}: spots 1`, `pick ${TINT.hover}: spots 0`]);
+    const paint = baseFoldedPaint(
+      marks({ picking: 'object', pickable: [1, 2], subject: 0, objects: [1, 2] }),
+      scene,
+      FRONT
+    );
+    expect(read(paint.tints)).toEqual([
+      `pick ${TINT.faint}: spots 1`,
+      `pick ${TINT.hover}: spots 0`,
+    ]);
     expect(paint.rings.map(({ face, widthPx }) => [face, widthPx])).toEqual([
       [0, SUBJECT_RING_PX],
       [1, FACE_RING_PX],
@@ -135,17 +169,29 @@ describe('the folded figure’s marks, by role', () => {
 
   it('lights the spots a preview changes, from the side shown, over the faint ones', () => {
     const changed = { front: new Uint32Array([1]), back: new Uint32Array([0]) };
-    const paint = baseFoldedPaint(marks({ picking: 'object', pickable: [2], subject: 0, changed }), scene, FRONT);
-    expect(read(paint.tints)).toEqual([`pick ${TINT.picked}: spots 1`, `pick ${TINT.hover}: spots 0`]);
+    const paint = baseFoldedPaint(
+      marks({ picking: 'object', pickable: [2], subject: 0, changed }),
+      scene,
+      FRONT
+    );
+    expect(read(paint.tints)).toEqual([
+      `pick ${TINT.picked}: spots 1`,
+      `pick ${TINT.hover}: spots 0`,
+    ]);
     const back = baseFoldedPaint(marks({ changed }), zScene('back'), { ...FRONT, side: 'back' });
     expect(read(back.tints)).toEqual([`pick ${TINT.picked}: spots 0`]);
   });
 
   it('a row and the pointer as whole faces at the hover rung, composing with the base as the board does', () => {
     const lit = marks({ row: [1, 2], clash: [0], pointed: 1 });
-    expect(read(baseFoldedPaint(baseMarks(lit), scene, FRONT).tints)).toEqual([`danger ${TINT.moving}: faces 0`]);
+    expect(read(baseFoldedPaint(baseMarks(lit), scene, FRONT).tints)).toEqual([
+      `danger ${TINT.moving}: faces 0`,
+    ]);
     const pointer = pointerPanePaint(lit, 'folded');
-    expect(read(pointer.tints)).toEqual([`pick ${TINT.hover}: faces 1,2`, `pick ${TINT.hover}: faces 1`]);
+    expect(read(pointer.tints)).toEqual([
+      `pick ${TINT.hover}: faces 1,2`,
+      `pick ${TINT.hover}: faces 1`,
+    ]);
     expect(pointer.rings.map(({ face }) => face)).toEqual([1, 2]);
   });
 });
@@ -161,7 +207,12 @@ describe('a pane’s tints as one fill', () => {
       { faces: [0, 1], ink: 'pick', alpha: TINT.faint },
       { spots: [1], ink: 'danger', alpha: TINT.moving },
     ];
-    const fill = paneTintFills(tints, { pick: [...inks.pick], danger: [...inks.danger] }, (face) => faces.pattern[face], index)!;
+    const fill = paneTintFills(
+      tints,
+      { pick: [...inks.pick], danger: [...inks.danger] },
+      (face) => faces.pattern[face],
+      index
+    )!;
     // Two squares and one spot, two triangles each.
     expect(fill.count).toBe(18);
     const near = (values: number[]) => values.map((value) => expect.closeTo(value, 5));
@@ -170,9 +221,16 @@ describe('a pane’s tints as one fill', () => {
   });
 
   it('is null when nothing is tinted, and skips a face with no ring', () => {
-    expect(paneTintFills([], { pick: [1, 1, 1, 1], danger: [1, 1, 1, 1] }, () => undefined, null)).toBeNull();
     expect(
-      paneTintFills([{ faces: [7], ink: 'pick', alpha: 0.5 }], { pick: [1, 1, 1, 1], danger: [1, 1, 1, 1] }, () => [], null)
+      paneTintFills([], { pick: [1, 1, 1, 1], danger: [1, 1, 1, 1] }, () => undefined, null)
+    ).toBeNull();
+    expect(
+      paneTintFills(
+        [{ faces: [7], ink: 'pick', alpha: 0.5 }],
+        { pick: [1, 1, 1, 1], danger: [1, 1, 1, 1] },
+        () => [],
+        null
+      )
     ).toBeNull();
   });
 

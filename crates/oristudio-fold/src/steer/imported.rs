@@ -162,6 +162,22 @@ impl ImportedFaces {
         self.start
     }
 
+    /// The same match, its fold started from imported face `face` instead:
+    /// what [`ImportedFaces::of`] gives over the source re-held at the
+    /// Oriedita face matched to `face` (`oristudio_cp::folding::rehold_from_segments`),
+    /// since the match reads the faces' places on the paper and never the
+    /// face a fold starts from. So the look ([`ImportedFaces::look`]) and a
+    /// turn ([`ImportedFaces::turn_to`]) of an import re-held by `face` read
+    /// in that face's terms (`implementation-plans/hold-still-face.md`, P10).
+    /// `None` for a face the import does not have.
+    pub fn held_by(&self, face: FaceId) -> Option<ImportedFaces> {
+        self.oriedita_face(face)?;
+        Some(ImportedFaces {
+            start: face,
+            ..self.clone()
+        })
+    }
+
     /// `order`, over the imported faces, as Oriedita's relations over
     /// `layer`'s: every determined pair that shares an Oriedita subface,
     /// ascending, `upper_face` nearer a viewer of the starting face's front,
@@ -379,6 +395,26 @@ mod tests {
     fn faces_that_match_both_ways_are_matched_one_for_one() {
         let of = matched(3, 3, forward, backward, |_, _| true);
         assert_eq!(of, Ok(vec![1, 2, 0]));
+    }
+
+    #[test]
+    fn held_by_another_face_keeps_the_match_and_starts_there() {
+        let faces = ImportedFaces {
+            imported: vec![FaceId(1), FaceId(2), FaceId(0)],
+            oriedita: vec![FaceId(2), FaceId(0), FaceId(1)],
+            start: FaceId(1),
+        };
+        let held = faces.held_by(FaceId(2));
+        assert_eq!(
+            held,
+            Some(ImportedFaces {
+                start: FaceId(2),
+                ..faces.clone()
+            })
+        );
+        assert_eq!(faces.held_by(FaceId(1)), Some(faces.clone()));
+        // A face the import does not have.
+        assert_eq!(faces.held_by(FaceId(3)), None);
     }
 
     #[test]

@@ -124,6 +124,34 @@ export interface LayerRestoreFacts {
   readonly carried: readonly LayerCarriedFacts[];
 }
 
+/** A point on the paper, in the crease pattern's coordinates. */
+export interface LayerSpot {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * How the folded pane shows the figure held still by one face (the Hold
+ * still pin, `implementation-plans/hold-still-face.md`), worked out from the
+ * session's scenes as it opens (`panes/layerHoldPose.ts`): the picture of a
+ * fold from that face is the session's own, seen from `side` and turned.
+ */
+export interface LayerHoldPose {
+  /** The side of the session's fold the face shows its front from: its new front, held. */
+  readonly side: LayerSide;
+  /**
+   * The folded pane's turn from {@link side}, degrees clockwise on screen in
+   * [0, 360), that draws the face as a fold from it draws it, at no turn of
+   * its host's.
+   */
+  readonly paneTurnDeg: number;
+  /** A point inside the face on the crease pattern: the spot a pick of it holds. */
+  readonly spot: LayerSpot;
+}
+
+/** Each face's pose held still, by face; null for a face the scenes name no ring for. */
+export type LayerHoldPoses = readonly (LayerHoldPose | null)[];
+
 /** A session opened, with the order on screen's stacks, which the hook reads before it reports the open. */
 export interface LayerOpenFacts {
   readonly faces: number;
@@ -146,6 +174,11 @@ export interface LayerOpenFacts {
    * open and restore.
    */
   readonly letterOrder: readonly LayerFace[];
+  /**
+   * Every face's pose held still, read from the scenes the session draws:
+   * null when the host offers no Hold still pin, or the scenes can't say.
+   */
+  readonly holds: LayerHoldPoses | null;
 }
 
 /** A proof that no order fits: `constraints` index the list checked (the committed list, then the sentence's candidates). */
@@ -229,14 +262,16 @@ export type LayerOpenAnswer =
 /**
  * The facts of an open (`layer_open`, `layer_open_showing`) or a restore,
  * with the stacks, the letters (`faceLettersOf(scene).inLetterOrder`) and the
- * order on screen packed (`layer_order`) the hook read after it.
+ * order on screen packed (`layer_order`) the hook read after it, and each
+ * face's pose held still when the host offers the pin.
  */
 export function openFacts(
   opened: LayerOpenAnswer,
   stacks: LayerSidesStacks,
   record: LayerOrderRecord | null,
   letterOrder: readonly LayerFace[],
-  order: LayerOrderBits
+  order: LayerOrderBits,
+  holds: LayerHoldPoses | null = null
 ): LayerOpenFacts {
   const restored = 'carried' in opened ? opened : null;
   return {
@@ -249,11 +284,14 @@ export function openFacts(
     constraints: restored ? restoredConstraints(restored.constraints) : [],
     restore: restored ? restoreFacts(restored, record) : null,
     letterOrder,
+    holds,
   };
 }
 
 /** A restore's committed constraints, packed (the bridge's) or as tuples (the contract's). */
-function restoredConstraints(constraints: LayerRestored['constraints'] | readonly LayerConstraint[]): LayerConstraint[] {
+function restoredConstraints(
+  constraints: LayerRestored['constraints'] | readonly LayerConstraint[]
+): LayerConstraint[] {
   // Not `instanceof`: an array that crossed a worker may be of another realm's Int32Array.
   return ArrayBuffer.isView(constraints) ? unpackConstraints(constraints) : [...constraints];
 }
@@ -262,7 +300,9 @@ function restoreFacts(
   restored: Pick<LayerRestored, 'saved_faces' | 'outcome' | 'carried'>,
   record: LayerOrderRecord | null
 ): LayerRestoreFacts {
-  const faceNow = (savedFace: number | undefined): { face: LayerFace | null; state: LayerSavedFaceState } => {
+  const faceNow = (
+    savedFace: number | undefined
+  ): { face: LayerFace | null; state: LayerSavedFaceState } => {
     if (savedFace === undefined) return { face: null, state: 'gone' };
     const state = savedFaceState(restored.saved_faces.status[savedFace]);
     const face = restored.saved_faces.face[savedFace];
@@ -326,8 +366,17 @@ export function commitFacts(committed: LayerCommitted, order: LayerOrderBits): L
 }
 
 /** An exact restore that landed (`show`), as the commit it is: `order` is the one it put back. */
-export function shownFacts(shown: Extract<LayerShown, { verdict: 'shown' }>, order: LayerOrderBits): LayerCommitFacts {
-  return { verdict: 'committed', changed: shown.changed, stacks: shown.stacks, openPairs: shown.open_pairs, order };
+export function shownFacts(
+  shown: Extract<LayerShown, { verdict: 'shown' }>,
+  order: LayerOrderBits
+): LayerCommitFacts {
+  return {
+    verdict: 'committed',
+    changed: shown.changed,
+    stacks: shown.stacks,
+    openPairs: shown.open_pairs,
+    order,
+  };
 }
 
 export function explainFacts(explained: LayerExplained): LayerExplainFacts {
@@ -350,7 +399,13 @@ export function explainFacts(explained: LayerExplained): LayerExplainFacts {
 export function stepFacts(stepped: LayerStepped, order: LayerOrderBits): LayerStepFacts {
   switch (stepped.verdict) {
     case 'moved':
-      return { verdict: 'moved', changed: stepped.changed, position: stepped.position, stacks: stepped.stacks, order };
+      return {
+        verdict: 'moved',
+        changed: stepped.changed,
+        position: stepped.position,
+        stacks: stepped.stacks,
+        order,
+      };
     case 'end':
       return { verdict: 'end' };
     case 'timed_out':

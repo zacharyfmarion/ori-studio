@@ -11,7 +11,10 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { FoldDocument } from '../engine/types';
-import type { OristudioCpFoldedPaperScene, OristudioCpFoldedRenderSnapshot } from '../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedPaperScene,
+  OristudioCpFoldedRenderSnapshot,
+} from '../engine/oristudioCpTypes';
 
 const rasterized: string[] = [];
 vi.mock('./svgToPng', () => ({
@@ -71,15 +74,29 @@ function foldedScene(): OristudioCpFoldedPaperScene {
     { x: 0, y: 0.5 },
   ];
   const edges = (kinds: Array<'border' | 'fold'>) =>
-    rectangle.map((from, index) => ({ from, to: rectangle[(index + 1) % 4]!, kind: kinds[index]! }));
+    rectangle.map((from, index) => ({
+      from,
+      to: rectangle[(index + 1) % 4]!,
+      kind: kinds[index]!,
+    }));
   return {
     schema_version: 2,
     sheet_points: [],
     flipped: false,
     sheet: 4,
     faces: [
-      { outline: rectangle, points: [0, 1, 2, 3], front_up: false, edges: edges(['border', 'border', 'fold', 'border']) },
-      { outline: rectangle, points: [4, 5, 2, 3], front_up: true, edges: edges(['border', 'border', 'fold', 'border']) },
+      {
+        outline: rectangle,
+        points: [0, 1, 2, 3],
+        front_up: false,
+        edges: edges(['border', 'border', 'fold', 'border']),
+      },
+      {
+        outline: rectangle,
+        points: [4, 5, 2, 3],
+        front_up: true,
+        edges: edges(['border', 'border', 'fold', 'border']),
+      },
     ],
     subfaces: [{ polygon: rectangle, faces_top_to_bottom: [0, 1] }],
     aux_lines: [],
@@ -132,7 +149,9 @@ describe('an export in the kernel’s own layer order', () => {
   });
 
   it('paints a figure with no paper scene from its drawing as it did before', async () => {
-    const svg = serializeCreasePatternSvg(fold, segments, options, { foldedFigure: foldedSnapshot() });
+    const svg = serializeCreasePatternSvg(fold, segments, options, {
+      foldedFigure: foldedSnapshot(),
+    });
     await expect(svg).toMatchFileSnapshot('./__snapshots__/creaseExportDefaultOrder.snapshot.svg');
   });
 
@@ -171,7 +190,9 @@ describe('an export in the kernel’s own layer order', () => {
       }),
       EMPTY_CREASE_EXPORT_CAPTION
     );
-    await expect(page.svg).toMatchFileSnapshot('./__snapshots__/creaseExportDefaultOrder.scene.svg');
+    await expect(page.svg).toMatchFileSnapshot(
+      './__snapshots__/creaseExportDefaultOrder.scene.svg'
+    );
   });
 });
 
@@ -181,13 +202,18 @@ describe('a figure the Layer order dialog turned', () => {
   it('is drawn turned, still fitted to the pattern’s height', () => {
     // The strip lies 1 wide and 0.5 high: a quarter turn stands it up.
     const flat = buildCreaseExportArtwork(fold, segments, options, content).foldedBox!;
-    const turned = buildCreaseExportArtwork(fold, segments, options, { ...content, foldedFigureTurnDeg: 90 }).foldedBox!;
+    const turned = buildCreaseExportArtwork(fold, segments, options, {
+      ...content,
+      foldedFigureTurnDeg: 90,
+    }).foldedBox!;
     expect(turned.height).toBeCloseTo(flat.height, 6);
     expect(flat.width / turned.width).toBeCloseTo(4, 6);
   });
 
   it('turns the drawing of a fold with no paper scene the same way', () => {
-    const flat = buildCreaseExportArtwork(fold, segments, options, { foldedFigure: foldedSnapshot() }).foldedBox!;
+    const flat = buildCreaseExportArtwork(fold, segments, options, {
+      foldedFigure: foldedSnapshot(),
+    }).foldedBox!;
     const half = buildCreaseExportArtwork(fold, segments, options, {
       foldedFigure: foldedSnapshot(),
       foldedFigureTurnDeg: 180,
@@ -195,8 +221,12 @@ describe('a figure the Layer order dialog turned', () => {
     // A half turn keeps the box, and moves the picture in it.
     expect(half.width).toBeCloseTo(flat.width, 6);
     expect(
-      buildCreaseExportArtwork(fold, segments, options, { foldedFigure: foldedSnapshot(), foldedFigureTurnDeg: 180 })
-        .folded
-    ).not.toBe(buildCreaseExportArtwork(fold, segments, options, { foldedFigure: foldedSnapshot() }).folded);
+      buildCreaseExportArtwork(fold, segments, options, {
+        foldedFigure: foldedSnapshot(),
+        foldedFigureTurnDeg: 180,
+      }).folded
+    ).not.toBe(
+      buildCreaseExportArtwork(fold, segments, options, { foldedFigure: foldedSnapshot() }).folded
+    );
   });
 });

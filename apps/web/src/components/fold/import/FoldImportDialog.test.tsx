@@ -42,7 +42,7 @@ import { FoldImportModal } from './FoldImportDialog';
 import { regionReferenceFor } from '../../../cp-workspace/regions/regionReference';
 import { sheetRegions } from '../../../cp-workspace/sheets/cpSheetRegions';
 import { twoSquaresIndex } from '../../../diagram/capture/capture.fixtures';
-const sheets = sheetRegions(twoSquaresIndex()).map(sheet => ({ sheet, thumbnail: null }));
+const sheets = sheetRegions(twoSquaresIndex()).map((sheet) => ({ sheet, thumbnail: null }));
 vi.mock('../../../cp-workspace/sheets/useCpPatternSheets', () => ({
   useCpPatternSheets: () => ({ status: 'ready', sheets }),
 }));
@@ -63,6 +63,7 @@ beforeEach(() => {
     region: vi.fn(),
     commit: vi.fn(async () => {}),
     searchLonger: vi.fn(async () => {}),
+    chooseUp: vi.fn(async () => {}),
     reset: vi.fn(),
     dispose: vi.fn(),
   };
@@ -120,7 +121,10 @@ describe('Import CP’s dialog', () => {
   it('links the selected Edit pattern as it is pressed', () => {
     open();
     click(button('Pattern 2'));
-    expect(harness.flow.open).toHaveBeenCalledExactlyOnceWith({ kind: 'project-cp', region: regionReferenceFor(sheets[1]!.sheet) });
+    expect(harness.flow.open).toHaveBeenCalledExactlyOnceWith({
+      kind: 'project-cp',
+      region: regionReferenceFor(sheets[1]!.sheet),
+    });
   });
 
   it('says why an import was refused, with the fix the engine leaves open', () => {
@@ -136,6 +140,22 @@ describe('Import CP’s dialog', () => {
     expect(alert?.textContent).toContain('The search ran long');
     click(button('Search longer'));
     expect(harness.flow.searchLonger).toHaveBeenCalledOnce();
+  });
+
+  it('offers both sides when the panel that anchors an import is edge on', () => {
+    open();
+    act(() =>
+      harness.store.setState({
+        phase: 'refused',
+        request: { kind: 'project-cp' },
+        refusal: { kind: 'engine', refused: { refusal: { code: 'import_needs_up' } } },
+      })
+    );
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('raised panel');
+    click(button('Front up'));
+    click(button('Back up'));
+    expect(harness.flow.chooseUp).toHaveBeenNthCalledWith(1, 'front');
+    expect(harness.flow.chooseUp).toHaveBeenNthCalledWith(2, 'back');
   });
 
   it('hands layer-order resolution to the canvas instead of keeping a modal over the sidebar', () => {
@@ -156,14 +176,22 @@ describe('Import CP’s dialog', () => {
 
   it('steps aside while the Layer order dialog chooses the order, and comes back to say how the import went', () => {
     open();
-    const request = { kind: 'file' as const, name: 'kabuto.fold', source: { format: 'fold' as const, text: '{}' } };
+    const request = {
+      kind: 'file' as const,
+      name: 'kabuto.fold',
+      source: { format: 'fold' as const, text: '{}' },
+    };
     act(() => harness.store.setState({ phase: 'ordering', request }, true));
     expect(dialog()).toBeNull();
     // Still open underneath: the import is under way, and its refusal is said here.
     expect(useFoldImportUiStore.getState().opening).not.toBeNull();
     act(() =>
       harness.store.setState(
-        { phase: 'refused', request, refusal: { kind: 'engine', refused: { refusal: { code: 'import_no_order' } } } },
+        {
+          phase: 'refused',
+          request,
+          refusal: { kind: 'engine', refused: { refusal: { code: 'import_no_order' } } },
+        },
         true
       )
     );
@@ -188,53 +216,103 @@ describe('Import CP’s dialog', () => {
 
   it('says which of several files is importing, and takes nothing new meanwhile', () => {
     open();
-    act(() => harness.progress.setState({ status: 'running', index: 1, total: 19, name: '8.cp', imported: 1 }, true));
-    expect(document.querySelector('[role="status"]')?.textContent).toBe('Importing 8.cp (2 of 19)…');
+    act(() =>
+      harness.progress.setState(
+        { status: 'running', index: 1, total: 19, name: '8.cp', imported: 1 },
+        true
+      )
+    );
+    expect(document.querySelector('[role="status"]')?.textContent).toBe(
+      'Importing 8.cp (2 of 19)…'
+    );
     expect(button('Drop .cp, .fold, .ori or .orh files')?.disabled).toBe(true);
   });
 
   it('says where several files stopped, and Skip goes on with the rest', () => {
     open();
-    const request = { kind: 'file' as const, name: '5.cp', source: { format: 'cp' as const, text: '' } };
+    const request = {
+      kind: 'file' as const,
+      name: '5.cp',
+      source: { format: 'cp' as const, text: '' },
+    };
     act(() => {
       harness.store.setState(
-        { phase: 'refused', request, refusal: { kind: 'engine', refused: { refusal: { code: 'import_no_order' } } } },
+        {
+          phase: 'refused',
+          request,
+          refusal: { kind: 'engine', refused: { refusal: { code: 'import_no_order' } } },
+        },
         true
       );
-      harness.progress.setState({ status: 'paused', index: 4, total: 19, name: '5.cp', imported: 4 }, true);
+      harness.progress.setState(
+        { status: 'paused', index: 4, total: 19, name: '5.cp', imported: 4 },
+        true
+      );
     });
-    expect(document.querySelector('[role="status"]')?.textContent).toBe('Stopped at 5.cp, file 5 of 19.');
+    expect(document.querySelector('[role="status"]')?.textContent).toBe(
+      'Stopped at 5.cp, file 5 of 19.'
+    );
     expect(document.querySelector('[role="alert"]')).not.toBeNull();
     click(button('Skip this file'));
     expect(harness.queue.skip).toHaveBeenCalledOnce();
 
     // The last file has nothing after it to go on with.
-    act(() => harness.progress.setState({ status: 'paused', index: 18, total: 19, name: '25.cp', imported: 18 }, true));
+    act(() =>
+      harness.progress.setState(
+        { status: 'paused', index: 18, total: 19, name: '25.cp', imported: 18 },
+        true
+      )
+    );
     expect(button('Skip this file')).toBeUndefined();
   });
 
   it('lets a skipped file’s refusal go as soon as the next file is under way', () => {
     open();
-    const request = { kind: 'file' as const, name: '5.cp', source: { format: 'cp' as const, text: '' } };
+    const request = {
+      kind: 'file' as const,
+      name: '5.cp',
+      source: { format: 'cp' as const, text: '' },
+    };
     act(() => {
       harness.store.setState(
-        { phase: 'refused', request, refusal: { kind: 'engine', refused: { refusal: { code: 'import_no_order' } } } },
+        {
+          phase: 'refused',
+          request,
+          refusal: { kind: 'engine', refused: { refusal: { code: 'import_no_order' } } },
+        },
         true
       );
-      harness.progress.setState({ status: 'paused', index: 4, total: 19, name: '5.cp', imported: 4 }, true);
+      harness.progress.setState(
+        { status: 'paused', index: 4, total: 19, name: '5.cp', imported: 4 },
+        true
+      );
     });
     expect(document.querySelector('[role="alert"]')).not.toBeNull();
     // Skip: the next file is read before the flow opens it, the flow still on the refusal.
-    act(() => harness.progress.setState({ status: 'running', index: 5, total: 19, name: '6.cp', imported: 4 }, true));
+    act(() =>
+      harness.progress.setState(
+        { status: 'running', index: 5, total: 19, name: '6.cp', imported: 4 },
+        true
+      )
+    );
     expect(document.querySelector('[role="alert"]')).toBeNull();
-    expect(document.querySelector('[role="status"]')?.textContent).toBe('Importing 6.cp (6 of 19)…');
+    expect(document.querySelector('[role="status"]')?.textContent).toBe(
+      'Importing 6.cp (6 of 19)…'
+    );
   });
 
   it('stays open between the files of a batch, and closes once the last is committed', () => {
     open();
-    const request = { kind: 'file' as const, name: '7.cp', source: { format: 'cp' as const, text: '' } };
+    const request = {
+      kind: 'file' as const,
+      name: '7.cp',
+      source: { format: 'cp' as const, text: '' },
+    };
     act(() => {
-      harness.progress.setState({ status: 'running', index: 1, total: 2, name: '8.cp', imported: 1 }, true);
+      harness.progress.setState(
+        { status: 'running', index: 1, total: 2, name: '8.cp', imported: 1 },
+        true
+      );
       harness.store.setState({ phase: 'done', request, stepId: 'fstep-1', origin: 'cp' }, true);
     });
     expect(useFoldImportUiStore.getState().opening).not.toBeNull();

@@ -43,6 +43,7 @@ step's note says what it folds.
 - `crimp-lines-meet-on-fold.osf`: a square folded in half, an inside crimp whose two lines meet on the folded edge, and its Import CP control as a branch beside it.
 - `chain-fish-base-outside-reverse.osf`: the fish base of `rabbit-ear-precreased.osf`, folded in half, a point outside-reversed: a longer sequence chaining two techniques, replayed for identical results.
 - `chain-tuck-turn-fold.osf`: the tuck of `tuck-under-two-flaps.osf`, turned over and folded in half, replayed the same way.
+- `raise-flap-3d.osf`: 3D steps, for checking the folded pane in 3D by hand. Step 1 raises the square's right half to stand at 90° along x = 0.5. Three branches grow from it: the bottom left corner raised to 90° beside it (the file opens there, the pane in 3D, two flaps standing); the left half folded up flat against the standing half, which lays the model flat where the right half stood, so the frame is re-based (D5, `up: front`); and the standing half folded down flat onto the left, the book folded. Open it with File ▸ Open in the Fold workspace; step to card 1 and press ↓ to move between the branches. Every step is folded through the real engine, as the files above are.
 
 Positions are as seen on the folded pane when the click is made. "Enter"
 commits the fold the window previews; the window's own button does the same.
@@ -236,3 +237,17 @@ way take only the inside crimp, and lines leaning the other way take only the
 outside crimp. Two lines square to the fold take both. Lines that close in on
 each other near the strip take neither, and the window says to draw them
 closer to parallel.
+
+## Pleat and Squash on standing paper
+
+- `pleat-on-standing-paper.osf` has two branches. In one the short strip stands and the pleat is on the table. In the other the long panel stands and the pleat is on it. Select the preceding Valley step to try the Pleat yourself. In Free line mode, locate the mountain at sheet height 0.65 and the valley at 0.85.
+- `squash-on-standing-paper.osf` opens on a squashed upright pocket. Select its parent, face the back of the left flap and use Squash with its folded hinge. The material point (0.1, 0.9) is inside that flap. The other branches let you try the same squash on the table, with its wall held by the base, and with the base leaning at 105° into the closing flap.
+- `squash-beside-raised-corner.osf` has the same two folds in both orders. Select the **90°** step just before the final Squash. Choose **Squash fold**, **Folded edge** and **Valley**. Click inside the small upper-right triangle in the folded view. The dashed crease starts at the blue vertex and ends at the edge of the flap. Press Enter. The opposite corner stays at 90°. The other branch squashes the same pocket first and raises the corner afterward.
+
+## More fold tools on standing paper
+
+- `compound-folds-on-standing-paper.osf` pairs each construction with two 90° setups. Try an inside or outside reverse, either crimp, a petal fold, a rabbit ear, and the free and folded-edge swivels. Select the step before a finished fold to try it on the upright panel or beside the raised corner.
+- `pockets-on-standing-paper.osf` has a drawn squash hinge, a four-ply opening, both single-ended and paired valley-and-mountain swivels, and a tuck under two separate flaps.
+- `sinks-on-standing-paper.osf` starts from the traditional square base. Each orientation has an open sink, its unsink, and a closed sink in each of the two available pockets. Select either 90° step to start from the unsunk point.
+- `closed-squash-on-standing-paper.osf` opens a paper hat between its third and fourth layers. A corner of its brim stands at 90°. The final two branches show the two brim orders that leave room for it.
+- `stacked-reverse-on-standing-paper.osf` has two independent, two-layer flaps with coincident tips. From the 90° step, bring the tip onto the middle with Inside reverse fold. The three branches show the upper flap alone, the lower flap alone, and both together.

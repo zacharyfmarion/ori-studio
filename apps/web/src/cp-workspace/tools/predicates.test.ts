@@ -94,11 +94,8 @@ describe('lineColorMatchesCustomType', () => {
 });
 
 describe('shouldPreferPointSnapForStep', () => {
-  const cmd = (
-    operationId: string,
-    toolSteps?: string[]
-  ): OristudioCpCommandDefinition =>
-    ({ operationId, toolSteps } as unknown as OristudioCpCommandDefinition);
+  const cmd = (operationId: string, toolSteps?: string[]): OristudioCpCommandDefinition =>
+    ({ operationId, toolSteps }) as unknown as OristudioCpCommandDefinition;
 
   it('symmetric-draw axes always prefer points', () => {
     expect(shouldPreferPointSnapForStep(cmd('DrawCreaseSymmetric'), 0)).toBe(true);
@@ -143,12 +140,12 @@ describe('regionSelectionClick', () => {
 
 describe('creaseClickSelection', () => {
   it('answers with the armed region tool’s direction', () => {
-    expect(
-      creaseClickSelection({ activeOperationId: 'CreaseSelect', phase: 'active' }, 0, 0)
-    ).toBe('select');
-    expect(
-      creaseClickSelection({ activeOperationId: 'SelectLasso', phase: 'active' }, 0, 0)
-    ).toBe('select');
+    expect(creaseClickSelection({ activeOperationId: 'CreaseSelect', phase: 'active' }, 0, 0)).toBe(
+      'select'
+    );
+    expect(creaseClickSelection({ activeOperationId: 'SelectLasso', phase: 'active' }, 0, 0)).toBe(
+      'select'
+    );
     expect(
       creaseClickSelection({ activeOperationId: 'UnselectLasso', phase: 'active' }, 0, 0)
     ).toBe('unselect');
@@ -238,9 +235,9 @@ describe('isWholeDocumentCpCommand', () => {
 
   it('holds for both delete-extra-vertices sweeps', () => {
     expect(isWholeDocumentCpCommand(cpCommandByOperation('DeleteExtraVertices')!)).toBe(true);
-    expect(
-      isWholeDocumentCpCommand(cpCommandByOperation('DeleteExtraVerticesIgnoreColor')!)
-    ).toBe(true);
+    expect(isWholeDocumentCpCommand(cpCommandByOperation('DeleteExtraVerticesIgnoreColor')!)).toBe(
+      true
+    );
   });
 
   it('is false for tools the canvas has to stay armed with', () => {
@@ -265,7 +262,7 @@ describe('snapsToCreaseCrossings', () => {
    * operation long — including for Draw point, which looks like the same gesture
    * and is a different operation.
    */
-  it('leaves every drawing tool on Oriedita\'s own point snap', () => {
+  it("leaves every drawing tool on Oriedita's own point snap", () => {
     expect(snapsToCreaseCrossings('DrawPoint')).toBe(false);
     expect(snapsToCreaseCrossings('DrawCreaseFree')).toBe(false);
     expect(snapsToCreaseCrossings('DeletePoint')).toBe(false);

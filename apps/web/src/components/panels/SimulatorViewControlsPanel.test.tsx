@@ -57,11 +57,8 @@ function slider(rendered: HTMLDivElement, label: string): HTMLInputElement {
 
 /** A section by its visible title. */
 function section(rendered: HTMLDivElement, title: string): HTMLElement {
-  const found = [
-    ...rendered.querySelectorAll<HTMLElement>('.collapsible-section'),
-  ].find(
-    (element) =>
-      element.querySelector('.collapsible-section__title')?.textContent === title
+  const found = [...rendered.querySelectorAll<HTMLElement>('.collapsible-section')].find(
+    (element) => element.querySelector('.collapsible-section__title')?.textContent === title
   );
   if (!found) throw new Error(`no section titled ${title}`);
   return found;
@@ -252,9 +249,7 @@ describe('collapsible sections', () => {
     }
     // Render stays open: it is the one people came for. Asserted on the toggle
     // class rather than on aria-expanded, which a control inside it may carry.
-    expect(
-      section(rendered, 'Render').querySelector('.collapsible-section__toggle')
-    ).toBeNull();
+    expect(section(rendered, 'Render').querySelector('.collapsible-section__toggle')).toBeNull();
   });
 
   it('reveals a section’s controls when opened, and hides them again', () => {
@@ -386,9 +381,7 @@ describe('SimulatorViewControlsPanel actions', () => {
   });
 
   function actions(rendered: HTMLDivElement): HTMLButtonElement[] {
-    return [
-      ...rendered.querySelectorAll<HTMLButtonElement>('.view-controls-actions button'),
-    ];
+    return [...rendered.querySelectorAll<HTMLButtonElement>('.view-controls-actions button')];
   }
 
   it('leads the rail with Export view and Set upright', () => {

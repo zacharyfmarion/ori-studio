@@ -26,7 +26,14 @@ import {
 } from '../../cp-workspace/sheets/sheetThumbnail';
 import type { Point } from '../../lib/geometry';
 import type { SheetPoint } from '../document/foldSequenceDocument';
-import type { FoldIsometry, FoldModelPoint, FoldScene, FoldSceneCrease, FoldSceneCreaseMark } from '../engine/foldEngineWire';
+import type {
+  FoldIsometry,
+  FoldModelPoint,
+  FoldScene,
+  FoldSceneCrease,
+  FoldSceneCreaseMark,
+  FoldStateScene,
+} from '../engine/foldEngineWire';
 
 /** A face: its ring on the sheet, and its map from the sheet to the scene. */
 export interface FoldFrameFace {
@@ -82,7 +89,10 @@ const GRID_CELLS = 24;
 // ---------------------------------------------------------------------------
 // Isometries and polygons
 
-export function applyIsometry([a, b, c, d, e, f]: FoldIsometry, [x, y]: readonly [number, number]): FoldModelPoint {
+export function applyIsometry(
+  [a, b, c, d, e, f]: FoldIsometry,
+  [x, y]: readonly [number, number]
+): FoldModelPoint {
   return [a * x + b * y + c, d * x + e * y + f];
 }
 
@@ -107,7 +117,11 @@ function signedArea2(ring: Ring): number {
   return sum;
 }
 
-function distanceToSegment([px, py]: readonly [number, number], [ax, ay]: readonly [number, number], [bx, by]: readonly [number, number]): number {
+function distanceToSegment(
+  [px, py]: readonly [number, number],
+  [ax, ay]: readonly [number, number],
+  [bx, by]: readonly [number, number]
+): number {
   const [dx, dy] = [bx - ax, by - ay];
   const length2 = dx * dx + dy * dy;
   const t = length2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length2)) : 0;
@@ -115,13 +129,20 @@ function distanceToSegment([px, py]: readonly [number, number], [ax, ay]: readon
 }
 
 /** Whether `p` is in the ring or within `tolerance` of its boundary. */
-export function ringContains(ring: Ring, p: readonly [number, number], tolerance = POINT_TOLERANCE): boolean {
+export function ringContains(
+  ring: Ring,
+  p: readonly [number, number],
+  tolerance = POINT_TOLERANCE
+): boolean {
   let inside = false;
   for (let k = 0, j = ring.length - 1; k < ring.length; j = k, k += 1) {
     const a = ring[j]!;
     const b = ring[k]!;
     if (distanceToSegment(p, a, b) <= tolerance) return true;
-    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) {
+    if (
+      a[1] > p[1] !== b[1] > p[1] &&
+      p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]
+    ) {
       inside = !inside;
     }
   }
@@ -146,18 +167,18 @@ export function sceneToModel(frame: FoldStateFrame, point: FoldModelPoint): Fold
 }
 
 export function foldStateFrame(scene: FoldScene): FoldStateFrame {
-  const faces = scene.faces.map(
-    (face, k): FoldFrameFace => ({
-      sheet: face.points.map((index) => {
-        const point = scene.sheet_points[index];
-        return point ? ([point.x, point.y] as const) : ([Number.NaN, Number.NaN] as const);
-      }),
-      toScene: scene.face_transforms[k] ?? scene.view_transform,
-    })
-  );
-  const rings: Ring[] = (scene.subfaces.length > 0 ? scene.subfaces.map((cell) => cell.polygon) : scene.faces.map((face) => face.outline)).map(
-    (ring) => ring.map(pointOf)
-  );
+  const faces = scene.faces.map((face, k): FoldFrameFace => ({
+    sheet: face.points.map((index) => {
+      const point = scene.sheet_points[index];
+      return point ? ([point.x, point.y] as const) : ([Number.NaN, Number.NaN] as const);
+    }),
+    toScene: scene.face_transforms[k] ?? scene.view_transform,
+  }));
+  const rings: Ring[] = (
+    scene.subfaces.length > 0
+      ? scene.subfaces.map((cell) => cell.polygon)
+      : scene.faces.map((face) => face.outline)
+  ).map((ring) => ring.map(pointOf));
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const ring of rings) {
     for (const [x, y] of ring) {
@@ -167,9 +188,14 @@ export function foldStateFrame(scene: FoldScene): FoldStateFrame {
       maxY = Math.max(maxY, y);
     }
   }
-  const bounds: FoldFrameBounds = Number.isFinite(minX) ? { minX, minY, maxX, maxY } : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const bounds: FoldFrameBounds = Number.isFinite(minX)
+    ? { minX, minY, maxX, maxY }
+    : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   // Subfaces tile the silhouette without overlap, so their areas add up to it.
-  const area = scene.subfaces.reduce((sum, cell) => sum + Math.abs(signedArea2(cell.polygon.map(pointOf))) / 2, 0);
+  const area = scene.subfaces.reduce(
+    (sum, cell) => sum + Math.abs(signedArea2(cell.polygon.map(pointOf))) / 2,
+    0
+  );
   const boxArea = (bounds.maxX - bounds.minX) * (bounds.maxY - bounds.minY);
   return {
     faces,
@@ -188,7 +214,11 @@ export function foldStateFrame(scene: FoldScene): FoldStateFrame {
 // Thumbnails
 
 /** A stroke from y-up coordinates to the thumbnail's y-down. */
-function stroke(from: readonly [number, number], to: readonly [number, number], role: SheetStrokeRole): SheetStroke {
+function stroke(
+  from: readonly [number, number],
+  to: readonly [number, number],
+  role: SheetStrokeRole
+): SheetStroke {
   return { x1: from[0], y1: -from[1], x2: to[0], y2: -to[1], role };
 }
 
@@ -199,23 +229,45 @@ function storedThumbnail(strokes: readonly SheetStroke[]): SheetThumbnail | null
 }
 
 /**
+ * A state's crease pattern as a thumbnail, flat or 3D (`FoldStateFrame.pattern`
+ * of a flat one): what a Diagram step keeps of a Fold step's state, which a 3D
+ * state has no frame to give.
+ */
+export function foldStatePatternThumbnail(
+  scene: Pick<FoldStateScene, 'creases' | 'crease_marks'>
+): SheetThumbnail | null {
+  return storedThumbnail(patternStrokes(scene));
+}
+
+/**
  * The crease pattern in sheet coordinates, by its letters as stored: from the
  * front. A flat crease and a crease mark — a partial precrease — are aux
  * lines, as the crease-pattern pane draws them (`creasePatternPaneLines`).
  */
-function patternStrokes(scene: FoldScene): SheetStroke[] {
+function patternStrokes(scene: Pick<FoldStateScene, 'creases' | 'crease_marks'>): SheetStroke[] {
   const creases = scene.creases.map((crease) => {
     const role: SheetStrokeRole =
-      crease.kind === 'border' ? 'edge' : crease.kind === 'flat' ? 'aux' : crease.letter === 'mountain' ? 'mountain' : 'valley';
+      crease.kind === 'border'
+        ? 'edge'
+        : crease.kind === 'flat'
+          ? 'aux'
+          : crease.letter === 'mountain'
+            ? 'mountain'
+            : 'valley';
     return stroke(pointOf(crease.from), pointOf(crease.to), role);
   });
-  const marks = (scene.crease_marks ?? []).map((mark) => stroke(pointOf(mark.from), pointOf(mark.to), 'aux'));
+  const marks = (scene.crease_marks ?? []).map((mark) =>
+    stroke(pointOf(mark.from), pointOf(mark.to), 'aux')
+  );
   return [...creases, ...marks];
 }
 
 /** The subfaces, bucketed on a grid over the silhouette's box, to find the ones under a point quickly. */
 function subfaceGrid(scene: FoldScene) {
-  const cells = scene.subfaces.map((cell) => ({ ring: cell.polygon.map(pointOf), top: cell.faces_top_to_bottom[0] }));
+  const cells = scene.subfaces.map((cell) => ({
+    ring: cell.polygon.map(pointOf),
+    top: cell.faces_top_to_bottom[0],
+  }));
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const { ring } of cells) {
     for (const [x, y] of ring) {
@@ -227,14 +279,17 @@ function subfaceGrid(scene: FoldScene) {
   }
   const width = Math.max(maxX - minX, 1e-9);
   const height = Math.max(maxY - minY, 1e-9);
-  const column = (x: number) => Math.min(GRID_CELLS - 1, Math.max(0, Math.floor(((x - minX) / width) * GRID_CELLS)));
-  const row = (y: number) => Math.min(GRID_CELLS - 1, Math.max(0, Math.floor(((y - minY) / height) * GRID_CELLS)));
+  const column = (x: number) =>
+    Math.min(GRID_CELLS - 1, Math.max(0, Math.floor(((x - minX) / width) * GRID_CELLS)));
+  const row = (y: number) =>
+    Math.min(GRID_CELLS - 1, Math.max(0, Math.floor(((y - minY) / height) * GRID_CELLS)));
   const buckets: number[][] = Array.from({ length: GRID_CELLS * GRID_CELLS }, () => []);
   cells.forEach(({ ring }, index) => {
     const xs = ring.map(([x]) => x);
     const ys = ring.map(([, y]) => y);
     for (let c = column(Math.min(...xs)); c <= column(Math.max(...xs)); c += 1) {
-      for (let r = row(Math.min(...ys)); r <= row(Math.max(...ys)); r += 1) buckets[r * GRID_CELLS + c]!.push(index);
+      for (let r = row(Math.min(...ys)); r <= row(Math.max(...ys)); r += 1)
+        buckets[r * GRID_CELLS + c]!.push(index);
     }
   });
   /** The face on top at `p`, or undefined off the paper. */
@@ -258,7 +313,11 @@ function visibleEdges(scene: FoldScene): SheetStroke[] {
   const topAt = subfaceGrid(scene);
   const strokes: SheetStroke[] = [];
   const seen = new Set<string>();
-  const keep = (from: readonly [number, number], to: readonly [number, number], role: SheetStrokeRole) => {
+  const keep = (
+    from: readonly [number, number],
+    to: readonly [number, number],
+    role: SheetStrokeRole
+  ) => {
     const key = [from, to]
       .map(([x, y]) => `${Math.round(x * 1e5)},${Math.round(y * 1e5)}`)
       .sort()
@@ -276,7 +335,10 @@ function visibleEdges(scene: FoldScene): SheetStroke[] {
       const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
       const length = Math.hypot(dx, dy);
       if (!(length > 0)) continue;
-      const inward: [number, number] = [(-dy / length) * NUDGE * orientation, (dx / length) * NUDGE * orientation];
+      const inward: [number, number] = [
+        (-dy / length) * NUDGE * orientation,
+        (dx / length) * NUDGE * orientation,
+      ];
       const role: SheetStrokeRole = edge.kind === 'flat' ? 'aux' : 'edge';
       const at = (t: number): [number, number] => [from[0] + dx * t, from[1] + dy * t];
       let runStart: number | null = null;
@@ -286,7 +348,11 @@ function visibleEdges(scene: FoldScene): SheetStroke[] {
           k < EDGE_SAMPLES && topAt([at(t)[0] + inward[0], at(t)[1] + inward[1]]) === faceIndex;
         if (visible && runStart === null) runStart = k;
         if (!visible && runStart !== null) {
-          keep(at(runStart === 0 ? 0 : runStart / EDGE_SAMPLES), at(k === EDGE_SAMPLES ? 1 : k / EDGE_SAMPLES), role);
+          keep(
+            at(runStart === 0 ? 0 : runStart / EDGE_SAMPLES),
+            at(k === EDGE_SAMPLES ? 1 : k / EDGE_SAMPLES),
+            role
+          );
           runStart = null;
         }
       }

@@ -22,6 +22,7 @@ import { foldStepLinkStatus } from '../fold/foldStepLink';
 import { capturedStyleChange, lightingChanged } from '../pictures/lighting';
 import { stepZoomStatus } from '../zoom/zoomActions';
 import { sha256 } from './datasetCorpus';
+import { CORPUS_HELD_SPOTS } from './datasetHold';
 import type { StatusRecord } from './datasetResults';
 
 export interface StatusInputs {
@@ -33,7 +34,12 @@ export interface StatusInputs {
 }
 
 /** Every step's status, by step id. */
-export function statusRecords({ diagram, document, sheets, sequences }: StatusInputs): Map<string, StatusRecord> {
+export function statusRecords({
+  diagram,
+  document,
+  sheets,
+  sequences,
+}: StatusInputs): Map<string, StatusRecord> {
   const records = new Map<string, StatusRecord>();
   const written = writeDiagram(diagram).steps as Record<string, unknown>[];
   const style = diagram.style;
@@ -45,11 +51,21 @@ export function statusRecords({ diagram, document, sheets, sequences }: StatusIn
       ? 'none'
       : source.kind === 'fold-step'
         ? foldStepLinkStatus(source, { sequences: [...sequences], replay: null })
-        : linkStatus(source, document, sheets);
-    const kept = written[index] as { picture?: { kind?: string; paperFaces?: unknown }; annotations?: unknown; annotatedPictureKey?: unknown; zoom?: unknown };
+        : // A corpus project's sheets hold no picked spot: it was saved before held faces.
+          linkStatus(source, document, sheets, CORPUS_HELD_SPOTS);
+    const kept = written[index] as {
+      picture?: { kind?: string; paperFaces?: unknown };
+      annotations?: unknown;
+      annotatedPictureKey?: unknown;
+      zoom?: unknown;
+    };
     records.set(step.id, {
       link,
-      refresh: refreshKind(step, source ? (link as Parameters<typeof refreshKind>[1]) : undefined, style),
+      refresh: refreshKind(
+        step,
+        source ? (link as Parameters<typeof refreshKind>[1]) : undefined,
+        style
+      ),
       lightingChanged: lightingChanged(step, style),
       readSha256: sha256(
         JSON.stringify({

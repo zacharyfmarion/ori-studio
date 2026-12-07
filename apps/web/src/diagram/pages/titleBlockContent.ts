@@ -97,9 +97,15 @@ export function givesModel(step: DiagramStep): boolean {
  * ({@link TitleBlockPatternSource}) — whatever it is shown as, whose stored
  * lines draw something ({@link drawsPattern}).
  */
-export function givesPattern(step: DiagramStep): step is DiagramStep & { source: TitleBlockPatternSource } {
+export function givesPattern(
+  step: DiagramStep
+): step is DiagramStep & { source: TitleBlockPatternSource } {
   const { source } = step;
-  return !isLockedStep(step) && (source?.kind === 'cp' || source?.kind === 'fold-step') && drawsPattern(source);
+  return (
+    !isLockedStep(step) &&
+    (source?.kind === 'cp' || source?.kind === 'fold-step') &&
+    drawsPattern(source)
+  );
 }
 
 /** The step Auto finds for the model: the last that can give it; null where none can. */
@@ -112,7 +118,10 @@ export function autoPatternStep(document: DiagramDocument): DiagramStep | null {
   return lastStep(document, givesPattern);
 }
 
-function lastStep(document: DiagramDocument, gives: (step: DiagramStep) => boolean): DiagramStep | null {
+function lastStep(
+  document: DiagramDocument,
+  gives: (step: DiagramStep) => boolean
+): DiagramStep | null {
   const steps = stepsOf(document);
   for (let index = steps.length - 1; index >= 0; index -= 1) {
     if (gives(steps[index]!)) return steps[index]!;
@@ -133,14 +142,22 @@ export function resolveTitleBlock(document: DiagramDocument): ResolvedTitleBlock
   const model = resolvePart(document, numbers, content?.model, autoModelStep);
   const file = titleBlockPatternAsset(document);
   const pattern = file
-    ? { from: 'upload' as const, step: null, number: null, scene: patternScene({ thumbnail: file.pattern }) }
+    ? {
+        from: 'upload' as const,
+        step: null,
+        number: null,
+        scene: patternScene({ thumbnail: file.pattern }),
+      }
     : linkedPattern(resolvePart(document, numbers, content?.pattern, autoPatternStep));
   return { model, pattern, ...(content?.bandColor ? { bandColor: content.bandColor } : {}) };
 }
 
 /** A part from a step, with the step's pattern as the painter draws it: none where it gives none. */
 function linkedPattern(part: TitleBlockPart): ResolvedTitleBlock['pattern'] {
-  return { ...part, scene: part.step && givesPattern(part.step) ? patternScene(part.step.source) : null };
+  return {
+    ...part,
+    scene: part.step && givesPattern(part.step) ? patternScene(part.step.source) : null,
+  };
 }
 
 function resolvePart(
@@ -194,12 +211,25 @@ export function patternScene({ thumbnail }: TitleBlockPatternThumbnail): PaperSc
   const items = thumbnail.strokes.flatMap((stroke): PaperLineItem[] => {
     const role = PATTERN_ROLES[stroke.role];
     return role
-      ? [{ kind: 'line', role, a: [stroke.x1, stroke.y1], b: [stroke.x2, stroke.y2], onBoundary: [false, false], hidden: false }]
+      ? [
+          {
+            kind: 'line',
+            role,
+            a: [stroke.x1, stroke.y1],
+            b: [stroke.x2, stroke.y2],
+            onBoundary: [false, false],
+            hidden: false,
+          },
+        ]
       : [];
   });
   if (!box || items.length === 0) return null;
   const { minX, minY, width, height } = box;
-  return { bounds: { minX, minY, maxX: minX + width, maxY: minY + height }, sheet: Math.max(width, height), items };
+  return {
+    bounds: { minX, minY, maxX: minX + width, maxY: minY + height },
+    sheet: Math.max(width, height),
+    items,
+  };
 }
 
 /**
@@ -209,12 +239,20 @@ export function patternScene({ thumbnail }: TitleBlockPatternThumbnail): PaperSc
  * found no line, or one of aux lines only, has none; the edge alone counts.
  */
 export function drawsPattern({ thumbnail }: TitleBlockPatternThumbnail): boolean {
-  return thumbnailBox(thumbnail) !== null && thumbnail.strokes.some((stroke) => PATTERN_ROLES[stroke.role] !== null);
+  return (
+    thumbnailBox(thumbnail) !== null &&
+    thumbnail.strokes.some((stroke) => PATTERN_ROLES[stroke.role] !== null)
+  );
 }
 
 /** A thumbnail's view box, null where it has no size to fit. */
-function thumbnailBox(thumbnail: SheetThumbnail): { minX: number; minY: number; width: number; height: number } | null {
-  const [minX = 0, minY = 0, width = 0, height = 0] = thumbnail.viewBox.trim().split(/[\s,]+/).map(Number);
+function thumbnailBox(
+  thumbnail: SheetThumbnail
+): { minX: number; minY: number; width: number; height: number } | null {
+  const [minX = 0, minY = 0, width = 0, height = 0] = thumbnail.viewBox
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number);
   const sheet = Math.max(width, height);
   return sheet > 0 && Number.isFinite(sheet) ? { minX, minY, width, height } : null;
 }
@@ -260,7 +298,10 @@ export interface ModelRoom {
 export function modelRoom(geometry: TitleBlockGeometry, content: ResolvedTitleBlock): ModelRoom {
   const { block, artH, model, modelAlign } = geometry;
   if (content.pattern.scene) return { box: model, align: modelAlign };
-  return { box: { ...model, x: block.x + block.w - model.w, y: block.y + artH - model.h }, align: { x: 1, y: 1 } };
+  return {
+    box: { ...model, x: block.x + block.w - model.w, y: block.y + artH - model.h },
+    align: { x: 1, y: 1 },
+  };
 }
 
 /** A part of the title block that prints nothing where it would show, and why. */
@@ -321,7 +362,10 @@ export function missingTitleBlockParts(
 ): TitleBlockPlaceholder[] {
   const { geometry } = block;
   const { model, pattern } = content;
-  const missing = ({ from, step, number }: TitleBlockPart, part: MissingTitleBlockPart['part']): MissingTitleBlockPart => ({
+  const missing = (
+    { from, step, number }: TitleBlockPart,
+    part: MissingTitleBlockPart['part']
+  ): MissingTitleBlockPart => ({
     part,
     step,
     number,
@@ -330,12 +374,24 @@ export function missingTitleBlockParts(
   const square: MissingTitleBlockPart[] = [];
   const front: MissingTitleBlockPart[] = [];
   if (pattern.from !== 'none' && !pattern.scene) square.push(missing(pattern, 'pattern'));
-  if (model.from !== 'none' && !model.step?.picture) (pattern.scene ? front : square).push(missing(model, 'model'));
+  if (model.from !== 'none' && !model.step?.picture)
+    (pattern.scene ? front : square).push(missing(model, 'model'));
   const cut = cutMark(block);
   return [
     ...(cut ? [cut] : []),
-    ...(square.length > 0 ? [{ room: 'square' as const, key: 'square', box: squareMark(block, drawnModel), missing: square }] : []),
-    ...(front.length > 0 ? [{ room: 'model' as const, key: 'model', box: geometry.model, missing: front }] : []),
+    ...(square.length > 0
+      ? [
+          {
+            room: 'square' as const,
+            key: 'square',
+            box: squareMark(block, drawnModel),
+            missing: square,
+          },
+        ]
+      : []),
+    ...(front.length > 0
+      ? [{ room: 'model' as const, key: 'model', box: geometry.model, missing: front }]
+      : []),
   ];
 }
 
@@ -350,7 +406,12 @@ function cutMark(block: LayoutTitleBlock): TitleBlockPlaceholder | null {
   const { credits } = block;
   if (!credits || credits.cut === 0) return null;
   const missing: MissingTitleBlockPart[] = [{ part: 'credits', step: null, number: null }];
-  return { room: 'cut', key: 'cut', box: { x: column.x, y: column.y + column.h, w: column.w, h: CUT_TAG_MM }, missing };
+  return {
+    room: 'cut',
+    key: 'cut',
+    box: { x: column.x, y: column.y + column.h, w: column.w, h: CUT_TAG_MM },
+    missing,
+  };
 }
 
 /**
@@ -368,13 +429,17 @@ function squareMark(block: LayoutTitleBlock, inSquare: PageBox | null): PageBox 
   const strip = above.w * above.h >= beside.w * beside.h ? above : beside;
   if (Math.min(strip.w, strip.h) >= MARK_ROOM_MM) return strip;
   const top = columnFoot(block);
-  const under = leftOf({ x: column.x, y: top, w: column.w, h: column.y + column.h - top }, inSquare);
+  const under = leftOf(
+    { x: column.x, y: top, w: column.w, h: column.y + column.h - top },
+    inSquare
+  );
   return Math.min(under.w, under.h) >= MARK_ROOM_MM ? under : square;
 }
 
 /** `box`, ending where `other` begins where the two meet: what of it stands left of `other`. */
 function leftOf(box: PageBox, other: PageBox | null): PageBox {
-  const meet = other && other.y < box.y + box.h && other.y + other.h > box.y && other.x < box.x + box.w;
+  const meet =
+    other && other.y < box.y + box.h && other.y + other.h > box.y && other.x < box.x + box.w;
   return meet ? { ...box, w: Math.max(0, other.x - box.x) } : box;
 }
 
@@ -384,7 +449,9 @@ function columnFoot(block: LayoutTitleBlock): number {
   const feet = [band.y + band.h];
   const lastRow = credits?.columns.at(-1);
   if (lastRow && credits) feet.push(lastRow.valueBaseline + DESCENT * credits.valueSizeMm);
-  if (note && note.lines.length > 0) feet.push(note.firstBaseline + (note.lines.length - 1) * note.leadingMm + DESCENT * note.sizeMm);
+  if (note && note.lines.length > 0)
+    feet.push(
+      note.firstBaseline + (note.lines.length - 1) * note.leadingMm + DESCENT * note.sizeMm
+    );
   return Math.max(...feet);
 }
-

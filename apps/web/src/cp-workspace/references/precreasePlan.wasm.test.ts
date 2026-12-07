@@ -51,8 +51,7 @@ const available = existsSync(WASM) && existsSync(MANIFEST);
  */
 function render(_key: string, second?: unknown, third?: unknown): string {
   const options = (typeof second === 'object' && second !== null ? second : third) as
-    | Record<string, unknown>
-    | undefined;
+    Record<string, unknown> | undefined;
   let fallback = typeof second === 'string' ? second : '';
   if (typeof options?.count === 'number') {
     const type = options.ordinal === true ? 'ordinal' : 'cardinal';
@@ -265,7 +264,8 @@ describe.skipIf(!available)('runPrecreasePlan over the real planner bridge', () 
                     };
                     const action = planner.next_action(driver) as PrecreasePlanAction;
                     expect(nextActionDouble(plan, driver)).toEqual(action);
-                    if (action.kind === 'stop' && action.reason === 'too_many_approximations') stops += 1;
+                    if (action.kind === 'stop' && action.reason === 'too_many_approximations')
+                      stops += 1;
                     checked += 1;
                   }
                 }
@@ -385,15 +385,26 @@ describe.skipIf(!available)('runPrecreasePlan over the real planner bridge', () 
             (p[1] - line.segment[0][1]) * (line.segment[1][1] - line.segment[0][1]);
           const inside = line.spans.some(([a, b]) => {
             const [u, v] = [t(a), t(b)].sort((x, y) => x - y);
-            return t(crease[0]) >= u - 1e-9 && t(crease[0]) <= v + 1e-9 && t(crease[1]) >= u - 1e-9 && t(crease[1]) <= v + 1e-9;
+            return (
+              t(crease[0]) >= u - 1e-9 &&
+              t(crease[0]) <= v + 1e-9 &&
+              t(crease[1]) >= u - 1e-9 &&
+              t(crease[1]) <= v + 1e-9
+            );
           });
           expect(inside).toBe(true);
         }
       }
-      expect(describePlannerStep(t, sequence, step.id - 1)).toMatch(/^Add the \d+\w+ .* between .*: \d+ lines, creased as shown\.$/);
+      expect(describePlannerStep(t, sequence, step.id - 1)).toMatch(
+        /^Add the \d+\w+ .* between .*: \d+ lines, creased as shown\.$/
+      );
     }
     // Whole: one pleat per family, every line of the finest grid.
-    const { result: whole } = await plan('iguana-c0.fold', 0, JSON.stringify({ grid_where_needed: false }));
+    const { result: whole } = await plan(
+      'iguana-c0.fold',
+      0,
+      JSON.stringify({ grid_where_needed: false })
+    );
     const pleats = whole.sequence.steps.filter((step) => step.kind === 'grid');
     expect(pleats).toHaveLength(2);
     expect(pleats.every((step) => step.grid!.pleat)).toBe(true);

@@ -13,14 +13,26 @@ import { CpDetectCropEditor } from './CpDetectCropEditor';
 import { CpDetectRightsConfirmation } from './CpDetectRightsConfirmation';
 import { sourceSizeForRectification } from './cpDetectCropLoupe';
 import { track } from '../analytics';
-import { CP_DETECT_OPEN_EVENT, isCpDetectCanvasImageDetail, type CpDetectCanvasImageDetail } from '../lib/cpDetectEntry';
+import {
+  CP_DETECT_OPEN_EVENT,
+  isCpDetectCanvasImageDetail,
+  type CpDetectCanvasImageDetail,
+} from '../lib/cpDetectEntry';
 import { useCpDetectSuggestionStore } from '../cp-workspace/images/cpDetectSuggestionStore';
 import type { CpDetectFailureReason, CpDetectImageSource } from '../analytics/events';
 import { proxy } from 'comlink';
 import { CpDetectModelLine } from './CpDetectModelLine';
 import { Badge } from './ui/Badge';
-import { detectRuntimeProperties, loadDetectorModel, type DetectorModelState } from './cpDetectModelState';
-import { defaultCpDetectModelStore, formatModelSize, type CpDetectModelDownloadProgress } from '../lib/cpDetectModels';
+import {
+  detectRuntimeProperties,
+  loadDetectorModel,
+  type DetectorModelState,
+} from './cpDetectModelState';
+import {
+  defaultCpDetectModelStore,
+  formatModelSize,
+  type CpDetectModelDownloadProgress,
+} from '../lib/cpDetectModels';
 import { identityOf } from '../lib/objectIdentity';
 import {
   cpDetectCompilerReport,
@@ -65,7 +77,11 @@ import {
 } from '../store/workspaceStore/oristudioCpRuntime';
 import { useLayoutStore } from '../store/layoutStore';
 import { cpCamera } from '../cp-workspace/renderer/cpCameraRegistry';
-import { bottomAnnotationZ, isImageAnnotation, type CanvasAnnotation } from '../cp-workspace/annotations/annotation';
+import {
+  bottomAnnotationZ,
+  isImageAnnotation,
+  type CanvasAnnotation,
+} from '../cp-workspace/annotations/annotation';
 import {
   createCpSuppressionRegion,
   DETECT_SUPPRESSED_CHECK_CLASSES,
@@ -76,13 +92,7 @@ import { IconButton } from './ui/IconButton';
 import './CpDetectImportModal.css';
 
 type BusyState =
-  | 'loading_model'
-  | 'opening'
-  | 'rectifying'
-  | 'detecting'
-  | 'solving'
-  | 'importing'
-  | null;
+  'loading_model' | 'opening' | 'rectifying' | 'detecting' | 'solving' | 'importing' | null;
 type ModalStage = 'upload' | 'confirm' | 'crop' | 'detecting' | 'review';
 
 /**
@@ -276,7 +286,12 @@ type SolvePhase =
    */
   | { kind: 'cancelled' }
   /** The solver reached a verdict. `fold` is non-null only when it accepted. */
-  | { kind: 'settled'; outcome: CpExactSolveOutcome; fold: Record<string, unknown> | null; previewFold?: Record<string, unknown> | null }
+  | {
+      kind: 'settled';
+      outcome: CpExactSolveOutcome;
+      fold: Record<string, unknown> | null;
+      previewFold?: Record<string, unknown> | null;
+    }
   /**
    * The solve could not run at all — a dead worker, not one of the solver's
    * endings. Separate from `settled` so a bridge failure is never reported as a
@@ -321,7 +336,8 @@ export function CpDetectImportModal() {
   const [busy, setBusy] = useState<BusyState>(null);
   const [error, setError] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
-  const [previewOverlays, setPreviewOverlays] = useState<PreviewOverlayState>(DEFAULT_PREVIEW_OVERLAYS);
+  const [previewOverlays, setPreviewOverlays] =
+    useState<PreviewOverlayState>(DEFAULT_PREVIEW_OVERLAYS);
   /**
    * Distinguishes one detection's solve from the next one's in the run registry.
    *
@@ -484,44 +500,49 @@ export function CpDetectImportModal() {
     resetSession();
   }, [busy, canClose, canvasImage, recognition, resetSession, rightsConfirmed, source, stopSolve]);
 
-  const loadImageFile = useCallback(async (file: OpenBinaryFileResult, from: CpDetectImageSource) => {
-    const nextSource = await sourceImageFromFile(file, t);
-    if (from !== 'canvas-suggestion') {
-      setCanvasImage((previous) => {
-        if (previous) {
-          useCpDetectSuggestionStore.getState().setSuggestionState(previous.annotationId, 'pending');
-        }
-        return null;
+  const loadImageFile = useCallback(
+    async (file: OpenBinaryFileResult, from: CpDetectImageSource) => {
+      const nextSource = await sourceImageFromFile(file, t);
+      if (from !== 'canvas-suggestion') {
+        setCanvasImage((previous) => {
+          if (previous) {
+            useCpDetectSuggestionStore
+              .getState()
+              .setSuggestionState(previous.annotationId, 'pending');
+          }
+          return null;
+        });
+      }
+      setSource((previous) => {
+        if (previous?.url) URL.revokeObjectURL(previous.url);
+        return nextSource;
       });
-    }
-    setSource((previous) => {
-      if (previous?.url) URL.revokeObjectURL(previous.url);
-      return nextSource;
-    });
-    setQuad(null);
-    setRectified(null);
-    setRecognition(null);
-    setPhase(NOT_ATTEMPTED);
-    setRightsConfirmed(false);
-    setPreviewOverlays(DEFAULT_PREVIEW_OVERLAYS);
+      setQuad(null);
+      setRectified(null);
+      setRecognition(null);
+      setPhase(NOT_ATTEMPTED);
+      setRightsConfirmed(false);
+      setPreviewOverlays(DEFAULT_PREVIEW_OVERLAYS);
 
-    // The rights gate is on screen from here. Rectifying underneath it is
-    // local work in the worker — the image never leaves the device — and it
-    // means the crop step is ready the moment Continue is pressed.
-    const client = await getCpDetectClient();
-    setBusy('rectifying');
-    const auto = await whileCpDetectClientAlive(
-      client.autoRectifyImage(nextSource.image, DETECT_IMAGE_SIZE)
-    );
-    setRectified(auto);
-    setQuad(auto.report.detected_source_quad ?? auto.report.source_quad);
-    // Funnel step two, with the auto-crop's own success as a property: whether
-    // it found the paper. No image data, size or filename.
-    track('cp detect image loaded', {
-      source: from,
-      paper_found: auto.report.detected_source_quad != null,
-    });
-  }, [t]);
+      // The rights gate is on screen from here. Rectifying underneath it is
+      // local work in the worker — the image never leaves the device — and it
+      // means the crop step is ready the moment Continue is pressed.
+      const client = await getCpDetectClient();
+      setBusy('rectifying');
+      const auto = await whileCpDetectClientAlive(
+        client.autoRectifyImage(nextSource.image, DETECT_IMAGE_SIZE)
+      );
+      setRectified(auto);
+      setQuad(auto.report.detected_source_quad ?? auto.report.source_quad);
+      // Funnel step two, with the auto-crop's own success as a property: whether
+      // it found the paper. No image data, size or filename.
+      track('cp detect image loaded', {
+        source: from,
+        paper_found: auto.report.detected_source_quad != null,
+      });
+    },
+    [t]
+  );
 
   const chooseImage = useCallback(async () => {
     setBusy('opening');
@@ -546,7 +567,9 @@ export function CpDetectImportModal() {
       setError(null);
       try {
         if (!isSupportedImageFile(file)) {
-          throw new Error(t('errors:cpDetectImport.unsupportedImage', 'Use a PNG, JPEG, or WebP image.'));
+          throw new Error(
+            t('errors:cpDetectImport.unsupportedImage', 'Use a PNG, JPEG, or WebP image.')
+          );
         }
         await loadImageFile(await openBinaryFileFromBrowserFile(file), 'drop');
       } catch (caught) {
@@ -666,14 +689,20 @@ export function CpDetectImportModal() {
       setSolveTargetId(targetId);
       try {
         const result = await runCpExactSolve(recognized.solveInput, {
-          timeoutSeconds: 'pixel_evidence' in recognized.manifest.outputs
-            ? Math.min(25, Math.max(0, 60 - (performance.now() - startedAt) / 1000))
-            : 25,
+          timeoutSeconds:
+            'pixel_evidence' in recognized.manifest.outputs
+              ? Math.min(25, Math.max(0, 60 - (performance.now() - startedAt) / 1000))
+              : 25,
           recognitionFallback: true,
           run: { kind: 'detect-import', targetId },
           onStage: (stage) => setPhase({ kind: 'solving', stage }),
         });
-        setPhase({ kind: 'settled', outcome: result.outcome, fold: result.fold, previewFold: result.previewFold });
+        setPhase({
+          kind: 'settled',
+          outcome: result.outcome,
+          fold: result.fold,
+          previewFold: result.previewFold,
+        });
         publishDetectionResult(source, recognized, foldJsonOf(result.fold) ?? recognized.foldJson);
       } catch (caught) {
         // Stop is not a failure, and must not leave an error line behind saying
@@ -733,7 +762,11 @@ export function CpDetectImportModal() {
             junctionSource: 'dense-model',
             model: model.active,
             manifestUrl: model.active.manifest_url,
-            ...(source ? { highResolutionSource: { image: source.image, quad: rectified.report.source_quad } } : {}),
+            ...(source
+              ? {
+                  highResolutionSource: { image: source.image, quad: rectified.report.source_quad },
+                }
+              : {}),
           },
           proxy((progress: CpDetectModelDownloadProgress) => setModelProgress(progress))
         )
@@ -743,7 +776,10 @@ export function CpDetectImportModal() {
         setModel((current) => (current ? { ...current, installed: true } : current));
         track('cp detect model downloaded', { source: 'first-run' });
       }
-      track('cp detect completed', { succeeded: true, ...detectRuntimeProperties(recognized.runtime) });
+      track('cp detect completed', {
+        succeeded: true,
+        ...detectRuntimeProperties(recognized.runtime),
+      });
     } catch (caught) {
       const failure = cpDetectError(caught);
       setError(failure.message);
@@ -777,7 +813,8 @@ export function CpDetectImportModal() {
   const partialFoldJson = useMemo(
     () =>
       recognition && phase.kind === 'settled' && phase.outcome.kind === 'timeout'
-        ? foldJsonOf(phase.previewFold ?? null) ?? foldJsonWithMovedVertices(recognition.foldJson, phase.outcome.partialMovedVertices)
+        ? (foldJsonOf(phase.previewFold ?? null) ??
+          foldJsonWithMovedVertices(recognition.foldJson, phase.outcome.partialMovedVertices))
         : null,
     [phase, recognition]
   );
@@ -796,13 +833,15 @@ export function CpDetectImportModal() {
   const improvedFoldJson = useMemo(
     () =>
       recognition && phase.kind === 'settled' && phase.outcome.kind === 'ambiguous'
-        ? foldJsonOf(phase.previewFold ?? null) ?? foldJsonWithMovedVertices(recognition.foldJson, phase.outcome.movedVertices)
+        ? (foldJsonOf(phase.previewFold ?? null) ??
+          foldJsonWithMovedVertices(recognition.foldJson, phase.outcome.movedVertices))
         : null,
     [phase, recognition]
   );
 
   const importModes = useMemo(
-    () => availableImportModes(topology, phase, partialFoldJson !== null, improvedFoldJson !== null),
+    () =>
+      availableImportModes(topology, phase, partialFoldJson !== null, improvedFoldJson !== null),
     [improvedFoldJson, partialFoldJson, phase, topology]
   );
   const primaryMode = importModes.primary;
@@ -823,13 +862,7 @@ export function CpDetectImportModal() {
   const addDetection = useCallback(
     async (mode: ImportMode) => {
       if (!recognition || !source) return;
-      const foldJson = importFoldJson(
-        mode,
-        recognition,
-        phase,
-        partialFoldJson,
-        improvedFoldJson
-      );
+      const foldJson = importFoldJson(mode, recognition, phase, partialFoldJson, improvedFoldJson);
       if (!foldJson) return;
       setBusy('importing');
       setError(null);
@@ -866,7 +899,10 @@ export function CpDetectImportModal() {
         if (!merged) {
           throw new Error(
             useWorkspaceStore.getState().oristudioCpError ??
-              t('errors:cpDetectImport.addFailed', 'The detected crease pattern could not be added.')
+              t(
+                'errors:cpDetectImport.addFailed',
+                'The detected crease pattern could not be added.'
+              )
           );
         }
         const paper = lastOristudioCpImportAddPlacement()?.bounds ?? null;
@@ -936,7 +972,9 @@ export function CpDetectImportModal() {
           repair_sites: repairSiteBucket(topology),
         });
         if (canvasImage) {
-          useCpDetectSuggestionStore.getState().setSuggestionState(canvasImage.annotationId, 'accepted');
+          useCpDetectSuggestionStore
+            .getState()
+            .setSuggestionState(canvasImage.annotationId, 'accepted');
         }
         setOpen(false);
         // Same reset as `close`: a successful add ends the session, so the next
@@ -991,12 +1029,19 @@ export function CpDetectImportModal() {
   const canChooseImage = model !== null && busy === null && !modelUpdating;
   // The solve has its own row, which names the stage rather than saying "busy".
   const downloading =
-    busy === 'detecting' && modelProgress !== null && modelProgress.total > 0 && modelProgress.loaded < modelProgress.total;
+    busy === 'detecting' &&
+    modelProgress !== null &&
+    modelProgress.total > 0 &&
+    modelProgress.loaded < modelProgress.total;
   const status = downloading
-    ? t('dialogs:cpDetectImport.busy.downloadingModel', 'Downloading the detector — {{loaded}} of {{total}}', {
-        loaded: formatModelSize(modelProgress.loaded),
-        total: formatModelSize(modelProgress.total),
-      })
+    ? t(
+        'dialogs:cpDetectImport.busy.downloadingModel',
+        'Downloading the detector — {{loaded}} of {{total}}',
+        {
+          loaded: formatModelSize(modelProgress.loaded),
+          total: formatModelSize(modelProgress.total),
+        }
+      )
     : busy && busy !== 'solving'
       ? busyLabel(t, busy)
       : null;
@@ -1032,7 +1077,12 @@ export function CpDetectImportModal() {
             </p>
             {source && <p>{source.name}</p>}
           </div>
-          <IconButton title={t('common:close', 'Close')} size="sm" onClick={close} disabled={!canClose}>
+          <IconButton
+            title={t('common:close', 'Close')}
+            size="sm"
+            onClick={close}
+            disabled={!canClose}
+          >
             <X size={15} />
           </IconButton>
         </header>
@@ -1055,7 +1105,9 @@ export function CpDetectImportModal() {
               <ImagePlus size={16} />
               {t('dialogs:cpDetectImport.chooseImage', 'Choose Image')}
             </Button>
-            <div className="cp-detect-modal__drop-hint">{t('dialogs:cpDetectImport.dropImageHere', 'Drop image here')}</div>
+            <div className="cp-detect-modal__drop-hint">
+              {t('dialogs:cpDetectImport.dropImageHere', 'Drop image here')}
+            </div>
             {/* No model line here. Which detector is installed, and how big the
                 first download is, are the crop step's business — that is where
                 Detect is the next press. Asked for an image, the user does not
@@ -1076,7 +1128,11 @@ export function CpDetectImportModal() {
 
         {stage === 'confirm' && cropSource && (
           <CpDetectRightsConfirmation
-            image={{ url: cropSource.url, width: cropSource.image.width, height: cropSource.image.height }}
+            image={{
+              url: cropSource.url,
+              width: cropSource.image.width,
+              height: cropSource.image.height,
+            }}
             busy={busy !== null}
             status={status}
             error={error}
@@ -1092,13 +1148,23 @@ export function CpDetectImportModal() {
                 <ImagePlus size={14} />
                 {t('dialogs:cpDetectImport.chooseImage', 'Choose Image')}
               </Button>
-              <Button size="sm" variant="primary" onClick={runDetection} disabled={!rectified || busy !== null}>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={runDetection}
+                disabled={!rectified || busy !== null}
+              >
                 <Play size={14} />
                 {t('dialogs:cpDetectImport.detect', 'Detect')}
               </Button>
             </div>
 
-            <CpDetectModelLine model={model} progress={modelProgress} updating={modelUpdating} onUpdate={() => void updateModel()} />
+            <CpDetectModelLine
+              model={model}
+              progress={modelProgress}
+              updating={modelUpdating}
+              onUpdate={() => void updateModel()}
+            />
 
             {/* No "Rectifying crop" row here: it is over in a blink and a row
                 that appears above the grid shoves the crop and the result down
@@ -1121,7 +1187,11 @@ export function CpDetectImportModal() {
 
               <section className="cp-detect-modal__pane">
                 <h3>{t('dialogs:cpDetectImport.rectified', 'Rectified')}</h3>
-                {rectified ? <CanvasImage key={identityOf(rectified.image)} image={rectified.image} /> : <div className="cp-detect-modal__empty" />}
+                {rectified ? (
+                  <CanvasImage key={identityOf(rectified.image)} image={rectified.image} />
+                ) : (
+                  <div className="cp-detect-modal__empty" />
+                )}
               </section>
             </div>
           </>
@@ -1238,7 +1308,11 @@ export function CpDetectImportModal() {
             <div className="cp-detect-modal__review-grid">
               <section className="cp-detect-modal__pane">
                 <h3>{t('dialogs:cpDetectImport.rectified', 'Rectified')}</h3>
-                {rectified ? <CanvasImage key={identityOf(rectified.image)} image={rectified.image} /> : <div className="cp-detect-modal__empty" />}
+                {rectified ? (
+                  <CanvasImage key={identityOf(rectified.image)} image={rectified.image} />
+                ) : (
+                  <div className="cp-detect-modal__empty" />
+                )}
               </section>
 
               <section className="cp-detect-modal__pane">
@@ -1246,13 +1320,19 @@ export function CpDetectImportModal() {
                   <h3>{t('dialogs:cpDetectImport.detected', 'Detected')}</h3>
                   <CompilerPreviewControls
                     overlay={previewOverlays}
-                    hasInferred={foldPreview?.edgeProvenance.some(edgeHasInferredProvenance) ?? false}
+                    hasInferred={
+                      foldPreview?.edgeProvenance.some(edgeHasInferredProvenance) ?? false
+                    }
                     hasAssignments={compilerOverlay.assignmentEdgeIds.size > 0}
                     onToggle={togglePreviewOverlay}
                   />
                 </div>
                 {foldPreview ? (
-                  <FoldPreview preview={foldPreview} overlay={previewOverlays} compilerOverlay={compilerOverlay} />
+                  <FoldPreview
+                    preview={foldPreview}
+                    overlay={previewOverlays}
+                    compilerOverlay={compilerOverlay}
+                  />
                 ) : (
                   <div className="cp-detect-modal__empty" />
                 )}
@@ -1260,7 +1340,6 @@ export function CpDetectImportModal() {
             </div>
           </>
         )}
-
       </div>
     </div>
   );
@@ -1434,7 +1513,8 @@ async function sourceImageFromFile(file: OpenBinaryFileResult, t: TFunction): Pr
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d');
-    if (!context) throw new Error(t('errors:cpDetectImport.canvasUnavailable', 'Canvas 2D is unavailable'));
+    if (!context)
+      throw new Error(t('errors:cpDetectImport.canvasUnavailable', 'Canvas 2D is unavailable'));
     context.drawImage(bitmap, 0, 0, width, height);
     bitmap.close?.();
     return {
@@ -1481,10 +1561,14 @@ async function binaryFileFromCanvasImage(
     canvas.width = sw;
     canvas.height = sh;
     const context = canvas.getContext('2d');
-    if (!context) throw new Error(t('errors:cpDetectImport.canvasUnavailable', 'Canvas 2D is unavailable'));
+    if (!context)
+      throw new Error(t('errors:cpDetectImport.canvasUnavailable', 'Canvas 2D is unavailable'));
     context.drawImage(bitmap, sx, sy, sw, sh, 0, 0, sw, sh);
-    const cropped = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-    if (!cropped) throw new Error(t('errors:cpDetectImport.canvasUnavailable', 'Canvas 2D is unavailable'));
+    const cropped = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/png')
+    );
+    if (!cropped)
+      throw new Error(t('errors:cpDetectImport.canvasUnavailable', 'Canvas 2D is unavailable'));
     return {
       bytes: new Uint8Array(await cropped.arrayBuffer()),
       name: t('dialogs:cpDetectImport.canvasImageName', 'Canvas image'),
@@ -1617,7 +1701,10 @@ function edgeIdAt(preview: FoldPreviewData, index: number): number {
 }
 
 function edgeIsInferred(preview: FoldPreviewData, index: number): boolean {
-  return preview.edgeSources[index] === 'inferred' || edgeHasInferredProvenance(preview.edgeProvenance[index] ?? []);
+  return (
+    preview.edgeSources[index] === 'inferred' ||
+    edgeHasInferredProvenance(preview.edgeProvenance[index] ?? [])
+  );
 }
 
 function edgeHasInferredProvenance(provenance: string[]): boolean {
@@ -1644,7 +1731,8 @@ function compilerPreviewOverlay(report: CpDetectDecodeReport | null): CompilerPr
   const compilerReport = cpDetectCompilerReport(report);
   if (!compilerReport) return { assignmentEdgeIds };
   if (!compilerOutputWasEmitted(compilerReport)) return { assignmentEdgeIds };
-  const decisions = (compilerReport as { assignments?: { decisions?: unknown[] } }).assignments?.decisions ?? [];
+  const decisions =
+    (compilerReport as { assignments?: { decisions?: unknown[] } }).assignments?.decisions ?? [];
   for (const decision of decisions) {
     if (!decision || typeof decision !== 'object') continue;
     const record = decision as { edge_id?: unknown; provenance?: unknown };
@@ -1689,7 +1777,9 @@ function candidateTopology(recognition: CpDetectRecognizeResult): CandidateTopol
   ]);
   return {
     repairSites:
-      flagged.size + combinatorial.degenerate_edges.length + combinatorial.unmodeled_crossings.length,
+      flagged.size +
+      combinatorial.degenerate_edges.length +
+      combinatorial.unmodeled_crossings.length,
     blocked: false,
   };
 }
@@ -1851,9 +1941,7 @@ function verdictTone(topology: CandidateTopology | null, phase: SolvePhase): str
     // The tone follows the *check*, not the acceptance: an ambiguous solve leaves
     // the preview looking solved while every angle marker survives, and a green
     // border over that is the screen agreeing with the wrong reading.
-    return cpSolveMeetsFoldabilityCheck(cpSolveCompletion(phase.outcome))
-      ? 'exact'
-      : 'improved';
+    return cpSolveMeetsFoldabilityCheck(cpSolveCompletion(phase.outcome)) ? 'exact' : 'improved';
   }
   // A stop is not a failure and is not toned like one: the user asked for it,
   // and the candidate underneath is exactly as repairable as it was.
@@ -1935,7 +2023,9 @@ function verdictMessage(
   if (phase.kind === 'settled' || phase.kind === 'errored') {
     const reason = phase.kind === 'settled' ? primaryCpExactSolveReason(phase.outcome) : null;
     const candidate =
-      phase.kind === 'settled' && phase.outcome.kind === 'rejected' ? phase.outcome.candidate : null;
+      phase.kind === 'settled' && phase.outcome.kind === 'rejected'
+        ? phase.outcome.candidate
+        : null;
     return [
       reason ? cpExactSolveReasonLabel(t, reason, candidate) : null,
       partialVertices === null

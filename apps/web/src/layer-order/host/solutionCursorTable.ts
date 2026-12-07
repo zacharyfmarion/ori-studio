@@ -181,7 +181,12 @@ function stepByKey(by: LayerStepBy): string {
   return by === 'layer_order' ? by : by.picture;
 }
 
-export function createSolutionCursorTable<Target, World, Mark, Opened extends SolutionCursorOpening>(
+export function createSolutionCursorTable<
+  Target,
+  World,
+  Mark,
+  Opened extends SolutionCursorOpening,
+>(
   host: SolutionCursorHost<Target, World, Mark, Opened>
 ): SolutionCursorTable<Target, World, Mark, Opened> {
   /** A place, by the key of what it was read by. */
@@ -287,7 +292,10 @@ export function createSolutionCursorTable<Target, World, Mark, Opened extends So
 
   /** While a cursor is kept: let it go when a Layer order dialog opens, or as its host says. */
   const watchWhileKept = (): (() => void) => {
-    const stops = [onLayerOrderDialogOpen(() => drop()), ...(host.whileKept ? [host.whileKept(() => drop())] : [])];
+    const stops = [
+      onLayerOrderDialogOpen(() => drop()),
+      ...(host.whileKept ? [host.whileKept(() => drop())] : []),
+    ];
     return () => {
       for (const stop of stops) stop();
     };
@@ -300,9 +308,15 @@ export function createSolutionCursorTable<Target, World, Mark, Opened extends So
     world: World,
     selected: string | null | undefined
   ): target is Target =>
-    holdsAsKept(kept, target) && host.heldIn(kept.mark, target, world) && (selected === undefined || selected === kept.id);
+    holdsAsKept(kept, target) &&
+    host.heldIn(kept.mark, target, world) &&
+    (selected === undefined || selected === kept.id);
 
-  const settle = (find: (id: string) => Target | undefined, world: World, selected?: string | null) => {
+  const settle = (
+    find: (id: string) => Target | undefined,
+    world: World,
+    selected?: string | null
+  ) => {
     if (!held) {
       // A rested place goes on the same terms, but has no one to ask again.
       if (rest && !stillKept(rest, find(rest.id), world, selected)) drop();
@@ -335,7 +349,13 @@ export function createSolutionCursorTable<Target, World, Mark, Opened extends So
 
   const table: SolutionCursorTable<Target, World, Mark, Opened> = {
     place(target) {
-      const known = held ? (inStep(held, target) ? held.place : null) : rest && holdsAsKept(rest, target) ? rest.place : null;
+      const known = held
+        ? inStep(held, target)
+          ? held.place
+          : null
+        : rest && holdsAsKept(rest, target)
+          ? rest.place
+          : null;
       return known && known.by === stepByKey(host.stepBy(target)) ? known.value : null;
     },
 
@@ -343,9 +363,17 @@ export function createSolutionCursorTable<Target, World, Mark, Opened extends So
 
     begin(target, world) {
       const id = host.idOf(target);
-      if (held && (held.id !== id || !inStep(held, target) || !host.heldIn(held.mark, target, world))) drop();
+      if (
+        held &&
+        (held.id !== id || !inStep(held, target) || !host.heldIn(held.mark, target, world))
+      )
+        drop();
       // A rested place for another thing, or for what this one no longer holds, is let go too.
-      if (rest && (rest.id !== id || !holdsAsKept(rest, target) || !host.heldIn(rest.mark, target, world))) drop();
+      if (
+        rest &&
+        (rest.id !== id || !holdsAsKept(rest, target) || !host.heldIn(rest.mark, target, world))
+      )
+        drop();
       let mine: Held | null = held;
       if (mine) mine.stepping = true;
       stopIdleClock();
@@ -381,7 +409,10 @@ export function createSolutionCursorTable<Target, World, Mark, Opened extends So
           }
           const cursor = mine;
           const by = host.stepBy(target);
-          const answer = await cursor.cursor.step(direction, by, { ...(signal ? { signal } : {}), tries });
+          const answer = await cursor.cursor.step(direction, by, {
+            ...(signal ? { signal } : {}),
+            tries,
+          });
           // The press was given up on while the engine answered (its host's engine lost under it):
           // a session that moved shows an order its thing will never take.
           if (over && answer.outcome === 'moved') {
@@ -391,7 +422,10 @@ export function createSolutionCursorTable<Target, World, Mark, Opened extends So
           switch (answer.outcome) {
             case 'moved':
               moved = true;
-              landing = { by: stepByKey(by), value: { position: answer.position, counted: answer.counted } };
+              landing = {
+                by: stepByKey(by),
+                value: { position: answer.position, counted: answer.counted },
+              };
               break;
             case 'end': {
               // Nothing moved: where it stands is known now, for the readout, and that way is proved
@@ -469,7 +503,11 @@ export function createSolutionCursorTable<Target, World, Mark, Opened extends So
  * solutions found so far, not their rank. A stepper through a fixed order
  * waits at either end rather than wrapping round.
  */
-export function solutionPlaceEnds(place: SolutionPlace): { first: boolean; last: boolean; only: boolean } {
+export function solutionPlaceEnds(place: SolutionPlace): {
+  first: boolean;
+  last: boolean;
+  only: boolean;
+} {
   return layerPositionEnds(place.position, place.ended);
 }
 
@@ -515,7 +553,9 @@ export type LayerOrderSolutionPress =
   | { status: 'blocked' };
 
 /** What a press whose step moved nothing comes to. Nothing changed, however it ended. */
-export function solutionPressOf(answer: Exclude<LayerOrderSolutionStep, { outcome: 'moved' }>): LayerOrderSolutionPress {
+export function solutionPressOf(
+  answer: Exclude<LayerOrderSolutionStep, { outcome: 'moved' }>
+): LayerOrderSolutionPress {
   switch (answer.outcome) {
     case 'end':
       // Proved (E9), however far the count got: the cursor marks that way as ended.

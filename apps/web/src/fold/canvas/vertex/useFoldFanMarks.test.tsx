@@ -18,8 +18,24 @@ import type { FoldVertexPreview } from './useFoldVertexStep';
 
 const scene = flatSquareScene();
 const index = foldPickIndex(scene, null, []);
-const summary = { step: 1, sheet: [[0, 0], [1, 0], [1, 1], [0, 1]] } as unknown as FoldStateSummary;
-const view = { cursorId: 'fstep-1', summary, scene, index, landmarks: null, marks: [], markPoints: [] } as unknown as FoldStateView;
+const summary = {
+  step: 1,
+  sheet: [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+  ],
+} as unknown as FoldStateSummary;
+const view = {
+  cursorId: 'fstep-1',
+  summary,
+  scene,
+  index,
+  landmarks: null,
+  marks: [],
+  markPoints: [],
+} as unknown as FoldStateView;
 
 const NO_PREVIEW = {
   candidates: null,
@@ -39,7 +55,13 @@ const NO_PREVIEW = {
   extent: null,
 } as FoldToolPreview;
 
-const corner = (x: number, y: number): FoldPick => ({ kind: 'point', provenance: 'vertex', sheet: [x, y], mark: null, scene: { x, y } });
+const corner = (x: number, y: number): FoldPick => ({
+  kind: 'point',
+  provenance: 'vertex',
+  sheet: [x, y],
+  mark: null,
+  scene: { x, y },
+});
 const free = (x: number, y: number, pane: 'folded' | 'crease-pattern' = 'folded'): FoldPick => ({
   kind: 'free',
   pane,
@@ -52,9 +74,23 @@ let host: HTMLDivElement;
 let root: Root;
 let seen: { fan: FoldFanMarks | null; paint: FoldCanvasPaint } | null;
 
-function Harness({ tools, preview = NO_PREVIEW }: { tools: FoldToolState; preview?: FoldToolPreview }) {
+function Harness({
+  tools,
+  preview = NO_PREVIEW,
+}: {
+  tools: FoldToolState;
+  preview?: FoldToolPreview;
+}) {
   const fan = useFoldFanMarks(index, tools);
-  const paint = useFoldCanvasPaint(view, preview, FOLD_PANE_DISPLAY_DEFAULT, null, null, null, fan?.pending ?? null);
+  const paint = useFoldCanvasPaint(
+    view,
+    preview,
+    FOLD_PANE_DISPLAY_DEFAULT,
+    [],
+    null,
+    null,
+    fan?.pending ?? null
+  );
   useEffect(() => {
     seen = { fan, paint };
   });
@@ -84,7 +120,9 @@ const ear = (picks: readonly FoldPick[], extra: Partial<FoldToolState> = {}): Fo
 });
 
 const diagramLines = (paint: FoldCanvasPaint) =>
-  (paint.folded.scene?.items ?? []).flatMap((item) => (item.kind === 'line' && item.role.startsWith('diagram') ? [item.role] : []));
+  (paint.folded.scene?.items ?? []).flatMap((item) =>
+    item.kind === 'line' && item.role.startsWith('diagram') ? [item.role] : []
+  );
 
 describe('a rabbit ear’s marks from its clicks', () => {
   it('draws nothing before the third corner, then the three creases to the corners, pending, on both panes', () => {
@@ -95,7 +133,11 @@ describe('a rabbit ear’s marks from its clicks', () => {
 
     render(ear(CORNERS));
     // In the paper's diagram pen of the way they fold — a valley ear's are valley.
-    expect(diagramLines(seen!.paint)).toEqual(['diagram-valley', 'diagram-valley', 'diagram-valley']);
+    expect(diagramLines(seen!.paint)).toEqual([
+      'diagram-valley',
+      'diagram-valley',
+      'diagram-valley',
+    ]);
     const instruction = seen?.paint.creasePattern.lines?.instruction ?? [];
     expect(instruction).toHaveLength(3);
     expect(instruction.every((line) => line.letter === 'valley')).toBe(true);
@@ -105,12 +147,21 @@ describe('a rabbit ear’s marks from its clicks', () => {
 
     // A mountain ear's, in the other pen.
     render(ear(CORNERS, { vertexDirection: 'mountain' }));
-    expect(diagramLines(seen!.paint)).toEqual(['diagram-mountain', 'diagram-mountain', 'diagram-mountain']);
-    expect(seen?.paint.creasePattern.lines?.instruction.every((line) => line.letter === 'mountain')).toBe(true);
+    expect(diagramLines(seen!.paint)).toEqual([
+      'diagram-mountain',
+      'diagram-mountain',
+      'diagram-mountain',
+    ]);
+    expect(
+      seen?.paint.creasePattern.lines?.instruction.every((line) => line.letter === 'mountain')
+    ).toBe(true);
   });
 
   it('leaves the crease pattern to the landed fold once it has landed', () => {
-    const landed = { ...NO_PREVIEW, landed: { scene, summary, added: new Set<number>() } } as FoldToolPreview;
+    const landed = {
+      ...NO_PREVIEW,
+      landed: { scene, summary, added: new Set<number>() },
+    } as FoldToolPreview;
     render(ear([...CORNERS, free(0.3, 0.3)]), landed);
     expect(seen?.paint.creasePattern.lines?.instruction).toEqual([]);
     // The folded pane keeps them: the paper is drawn with them until the fold is committed.
@@ -144,21 +195,51 @@ describe('a rabbit ear’s marks from its clicks', () => {
       layers: 1,
     } satisfies FoldVertexPreview;
     // The paper that stays picked; the engine's answer on its way: the pending three.
-    render(ear([...CORNERS, free(0.3, 0.3)]), { ...NO_PREVIEW, vertex: { ...vertex, base: null, emergent: null, fourths: [] } });
-    expect(diagramLines(seen!.paint)).toEqual(['diagram-valley', 'diagram-valley', 'diagram-valley']);
+    render(ear([...CORNERS, free(0.3, 0.3)]), {
+      ...NO_PREVIEW,
+      vertex: { ...vertex, base: null, emergent: null, fourths: [] },
+    });
+    expect(diagramLines(seen!.paint)).toEqual([
+      'diagram-valley',
+      'diagram-valley',
+      'diagram-valley',
+    ]);
     // Described: its three given creases the direction's way and the fourth taken the other — each once.
     render(ear([...CORNERS, free(0.3, 0.3)]), { ...NO_PREVIEW, vertex });
-    expect(diagramLines(seen!.paint)).toEqual(['diagram-valley', 'diagram-valley', 'diagram-valley', 'diagram-mountain']);
+    expect(diagramLines(seen!.paint)).toEqual([
+      'diagram-valley',
+      'diagram-valley',
+      'diagram-valley',
+      'diagram-mountain',
+    ]);
   });
 
   it('lights the region under the pointer while the paper that stays is picked, and the one picked after', () => {
     render(ear(CORNERS));
     const regions = seen?.fan?.regions;
     if (!regions) throw new Error('no regions');
-    const inks: FoldOverlayInks = { accent: [0, 0, 1, 1], mark: [0, 0, 0, 1], outline: [1, 1, 1, 1], selection: [1, 0.8, 0.4, 1] };
-    const hit = (pick: FoldPick | null, pane: 'folded' | 'crease-pattern' = 'folded'): FoldHit => ({ pane, at: { x: 0, y: 0 }, pick });
+    const inks: FoldOverlayInks = {
+      accent: [0, 0, 1, 1],
+      mark: [0, 0, 0, 1],
+      outline: [1, 1, 1, 1],
+      selection: [1, 0.8, 0.4, 1],
+    };
+    const hit = (pick: FoldPick | null, pane: 'folded' | 'crease-pattern' = 'folded'): FoldHit => ({
+      pane,
+      at: { x: 0, y: 0 },
+      pick,
+    });
     const overlay = (pane: 'folded' | 'crease-pattern', hovered: FoldHit | null) =>
-      foldPaneOverlay({ pane, scene, picks: [], hovered, freeFrom: null, marks: [], inks, regions: regions[pane] });
+      foldPaneOverlay({
+        pane,
+        scene,
+        picks: [],
+        hovered,
+        freeFrom: null,
+        marks: [],
+        inks,
+        regions: regions[pane],
+      });
     // Nothing picked, nothing under the pointer: nothing lit.
     expect(regions.folded.picked).toBeNull();
     expect(overlay('folded', null).fills).toBeNull();
@@ -168,9 +249,13 @@ describe('a rabbit ear’s marks from its clicks', () => {
     expect(lit?.count).toBeGreaterThan(0);
     expect(lit?.color[3]).toBeCloseTo(0.26, 6);
     // Off the paper: no region.
-    expect(regions.folded.at(hit({ kind: 'free', pane: 'folded', scene: { x: 2, y: 2 }, sheet: null }))).toBeNull();
+    expect(
+      regions.folded.at(hit({ kind: 'free', pane: 'folded', scene: { x: 2, y: 2 }, sheet: null }))
+    ).toBeNull();
     // On the crease pattern too.
-    expect(regions['crease-pattern'].at(hit(free(0.9, 0.6, 'crease-pattern'), 'crease-pattern'))).toBe(2);
+    expect(
+      regions['crease-pattern'].at(hit(free(0.9, 0.6, 'crease-pattern'), 'crease-pattern'))
+    ).toBe(2);
 
     // Picked: lit brighter, and another under the pointer lit as well.
     render(ear([...CORNERS, free(0.3, 0.3)]));
@@ -188,7 +273,8 @@ describe('a rabbit ear’s marks from its clicks', () => {
       regions: picked?.folded,
     }).fills;
     const alphas = new Set<number>();
-    for (let k = 3; k < (both?.color.length ?? 0); k += 4) alphas.add(Number(both!.color[k]!.toFixed(2)));
+    for (let k = 3; k < (both?.color.length ?? 0); k += 4)
+      alphas.add(Number(both!.color[k]!.toFixed(2)));
     expect([...alphas].sort()).toEqual([0.26, 0.42]);
   });
 

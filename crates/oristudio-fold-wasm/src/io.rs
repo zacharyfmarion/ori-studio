@@ -32,7 +32,7 @@
 //!   import is, so its ‹ n of m › is an import's; the `collapse` step stores
 //!   the stretches it changed and the order, and is derived from its parent
 //!   again on every replay (`implementation-plans/fold-collapse-existing-creases.md`).
-//! - **Send to Edit and the FOLD export** ([`export`]): `fold_cp_to_model`
+//! - **Send to Edit and the FOLD export** ([`export`]): `fold_cp_to_edit_model`
 //!   through the kernel's FOLD writer, as Edit opens it; and a path's states
 //!   as one FOLD file (`oristudio_fold::fold_file`).
 //!
@@ -53,6 +53,12 @@
 //!   sheet-point witness, as FOLD `faceOrders` triples
 //!   ([`oristudio_fold::WitnessOrder`]).
 //! - **`origin`** is a closed enum, never a file name ([`CpOrigin`]).
+//! - **`turnDeg`**, when the Layer order dialog's Rotate turned the import:
+//!   how far its view turns from the step it lands after.
+//! - **`heldAt`**, when the pattern landed on the flat sheet holding a spot
+//!   picked in Edit (`implementation-plans/hold-still-face.md`, build
+//!   decision 12): that point in the sheet frame, whose face every replay
+//!   holds still in place of the face under the sheet's middle.
 //!
 //! A stored `cp-jump` lands only when its pattern still imports after its
 //! parent and its witnesses still decide one order; otherwise it is refused
@@ -71,12 +77,13 @@ pub mod kernel;
 pub mod reorder;
 pub mod wire;
 
-pub use export::{export_fold, send_to_edit, send_to_edit_text};
+pub use export::{export_fold, send_spatial_to_edit, send_to_edit, send_to_edit_text};
 pub use figure::{EditFigure, import_figure, read_figure};
-pub use imports::{Imports, starting_sheet};
+pub use imports::{Imports, SEARCH_3D_BUDGET_MS, starting_sheet};
 pub use jump::land;
 pub use wire::{
-    AdjustOrder, AdoptedPaper, Collapse, ComponentCount, CpFile, CpFormat, CpJump, CpOrigin,
-    Exported, FigureGap, IoCallError, IoRefusal, JumpOp, Landed, LayerOpening, Limits, Opened,
-    ReorderOp, Reordered, SheetFound, StoredField, Target,
+    AdjustOrder, AdoptedPaper, CarriedOrders, Collapse, ComponentCount, CpFile, CpFormat, CpJump,
+    CpOrigin, Exported, FigureGap, HeldMove, IoCallError, IoRefusal, JumpOp, Landed, LayerHold,
+    LayerOpening, Limits, Opened, OpenedSpatial, ReorderOp, Reordered, SentFolded, SentToEdit,
+    SheetFound, StoredField, Target,
 };

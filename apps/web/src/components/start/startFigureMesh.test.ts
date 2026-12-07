@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { orient, orientSkins } from './startFigureMesh';
-import type { Folded3dSkin } from '../../cp-workspace/folded/folded3dMesh';
+import type { Folded3dSkin } from '../../paper3d/folded3dMesh';
 
 /** The angles the shipped penguin is generated with. */
 const SHIPPED: [number, number, number] = [3.1236, 1.2208, 1.5508];

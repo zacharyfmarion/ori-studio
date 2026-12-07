@@ -1,8 +1,5 @@
 import { foldedFigureBox } from '../adapters/cpFoldedToScene';
-import {
-  annotationAspectLockPolicy,
-  type CanvasAnnotation,
-} from '../annotations/annotation';
+import { annotationAspectLockPolicy, type CanvasAnnotation } from '../annotations/annotation';
 import type { AnnotationBox, AspectLockPolicy } from '../annotations/annotationTransform';
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
 import { selectedCanvasObjectIdOf } from './canvasObjectKinds';
@@ -68,9 +65,7 @@ export interface TransformableCanvasObject {
  * one thing it needed was a deliberate answer from
  * `annotationAspectLockPolicy`, which is now an exhaustive switch.
  */
-export function annotationAsTransformable(
-  annotation: CanvasAnnotation
-): TransformableCanvasObject {
+export function annotationAsTransformable(annotation: CanvasAnnotation): TransformableCanvasObject {
   return {
     id: annotation.id,
     space: 'model',

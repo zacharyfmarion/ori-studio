@@ -340,7 +340,8 @@ const LANE_TESTED_STENCIL = {
 } as const;
 const LANE_SCISSOR = {
   enable: true,
-  box: ((_ctx: unknown, props: StrokeDrawParams) => props.scissorBox) as unknown as createREGL.BoundingBox,
+  box: ((_ctx: unknown, props: StrokeDrawParams) =>
+    props.scissorBox) as unknown as createREGL.BoundingBox,
 } as const;
 
 function makeStrokeCommand(regl: Regl, depthOrdered: boolean, laneTested: boolean) {
@@ -385,11 +386,14 @@ function makeStrokeCommand(regl: Regl, depthOrdered: boolean, laneTested: boolea
     // semi-transparent strokes (e.g. grid lines) composite over the background.
     blend: {
       enable: true,
-      func: { srcRGB: 1, srcAlpha: 1, dstRGB: 'one minus src alpha', dstAlpha: 'one minus src alpha' },
+      func: {
+        srcRGB: 1,
+        srcAlpha: 1,
+        dstRGB: 'one minus src alpha',
+        dstAlpha: 'one minus src alpha',
+      },
     },
-    depth: depthOrdered
-      ? { enable: true, mask: true, func: 'lequal' }
-      : { enable: false },
+    depth: depthOrdered ? { enable: true, mask: true, func: 'lequal' } : { enable: false },
     ...(laneTested ? { stencil: LANE_TESTED_STENCIL, scissor: LANE_SCISSOR } : {}),
     count: 6,
     instances: (_ctx, props) => props.instanceCount,
@@ -422,10 +426,7 @@ function acquireStrokeCommand(regl: Regl, depthOrdered: boolean, laneTested = fa
   };
 }
 
-export function createStrokeProgram(
-  regl: Regl,
-  options: StrokeProgramOptions = {}
-): StrokeProgram {
+export function createStrokeProgram(regl: Regl, options: StrokeProgramOptions = {}): StrokeProgram {
   const { draw, release } = acquireStrokeCommand(regl, !!options.depthOrdered);
   let aBuf: Buffer | null = null;
   let bBuf: Buffer | null = null;
@@ -447,7 +448,10 @@ export function createStrokeProgram(
       // Reuse GPU buffers during spread gestures; buffer(data) resizes only
       // when needed and keeps the WebGL object alive.
       const update = (buffer: Buffer | null, data: Float32Array): Buffer => {
-        if (buffer) { buffer(data); return buffer; }
+        if (buffer) {
+          buffer(data);
+          return buffer;
+        }
         return regl.buffer(data);
       };
       aBuf = update(aBuf, geometry.a);
@@ -455,7 +459,10 @@ export function createStrokeProgram(
       colorBuf = update(colorBuf, geometry.color);
       widthMulBuf = update(widthMulBuf, geometry.widthMul);
       depthBuf = update(depthBuf, geometry.depth ?? new Float32Array(geometry.count));
-      depthEndBuf = update(depthEndBuf, geometry.depthEnd ?? geometry.depth ?? new Float32Array(geometry.count));
+      depthEndBuf = update(
+        depthEndBuf,
+        geometry.depthEnd ?? geometry.depth ?? new Float32Array(geometry.count)
+      );
       dashSlotBuf = update(dashSlotBuf, dashSlots(geometry));
       dashPhaseBuf = update(dashPhaseBuf, geometry.dashPhase ?? new Float32Array(geometry.count));
     },
@@ -467,7 +474,9 @@ export function createStrokeProgram(
       const params = drawParams(props);
       if (!params) return;
       const batch = ranges.flatMap(({ first, count, stencilBit, box }) =>
-        count > 0 ? [{ ...params, firstInstance: first, instanceCount: count, stencilBit, scissorBox: box }] : []
+        count > 0
+          ? [{ ...params, firstInstance: first, instanceCount: count, stencilBit, scissorBox: box }]
+          : []
       );
       if (batch.length === 0) return;
       laneTested ??= acquireStrokeCommand(regl, !!options.depthOrdered, true);
@@ -501,7 +510,10 @@ export function createStrokeProgram(
       !depthEndBuf
     )
       return null;
-    const [slot1, slot2, slot3, slot4, slot5, slot6] = dashTableUniforms(dashPatterns, viewport.dpr);
+    const [slot1, slot2, slot3, slot4, slot5, slot6] = dashTableUniforms(
+      dashPatterns,
+      viewport.dpr
+    );
     return {
       originArr: [view.origin[0], view.origin[1]],
       exArr: [view.ex[0], view.ex[1]],

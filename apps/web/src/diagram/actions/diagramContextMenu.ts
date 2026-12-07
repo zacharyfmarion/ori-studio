@@ -49,8 +49,19 @@ export function diagramStepMenuItems(
         hint: action.hint,
         items: action.options.map((option) =>
           option.checked !== undefined
-            ? { kind: 'radio' as const, id: `${action.id}-${option.id}`, label: option.label, checked: option.checked, onSelect: option.run }
-            : { kind: 'action' as const, id: `${action.id}-${option.id}`, label: option.label, onSelect: option.run }
+            ? {
+                kind: 'radio' as const,
+                id: `${action.id}-${option.id}`,
+                label: option.label,
+                checked: option.checked,
+                onSelect: option.run,
+              }
+            : {
+                kind: 'action' as const,
+                id: `${action.id}-${option.id}`,
+                label: option.label,
+                onSelect: option.run,
+              }
         ),
       });
       continue;
@@ -85,7 +96,9 @@ export function diagramStepMenuItems(
       id: action.id,
       label: action.label,
       icon,
-      shortcut: action.shortcutId ? shortcutLabelForAction(action.shortcutId, shortcuts) : undefined,
+      shortcut: action.shortcutId
+        ? shortcutLabelForAction(action.shortcutId, shortcuts)
+        : undefined,
       disabled: action.disabled,
       hint: action.hint,
       danger: action.danger,

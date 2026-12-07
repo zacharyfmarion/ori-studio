@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { builtInPaperPreset } from '../../lib/paper/paperPresets';
-import { DEFAULT_PAPER_STYLE, PAPER_STYLE_FIELDS, paperStyleEquals } from '../../lib/paper/paperStyle';
+import {
+  DEFAULT_PAPER_STYLE,
+  PAPER_STYLE_FIELDS,
+  paperStyleEquals,
+} from '../../lib/paper/paperStyle';
 import { DEFAULT_DIAGRAM_STYLE } from '../document/diagramDocument';
 import {
   DIAGRAM_STYLE_POLICY,
@@ -12,10 +16,16 @@ import { digest } from './pictureKey';
 
 describe('the Diagram’s paper style', () => {
   it('starts on the built-in Diagram preset', () => {
-    expect(DEFAULT_DIAGRAM_STYLE).toEqual({ preset: 'diagram', style: builtInPaperPreset('diagram').style });
-    expect(paperStyleEquals(diagramPaperStyle(DEFAULT_DIAGRAM_STYLE), builtInPaperPreset('diagram').style)).toBe(
-      true
-    );
+    expect(DEFAULT_DIAGRAM_STYLE).toEqual({
+      preset: 'diagram',
+      style: builtInPaperPreset('diagram').style,
+    });
+    expect(
+      paperStyleEquals(
+        diagramPaperStyle(DEFAULT_DIAGRAM_STYLE),
+        builtInPaperPreset('diagram').style
+      )
+    ).toBe(true);
   });
 
   it('applies every field, since a diagram draws every kind of picture', () => {
@@ -36,9 +46,9 @@ describe('the Diagram’s paper style', () => {
     expect(diagramStyleKey({ style: builtInPaperPreset('diagram').style })).toBe(preset);
     expect(diagramStyleKey({ preset: 'default' })).not.toBe(preset);
     const heavier = builtInPaperPreset('diagram').style;
-    expect(diagramStyleKey({ style: { ...heavier, edges: { ...heavier.edges, width: 1 } } })).not.toBe(
-      preset
-    );
+    expect(
+      diagramStyleKey({ style: { ...heavier, edges: { ...heavier.edges, width: 1 } } })
+    ).not.toBe(preset);
   });
 });
 

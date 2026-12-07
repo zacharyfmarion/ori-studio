@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { trackFoldChoiceOffered } from '../../analytics';
 import { reportError } from '../../monitoring';
 import { canonicalJson } from '../document/foldDigest';
-import type { FoldChoices, FoldCompletionChoice, FoldSinkOp } from '../document/foldSequenceDocument';
+import type {
+  FoldChoices,
+  FoldCompletionChoice,
+  FoldSinkOp,
+} from '../document/foldSequenceDocument';
 import {
   isFoldSinkOp,
   type FoldEngineSinkOp,
@@ -12,14 +16,23 @@ import {
   type FoldSinkPicked,
   type FoldSunkPoints,
 } from '../engine/foldEngineSinkWire';
-import type { FoldAxiomCandidate, FoldEngineOutcome, FoldEngineRefused } from '../engine/foldEngineWire';
+import type {
+  FoldAxiomCandidate,
+  FoldEngineOutcome,
+  FoldEngineRefused,
+} from '../engine/foldEngineWire';
 import type { FoldSessionWorker } from '../session/foldSession';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { isSinkTool, type FoldSinkToolId } from '../tools/foldToolCatalog';
 import type { FoldStepBuild } from '../tools/foldStepBuilder';
 import type { FoldSeededToolState } from '../tools/foldToolState';
 import { chosenAt } from '../tools/reverse/reverseStep';
-import { buildSinkStep, pocketsAsSeen, sinkOrderPicks, type FoldSinkIntent } from '../tools/sink/sinkStep';
+import {
+  buildSinkStep,
+  pocketsAsSeen,
+  sinkOrderPicks,
+  type FoldSinkIntent,
+} from '../tools/sink/sinkStep';
 import type { FoldPickIndex } from './foldPicking';
 
 /** What the sink tools know of the sink they are previewing, beside the step. */
@@ -53,24 +66,34 @@ type Answer<T> = { key: string; value: T | null; refused: FoldEngineRefused | nu
 /** One question of the engine about the state on screen. Module-level, so an answer hook never asks twice for one key. */
 type Ask<A, T> = (engine: FoldSessionWorker, at: number, ask: A) => Promise<FoldEngineOutcome<T>>;
 
-const askPoint: Ask<{ op: FoldEngineSinkOp; choices?: FoldChoices }, FoldSinkAnalysed> = async (engine, at, ask) => {
-  const answer = await engine.compoundAnalysis(at, ask.op, ask.choices);
-  // A sink op's answer is always the sink family's.
-  if (answer.status === 'ok' && answer.family !== 'sink') throw new Error(`a sink answered for ${answer.family}`);
-  return answer as FoldEngineOutcome<FoldSinkAnalysed>;
-};
-
-const askSunk: Ask<{ op: FoldEngineSinkOp; choices?: FoldChoices }, FoldSunkPoints> = (engine, at, ask) =>
-  engine.sunkPoints(at, ask.op, ask.choices);
-
-const askOrders: Ask<{ op: FoldEngineSinkOp; choices?: FoldChoices }, FoldSinkOrders> = (engine, at, ask) =>
-  engine.sinkOrders(at, ask.op, ask.choices);
-
-const askPick: Ask<{ op: FoldEngineSinkOp; choices?: FoldChoices; choice: number[] }, FoldSinkPicked> = (
+const askPoint: Ask<{ op: FoldEngineSinkOp; choices?: FoldChoices }, FoldSinkAnalysed> = async (
   engine,
   at,
   ask
-) => engine.sinkPick(at, ask.op, ask.choice, ask.choices);
+) => {
+  const answer = await engine.compoundAnalysis(at, ask.op, ask.choices);
+  // A sink op's answer is always the sink family's.
+  if (answer.status === 'ok' && answer.family !== 'sink')
+    throw new Error(`a sink answered for ${answer.family}`);
+  return answer as FoldEngineOutcome<FoldSinkAnalysed>;
+};
+
+const askSunk: Ask<{ op: FoldEngineSinkOp; choices?: FoldChoices }, FoldSunkPoints> = (
+  engine,
+  at,
+  ask
+) => engine.sunkPoints(at, ask.op, ask.choices);
+
+const askOrders: Ask<{ op: FoldEngineSinkOp; choices?: FoldChoices }, FoldSinkOrders> = (
+  engine,
+  at,
+  ask
+) => engine.sinkOrders(at, ask.op, ask.choices);
+
+const askPick: Ask<
+  { op: FoldEngineSinkOp; choices?: FoldChoices; choice: number[] },
+  FoldSinkPicked
+> = (engine, at, ask) => engine.sinkPick(at, ask.op, ask.choice, ask.choices);
 
 /**
  * The engine's answer to `ask` from the state on screen, once per ask on a
@@ -94,7 +117,11 @@ function useSinkAnswer<A, T>(
       (reply) => {
         if (!current || reply.status !== 'answered') return;
         const value = reply.value;
-        setAnswer(value.status === 'ok' ? { key, value, refused: null } : { key, value: null, refused: value });
+        setAnswer(
+          value.status === 'ok'
+            ? { key, value, refused: null }
+            : { key, value: null, refused: value }
+        );
       },
       (error: unknown) => reportError(error, { surface })
     );
@@ -109,11 +136,21 @@ function useSinkAnswer<A, T>(
 
 /** An unsink with nothing sunk on its side: worded as the engine words one whose seed names no sunk point. */
 function noSunkPoint(): FoldEngineRefused {
-  return { status: 'refused', refusal: { code: 'unsink_not_sunk' }, fixes: [], faces: [], vertices: [] };
+  return {
+    status: 'refused',
+    refusal: { code: 'unsink_not_sunk' },
+    fixes: [],
+    faces: [],
+    vertices: [],
+  };
 }
 
 /** A step along the fix's line in place of the picks': its free line, which no axiom's root belongs to. */
-function alongFix(build: FoldStepBuild, fixed: FoldSinkOp | null, tool: FoldSinkToolId): FoldStepBuild {
+function alongFix(
+  build: FoldStepBuild,
+  fixed: FoldSinkOp | null,
+  tool: FoldSinkToolId
+): FoldStepBuild {
   if (!fixed || build.status !== 'built') return build;
   const { root: _root, ...kept } = build.choices ?? {};
   const { choices: _picked, ...rest } = build;
@@ -151,7 +188,9 @@ export function useFoldSinkStep(
   const { lineMode, picks, swapped, seed, compound, override } = tools;
   const fixed = override && isFoldSinkOp(override.op) ? override.op : null;
 
-  const intentOf = (made: Pick<FoldSinkIntent, 'pocket' | 'completion' | 'sunk'>): FoldSinkIntent => ({
+  const intentOf = (
+    made: Pick<FoldSinkIntent, 'pocket' | 'completion' | 'sunk'>
+  ): FoldSinkIntent => ({
     lineMode,
     picks,
     candidate,
@@ -164,22 +203,35 @@ export function useFoldSinkStep(
   // The point: the line, side and anchor, as any sink of it would fold them.
   const located = useMemo<FoldStepBuild>(() => {
     if (!enabled || !index) return { status: 'unlocated' };
-    return alongFix(buildSinkStep(intentOf({ pocket: null, completion: null, sunk: null }), index), fixed, tool);
+    return alongFix(
+      buildSinkStep(intentOf({ pocket: null, completion: null, sunk: null }), index),
+      fixed,
+      tool
+    );
     // The intent is the tools' fields listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, index, lineMode, picks, candidate, swapped, seed, tool, fixed]);
-  const tip = located.status === 'built' && isFoldSinkOp(located.op) ? { op: located.op, choices: located.choices } : null;
+  const tip =
+    located.status === 'built' && isFoldSinkOp(located.op)
+      ? { op: located.op, choices: located.choices }
+      : null;
 
   // A sink's point is either kind's: asked once, the kind control never asks again.
   const pointAsk = useMemo(
-    () => (tip && tool !== 'unsink' ? { op: { ...tip.op, kind: 'open-sink' as const }, ...rootOnly(tip.choices) } : null),
+    () =>
+      tip && tool !== 'unsink'
+        ? { op: { ...tip.op, kind: 'open-sink' as const }, ...rootOnly(tip.choices) }
+        : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [located, tool]
   );
   const point = useSinkAnswer(session, stateKey, pointAsk, askPoint, 'fold:sink-point');
   // An unsink's sunk points, while the folder has named none.
   const sunkAsk = useMemo(
-    () => (tip && tool === 'unsink' && tip.op.seed.scope === 'all' ? { op: tip.op, ...rootOnly(tip.choices) } : null),
+    () =>
+      tip && tool === 'unsink' && tip.op.seed.scope === 'all'
+        ? { op: tip.op, ...rootOnly(tip.choices) }
+        : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [located, tool]
   );
@@ -196,7 +248,8 @@ export function useFoldSinkStep(
   );
   const pocket = chosenAt(pockets, compound.pocket);
   const sunkPoint = sunk?.value?.points[0] ?? null;
-  const noneSunk = sunk?.value !== undefined && sunk.value !== null && sunk.value.points.length === 0;
+  const noneSunk =
+    sunk?.value !== undefined && sunk.value !== null && sunk.value.points.length === 0;
 
   // The step with its pocket and its sunk point, before its order is known:
   // built once the engine has described the point — or refused it, which is
@@ -212,21 +265,28 @@ export function useFoldSinkStep(
 
   // The orders it leaves, and — when they are several — what the one taken stores.
   const ordersAsk = useMemo(
-    () => (decided.status === 'built' && isFoldSinkOp(decided.op) ? { op: decided.op, ...withChoices(decided.choices) } : null),
+    () =>
+      decided.status === 'built' && isFoldSinkOp(decided.op)
+        ? { op: decided.op, ...withChoices(decided.choices) }
+        : null,
     [decided]
   );
   const orders = useSinkAnswer(session, stateKey, ordersAsk, askOrders, 'fold:sink-orders');
   const orderPicks = useMemo(() => sinkOrderPicks(orders?.value ?? null), [orders]);
   const orderPick = chosenAt(orderPicks, compound.order);
   const pickAsk = useMemo(
-    () => (ordersAsk && orderPick && orderPicks.length > 1 ? { ...ordersAsk, choice: orderPick } : null),
+    () =>
+      ordersAsk && orderPick && orderPicks.length > 1 ? { ...ordersAsk, choice: orderPick } : null,
     [ordersAsk, orderPick, orderPicks.length]
   );
   const picked = useSinkAnswer(session, stateKey, pickAsk, askPick, 'fold:sink-pick');
   const completion: FoldCompletionChoice | null = picked?.value?.completion ?? null;
 
   // Each choice offered is counted once, by the point it was offered for.
-  const offered = useRef<{ pocket: string | null; order: string | null }>({ pocket: null, order: null });
+  const offered = useRef<{ pocket: string | null; order: string | null }>({
+    pocket: null,
+    order: null,
+  });
   const pointKey = point?.key ?? null;
   const ordersKey = orders?.key ?? null;
   useEffect(() => {
@@ -250,7 +310,18 @@ export function useFoldSinkStep(
     const made = { pocket: pocket?.stored ?? null, completion, sunk: sunkPoint };
     return alongFix(buildSinkStep(intentOf(made), index), fixed, tool);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [decided, index, orders, orderPicks.length, completion, picked?.refused, pocket, sunkPoint, fixed, tool]);
+  }, [
+    decided,
+    index,
+    orders,
+    orderPicks.length,
+    completion,
+    picked?.refused,
+    pocket,
+    sunkPoint,
+    fixed,
+    tool,
+  ]);
 
   if (!enabled) return { build: { status: 'unlocated' }, sink: null, refused: null };
   const refused = point?.refused ?? sunk?.refused ?? (noneSunk ? noSunkPoint() : null);

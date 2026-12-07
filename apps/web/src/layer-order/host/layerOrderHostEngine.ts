@@ -104,12 +104,17 @@ const STOPPED = Symbol('layer order resolve stopped');
 
 /** A restore's parts, as a host keeps them. */
 function foundOf(restored: LayerOrderRestored): LayerOrderFound {
-  return { saved_constraints: restored.saved_constraints, carried: restored.carried, opened_on: restored.opened_on };
+  return {
+    saved_constraints: restored.saved_constraints,
+    carried: restored.carried,
+    opened_on: restored.opened_on,
+  };
 }
 
 /** Whether a restore ran out of time, and how it can be asked again: on its session, or from the open. */
 function timedOut(restored: LayerOrderRestoreOutcome): 'record' | 'open' | null {
-  if (restored.status === 'refused') return restored.refusal.code === 'session_timed_out' ? 'open' : null;
+  if (restored.status === 'refused')
+    return restored.refusal.code === 'session_timed_out' ? 'open' : null;
   return restored.outcome.kind === 'timed_out' ? 'record' : null;
 }
 
@@ -124,14 +129,17 @@ async function resolveOn(
 ): Promise<LayerOrderResolution> {
   const { engine } = runtime;
   // Nothing is asked after a Stop: the next call would spawn a fresh worker for nothing.
-  const ask = <T>(call: () => Promise<T>): Promise<T> => (halted() ? Promise.reject(STOPPED) : call());
+  const ask = <T>(call: () => Promise<T>): Promise<T> =>
+    halted() ? Promise.reject(STOPPED) : call();
 
   let restored = await ask(() => engine.restore(source, record, limits));
   for (const later of retries) {
     const again = timedOut(restored);
     if (!again) break;
     restored = await ask(() =>
-      again === 'record' ? engine.restoreRecord(record, later) : engine.restore(source, record, later)
+      again === 'record'
+        ? engine.restoreRecord(record, later)
+        : engine.restore(source, record, later)
     );
   }
 
@@ -153,7 +161,12 @@ async function resolveOn(
   const { outcome } = restored;
   switch (outcome.kind) {
     case 'clash':
-      return { outcome: 'clash', clashing: outcome.constraints, found, ...keptLayerOrder({ outcome: 'clash', found }, record) };
+      return {
+        outcome: 'clash',
+        clashing: outcome.constraints,
+        found,
+        ...keptLayerOrder({ outcome: 'clash', found }, record),
+      };
     case 'timed_out':
       return {
         outcome: 'timed_out',
@@ -167,18 +180,33 @@ async function resolveOn(
       const saved = await ask(() => engine.save());
       // A record of the order now shown that can't be saved (past the budget) can't be kept: nothing is committed.
       if (saved.status !== 'ok') {
-        return { outcome: 'refused', refusal: saved.refusal, ...keptLayerOrder({ outcome: 'refused' }, record) };
+        return {
+          outcome: 'refused',
+          refusal: saved.refusal,
+          ...keptLayerOrder({ outcome: 'refused' }, record),
+        };
       }
       const attention = layerOrderAttentionOf({ outcome: 'applied', found }, record);
       const kept = withLayerOrderAttention(saved.record, attention);
-      return { outcome: 'applied', applied: { record: kept, relations, source }, found, record: kept, attention };
+      return {
+        outcome: 'applied',
+        applied: { record: kept, relations, source },
+        found,
+        record: kept,
+        attention,
+      };
     }
   }
 }
 
 /** A batch: one `host` runtime, and so at most one worker at a time, for many resolves (see the module docs). */
-export function createLayerOrderResolveBatch(options: LayerOrderResolveBatchOptions = {}): LayerOrderResolveBatch {
-  const runtime = createLayerOrderRuntime({ role: 'host', ...(options.spawn ? { spawn: options.spawn } : {}) });
+export function createLayerOrderResolveBatch(
+  options: LayerOrderResolveBatchOptions = {}
+): LayerOrderResolveBatch {
+  const runtime = createLayerOrderRuntime({
+    role: 'host',
+    ...(options.spawn ? { spawn: options.spawn } : {}),
+  });
   let closed = false;
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -205,7 +233,14 @@ export function createLayerOrderResolveBatch(options: LayerOrderResolveBatchOpti
     };
     signal?.addEventListener('abort', stop, { once: true });
     try {
-      const answer = await resolveOn(runtime, source, record, limits, retries, () => stopped || closed);
+      const answer = await resolveOn(
+        runtime,
+        source,
+        record,
+        limits,
+        retries,
+        () => stopped || closed
+      );
       return stopped || closed ? LAYER_ORDER_CANCELLED : answer;
     } catch (error) {
       if (stopped || closed || error === STOPPED) return LAYER_ORDER_CANCELLED;

@@ -113,7 +113,10 @@ function page(diagram: StepDiagramModel, style: PaperStyle): Record<string, stri
     showAux: null,
     background: DEFAULT_PAPER_PAGE.background,
   });
-  return elements(paperSceneToSvg(scene, referencesStepPaintStyle(style), DEFAULT_PAPER_PAGE).svg, 'line');
+  return elements(
+    paperSceneToSvg(scene, referencesStepPaintStyle(style), DEFAULT_PAPER_PAGE).svg,
+    'line'
+  );
 }
 
 /** A line as drawn: colour, width against the edge's, dash in multiples of the width, cap. */
@@ -125,7 +128,11 @@ interface Drawn {
 }
 
 /** The card's line of `style`, measured against the card's edge line. */
-function cardLine(markup: string, style: DiagramLineStyleName, tokens: Readonly<Record<string, string>>): Drawn {
+function cardLine(
+  markup: string,
+  style: DiagramLineStyleName,
+  tokens: Readonly<Record<string, string>>
+): Drawn {
   const lines = elements(markup, 'line');
   const of = (name: DiagramLineStyleName) =>
     lines.find((line) => line.class?.split(' ').includes(`step-diagram__line--${name}`));
@@ -238,7 +245,13 @@ describe('a step’s fold, on the card and on the page', () => {
     expect(multiples(pens[style].dash ?? [], pens[style].width)).toEqual(pen.dash ?? []);
     expect(pens[style].cap).toBe(pen.cap);
     const [r, g, b] = diagramInkColors(document.documentElement, tokens)[style];
-    const hex = `#${[r, g, b].map((c) => Math.round(c * 255).toString(16).padStart(2, '0')).join('')}`;
+    const hex = `#${[r, g, b]
+      .map((c) =>
+        Math.round(c * 255)
+          .toString(16)
+          .padStart(2, '0')
+      )
+      .join('')}`;
     expect(hex).toBe(pen.color);
   });
 });

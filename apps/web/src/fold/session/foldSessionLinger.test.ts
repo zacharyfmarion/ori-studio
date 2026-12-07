@@ -10,12 +10,21 @@
  * and promise reactions run on the real clock.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initialFoldReaderState, withFoldCursor, type FoldReaderState } from '../document/foldReaderState';
+import {
+  initialFoldReaderState,
+  withFoldCursor,
+  type FoldReaderState,
+} from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import { setFoldStepNote } from '../document/foldSequenceEdits';
 import type { FoldSequenceDocument } from '../document/foldSequenceDocument';
 import { createFoldSession, type FoldEngineRestart, type FoldSession } from './foldSession';
-import { fakeFoldEngine, inProcessFoldRuntime, memoryFoldDocument, type FakeFoldEngine } from './foldSession.fixtures';
+import {
+  fakeFoldEngine,
+  inProcessFoldRuntime,
+  memoryFoldDocument,
+  type FakeFoldEngine,
+} from './foldSession.fixtures';
 import { selectFoldCursorNode } from './foldSessionState';
 
 const LINGER = 60_000;
@@ -32,7 +41,11 @@ async function flush(rounds = 5): Promise<void> {
 
 /** sheet → a → b, and a → c: the reader on c. */
 function branching(): FoldSequenceDocument {
-  return sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25)), step('c', 'a', valleyAt(0.75))]);
+  return sequenceOf([
+    step('a', null, valleyAt(0.5)),
+    step('b', 'a', valleyAt(0.25)),
+    step('c', 'a', valleyAt(0.75)),
+  ]);
 }
 
 function readerOn(document: FoldSequenceDocument, cursor: string | null): FoldReaderState {
@@ -51,17 +64,30 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function setup({ linger = LINGER, document = branching() }: { linger?: number; document?: FoldSequenceDocument } = {}) {
+function setup({
+  linger = LINGER,
+  document = branching(),
+}: { linger?: number; document?: FoldSequenceDocument } = {}) {
   const engines: FakeFoldEngine[] = [];
   const cancelled: number[] = [];
   const runtime = inProcessFoldRuntime(() => {
-    const made = Object.assign(fakeFoldEngine(), { cancelSearch: (id: number) => void cancelled.push(id) });
+    const made = Object.assign(fakeFoldEngine(), {
+      cancelSearch: (id: number) => void cancelled.push(id),
+    });
     engines.push(made);
     return made;
   });
-  const source = memoryFoldDocument({ held: { document, readOnlyRaw: null }, reader: readerOn(document, 'c') });
+  const source = memoryFoldDocument({
+    held: { document, readOnlyRaw: null },
+    reader: readerOn(document, 'c'),
+  });
   const crashes: FoldEngineRestart[] = [];
-  const session = createFoldSession({ document: source, runtime, linger, onEngineCrash: (restart) => crashes.push(restart) });
+  const session = createFoldSession({
+    document: source,
+    runtime,
+    linger,
+    onEngineCrash: (restart) => crashes.push(restart),
+  });
   sessions.push(session);
   const snapshot = () => session.store.getState();
   return {
@@ -73,7 +99,8 @@ function setup({ linger = LINGER, document = branching() }: { linger?: number; d
     snapshot,
     engines,
     engine: () => engines[engines.length - 1],
-    statuses: () => Object.fromEntries([...snapshot().nodes].map(([id, node]) => [id, node.status])),
+    statuses: () =>
+      Object.fromEntries([...snapshot().nodes].map(([id, node]) => [id, node.status])),
     cursor: () => selectFoldCursorNode(snapshot()),
   };
 }
@@ -127,7 +154,10 @@ describe('the Fold session: lingering', () => {
     const summary = await session.withState(state, (worker, at) => worker.summary(at));
     expect(summary).toMatchObject({ status: 'answered', value: { step: 2 } });
     // Folding still needs a surface.
-    await expect(session.preview(valleyAt(0.9))).resolves.toEqual({ status: 'unavailable', reason: 'not-live' });
+    await expect(session.preview(valleyAt(0.9))).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'not-live',
+    });
   });
 
   it('lets the engine go once the linger runs out, and the next hold replays into a fresh one', async () => {
@@ -141,14 +171,23 @@ describe('the Fold session: lingering', () => {
     session.retain();
     await flush();
     expect(statuses()).toEqual({ a: 'ok', b: 'ok', c: 'ok' });
-    expect(engines.at(-1)!.log).toEqual(['sheet', 'step:valley@0.5', 'step:valley@0.75', 'step:valley@0.25']);
+    expect(engines.at(-1)!.log).toEqual([
+      'sheet',
+      'step:valley@0.5',
+      'step:valley@0.75',
+      'step:valley@0.25',
+    ]);
     expect(crashes).toEqual([]);
   });
 
   it('lets the engine go at once when the sequences are replaced', async () => {
     const { runtime, source, statuses } = await leftAfterReplay();
     const other = sequenceOf([step('x', null, valleyAt(0.3))], undefined, 'fold-b');
-    source.set({ loadId: 2, held: { document: other, readOnlyRaw: null }, reader: readerOn(other, 'x') });
+    source.set({
+      loadId: 2,
+      held: { document: other, readOnlyRaw: null },
+      reader: readerOn(other, 'x'),
+    });
     expect(runtime.holders()).toBe(0);
     expect(runtime.generation()).toBe(1);
     expect(statuses()).toEqual({ x: 'pending' });
@@ -162,9 +201,15 @@ describe('the Fold session: lingering', () => {
     // c folded another way, in place (as a refresh or an undo of one does), and a note on b.
     const edited = {
       ...branching(),
-      steps: [step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25)), step('c', 'a', valleyAt(0.6))],
+      steps: [
+        step('a', null, valleyAt(0.5)),
+        step('b', 'a', valleyAt(0.25)),
+        step('c', 'a', valleyAt(0.6)),
+      ],
     };
-    source.set({ held: { document: setFoldStepNote(edited, 'b', 'Crease firmly.'), readOnlyRaw: null } });
+    source.set({
+      held: { document: setFoldStepNote(edited, 'b', 'Crease firmly.'), readOnlyRaw: null },
+    });
     await flush();
     // Nothing runs while it lingers; the step the edit changed shows no state until it is replayed.
     expect(engine().log).toHaveLength(before);
@@ -197,7 +242,12 @@ describe('the Fold session: lingering', () => {
     await flush();
     expect(statuses()).toEqual({ a: 'ok', b: 'ok', c: 'ok' });
     // The sheet came from the cache: only the steps were asked.
-    expect(engine().log).toEqual(['sheet', 'step:valley@0.5', 'step:valley@0.75', 'step:valley@0.25']);
+    expect(engine().log).toEqual([
+      'sheet',
+      'step:valley@0.5',
+      'step:valley@0.75',
+      'step:valley@0.25',
+    ]);
   });
 
   it('lets the engine go when it is lost while lingering, and starts afresh at the next hold', async () => {

@@ -73,7 +73,8 @@ export const DESCENT = 0.24;
  * the band's end, and the rule's, and the crease pattern (Zach, 2026-10-15): one room, measured from the column's
  * own sizes, so that the two stay equal.
  */
-export const HEADER_GAP_MM = TITLE_BLOCK_TYPE.subtitleRowMm - (CAP_HEIGHT * TITLE_BLOCK_TYPE.subtitleMm) / 2;
+export const HEADER_GAP_MM =
+  TITLE_BLOCK_TYPE.subtitleRowMm - (CAP_HEIGHT * TITLE_BLOCK_TYPE.subtitleMm) / 2;
 /** The least the title is set at, as a share of its size: past that it is cut with "…". */
 const TITLE_LEAST = 0.3;
 /** Under this share of its size on one line, the title is set on two, as large as they fit. */
@@ -150,7 +151,13 @@ export interface LayoutTitleBlock {
   /** The band, filled in the paper's colour: across the column, under the subtitle, or at the block's top with none. */
   band: PageBox;
   /** The title, one bold line in the band or two, its capitals centred in it, `baseline` the first's; null with no title. */
-  title: { lines: SetLine[]; sizeMm: number; leadingMm: number; x: number; baseline: number } | null;
+  title: {
+    lines: SetLine[];
+    sizeMm: number;
+    leadingMm: number;
+    x: number;
+    baseline: number;
+  } | null;
   /** The credits with a value, row by row, as many as the block has room for; null where none has a value. */
   credits: {
     labelSizeMm: number;
@@ -163,7 +170,14 @@ export interface LayoutTitleBlock {
     cut: number;
   } | null;
   /** The note's lines from the column's left; null with no note. `cut`: some of it is not printed, for want of room. */
-  note: { lines: SetLine[]; sizeMm: number; leadingMm: number; top: number; firstBaseline: number; cut: boolean } | null;
+  note: {
+    lines: SetLine[];
+    sizeMm: number;
+    leadingMm: number;
+    top: number;
+    firstBaseline: number;
+    cut: boolean;
+  } | null;
 }
 
 /** Under this contrast with white the paper's colour is pale: the title and the rules are printed in ink instead. */
@@ -181,7 +195,9 @@ export function titleBlockInks(
   ink: string,
   band?: string
 ): { band: string; title: string; rule: string } {
-  const colour = band ?? (wcagContrast(paper.back, WHITE) > wcagContrast(paper.front, WHITE) ? paper.back : paper.front);
+  const colour =
+    band ??
+    (wcagContrast(paper.back, WHITE) > wcagContrast(paper.front, WHITE) ? paper.back : paper.front);
   const pale = wcagContrast(colour, WHITE) < PALE_CONTRAST;
   return { band: colour, title: pale ? ink : WHITE, rule: pale ? ink : colour };
 }
@@ -194,7 +210,11 @@ export function titleBlockLookOf(titles: DiagramTitles): TitleBlockLook {
 }
 
 /** The column set into `geometry` with the layout's setter. */
-export function setTitleBlock(geometry: TitleBlockGeometry, titles: DiagramTitles, setter: TextSetter): LayoutTitleBlock {
+export function setTitleBlock(
+  geometry: TitleBlockGeometry,
+  titles: DiagramTitles,
+  setter: TextSetter
+): LayoutTitleBlock {
   const look = titleBlockLookOf(titles);
   const T = TITLE_BLOCK_TYPE;
   const { column } = geometry;
@@ -204,8 +224,16 @@ export function setTitleBlock(geometry: TitleBlockGeometry, titles: DiagramTitle
   const note = noteText(look);
   // The note's first line, at its tallest letter wherever the line breaks: one line of it at least has room.
   const S = STEP_TEXT_SIZE_MM;
-  const noteLine = note === '' ? 0 : Math.max(CAP_HEIGHT * S, setter.ink(setter.line(note, S, 400), S).above) + DESCENT * S;
-  const rowsAt = (scale: number) => rowsOf(natural.map((width) => width * scale), T.gutterMm * scale, column.w);
+  const noteLine =
+    note === ''
+      ? 0
+      : Math.max(CAP_HEIGHT * S, setter.ink(setter.line(note, S, 400), S).above) + DESCENT * S;
+  const rowsAt = (scale: number) =>
+    rowsOf(
+      natural.map((width) => width * scale),
+      T.gutterMm * scale,
+      column.w
+    );
   const fitsAt = (withNote: boolean) => (scale: number) => {
     const rows = rowsAt(scale).map((row) => Math.max(...row.map((at) => labelAbove[at]!)));
     return scale * columnHeight(subtitle !== '', rows, withNote ? noteLine : 0) <= column.h + 1e-9;
@@ -215,7 +243,12 @@ export function setTitleBlock(geometry: TitleBlockGeometry, titles: DiagramTitle
 
   const set = setSubtitle(subtitle, column, scale, setter);
   const bandTop = column.y + (set ? T.subtitleRowMm * scale : 0);
-  const band = { x: column.x, y: bandTop, w: column.w, h: Math.max(0, Math.min(T.bandMm * scale, foot - bandTop)) };
+  const band = {
+    x: column.x,
+    y: bandTop,
+    w: column.w,
+    h: Math.max(0, Math.min(T.bandMm * scale, foot - bandTop)),
+  };
   const title = setTitle(band, titles.title.trim(), scale, setter);
 
   const labelSizeMm = T.labelMm * scale;
@@ -230,7 +263,10 @@ export function setTitleBlock(geometry: TitleBlockGeometry, titles: DiagramTitle
       label: trackedLine(setter, printed[at]!.label, labelSizeMm, 700, trackingMm, column.w),
       value: setter.line(printed[at]!.value, valueSizeMm, 400, column.w),
     }));
-    const above = Math.max(CAP_HEIGHT * labelSizeMm, ...lines.map(({ label }) => setter.ink(label, labelSizeMm).above));
+    const above = Math.max(
+      CAP_HEIGHT * labelSizeMm,
+      ...lines.map(({ label }) => setter.ink(label, labelSizeMm).above)
+    );
     const labelBaseline = top + above;
     const valueBaseline = labelBaseline + T.valueDropMm * scale;
     // A row the block has no room for is not printed, nor any after it.
@@ -239,7 +275,8 @@ export function setTitleBlock(geometry: TitleBlockGeometry, titles: DiagramTitle
     lines.forEach(({ label, value }, k) => {
       const w = Math.min(column.w, Math.max(label.widthMm, value.widthMm));
       columns.push({ label, value, x, w, top, labelBaseline, valueBaseline });
-      if (k < lines.length - 1) dividers.push({ x: x + w + (T.gutterMm * scale) / 2, y1: top, y2: valueBaseline });
+      if (k < lines.length - 1)
+        dividers.push({ x: x + w + (T.gutterMm * scale) / 2, y1: top, y2: valueBaseline });
       x += w + T.gutterMm * scale;
     });
     top = valueBaseline + T.rowGapMm * scale;
@@ -247,7 +284,8 @@ export function setTitleBlock(geometry: TitleBlockGeometry, titles: DiagramTitle
   const lastRow = columns.at(-1);
   const cut = printed.length - columns.length;
   // The note under the credits; where a credit with a value has no room, none for the note either.
-  const noteTop = cut > 0 ? foot : lastRow ? lastRow.valueBaseline + T.noteGapMm * scale : firstRowTop;
+  const noteTop =
+    cut > 0 ? foot : lastRow ? lastRow.valueBaseline + T.noteGapMm * scale : firstRowTop;
 
   return {
     geometry,
@@ -255,7 +293,8 @@ export function setTitleBlock(geometry: TitleBlockGeometry, titles: DiagramTitle
     subtitle: set,
     band,
     title,
-    credits: printed.length > 0 ? { labelSizeMm, valueSizeMm, trackingMm, columns, dividers, cut } : null,
+    credits:
+      printed.length > 0 ? { labelSizeMm, valueSizeMm, trackingMm, columns, dividers, cut } : null,
     note: setNote(note, column, noteTop, scale, setter),
   };
 }
@@ -266,17 +305,28 @@ export function setTitleBlock(geometry: TitleBlockGeometry, titles: DiagramTitle
  * its share is shorter (Zach, 2026-10-15: "actually reflow the content"; `grownTitleBlockMm`). The title never
  * counts: it is set to the band.
  */
-export function titleBlockTextMm(column: Pick<PageBox, 'w'>, titles: DiagramTitles, setter: TextSetter): number {
+export function titleBlockTextMm(
+  column: Pick<PageBox, 'w'>,
+  titles: DiagramTitles,
+  setter: TextSetter
+): number {
   const look = titleBlockLookOf(titles);
   const T = TITLE_BLOCK_TYPE;
   const { natural, labelAbove } = creditsAtFullSize(look, setter);
-  const rows = rowsOf(natural, T.gutterMm, column.w).map((row) => Math.max(...row.map((at) => labelAbove[at]!)));
+  const rows = rowsOf(natural, T.gutterMm, column.w).map((row) =>
+    Math.max(...row.map((at) => labelAbove[at]!))
+  );
   // The whole note, as `setNote` sets it: its first line's tallest letter, its baselines a leading apart, the last
   // one's descent.
   const note = noteText(look);
   const S = STEP_TEXT_SIZE_MM;
-  const lines = note === '' || !(column.w > 0) ? [] : noteLines(setter, note, column.w, S, Number.MAX_SAFE_INTEGER).lines;
-  const noteMm = lines[0] ? setter.ink(lines[0], S).above + (lines.length - 1) * NOTE_LEADING * S + DESCENT * S : 0;
+  const lines =
+    note === '' || !(column.w > 0)
+      ? []
+      : noteLines(setter, note, column.w, S, Number.MAX_SAFE_INTEGER).lines;
+  const noteMm = lines[0]
+    ? setter.ink(lines[0], S).above + (lines.length - 1) * NOTE_LEADING * S + DESCENT * S
+    : 0;
   return columnHeight(look.subtitle.trim() !== '', rows, noteMm);
 }
 
@@ -288,10 +338,18 @@ export function titleBlockTextMm(column: Pick<PageBox, 'w'>, titles: DiagramTitl
  */
 function creditsAtFullSize(look: TitleBlockLook, setter: TextSetter) {
   const T = TITLE_BLOCK_TYPE;
-  const printed = look.credits.map(({ label, value }) => ({ label: label.trim(), value: value.trim() })).filter(({ value }) => value !== '');
-  const labels = printed.map(({ label }) => trackedLine(setter, label, T.labelMm, 700, T.labelMm * T.tracking, Number.POSITIVE_INFINITY));
-  const natural = printed.map(({ value }, at) => Math.max(labels[at]!.widthMm, setter.line(value, T.valueMm, 400).widthMm));
-  const labelAbove = labels.map((label) => Math.max(CAP_HEIGHT * T.labelMm, setter.ink(label, T.labelMm).above));
+  const printed = look.credits
+    .map(({ label, value }) => ({ label: label.trim(), value: value.trim() }))
+    .filter(({ value }) => value !== '');
+  const labels = printed.map(({ label }) =>
+    trackedLine(setter, label, T.labelMm, 700, T.labelMm * T.tracking, Number.POSITIVE_INFINITY)
+  );
+  const natural = printed.map(({ value }, at) =>
+    Math.max(labels[at]!.widthMm, setter.line(value, T.valueMm, 400).widthMm)
+  );
+  const labelAbove = labels.map((label) =>
+    Math.max(CAP_HEIGHT * T.labelMm, setter.ink(label, T.labelMm).above)
+  );
   return { printed, natural, labelAbove };
 }
 
@@ -301,8 +359,12 @@ function creditsAtFullSize(look: TitleBlockLook, setter: TextSetter) {
  */
 function columnHeight(subtitle: boolean, rows: readonly number[], noteLine: number): number {
   const T = TITLE_BLOCK_TYPE;
-  const values = rows.reduce((sum, above) => sum + above + T.valueDropMm, 0) + (rows.length - 1) * T.rowGapMm;
-  const under = rows.length > 0 ? values + (noteLine > 0 ? T.noteGapMm + noteLine : DESCENT * T.valueMm) : noteLine;
+  const values =
+    rows.reduce((sum, above) => sum + above + T.valueDropMm, 0) + (rows.length - 1) * T.rowGapMm;
+  const under =
+    rows.length > 0
+      ? values + (noteLine > 0 ? T.noteGapMm + noteLine : DESCENT * T.valueMm)
+      : noteLine;
   return (subtitle ? T.subtitleRowMm : 0) + T.bandMm + (under > 0 ? T.creditsGapMm + under : 0);
 }
 
@@ -336,7 +398,12 @@ function rowsOf(widths: readonly number[], gutter: number, room: number): number
   return rows;
 }
 
-function setSubtitle(subtitle: string, column: PageBox, scale: number, setter: TextSetter): LayoutTitleBlock['subtitle'] {
+function setSubtitle(
+  subtitle: string,
+  column: PageBox,
+  scale: number,
+  setter: TextSetter
+): LayoutTitleBlock['subtitle'] {
   const T = TITLE_BLOCK_TYPE;
   if (subtitle === '' || !(column.w > 0)) return null;
   const sizeMm = T.subtitleMm * scale;
@@ -356,7 +423,12 @@ function setSubtitle(subtitle: string, column: PageBox, scale: number, setter: T
  * of that size, then on two, down to {@link TITLE_LEAST}, where the second is
  * cut with "…".
  */
-function setTitle(band: PageBox, title: string, scale: number, setter: TextSetter): LayoutTitleBlock['title'] {
+function setTitle(
+  band: PageBox,
+  title: string,
+  scale: number,
+  setter: TextSetter
+): LayoutTitleBlock['title'] {
   const T = TITLE_BLOCK_TYPE;
   const inset = T.titleInsetMm * scale;
   const room = band.w - 2 * inset;
@@ -366,16 +438,24 @@ function setTitle(band: PageBox, title: string, scale: number, setter: TextSette
   /** Lines at `sizeMm`, their capitals' block centred in the band. */
   const centred = (lines: SetLine[], sizeMm: number) => {
     const leadingMm = TITLE_LEADING * sizeMm;
-    return { lines, sizeMm, leadingMm, x: band.x + inset, baseline: band.y + half + (CAP_HEIGHT * sizeMm - (lines.length - 1) * leadingMm) / 2 };
+    return {
+      lines,
+      sizeMm,
+      leadingMm,
+      x: band.x + inset,
+      baseline: band.y + half + (CAP_HEIGHT * sizeMm - (lines.length - 1) * leadingMm) / 2,
+    };
   };
   const whole = setter.line(title, max, 700);
   const { above, below } = setter.ink(whole, max);
   // A width and an ink are each proportional to the size, so the size that fits one line is read off them at the largest.
   const across = whole.widthMm > 0 ? (max * room) / whole.widthMm : max;
-  const up = above / max > CAP_HEIGHT / 2 ? half / (above / max - CAP_HEIGHT / 2) : Number.POSITIVE_INFINITY;
+  const up =
+    above / max > CAP_HEIGHT / 2 ? half / (above / max - CAP_HEIGHT / 2) : Number.POSITIVE_INFINITY;
   const down = half / (below / max + CAP_HEIGHT / 2);
   const oneLine = Math.min(max, Math.floor(Math.min(across, up, down) * 100) / 100);
-  if (oneLine >= max * TITLE_ONE_LINE_LEAST) return centred([setter.line(title, oneLine, 700, room)], oneLine);
+  if (oneLine >= max * TITLE_ONE_LINE_LEAST)
+    return centred([setter.line(title, oneLine, 700, room)], oneLine);
   // Two lines: where the words break moves with the size, so the size is found by halving.
   const twoLines = (sizeMm: number) => setter.paragraph(title, room, sizeMm, 2, 700).lines;
   const fits = (sizeMm: number) => {
@@ -384,7 +464,8 @@ function setTitle(band: PageBox, title: string, scale: number, setter: TextSette
     const last = set.lines.at(-1);
     if (!first || !last || last.ellipsis) return false;
     const top = set.baseline - setter.ink(first, sizeMm).above;
-    const bottom = set.baseline + (set.lines.length - 1) * set.leadingMm + setter.ink(last, sizeMm).below;
+    const bottom =
+      set.baseline + (set.lines.length - 1) * set.leadingMm + setter.ink(last, sizeMm).below;
     return top >= band.y - 1e-9 && bottom <= band.y + band.h + 1e-9;
   };
   let [low, high] = [max * TITLE_LEAST, max];
@@ -398,17 +479,33 @@ function setTitle(band: PageBox, title: string, scale: number, setter: TextSette
 }
 
 /** The note from `top`, its first line's tallest letter there, on as many lines as the block has room for; the last cut with "…". */
-function setNote(note: string, column: PageBox, top: number, scale: number, setter: TextSetter): LayoutTitleBlock['note'] {
+function setNote(
+  note: string,
+  column: PageBox,
+  top: number,
+  scale: number,
+  setter: TextSetter
+): LayoutTitleBlock['note'] {
   if (note === '' || !(column.w > 0)) return null;
   const sizeMm = STEP_TEXT_SIZE_MM * scale;
   const leadingMm = NOTE_LEADING * sizeMm;
   const lastBaseline = column.y + column.h - DESCENT * sizeMm;
   const all = noteLines(setter, note, column.w, sizeMm, Number.MAX_SAFE_INTEGER);
-  const baselineOf = (lines: readonly SetLine[]) => top + (lines[0] ? setter.ink(lines[0], sizeMm).above : CAP_HEIGHT * sizeMm);
+  const baselineOf = (lines: readonly SetLine[]) =>
+    top + (lines[0] ? setter.ink(lines[0], sizeMm).above : CAP_HEIGHT * sizeMm);
   const room = Math.floor((lastBaseline - baselineOf(all.lines)) / leadingMm + 1e-9) + 1;
-  if (room < 1) return { lines: [], sizeMm, leadingMm, top, firstBaseline: baselineOf(all.lines), cut: true };
-  const lines = all.lines.length <= room ? all.lines : noteLines(setter, note, column.w, sizeMm, room).lines;
-  return { lines, sizeMm, leadingMm, top, firstBaseline: baselineOf(lines), cut: all.lines.length > room };
+  if (room < 1)
+    return { lines: [], sizeMm, leadingMm, top, firstBaseline: baselineOf(all.lines), cut: true };
+  const lines =
+    all.lines.length <= room ? all.lines : noteLines(setter, note, column.w, sizeMm, room).lines;
+  return {
+    lines,
+    sizeMm,
+    leadingMm,
+    top,
+    firstBaseline: baselineOf(lines),
+    cut: all.lines.length > room,
+  };
 }
 
 /** The note as set: as typed, its spaces and all; none where it is blank. */
@@ -417,7 +514,13 @@ function noteText(look: TitleBlockLook): string {
 }
 
 /** The note's lines, at most `maxLines`: its spaces kept as typed (`pre-wrap`), the one way it is set and measured. */
-function noteLines(setter: TextSetter, note: string, widthMm: number, sizeMm: number, maxLines: number) {
+function noteLines(
+  setter: TextSetter,
+  note: string,
+  widthMm: number,
+  sizeMm: number,
+  maxLines: number
+) {
   return setter.paragraph(note, widthMm, sizeMm, maxLines, 400, 'pre-wrap');
 }
 
@@ -426,7 +529,14 @@ function noteLines(setter: TextSetter, note: string, widthMm: number, sizeMm: nu
  * (`letter-spacing`): its runs placed and its width measured with the room
  * between its letters, and cut with "…" to `maxWidthMm` with it.
  */
-export function trackedLine(setter: TextSetter, text: string, sizeMm: number, weight: 400 | 700, trackingMm: number, maxWidthMm: number): SetLine {
+export function trackedLine(
+  setter: TextSetter,
+  text: string,
+  sizeMm: number,
+  weight: 400 | 700,
+  trackingMm: number,
+  maxWidthMm: number
+): SetLine {
   let room = maxWidthMm;
   let line = tracked(setter.line(text, sizeMm, weight, room), trackingMm);
   for (let attempt = 0; attempt < 4 && line.widthMm > maxWidthMm + 1e-9; attempt += 1) {

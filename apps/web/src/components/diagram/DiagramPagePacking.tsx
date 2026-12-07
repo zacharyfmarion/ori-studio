@@ -45,8 +45,15 @@ export function DiagramPagePacking({
 }) {
   const { t, i18n } = useTranslation();
   const { repackPage, repackAll } = useDiagramPageActions('page_pane');
-  const weight = (value: number) => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(value);
-  const weightRow = (key: FlowWeight, setting: DiagramPageSetting, label: string, help: string, nested = false) => (
+  const weight = (value: number) =>
+    new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(value);
+  const weightRow = (
+    key: FlowWeight,
+    setting: DiagramPageSetting,
+    label: string,
+    help: string,
+    nested = false
+  ) => (
     <SliderRow
       label={label}
       help={help}
@@ -80,7 +87,12 @@ export function DiagramPagePacking({
           id: String(bands),
           label: bands === 'auto' ? t('panels:diagram.packing.bandsAuto', 'Auto') : String(bands),
         }))}
-        onChange={(id) => setPage({ flowBands: id === 'auto' ? 'auto' : (Number(id) as DiagramFlowBands) }, 'flow_bands')}
+        onChange={(id) =>
+          setPage(
+            { flowBands: id === 'auto' ? 'auto' : (Number(id) as DiagramFlowBands) },
+            'flow_bands'
+          )
+        }
       />
       {page.flowBands === 'auto' &&
         weightRow(

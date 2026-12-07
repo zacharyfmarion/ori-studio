@@ -19,13 +19,23 @@ function options(overrides: Partial<OristudioCpToolOptions> = {}): OristudioCpTo
 }
 
 describe('resolveCpVariantOperation', () => {
+  it('keeps three folds as the default and adds the geometry-changing mode to the same tool', () => {
+    expect(resolveCpVariantOperation('VertexSolveFoldAngles', options())).toBe(
+      'VertexSolveFoldAngles'
+    );
+    expect(resolveCpVariantOperation('VertexSolveFoldAngles', options({ solveMode: 'add' }))).toBe(
+      'VertexAddCreaseAdjustFold'
+    );
+    expect(cpVariantHostOperation('VertexAddCreaseAdjustFold')).toBe('VertexSolveFoldAngles');
+  });
+
   it('picks the lengthen operation from the colour mode', () => {
-    expect(resolveCpVariantOperation('LengthenCrease', options({ lengthenColorMode: 'active' }))).toBe(
-      'LengthenCrease'
-    );
-    expect(resolveCpVariantOperation('LengthenCrease', options({ lengthenColorMode: 'same' }))).toBe(
-      'LengthenCreaseSameColor'
-    );
+    expect(
+      resolveCpVariantOperation('LengthenCrease', options({ lengthenColorMode: 'active' }))
+    ).toBe('LengthenCrease');
+    expect(
+      resolveCpVariantOperation('LengthenCrease', options({ lengthenColorMode: 'same' }))
+    ).toBe('LengthenCreaseSameColor');
   });
 
   it('picks the divide operation from the divide mode', () => {
@@ -128,10 +138,7 @@ describe('cpToolSelectionForMouseMode', () => {
       const selection = cpToolSelectionForMouseMode(mouseMode);
       expect(selection, mouseMode).not.toBeNull();
       expect(
-        resolveCpVariantOperation(
-          selection!.action.operationId,
-          options(selection!.options ?? {})
-        ),
+        resolveCpVariantOperation(selection!.action.operationId, options(selection!.options ?? {})),
         mouseMode
       ).toBe(operationId);
     }

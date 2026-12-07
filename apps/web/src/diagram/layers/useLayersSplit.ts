@@ -25,7 +25,11 @@ export function useLayersSplit() {
         event.preventDefault();
         event.currentTarget.setPointerCapture?.(event.pointerId);
         // The room both regions share: the pane less everything that is neither of them.
-        const inspector = container.clientHeight - list.offsetTop - list.offsetHeight - event.currentTarget.offsetHeight;
+        const inspector =
+          container.clientHeight -
+          list.offsetTop -
+          list.offsetHeight -
+          event.currentTarget.offsetHeight;
         drag.current = {
           pointerId: event.pointerId,
           y: event.clientY,

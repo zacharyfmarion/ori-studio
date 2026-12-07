@@ -57,14 +57,28 @@
 //!   step that made it, and its parts per face in the scene frame with the
 //!   letter as the viewer sees it there. Left out without marks, so every
 //!   other scene serializes as before.
+//!
+//! # A 3D state's scene
+//!
+//! With the `kernel` feature, a 3D state's scene (`crate::spatial`) carries
+//! one more field, `spatial`: its picture in 3D, Edit's render model of it in
+//! the kernel's frame (`crate::kernel::KernelFrame`). Every flat field —
+//! `faces`, `subfaces`, `face_transforms`, `aux_lines` and the crease marks'
+//! `pieces` — is left empty, so a flat painter draws nothing rather than a
+//! plausible wrong picture; the sheet, the view, the crease pattern, the
+//! lineage and the crease marks are as a flat state's. A flat state's scene
+//! has no `spatial`, and serializes as it did before the field was there.
 
 use oristudio_geometry::convex;
 use oristudio_layer_order::OrderTable;
 use serde::{Deserialize, Serialize};
 
 use crate::conforming::conforming;
+use crate::crease_marks::CreaseMark;
+use crate::fold::layers::Layers;
 use crate::isometry::Isometry;
-use crate::pattern::{CreaseKind, EdgeId, FaceId, Letter, VertexId, opposite};
+use crate::pattern::{Crease, CreaseKind, EdgeId, Face, FaceId, Letter, VertexId, opposite};
+use crate::sheet::Sheet;
 use crate::state::{State, sort_top_first};
 use crate::view::View;
 
@@ -129,6 +143,11 @@ pub struct FoldScene {
     /// The crease marks, in the state's order; left out when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crease_marks: Vec<SceneCreaseMark>,
+    /// A 3D state's picture in 3D (see the module docs); left out of a flat
+    /// state's scene.
+    #[cfg(feature = "kernel")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spatial: Option<crate::spatial::SpatialScene>,
 }
 
 /// A crease mark: a partial crease (`crate::crease_marks`).
@@ -242,6 +261,68 @@ pub struct FaceLineage {
     pub born: u32,
 }
 
+impl FoldScene {
+    /// A scene with the fields every state's scene has, flat or 3D — the
+    /// sheet, the view, the crease pattern, the faces' lineage and the crease
+    /// marks, with no pieces — and no picture: every flat field empty, and no
+    /// `spatial`.
+    pub(crate) fn of_pattern(
+        sheet: &Sheet,
+        view: View,
+        vertices: &[Point],
+        creases: &[Crease],
+        faces: &[Face],
+        marks: &[CreaseMark],
+    ) -> FoldScene {
+        let [x0, y0, x1, y1] = convex::bounding_box(sheet.outline());
+        FoldScene {
+            schema_version: SCENE_SCHEMA_VERSION,
+            flipped: view.flipped,
+            sheet: (x1 - x0).max(y1 - y0),
+            faces: Vec::new(),
+            subfaces: Vec::new(),
+            aux_lines: Vec::new(),
+            sheet_points: vertices.iter().map(|&p| p.into()).collect(),
+            fold_schema: FOLD_SCENE_SCHEMA,
+            view,
+            view_transform: view.transform(),
+            face_transforms: Vec::new(),
+            creases: creases
+                .iter()
+                .map(|c| SceneCrease {
+                    id: c.id,
+                    vertices: c.vertices,
+                    from: vertices[c.vertices[0].index()].into(),
+                    to: vertices[c.vertices[1].index()].into(),
+                    kind: c.kind.into(),
+                    letter: c.kind.letter(),
+                    made_at: c.made_at,
+                })
+                .collect(),
+            lineage: faces
+                .iter()
+                .map(|f| FaceLineage {
+                    id: f.id,
+                    parent: f.parent,
+                    born: f.born,
+                })
+                .collect(),
+            crease_marks: marks
+                .iter()
+                .map(|m| SceneCreaseMark {
+                    from: m.a.into(),
+                    to: m.b.into(),
+                    letter: m.letter,
+                    made_at: m.made_at,
+                    pieces: Vec::new(),
+                })
+                .collect(),
+            #[cfg(feature = "kernel")]
+            spatial: None,
+        }
+    }
+}
+
 impl State {
     /// The state's scene (see the module docs).
     pub fn scene(&self) -> FoldScene {
@@ -252,6 +333,14 @@ impl State {
         let vertices = self.vertices();
         let creases = self.creases();
         let scene = |p: Point| ScenePoint::from(to_scene.apply(p));
+        let mut out = FoldScene::of_pattern(
+            self.sheet(),
+            view,
+            vertices,
+            creases,
+            self.faces(),
+            self.crease_marks(),
+        );
 
         let mut faces = Vec::with_capacity(self.faces().len());
         let mut face_transforms = Vec::with_capacity(self.faces().len());
@@ -323,17 +412,7 @@ impl State {
         // face's transform: aux lines for every painter, pieces for the
         // marks.
         let mut aux_lines = Vec::new();
-        let mut crease_marks: Vec<SceneCreaseMark> = self
-            .crease_marks()
-            .iter()
-            .map(|m| SceneCreaseMark {
-                from: m.a.into(),
-                to: m.b.into(),
-                letter: m.letter,
-                made_at: m.made_at,
-                pieces: Vec::new(),
-            })
-            .collect();
+        let crease_marks = &mut out.crease_marks;
         for piece in self.mark_pieces() {
             let mark = &self.crease_marks()[piece.mark];
             let transform = &face_transforms[piece.face];
@@ -359,42 +438,11 @@ impl State {
             });
         }
 
-        let [x0, y0, x1, y1] = convex::bounding_box(self.sheet().outline());
-        FoldScene {
-            schema_version: SCENE_SCHEMA_VERSION,
-            flipped: view.flipped,
-            sheet: (x1 - x0).max(y1 - y0),
-            faces,
-            subfaces,
-            aux_lines,
-            sheet_points: vertices.iter().map(|&p| p.into()).collect(),
-            fold_schema: FOLD_SCENE_SCHEMA,
-            view,
-            view_transform: to_scene,
-            face_transforms,
-            creases: creases
-                .iter()
-                .map(|c| SceneCrease {
-                    id: c.id,
-                    vertices: c.vertices,
-                    from: vertices[c.vertices[0].index()].into(),
-                    to: vertices[c.vertices[1].index()].into(),
-                    kind: c.kind.into(),
-                    letter: c.kind.letter(),
-                    made_at: c.made_at,
-                })
-                .collect(),
-            lineage: self
-                .faces()
-                .iter()
-                .map(|f| FaceLineage {
-                    id: f.id,
-                    parent: f.parent,
-                    born: f.born,
-                })
-                .collect(),
-            crease_marks,
-        }
+        out.faces = faces;
+        out.subfaces = subfaces;
+        out.aux_lines = aux_lines;
+        out.face_transforms = face_transforms;
+        out
     }
 }
 
@@ -426,8 +474,11 @@ fn top_first_at(table: &OrderTable, positions: &[usize]) -> Vec<usize> {
 /// pair and transitivity in every cell. Should a pair be missing all the
 /// same, the faces are ranked by how many of the others each lies above,
 /// ties by id, so a picture is still drawn rather than refused.
-pub(crate) fn top_first(state: &State, faces: &[FaceId]) -> Vec<FaceId> {
-    if let Some(stack) = sort_top_first(faces, state.order()) {
+///
+/// On [`Layers`], top first is toward their up: for a flat state, the model
+/// frame's.
+pub(crate) fn top_first<L: Layers>(layers: &L, faces: &[FaceId]) -> Vec<FaceId> {
+    if let Some(stack) = sort_top_first(faces, layers.order()) {
         return stack;
     }
     let mut ranked: Vec<(usize, FaceId)> = faces
@@ -435,7 +486,7 @@ pub(crate) fn top_first(state: &State, faces: &[FaceId]) -> Vec<FaceId> {
         .map(|&f| {
             let below = faces
                 .iter()
-                .filter(|&&g| g != f && state.above(f, g) == Some(true))
+                .filter(|&&g| g != f && layers.above(f, g) == Some(true))
                 .count();
             (below, f)
         })

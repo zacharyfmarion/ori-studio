@@ -1,17 +1,22 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useKeptAtCommit } from '../../hooks/useKeptAtCommit';
 import type { FoldPaper, FoldSequenceDocument } from '../document/foldSequenceDocument';
 import { foldedLineOf, squashPocketsOf } from '../engine/foldEngineCompoundWire';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldEngineOp, FoldReport } from '../engine/foldEngineWire';
 import { useFoldSessionState } from '../session/useFoldSession';
-import { sameFoldState, type FoldPendingStep, type FoldSessionProgress } from '../session/foldSessionState';
+import {
+  sameFoldState,
+  type FoldPendingStep,
+  type FoldSessionProgress,
+} from '../session/foldSessionState';
 import type { FoldSentenceStep } from '../stepSentence';
 import { useFoldTools } from '../tools/foldToolState';
 import { foldNodeSentenceStep, foldSentenceStepOf, repeatEarlierOf } from './foldSentenceStep';
 import type { FoldPathEntry } from './foldSequencePath';
 import type { FoldStateFrame } from './foldStateFrame';
 import { useFoldPath } from './useFoldPath';
-import { useFoldStateFrames } from './useFoldStateFrames';
+import { useFoldPlacedSides, useFoldStateFrames } from './useFoldStateFrames';
 
 /** The step a tool is folding, as the sequence chrome shows it. */
 export interface FoldSequencePending {
@@ -70,22 +75,31 @@ export function useFoldSequenceView(): FoldSequenceView {
   const allFrames = useFoldStateFrames(states);
   const frames = useMemo(() => allFrames.slice(0, entries.length), [allFrames, entries.length]);
   const pendingFrame = allFrames[entries.length] ?? null;
+  // The 3D states' faces as their pictures show them: what a 3D step's letter is said by.
+  const sides = useFoldPlacedSides(states);
 
   const words = useMemo(
     () =>
       entries.map((entry, index): FoldSentenceStep =>
         entry.node
           ? foldNodeSentenceStep(entry.node, {
-              returnStep: entry.node.op?.kind === 'unfold-to' ? entries.find((e) => entry.node?.op?.kind === 'unfold-to' && e.id === entry.node.op.target)?.number : null,
+              returnStep:
+                entry.node.op?.kind === 'unfold-to'
+                  ? entries.find(
+                      (e) => entry.node?.op?.kind === 'unfold-to' && e.id === entry.node.op.target
+                    )?.number
+                  : null,
               repeatEarlier: repeatEarlierOf(entry.node.op, entry.node.parent, entries),
               parent: frames[index - 1] ?? null,
               child: frames[index] ?? null,
               report: foldedLineOf(entry.session),
               pockets: squashPocketsOf(entry.session),
+              spatial: entry.session.spatial ?? null,
+              placedParent: sides[index - 1] ?? null,
             })
           : { op: 'unknown' }
       ),
-    [entries, frames]
+    [entries, frames, sides]
   );
 
   const pending = useMemo((): FoldSequencePending | null => {
@@ -98,20 +112,23 @@ export function useFoldSequenceView(): FoldSequenceView {
       status: pendingStep.status,
       op,
       words: foldSentenceStepOf(op, {
-        returnStep: op.kind === 'unfold-to' ? entries.find((e) => e.id === op.target)?.number : null,
+        returnStep:
+          op.kind === 'unfold-to' ? entries.find((e) => e.id === op.target)?.number : null,
         // A repeat is added after the step on screen, wherever its range ends.
         repeatEarlier: repeatEarlierOf(op, entries[cursor]?.id ?? null, entries),
         parent: frames[cursor] ?? null,
         child: pendingFrame,
         report: folded,
         pockets,
+        spatial: pendingStep.status === 'landed' ? (pendingStep.spatial ?? null) : null,
+        placedParent: sides[cursor] ?? null,
       }),
       state: pendingStep.status === 'landed' ? pendingStep.state : null,
       frame: pendingFrame,
       report,
       branch: cursor !== entries.length - 1 && op.kind !== rebuilding,
     };
-  }, [pendingStep, frames, cursor, pendingFrame, entries, rebuilding]);
+  }, [pendingStep, frames, sides, cursor, pendingFrame, entries, rebuilding]);
 
   return {
     document,
@@ -138,9 +155,12 @@ type AnsweredPendingStep = Extract<FoldPendingStep, { status: 'landed' | 'refuse
  * coming back under the folder's click. Let go the moment nothing is folding.
  */
 export function useAnsweredPendingStep(pending: FoldPendingStep): FoldPendingStep {
-  const [answered, setAnswered] = useState<AnsweredPendingStep | null>(null);
   const settled = pending.status === 'landed' || pending.status === 'refused' ? pending : null;
-  // Adjusted during render, so the frame that brings the new answer shows it.
-  if (settled ? answered !== settled : pending.status !== 'working' && answered !== null) setAnswered(settled);
-  return pending.status === 'working' && answered && sameFoldState(answered.parent, pending.parent) ? answered : pending;
+  // Kept as of the last commit; the frame that brings a new answer shows it, as the pending step itself.
+  const answered = useKeptAtCommit<AnsweredPendingStep>(
+    (last) => settled ?? (pending.status === 'working' ? last : null)
+  );
+  return pending.status === 'working' && answered && sameFoldState(answered.parent, pending.parent)
+    ? answered
+    : pending;
 }

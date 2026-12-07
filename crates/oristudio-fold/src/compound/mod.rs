@@ -249,7 +249,7 @@ pub(crate) fn prepare(state: &State, m: &Macro) -> Result<Prepared, FoldRefusal>
         .map(|f| m.block_of[f].is_some() && has(f, -1))
         .collect();
     let scored = score::score(
-        parts,
+        parts.pattern(),
         state.topology(),
         classes,
         &m.line.distances,
@@ -645,7 +645,7 @@ pub(crate) fn first(limits: &CompletionLimits) -> CompletionLimits {
 
 /// Whether a search for the first order found one: none when its budget ran
 /// out first, so the answer is undecided rather than no.
-fn decided(completed: Result<Completions, CompletionRefusal>) -> Option<bool> {
+pub(crate) fn decided(completed: Result<Completions, CompletionRefusal>) -> Option<bool> {
     match completed {
         Ok(_) => Some(true),
         Err(CompletionRefusal::BudgetExceeded { .. }) => None,

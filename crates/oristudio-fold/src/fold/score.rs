@@ -17,9 +17,9 @@ use std::collections::HashMap;
 use oristudio_geometry::convex;
 
 use crate::numerics::MIN_FEATURE;
-use crate::pattern::{Crease, CreaseKind, EdgeId, Face, FaceId, Letter, VertexId};
+use crate::pattern::{Crease, CreaseKind, EdgeId, Face, FaceId, Letter, Pattern, VertexId};
 use crate::refusal::FoldRefusal;
-use crate::state::{StateParts, Topology};
+use crate::state::Topology;
 
 type Point = [f64; 2];
 
@@ -75,12 +75,12 @@ pub(crate) fn class_of(classes: &[i8], v: VertexId) -> i8 {
     classes.get(v.index()).copied().unwrap_or(0)
 }
 
-/// Split the faces at the positions `split` marks along the line that
-/// `classes` (per vertex: +1, −1, 0 on it) and `distances` (signed, positive
-/// side +) describe, as step `step`, with fresh ids from `next_ids` (faces,
-/// creases).
+/// Split the faces of `pattern` at the positions `split` marks along the
+/// line that `classes` (per vertex: +1, −1, 0 on it) and `distances` (signed,
+/// positive side +) describe, as step `step`, with fresh ids from `next_ids`
+/// (faces, creases).
 pub(crate) fn score(
-    parts: &StateParts,
+    pattern: Pattern<'_>,
     topology: &Topology,
     classes: &[i8],
     distances: &[f64],
@@ -89,7 +89,7 @@ pub(crate) fn score(
     next_ids: (u32, u32),
 ) -> Result<Scored, FoldRefusal> {
     score_inner(
-        parts, topology, classes, distances, split, step, next_ids, false,
+        pattern, topology, classes, distances, split, step, next_ids, false,
     )
 }
 
@@ -99,7 +99,7 @@ pub(crate) fn score(
 /// and refine its ring; a later cut and the final continuity gate determine
 /// its motion. Plain-fold closure retains the stricter scoring contract.
 pub(crate) fn score_with_boundary_vertices(
-    parts: &StateParts,
+    pattern: Pattern<'_>,
     topology: &Topology,
     classes: &[i8],
     distances: &[f64],
@@ -108,13 +108,13 @@ pub(crate) fn score_with_boundary_vertices(
     next_ids: (u32, u32),
 ) -> Result<Scored, FoldRefusal> {
     score_inner(
-        parts, topology, classes, distances, split, step, next_ids, true,
+        pattern, topology, classes, distances, split, step, next_ids, true,
     )
 }
 
 #[allow(clippy::too_many_arguments)]
 fn score_inner(
-    parts: &StateParts,
+    pattern: Pattern<'_>,
     topology: &Topology,
     classes: &[i8],
     distances: &[f64],
@@ -123,23 +123,23 @@ fn score_inner(
     next_ids: (u32, u32),
     refine_boundary: bool,
 ) -> Result<Scored, FoldRefusal> {
-    let nf = parts.faces.len();
+    let nf = pattern.faces.len();
     let (mut next_face, mut next_crease) = next_ids;
 
     // One new vertex per crossed crease, by its sheet parameter.
-    let mut vertices = parts.vertices.clone();
+    let mut vertices = pattern.vertices.to_vec();
     let mut cut: HashMap<usize, VertexId> = HashMap::new();
     for f in (0..nf).filter(|&f| split[f]) {
         for (i, &k) in topology.face_creases[f].iter().enumerate() {
             if cut.contains_key(&k) {
                 continue;
             }
-            let ring = &parts.faces[f].ring;
+            let ring = &pattern.faces[f].ring;
             let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
             if classes[a.index()] * classes[b.index()] != -1 {
                 continue;
             }
-            let [lo, hi] = parts.creases[k].vertices;
+            let [lo, hi] = pattern.creases[k].vertices;
             let (dl, dh) = (distances[lo.index()], distances[hi.index()]);
             let t = dl / (dl - dh);
             let (p, q) = (vertices[lo.index()], vertices[hi.index()]);
@@ -156,7 +156,7 @@ fn score_inner(
             vertices.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]);
         }
     }
-    let old_vertices = parts.vertices.len();
+    let old_vertices = pattern.vertices.len();
     let class_of = |v: VertexId| class_of(classes, v);
 
     // Rings: unsplit faces keep theirs (and their ids), split faces become
@@ -164,7 +164,7 @@ fn score_inner(
     let mut kept: Vec<ScoredFace> = Vec::with_capacity(nf);
     let mut children: Vec<ScoredFace> = Vec::new();
     let mut chords: Vec<[VertexId; 2]> = Vec::new();
-    for (f, face) in parts.faces.iter().enumerate() {
+    for (f, face) in pattern.faces.iter().enumerate() {
         let mut ring = Vec::with_capacity(face.ring.len() + 2);
         for (i, &v) in face.ring.iter().enumerate() {
             ring.push(v);
@@ -239,9 +239,9 @@ fn score_inner(
 
     // Creases: split halves, then the chords, after the kept ones (id
     // order).
-    let mut kept_creases = Vec::with_capacity(parts.creases.len());
+    let mut kept_creases = Vec::with_capacity(pattern.creases.len());
     let mut new_creases = Vec::new();
-    for (k, crease) in parts.creases.iter().enumerate() {
+    for (k, crease) in pattern.creases.iter().enumerate() {
         match cut.get(&k) {
             None => kept_creases.push(crease.clone()),
             Some(&x) => {

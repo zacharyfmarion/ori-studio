@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, type FocusEvent, type RefObject } from 'react';
-import { isOpenLayerTarget, isShortcutEditingTarget, isTopmostDialog } from '../../keyboard/shortcutDispatcher';
+import {
+  isOpenLayerTarget,
+  isShortcutEditingTarget,
+  isTopmostDialog,
+  usesEscape,
+} from '../../keyboard/shortcutDispatcher';
 
 /**
  * What a dialog opening now gives focus back to when it closes: what has
@@ -60,7 +65,8 @@ export function useModalDialog(onEscape: () => void, returnFocus: HTMLElement | 
 
   useEffect(() => {
     const settle = () => {
-      if (!rootRef.current?.contains(document.activeElement)) documentRef.current?.focus({ preventScroll: true });
+      if (!rootRef.current?.contains(document.activeElement))
+        documentRef.current?.focus({ preventScroll: true });
     };
     settle();
     // A menu row that opened the dialog: the menu's own focus trap still holds
@@ -80,7 +86,8 @@ export function useModalDialog(onEscape: () => void, returnFocus: HTMLElement | 
         // Alt+← / → is the browser's Back / Forward on Windows and Linux: a
         // key pressed in a dialog must not leave the page under it. Not a
         // field's: there it moves by word on a Mac.
-        if (isTopmostDialog(rootRef.current) && !isShortcutEditingTarget(event.target)) event.preventDefault();
+        if (isTopmostDialog(rootRef.current) && !isShortcutEditingTarget(event.target))
+          event.preventDefault();
         return;
       }
       if (event.key !== 'Escape') return;
@@ -131,17 +138,11 @@ export function useModalDialog(onEscape: () => void, returnFocus: HTMLElement | 
 /** Alt+← or Alt+→ and no other modifier: the browser's Back or Forward on Windows and Linux. */
 function isHistoryChord(event: KeyboardEvent): boolean {
   return (
-    event.altKey && !event.metaKey && !event.ctrlKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+    event.altKey &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
   );
-}
-
-/** An input whose kind does nothing with Escape: a checkbox or a radio. */
-const ESCAPE_FREE_INPUTS = new Set(['checkbox', 'radio']);
-
-/** Whether a key aimed at `target` is the control's own Escape to use: a field's, not a checkbox's. */
-function usesEscape(target: EventTarget | null): boolean {
-  if (target instanceof HTMLInputElement && ESCAPE_FREE_INPUTS.has(target.type)) return false;
-  return isShortcutEditingTarget(target);
 }
 
 const TABBABLE =
@@ -151,8 +152,18 @@ const TABBABLE =
  * Tab inside the dialog on top, at either end of its controls: round to the
  * other end, so focus never leaves for the page behind it.
  */
-function wrapTab(event: KeyboardEvent, root: HTMLElement | null, surface: HTMLElement | null): void {
-  if (!root || !isTopmostDialog(root) || !(event.target instanceof Node) || !root.contains(event.target)) return;
+function wrapTab(
+  event: KeyboardEvent,
+  root: HTMLElement | null,
+  surface: HTMLElement | null
+): void {
+  if (
+    !root ||
+    !isTopmostDialog(root) ||
+    !(event.target instanceof Node) ||
+    !root.contains(event.target)
+  )
+    return;
   const tabbable = [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(
     (element) => element.tabIndex >= 0 && !element.closest('[hidden], [inert]')
   );

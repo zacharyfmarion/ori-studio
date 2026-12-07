@@ -126,7 +126,12 @@ export function LandingFormatRing() {
         label on each file already says, so announcing the wires as well would
         be noise.
       */}
-      <svg className="landing-ring__wires" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <svg
+        className="landing-ring__wires"
+        viewBox="0 0 100 100"
+        aria-hidden="true"
+        focusable="false"
+      >
         <defs>
           <marker
             id={`${markerPrefix}-head`}
@@ -188,9 +193,7 @@ export function LandingFormatRing() {
               {outboundHead ? (
                 <line {...flow} className="landing-ring__flow" data-way="out" />
               ) : null}
-              {inboundHead ? (
-                <line {...flow} className="landing-ring__flow" data-way="in" />
-              ) : null}
+              {inboundHead ? <line {...flow} className="landing-ring__flow" data-way="in" /> : null}
             </g>
           );
         })}

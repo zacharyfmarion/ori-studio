@@ -101,7 +101,6 @@
 
 use std::collections::HashMap;
 
-use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::{
     ChoiceCount, CompoundRefused, Direction, FanAnalysis, FoldActionGeometry, LineRefusal,
     PetalAnalysis, PetalFold, PetalHinge, RabbitEar, Refused, Squash, SquashAnalysis, State,
@@ -109,6 +108,7 @@ use oristudio_fold::{
     SwivelValleyMountain, SwivelValleyMountainAnalysis, VertexChoice, VertexChoices, VertexFolded,
     VertexOutcome, WitnessOrder,
 };
+use oristudio_fold::{numerics::MIN_FEATURE, reversal::StateRef};
 use oristudio_geometry::Line;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -119,10 +119,11 @@ use crate::compound::{
 };
 use crate::ops_reverse::MAX_ORDERS;
 use crate::resolve::{Rejection, check_choices, finite_point};
+use crate::spatial::compound::PlacedCompound;
 use crate::wire::{
     Applied, BridgeError, BridgeRefusal, Choices, LineInput, Op, Outcome, Point, Refusal, SeedInput,
 };
-use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
+use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 
 // ---------------------------------------------------------------------------
 // The document's ops
@@ -135,7 +136,10 @@ use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
 /// for a flap whose walls are several plies, how many of its layers at the
 /// flap point lie above where it opens (absent: between its walls).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SquashOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub flap: Point,
     #[serde(default)]
     pub target: Option<Point>,
@@ -154,6 +158,8 @@ pub struct SquashOp {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PetalOp {
     #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
+    #[serde(default)]
     pub crease: Option<Point>,
     #[serde(default)]
     pub ends: Option<[Point; 2]>,
@@ -167,6 +173,8 @@ pub struct PetalOp {
 /// step's `ridge` is not read.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct RabbitEarOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub corners: [Point; 3],
     pub emergent: Point,
     pub seed: SeedInput,
@@ -211,6 +219,8 @@ impl<'de> Deserialize<'de> for SwivelOp {
 /// layers at the vertex, a sheet point that stays, the direction.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SwivelRaysOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub vertex: Point,
     pub toward: [Point; 3],
     pub emergent: Point,
@@ -238,6 +248,8 @@ pub struct SwivelRaysOp {
 /// root the step does not store, and a model line is not one it can store.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SwivelEdgeOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     #[serde(default)]
     pub pivot: Option<Point>,
     #[serde(default)]
@@ -274,6 +286,8 @@ pub struct LocatedLine {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SwivelValleyMountainOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub via: String,
     pub valley: LocatedLine,
     pub mountain: LocatedLine,
@@ -583,7 +597,7 @@ fn seed(seed: &SeedInput) -> Result<oristudio_fold::Seed, BridgeError> {
 
 /// The picture of `op` on `parent`, with `landed`'s cover at the arrow's
 /// head once it has landed (the engine's `compound::vertex`).
-fn picture(
+pub(crate) fn picture(
     parent: &State,
     op: &EngineOp,
     landed: Option<&State>,
@@ -600,7 +614,7 @@ fn picture(
 }
 
 /// The fold, as the engine lands it.
-fn fold(parent: &State, fold: &VertexFold) -> Result<VertexOutcome, CompoundRefused> {
+pub(crate) fn fold(parent: &State, fold: &VertexFold) -> Result<VertexOutcome, CompoundRefused> {
     let choices = &fold.choices;
     match &fold.op {
         EngineOp::Squash(op) => parent.squash(op, choices),
@@ -1098,8 +1112,21 @@ pub struct Choose {
 /// start at 1 and are never reused while this store lives.
 #[derive(Debug, Default)]
 pub struct Pending {
-    held: HashMap<u32, (u32, VertexChoice, EngineOp)>,
+    held: HashMap<u32, (u32, PendingOp)>,
     last: u32,
+}
+
+#[derive(Debug)]
+enum PendingOp {
+    Flat {
+        op: Box<EngineOp>,
+        choice: Box<VertexChoice>,
+    },
+    Spatial {
+        op: Box<Op>,
+        choices: Box<Choices>,
+        orders: crate::spatial::compound_orders::CheckedOrders,
+    },
 }
 
 impl Pending {
@@ -1119,7 +1146,52 @@ impl Pending {
         op: &Op,
         choices: &Choices,
     ) -> Result<Outcome<VertexTried>, BridgeError> {
-        let parent = bridge.state(state)?;
+        if let StateRef::Spatial(parent) = bridge.state(state)? {
+            let placed = match settle(PlacedCompound::new(parent, op, choices))? {
+                Ok(placed) => placed,
+                Err(r) => return Ok(Outcome::Refused(r)),
+            };
+            if !matches!(
+                op,
+                Op::Squash(_) | Op::Petal(_) | Op::RabbitEar(_) | Op::Swivel(_)
+            ) {
+                return Err(BridgeError::InvalidInput(format!(
+                    "{} is not a vertex fold",
+                    op.kind()
+                )));
+            }
+            let mut stored = choices.clone();
+            if choices.completion().is_none() {
+                let orders = match settle(placed.orders(op, choices, &Default::default(), false))? {
+                    Ok(valid) => valid,
+                    Err(r) => return Ok(Outcome::Refused(r)),
+                };
+                if orders.count.orders > 1 || !orders.count.exact {
+                    return Ok(Outcome::Ok(self.hold(
+                        state,
+                        orders.count,
+                        vec![orders.picks.len()],
+                        PendingOp::Spatial {
+                            op: Box::new(op.clone()),
+                            choices: Box::new(stored),
+                            orders,
+                        },
+                    )));
+                }
+                stored.completion = orders.picks[0].completion.clone();
+            }
+            return Ok(match settle(placed.land_with(&stored))? {
+                Ok(step) => Outcome::Ok(VertexTried::Landed(Box::new(
+                    bridge.hold_placed_compound(state, step),
+                ))),
+                Err(r) => Outcome::Refused(r),
+            });
+        }
+        // On a flat parent the same vertex choice lands directly.
+        let parent = match bridge.flat_parent(state, op.kind())? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         // The choices first, as `apply` checks them; then the anchors, which
         // only a vertex op has.
         let resolved =
@@ -1139,18 +1211,21 @@ impl Pending {
                 )))
             }
             Ok(VertexOutcome::ChooseOrder(choice)) => {
-                let count = choice.count();
                 let components = choice
                     .completions()
                     .components()
                     .iter()
                     .map(|c| c.orders.len())
                     .collect();
-                Outcome::Ok(VertexTried::Choose(Choose {
-                    pending: self.hold(state, *choice, resolved.op),
-                    count,
+                Outcome::Ok(self.hold(
+                    state,
+                    choice.count(),
                     components,
-                }))
+                    PendingOp::Flat {
+                        op: Box::new(resolved.op),
+                        choice,
+                    },
+                ))
             }
             Err(refused) => Outcome::Refused(compound_refusal(refused)),
         })
@@ -1163,20 +1238,37 @@ impl Pending {
         pending: u32,
         choice: &[usize],
     ) -> Result<Outcome<Applied>, BridgeError> {
-        let (parent, held, op) = self
+        let (parent, pending) = self
             .held
             .get(&pending)
             .ok_or_else(|| BridgeError::InvalidInput(format!("no pending choice {pending}")))?;
-        Ok(match held.pick(choice) {
-            Ok(folded) => {
-                let landed = Landed {
-                    folded: Box::new(folded),
-                    op: op.clone(),
+        match pending {
+            PendingOp::Spatial {
+                op,
+                choices,
+                orders,
+            } => {
+                let picked = match orders.picked(choice) {
+                    Ok(p) => p,
+                    Err(r) => return Ok(Outcome::Refused(r)),
                 };
-                Outcome::Ok(bridge.hold_compound(Box::new(landed), *parent))
+                let stored = Choices {
+                    completion: picked.completion.clone(),
+                    ..*choices.clone()
+                };
+                bridge.apply(*parent, op, &stored)
             }
-            Err(refusal) => Outcome::Refused(refusal.into()),
-        })
+            PendingOp::Flat { op, choice: held } => Ok(match held.pick(choice) {
+                Ok(folded) => Outcome::Ok(bridge.hold_compound(
+                    Box::new(Landed {
+                        folded: Box::new(folded),
+                        op: *op.clone(),
+                    }),
+                    *parent,
+                )),
+                Err(r) => Outcome::Refused(r.into()),
+            }),
+        }
     }
 
     /// Let a pending choice go; whether it was held.
@@ -1184,15 +1276,25 @@ impl Pending {
         self.held.remove(&pending).is_some()
     }
 
-    fn hold(&mut self, parent: u32, choice: VertexChoice, op: EngineOp) -> u32 {
+    fn hold(
+        &mut self,
+        parent: u32,
+        count: ChoiceCount,
+        components: Vec<usize>,
+        op: PendingOp,
+    ) -> VertexTried {
         loop {
             self.last = self.last.wrapping_add(1);
             if self.last != 0 && !self.held.contains_key(&self.last) {
                 break;
             }
         }
-        self.held.insert(self.last, (parent, choice, op));
-        self.last
+        self.held.insert(self.last, (parent, op));
+        VertexTried::Choose(Choose {
+            pending: self.last,
+            count,
+            components,
+        })
     }
 }
 
@@ -1209,7 +1311,7 @@ impl FoldEngine {
         op: JsValue,
         choices: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self

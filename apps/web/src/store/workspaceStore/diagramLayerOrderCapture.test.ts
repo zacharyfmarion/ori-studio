@@ -25,16 +25,27 @@ import {
 import type { CpCaptureRuntime } from '../../diagram/capture/captureFolded';
 import { stepLayerOrderOf } from '../../diagram/capture/captureLayerOrder';
 import { refreshAllDiagramSteps } from '../../diagram/capture/captureQueue';
+import { followSheetHold, NEW_LINK_HOLD } from '../../diagram/capture/stepHold';
 import {
   duplicateLinkedStepAs,
   linkDiagramStep,
   refreshDiagramStep,
   showLinkedStepAs,
 } from '../../diagram/capture/stepCaptureActions';
-import { setLinkedLayerOrder, stepById, type DiagramCpSource } from '../../diagram/document/diagramDocument';
+import {
+  setLinkedLayerOrder,
+  stepById,
+  type DiagramCpSource,
+} from '../../diagram/document/diagramDocument';
 import { stepsIn } from '../../diagram/document/diagramSteps.fixtures';
-import type { LayerOrderResolution, LayerOrderResolveBatch } from '../../layer-order/host/hostEngineGateway';
-import { encodeLayerOrderRecord, type LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
+import type {
+  LayerOrderResolution,
+  LayerOrderResolveBatch,
+} from '../../layer-order/host/hostEngineGateway';
+import {
+  encodeLayerOrderRecord,
+  type LayerOrderRecord,
+} from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import { useLayoutStore } from '../layoutStore';
 import { useWorkspaceStore } from '../workspaceStore';
@@ -54,7 +65,11 @@ vi.mock('../../lib/foldCancellation', async (importOriginal) => ({
   foldCancellationAvailable: () => true,
   cancelFoldRun: vi.fn(),
 }));
-type Answer = (source: LayerOrderSource, record: LayerOrderRecord, signal?: AbortSignal) => Promise<LayerOrderResolution>;
+type Answer = (
+  source: LayerOrderSource,
+  record: LayerOrderRecord,
+  signal?: AbortSignal
+) => Promise<LayerOrderResolution>;
 const hostEngine = vi.hoisted(() => ({
   answer: null as null | Answer,
   resolveLayerOrder: vi.fn(),
@@ -89,14 +104,22 @@ const FLAT = { mode: 'folded-flat' as const, side: 'front' as const, rotationDeg
 
 const useDocument = (document = cpDocument()) =>
   useWorkspaceStore.setState({
-    oristudioCpDocument: { handle: 1, document, geometry: null } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 1,
+      document,
+      geometry: null,
+    } as unknown as OristudioCpDocumentState,
   });
 
 /** Both diagonals turned the other way: both squares' links go out of date. */
 const edited = () =>
   cpDocument(
     TWO_SQUARES.map((line, i): FixtureLine =>
-      i === 7 ? ([...line.slice(0, 4), 'Blue2'] as FixtureLine) : i === 8 ? ([...line.slice(0, 4), 'Red1'] as FixtureLine) : line
+      i === 7
+        ? ([...line.slice(0, 4), 'Blue2'] as FixtureLine)
+        : i === 8
+          ? ([...line.slice(0, 4), 'Red1'] as FixtureLine)
+          : line
     )
   );
 
@@ -108,6 +131,7 @@ async function linkedStep(region = left): Promise<string> {
     render: FLAT,
     kind: 'diagram-capture',
     label: 'Link pattern',
+    hold: NEW_LINK_HOLD,
   });
   return stepId;
 }
@@ -139,14 +163,24 @@ beforeEach(() => {
   useDocument();
   bindings.runtime = fakeCaptureRuntime();
   hostEngine.answer = async (source) => fakeLayerOrderResolutions.applied(inSource, source);
-  hostEngine.resolveLayerOrder.mockImplementation((source: LayerOrderSource, record: LayerOrderRecord, _limits: unknown, options?: { signal?: AbortSignal }) =>
-    hostEngine.answer!(source, record, options?.signal)
+  hostEngine.resolveLayerOrder.mockImplementation(
+    (
+      source: LayerOrderSource,
+      record: LayerOrderRecord,
+      _limits: unknown,
+      options?: { signal?: AbortSignal }
+    ) => hostEngine.answer!(source, record, options?.signal)
   );
   hostEngine.batches.length = 0;
   hostEngine.openLayerOrderResolveBatch.mockImplementation((): LayerOrderResolveBatch => {
     const batch = {
-      resolve: vi.fn((source: LayerOrderSource, record: LayerOrderRecord, _limits?: unknown, options?: { signal?: AbortSignal }) =>
-        hostEngine.answer!(source, record, options?.signal)
+      resolve: vi.fn(
+        (
+          source: LayerOrderSource,
+          record: LayerOrderRecord,
+          _limits?: unknown,
+          options?: { signal?: AbortSignal }
+        ) => hostEngine.answer!(source, record, options?.signal)
       ),
       close: vi.fn(),
     };
@@ -165,14 +199,20 @@ describe('a step’s layer order, captured', () => {
     expect(hostEngine.resolveLayerOrder.mock.calls[0]![1]).toEqual(inSource);
     expect(bindings.runtime!.foldWithOrder).toHaveBeenCalledOnce();
     expect(step(stepId).picture?.key).not.toBe(pictureBefore);
-    expect(stepLayerOrderOf(source(stepId).layerOrder)?.record.constraints).toEqual(STEP_LAYER_ORDER.constraints);
+    expect(stepLayerOrderOf(source(stepId).layerOrder)?.record.constraints).toEqual(
+      STEP_LAYER_ORDER.constraints
+    );
     expect(state().diagramHistory.past).toHaveLength(entries + 1);
     expect(analytics.trackLayerConstraintsNeedAttention).not.toHaveBeenCalled();
   });
 
   it.each([
     // Only a reload retries a load that failed: Reload, the toast's one action.
-    ['load', 'Layer order couldn’t load, so this step wasn’t changed. Reload Ori Studio to try again.', 'Reload'],
+    [
+      'load',
+      'Layer order couldn’t load, so this step wasn’t changed. Reload Ori Studio to try again.',
+      'Reload',
+    ],
     ['crashed', 'Layer order stopped unexpectedly, so this step wasn’t changed.', undefined],
     // The engine's own "did not start" may be a defect: nothing to reload for.
     ['unavailable', 'Layer order stopped unexpectedly, so this step wasn’t changed.', undefined],
@@ -190,7 +230,10 @@ describe('a step’s layer order, captured', () => {
       expect(state().diagramHistory.past).toHaveLength(entries);
       expect(state().dirty).toBe(false);
       expect(toasts.error).toHaveBeenCalledOnce();
-      const [text, options] = toasts.error.mock.calls[0]! as [string, { action?: { label: string } } | undefined];
+      const [text, options] = toasts.error.mock.calls[0]! as [
+        string,
+        { action?: { label: string } } | undefined,
+      ];
       expect(text).toBe(said);
       expect(options?.action?.label).toBe(action);
       expect(analytics.trackLayerConstraintsNeedAttention).not.toHaveBeenCalled();
@@ -209,6 +252,7 @@ describe('a step’s layer order, captured', () => {
         render: source(stepId).render,
         kind: 'diagram-refresh',
         label: 'Refresh picture',
+        hold: followSheetHold(source(stepId)),
         layerOrder: json,
       });
       expect(captured).toMatchObject({ status: 'needs-attention', changed: true });
@@ -225,6 +269,7 @@ describe('a step’s layer order, captured', () => {
         render: source(stepId).render,
         kind: 'diagram-refresh',
         label: 'Refresh picture',
+        hold: followSheetHold(source(stepId)),
         layerOrder: source(stepId).layerOrder,
       });
       expect(again).toMatchObject({ status: 'needs-attention', changed: false });
@@ -242,7 +287,9 @@ describe('a step’s layer order, captured', () => {
       broken_count_bucket: '<=1',
     });
     // A single Refresh says why it kept its picture.
-    expect(toasts.message).toHaveBeenCalledWith('This step’s layer constraints need attention, so it keeps its picture.');
+    expect(toasts.message).toHaveBeenCalledWith(
+      'This step’s layer constraints need attention, so it keeps its picture.'
+    );
     // Not a capture: no picture was taken.
     expect(analytics.trackDiagramPictureCaptured).not.toHaveBeenCalled();
     // Refreshed again, flagged as it was: nothing new to count.
@@ -253,7 +300,8 @@ describe('a step’s layer order, captured', () => {
   it('draws a step with some constraints left out with no toast, and counts it once (D10, D14)', async () => {
     const stepId = await constrainedStep();
     const attention = { reason: 'unresolved' as const, count: 1 };
-    hostEngine.answer = async (source) => fakeLayerOrderResolutions.applied(inSource, source, attention);
+    hostEngine.answer = async (source) =>
+      fakeLayerOrderResolutions.applied(inSource, source, attention);
     expect(await refreshDiagramStep(stepId)).toBe(true);
     expect(stepLayerOrderOf(source(stepId).layerOrder)?.record.attention).toEqual(attention);
     expect(toasts.message).not.toHaveBeenCalled();
@@ -265,11 +313,19 @@ describe('a step’s layer order, captured', () => {
   it('a chosen order with no constraints (D16) says so in its own words, and counts nothing broken', async () => {
     const stepId = await constrainedStep();
     const chosen = { ...STEP_LAYER_ORDER, constraints: [] };
-    useWorkspaceStore.setState({ diagram: setLinkedLayerOrder(state().diagram!, stepId, encoded(chosen)) });
-    hostEngine.answer = async () => fakeLayerOrderResolutions.kept('timed_out', { ...inSource, constraints: [] });
+    useWorkspaceStore.setState({
+      diagram: setLinkedLayerOrder(state().diagram!, stepId, encoded(chosen)),
+    });
+    hostEngine.answer = async () =>
+      fakeLayerOrderResolutions.kept('timed_out', { ...inSource, constraints: [] });
     await refreshDiagramStep(stepId);
-    expect(stepLayerOrderOf(source(stepId).layerOrder)?.record.attention).toEqual({ reason: 'timeout', count: 0 });
-    expect(toasts.message).toHaveBeenCalledWith('This step’s chosen layer order needs attention, so it keeps its picture.');
+    expect(stepLayerOrderOf(source(stepId).layerOrder)?.record.attention).toEqual({
+      reason: 'timeout',
+      count: 0,
+    });
+    expect(toasts.message).toHaveBeenCalledWith(
+      'This step’s chosen layer order needs attention, so it keeps its picture.'
+    );
     expect(analytics.trackLayerConstraintsNeedAttention).not.toHaveBeenCalled();
   });
 
@@ -281,7 +337,9 @@ describe('a step’s layer order, captured', () => {
     });
     hostEngine.answer = (_source, _record, signal) => {
       asked();
-      return new Promise((resolve) => signal?.addEventListener('abort', () => resolve({ outcome: 'cancelled' })));
+      return new Promise((resolve) =>
+        signal?.addEventListener('abort', () => resolve({ outcome: 'cancelled' }))
+      );
     };
     const before = step(stepId);
     const entries = state().diagramHistory.past.length;
@@ -290,6 +348,7 @@ describe('a step’s layer order, captured', () => {
       render: source(stepId).render,
       kind: 'diagram-refresh',
       label: 'Refresh picture',
+      hold: followSheetHold(source(stepId)),
       layerOrder: json,
     });
     await restoring;
@@ -321,7 +380,9 @@ describe('a step’s layer order, captured', () => {
     hostEngine.answer = async () => fakeLayerOrderResolutions.kept('clash', inSource);
     expect(await refreshAllDiagramSteps()).toBe(0);
     expect(toasts.message).toHaveBeenCalledOnce();
-    expect(toasts.message).toHaveBeenCalledWith('2 steps’ layer constraints need attention, so they keep their pictures.');
+    expect(toasts.message).toHaveBeenCalledWith(
+      '2 steps’ layer constraints need attention, so they keep their pictures.'
+    );
     expect(analytics.trackLayerConstraintsNeedAttention).toHaveBeenCalledTimes(2);
     // Run again, both flagged as they were: the run says so again, and counts nothing new.
     expect(await refreshAllDiagramSteps()).toBe(0);
@@ -350,7 +411,8 @@ describe('a step’s layer order, captured', () => {
     // The unconstrained step's picture, one entry; no record flagged.
     expect(state().diagramHistory.past).toHaveLength(entries + 1);
     const flagged = stepsIn(state().diagram!).filter(
-      (entry) => entry.source?.kind === 'cp' && stepLayerOrderOf(entry.source.layerOrder)?.record.attention
+      (entry) =>
+        entry.source?.kind === 'cp' && stepLayerOrderOf(entry.source.layerOrder)?.record.attention
     );
     expect(flagged).toHaveLength(0);
   });
@@ -360,11 +422,15 @@ describe('a step’s layer order, captured', () => {
     useDocument(edited());
     let asked = 0;
     hostEngine.answer = async (source) =>
-      asked++ === 0 ? fakeLayerOrderResolutions.lost(inSource, 'crashed') : fakeLayerOrderResolutions.applied(inSource, source);
+      asked++ === 0
+        ? fakeLayerOrderResolutions.lost(inSource, 'crashed')
+        : fakeLayerOrderResolutions.applied(inSource, source);
     expect(await refreshAllDiagramSteps()).toBe(2);
     expect(hostEngine.batches[0]!.resolve).toHaveBeenCalledTimes(3);
     expect(toasts.error).toHaveBeenCalledOnce();
-    expect(toasts.error).toHaveBeenCalledWith('Layer order stopped unexpectedly, so 1 step wasn’t changed.');
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Layer order stopped unexpectedly, so 1 step wasn’t changed.'
+    );
   });
 
   it('Refresh All says what it refreshed and what kept its picture together', async () => {
@@ -402,7 +468,9 @@ describe('a step’s layer order, captured', () => {
     const stepId = await constrainedStep(left);
     expect(await linkDiagramStep(stepId, left!)).toBe(true);
     expect(hostEngine.resolveLayerOrder).toHaveBeenCalledOnce();
-    expect(stepLayerOrderOf(source(stepId).layerOrder)?.record.constraints).toEqual(STEP_LAYER_ORDER.constraints);
+    expect(stepLayerOrderOf(source(stepId).layerOrder)?.record.constraints).toEqual(
+      STEP_LAYER_ORDER.constraints
+    );
     expect(toasts.message).not.toHaveBeenCalled();
   });
 
@@ -435,7 +503,9 @@ describe('a step’s layer order, captured', () => {
     expect(await showLinkedStepAs(stepId, 'folded', 'pane')).toBe(true);
     expect(source(stepId).render.mode).toBe('folded-flat');
     expect(hostEngine.resolveLayerOrder).toHaveBeenCalledOnce();
-    expect(stepLayerOrderOf(source(stepId).layerOrder)?.record.constraints).toEqual(STEP_LAYER_ORDER.constraints);
+    expect(stepLayerOrderOf(source(stepId).layerOrder)?.record.constraints).toEqual(
+      STEP_LAYER_ORDER.constraints
+    );
   });
 
   it('Duplicate copies the record, and Duplicate as keeps it on the copy', async () => {
@@ -471,7 +541,10 @@ describe('a step’s layer order, captured', () => {
     const stepId = await constrainedStep();
     const locked = { ...step(stepId), unknown: { raw: {} } } as unknown as ReturnType<typeof step>;
     useWorkspaceStore.setState({
-      diagram: { ...state().diagram!, steps: state().diagram!.steps.map((entry) => (entry.id === stepId ? locked : entry)) },
+      diagram: {
+        ...state().diagram!,
+        steps: state().diagram!.steps.map((entry) => (entry.id === stepId ? locked : entry)),
+      },
     });
     expect(await refreshDiagramStep(stepId)).toBe(false);
     expect(hostEngine.resolveLayerOrder).not.toHaveBeenCalled();

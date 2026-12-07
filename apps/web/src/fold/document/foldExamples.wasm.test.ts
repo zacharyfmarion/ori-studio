@@ -51,6 +51,15 @@ const EXAMPLE_FILES = [
   'crimp-lines-meet-on-fold.osf',
   'chain-fish-base-outside-reverse.osf',
   'chain-tuck-turn-fold.osf',
+  'raise-flap-3d.osf',
+  'pleat-on-standing-paper.osf',
+  'squash-on-standing-paper.osf',
+  'squash-beside-raised-corner.osf',
+  'compound-folds-on-standing-paper.osf',
+  'sinks-on-standing-paper.osf',
+  'stacked-reverse-on-standing-paper.osf',
+  'pockets-on-standing-paper.osf',
+  'closed-squash-on-standing-paper.osf',
 ];
 
 /**
@@ -63,7 +72,10 @@ const BIRD_FACES = 20;
 async function engine(): Promise<{ calls: FoldEngineCalls; version: number }> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return { calls: createFoldEngineCalls(new wasm.FoldEngine()), version: wasm.fold_engine_version() };
+  return {
+    calls: createFoldEngineCalls(new wasm.FoldEngine()),
+    version: wasm.fold_engine_version(),
+  };
 }
 
 function sourceOf(calls: FoldEngineCalls): FoldEngineSource {
@@ -107,16 +119,21 @@ describe.skipIf(!available)('the Fold example projects', () => {
     async (name) => {
       const document = opened(name);
       const { calls, version } = await engine();
-      const replayed = await createFoldReplayer(createFoldEnginePort(sourceOf(calls), version)).run({
-        loadId: 1,
-        sequence: document,
-      });
+      const replayed = await createFoldReplayer(createFoldEnginePort(sourceOf(calls), version)).run(
+        {
+          loadId: 1,
+          sequence: document,
+        }
+      );
       if (!replayed) throw new Error(`${name}: the replay was superseded`);
       expect(replayed.done).toBe(true);
       expect(replayed.sheet.status).toBe('ok');
       for (const step of steps(document)) {
         const node = replayed.steps.get(step.id);
-        expect(node?.status, `${name} ${step.id} ${step.op.kind} ${JSON.stringify(node?.refusal)}`).toBe('ok');
+        expect(
+          node?.status,
+          `${name} ${step.id} ${step.op.kind} ${JSON.stringify(node?.refusal)}`
+        ).toBe('ok');
         // Committed with its fingerprint, so drift would read as changed rather than pass.
         expect(step.expect, `${name} ${step.id}`).toMatch(/^fs1:/);
         expect(step.note?.trim().length ?? 0, `${name} ${step.id} has no note`).toBeGreaterThan(0);
@@ -171,7 +188,10 @@ describe.skipIf(!available)('the Fold example projects', () => {
     ]);
     const edgeOps = swivels.map((step) => (isSwivelEdgeOp(step.op) ? step.op : null));
     expect(edgeOps.every((op) => op?.target.via === 'crease')).toBe(true);
-    expect(edgeOps.map((op) => (op && 'ridge' in op && op.ridge ? 'end' : 'foot'))).toEqual(['foot', 'end']);
+    expect(edgeOps.map((op) => (op && 'ridge' in op && op.ridge ? 'end' : 'foot'))).toEqual([
+      'foot',
+      'end',
+    ]);
 
     // The owner's squashed preliminary base, then Abrashi's swivel: its
     // creases meet on the kite's upper-left edge, a folded edge.

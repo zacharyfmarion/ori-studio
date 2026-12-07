@@ -21,11 +21,15 @@ const dialog = vi.hoisted(() => ({
 const toasts = vi.hoisted(() => ({ shown: [] as string[] }));
 
 vi.mock('../../layer-order/dialog/layerOrderDialogGateway', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../layer-order/dialog/layerOrderDialogGateway')>();
+  const actual =
+    await importOriginal<typeof import('../../layer-order/dialog/layerOrderDialogGateway')>();
   return {
     ...actual,
     prefetchLayerOrderDialog: () => {},
-    openLayerOrderDialog: async (request: LayerOrderRequest, options?: { signal?: AbortSignal }) => {
+    openLayerOrderDialog: async (
+      request: LayerOrderRequest,
+      options?: { signal?: AbortSignal }
+    ) => {
       dialog.requests.push(request);
       dialog.signals.push(options?.signal);
       return dialog.answer;
@@ -35,7 +39,12 @@ vi.mock('../../layer-order/dialog/layerOrderDialogGateway', async (importOrigina
 
 vi.mock('sonner', () => ({ toast: (message: string) => toasts.shown.push(message) }));
 
-import { chooseFoldImportLayerOrder, foldImportLayerOrderRequest, foldImportView, type FoldImportView } from './foldImportLayerOrder';
+import {
+  chooseFoldImportLayerOrder,
+  foldImportLayerOrderRequest,
+  foldImportView,
+  type FoldImportView,
+} from './foldImportLayerOrder';
 
 const t = ((_key: string, english: string) => english) as unknown as TFunction;
 
@@ -48,7 +57,12 @@ const ASK: FoldImportLayerOrderAsk = {
     look: { side: 'back', turn_deg: 270 },
   },
 };
-const VIEW: FoldImportView = { style: DEFAULT_PAPER_STYLE, lineStyle: 'color', lineWidth: 2, foldAngleDisplay: 'opacity' };
+const VIEW: FoldImportView = {
+  style: DEFAULT_PAPER_STYLE,
+  lineStyle: 'color',
+  lineWidth: 2,
+  foldAngleDisplay: 'opacity',
+};
 
 beforeEach(() => {
   dialog.requests = [];
@@ -83,10 +97,39 @@ describe('Import CP’s Layer order request', () => {
       name: 'kabuto.fold',
     });
     // Only a file has a name to give.
-    const sample: FoldImportLayerOrderAsk = { ...ASK, request: { kind: 'sample', sample: 'waterbomb-base' } };
+    const sample: FoldImportLayerOrderAsk = {
+      ...ASK,
+      request: { kind: 'sample', sample: 'waterbomb-base' },
+    };
     expect(foldImportLayerOrderRequest(sample, VIEW)).not.toHaveProperty('name');
     // An import is its one sheet: the pane frames the source's creases, so no region.
     expect(foldImportLayerOrderRequest(ASK, VIEW)).not.toHaveProperty('region');
+    // No pin unless the engine offers one (after a step, it offers none).
+    expect(foldImportLayerOrderRequest(ASK, VIEW)).not.toHaveProperty('held');
+  });
+
+  it('offers the Hold still pin where the engine does: the spot held, and the look a face held anew gets', () => {
+    const held = {
+      spot: [12.5, -40] as [number, number],
+      rest_turn_deg: 90,
+      rest_side: 'back' as const,
+    };
+    const ask: FoldImportLayerOrderAsk = { ...ASK, opening: { ...ASK.opening, held } };
+    expect(foldImportLayerOrderRequest(ask, VIEW).held).toEqual({
+      spot: { x: 12.5, y: -40 },
+      restTurnDeg: 90,
+      restSide: 'back',
+    });
+    // Holding the middle of the sheet: no spot.
+    const middle: FoldImportLayerOrderAsk = {
+      ...ASK,
+      opening: { ...ASK.opening, held: { ...held, spot: null } },
+    };
+    expect(foldImportLayerOrderRequest(middle, VIEW).held).toEqual({
+      spot: null,
+      restTurnDeg: 90,
+      restSide: 'back',
+    });
   });
 
   it('reads Fold’s paper and Edit’s pen off the workspace', () => {
@@ -101,10 +144,34 @@ describe('Import CP’s Layer order request', () => {
 
 describe('Import CP’s answer from the Layer order dialog', () => {
   const relations = Uint32Array.from([2, 0, 3, 1]);
-  const applied = { relations, record: {}, source: { digest: 'fedcba9876543210' } } as unknown as LayerOrderApplied;
+  const applied = {
+    relations,
+    record: {},
+    source: { digest: 'fedcba9876543210' },
+  } as unknown as LayerOrderApplied;
+
+  const held = { spot: { x: 12.5, y: -40 }, startingFaceId: 4, sideChanged: true, relations };
 
   it.each([
-    [{ kind: 'applied', applied } as LayerOrderDialogOutcome, { kind: 'applied', relations, digest: 'fedcba9876543210' }],
+    [
+      { kind: 'applied', applied } as LayerOrderDialogOutcome,
+      { kind: 'applied', relations, digest: 'fedcba9876543210' },
+    ],
+    [
+      { kind: 'applied', applied, turnDeg: 30 } as LayerOrderDialogOutcome,
+      { kind: 'applied', relations, digest: 'fedcba9876543210', turnDeg: 30 },
+    ],
+    // The pin moved: the face it holds now, and the turn in that face's terms, always there.
+    [
+      { kind: 'applied', applied, turnDeg: 270, held } as LayerOrderDialogOutcome,
+      {
+        kind: 'applied',
+        relations,
+        digest: 'fedcba9876543210',
+        turnDeg: 270,
+        held: { spot: { x: 12.5, y: -40 }, startingFaceId: 4, sideChanged: true },
+      },
+    ],
     [{ kind: 'unchanged' } as LayerOrderDialogOutcome, { kind: 'unchanged' }],
     [{ kind: 'cancelled' } as LayerOrderDialogOutcome, { kind: 'cancelled' }],
     [{ kind: 'unavailable' } as LayerOrderDialogOutcome, { kind: 'fallback' }],

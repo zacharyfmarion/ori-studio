@@ -9,14 +9,20 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createStep } from '../document/diagramDocument';
 import { checkLinkStatusesInBackground, useDiagramLinkStatuses } from './useLinkStatus';
 
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 it('yields between expensive link checks and publishes a complete ordered answer', () => {
   vi.useFakeTimers();
   let time = 0;
   vi.spyOn(performance, 'now').mockImplementation(() => time);
   const steps = ['a', 'b', 'c'].map((id) => createStep(() => id));
-  const check = vi.fn(() => { time += 5; return 'current' as const; });
+  const check = vi.fn(() => {
+    time += 5;
+    return 'current' as const;
+  });
   const publish = vi.fn();
   checkLinkStatusesInBackground(steps, check, publish);
   expect(check).not.toHaveBeenCalled();
@@ -24,14 +30,21 @@ it('yields between expensive link checks and publishes a complete ordered answer
   expect(check).toHaveBeenCalledTimes(1);
   expect(publish).not.toHaveBeenCalled();
   vi.runAllTimers();
-  expect([...publish.mock.calls[0]![0]]).toEqual([['a', 'current'], ['b', 'current'], ['c', 'current']]);
+  expect([...publish.mock.calls[0]![0]]).toEqual([
+    ['a', 'current'],
+    ['b', 'current'],
+    ['c', 'current'],
+  ]);
 });
 
 it('stops a superseded document before checking or publishing its remaining sources', () => {
   vi.useFakeTimers();
   let time = 0;
   vi.spyOn(performance, 'now').mockImplementation(() => time);
-  const check = vi.fn(() => { time += 5; return 'stale' as const; });
+  const check = vi.fn(() => {
+    time += 5;
+    return 'stale' as const;
+  });
   const publish = vi.fn();
   const cancel = checkLinkStatusesInBackground([createStep(), createStep()], check, publish);
   vi.advanceTimersByTime(0);
@@ -53,10 +66,14 @@ it('keeps unknown links without an open pattern and discards a replaced steps li
   }
   try {
     act(() => root.render(createElement(Links, { steps: [cpStep('old')] })));
-    act(() => root.render(createElement(Links, { steps: [cpStep('latest'), createStep(() => 'unlinked')] })));
+    act(() =>
+      root.render(createElement(Links, { steps: [cpStep('latest'), createStep(() => 'unlinked')] }))
+    );
     act(() => vi.runAllTimers());
     expect([...statuses]).toEqual([['latest', 'unknown']]);
-  } finally { act(() => root.unmount()); }
+  } finally {
+    act(() => root.unmount());
+  }
 });
 
 it('keeps the last statuses on screen while the next pass runs', () => {
@@ -80,5 +97,7 @@ it('keeps the last statuses on screen while the next pass runs', () => {
     expect(seen.every((size) => size === 1)).toBe(true);
     act(() => vi.runAllTimers());
     expect(seen.at(-1)).toBe(1);
-  } finally { act(() => root.unmount()); }
+  } finally {
+    act(() => root.unmount());
+  }
 });

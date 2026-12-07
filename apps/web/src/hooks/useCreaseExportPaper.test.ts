@@ -16,10 +16,17 @@ import {
 } from './useCreaseExportPaper';
 
 const DIAGRAM = builtInPaperPreset('diagram').style;
-const EXPORT_SLOT: PaperStyle = { ...DEFAULT_PAPER_STYLE, paper: { front: '#123456', back: '#654321' } };
+const EXPORT_SLOT: PaperStyle = {
+  ...DEFAULT_PAPER_STYLE,
+  paper: { front: '#123456', back: '#654321' },
+};
 const RED: PaperStyle = { ...DEFAULT_PAPER_STYLE, paper: { front: '#ff0000', back: '#00ff00' } };
 const MINE = { version: 1 as const, name: 'Mine', style: RED };
-const SETTINGS: PaperStyleSettings = { ...DEFAULT_PAPER_STYLE_SETTINGS, export: EXPORT_SLOT, presets: [MINE] };
+const SETTINGS: PaperStyleSettings = {
+  ...DEFAULT_PAPER_STYLE_SETTINGS,
+  export: EXPORT_SLOT,
+  presets: [MINE],
+};
 
 const initialSettingsState = useSettingsStore.getInitialState();
 const unmounts: Array<() => void> = [];
@@ -67,7 +74,10 @@ describe('creaseExportFigureStyle', () => {
 
 describe('creaseExportFigureColours', () => {
   it('seeds Front and Back from the style’s paper', () => {
-    expect(creaseExportFigureColours(DIAGRAM)).toEqual({ frontColor: '#ffffff', backColor: '#b3b3b3' });
+    expect(creaseExportFigureColours(DIAGRAM)).toEqual({
+      frontColor: '#ffffff',
+      backColor: '#b3b3b3',
+    });
   });
 });
 

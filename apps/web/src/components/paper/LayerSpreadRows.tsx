@@ -20,7 +20,10 @@ import {
   type LayerSpreadDrag,
   type LayerSpreadToggle,
 } from '../../cp-workspace/folded/layerSpreadControls';
-import { DEFAULT_CONNECTED_SPREAD, SPREAD_AXIS_RANGE } from '../../cp-workspace/folded/layerSpreadSettings';
+import {
+  DEFAULT_CONNECTED_SPREAD,
+  SPREAD_AXIS_RANGE,
+} from '../../cp-workspace/folded/layerSpreadSettings';
 import { LayerRevealControl } from './LayerRevealControl';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { AffineSpreadCredit } from './AffineSpreadCredit';
@@ -78,7 +81,9 @@ export function LayerSpreadRows({
   const kindLabelId = useId();
   if (!toggle) return null;
   const percent = (value: number) =>
-    new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 }).format(value / 100);
+    new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 }).format(
+      value / 100
+    );
   const degrees = (value: number) =>
     t('panels:diagram.pose.spreadAxisDegrees', '{{degrees}}°', {
       degrees: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }).format(value),
@@ -126,13 +131,20 @@ export function LayerSpreadRows({
               />
             </StackedRow>
           ) : (
-            <FieldRow label={t('panels:diagram.pose.spreadKind', 'Spread by')} kind="segmented" title={spread.hint}>
+            <FieldRow
+              label={t('panels:diagram.pose.spreadKind', 'Spread by')}
+              kind="segmented"
+              title={spread.hint}
+            >
               <span className={styles.kind} aria-busy={spread.busy || undefined}>
-                <SegmentedControl size="sm" aria-label={t('panels:diagram.pose.spreadKind', 'Spread by')}
+                <SegmentedControl
+                  size="sm"
+                  aria-label={t('panels:diagram.pose.spreadKind', 'Spread by')}
                   value={shown.kind}
                   options={kinds}
                   disabled={spread.disabled}
-                  onChange={(value) => choose(spread.kinds, value)} />
+                  onChange={(value) => choose(spread.kinds, value)}
+                />
                 {shown.kind === 'affine' && <AffineSpreadCredit />}
               </span>
             </FieldRow>
@@ -149,13 +161,15 @@ export function LayerSpreadRows({
               shown.kind === 'connected'
                 ? percent(value)
                 : shown.kind === 'depth'
-                  ? t('panels:diagram.pose.spreadAmountValue', '{{percent}} of the model', { percent: percent(value) })
+                  ? t('panels:diagram.pose.spreadAmountValue', '{{percent}} of the model', {
+                      percent: percent(value),
+                    })
                   : t(
                       'panels:diagram.pose.spreadAffineAmountValue',
                       '{{percent}} of the way back to the sheet along the axis',
                       {
                         percent: percent(value),
-                      },
+                      }
                     )
             }
             disabled={values.disabled}
@@ -167,7 +181,10 @@ export function LayerSpreadRows({
               shown.kind === 'connected'
                 ? () => {
                     if (spread.start()) {
-                      spread.preview('amount', spread.defaultAmount ?? DEFAULT_CONNECTED_SPREAD.amount);
+                      spread.preview(
+                        'amount',
+                        spread.defaultAmount ?? DEFAULT_CONNECTED_SPREAD.amount
+                      );
                       spread.commit();
                     }
                   }
@@ -175,7 +192,9 @@ export function LayerSpreadRows({
             }
           />
           {shown.kind === 'connected' ? (
-            revealVisible ? <LayerRevealControl spread={spread} /> : null
+            revealVisible ? (
+              <LayerRevealControl spread={spread} />
+            ) : null
           ) : shown.kind === 'depth' ? (
             <FieldRow
               label={t('panels:diagram.pose.spreadDirection', 'Direction')}
@@ -197,7 +216,7 @@ export function LayerSpreadRows({
                 title={values.hint}
                 help={t(
                   'panels:diagram.pose.spreadKeepHelp',
-                  'The layer that does not move: the one on top, or the one at the bottom, as the front shows them.',
+                  'The layer that does not move: the one on top, or the one at the bottom, as the front shows them.'
                 )}
                 onChange={(value) => choose(spread.keeps, value)}
               />

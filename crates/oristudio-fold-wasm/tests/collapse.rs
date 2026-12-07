@@ -16,7 +16,8 @@
 //! - a pick of a held Collapse lands the same op and state as `collapse_op`
 //!   and `apply` do;
 //! - letters that do not fold flat are refused with the vertex they break
-//!   at, and the Layer order dialog does not open on a Collapse;
+//!   at, and the Layer order dialog does not open on a Collapse, so no face
+//!   can be held for one;
 //! - a stored op whose order no longer reads, or whose stretch the parent no
 //!   longer has, is refused.
 
@@ -27,7 +28,7 @@ use std::collections::BTreeSet;
 use oristudio_fold::{CollapseCrease, CollapseTo};
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::canonical::canonical_keys;
-use oristudio_fold_wasm::io::{Imports, JumpOp, Limits};
+use oristudio_fold_wasm::io::{HeldMove, Imports, JumpOp, Limits};
 use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper};
 use serde_json::{Value, json};
 
@@ -103,7 +104,7 @@ fn preliminary() -> Vec<CollapseCrease> {
 }
 
 fn keys(bridge: &Bridge, state: u32) -> BTreeSet<String> {
-    canonical_keys(bridge.state(state).unwrap_or_else(|e| panic!("{e}")))
+    canonical_keys(bridge.flat_state(state).unwrap_or_else(|e| panic!("{e}")))
         .into_iter()
         .collect()
 }
@@ -161,6 +162,17 @@ fn an_order_of_a_held_collapse_is_the_op_a_step_stores_and_lands_again() {
         Ok(Outcome::Refused(r)) => assert_eq!(r.code(), "import_layer_unavailable"),
         other => panic!("{other:?}"),
     }
+    // So no Hold still pin either: a face held for it is the caller's mistake.
+    let moved = HeldMove {
+        spot: [0.25, 0.25],
+        turn_deg: 0.0,
+        starting_face_id: 1,
+    };
+    assert!(
+        imports
+            .pick_layer_order(&mut bridge, import, "", &[], Some(moved))
+            .is_err()
+    );
     assert!(imports.release(import));
 }
 

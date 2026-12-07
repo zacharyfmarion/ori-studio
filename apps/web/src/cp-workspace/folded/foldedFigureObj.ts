@@ -35,7 +35,13 @@
  *
  * Creases, aux lines and colours are not written, as the simulator's are not.
  */
-import { shiftedXY, type Point as Pair, type Point3, type SpreadSolution, type Triangle } from '@oristudio/layer-spread';
+import {
+  shiftedXY,
+  type Point as Pair,
+  type Point3,
+  type SpreadSolution,
+  type Triangle,
+} from '@oristudio/layer-spread';
 import type {
   OristudioCpFolded3dRenderModel,
   OristudioCpFoldedFigureEntry,
@@ -47,14 +53,18 @@ import type { ConnectedSpreadView } from '../../layer-spread/view';
 import { foldedObj } from '../../lib/foldedExport';
 import { sheetUvs } from '../../lib/sheetUvs';
 import type { PaperObjExport, PaperObjSpread } from '../../paperExport/paperExportTarget';
-import { connectedSpreadSource, scenePoint, type ConnectedSpreadSource } from './connectedSpreadSource';
-import { posedMaterialPositions, type SpatialSpreadSolution } from './folded3dMaterial';
-import { toSimBasis } from './folded3dMesh';
+import {
+  connectedSpreadSource,
+  scenePoint,
+  type ConnectedSpreadSource,
+} from './connectedSpreadSource';
+import { posedMaterialPositions, type SpatialSpreadSolution } from '../../paper3d/folded3dMaterial';
+import { toSimBasis } from '../../paper3d/folded3dMesh';
 import { ensureSpatialSolution, spatialAmount, spatialSource } from './folded3dSpread';
 import type { LayerSpreadOptions } from './foldedLayerSpread';
 import { DEFAULT_CONNECTED_SPREAD } from './layerSpreadSettings';
 import { DEFAULT_SPATIAL_SPREAD_AMOUNT } from './spatialSpreadSettings';
-import { triangulateSpreadFace } from './triangulateSpreadFace';
+import { triangulateSpreadFace } from '../../paper3d/triangulateSpreadFace';
 
 /** A render model's material source: the sheet's vertices, where the fold put them, and its faces. */
 export type Folded3dMaterialSource = NonNullable<OristudioCpFolded3dRenderModel['material']>;
@@ -109,7 +119,8 @@ function placed(points: readonly Point3[], span: number): Float32Array {
 /** The sheet's texture coordinates, by the simulator's convention: its lift is `[x, 0, -y]`. */
 function sheetTexture(sheet: readonly Pair[]): Float32Array {
   const lifted = sheetUvs(Float32Array.from(sheet.flatMap(([x, y]) => [x, 0, -y])));
-  if (!lifted.uvs) throw new Error('The unfolded sheet has no area to map texture coordinates over');
+  if (!lifted.uvs)
+    throw new Error('The unfolded sheet has no area to map texture coordinates over');
   return lifted.uvs;
 }
 
@@ -140,7 +151,8 @@ export function folded3dObjMesh(
   positions: readonly Point3[],
   span: number
 ): FoldedFigureObjMesh {
-  if (positions.length !== material.sheet.length) throw new Error('The folded positions do not match the sheet');
+  if (positions.length !== material.sheet.length)
+    throw new Error('The folded positions do not match the sheet');
   // The sheet as the spread's own triangulation reads it, so the triangles are its triangles.
   const sheetScale = Math.max(span, 1e-12);
   const sheet = material.sheet.map(([x, y]) => [x / sheetScale, y / sheetScale] as Pair);
@@ -148,7 +160,8 @@ export function folded3dObjMesh(
   for (const ring of material.faces) {
     // Against the ring: the reflection out of the kernel's world turns every winding over.
     const winding = -ringArea2(ring, sheet);
-    for (const triangle of triangulateSpreadFace(ring, sheet)) triangles.push(...wound(triangle, sheet, winding));
+    for (const triangle of triangulateSpreadFace(ring, sheet))
+      triangles.push(...wound(triangle, sheet, winding));
   }
   return {
     positions: placed(positions.map(fromKernelWorld), span),
@@ -191,13 +204,19 @@ export function foldedFlatObjMesh(
   return {
     positions: placed(points, kernel.sheet),
     triangles: Uint32Array.from(triangles),
-    uvs: sheet.every((point) => point !== undefined) ? sheetTexture(sheet.map((point) => [point.x, point.y])) : null,
+    uvs: sheet.every((point) => point !== undefined)
+      ? sheetTexture(sheet.map((point) => [point.x, point.y]))
+      : null,
   };
 }
 
 /** The file: the simulator's serializer, at the whole fold. */
 export function foldedFigureObj(mesh: FoldedFigureObjMesh): string {
-  return foldedObj({ positions: mesh.positions, triangles: mesh.triangles, foldPercent: 100 }, 'folded', mesh.uvs ?? undefined);
+  return foldedObj(
+    { positions: mesh.positions, triangles: mesh.triangles, foldPercent: 100 },
+    'folded',
+    mesh.uvs ?? undefined
+  );
 }
 
 /**
@@ -208,7 +227,9 @@ export function folded3dFigureObjSpread(
   figure: Pick<OristudioCpFoldedFigureEntry, 'spread' | 'displayStyle'>
 ): PaperObjSpread {
   const amount = spatialAmount(figure);
-  return amount !== null && amount > 0 ? { on: true, amount } : { on: false, amount: DEFAULT_SPATIAL_SPREAD_AMOUNT };
+  return amount !== null && amount > 0
+    ? { on: true, amount }
+    : { on: false, amount: DEFAULT_SPATIAL_SPREAD_AMOUNT };
 }
 
 /**
@@ -238,7 +259,8 @@ export function folded3dFigureObjExport(
           spread: {
             kind: 'spatial',
             initial,
-            prepare: () => solve().then(() => ({ kind: 'spatial', model, camera: figure.camera ?? null })),
+            prepare: () =>
+              solve().then(() => ({ kind: 'spatial', model, camera: figure.camera ?? null })),
             // The fold is the material, whatever the solve does.
             unspread: async () => true,
           },
@@ -309,7 +331,9 @@ export function foldedFlatFigureObjExport(
       }
       const { prepared } = await prepare();
       const { amount } = perspectiveSpread({ amount: spread.amount, reveal: [0, 0] });
-      return foldedFigureObj(foldedFlatObjMesh(kernel, prepared.source, { solution: prepared.solution, amount }));
+      return foldedFigureObj(
+        foldedFlatObjMesh(kernel, prepared.source, { solution: prepared.solution, amount })
+      );
     },
   };
 }

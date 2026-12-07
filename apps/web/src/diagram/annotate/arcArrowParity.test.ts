@@ -21,7 +21,12 @@ describe('an arrow never shaped', () => {
   it.each(ARC_ARROW_CASES.map((annotation) => [annotation.id, annotation] as const))(
     '%s draws exactly as it did before arrows could be shaped',
     (id, annotation) => {
-      const card = paintAnnotations([annotation], { x: 0, y: 0, width: 400, height: 300 }, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE);
+      const card = paintAnnotations(
+        [annotation],
+        { x: 0, y: 0, width: 400, height: 300 },
+        CARD_FRAME_PX,
+        DEFAULT_DIAGRAM_STYLE
+      );
       const page = paintAnnotations(
         [annotation],
         { x: 12, y: 30, width: 283.46, height: 212.6 },
@@ -29,11 +34,23 @@ describe('an arrow never shaped', () => {
         DEFAULT_DIAGRAM_STYLE
       );
       const canvas = renderToStaticMarkup(
-        annotationMarks(annotationDrawing([annotation], { width: 1, height: 0.75 }, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE))
+        annotationMarks(
+          annotationDrawing(
+            [annotation],
+            { width: 1, height: 0.75 },
+            CARD_FRAME_PX,
+            DEFAULT_DIAGRAM_STYLE
+          )
+        )
       );
-      const arc = annotation.kind === 'valley-arrow' || annotation.kind === 'mountain-arrow' || annotation.kind === 'fold-unfold-arrow';
+      const arc =
+        annotation.kind === 'valley-arrow' ||
+        annotation.kind === 'mountain-arrow' ||
+        annotation.kind === 'fold-unfold-arrow';
       const recorded = (golden as Record<string, unknown>)[id];
-      expect({ card, page, canvas, polyline: arc ? arrowPolyline(annotation) : null }).toEqual(recorded);
+      expect({ card, page, canvas, polyline: arc ? arrowPolyline(annotation) : null }).toEqual(
+        recorded
+      );
     }
   );
 });

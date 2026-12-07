@@ -50,7 +50,12 @@ function hue(hex: string): number {
   const max = Math.max(r, g, b);
   const delta = max - Math.min(r, g, b);
   if (delta === 0) return 0;
-  const h = max === r ? 60 * (((g - b) / delta) % 6) : max === g ? 60 * ((b - r) / delta + 2) : 60 * ((r - g) / delta + 4);
+  const h =
+    max === r
+      ? 60 * (((g - b) / delta) % 6)
+      : max === g
+        ? 60 * ((b - r) / delta + 2)
+        : 60 * ((r - g) / delta + 4);
   return h < 0 ? h + 360 : h;
 }
 
@@ -74,19 +79,29 @@ describe('--face-pick', () => {
   it.each(themes)('%s: reads apart from the valley blue', (_name, theme) => {
     const pick = applied(theme, '--face-pick');
     const valley = applied(theme, '--fold-valley');
-    expect(hueDistance(pick, valley), `${pick} against valley ${valley}`).toBeGreaterThanOrEqual(MIN_VALLEY_HUE_DISTANCE);
+    expect(hueDistance(pick, valley), `${pick} against valley ${valley}`).toBeGreaterThanOrEqual(
+      MIN_VALLEY_HUE_DISTANCE
+    );
   });
 
   it.each(themes)('%s: reads apart from its danger colour', (_name, theme) => {
     const pick = applied(theme, '--face-pick');
     const danger = applied(theme, '--status-danger');
-    expect(hueDistance(pick, danger), `${pick} against danger ${danger}`).toBeGreaterThanOrEqual(MIN_DANGER_HUE_DISTANCE);
-    expect(hueDistance(pick, applied(theme, '--fold-mountain'))).toBeGreaterThanOrEqual(MIN_DANGER_HUE_DISTANCE);
+    expect(hueDistance(pick, danger), `${pick} against danger ${danger}`).toBeGreaterThanOrEqual(
+      MIN_DANGER_HUE_DISTANCE
+    );
+    expect(hueDistance(pick, applied(theme, '--fold-mountain'))).toBeGreaterThanOrEqual(
+      MIN_DANGER_HUE_DISTANCE
+    );
   });
 
   it.each(themes)('%s: is legible on its canvas and the panes’ ground', (_name, theme) => {
     const pick = applied(theme, '--face-pick');
-    expect(wcagContrast(pick, theme.colors['bg.canvas'])).toBeGreaterThanOrEqual(MIN_CANVAS_CONTRAST);
-    expect(wcagContrast(pick, theme.colors['bg.primary'])).toBeGreaterThanOrEqual(MIN_GROUND_CONTRAST);
+    expect(wcagContrast(pick, theme.colors['bg.canvas'])).toBeGreaterThanOrEqual(
+      MIN_CANVAS_CONTRAST
+    );
+    expect(wcagContrast(pick, theme.colors['bg.primary'])).toBeGreaterThanOrEqual(
+      MIN_GROUND_CONTRAST
+    );
   });
 });

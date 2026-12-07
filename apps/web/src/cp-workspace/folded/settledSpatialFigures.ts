@@ -11,31 +11,21 @@ export async function settledSpatialFigure(
   figure: OristudioCpFoldedFigureEntry,
   signal?: AbortSignal
 ): Promise<OristudioCpFoldedFigureEntry> {
-  if (
-    !figure.folded3d ||
-    figure.handle == null ||
-    (spatialAmount(figure) ?? 0) <= 0
-  )
-    return figure;
+  if (!figure.folded3d || figure.handle == null || (spatialAmount(figure) ?? 0) <= 0) return figure;
   const model = folded3dRenderModel(figure.handle);
   if (!model) throw new Error('Refold before saving a changed spatial spread');
   const scene = await settledFolded3dFigureScene(
     figure,
     model,
     {
-      style: effectivePaperStyle(
-        useSettingsStore.getState().paperStyle.display,
-        figure.appearance
-      ),
+      style: effectivePaperStyle(useSettingsStore.getState().paperStyle.display, figure.appearance),
       space: 'document',
       aux: folded3dAuxLinesOf(figure.handle),
     },
     signal
   );
   if (scene?.items.some((item) => item.kind === 'markup'))
-    throw new Error(
-      'Spatial drawing exceeds the editable figure picture budget'
-    );
+    throw new Error('Spatial drawing exceeds the editable figure picture budget');
   if (!scene) throw new Error('Spatial spread has no settled picture');
   return { ...figure, scene };
 }

@@ -70,14 +70,18 @@ export async function openFoldedFigureExport(figureId: string, t: TFunction): Pr
       cssPerUserUnit: foldedFigureCssPerUserUnit(),
     });
     if (!picture) {
-      toast.error(t('toasts:foldedFigureExport.empty', 'This folded model has nothing to export yet'));
+      toast.error(
+        t('toasts:foldedFigureExport.empty', 'This folded model has nothing to export yet')
+      );
       return;
     }
     const { workspaceTitle } = store.getState();
     const target = foldedFigureExportTarget({
       figure,
       picture,
-      title: t('dialogs:paperExport.titleFoldedFigure', 'Export {{title}}', { title: figure.title }),
+      title: t('dialogs:paperExport.titleFoldedFigure', 'Export {{title}}', {
+        title: figure.title,
+      }),
       fileStem: `${workspaceTitle} ${figure.title}`,
       // Read rather than subscribed: the style matters at the moment of export.
       exportStyle: exportPaperStyle(useSettingsStore.getState().paperStyle, figure.appearance),

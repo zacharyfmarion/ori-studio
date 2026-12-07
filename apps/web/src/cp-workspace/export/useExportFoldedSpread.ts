@@ -104,7 +104,9 @@ export function exportFigureSpreads(
  * faces and a layer order. False for a fold that landed without one — its
  * see-through development — and null while none has landed to say.
  */
-function foldSpreadability(preview: Pick<FoldedFigurePreview, 'figure' | 'scene' | 'ordered'>): boolean | null {
+function foldSpreadability(
+  preview: Pick<FoldedFigurePreview, 'figure' | 'scene' | 'ordered'>
+): boolean | null {
   if (preview.scene !== null) return preview.scene.faces.length > 0 && preview.ordered !== false;
   return preview.figure !== null ? false : null;
 }
@@ -134,7 +136,11 @@ interface Solve {
 const drag: { current: LayerSpreadOptions | null } = { current: null };
 
 /** A bitmap's pens: the figure's style read as the flat figure's, at the size the page draws it. */
-function rasterPens(style: PaperStyle, frame: CreaseExportSpreadFrame, figureHeight: number): SpreadRasterPens {
+function rasterPens(
+  style: PaperStyle,
+  frame: CreaseExportSpreadFrame,
+  figureHeight: number
+): SpreadRasterPens {
   return {
     style,
     policy: 'folded-flat',
@@ -148,7 +154,10 @@ export function useExportFoldedSpread(options: ExportFoldedSpreadOptions): Expor
   const spreadable = enabled ? foldSpreadability(preview) : null;
   const spread = spreadable === true ? setting : null;
   const connected = spread?.kind === 'connected';
-  const frame = useMemo(() => (scene ? creaseExportSpreadFrame(scene, turnDeg) : null), [scene, turnDeg]);
+  const frame = useMemo(
+    () => (scene ? creaseExportSpreadFrame(scene, turnDeg) : null),
+    [scene, turnDeg]
+  );
 
   // Read when a capture starts, not followed: a new style redraws a bitmap below.
   const styleRef = useRef(style);
@@ -241,17 +250,24 @@ export function useExportFoldedSpread(options: ExportFoldedSpreadOptions): Expor
     return () => controller.abort();
   }, [scene, frame, spread, prepared, fail]);
   const capturedNow =
-    captured && captured.scene === scene && captured.spread === spread && captured.frame === frame ? captured : null;
+    captured && captured.scene === scene && captured.spread === spread && captured.frame === frame
+      ? captured
+      : null;
 
   // A bitmap drawn again in a new style, from the scene it kept: no solve, no capture.
   const [redrawing, setRedrawing] = useState(false);
   useEffect(() => {
-    if (!capturedNow || capturedNow.settled.kind !== 'raster' || capturedNow.style === style) return undefined;
+    if (!capturedNow || capturedNow.settled.kind !== 'raster' || capturedNow.style === style)
+      return undefined;
     const controller = new AbortController();
     const kept = capturedNow;
     const unresolved = capturedNow.settled.scene;
     setRedrawing(true);
-    rasterSpreadScene(unresolved, rasterPens(style, kept.frame, heightRef.current), controller.signal).then(
+    rasterSpreadScene(
+      unresolved,
+      rasterPens(style, kept.frame, heightRef.current),
+      controller.signal
+    ).then(
       (settled) => {
         setRedrawing(false);
         const picture = creaseExportSpreadPicture(settled, kept.spread, kept.frame);
@@ -290,7 +306,10 @@ export function useExportFoldedSpread(options: ExportFoldedSpreadOptions): Expor
   const [draft, setDraft] = useState<LayerSpreadOptions | null>(null);
   // The spreads set in this dialog, newest first: what a kind switched back to starts from.
   const [seen, setSeen] = useState<readonly LayerSpreadOptions[]>([]);
-  const starts = useMemo(() => spreadStartsAmong(setting ? [setting, ...seen] : seen), [setting, seen]);
+  const starts = useMemo(
+    () => spreadStartsAmong(setting ? [setting, ...seen] : seen),
+    [setting, seen]
+  );
   const commit = useCallback(
     (next: LayerSpreadOptions | null) => {
       if (next) setSeen((before) => [next, ...before.filter((each) => each.kind !== next.kind)]);

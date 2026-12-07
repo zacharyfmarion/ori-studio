@@ -49,7 +49,9 @@ export interface FoldEngineCrimpTuckCalls {
   tuck(state: number, op: FoldEngineTuckOp, choices?: FoldChoices): FoldCrimpTuckOutcome<'tuck'>;
 }
 
-export function createFoldEngineCrimpTuckCalls(engine: FoldWasmCrimpTuckEngine): FoldEngineCrimpTuckCalls {
+export function createFoldEngineCrimpTuckCalls(
+  engine: FoldWasmCrimpTuckEngine
+): FoldEngineCrimpTuckCalls {
   const args = (state: number, op: object, choices: FoldChoices | undefined) =>
     [
       requireHandle('state', state),
@@ -58,7 +60,10 @@ export function createFoldEngineCrimpTuckCalls(engine: FoldWasmCrimpTuckEngine):
     ] as const;
 
   function fingerprinted(landed: FoldCrimpTuckLanded): FoldCrimpTuckFingerprinted {
-    return { ...landed, fingerprint: foldStateFingerprint({ keys: engine.canonical_keys(landed.state) }) };
+    return {
+      ...landed,
+      fingerprint: foldStateFingerprint({ keys: engine.canonical_keys(landed.state) }),
+    };
   }
 
   /** Either family's answer, its landed states fingerprinted; each call names its own family's. */

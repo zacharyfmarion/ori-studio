@@ -4,7 +4,9 @@ import {
   FileDown,
   Image,
   Origami,
+  Pin,
   Play,
+  RotateCcw,
   SquareDashed,
   Trash2,
   Type,
@@ -12,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   visiblePropertyFields,
+  type ActionField,
   type ColorField,
   type ControlVerb,
   type DirectionField,
@@ -70,14 +73,17 @@ const SHEET_ICONS: Record<string, LucideIcon> = {
 };
 
 /**
- * The names a catalog may put in an action's `icon`: the glyphs the object's
- * toolbar draws for the same verbs (`foldedFigureActionIcons`), and the
- * Diagram's Step pane for its step's.
+ * The names a catalog may put in an action's `icon`, a header verb's or an
+ * action row's button's: the glyphs the object's toolbar draws for the same
+ * verbs (`foldedFigureActionIcons`), the Diagram's Step pane for its step's,
+ * and the pin that holds a face still (the simulator's, as the Layer order
+ * dialog's Hold still draws it).
  */
 const ACTION_ICONS: Record<string, LucideIcon> = {
   export: FileDown,
   duplicate: Copy,
   delete: Trash2,
+  'hold-still': Pin,
 };
 
 /**
@@ -97,25 +103,28 @@ function creditOf(credit: PropertyCredit | undefined): ReactNode {
 /**
  * One {@link PropertySheet}, rendered.
  *
- * The renderer knows the ten field kinds and the four commit protocols and
+ * The renderer knows the eleven field kinds and the five commit protocols and
  * nothing else — not which object the sheet describes, nor where its values
  * live. Every decision that could differ per kind is data on the field:
  * `support` hides (`not-applicable`) or disables with `reason` (`unsupported`),
  * `reset` is the row's trailing affordance — on a toggle, an "Overridden" note
- * and a switch back to `inherited` — and the protocol says how the row
- * commits. That is what lets a catalog be tested with identity `t` and
- * `vi.fn` deps, and what keeps a new object kind from needing a new form.
+ * and a switch back to `inherited`; on an action row, a verb of its own before
+ * the readout — and the protocol says how the row commits. That is what lets
+ * a catalog be tested with identity `t` and `vi.fn` deps, and what keeps a new
+ * object kind from needing a new form.
  *
  * `onCommit(fieldId)` fires once per recorded change — inside the discrete
- * commit, the draft commit, the continuous `end`, the reset and a stepper's
- * press — never per input event, so a host can count property edits without
- * seeing values. `onAction(actionId)` fires once per press of a header verb.
+ * commit, the draft commit, the continuous `end`, a reset (an action row's
+ * too) and a stepper's press — never per input event, so a host can count
+ * property edits without seeing values; never for an action row's button,
+ * which starts what records its own. `onAction(actionId)` fires once per
+ * press of a header verb.
  *
  * The parts only some kinds use — header `actions`, a warning subtitle, a
- * `stacked` segmented field, a segmented field's `credit`, a stepper, a
- * reveal pad, a direction compass, a `note`, a `help` mark, a `spaced`
- * section, a section's `notice` — draw nothing for a kind that leaves them
- * out, which renders as it always has.
+ * `stacked` segmented field, a segmented field's `credit`, a stepper, an
+ * action row, a reveal pad, a direction compass, a `note`, a `help` mark, a
+ * `spaced` section, a section's `notice` — draw nothing for a kind that
+ * leaves them out, which renders as it always has.
  */
 export function PropertySheetView({
   sheet,
@@ -141,7 +150,11 @@ export function PropertySheetView({
         <div className={styles.titles}>
           <h2 className={styles.title}>{sheet.title}</h2>
           {sheet.subtitle && (
-            <span className={styles.subtitle} data-property-sheet-subtitle="" data-tone={sheet.subtitleTone}>
+            <span
+              className={styles.subtitle}
+              data-property-sheet-subtitle=""
+              data-tone={sheet.subtitleTone}
+            >
               {sheet.subtitle}
             </span>
           )}
@@ -346,12 +359,24 @@ function FieldView({
       return (
         <StepperFieldView field={field} disabled={disabled} title={title} onCommit={committed} />
       );
+    case 'action':
+      return (
+        <ActionFieldView field={field} disabled={disabled} title={title} onCommit={committed} />
+      );
     case 'reveal':
       return (
-        <RevealFieldView field={field} disabled={disabled} title={title} onCommit={committed} onReset={reset} />
+        <RevealFieldView
+          field={field}
+          disabled={disabled}
+          title={title}
+          onCommit={committed}
+          onReset={reset}
+        />
       );
     case 'direction':
-      return <DirectionFieldView field={field} disabled={disabled} title={title} onCommit={committed} />;
+      return (
+        <DirectionFieldView field={field} disabled={disabled} title={title} onCommit={committed} />
+      );
   }
 }
 
@@ -525,6 +550,31 @@ function StackedSegmentedFieldView({
 }
 
 /**
+ * A row's verb as the row draws it: refused — keeping its place and the focus
+ * a press gave it, and doing nothing — while its descriptor refuses it, or
+ * while the whole field is unsupported, with the field's reason as its hint
+ * then. `after` runs once the verb has run: a step's commit, a reset's.
+ */
+function refusable(
+  verb: ControlVerb,
+  unsupported: boolean,
+  reason: string | undefined,
+  after?: () => void
+): ControlVerb {
+  const refused = unsupported || verb.disabled;
+  return {
+    label: verb.label,
+    disabled: refused,
+    hint: unsupported ? (reason ?? verb.hint) : verb.hint,
+    run: () => {
+      if (refused) return;
+      verb.run();
+      after?.();
+    },
+  };
+}
+
+/**
  * ‹ where it stands ›, in a row with its label and its note, and the row's
  * button after it when it has one. A refused verb — the descriptor's, or every
  * one on an unsupported field, with its reason — keeps its place and its focus
@@ -542,20 +592,8 @@ function StepperFieldView({
   title?: string;
   onCommit: () => void;
 }) {
-  const refusable = (verb: ControlVerb, after?: () => void): ControlVerb => {
-    const refused = disabled || verb.disabled;
-    return {
-      label: verb.label,
-      disabled: refused,
-      hint: disabled ? (field.reason ?? verb.hint) : verb.hint,
-      run: () => {
-        if (refused) return;
-        verb.run();
-        after?.();
-      },
-    };
-  };
-  const step = (verb: ControlVerb | undefined) => (verb ? refusable(verb, onCommit) : undefined);
+  const step = (verb: ControlVerb | undefined) =>
+    verb ? refusable(verb, disabled, field.reason, onCommit) : undefined;
   // Named by the row's label, so "Layer order" is said once.
   const labelId = useId();
   const pager = (
@@ -563,7 +601,7 @@ function StepperFieldView({
       {field.readout}
     </Pager>
   );
-  const action = field.action ? refusable(field.action) : undefined;
+  const action = field.action ? refusable(field.action, disabled, field.reason) : undefined;
   return (
     <FieldRow
       label={field.label}
@@ -590,6 +628,88 @@ function StepperFieldView({
       ) : (
         pager
       )}
+    </FieldRow>
+  );
+}
+
+/**
+ * Where a value stands and the one button that does something about it, at
+ * the row's end; and, while the value has a default to go back to, the reset
+ * before the readout, so the button keeps its place — and the focus — as the
+ * reset comes and goes (Zach: nothing that appears on change may move the
+ * control being edited). The three are a group named by the row's label, and
+ * the button is described by the readout, so "Pick" is heard with where the
+ * value stands. The button starts what it starts and commits nothing; the
+ * reset is one commit. A refused verb — the descriptor's, or both on an
+ * unsupported field, with its reason — keeps its place and its focus and does
+ * nothing.
+ */
+function ActionFieldView({
+  field,
+  disabled,
+  title,
+  onCommit,
+}: {
+  field: ActionField;
+  disabled: boolean;
+  title?: string;
+  onCommit: () => void;
+}) {
+  const labelId = useId();
+  const readoutId = useId();
+  const action = refusable(field.action, disabled, field.reason);
+  const reset = field.resetVerb
+    ? refusable(field.resetVerb, disabled, field.reason, onCommit)
+    : undefined;
+  const Icon = field.action.icon ? ACTION_ICONS[field.action.icon] : undefined;
+  return (
+    <FieldRow
+      label={field.label}
+      labelId={labelId}
+      kind="text"
+      disabled={disabled}
+      title={title}
+      note={field.note?.text}
+      noteKind={field.note?.kind}
+    >
+      <span
+        className={styles.action}
+        role="group"
+        aria-labelledby={labelId}
+        data-disabled={disabled || undefined}
+      >
+        <span className={styles.lead}>
+          {reset && (
+            // The reset on the left of what it resets, as the Diagram's Layers
+            // inspector has it (DiagramStepPlacement): a small icon button.
+            <IconButton
+              size="sm"
+              aria-label={reset.label}
+              title={reset.disabled && reset.hint ? reset.hint : reset.label}
+              aria-disabled={reset.disabled || undefined}
+              onClick={reset.run}
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+            </IconButton>
+          )}
+          <span className={styles.readout} id={readoutId}>
+            {field.readout}
+          </span>
+        </span>
+        <Button
+          size="sm"
+          variant="secondary"
+          isActive={field.action.pressed}
+          aria-pressed={field.action.pressed}
+          aria-describedby={readoutId}
+          title={action.disabled ? action.hint : undefined}
+          aria-disabled={action.disabled || undefined}
+          onClick={action.run}
+        >
+          {Icon && <Icon size={14} aria-hidden="true" />}
+          {action.label}
+        </Button>
+      </span>
     </FieldRow>
   );
 }

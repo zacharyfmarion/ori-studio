@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folded3dSceneStyleKey } from '../../cp-workspace/folded/folded3dScene';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
 import { createStep, type DiagramStep, type DiagramStyle } from '../document/diagramDocument';
 import { cpSource, scenePicture } from '../document/diagramSteps.fixtures';
 import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
@@ -8,10 +8,17 @@ import { capturedStyleChange, lightingChanged } from './lighting';
 
 const DIAGRAM: DiagramStyle = { preset: 'diagram' };
 const style = diagramPaperStyle(DIAGRAM);
-const RELIT: DiagramStyle = { style: { ...style, light: { ...style.light, azimuth: style.light.azimuth + 60 } } };
-const REPENNED: DiagramStyle = { style: { ...style, edges: { ...style.edges, width: style.edges.width * 2 } } };
+const RELIT: DiagramStyle = {
+  style: { ...style, light: { ...style.light, azimuth: style.light.azimuth + 60 } },
+};
+const REPENNED: DiagramStyle = {
+  style: { ...style, edges: { ...style.edges, width: style.edges.width * 2 } },
+};
 
-const step = (picture: DiagramStep['picture']): DiagramStep => ({ ...createStep(() => 'step-1'), picture });
+const step = (picture: DiagramStep['picture']): DiagramStep => ({
+  ...createStep(() => 'step-1'),
+  picture,
+});
 
 describe('capturedStyleChange', () => {
   it('says a 3D scene’s light is not the diagram’s', () => {
@@ -38,11 +45,22 @@ describe('capturedStyleChange', () => {
   });
 
   it('says a capture kept as a bitmap was drawn in another style, pens and all', () => {
-    const bitmap = step({ kind: 'asset', assetId: 'asset-raster-1', paperScale: 2, styleKey: diagramStyleKey(DIAGRAM), key: 'raster-1' });
+    const bitmap = step({
+      kind: 'asset',
+      assetId: 'asset-raster-1',
+      paperScale: 2,
+      styleKey: diagramStyleKey(DIAGRAM),
+      key: 'raster-1',
+    });
     expect(capturedStyleChange(bitmap, DIAGRAM)).toBeNull();
     expect(capturedStyleChange(bitmap, REPENNED)).toBe('style');
     // An upload is drawn as it came, whatever the style.
-    const upload = step({ kind: 'asset', assetId: 'asset-up', paperScale: null, key: 'asset:asset-up' });
+    const upload = step({
+      kind: 'asset',
+      assetId: 'asset-up',
+      paperScale: null,
+      key: 'asset:asset-up',
+    });
     expect(capturedStyleChange(upload, REPENNED)).toBeNull();
   });
 });

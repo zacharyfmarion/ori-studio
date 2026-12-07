@@ -81,19 +81,17 @@ export const BP_FLAP_RESIZE_HANDLES: readonly BpFlapResizeHandle[] = [
  * sides. Same shape as the CP overlay's `HANDLE_SIGNS`, which does the same job
  * for annotation boxes.
  */
-export const BP_FLAP_HANDLE_SIGNS: Record<
-  BpFlapResizeHandle,
-  { sx: -1 | 0 | 1; sy: -1 | 0 | 1 }
-> = {
-  n: { sx: 0, sy: 1 },
-  ne: { sx: 1, sy: 1 },
-  e: { sx: 1, sy: 0 },
-  se: { sx: 1, sy: -1 },
-  s: { sx: 0, sy: -1 },
-  sw: { sx: -1, sy: -1 },
-  w: { sx: -1, sy: 0 },
-  nw: { sx: -1, sy: 1 },
-};
+export const BP_FLAP_HANDLE_SIGNS: Record<BpFlapResizeHandle, { sx: -1 | 0 | 1; sy: -1 | 0 | 1 }> =
+  {
+    n: { sx: 0, sy: 1 },
+    ne: { sx: 1, sy: 1 },
+    e: { sx: 1, sy: 0 },
+    se: { sx: 1, sy: -1 },
+    s: { sx: 0, sy: -1 },
+    sw: { sx: -1, sy: -1 },
+    w: { sx: -1, sy: 0 },
+    nw: { sx: -1, sy: 1 },
+  };
 
 /** A flap's footprint: everything a reshape writes. */
 export interface BpFlapFootprint {
@@ -329,8 +327,13 @@ function footprintFor(
   const footprint = {
     anchor: {
       x:
-        origin(signs.sx, outer.x, outer.width, outerWidth, centre?.axis === 'x' ? centre.at : null) +
-        radius,
+        origin(
+          signs.sx,
+          outer.x,
+          outer.width,
+          outerWidth,
+          centre?.axis === 'x' ? centre.at : null
+        ) + radius,
       y:
         origin(
           signs.sy,
@@ -402,7 +405,11 @@ function* shrinkingDeltas(
   const signX = Math.sign(delta.x);
   const signY = Math.sign(delta.y);
   for (let shortfall = 0; shortfall <= reachX + reachY; shortfall++) {
-    for (let backX = Math.max(0, shortfall - reachY); backX <= Math.min(shortfall, reachX); backX++) {
+    for (
+      let backX = Math.max(0, shortfall - reachY);
+      backX <= Math.min(shortfall, reachX);
+      backX++
+    ) {
       const backY = shortfall - backX;
       yield {
         x: delta.x - signX * backX * stepX,

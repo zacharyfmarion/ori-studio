@@ -31,11 +31,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown } from 'lucide-react';
 import { dashPresetLabel } from '../../i18n/enumLabels';
 import { isShortcutEditingTarget } from '../../keyboard/shortcutDispatcher';
-import {
-  DASH_PRESETS,
-  dashPresetOf,
-  dashPresetRuns,
-} from '../../lib/paper/paperDashPresets';
+import { DASH_PRESETS, dashPresetOf, dashPresetRuns } from '../../lib/paper/paperDashPresets';
 import { formatDashText, parseDashText } from '../../lib/paper/paperDashText';
 import type { Pen } from '../../lib/paper/paperStyle';
 import styles from './PaperDashMenu.module.css';
@@ -85,13 +81,7 @@ function menuItems(menu: HTMLElement | null): HTMLElement[] {
 
 function DashPreview({ dash, width }: { dash: number[] | null; width: number }) {
   return (
-    <svg
-      className={styles.preview}
-      width={width}
-      height={12}
-      aria-hidden="true"
-      focusable="false"
-    >
+    <svg className={styles.preview} width={width} height={12} aria-hidden="true" focusable="false">
       <line
         x1="1"
         y1="6"

@@ -4,9 +4,13 @@ import { describe, expect, it } from 'vitest';
 import type { Point } from '../../lib/geometry';
 import type { PaperScene, ScenePoint } from '../../lib/paper/paperScene';
 import type { FoldTuckOp, SheetPoint } from '../document/foldSequenceDocument';
-import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import { createFoldEngineCalls } from '../engine/foldEngineCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from '../engine/foldEngineCompoundCalls';
 import type { FoldEngineOp, FoldScene } from '../engine/foldEngineWire';
+import { withFlatScenes, type FlatFoldEngineCalls } from '../engine/foldFlatScenes.fixtures';
 import { foldUnitToScenePx } from './foldCanvasGeometry';
 import { FOLD_PANE_DISPLAY_DEFAULT, foldedPaneScene } from './foldPaneScenes';
 
@@ -24,14 +28,23 @@ import { FOLD_PANE_DISPLAY_DEFAULT, foldedPaneScene } from './foldPaneScenes';
  * left half the stroke on top: a thin pale line across the second side.
  * Skipped when the bridge has not been built.
  */
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 const available = existsSync(WASM);
 
-async function engine(): Promise<{ calls: FoldEngineCalls; compound: FoldEngineCompoundCalls }> {
+async function engine(): Promise<{
+  calls: FlatFoldEngineCalls;
+  compound: FoldEngineCompoundCalls;
+}> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const fold = new wasm.FoldEngine();
-  return { calls: createFoldEngineCalls(fold), compound: createFoldEngineCompoundCalls(fold) };
+  return {
+    calls: withFlatScenes(createFoldEngineCalls(fold)),
+    compound: createFoldEngineCompoundCalls(fold),
+  };
 }
 
 /** The strip's width, where the first crease crosses its middle, and each side's length. */
@@ -43,9 +56,16 @@ const SIDE = 0.2125;
 function crease(k: number): { through: [SheetPoint, SheetPoint]; beyond: SheetPoint } {
   const c = FIRST + SIDE * k;
   const half = WIDTH / 2;
-  const through: [SheetPoint, SheetPoint] = k % 2 === 0
-    ? [[c - half, 0], [c + half, WIDTH]]
-    : [[c + half, 0], [c - half, WIDTH]];
+  const through: [SheetPoint, SheetPoint] =
+    k % 2 === 0
+      ? [
+          [c - half, 0],
+          [c + half, WIDTH],
+        ]
+      : [
+          [c + half, 0],
+          [c - half, WIDTH],
+        ];
   return { through, beyond: [c + 0.01, half] };
 }
 
@@ -62,7 +82,9 @@ function cyclic(scene: FoldScene): boolean {
   }
   const drawn = new Set<number>();
   for (;;) {
-    const next = below.findIndex((under, face) => !drawn.has(face) && [...under].every((g) => drawn.has(g)));
+    const next = below.findIndex(
+      (under, face) => !drawn.has(face) && [...under].every((g) => drawn.has(g))
+    );
     if (next < 0) return drawn.size < scene.faces.length;
     drawn.add(next);
   }
@@ -70,24 +92,35 @@ function cyclic(scene: FoldScene): boolean {
 
 /** The tucked ring, in the order that closes its cycle. */
 function tuckedRing({ calls, compound }: Awaited<ReturnType<typeof engine>>): FoldScene {
-  let state = landed(calls.sheet({ shape: { kind: 'rectangle', aspect: [1, WIDTH] }, startSide: 'front' })).state;
+  let state = landed(
+    calls.sheet({ shape: { kind: 'rectangle', aspect: [1, WIDTH] }, startSide: 'front' })
+  ).state;
   for (let k = 0; k < 3; k += 1) {
     const { through, beyond } = crease(k);
     const op = {
-      kind: 'valley', line: { via: 'free', through }, moving: beyond, seed: { scope: 'flaps', at: [beyond] },
+      kind: 'valley',
+      line: { via: 'free', through },
+      moving: beyond,
+      seed: { scope: 'flaps', at: [beyond] },
       landing: { kind: 'outer' },
     } as FoldEngineOp;
     state = landed(calls.step(state, op)).state;
   }
   const { through, beyond } = crease(3);
   const tuck: FoldTuckOp = {
-    kind: 'tuck', line: { via: 'free', through }, moving: beyond, seed: { scope: 'flaps', at: [beyond] },
-    direction: 'valley', target: [0.02, WIDTH / 2],
+    kind: 'tuck',
+    line: { via: 'free', through },
+    moving: beyond,
+    seed: { scope: 'flaps', at: [beyond] },
+    direction: 'valley',
+    target: [0.02, WIDTH / 2],
   };
   // The end's corner with the fourth side goes either way; one way closes the ring.
   for (let index = 0; index < 2; index += 1) {
     const { completion } = landed(compound.orderSelection(state, tuck, undefined, { index }));
-    const scene = calls.scene(landed(calls.step(state, tuck, completion ? { completion } : undefined)).state);
+    const scene = calls.scene(
+      landed(calls.step(state, tuck, completion ? { completion } : undefined)).state
+    );
     if (cyclic(scene)) return scene;
   }
   throw new Error('no order closes the ring');
@@ -106,21 +139,30 @@ function strayInk(scene: FoldScene, painted: PaperScene): string[] {
   const inside = (polygon: readonly Point[], p: Point) => {
     let odd = false;
     for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-      const a = polygon[i]!, b = polygon[j]!;
-      if ((a.y > p.y) !== (b.y > p.y) && p.x < a.x + ((p.y - a.y) / (b.y - a.y)) * (b.x - a.x)) odd = !odd;
+      const a = polygon[i]!,
+        b = polygon[j]!;
+      if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) / (b.y - a.y)) * (b.x - a.x))
+        odd = !odd;
     }
     return odd;
   };
-  const topAt = (p: Point) => scene.subfaces.find((sub) => inside(sub.polygon, p))?.faces_top_to_bottom[0] ?? -1;
-  const fills = painted.items.map((item) => (item.kind === 'face' && !item.hidden ? item.rings[0]!.map(model) : null));
-  const covered = (after: number, p: Point) => fills.some((fill, k) => k > after && fill !== null && inside(fill, p));
+  const topAt = (p: Point) =>
+    scene.subfaces.find((sub) => inside(sub.polygon, p))?.faces_top_to_bottom[0] ?? -1;
+  const fills = painted.items.map((item) =>
+    item.kind === 'face' && !item.hidden ? item.rings[0]!.map(model) : null
+  );
+  const covered = (after: number, p: Point) =>
+    fills.some((fill, k) => k > after && fill !== null && inside(fill, p));
   const strokes: { at: number; face: number; a: Point; b: Point }[] = [];
   painted.items.forEach((item, at) => {
     if (item.hidden) return;
-    if (item.kind === 'line') strokes.push({ at, face: item.face ?? -1, a: model(item.a), b: model(item.b) });
+    if (item.kind === 'line')
+      strokes.push({ at, face: item.face ?? -1, a: model(item.a), b: model(item.b) });
     if (item.kind === 'face' && item.outline) {
       const ring = item.rings[0]!.map(model);
-      ring.forEach((a, k) => strokes.push({ at, face: item.face, a, b: ring[(k + 1) % ring.length]! }));
+      ring.forEach((a, k) =>
+        strokes.push({ at, face: item.face, a, b: ring[(k + 1) % ring.length]! })
+      );
     }
   });
   const BESIDE = 1e-3;
@@ -140,7 +182,8 @@ function strayInk(scene: FoldScene, painted: PaperScene): string[] {
         if (top >= 0 && top !== face && !covered(at, here) && topAt(there) === top) over.add(top);
       }
     }
-    for (const top of over) stray.push(`face ${face}'s edge ${at3(a)}–${at3(b)} shows over face ${top}`);
+    for (const top of over)
+      stray.push(`face ${face}'s edge ${at3(a)}–${at3(b)} shows over face ${top}`);
   }
   return stray;
 }
@@ -150,7 +193,9 @@ describe.skipIf(!available)('a woven order on the folded pane', () => {
     const scene = tuckedRing(await engine());
     const painted = foldedPaneScene(scene, FOLD_PANE_DISPLAY_DEFAULT);
     // Woven: some face is patched back over one drawn after it.
-    expect(painted.items.some((item) => item.kind === 'face' && item.group !== undefined)).toBe(true);
+    expect(painted.items.some((item) => item.kind === 'face' && item.group !== undefined)).toBe(
+      true
+    );
     expect(strayInk(scene, painted)).toEqual([]);
   });
 });

@@ -1,10 +1,19 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Layers, PenLine } from 'lucide-react';
+import { ArrowDownToLine, Focus, Layers, PenLine, RotateCcw } from 'lucide-react';
 import type { LayerSpreadToggle } from '../../../cp-workspace/folded/layerSpreadControls';
 import type { FoldPaneDisplay } from '../../../fold/canvas/foldPaneScenes';
+import type { FoldViewAction } from '../../../fold/canvas/placed/foldViewVerbs';
 import { ViewportToolbar, type ViewportToolbarGroupSpec } from '../../panels/ViewportToolbar';
+import { ViewportToolbarOverflowMenu } from '../../panels/ViewportToolbarOverflowMenu';
+import type { ViewportToolbarAction } from '../../panels/viewportToolbarLayout';
 import { FoldFlatCreasesIcon } from './FoldFlatCreasesIcon';
+
+const VIEW_ICONS: Record<FoldViewAction['id'], ReactNode> = {
+  'top-view': <ArrowDownToLine size={14} />,
+  'reset-view': <RotateCcw size={14} />,
+  'face-paper': <Focus size={14} />,
+};
 
 /**
  * The floating bar along the bottom of the Fold canvas (plan D14, the
@@ -19,6 +28,10 @@ import { FoldFlatCreasesIcon } from './FoldFlatCreasesIcon';
  * A phone's bar leads with the canvas's own controls (`phoneGroups`: the
  * starred tools and the pane switch); the display switches and Fit are in its
  * `⋯` menu, the zoom left to a pinch.
+ *
+ * On a 3D state the 3D views (`views`: Top view, Reset view, Face this paper,
+ * `foldViewActions`) are in a `⋯` menu of their own at the bar's end; on touch,
+ * in the bar's own `⋯` menu with what else collapsed.
  */
 export function FoldViewportToolbar({
   zoomPercent,
@@ -29,6 +42,7 @@ export function FoldViewportToolbar({
   adjustSpread,
   phoneGroups = [],
   sendToEdit,
+  views = [],
 }: {
   zoomPercent: number;
   camera: {
@@ -45,8 +59,18 @@ export function FoldViewportToolbar({
   /** A phone's: the starred tools and the pane switch (`useFoldPhoneBarGroups`), at the head of the bar. */
   phoneGroups?: readonly ViewportToolbarGroupSpec[];
   sendToEdit?: ReactNode;
+  /** The 3D views, on a 3D state; none on a flat one. */
+  views?: readonly FoldViewAction[];
 }) {
   const { t } = useTranslation();
+  const viewActions = views.map<ViewportToolbarAction>((view) => ({
+    kind: 'action',
+    id: view.id,
+    label: view.label,
+    title: view.title,
+    icon: VIEW_ICONS[view.id],
+    onSelect: view.run,
+  }));
   const groups: ViewportToolbarGroupSpec[] = [
     ...phoneGroups,
     {
@@ -101,12 +125,48 @@ export function FoldViewportToolbar({
           onPhone: 'collapse',
           onSelect: () => spread?.run(),
         },
-        ...(adjustSpread ? [{kind: 'action' as const, id: 'adjust-spread', label: adjustSpread.label,
-          icon: <Layers size={14} />, checked: adjustSpread.pressed, disabled: adjustSpread.disabled,
-          pinned: true, onSelect: adjustSpread.run}] : []),
+        ...(adjustSpread
+          ? [
+              {
+                kind: 'action' as const,
+                id: 'adjust-spread',
+                label: adjustSpread.label,
+                icon: <Layers size={14} />,
+                checked: adjustSpread.pressed,
+                disabled: adjustSpread.disabled,
+                pinned: true,
+                onSelect: adjustSpread.run,
+              },
+            ]
+          : []),
       ],
     },
-    { id: 'send', items: [sendToEdit ? { kind: 'node', id: 'send-to-edit', node: sendToEdit } : null] },
+    {
+      id: 'send',
+      items: [sendToEdit ? { kind: 'node', id: 'send-to-edit', node: sendToEdit } : null],
+    },
+    {
+      id: 'view-3d',
+      items:
+        viewActions.length === 0
+          ? []
+          : [
+              // A pointer's bar shows everything inline, so the 3D views get a menu of their own;
+              // on touch they collapse into the bar's own, with what else did.
+              {
+                kind: 'node',
+                id: 'view-3d-menu',
+                only: 'fine',
+                node: (
+                  <ViewportToolbarOverflowMenu
+                    groups={[{ id: 'view-3d', items: viewActions }]}
+                    label={t('panels:fold.canvas.view3d.menu', '3D view')}
+                  />
+                ),
+              },
+              ...viewActions.map((action) => ({ ...action, only: 'coarse' as const })),
+            ],
+    },
   ];
   return (
     <ViewportToolbar

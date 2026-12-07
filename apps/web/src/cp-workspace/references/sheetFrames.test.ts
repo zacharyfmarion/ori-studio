@@ -122,7 +122,11 @@ describe('segmentsAtVertex', () => {
 
 describe('componentForVertex', () => {
   it('attributes a vertex to the sheet owning a crease that meets there', () => {
-    const sheet = component({ id: 0, border_segment_indices: [0, 1, 2, 3], segment_indices: [4, 5] });
+    const sheet = component({
+      id: 0,
+      border_segment_indices: [0, 1, 2, 3],
+      segment_indices: [4, 5],
+    });
     expect(componentForVertex(analysis([sheet]), GEOMETRY, { x: 50, y: 50 })?.id).toBe(0);
   });
 

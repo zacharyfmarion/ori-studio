@@ -235,6 +235,14 @@
       "chosenOrderNeedsAttention": "Die gewählte Lagenreihenfolge dieses Modells braucht Aufmerksamkeit, seit sich die Faltlinien geändert haben.",
       "chosenOrderNotApplied": "Gewählte Lagenreihenfolge nicht angewendet",
       "chosenOrderTimedOut": "Die gewählte Lagenreihenfolge dieses Modells ließ sich nicht rechtzeitig prüfen.",
+      "heldFace": "Feste Fläche",
+      "heldFaceAsSaved": "Wie gespeichert",
+      "heldFaceMiddle": "Papiermitte",
+      "heldFaceNoIndex": "Sein Blatt wird gesucht…",
+      "heldFaceNoSheet": "Nur ein Blatt falten, um die Fläche zu wählen, die stillhält",
+      "heldFacePick": "Wählen",
+      "heldFacePicked": "Gewählt",
+      "heldFaceReset": "Wieder die Papiermitte festhalten",
       "layerConstraints_one": "1 Vorgabe",
       "layerConstraints_other": "{{count}} Vorgaben",
       "layerConstraintsAttention_one": "1 Lagenvorgabe muss geprüft werden",
@@ -521,6 +529,8 @@
       "front": "Vorderseite"
     },
     "foldModelAction": "Modell falten",
+    "holdFaceAction": "Fläche festhalten",
+    "holdMiddleAction": "Papiermitte festhalten",
     "inlineSimulation": {
       "addAction": "Simulationsfenster hinzufügen",
       "canvasAriaLabel": "Eingebettete Simulation. Zum Drehen ziehen.",
@@ -1109,6 +1119,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · Faltmuster",
       "badgeFolded": "{{origin}} · Gefaltet",
+      "badgeFolded3d": "{{origin}} · Gefaltet · 3D",
       "card": "Schritt {{number}}",
       "cardMissing": "Schritt fehlt",
       "currentHint": "Zeigt seinen Schritt bereits so, wie er ist",
@@ -1135,6 +1146,7 @@
         "mountainPrecreaseAllPlaces_one": "An {{count}} Stelle als Bergfalte falten und wieder öffnen.",
         "mountainPrecreaseAllPlaces_other": "An allen {{count}} Stellen als Bergfalte falten und wieder öffnen.",
         "mountainPrecreaseBothSides": "Auf beiden Seiten als Bergfalte falten und wieder öffnen.",
+        "mountainToAngle": "Bergfalte bis {{angle}}.",
         "openSink": "Offenes Versenken.",
         "outsideCrimp": "Äußerer Crimp.",
         "outsideReverse": "Äußerer Gegenbruch.",
@@ -1174,7 +1186,8 @@
         "valleyAllPlaces_one": "Talfalte an {{count}} Stelle.",
         "valleyAllPlaces_other": "Talfalte an allen {{count}} Stellen.",
         "valleyBothSides": "Talfalte auf beiden Seiten.",
-        "valleyPointsOntoLines": "Die Punkte mit einer Talfalte auf die beiden markierten Linien legen."
+        "valleyPointsOntoLines": "Die Punkte mit einer Talfalte auf die beiden markierten Linien legen.",
+        "valleyToAngle": "Talfalte bis {{angle}}."
       },
       "join": "Schritt {{first}} und Schritt {{next}} verbinden",
       "joinMirror": "Schritte {{first}} und {{next}} zu einem Schritt verbinden: Sie spiegeln einander.",
@@ -1349,11 +1362,13 @@
       "diagramTitle": "Titel",
       "diagramTitleHelp": "Der Titelblock und der Titelreiter drucken ihn, und Exporte werden nach ihm benannt.",
       "exportStyle": "Exportstil aus den Einstellungen",
+      "facingPages": "Doppelseiten (Druck)",
       "firstPage": "Erste Nummer",
       "firstPageSide": "Erste Seite",
       "firstPageSideFlowHint": "Auf welcher Seite einer gedruckten Doppelseite Seite 1 liegt. Auf jeder Doppelseite läuft der Pfad über den Bund weiter, daher beginnt eine rechte Seite unten, wo die linke endet. Seitenzahlen stehen in den äußeren Ecken.",
       "firstPageSideHint": "Auf welcher Seite einer gedruckten Doppelseite Seite 1 liegt. Seitenzahlen stehen in den äußeren Ecken.",
       "flow": "Fluss",
+      "flowContinuation": "Seitenfluss",
       "flowHint": "Die Reihen wenden an jedem Ende.",
       "grid": "Raster",
       "gridHint": "Reihen werden von links nach rechts gelesen.",
@@ -1395,6 +1410,7 @@
         "b5Jis": "B5 (JIS)",
         "letter": "US Letter"
       },
+      "stackedPages": "Seiten untereinander (PDF)",
       "stepsPerPage": "Schritte pro Seite",
       "style": "Stil",
       "styleHint": "Tinte und Stifte ändern sich bei allen Schritten zugleich. Ein 3D-Schritt erhält die neue Beleuchtung, wenn er aktualisiert wird.",
@@ -1459,9 +1475,7 @@
         "noPattern": "Kein Schritt ist mit einem Faltmuster verknüpft",
         "stepNoPattern": "Schritt {{number}} hat kein Faltmuster",
         "stepNoPicture": "Schritt {{number}} hat noch kein Bild"
-      },
-      "zoomSplitStep": "Schritt {{step}} steht auf der Seite nach dem Bereich, den er vergrößert, auf Schritt {{area}}. „Hier eine neue Seite beginnen“ auf Schritt {{area}} hält beide zusammen.",
-      "zoomSplitSteps": "Die Schritte {{steps}} stehen jeweils auf der Seite nach dem Bereich, den sie vergrößern. „Hier eine neue Seite beginnen“ auf den Schritten {{areas}} hält sie zusammen."
+      }
     },
     "picker": {
       "cancel": "Abbrechen",
@@ -1574,6 +1588,13 @@
       "foldPercent": "Faltprozentsatz",
       "foldStep": "Einen Schritt falten",
       "front": "Vorderseite",
+      "heldFace": "Feste Fläche",
+      "heldFaceAutoHint": "Hält dieselbe Fläche fest wie Bearbeiten",
+      "heldFacePick": "Wählen",
+      "heldFacePickedHint": "Hält eine für diesen Schritt gewählte Fläche fest",
+      "heldFacePickHint": "Die Fläche wählen, die stillhält, im Dialog Lagenreihenfolge",
+      "heldFaceReset": "Zurücksetzen",
+      "heldFaceResetHint": "Wieder dieselbe Fläche festhalten wie Bearbeiten",
       "lastSolution": "Das ist die letzte Lagenfolge",
       "layerOrder": "Lagenfolge",
       "layerOrderNone": "Keine",
@@ -1598,6 +1619,8 @@
       "rotateLeft": "Nach links drehen",
       "rotateRight": "Nach rechts drehen",
       "rotation": "Drehung",
+      "rotationExact": "Genaue Drehung in Grad",
+      "rotationExactHint": "Genauen Winkel eingeben",
       "setUpright": "Oben festlegen",
       "setUprightNeedsView": "Die Live-Ansicht wird nicht angezeigt, daher lässt sich kein Oben festlegen",
       "show": "Zeigen",
@@ -1643,6 +1666,8 @@
       "spreadUp": "Tiefere Lagen nach oben",
       "spreadUpLeft": "Tiefere Lagen nach links oben",
       "spreadUpRight": "Tiefere Lagen nach rechts oben",
+      "stopStraight": "Gerade: {{angle}}",
+      "stopUpright": "Aufrecht: {{angle}}",
       "turnOver": "Umdrehen",
       "upright": "Aufrichten",
       "uprightNone": "Diese Faltung hat keine Spiegelachse, auf der sie stehen kann",
@@ -1915,11 +1940,22 @@
       "flatCreasesTitle": "Die flachen Faltlinien auf das Papier zeichnen: Vorfalten und wieder geöffnete Falten",
       "folded": "Gefaltet",
       "foldedLabel": "Die gefaltete Form. Klicke ihre Punkte und Faltlinien an, um eine Faltung festzulegen; ziehen zum Verschieben, scrollen zum Zoomen.",
+      "foldedLabel3d": "Das gefaltete Modell in 3D. Ziehen zum Drehen, mit {{modifier}} oder der mittleren Maustaste ziehen zum Verschieben, scrollen zum Zoomen.",
       "spreadLayers": "Lagen auffächern",
       "spreadLayersTitle": "Die gefalteten Lagen auffächern, wie ein Diagramm sie zeichnet, in diesem Schritt und den folgenden",
       "stepCreases": "Schritt-Faltlinien",
       "stepCreasesTitle": "Die Faltlinien des gezeigten Schritts fett zeichnen, als dessen Anleitung",
-      "toolbar": "Faltansicht"
+      "toolbar": "Faltansicht",
+      "view3d": {
+        "facePaper": "Dieses Papier frontal ansehen",
+        "facePaperTitle": "Drehen, bis das Papier unter dem Zeiger frontal zu sehen ist",
+        "menu": "3D-Ansicht",
+        "reset": "Ansicht zurücksetzen",
+        "resetTitle": "Zurück zur eigenen Ansicht des Schritts, zur zuletzt aufgestellten Klappe geneigt",
+        "top": "Draufsicht",
+        "topTitle": "Das Modell von oben ansehen, wie der Schritt es zeigt"
+      },
+      "view3dUnavailable": "Dieser Browser kann das Modell nicht in 3D darstellen"
     },
     "collapse": {
       "changed": "Aktualisierung verfügbar. Dieser Schritt verwendet weiterhin seine gespeicherte CP-Version.",
@@ -2016,9 +2052,13 @@
         "noMovingSide": "Auf der Seite der gespiegelten Linie, die sich bewegen würde, liegt kein Papier.",
         "noRoot": "Die gespiegelten Bezüge ergeben auf dem Papier, wie es gefaltet ist, keine Faltlinie.",
         "noSide": "Nichts legt fest, welche Seite der gespiegelten Linie sich bewegt.",
+        "notHinge": "Die Faltlinie, um die sich die gespiegelte Faltung dreht, verbindet das Papier, das sie bewegen würde, nicht mit Papier, das liegen bleibt.",
         "nothingStays": "Jede Lage liegt auf der bewegten Seite der gespiegelten Linie, also bliebe nichts liegen.",
+        "notInPlane": "Ein Punkt, von dem aus die gespiegelte Faltung bestimmt wird, liegt nicht auf dem Papier, das gefaltet wird.",
         "offPaper": "Ein Punkt oder eine Kante, von der aus die gespiegelte Linie bestimmt wird, liegt nicht auf dem Papier, wie es jetzt gefaltet ist.",
+        "paperHeld": "Papier, das die gespiegelte Faltung bewegen würde, hängt entlang einer Faltlinie abseits der gespiegelten Linie noch mit Papier zusammen, das liegen bleibt.",
         "pickAgain": "Die Stelle, die die gespiegelte Faltung wählt, liegt in keiner Lage auf der bewegten Seite.",
+        "placedParent": "Die gespiegelte Operation braucht flaches Papier, und das Papier, das sie falten würde, steht aus der Fläche auf.",
         "pointsTooClose": "Die beiden Punkte der gespiegelten Linie liegen auf dem gefalteten Papier an derselben Stelle und ergeben keine Linie.",
         "wrongCrease": "Die gespiegelte Linie verläuft weder entlang einer gefalteten Kante zum Aufklappen noch entlang einer flachen Faltlinie zum Wiederfalten."
       },
@@ -2088,6 +2128,13 @@
     },
     "sentence": {
       "adjustOrder": "Passe die Lagenreihenfolge an, ohne neue Falte.",
+      "angle": {
+        "flat": "Falte die Klappe flach.",
+        "further": "Falte die Klappe auf {{angle}}.",
+        "open": "Öffne die Klappe auf {{angle}}.",
+        "over": "Falte die Klappe auf die andere Seite, auf {{angle}}.",
+        "stop": "{{sentence}} Halte bei {{angle}} an."
+      },
       "behind": {
         "petal": "Falte die Klappe nach hinten als Blütenblattfalte.",
         "petalScores": "Falte die Klappe nach hinten als Blütenblattfalte und falte dabei ihr Scharnier, während sie sich hebt.",
@@ -2549,83 +2596,142 @@
           "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet."
         }
       },
+      "mountainPartial": {
+        "o4": {
+          "all": "Falte alle Lagen durch {{a}} als Bergfalte, rechtwinklig zu {{b}}, bis auf {{angle}}.",
+          "depth_one": "Falte nur die unterste Lage durch {{a}} als Bergfalte, rechtwinklig zu {{b}}, bis auf {{angle}}.",
+          "depth_other": "Falte nur die untersten {{count}} Lagen durch {{a}} als Bergfalte, rechtwinklig zu {{b}}, bis auf {{angle}}.",
+          "flaps_one": "Falte nur die gezeigte Klappe durch {{a}} als Bergfalte, rechtwinklig zu {{b}}, bis auf {{angle}}.",
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen durch {{a}} als Bergfalte, rechtwinklig zu {{b}}, bis auf {{angle}}."
+        },
+        "o5": {
+          "all": "Falte alle Lagen durch {{a}} als Bergfalte und drehe dabei {{b}} in Richtung {{c}}, bis auf {{angle}}.",
+          "depth_one": "Falte nur die unterste Lage durch {{a}} als Bergfalte und drehe dabei {{b}} in Richtung {{c}}, bis auf {{angle}}.",
+          "depth_other": "Falte nur die untersten {{count}} Lagen durch {{a}} als Bergfalte und drehe dabei {{b}} in Richtung {{c}}, bis auf {{angle}}.",
+          "flaps_one": "Falte nur die gezeigte Klappe durch {{a}} als Bergfalte und drehe dabei {{b}} in Richtung {{c}}, bis auf {{angle}}.",
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen durch {{a}} als Bergfalte und drehe dabei {{b}} in Richtung {{c}}, bis auf {{angle}}."
+        },
+        "o6": {
+          "all": "Falte alle Lagen als Bergfalte und führe dabei {{a}} in Richtung {{b}} und {{c}} in Richtung {{d}}, bis auf {{angle}}.",
+          "depth_one": "Falte nur die unterste Lage als Bergfalte und führe dabei {{a}} in Richtung {{b}} und {{c}} in Richtung {{d}}, bis auf {{angle}}.",
+          "depth_other": "Falte nur die untersten {{count}} Lagen als Bergfalte und führe dabei {{a}} in Richtung {{b}} und {{c}} in Richtung {{d}}, bis auf {{angle}}.",
+          "flaps_one": "Falte nur die gezeigte Klappe als Bergfalte und führe dabei {{a}} in Richtung {{b}} und {{c}} in Richtung {{d}}, bis auf {{angle}}.",
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte und führe dabei {{a}} in Richtung {{b}} und {{c}} in Richtung {{d}}, bis auf {{angle}}."
+        },
+        "o7": {
+          "all": "Falte alle Lagen rechtwinklig zu {{self}} als Bergfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "depth_one": "Falte nur die unterste Lage rechtwinklig zu {{self}} als Bergfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "depth_other": "Falte nur die untersten {{count}} Lagen rechtwinklig zu {{self}} als Bergfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "flaps_one": "Falte nur die gezeigte Klappe rechtwinklig zu {{self}} als Bergfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen rechtwinklig zu {{self}} als Bergfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}."
+        },
+        "towards": {
+          "all": "Falte alle Lagen als Bergfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "depth_one": "Falte nur die unterste Lage als Bergfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "depth_other": "Falte nur die untersten {{count}} Lagen als Bergfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "flaps_one": "Falte nur die gezeigte Klappe als Bergfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}."
+        }
+      },
       "mountainPrecrease": {
         "crease": {
           "all": "Falte alle Lagen entlang der vorhandenen Faltlinie als Bergfalte vor.",
           "depth_one": "Falte nur die unterste Lage entlang der vorhandenen Faltlinie als Bergfalte vor.",
           "depth_other": "Falte nur die untersten {{count}} Lagen entlang der vorhandenen Faltlinie als Bergfalte vor.",
           "flaps_one": "Falte nur die gezeigte Klappe entlang der vorhandenen Faltlinie als Bergfalte vor.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen entlang der vorhandenen Faltlinie als Bergfalte vor."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen entlang der vorhandenen Faltlinie als Bergfalte vor.",
+          "layers_one": "Falte nur die gezeigte Lage entlang der vorhandenen Faltlinie als Bergfalte vor.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen entlang der vorhandenen Faltlinie als Bergfalte vor."
         },
         "free": {
           "all": "Falte alle Lagen entlang der eingezeichneten Linie als Bergfalte vor.",
           "depth_one": "Falte nur die unterste Lage entlang der eingezeichneten Linie als Bergfalte vor.",
           "depth_other": "Falte nur die untersten {{count}} Lagen entlang der eingezeichneten Linie als Bergfalte vor.",
           "flaps_one": "Falte nur die gezeigte Klappe entlang der eingezeichneten Linie als Bergfalte vor.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen entlang der eingezeichneten Linie als Bergfalte vor."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen entlang der eingezeichneten Linie als Bergfalte vor.",
+          "layers_one": "Falte nur die gezeigte Lage entlang der eingezeichneten Linie als Bergfalte vor.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen entlang der eingezeichneten Linie als Bergfalte vor."
         },
         "o1": {
           "all": "Falte alle Lagen entlang der Linie durch {{a}} und {{b}} als Bergfalte vor.",
           "depth_one": "Falte nur die unterste Lage entlang der Linie durch {{a}} und {{b}} als Bergfalte vor.",
           "depth_other": "Falte nur die untersten {{count}} Lagen entlang der Linie durch {{a}} und {{b}} als Bergfalte vor.",
           "flaps_one": "Falte nur die gezeigte Klappe entlang der Linie durch {{a}} und {{b}} als Bergfalte vor.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen entlang der Linie durch {{a}} und {{b}} als Bergfalte vor."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen entlang der Linie durch {{a}} und {{b}} als Bergfalte vor.",
+          "layers_one": "Falte nur die gezeigte Lage entlang der Linie durch {{a}} und {{b}} als Bergfalte vor.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen entlang der Linie durch {{a}} und {{b}} als Bergfalte vor."
         },
         "o2": {
           "all": "Falte alle Lagen als Bergfalte vor und lege dabei {{a}} auf {{b}}.",
           "depth_one": "Falte nur die unterste Lage als Bergfalte vor und lege dabei {{a}} auf {{b}}.",
           "depth_other": "Falte nur die untersten {{count}} Lagen als Bergfalte vor und lege dabei {{a}} auf {{b}}.",
           "flaps_one": "Falte nur die gezeigte Klappe als Bergfalte vor und lege dabei {{a}} auf {{b}}.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte vor und lege dabei {{a}} auf {{b}}."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_one": "Falte nur die gezeigte Lage als Bergfalte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen als Bergfalte vor und lege dabei {{a}} auf {{b}}."
         },
         "o2Half": {
           "all": "Falte alle Lagen als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
           "depth_one": "Falte nur die unterste Lage als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
           "depth_other": "Falte nur die untersten {{count}} Lagen als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
           "flaps_one": "Falte nur die gezeigte Klappe als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_one": "Falte nur die gezeigte Lage als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}."
         },
         "o3": {
           "all": "Falte alle Lagen als Bergfalte vor und lege dabei {{a}} auf {{b}}.",
           "depth_one": "Falte nur die unterste Lage als Bergfalte vor und lege dabei {{a}} auf {{b}}.",
           "depth_other": "Falte nur die untersten {{count}} Lagen als Bergfalte vor und lege dabei {{a}} auf {{b}}.",
           "flaps_one": "Falte nur die gezeigte Klappe als Bergfalte vor und lege dabei {{a}} auf {{b}}.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte vor und lege dabei {{a}} auf {{b}}."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_one": "Falte nur die gezeigte Lage als Bergfalte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen als Bergfalte vor und lege dabei {{a}} auf {{b}}."
         },
         "o3Half": {
           "all": "Falte alle Lagen als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
           "depth_one": "Falte nur die unterste Lage als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
           "depth_other": "Falte nur die untersten {{count}} Lagen als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
           "flaps_one": "Falte nur die gezeigte Klappe als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_one": "Falte nur die gezeigte Lage als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen als Bergfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}."
         },
         "o4": {
           "all": "Falte alle Lagen durch {{a}} als Bergfalte vor, sodass {{b}} auf sich selbst fällt.",
           "depth_one": "Falte nur die unterste Lage durch {{a}} als Bergfalte vor, sodass {{b}} auf sich selbst fällt.",
           "depth_other": "Falte nur die untersten {{count}} Lagen durch {{a}} als Bergfalte vor, sodass {{b}} auf sich selbst fällt.",
           "flaps_one": "Falte nur die gezeigte Klappe durch {{a}} als Bergfalte vor, sodass {{b}} auf sich selbst fällt.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen durch {{a}} als Bergfalte vor, sodass {{b}} auf sich selbst fällt."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen durch {{a}} als Bergfalte vor, sodass {{b}} auf sich selbst fällt.",
+          "layers_one": "Falte nur die gezeigte Lage durch {{a}} als Bergfalte vor, sodass {{b}} auf sich selbst fällt.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen durch {{a}} als Bergfalte vor, sodass {{b}} auf sich selbst fällt."
         },
         "o5": {
           "all": "Falte alle Lagen durch {{a}} als Bergfalte vor und lege dabei {{b}} auf {{c}}.",
           "depth_one": "Falte nur die unterste Lage durch {{a}} als Bergfalte vor und lege dabei {{b}} auf {{c}}.",
           "depth_other": "Falte nur die untersten {{count}} Lagen durch {{a}} als Bergfalte vor und lege dabei {{b}} auf {{c}}.",
           "flaps_one": "Falte nur die gezeigte Klappe durch {{a}} als Bergfalte vor und lege dabei {{b}} auf {{c}}.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen durch {{a}} als Bergfalte vor und lege dabei {{b}} auf {{c}}."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen durch {{a}} als Bergfalte vor und lege dabei {{b}} auf {{c}}.",
+          "layers_one": "Falte nur die gezeigte Lage durch {{a}} als Bergfalte vor und lege dabei {{b}} auf {{c}}.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen durch {{a}} als Bergfalte vor und lege dabei {{b}} auf {{c}}."
         },
         "o6": {
           "all": "Falte alle Lagen als Bergfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}.",
           "depth_one": "Falte nur die unterste Lage als Bergfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}.",
           "depth_other": "Falte nur die untersten {{count}} Lagen als Bergfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}.",
           "flaps_one": "Falte nur die gezeigte Klappe als Bergfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}.",
+          "layers_one": "Falte nur die gezeigte Lage als Bergfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen als Bergfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}."
         },
         "o7": {
           "all": "Falte alle Lagen als Bergfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet.",
           "depth_one": "Falte nur die unterste Lage als Bergfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet.",
           "depth_other": "Falte nur die untersten {{count}} Lagen als Bergfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet.",
           "flaps_one": "Falte nur die gezeigte Klappe als Bergfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Bergfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet.",
+          "layers_one": "Falte nur die gezeigte Lage als Bergfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen als Bergfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet."
         }
       },
       "openSink": "Versenke die Spitze offen: Drücke sie hinein und stülpe dabei jede Lage um.",
@@ -2806,83 +2912,142 @@
           "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet."
         }
       },
+      "valleyPartial": {
+        "o4": {
+          "all": "Falte alle Lagen durch {{a}} als Talfalte, rechtwinklig zu {{b}}, bis auf {{angle}}.",
+          "depth_one": "Falte nur die oberste Lage durch {{a}} als Talfalte, rechtwinklig zu {{b}}, bis auf {{angle}}.",
+          "depth_other": "Falte nur die obersten {{count}} Lagen durch {{a}} als Talfalte, rechtwinklig zu {{b}}, bis auf {{angle}}.",
+          "flaps_one": "Falte nur die gezeigte Klappe durch {{a}} als Talfalte, rechtwinklig zu {{b}}, bis auf {{angle}}.",
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen durch {{a}} als Talfalte, rechtwinklig zu {{b}}, bis auf {{angle}}."
+        },
+        "o5": {
+          "all": "Falte alle Lagen durch {{a}} als Talfalte und drehe dabei {{b}} in Richtung {{c}}, bis auf {{angle}}.",
+          "depth_one": "Falte nur die oberste Lage durch {{a}} als Talfalte und drehe dabei {{b}} in Richtung {{c}}, bis auf {{angle}}.",
+          "depth_other": "Falte nur die obersten {{count}} Lagen durch {{a}} als Talfalte und drehe dabei {{b}} in Richtung {{c}}, bis auf {{angle}}.",
+          "flaps_one": "Falte nur die gezeigte Klappe durch {{a}} als Talfalte und drehe dabei {{b}} in Richtung {{c}}, bis auf {{angle}}.",
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen durch {{a}} als Talfalte und drehe dabei {{b}} in Richtung {{c}}, bis auf {{angle}}."
+        },
+        "o6": {
+          "all": "Falte alle Lagen als Talfalte und führe dabei {{a}} in Richtung {{b}} und {{c}} in Richtung {{d}}, bis auf {{angle}}.",
+          "depth_one": "Falte nur die oberste Lage als Talfalte und führe dabei {{a}} in Richtung {{b}} und {{c}} in Richtung {{d}}, bis auf {{angle}}.",
+          "depth_other": "Falte nur die obersten {{count}} Lagen als Talfalte und führe dabei {{a}} in Richtung {{b}} und {{c}} in Richtung {{d}}, bis auf {{angle}}.",
+          "flaps_one": "Falte nur die gezeigte Klappe als Talfalte und führe dabei {{a}} in Richtung {{b}} und {{c}} in Richtung {{d}}, bis auf {{angle}}.",
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte und führe dabei {{a}} in Richtung {{b}} und {{c}} in Richtung {{d}}, bis auf {{angle}}."
+        },
+        "o7": {
+          "all": "Falte alle Lagen rechtwinklig zu {{self}} als Talfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "depth_one": "Falte nur die oberste Lage rechtwinklig zu {{self}} als Talfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "depth_other": "Falte nur die obersten {{count}} Lagen rechtwinklig zu {{self}} als Talfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "flaps_one": "Falte nur die gezeigte Klappe rechtwinklig zu {{self}} als Talfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen rechtwinklig zu {{self}} als Talfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}."
+        },
+        "towards": {
+          "all": "Falte alle Lagen als Talfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "depth_one": "Falte nur die oberste Lage als Talfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "depth_other": "Falte nur die obersten {{count}} Lagen als Talfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "flaps_one": "Falte nur die gezeigte Klappe als Talfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}.",
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte und führe dabei {{a}} in Richtung {{b}}, bis auf {{angle}}."
+        }
+      },
       "valleyPrecrease": {
         "crease": {
           "all": "Falte alle Lagen entlang der vorhandenen Faltlinie als Talfalte vor.",
           "depth_one": "Falte nur die oberste Lage entlang der vorhandenen Faltlinie als Talfalte vor.",
           "depth_other": "Falte nur die obersten {{count}} Lagen entlang der vorhandenen Faltlinie als Talfalte vor.",
           "flaps_one": "Falte nur die gezeigte Klappe entlang der vorhandenen Faltlinie als Talfalte vor.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen entlang der vorhandenen Faltlinie als Talfalte vor."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen entlang der vorhandenen Faltlinie als Talfalte vor.",
+          "layers_one": "Falte nur die gezeigte Lage entlang der vorhandenen Faltlinie als Talfalte vor.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen entlang der vorhandenen Faltlinie als Talfalte vor."
         },
         "free": {
           "all": "Falte alle Lagen entlang der eingezeichneten Linie als Talfalte vor.",
           "depth_one": "Falte nur die oberste Lage entlang der eingezeichneten Linie als Talfalte vor.",
           "depth_other": "Falte nur die obersten {{count}} Lagen entlang der eingezeichneten Linie als Talfalte vor.",
           "flaps_one": "Falte nur die gezeigte Klappe entlang der eingezeichneten Linie als Talfalte vor.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen entlang der eingezeichneten Linie als Talfalte vor."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen entlang der eingezeichneten Linie als Talfalte vor.",
+          "layers_one": "Falte nur die gezeigte Lage entlang der eingezeichneten Linie als Talfalte vor.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen entlang der eingezeichneten Linie als Talfalte vor."
         },
         "o1": {
           "all": "Falte alle Lagen entlang der Linie durch {{a}} und {{b}} als Talfalte vor.",
           "depth_one": "Falte nur die oberste Lage entlang der Linie durch {{a}} und {{b}} als Talfalte vor.",
           "depth_other": "Falte nur die obersten {{count}} Lagen entlang der Linie durch {{a}} und {{b}} als Talfalte vor.",
           "flaps_one": "Falte nur die gezeigte Klappe entlang der Linie durch {{a}} und {{b}} als Talfalte vor.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen entlang der Linie durch {{a}} und {{b}} als Talfalte vor."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen entlang der Linie durch {{a}} und {{b}} als Talfalte vor.",
+          "layers_one": "Falte nur die gezeigte Lage entlang der Linie durch {{a}} und {{b}} als Talfalte vor.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen entlang der Linie durch {{a}} und {{b}} als Talfalte vor."
         },
         "o2": {
           "all": "Falte alle Lagen als Talfalte vor und lege dabei {{a}} auf {{b}}.",
           "depth_one": "Falte nur die oberste Lage als Talfalte vor und lege dabei {{a}} auf {{b}}.",
           "depth_other": "Falte nur die obersten {{count}} Lagen als Talfalte vor und lege dabei {{a}} auf {{b}}.",
           "flaps_one": "Falte nur die gezeigte Klappe als Talfalte vor und lege dabei {{a}} auf {{b}}.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte vor und lege dabei {{a}} auf {{b}}."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_one": "Falte nur die gezeigte Lage als Talfalte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen als Talfalte vor und lege dabei {{a}} auf {{b}}."
         },
         "o2Half": {
           "all": "Falte alle Lagen als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
           "depth_one": "Falte nur die oberste Lage als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
           "depth_other": "Falte nur die obersten {{count}} Lagen als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
           "flaps_one": "Falte nur die gezeigte Klappe als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_one": "Falte nur die gezeigte Lage als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}."
         },
         "o3": {
           "all": "Falte alle Lagen als Talfalte vor und lege dabei {{a}} auf {{b}}.",
           "depth_one": "Falte nur die oberste Lage als Talfalte vor und lege dabei {{a}} auf {{b}}.",
           "depth_other": "Falte nur die obersten {{count}} Lagen als Talfalte vor und lege dabei {{a}} auf {{b}}.",
           "flaps_one": "Falte nur die gezeigte Klappe als Talfalte vor und lege dabei {{a}} auf {{b}}.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte vor und lege dabei {{a}} auf {{b}}."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_one": "Falte nur die gezeigte Lage als Talfalte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen als Talfalte vor und lege dabei {{a}} auf {{b}}."
         },
         "o3Half": {
           "all": "Falte alle Lagen als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
           "depth_one": "Falte nur die oberste Lage als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
           "depth_other": "Falte nur die obersten {{count}} Lagen als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
           "flaps_one": "Falte nur die gezeigte Klappe als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_one": "Falte nur die gezeigte Lage als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen als Talfalte zur Hälfte vor und lege dabei {{a}} auf {{b}}."
         },
         "o4": {
           "all": "Falte alle Lagen durch {{a}} als Talfalte vor, sodass {{b}} auf sich selbst fällt.",
           "depth_one": "Falte nur die oberste Lage durch {{a}} als Talfalte vor, sodass {{b}} auf sich selbst fällt.",
           "depth_other": "Falte nur die obersten {{count}} Lagen durch {{a}} als Talfalte vor, sodass {{b}} auf sich selbst fällt.",
           "flaps_one": "Falte nur die gezeigte Klappe durch {{a}} als Talfalte vor, sodass {{b}} auf sich selbst fällt.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen durch {{a}} als Talfalte vor, sodass {{b}} auf sich selbst fällt."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen durch {{a}} als Talfalte vor, sodass {{b}} auf sich selbst fällt.",
+          "layers_one": "Falte nur die gezeigte Lage durch {{a}} als Talfalte vor, sodass {{b}} auf sich selbst fällt.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen durch {{a}} als Talfalte vor, sodass {{b}} auf sich selbst fällt."
         },
         "o5": {
           "all": "Falte alle Lagen durch {{a}} als Talfalte vor und lege dabei {{b}} auf {{c}}.",
           "depth_one": "Falte nur die oberste Lage durch {{a}} als Talfalte vor und lege dabei {{b}} auf {{c}}.",
           "depth_other": "Falte nur die obersten {{count}} Lagen durch {{a}} als Talfalte vor und lege dabei {{b}} auf {{c}}.",
           "flaps_one": "Falte nur die gezeigte Klappe durch {{a}} als Talfalte vor und lege dabei {{b}} auf {{c}}.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen durch {{a}} als Talfalte vor und lege dabei {{b}} auf {{c}}."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen durch {{a}} als Talfalte vor und lege dabei {{b}} auf {{c}}.",
+          "layers_one": "Falte nur die gezeigte Lage durch {{a}} als Talfalte vor und lege dabei {{b}} auf {{c}}.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen durch {{a}} als Talfalte vor und lege dabei {{b}} auf {{c}}."
         },
         "o6": {
           "all": "Falte alle Lagen als Talfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}.",
           "depth_one": "Falte nur die oberste Lage als Talfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}.",
           "depth_other": "Falte nur die obersten {{count}} Lagen als Talfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}.",
           "flaps_one": "Falte nur die gezeigte Klappe als Talfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}.",
+          "layers_one": "Falte nur die gezeigte Lage als Talfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen als Talfalte vor und lege dabei {{a}} auf {{b}} und {{c}} auf {{d}}."
         },
         "o7": {
           "all": "Falte alle Lagen als Talfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet.",
           "depth_one": "Falte nur die oberste Lage als Talfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet.",
           "depth_other": "Falte nur die obersten {{count}} Lagen als Talfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet.",
           "flaps_one": "Falte nur die gezeigte Klappe als Talfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet.",
-          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet."
+          "flaps_other": "Falte nur die {{count}} gezeigten Klappen als Talfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet.",
+          "layers_one": "Falte nur die gezeigte Lage als Talfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet.",
+          "layers_other": "Falte nur die {{count}} gezeigten Lagen als Talfalte vor, sodass {{self}} auf sich selbst fällt und {{a}} auf {{b}} landet."
         }
       }
     },
@@ -2947,6 +3112,8 @@
       "firstLine": "Erste Linie",
       "flat": "Flach",
       "flatHelp": "Einmal gefaltet und wieder geöffnet: Sie liegen jetzt flach und merken sich, in welche Richtung sie gingen.",
+      "foldAngle": "Faltwinkel",
+      "foldAngleHelp": "Wie weit die Falte geht: 180° faltet sie flach, 0° lässt sie offen.",
       "hinge": "Scharnier",
       "hingeHelp": "Die Linie, entlang der sich die Klappe hebt: eine vorhandene Faltlinie oder die Linie durch zwei Punkte, die die Faltung durch die oberste Lage faltet.",
       "imported": "Importiertes Faltmuster: Dieser Schritt ersetzt den gefalteten Zustand durch den des Musters.",
@@ -3008,6 +3175,7 @@
       "badgeImported": "Importiert",
       "badgeInsideReverse": "Gegenbruch innen",
       "badgeMountain": "Berg",
+      "badgeMountainAngle": "Berg {{angle}}",
       "badgeNewer": "Neuer",
       "badgeOutsideReverse": "Gegenbruch außen",
       "badgePetal": "Blütenblatt",
@@ -3018,6 +3186,7 @@
       "badgeSwivelInside": "Drehen innen",
       "badgeTuck": "Einstecken",
       "badgeValley": "Tal",
+      "badgeValleyAngle": "Tal {{angle}}",
       "behind": {
         "petal": "Blütenblattfalte nach hinten",
         "rabbitEar": "Hasenohr nach hinten",
@@ -3105,6 +3274,16 @@
     "firstSolution": "Zurück zur ersten Lösung",
     "firstSolutionShown": "Das ist die erste Lösung",
     "flip": "Umdrehen",
+    "holdStill": "Fläche festhalten",
+    "holdStillGone": "Dieses gefaltete Modell ist nicht mehr da, daher wurde keine Fläche festgehalten.",
+    "holdStillLost": "Die Lagenreihenfolge wurde unerwartet beendet, daher wurde nichts geändert.",
+    "holdStillLostLoadOffline": "Die Lagenreihenfolge konnte offline nicht geladen werden, daher wurde nichts geändert. Stelle die Verbindung wieder her und lade Ori Studio dann neu, um es erneut zu versuchen.",
+    "holdStillLostLoadReload": "Die Lagenreihenfolge konnte nicht geladen werden, daher wurde nichts geändert. Lade Ori Studio neu, um es erneut zu versuchen.",
+    "holdStillNoFigure": "Wähle ein flach gefaltetes Modell aus, um die Fläche zu wählen, die stillhält",
+    "holdStillNotDrawn": "Das Modell ließ sich mit dieser Fläche festgehalten nicht falten, daher wurde nichts geändert.",
+    "holdStillNotFlat": "Dieses gefaltete Modell lässt sich jetzt nicht flach falten, daher kann keine Fläche festgehalten werden.",
+    "holdStillNotReady": "Dieses gefaltete Modell ist nicht bereit, daher wurde keine Fläche festgehalten.",
+    "holdStillOrderNotKept": "Die Lagenreihenfolge dieses Modells ließ sich mit einer anderen festgehaltenen Fläche nicht beibehalten, daher wurde nichts geändert.",
     "label": "Aktionen für gefaltetes Modell",
     "lastSolutionShown": "Das ist die letzte Lösung",
     "layerOrder": "Lagenreihenfolge…",

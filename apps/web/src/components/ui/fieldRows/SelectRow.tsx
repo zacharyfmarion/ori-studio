@@ -75,13 +75,30 @@ export function SelectRow({
       note={note}
       onReset={onReset}
     >
-      <Select value={value ?? ''} onValueChange={onChange} disabled={disabled} onOpenChange={measure}>
-        <FieldRowSelectTrigger ref={trigger} aria-label={label} aria-describedby={note === undefined ? undefined : noteId}>
+      <Select
+        value={value ?? ''}
+        onValueChange={onChange}
+        disabled={disabled}
+        onOpenChange={measure}
+      >
+        <FieldRowSelectTrigger
+          ref={trigger}
+          aria-label={label}
+          aria-describedby={note === undefined ? undefined : noteId}
+        >
           <SelectValue placeholder={placeholder} />
         </FieldRowSelectTrigger>
-        <SelectContent {...(described && rowWidth !== null ? { maxWidth: rowWidth } : {})} {...contentProps}>
+        <SelectContent
+          {...(described && rowWidth !== null ? { maxWidth: rowWidth } : {})}
+          {...contentProps}
+        >
           {options.map((option) => (
-            <SelectItem key={option.id} value={option.id} disabled={option.disabled} description={option.description}>
+            <SelectItem
+              key={option.id}
+              value={option.id}
+              disabled={option.disabled}
+              description={option.description}
+            >
               {option.label}
             </SelectItem>
           ))}

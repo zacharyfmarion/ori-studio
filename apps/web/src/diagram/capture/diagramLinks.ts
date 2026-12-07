@@ -20,7 +20,12 @@ import type { TFunction } from 'i18next';
 import type { DiagramSourceWorkspace } from '../../analytics';
 import { foldStepLinkStatus } from '../fold/foldStepLink';
 import { openDiagramStepInFold } from '../fold/foldStepActions';
-import { linkStatus, type DiagramLinkContext, type DiagramLinkedSource, type DiagramLinkStatus } from './linkStatus';
+import {
+  linkStatus,
+  type DiagramLinkContext,
+  type DiagramLinkedSource,
+  type DiagramLinkStatus,
+} from './linkStatus';
 import { openDiagramStepInReferences } from './referencesStepActions';
 import { openDiagramStepInEdit } from './stepCaptureActions';
 
@@ -36,19 +41,21 @@ export interface DiagramLinkDescriptor<S extends DiagramLinkedSource> {
 }
 
 type Descriptors = {
-  readonly [K in DiagramLinkedSource['kind']]: DiagramLinkDescriptor<Extract<DiagramLinkedSource, { kind: K }>>;
+  readonly [K in DiagramLinkedSource['kind']]: DiagramLinkDescriptor<
+    Extract<DiagramLinkedSource, { kind: K }>
+  >;
 };
 
 export const DIAGRAM_LINKS: Descriptors = {
   cp: {
     origin: 'edit',
-    statusOf: (source, { cp }) => linkStatus(source, cp.document, cp.sheets),
+    statusOf: (source, { cp }) => linkStatus(source, cp.document, cp.sheets, cp.heldSpots),
     openSource: openDiagramStepInEdit,
     originLabel: (t) => t('panels:diagram.link.originEdit', 'Edit'),
   },
   'references-step': {
     origin: 'references',
-    statusOf: (source, { cp }) => linkStatus(source, cp.document, cp.sheets),
+    statusOf: (source, { cp }) => linkStatus(source, cp.document, cp.sheets, cp.heldSpots),
     openSource: openDiagramStepInReferences,
     originLabel: (t) => t('panels:diagram.link.originReferences', 'References'),
   },
@@ -61,11 +68,16 @@ export const DIAGRAM_LINKS: Descriptors = {
 };
 
 /** The descriptor of a link's kind. */
-export function linkDescriptorOf<S extends DiagramLinkedSource>(source: S): DiagramLinkDescriptor<S> {
+export function linkDescriptorOf<S extends DiagramLinkedSource>(
+  source: S
+): DiagramLinkDescriptor<S> {
   return DIAGRAM_LINKS[source.kind] as unknown as DiagramLinkDescriptor<S>;
 }
 
 /** How a link stands, by its kind's descriptor. */
-export function diagramLinkStatus(source: DiagramLinkedSource, context: DiagramLinkContext): DiagramLinkStatus {
+export function diagramLinkStatus(
+  source: DiagramLinkedSource,
+  context: DiagramLinkContext
+): DiagramLinkStatus {
   return linkDescriptorOf(source).statusOf(source, context);
 }

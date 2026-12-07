@@ -20,18 +20,30 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 /** The harness: copied from the working copy into the "before" checkout, so both sides check alike. */
 const HARNESS = [
   'apps/web/src/diagram/dataset',
-  'apps/web/src/cp-workspace/folded/folded3dWindowParity.testSupport.ts',
+  'apps/web/src/paper3d/folded3dWindowParity.testSupport.ts',
   'apps/web/src/layer-spread/captureWorker.testSupport.ts',
 ];
 /** App modules the harness needs that a commit older than it lacks. */
-const HARNESS_NEEDS = ['apps/web/src/workers/oristudioCpWorkerApi.ts'];
+const HARNESS_NEEDS = [
+  'apps/web/src/workers/oristudioCpWorkerApi.ts',
+  'apps/web/src/paper3d/folded3dMesh.ts',
+];
 /** The wasm bridges the harness runs, by crate and the npm script that builds each. */
 const BRIDGES = [
   { crate: 'oristudio-cp-wasm', script: 'build:oristudio-cp-wasm' },
@@ -52,7 +64,12 @@ function fail(message) {
 }
 
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', env: CHILD_ENV, maxBuffer: 256 * 1024 * 1024, ...options });
+  const result = spawnSync(command, args, {
+    encoding: 'utf8',
+    env: CHILD_ENV,
+    maxBuffer: 256 * 1024 * 1024,
+    ...options,
+  });
   if (result.error) throw result.error;
   return result;
 }
@@ -77,7 +94,13 @@ function parseArgs(argv) {
       return next;
     };
     if (arg === '--base') options.base = value();
-    else if (arg === '--case') options.cases.push(...value().split(',').map((slug) => slug.trim()).filter(Boolean));
+    else if (arg === '--case')
+      options.cases.push(
+        ...value()
+          .split(',')
+          .map((slug) => slug.trim())
+          .filter(Boolean)
+      );
     else if (arg === '--with-big') options.withBig = true;
     else if (arg === '--remove-checkouts') options.removeCheckouts = true;
     else if (arg === '--help' || arg === '-h') {
@@ -121,7 +144,9 @@ function sha256File(path) {
 
 /** Every path a bridge is built from: its crate's workspace path dependencies (not dev ones), transitively, and the workspace files. */
 function bridgeSources(repo, crate) {
-  const result = run('cargo', ['metadata', '--format-version', '1', '--no-deps', '--offline'], { cwd: repo });
+  const result = run('cargo', ['metadata', '--format-version', '1', '--no-deps', '--offline'], {
+    cwd: repo,
+  });
   if (result.status !== 0) throw new Error(`cargo metadata: ${result.stderr.trim()}`);
   const { packages } = JSON.parse(result.stdout);
   const byName = new Map(packages.map((pkg) => [pkg.name, pkg]));
@@ -133,10 +158,13 @@ function bridgeSources(repo, crate) {
     const pkg = byName.get(name);
     if (!pkg) throw new Error(`no workspace crate named ${name}`);
     seen.add(name);
-    for (const dependency of pkg.dependencies) if (dependency.path && dependency.kind !== 'dev') queue.push(dependency.name);
+    for (const dependency of pkg.dependencies)
+      if (dependency.path && dependency.kind !== 'dev') queue.push(dependency.name);
   }
   const dirs = [...seen].map((name) => relative(repo, dirname(byName.get(name).manifest_path)));
-  const workspace = ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'rust-toolchain'].filter((file) => existsSync(join(repo, file)));
+  const workspace = ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'rust-toolchain'].filter(
+    (file) => existsSync(join(repo, file))
+  );
   return [...dirs, ...workspace];
 }
 
@@ -149,7 +177,15 @@ function sameAsCommit(repo, commit, paths) {
 
 /** The newest modification time among the tracked and untracked files under `paths`. */
 function newestSource(repo, paths) {
-  const listed = git(repo, 'ls-files', '--cached', '--others', '--exclude-standard', '--', ...paths);
+  const listed = git(
+    repo,
+    'ls-files',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '--',
+    ...paths
+  );
   let newest = 0;
   for (const file of listed.split('\n').filter(Boolean)) {
     const path = join(repo, file);
@@ -163,7 +199,11 @@ function bridgeWasm(checkout, crate) {
 }
 
 function npm(checkout, args, env = {}) {
-  const result = run('npm', args, { cwd: checkout, stdio: 'inherit', env: { ...CHILD_ENV, ...env } });
+  const result = run('npm', args, {
+    cwd: checkout,
+    stdio: 'inherit',
+    env: { ...CHILD_ENV, ...env },
+  });
   if (result.status !== 0) fail(`npm ${args.join(' ')} failed in ${checkout}`);
 }
 
@@ -172,7 +212,8 @@ function cloneNodeModules(from, to) {
   const trees = [];
   const walk = (dir) => {
     for (const entry of readdirSync(join(from, dir), { withFileTypes: true })) {
-      if (!entry.isDirectory() || ['.git', '.claude', 'target', 'artifacts'].includes(entry.name)) continue;
+      if (!entry.isDirectory() || ['.git', '.claude', 'target', 'artifacts'].includes(entry.name))
+        continue;
       const path = join(dir, entry.name);
       if (entry.name === 'node_modules') trees.push(path);
       else walk(path);
@@ -185,13 +226,15 @@ function cloneNodeModules(from, to) {
     mkdirSync(dirname(target), { recursive: true });
     // cp -c keeps symlinks verbatim; cpSync would point relative links back into the source.
     const clone = run('cp', ['-cRp', join(from, tree), target]);
-    if (clone.status !== 0) cpSync(join(from, tree), target, { recursive: true, verbatimSymlinks: true });
+    if (clone.status !== 0)
+      cpSync(join(from, tree), target, { recursive: true, verbatimSymlinks: true });
   }
   return trees.length;
 }
 
 function cacheRoot() {
-  if (process.env.ORI_DIAGRAM_DATASET_CHECKOUTS) return resolve(process.env.ORI_DIAGRAM_DATASET_CHECKOUTS);
+  if (process.env.ORI_DIAGRAM_DATASET_CHECKOUTS)
+    return resolve(process.env.ORI_DIAGRAM_DATASET_CHECKOUTS);
   return platform() === 'darwin'
     ? join(homedir(), 'Library/Caches/ori-studio-diagram-corpus')
     : join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'ori-studio-diagram-corpus');
@@ -233,7 +276,8 @@ function prepareBaseCheckout(repo, commit, reuse) {
   const checkout = join(cacheRoot(), 'checkouts', commit.slice(0, 12));
   git(repo, 'worktree', 'prune');
   if (existsSync(checkout)) {
-    if (git(checkout, 'rev-parse', 'HEAD') !== commit) fail(`${checkout} is not at ${commit}; npm run diagram-corpus -- --remove-checkouts`);
+    if (git(checkout, 'rev-parse', 'HEAD') !== commit)
+      fail(`${checkout} is not at ${commit}; npm run diagram-corpus -- --remove-checkouts`);
   } else {
     step(`Checking out ${commit.slice(0, 12)} for "before" in ${checkout}`);
     mkdirSync(dirname(checkout), { recursive: true });
@@ -249,16 +293,22 @@ function prepareBaseCheckout(repo, commit, reuse) {
   }
   step('Copying the generated artifacts from the working copy');
   const generated = join(repo, 'apps/web/src/generated');
-  if (!existsSync(generated)) fail('the working copy has no apps/web/src/generated; run npm --workspace @treemaker/web run build:wasm');
+  if (!existsSync(generated))
+    fail(
+      'the working copy has no apps/web/src/generated; run npm --workspace @treemaker/web run build:wasm'
+    );
   rmSync(join(checkout, 'apps/web/src/generated'), { recursive: true, force: true });
   const copied = run('cp', ['-cRp', generated, join(checkout, 'apps/web/src/generated')]);
-  if (copied.status !== 0) cpSync(generated, join(checkout, 'apps/web/src/generated'), { recursive: true });
+  if (copied.status !== 0)
+    cpSync(generated, join(checkout, 'apps/web/src/generated'), { recursive: true });
   for (const { crate, script } of BRIDGES) {
     if (reuse.get(crate)) {
       console.log(`    ${crate}: the same Rust on both sides; reusing the working copy's build`);
       continue;
     }
-    step(`${crate}: the Rust differs on "before"; building it there, in that checkout's own target`);
+    step(
+      `${crate}: the Rust differs on "before"; building it there, in that checkout's own target`
+    );
     npm(checkout, ['--workspace', '@treemaker/web', 'run', script], { CARGO_INCREMENTAL: '0' });
   }
   step('Building the simulator and layer-spread packages on "before"');
@@ -276,7 +326,15 @@ function prepareBaseCheckout(repo, commit, reuse) {
 function vitest(checkout, file, env) {
   const result = run(
     process.execPath,
-    [join(checkout, 'node_modules/vitest/vitest.mjs'), 'run', '--project', 'node', '--reporter', 'default', file],
+    [
+      join(checkout, 'node_modules/vitest/vitest.mjs'),
+      'run',
+      '--project',
+      'node',
+      '--reporter',
+      'default',
+      file,
+    ],
     { cwd: join(checkout, 'apps/web'), stdio: 'inherit', env: { ...CHILD_ENV, ...env } }
   );
   return result.status === 0;
@@ -293,16 +351,22 @@ function main() {
         'For example: export PATH="$HOME/.nvm/versions/node/v22.14.0/bin:$PATH"'
     );
   }
-  const corpus = resolve(process.env.ORI_DIAGRAM_DATASET_DIR ?? join(homedir(), 'Documents/datasets/diagram-corpus'));
-  if (!existsSync(join(corpus, 'manifest.json'))) fail(`no corpus at ${corpus} (set ORI_DIAGRAM_DATASET_DIR)`);
+  const corpus = resolve(
+    process.env.ORI_DIAGRAM_DATASET_DIR ?? join(homedir(), 'Documents/datasets/diagram-corpus')
+  );
+  if (!existsSync(join(corpus, 'manifest.json')))
+    fail(`no corpus at ${corpus} (set ORI_DIAGRAM_DATASET_DIR)`);
   if (inside(corpus, repo)) fail(`the corpus (${corpus}) must not live inside the checkout`);
-  if (inside(cacheRoot(), repo)) fail(`the checkout cache (${cacheRoot()}) must not live inside the checkout`);
+  if (inside(cacheRoot(), repo))
+    fail(`the checkout cache (${cacheRoot()}) must not live inside the checkout`);
 
   const baseRef = options.base ?? git(repo, 'merge-base', 'HEAD', 'origin/main');
   const base = git(repo, 'rev-parse', `${baseRef}^{commit}`);
   for (const needed of HARNESS_NEEDS) {
     if (run('git', ['cat-file', '-e', `${base}:${needed}`], { cwd: repo }).status !== 0) {
-      fail(`"before" (${base.slice(0, 12)}) is older than the harness: it lacks ${needed}. Pick a newer --base.`);
+      fail(
+        `"before" (${base.slice(0, 12)}) is older than the harness: it lacks ${needed}. Pick a newer --base.`
+      );
     }
   }
   const head = git(repo, 'rev-parse', 'HEAD');
@@ -317,7 +381,9 @@ function main() {
   // The working copy first: "before" reuses its bridges, so they must be fresh before they are copied.
   const sourcesByBridge = new Map(BRIDGES.map(({ crate }) => [crate, bridgeSources(repo, crate)]));
   prepareWorkingCopy(repo, sourcesByBridge);
-  const reuse = new Map(BRIDGES.map(({ crate }) => [crate, sameAsCommit(repo, base, sourcesByBridge.get(crate))]));
+  const reuse = new Map(
+    BRIDGES.map(({ crate }) => [crate, sameAsCommit(repo, base, sourcesByBridge.get(crate))])
+  );
   // What "before" runs on is part of its results' name: the bridges it reuses, by content, or built from its own sources.
   const provenance = createHash('sha256')
     .update(
@@ -325,7 +391,9 @@ function main() {
         node: process.versions.node.split('.')[0],
         cases: [...options.cases].sort(),
         withBig: options.withBig,
-        bridges: BRIDGES.map(({ crate }) => (reuse.get(crate) ? sha256File(bridgeWasm(repo, crate)) : 'built-from-base')),
+        bridges: BRIDGES.map(({ crate }) =>
+          reuse.get(crate) ? sha256File(bridgeWasm(repo, crate)) : 'built-from-base'
+        ),
       })
     )
     .digest('hex')
@@ -351,7 +419,8 @@ function main() {
       ORI_DIAGRAM_DATASET_OUT: pending,
       ORI_DIAGRAM_DATASET_LABEL: `before: ${base.slice(0, 12)}${options.base ? ` (${options.base})` : ''}`,
     });
-    if (!ok || !existsSync(join(pending, 'results.json'))) fail('"before" did not finish; nothing was saved');
+    if (!ok || !existsSync(join(pending, 'results.json')))
+      fail('"before" did not finish; nothing was saved');
     renameSync(pending, before);
   }
 
@@ -366,9 +435,19 @@ function main() {
   if (!ok || !existsSync(join(after, 'results.json'))) fail('"after" did not finish');
 
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
-  const report = join(corpus, 'reports', `${stamp}-${base.slice(0, 8)}-vs-${head.slice(0, 8)}${dirty ? '-dirty' : ''}`);
+  const report = join(
+    corpus,
+    'reports',
+    `${stamp}-${base.slice(0, 8)}-vs-${head.slice(0, 8)}${dirty ? '-dirty' : ''}`
+  );
   step('Writing the report');
-  if (!vitest(repo, REPORT, { ORI_DIAGRAM_DATASET_BEFORE: before, ORI_DIAGRAM_DATASET_AFTER: after, ORI_DIAGRAM_DATASET_REPORT: report })) {
+  if (
+    !vitest(repo, REPORT, {
+      ORI_DIAGRAM_DATASET_BEFORE: before,
+      ORI_DIAGRAM_DATASET_AFTER: after,
+      ORI_DIAGRAM_DATASET_REPORT: report,
+    })
+  ) {
     fail('the report could not be written');
   }
   console.log(`\n${readFileSync(join(report, 'summary.txt'), 'utf8').trim()}`);

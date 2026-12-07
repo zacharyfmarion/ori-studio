@@ -19,7 +19,11 @@
  * first point (`zoomOutlinePoints`): a circle's rightmost point, going
  * clockwise on the page; a rounded rectangle's top side's right end.
  */
-import { createOverlayProjector, ringPieces, sheetCorners } from '../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  createOverlayProjector,
+  ringPieces,
+  sheetCorners,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
 import type { ScenePoint } from '../../lib/paper/paperScene';
 import type { PicturePoint } from '../annotate/annotationModel';
 import { piecesUnder } from '../annotate/behindFlaps';
@@ -54,7 +58,8 @@ export const ZOOM_EDGE_PER_CORNER = 32;
 export type ZoomStretch = readonly [number, number];
 
 /** What an enlarged step's boundary draws: its whole outline, stretches of it, or nothing. */
-export type ZoomEdgeDrawn = { kind: 'whole' } | { kind: 'stretches'; stretches: readonly ZoomStretch[] } | { kind: 'none' };
+export type ZoomEdgeDrawn =
+  { kind: 'whole' } | { kind: 'stretches'; stretches: readonly ZoomStretch[] } | { kind: 'none' };
 
 const WHOLE: ZoomEdgeDrawn = { kind: 'whole' };
 const NONE: ZoomEdgeDrawn = { kind: 'none' };
@@ -87,7 +92,10 @@ export function paperSilhouette(
 
 const silhouettes = new WeakMap<object, readonly PictureCover[] | null>();
 
-function memo(picture: object, read: () => readonly PictureCover[] | null): readonly PictureCover[] | null {
+function memo(
+  picture: object,
+  read: () => readonly PictureCover[] | null
+): readonly PictureCover[] | null {
   if (!silhouettes.has(picture)) silhouettes.set(picture, read());
   return silhouettes.get(picture)!;
 }
@@ -99,7 +107,10 @@ function sceneSilhouette(picture: DiagramScenePicture): readonly PictureCover[] 
   const longer = Math.max(maxX - minX, maxY - minY);
   if (!(longer > 0)) return null;
   // Scene px to picture units: the frame is the scene's bounds (`stepPictureFrame`).
-  const toPicture = ([x, y]: ScenePoint): PicturePoint => [(x - minX) / longer, (y - minY) / longer];
+  const toPicture = ([x, y]: ScenePoint): PicturePoint => [
+    (x - minX) / longer,
+    (y - minY) / longer,
+  ];
   const covers: PictureCover[] = [];
   scene.items.forEach((item, order) => {
     if (item.kind !== 'face' || item.hidden) return;
@@ -137,9 +148,15 @@ function coverOf(ring: readonly PicturePoint[], order: number): PictureCover | n
  * rounded rectangle's shorter half-side — held to its range.
  */
 export function zoomOvershootMm(outline: DiagramZoomOutline, mmPerUnit: number): number {
-  const half = zoomShapeOf(outline) === 'circle' ? outline.radius! : Math.min(outline.size![0], outline.size![1]) / 2;
+  const half =
+    zoomShapeOf(outline) === 'circle'
+      ? outline.radius!
+      : Math.min(outline.size![0], outline.size![1]) / 2;
   const mm = ZOOM_OVERSHOOT.share * half * mmPerUnit;
-  return Math.min(ZOOM_OVERSHOOT.maxMm, Math.max(ZOOM_OVERSHOOT.minMm, Number.isFinite(mm) ? mm : 0));
+  return Math.min(
+    ZOOM_OVERSHOOT.maxMm,
+    Math.max(ZOOM_OVERSHOOT.minMm, Number.isFinite(mm) ? mm : 0)
+  );
 }
 
 /** The outline walked as {@link ZOOM_EDGE_SIDES} or its corners' points: what it is cut along. */
@@ -178,31 +195,50 @@ export function zoomEdgeDrawn(
   return drawn;
 }
 
-function cutEdge(outline: DiagramZoomOutline, silhouette: readonly PictureCover[], mmPerUnit: number): ZoomEdgeDrawn {
+function cutEdge(
+  outline: DiagramZoomOutline,
+  silhouette: readonly PictureCover[],
+  mmPerUnit: number
+): ZoomEdgeDrawn {
   const ring = zoomEdgeRing(outline);
   // Only the faces near it can meet it: the rest are not walked.
   const near = nearOutline(silhouette, ring);
   if (near.length === 0) return NONE;
-  const { pieces, length } = piecesUnder(ring, near, true);
+  const { pieces, length } = piecesUnder(ring, near, { closed: true });
   if (!(length > 0) || !(mmPerUnit > 0)) return NONE;
-  const over = pieces.filter((piece) => piece.under).map((piece): [number, number] => [piece.start / length, piece.end / length]);
+  const over = pieces
+    .filter((piece) => piece.under)
+    .map((piece): [number, number] => [piece.start / length, piece.end / length]);
   if (over.length === 0) return NONE;
   const covered = over.reduce((sum, [from, to]) => sum + (to - from), 0);
   if (covered >= ZOOM_CLOSED_SHARE) return WHOLE;
   const grow = zoomOvershootMm(outline, mmPerUnit) / mmPerUnit / length;
   const gap = ZOOM_GAP_MM / mmPerUnit / length;
-  const stretches = mergedRound(over.map(([from, to]) => [from - grow, to + grow]), gap);
+  const stretches = mergedRound(
+    over.map(([from, to]) => [from - grow, to + grow]),
+    gap
+  );
   if (stretches.length === 1 && stretches[0]![1] - stretches[0]![0] >= 1) return WHOLE;
   return { kind: 'stretches', stretches };
 }
 
 /** The covers whose boxes meet the ring's, grown by a hair. */
-function nearOutline(silhouette: readonly PictureCover[], ring: readonly PicturePoint[]): PictureCover[] {
+function nearOutline(
+  silhouette: readonly PictureCover[],
+  ring: readonly PicturePoint[]
+): PictureCover[] {
   const xs = ring.map(([x]) => x);
   const ys = ring.map(([, y]) => y);
   const hair = 1e-6;
-  const [minX, minY, maxX, maxY] = [Math.min(...xs) - hair, Math.min(...ys) - hair, Math.max(...xs) + hair, Math.max(...ys) + hair];
-  return silhouette.filter(({ box }) => box[0] <= maxX && box[2] >= minX && box[1] <= maxY && box[3] >= minY);
+  const [minX, minY, maxX, maxY] = [
+    Math.min(...xs) - hair,
+    Math.min(...ys) - hair,
+    Math.max(...xs) + hair,
+    Math.max(...ys) + hair,
+  ];
+  return silhouette.filter(
+    ({ box }) => box[0] <= maxX && box[2] >= minX && box[1] <= maxY && box[3] >= minY
+  );
 }
 
 /**
@@ -210,7 +246,10 @@ function nearOutline(silhouette: readonly PictureCover[], ring: readonly Picture
  * where they overlap or where the gap between them is under `gap`, each
  * starting in [0, 1); one that comes round to meet itself covers it all.
  */
-function mergedRound(stretches: readonly (readonly [number, number])[], gap: number): ZoomStretch[] {
+function mergedRound(
+  stretches: readonly (readonly [number, number])[],
+  gap: number
+): ZoomStretch[] {
   const wrapped = stretches
     .map(([from, to]): [number, number] => {
       const start = from - Math.floor(from);
@@ -250,7 +289,10 @@ export function zoomEdgePaths(outline: DiagramZoomOutline, drawn: ZoomEdgeDrawn)
   return drawn.stretches.map((stretch) => polylinePath(alongRing(ring, stretch)));
 }
 
-function circlePaths(outline: DiagramZoomOutline, drawn: Exclude<ZoomEdgeDrawn, { kind: 'none' }>): string[] {
+function circlePaths(
+  outline: DiagramZoomOutline,
+  drawn: Exclude<ZoomEdgeDrawn, { kind: 'none' }>
+): string[] {
   const [cx, cy] = outline.centre;
   // The page's y down, as a y-up sheet seen through a flip: what `ringPieces` draws on.
   const project = createOverlayProjector({ origin: [0, 0], ex: [1, 0], ey: [0, -1] }, 1);
@@ -307,7 +349,10 @@ function alongRing(ring: readonly PicturePoint[], [from, to]: ZoomStretch): Pict
   const shares = at.map((length) => length / total);
   const pointAt = (share: number): PicturePoint => {
     const wrapped = share - Math.floor(share);
-    const side = Math.min(ring.length - 1, Math.max(0, shares.findIndex((end) => end >= wrapped) - 1));
+    const side = Math.min(
+      ring.length - 1,
+      Math.max(0, shares.findIndex((end) => end >= wrapped) - 1)
+    );
     const run = shares[side + 1]! - shares[side]!;
     const t = run > 0 ? (wrapped - shares[side]!) / run : 0;
     const [a, b] = [ring[side]!, ring[(side + 1) % ring.length]!];
@@ -315,7 +360,9 @@ function alongRing(ring: readonly PicturePoint[], [from, to]: ZoomStretch): Pict
   };
   // The ring's own points strictly between the ends, once round and then on past its first point.
   const between = ring
-    .flatMap((point, index) => [shares[index]!, shares[index]! + 1].map((share) => ({ share, point })))
+    .flatMap((point, index) =>
+      [shares[index]!, shares[index]! + 1].map((share) => ({ share, point }))
+    )
     .filter(({ share }) => share > from && share < to)
     .sort((a, b) => a.share - b.share)
     .map(({ point }) => point);

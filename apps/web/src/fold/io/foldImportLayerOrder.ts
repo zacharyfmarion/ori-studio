@@ -19,6 +19,12 @@
  *   leave the import to its own chooser on the canvas, with a toast for
  *   `busy` (the gateway has already said why for `unavailable`). The flow's
  *   signal withdraws the ask when it lets the import go.
+ * - **The Hold still pin** (`implementation-plans/hold-still-face.md`,
+ *   P8–P10) is offered when the engine's opening offers it, for an import
+ *   landing on the flat sheet: the spot the import holds, and the turn and
+ *   side Fold shows any face held there with, which a sequence started from
+ *   the back shows from its back. An Apply after a pick hands back the face
+ *   it picked with the order.
  *
  * No React: the app's flow (`useFoldImport.ts`) hands it the workspace's
  * view.
@@ -36,8 +42,12 @@ import {
   type OristudioCpFoldAngleDisplay,
   type OristudioCpLineStyle,
 } from '../../lib/creasePatternViewport';
-import type { LayerOrderLook, LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
-import type { FoldImportLayerOpening } from '../engine/foldEngineIoWire';
+import type {
+  LayerOrderHeld,
+  LayerOrderLook,
+  LayerOrderRequest,
+} from '../../lib/layerOrder/layerOrderRequest';
+import type { FoldImportLayerHold, FoldImportLayerOpening } from '../engine/foldEngineIoWire';
 import { layerOrderSourceOf } from '../../lib/layerOrder/layerOrderSource';
 import { DEFAULT_FOLDED_MODEL } from '../../lib/orieditaNativeMetadata';
 import { documentPaperStyleOf } from '../../lib/paper/documentPaperStyle';
@@ -60,12 +70,15 @@ export interface FoldImportView {
 }
 
 /** The Fold workspace's view, as `state` holds it. */
-export function foldImportView(state: Pick<WorkspaceState, 'foldSequences' | 'oristudioCpViewport'>): FoldImportView {
+export function foldImportView(
+  state: Pick<WorkspaceState, 'foldSequences' | 'oristudioCpViewport'>
+): FoldImportView {
   return {
     style: documentPaperStyleOf(foldStoredPaperStyle(shownFoldSequence(state)?.document)),
     lineStyle: state.oristudioCpViewport.lineStyle ?? DEFAULT_ORISTUDIO_CP_LINE_STYLE,
     lineWidth: state.oristudioCpViewport.lineWidth ?? DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
-    foldAngleDisplay: state.oristudioCpViewport.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
+    foldAngleDisplay:
+      state.oristudioCpViewport.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   };
 }
 
@@ -81,8 +94,13 @@ export function foldImportView(state: Pick<WorkspaceState, 'foldSequences' | 'or
  * the creases of one Edit sheet; the source is that pattern's creases and
  * nothing else, so the crease-pattern pane's own framing, the source's
  * creases, is the pattern.
+ *
+ * **The Hold still pin** only where the opening offers it (`opening.held`).
  */
-export function foldImportLayerOrderRequest(ask: FoldImportLayerOrderAsk, view: FoldImportView): LayerOrderRequest {
+export function foldImportLayerOrderRequest(
+  ask: FoldImportLayerOrderAsk,
+  view: FoldImportView
+): LayerOrderRequest {
   const { opening, request } = ask;
   return {
     surface: 'fold_import',
@@ -91,6 +109,20 @@ export function foldImportLayerOrderRequest(ask: FoldImportLayerOrderAsk, view: 
     look: foldLayerOrderLook(opening.look, view),
     shown: opening.shown,
     ...(request.kind === 'file' ? { name: request.name } : {}),
+    ...(opening.held ? { held: foldImportHeld(opening.held) } : {}),
+  };
+}
+
+/**
+ * The pin's ask for an import the engine can hold anew: the spot it holds (in
+ * the source's coordinates, which are the dialog's crease pattern's), and how
+ * Fold shows a face held there, from the side the sequence starts from.
+ */
+function foldImportHeld(held: FoldImportLayerHold): LayerOrderHeld {
+  return {
+    spot: held.spot ? { x: held.spot[0], y: held.spot[1] } : null,
+    restTurnDeg: held.rest_turn_deg,
+    restSide: held.rest_side,
   };
 }
 
@@ -100,7 +132,10 @@ export function foldImportLayerOrderRequest(ask: FoldImportLayerOrderAsk, view: 
  * policy, from the side Fold shows it and turned as Fold turns it, in Edit's
  * crease pen.
  */
-export function foldLayerOrderLook(look: FoldImportLayerOpening['look'], view: FoldImportView): LayerOrderLook {
+export function foldLayerOrderLook(
+  look: FoldImportLayerOpening['look'],
+  view: FoldImportView
+): LayerOrderLook {
   return {
     style: view.style,
     policy: PAPER_STYLE_POLICIES.fold,
@@ -118,11 +153,27 @@ function turnOf(outcome: { readonly turnDeg?: number }): { turnDeg?: number } {
   return outcome.turnDeg === undefined ? {} : { turnDeg: outcome.turnDeg };
 }
 
-/** The dialog's answer as the import flow acts on it (see the module docs). */
-export function foldImportLayerOrderAnswer(outcome: LayerOrderDialogOutcome): FoldImportLayerOrderAnswer {
+/**
+ * The dialog's answer as the import flow acts on it (see the module docs).
+ * After a moved pin, Apply's turn is always there, in the new face's terms.
+ */
+export function foldImportLayerOrderAnswer(
+  outcome: LayerOrderDialogOutcome
+): FoldImportLayerOrderAnswer {
   switch (outcome.kind) {
     case 'applied': {
       const { relations, source } = outcome.applied;
+      if (outcome.held) {
+        const { spot, startingFaceId, sideChanged } = outcome.held;
+        const held = { spot: { x: spot.x, y: spot.y }, startingFaceId, sideChanged };
+        return {
+          kind: 'applied',
+          relations,
+          digest: source.digest,
+          turnDeg: outcome.turnDeg,
+          held,
+        };
+      }
       return { kind: 'applied', relations, digest: source.digest, ...turnOf(outcome) };
     }
     case 'unchanged':
@@ -145,7 +196,10 @@ export async function chooseFoldImportLayerOrder(
   t: TFunction,
   signal?: AbortSignal
 ): Promise<FoldImportLayerOrderAnswer> {
-  const outcome = await openLayerOrderDialog(foldImportLayerOrderRequest(ask, view), signal ? { signal } : {});
+  const outcome = await openLayerOrderDialog(
+    foldImportLayerOrderRequest(ask, view),
+    signal ? { signal } : {}
+  );
   if (outcome.kind === 'busy') {
     toast(
       t(

@@ -133,10 +133,7 @@ export function CpTextEditor({
     >
       <RichTextPlugin
         contentEditable={
-          <ContentEditable
-            className="cp-text-editor__content ph-no-capture"
-            onBlur={handleBlur}
-          />
+          <ContentEditable className="cp-text-editor__content ph-no-capture" onBlur={handleBlur} />
         }
         placeholder={
           <div className="cp-text-editor__placeholder">
@@ -256,7 +253,10 @@ function TextToolbar({
       ariaLabel={t('panels:textAnnotation.textControls', 'Text controls')}
     >
       <div className="cp-text-toolbar__group">
-        <Select value={state.block} onValueChange={(value) => setSelectionBlock(editor, value as TextBlockType)}>
+        <Select
+          value={state.block}
+          onValueChange={(value) => setSelectionBlock(editor, value as TextBlockType)}
+        >
           <SelectTrigger
             className="cp-text-toolbar__select"
             aria-label={t('panels:textAnnotation.textStyle', 'Text style')}

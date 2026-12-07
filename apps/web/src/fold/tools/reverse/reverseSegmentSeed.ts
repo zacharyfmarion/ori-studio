@@ -1,7 +1,12 @@
 import type { Point } from '../../../lib/geometry';
 import type { FoldCrossSection } from '../../engine/foldEngineWire';
 import { flapsAlong } from '../crossSection';
-import { FOLD_EVERY_LAYER, flapSeed, type FoldResolvedSeed, type FoldToolState } from '../foldToolState';
+import {
+  FOLD_EVERY_LAYER,
+  flapSeed,
+  type FoldResolvedSeed,
+  type FoldToolState,
+} from '../foldToolState';
 
 /**
  * A reverse fold's line drawn between two picks (owner rule, 2026-10-21):

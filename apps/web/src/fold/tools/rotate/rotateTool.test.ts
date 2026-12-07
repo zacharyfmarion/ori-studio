@@ -9,11 +9,23 @@ import {
   rotationWithDegrees,
 } from './rotateTool';
 
-const exact = (degrees: number, direction: 'cw' | 'ccw' = 'cw'): TurnRotation => ({ amount: 'degrees', degrees, direction });
+const exact = (degrees: number, direction: 'cw' | 'ccw' = 'cw'): TurnRotation => ({
+  amount: 'degrees',
+  degrees,
+  direction,
+});
 
 describe('the Rotate tool', () => {
-  it('starts a quarter turn clockwise, and adds its rotation as a rotate step', () => {
-    expect(FOLD_ROTATION_DEFAULT).toEqual({ amount: 'quarter', direction: 'cw' });
+  it('starts with a clockwise eighth-turn step', () => {
+    const tools = createFoldTools();
+    tools.selectTool('rotate');
+    expect(rotateStepOp(tools.store.getState().rotation)).toEqual({
+      kind: 'rotate',
+      rotate: { amount: 'eighth', direction: 'cw' },
+    });
+  });
+
+  it('adds an exact angle as a rotate step', () => {
     expect(rotateStepOp(exact(30))).toEqual({ kind: 'rotate', rotate: exact(30) });
   });
 
@@ -32,11 +44,19 @@ describe('the Rotate tool', () => {
   });
 
   it('refuses a number that names no turn: not finite, nothing, a whole turn', () => {
-    for (const typed of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0, 360, -1080]) {
+    for (const typed of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      0,
+      360,
+      -1080,
+    ]) {
       expect(rotationWithDegrees(FOLD_ROTATION_DEFAULT, typed), String(typed)).toBeNull();
       expect(acceptsRotationDegrees(typed), String(typed)).toBe(false);
     }
-    for (const typed of [1, -1, 22.5, 179.99, 181, 359]) expect(acceptsRotationDegrees(typed), String(typed)).toBe(true);
+    for (const typed of [1, -1, 22.5, 179.99, 181, 359])
+      expect(acceptsRotationDegrees(typed), String(typed)).toBe(true);
   });
 
   it('buckets how far it turned for analytics: a preset, or other for an exact angle — never the angle', () => {
@@ -80,7 +100,9 @@ describe('the Rotate tool in hand', () => {
   it('collects no clicks: from the moment it is in hand there is a turn to preview', () => {
     const tools = createFoldTools();
     tools.selectTool('rotate');
-    expect(tools.pick({ kind: 'free', pane: 'folded', scene: { x: 0.5, y: 0.5 }, sheet: [0.5, 0.5] })).toBe(false);
+    expect(
+      tools.pick({ kind: 'free', pane: 'folded', scene: { x: 0.5, y: 0.5 }, sheet: [0.5, 0.5] })
+    ).toBe(false);
     expect(tools.store.getState().picks).toEqual([]);
     // A line mode takes a fold in hand: Rotate locates no line.
     tools.selectLineMode('free');

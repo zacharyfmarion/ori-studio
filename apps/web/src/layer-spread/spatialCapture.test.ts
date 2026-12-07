@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  captureSpatialScene,
-  type SpatialCaptureRequest,
-} from './spatialCapture';
-import type { Folded3dMesh } from '../cp-workspace/folded/folded3dMesh';
+import { captureSpatialScene, type SpatialCaptureRequest } from './spatialCapture';
+import type { Folded3dMesh } from '../paper3d/folded3dMesh';
 import type { CameraUniforms, PaperScene } from '@treemaker/origami-simulator';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
 
@@ -63,12 +60,7 @@ describe('settled spatial capture', () => {
   it('terminates cancelled capture and ignores a late picture', async () => {
     install();
     const signal = new AbortController();
-    const promise = captureSpatialScene(
-      mesh,
-      camera,
-      DEFAULT_PAPER_STYLE,
-      signal.signal
-    );
+    const promise = captureSpatialScene(mesh, camera, DEFAULT_PAPER_STYLE, signal.signal);
     signal.abort();
     await expect(promise).rejects.toMatchObject({ name: 'AbortError' });
     expect(workers[0]!.terminated).toBe(true);

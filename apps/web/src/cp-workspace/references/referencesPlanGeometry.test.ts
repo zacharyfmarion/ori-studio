@@ -113,8 +113,9 @@ describe('planStepScene', () => {
     const drawn = styles(2);
     expect(drawn).not.toContain('unfolded');
     // Two creases on this step's line, plus the earlier steps as context.
-    expect(drawn.filter((style) => style === 'valley' || style === 'crease').length)
-      .toBeGreaterThan(0);
+    expect(
+      drawn.filter((style) => style === 'valley' || style === 'crease').length
+    ).toBeGreaterThan(0);
   });
 
   it('draws an auxiliary step, which leaves no crease in the pattern to draw it', () => {

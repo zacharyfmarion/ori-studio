@@ -5,7 +5,12 @@ import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { createDiagram, insertSteps, type DiagramCpRender, type DiagramCpSource } from '../document/diagramDocument';
+import {
+  createDiagram,
+  insertSteps,
+  type DiagramCpRender,
+  type DiagramCpSource,
+} from '../document/diagramDocument';
 import { cpStep, referencesStep } from '../document/diagramSteps.fixtures';
 import { cpDocument, movedLines, TWO_SQUARES, twoSquaresIndex } from './capture.fixtures';
 import { chooseStepCreases, creasesFingerprint } from './captureCreases';
@@ -40,15 +45,30 @@ beforeEach(() => {
   const diagram = insertSteps(
     createDiagram({ title: 'D' }),
     [
-      { ...linked, source: { ...(linked.source as DiagramCpSource), scope, render: RENDER, fingerprint: creasesFingerprint(choice.creases, RENDER) } },
-      referencesStep('step-r', { region: scope.region, fingerprint: choice.creases.drawnFingerprint }),
+      {
+        ...linked,
+        source: {
+          ...(linked.source as DiagramCpSource),
+          scope,
+          render: RENDER,
+          fingerprint: creasesFingerprint(choice.creases, RENDER),
+        },
+      },
+      referencesStep('step-r', {
+        region: scope.region,
+        fingerprint: choice.creases.drawnFingerprint,
+      }),
     ],
     0
   );
   // The pattern moved since: its lines, and the sheets worked out for them.
   useWorkspaceStore.setState({
     diagram,
-    oristudioCpDocument: { handle: 1, document: cpDocument(movedLines(TWO_SQUARES, dx, dy)), geometry: null } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 1,
+      document: cpDocument(movedLines(TWO_SQUARES, dx, dy)),
+      geometry: null,
+    } as unknown as OristudioCpDocumentState,
   });
   artifacts.current = moved;
   takeCpRegionFocus();

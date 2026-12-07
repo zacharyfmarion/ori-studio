@@ -127,8 +127,7 @@ export function loadedAssetPaths(host: { performance?: Performance } = window): 
  */
 function warmColdStartWhenIdle(host: RegistrationHost, worker: MessageTarget | null): void {
   if (!shouldWarmColdStart(host) || !worker) return;
-  const ask = () =>
-    worker.postMessage({ type: WARM_COLD_START, paths: loadedAssetPaths() });
+  const ask = () => worker.postMessage({ type: WARM_COLD_START, paths: loadedAssetPaths() });
   const idle = (window as unknown as { requestIdleCallback?: (fn: () => void) => void })
     .requestIdleCallback;
   // A timeout rather than nothing on Safari, which shipped `requestIdleCallback`
@@ -195,9 +194,11 @@ export function registerServiceWorker(
     // a worker they never registered, quietly holding the previous build's
     // hashed assets and revalidating `/locales` from cache. Dev has no worker to
     // want, so the honest thing is to take it away.
-    if (!isProduction) void host?.serviceWorker?.getRegistrations?.().then((all) =>
-      Promise.all(all.map((registration) => registration.unregister()))
-    ).catch(() => undefined);
+    if (!isProduction)
+      void host?.serviceWorker
+        ?.getRegistrations?.()
+        .then((all) => Promise.all(all.map((registration) => registration.unregister())))
+        .catch(() => undefined);
     return;
   }
 

@@ -11,7 +11,14 @@ import {
   type RegionIdentity,
 } from './regionIdentity';
 
-function line(ax: number, ay: number, bx: number, by: number, color = 'Red1', foldMagnitude?: number): OristudioCpLineSegment {
+function line(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  color = 'Red1',
+  foldMagnitude?: number
+): OristudioCpLineSegment {
   return {
     a: { x: ax, y: ay },
     b: { x: bx, y: by },
@@ -35,7 +42,11 @@ const SHEET = [
 ];
 
 const moved = (lines: readonly OristudioCpLineSegment[], dx: number, dy: number) =>
-  lines.map((entry) => ({ ...entry, a: { x: entry.a.x + dx, y: entry.a.y + dy }, b: { x: entry.b.x + dx, y: entry.b.y + dy } }));
+  lines.map((entry) => ({
+    ...entry,
+    a: { x: entry.a.x + dx, y: entry.a.y + dy },
+    b: { x: entry.b.x + dx, y: entry.b.y + dy },
+  }));
 
 describe('the relative crease fingerprint', () => {
   it('names its algorithm, apart from the absolute one', () => {
@@ -75,7 +86,10 @@ describe('the relative crease fingerprint', () => {
     ];
     for (let k = 1; k < 128; k += 2) {
       const at = -200 + (400 * k) / 128;
-      grid.push(line(at, -200, at, 200, k % 4 === 1 ? 'Red1' : 'Blue2'), line(-200, at, 200, at, 'Blue2'));
+      grid.push(
+        line(at, -200, at, 200, k % 4 === 1 ? 'Red1' : 'Blue2'),
+        line(-200, at, 200, at, 'Blue2')
+      );
     }
     const before = relativeCreaseFingerprint(grid);
     let perturbed = 0;
@@ -89,37 +103,55 @@ describe('the relative crease fingerprint', () => {
     ] as const) {
       const shifted = moved(grid, dx, dy);
       // The move really is noisy: some relative coordinate is no longer exact.
-      if (shifted.some((entry, i) => entry.a.x - shifted[0]!.a.x !== grid[i]!.a.x - grid[0]!.a.x)) perturbed += 1;
+      if (shifted.some((entry, i) => entry.a.x - shifted[0]!.a.x !== grid[i]!.a.x - grid[0]!.a.x))
+        perturbed += 1;
       expect(relativeCreaseFingerprint(shifted)).toBe(before);
     }
     expect(perturbed).toBeGreaterThan(0);
   });
 
   it('does not care about the order of the lines, or which end of one is first', () => {
-    const reordered = [...SHEET].reverse().map((entry, index) => (index % 2 ? { ...entry, a: entry.b, b: entry.a } : entry));
+    const reordered = [...SHEET]
+      .reverse()
+      .map((entry, index) => (index % 2 ? { ...entry, a: entry.b, b: entry.a } : entry));
     expect(relativeCreaseFingerprint(reordered)).toBe(relativeCreaseFingerprint(SHEET));
   });
 
   it('changes when a crease moves against the others, is recoloured, or folds to another angle', () => {
     const before = relativeCreaseFingerprint(SHEET);
-    const nudged = SHEET.map((entry, index) => (index === 5 ? line(101, 0, 101, 400, 'Blue2') : entry));
+    const nudged = SHEET.map((entry, index) =>
+      index === 5 ? line(101, 0, 101, 400, 'Blue2') : entry
+    );
     expect(relativeCreaseFingerprint(nudged)).not.toBe(before);
-    const recoloured = SHEET.map((entry, index) => (index === 4 ? { ...entry, color: 'Blue2' } : entry));
+    const recoloured = SHEET.map((entry, index) =>
+      index === 4 ? { ...entry, color: 'Blue2' } : entry
+    );
     expect(relativeCreaseFingerprint(recoloured)).not.toBe(before);
-    const angled = SHEET.map((entry, index) => (index === 4 ? { ...entry, fold_magnitude: 90 } : entry));
+    const angled = SHEET.map((entry, index) =>
+      index === 4 ? { ...entry, fold_magnitude: 90 } : entry
+    );
     expect(relativeCreaseFingerprint(angled)).not.toBe(before);
     expect(relativeCreaseFingerprint([...SHEET, line(0, 200, 400, 200, 'Red1')])).not.toBe(before);
   });
 
   it('changes when the sheet turns or flips: only a move is not a change', () => {
-    const turned = SHEET.map((entry) => ({ ...entry, a: { x: entry.a.y, y: 400 - entry.a.x }, b: { x: entry.b.y, y: 400 - entry.b.x } }));
-    const flipped = SHEET.map((entry) => ({ ...entry, a: { x: 400 - entry.a.x, y: entry.a.y }, b: { x: 400 - entry.b.x, y: entry.b.y } }));
+    const turned = SHEET.map((entry) => ({
+      ...entry,
+      a: { x: entry.a.y, y: 400 - entry.a.x },
+      b: { x: entry.b.y, y: 400 - entry.b.x },
+    }));
+    const flipped = SHEET.map((entry) => ({
+      ...entry,
+      a: { x: 400 - entry.a.x, y: entry.a.y },
+      b: { x: 400 - entry.b.x, y: entry.b.y },
+    }));
     expect(relativeCreaseFingerprint(turned)).not.toBe(relativeCreaseFingerprint(SHEET));
     expect(relativeCreaseFingerprint(flipped)).not.toBe(relativeCreaseFingerprint(SHEET));
   });
 });
 
-const ring = (points: [number, number][], dx = 0, dy = 0): Point[] => points.map(([x, y]) => ({ x: x + dx, y: y + dy }));
+const ring = (points: [number, number][], dx = 0, dy = 0): Point[] =>
+  points.map(([x, y]) => ({ x: x + dx, y: y + dy }));
 const SQUARE: [number, number][] = [
   [0, 0],
   [400, 0],
@@ -135,13 +167,17 @@ const WIDE: [number, number][] = [
 
 describe('an outline’s shape, wherever it is', () => {
   it('matches a moved outline, whatever vertex it starts from, its winding, or the points along an edge', () => {
-    const traced = ring([
-      [400, 400],
-      [400, 200],
-      [400, 0],
-      [0, 0],
-      [0, 400],
-    ], 5000.1, -77.7);
+    const traced = ring(
+      [
+        [400, 400],
+        [400, 200],
+        [400, 0],
+        [0, 0],
+        [0, 400],
+      ],
+      5000.1,
+      -77.7
+    );
     expect(boundariesMatchMoved([ring(SQUARE)], [traced])).toBe(true);
   });
 
@@ -166,7 +202,12 @@ function segment(id: number, points: [number, number][], dx: number, dy: number)
     id,
     faceIndices: [],
     boundary,
-    bounds: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },
+    bounds: {
+      minX: Math.min(...xs),
+      minY: Math.min(...ys),
+      maxX: Math.max(...xs),
+      maxY: Math.max(...ys),
+    },
   };
 }
 
@@ -182,7 +223,9 @@ describe('finding a region again', () => {
   it('finds it in its place first, edited there, though an unchanged copy of it is elsewhere', () => {
     const here = segment(0, SQUARE, 0, 0);
     const copy = segment(1, SQUARE, 900, 0);
-    expect(resolveMovedRegion(reference, [copy, here], identity('rc1:A', { 0: 'rc1:C', 1: 'rc1:A' }))).toEqual({
+    expect(
+      resolveMovedRegion(reference, [copy, here], identity('rc1:A', { 0: 'rc1:C', 1: 'rc1:A' }))
+    ).toEqual({
       segment: here,
       found: 'in-place',
     });
@@ -206,7 +249,13 @@ describe('finding a region again', () => {
   it('finds it moved, by its unchanged creases, among regions of the same shape', () => {
     const other = segment(0, SQUARE, 1600, 0);
     const movedHere = segment(1, SQUARE, 800.25, -300.1);
-    expect(resolveMovedRegion(reference, [other, movedHere], identity('rc1:A', { 0: 'rc1:B', 1: 'rc1:A' }))).toEqual({
+    expect(
+      resolveMovedRegion(
+        reference,
+        [other, movedHere],
+        identity('rc1:A', { 0: 'rc1:B', 1: 'rc1:A' })
+      )
+    ).toEqual({
       segment: movedHere,
       found: 'unchanged',
     });
@@ -222,32 +271,62 @@ describe('finding a region again', () => {
   });
 
   it('finds it edited in place', () => {
-    expect(resolveMovedRegion(reference, [segment(0, SQUARE, 0, 0)], identity('rc1:A', { 0: 'rc1:C' }))).toMatchObject({
+    expect(
+      resolveMovedRegion(reference, [segment(0, SQUARE, 0, 0)], identity('rc1:A', { 0: 'rc1:C' }))
+    ).toMatchObject({
       found: 'in-place',
     });
   });
 
   it('never guesses: moved and edited, it cannot be told from a sheet deleted beside another of its shape', () => {
     // Deleted, with one other square left whose creases differ: not that square.
-    expect(resolveMovedRegion(reference, [segment(5, SQUARE, 900, 0)], identity('rc1:A', { 5: 'rc1:B' }))).toBeNull();
+    expect(
+      resolveMovedRegion(reference, [segment(5, SQUARE, 900, 0)], identity('rc1:A', { 5: 'rc1:B' }))
+    ).toBeNull();
     // Moved and edited, alone of its shape or among others: the same answer.
     const wide = segment(4, WIDE, 0, 2000);
-    expect(resolveMovedRegion(reference, [segment(3, SQUARE, 900, 900), wide], identity('rc1:A', { 3: 'rc1:C', 4: 'rc1:A' }))).toBeNull();
+    expect(
+      resolveMovedRegion(
+        reference,
+        [segment(3, SQUARE, 900, 900), wide],
+        identity('rc1:A', { 3: 'rc1:C', 4: 'rc1:A' })
+      )
+    ).toBeNull();
     const candidates = [segment(0, SQUARE, 900, 0), segment(1, SQUARE, 1800, 0)];
-    expect(resolveMovedRegion(reference, candidates, identity('rc1:A', { 0: 'rc1:C', 1: 'rc1:D' }))).toBeNull();
+    expect(
+      resolveMovedRegion(reference, candidates, identity('rc1:A', { 0: 'rc1:C', 1: 'rc1:D' }))
+    ).toBeNull();
   });
 
   it('is gone when no region of its shape is left', () => {
-    expect(resolveMovedRegion(reference, [segment(0, WIDE, 0, 0)], identity('rc1:A', { 0: 'rc1:A' }))).toBeNull();
-    expect(resolveMovedRegion({ boundary: [], segmentIdHint: null }, [segment(0, SQUARE, 0, 0)], identity('rc1:A', {}))).toBeNull();
+    expect(
+      resolveMovedRegion(reference, [segment(0, WIDE, 0, 0)], identity('rc1:A', { 0: 'rc1:A' }))
+    ).toBeNull();
+    expect(
+      resolveMovedRegion(
+        { boundary: [], segmentIdHint: null },
+        [segment(0, SQUARE, 0, 0)],
+        identity('rc1:A', {})
+      )
+    ).toBeNull();
   });
 
   it('recognises a moved region only by a relative fingerprint: an absolute one finds it only in place', () => {
     const absolute = foldedSourceFingerprint(SHEET);
-    expect(resolveMovedRegion(reference, [segment(0, SQUARE, 700, 0)], identity(absolute, { 0: absolute }))).toBeNull();
-    expect(resolveMovedRegion(reference, [segment(0, SQUARE, 0, 0)], identity(absolute, { 0: absolute }))).toMatchObject({
+    expect(
+      resolveMovedRegion(
+        reference,
+        [segment(0, SQUARE, 700, 0)],
+        identity(absolute, { 0: absolute })
+      )
+    ).toBeNull();
+    expect(
+      resolveMovedRegion(reference, [segment(0, SQUARE, 0, 0)], identity(absolute, { 0: absolute }))
+    ).toMatchObject({
       found: 'in-place',
     });
-    expect(resolveMovedRegion(reference, [segment(0, SQUARE, 0, 0)], identity(null, {}))).toMatchObject({ found: 'in-place' });
+    expect(
+      resolveMovedRegion(reference, [segment(0, SQUARE, 0, 0)], identity(null, {}))
+    ).toMatchObject({ found: 'in-place' });
   });
 });

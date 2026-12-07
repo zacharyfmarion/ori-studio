@@ -66,7 +66,11 @@ export function useLayerPanePointer(
   const lastTap = useRef<LayerPaneTap | null>(null);
   const dropPick = useRef(false);
   /** A tap's pick, waiting out the double-tap window, with the Shift it was made with. */
-  const pending = useRef<{ timer: ReturnType<typeof setTimeout>; hit: LayerPaneHit | null; shift: boolean } | null>(null);
+  const pending = useRef<{
+    timer: ReturnType<typeof setTimeout>;
+    hit: LayerPaneHit | null;
+    shift: boolean;
+  } | null>(null);
   const hovered = useRef<LayerFace | null>(null);
   /** A hover the surface told while a tap's pick waited: told once it no longer does. */
   const heldHover = useRef<{ face: LayerFace | null; by: LayerPaneInput } | null>(null);

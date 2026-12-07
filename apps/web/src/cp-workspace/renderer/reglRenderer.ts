@@ -1,4 +1,8 @@
-import { createSpreadProgram, placedSpreadView, type SpreadProgram } from './programs/spreadProgram';
+import {
+  createSpreadProgram,
+  placedSpreadView,
+  type SpreadProgram,
+} from './programs/spreadProgram';
 import createREGL from 'regl';
 import type { CpRenderFrame, CpRenderer } from './CpRenderer';
 import { EMPTY_SHADOW_GEOMETRY, type FoldedSpreadLayer, type Rgba, type Viewport } from './types';
@@ -486,7 +490,9 @@ export function createReglRenderer(
           const program = spreadPrograms.get(layer.key);
           if (!program || program.seesThrough() !== seeThrough) continue;
           program.draw({
-            view: layer.transform ? placedSpreadView(frame.userView, layer.transform) : frame.userView,
+            view: layer.transform
+              ? placedSpreadView(frame.userView, layer.transform)
+              : frame.userView,
             viewport,
             widthPx: frame.foldedStrokeWidthPx ?? viewport.dpr,
           });

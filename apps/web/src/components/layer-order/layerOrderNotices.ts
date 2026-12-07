@@ -44,7 +44,10 @@ export function sessionNotice(
     return {
       text:
         status.cause === 'load'
-          ? t('dialogs:layerOrder.lostLoad', 'Layer order couldn’t load. Check your connection, then try again.')
+          ? t(
+              'dialogs:layerOrder.lostLoad',
+              'Layer order couldn’t load. Check your connection, then try again.'
+            )
           : t('dialogs:layerOrder.lost', 'Layer order stopped unexpectedly. Nothing was changed.'),
       retry: 'try_again',
       tone: 'danger',
@@ -54,7 +57,10 @@ export function sessionNotice(
   const { refusal } = status;
   if (refusal.code === 'session_timed_out') {
     return {
-      text: t('dialogs:layerOrder.refused.timedOut', 'Couldn’t work out this figure’s layer orders in time.'),
+      text: t(
+        'dialogs:layerOrder.refused.timedOut',
+        'Couldn’t work out this figure’s layer orders in time.'
+      ),
       retry: 'keep_trying',
       tone: 'info',
     };
@@ -62,7 +68,11 @@ export function sessionNotice(
   return { text: refusalText(t, refusal, context), retry: null, tone: 'danger' };
 }
 
-function refusalText(t: TFunction, refusal: LayerRefusal, { letters, name }: LayerOrderNoticeContext): string {
+function refusalText(
+  t: TFunction,
+  refusal: LayerRefusal,
+  { letters, name }: LayerOrderNoticeContext
+): string {
   switch (refusal.code) {
     case 'source_non_convex_face': {
       const face = letters?.letterOf(refusal.face) ?? '';
@@ -89,7 +99,10 @@ function refusalText(t: TFunction, refusal: LayerRefusal, { letters, name }: Lay
             'Layer order couldn’t match its faces to the ones this figure was folded with, so it can’t open on it. Nothing was changed.'
           );
     case 'session_no_order':
-      return t('dialogs:layerOrder.refused.noOrder', 'Layer order couldn’t be determined for this figure.');
+      return t(
+        'dialogs:layerOrder.refused.noOrder',
+        'Layer order couldn’t be determined for this figure.'
+      );
     case 'source_ambiguous_overlap':
       return t(
         'dialogs:layerOrder.refused.ambiguousOverlap',
@@ -155,7 +168,10 @@ export function applyWaitText(t: TFunction, why: LayerOrderApplyWait): string {
     case 'clash':
       return t('dialogs:layerOrder.applyClash', 'Remove one of the clashing constraints to apply');
     case 'unsettled':
-      return t('dialogs:layerOrder.applyUnsettled', 'The saved constraints haven’t been checked yet');
+      return t(
+        'dialogs:layerOrder.applyUnsettled',
+        'The saved constraints haven’t been checked yet'
+      );
   }
 }
 
@@ -166,15 +182,28 @@ export function applyWaitText(t: TFunction, why: LayerOrderApplyWait): string {
  */
 export function applyRefoldsText(t: TFunction, name: string | undefined): string {
   return name
-    ? t('dialogs:layerOrder.applyRefoldsNamed', '{{name}}’s creases changed since it was folded: Apply also refolds it.', {
-        name,
-      })
-    : t('dialogs:layerOrder.applyRefolds', 'The creases changed since this was folded: Apply also refolds it.');
+    ? t(
+        'dialogs:layerOrder.applyRefoldsNamed',
+        '{{name}}’s creases changed since it was folded: Apply also refolds it.',
+        {
+          name,
+        }
+      )
+    : t(
+        'dialogs:layerOrder.applyRefolds',
+        'The creases changed since this was folded: Apply also refolds it.'
+      );
 }
 
 /** Why Apply could not save: its record is over the budget, or the save refused for another reason. */
 export function applyRefusalText(t: TFunction, refusal: LayerRefusal): string {
   return refusal.code === 'record_over_budget'
-    ? t('dialogs:layerOrder.applyRefused.tooLarge', 'This layer order is too large to save with the figure.')
-    : t('dialogs:layerOrder.applyRefused.other', 'Couldn’t save this layer order. Nothing was changed.');
+    ? t(
+        'dialogs:layerOrder.applyRefused.tooLarge',
+        'This layer order is too large to save with the figure.'
+      )
+    : t(
+        'dialogs:layerOrder.applyRefused.other',
+        'Couldn’t save this layer order. Nothing was changed.'
+      );
 }

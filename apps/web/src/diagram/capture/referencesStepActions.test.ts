@@ -37,7 +37,10 @@ describe('Open in References', () => {
     openDiagramStepInReferences('step-find');
     const step = stepsIn(state().diagram!)[0]!;
     if (step.source?.kind !== 'references-step') throw new Error('sent');
-    expect(state().referencesSheetRequest).toEqual({ boundary: step.source.region.boundary, mode: 'find' });
+    expect(state().referencesSheetRequest).toEqual({
+      boundary: step.source.region.boundary,
+      mode: 'find',
+    });
     expect(useLayoutStore.getState().activatePanel).toHaveBeenCalledWith('references');
     expect(analytics.trackDiagramSourceOpened).toHaveBeenCalledWith('references');
     // Taken once.
@@ -64,13 +67,37 @@ describe('Open in References', () => {
   it('finds the sheet by its rim, whichever corner its outline starts from', () => {
     const frames = {
       components: [
-        { id: 4, outline: [[2, 0], [3, 0], [3, 1], [2, 1]] },
-        { id: 7, outline: [[1, 1], [0, 1], [0, 0], [1, 0]] },
+        {
+          id: 4,
+          outline: [
+            [2, 0],
+            [3, 0],
+            [3, 1],
+            [2, 1],
+          ],
+        },
+        {
+          id: 7,
+          outline: [
+            [1, 1],
+            [0, 1],
+            [0, 0],
+            [1, 0],
+          ],
+        },
       ],
     } as unknown as SheetAnalysis;
     const step = stepsIn(state().diagram!)[0]!;
     if (step.source?.kind !== 'references-step') throw new Error('sent');
     expect(requestedSheet(frames, step.source.region.boundary)?.id).toBe(7);
-    expect(requestedSheet(frames, [[{ x: 5, y: 5 }, { x: 6, y: 5 }, { x: 6, y: 6 }]])).toBeUndefined();
+    expect(
+      requestedSheet(frames, [
+        [
+          { x: 5, y: 5 },
+          { x: 6, y: 5 },
+          { x: 6, y: 6 },
+        ],
+      ])
+    ).toBeUndefined();
   });
 });

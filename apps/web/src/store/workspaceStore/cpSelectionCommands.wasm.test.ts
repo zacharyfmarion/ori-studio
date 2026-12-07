@@ -176,8 +176,10 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
     (state().oristudioCpDocument?.document.crease_pattern.line_segments ?? []).flatMap(
       (line, index) => (line.selected === 0 ? [] : [index + 1])
     );
-  const select = (payload: OristudioCpCommandPayload, operation: OristudioCpOperationId = 'CreaseSelect') =>
-    state().executeOristudioCpCommand(operation, payload);
+  const select = (
+    payload: OristudioCpCommandPayload,
+    operation: OristudioCpOperationId = 'CreaseSelect'
+  ) => state().executeOristudioCpCommand(operation, payload);
 
   it('answers a box select with the lines it selected and keeps the document', async () => {
     const before = state().oristudioCpDocument;
@@ -224,13 +226,25 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
     expect(storeIds()).toEqual([1, 2, 3]);
 
     await state().undo();
-    expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([[1, 2], [1, 2], [1, 2]]);
+    expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([
+      [1, 2],
+      [1, 2],
+      [1, 2],
+    ]);
     await state().undo();
     expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([[], [], []]);
     await state().redo();
-    expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([[1, 2], [1, 2], [1, 2]]);
+    expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([
+      [1, 2],
+      [1, 2],
+      [1, 2],
+    ]);
     await state().redo();
-    expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([[1, 2, 3], [1, 2, 3], [1, 2, 3]]);
+    expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([
+      [1, 2, 3],
+      [1, 2, 3],
+      [1, 2, 3],
+    ]);
     expect(state().oristudioCpDocument?.document).toBe(document);
     expect(state().oristudioCpHistoryFuture).toHaveLength(0);
   });
@@ -238,10 +252,16 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
   it('undoes an unselect back to the selection it narrowed', async () => {
     await select(boxOver(0, 3));
     await select(boxOver(1, 2), 'CreaseUnselect');
-    expect([storeIds(), kernelIds()]).toEqual([[1, 4], [1, 4]]);
+    expect([storeIds(), kernelIds()]).toEqual([
+      [1, 4],
+      [1, 4],
+    ]);
 
     await state().undo();
-    expect([storeIds(), kernelIds()]).toEqual([[1, 2, 3, 4], [1, 2, 3, 4]]);
+    expect([storeIds(), kernelIds()]).toEqual([
+      [1, 2, 3, 4],
+      [1, 2, 3, 4],
+    ]);
   });
 
   /**
@@ -257,7 +277,10 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
     ).resolves.toBe(true);
 
     await state().undo();
-    expect([storeIds(), kernelIds()]).toEqual([[1, 2], [1, 2]]);
+    expect([storeIds(), kernelIds()]).toEqual([
+      [1, 2],
+      [1, 2],
+    ]);
     const colors = state().oristudioCpDocument?.document.crease_pattern.line_segments.map(
       (line) => line.color
     );
@@ -313,10 +336,18 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
       for (let round = 0; round < 3; round += 1) {
         await state().undo();
         expect(colors()).toEqual(['Red1', 'Red1', 'Red1', 'Red1']);
-        expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([[1, 2], [1, 2], [1, 2]]);
+        expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([
+          [1, 2],
+          [1, 2],
+          [1, 2],
+        ]);
         await state().redo();
         expect(colors()).toEqual(['Cyan3', 'Red1', 'Red1', 'Red1']);
-        expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([[1, 2], [1, 2], [1, 2]]);
+        expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([
+          [1, 2],
+          [1, 2],
+          [1, 2],
+        ]);
       }
       expect(compact).toHaveBeenCalledTimes(6);
       expect(structured).not.toHaveBeenCalled();
@@ -385,7 +416,11 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
       const selecting = select(boxOver(2, 3));
       await Promise.all([editing, selecting]);
       await settle();
-      expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([[3, 4], [3, 4], [3, 4]]);
+      expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([
+        [3, 4],
+        [3, 4],
+        [3, 4],
+      ]);
 
       // Back through the select and the edit to the first select, both copies
       // agreeing at every step.
@@ -418,7 +453,11 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
 
       await select(boxOver(0, 1));
       expect(state().oristudioCpDocument?.document).toBe(document);
-      expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([[1, 2], [1, 2], [1, 2]]);
+      expect([storeIds(), kernelIds(), snapshotIds()]).toEqual([
+        [1, 2],
+        [1, 2],
+        [1, 2],
+      ]);
     });
   });
 
@@ -462,11 +501,13 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
         1,
         10
       );
-    const lineCount = () => state().oristudioCpDocument?.document.crease_pattern.line_segments.length;
+    const lineCount = () =>
+      state().oristudioCpDocument?.document.crease_pattern.line_segments.length;
     const stepCount = () => state().diagram?.steps.length ?? 0;
     /** A box drag over every line from `first` on: the imported sheet, wherever it was placed. */
     const boxOverLinesFrom = (first: number): OristudioCpCommandPayload => {
-      const lines = state().oristudioCpDocument?.document.crease_pattern.line_segments.slice(first - 1) ?? [];
+      const lines =
+        state().oristudioCpDocument?.document.crease_pattern.line_segments.slice(first - 1) ?? [];
       const xs = lines.flatMap((line) => [line.a.x, line.b.x]);
       const ys = lines.flatMap((line) => [line.a.y, line.b.y]);
       return {
@@ -486,10 +527,18 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
       expect(copies()).toEqual([[], [1, 2], [1, 2]]);
       expect([lineCount(), stepCount()]).toEqual([8, 1]);
       await select(boxOverLinesFrom(5));
-      expect(copies()).toEqual([[5, 6, 7, 8], [5, 6, 7, 8], [5, 6, 7, 8]]);
+      expect(copies()).toEqual([
+        [5, 6, 7, 8],
+        [5, 6, 7, 8],
+        [5, 6, 7, 8],
+      ]);
 
       const past = state().oristudioCpHistoryPast;
-      expect(past.map((entry) => entry.label)).toEqual(['CreaseSelect', 'Import steps', 'CreaseSelect']);
+      expect(past.map((entry) => entry.label)).toEqual([
+        'CreaseSelect',
+        'Import steps',
+        'CreaseSelect',
+      ]);
       expect(past.map((entry) => Boolean(entry.selectedLines))).toEqual([true, false, true]);
       expect(past[1]?.compoundId).toBeDefined();
       expect(state().diagramHistory.past.at(-1)?.compoundId).toBe(past[1]?.compoundId);
@@ -497,7 +546,15 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
       // [store ids, kernel flags, snapshot flags], creases, steps — after each undo.
       const undone = [
         [[[], [1, 2], [1, 2]], 8, 1],
-        [[[1, 2], [1, 2], [1, 2]], 4, 0],
+        [
+          [
+            [1, 2],
+            [1, 2],
+            [1, 2],
+          ],
+          4,
+          0,
+        ],
         [[[], [], []], 4, 0],
       ];
       for (const [expected, lines, steps] of undone) {
@@ -508,9 +565,25 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
       expect(state().oristudioCpHistoryFuture).toHaveLength(3);
 
       const redone = [
-        [[[1, 2], [1, 2], [1, 2]], 4, 0],
+        [
+          [
+            [1, 2],
+            [1, 2],
+            [1, 2],
+          ],
+          4,
+          0,
+        ],
         [[[], [1, 2], [1, 2]], 8, 1],
-        [[[5, 6, 7, 8], [5, 6, 7, 8], [5, 6, 7, 8]], 8, 1],
+        [
+          [
+            [5, 6, 7, 8],
+            [5, 6, 7, 8],
+            [5, 6, 7, 8],
+          ],
+          8,
+          1,
+        ],
       ];
       for (const [expected, lines, steps] of redone) {
         await state().redo();
@@ -531,7 +604,10 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
       await runImport();
       await select(boxOverLinesFrom(5));
       await expect(
-        state().executeOristudioCpCommand('CreaseSetLineColor', { line_ids: [5], line_color: 'Cyan3' })
+        state().executeOristudioCpCommand('CreaseSetLineColor', {
+          line_ids: [5],
+          line_color: 'Cyan3',
+        })
       ).resolves.toBe(true);
 
       await state().undo();
@@ -539,7 +615,11 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
         'Cyan3'
       );
       expect([copies(), lineCount(), stepCount()]).toEqual([
-        [[5, 6, 7, 8], [5, 6, 7, 8], [5, 6, 7, 8]],
+        [
+          [5, 6, 7, 8],
+          [5, 6, 7, 8],
+          [5, 6, 7, 8],
+        ],
         8,
         1,
       ]);

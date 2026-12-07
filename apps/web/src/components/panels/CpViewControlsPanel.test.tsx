@@ -44,10 +44,7 @@ function editableCpState(): OristudioCpDocumentState {
 }
 
 function renderPanel(state: Partial<ReturnType<typeof useWorkspaceStore.getState>>) {
-  useWorkspaceStore.setState(
-    { ...useWorkspaceStore.getInitialState(), ...state },
-    true
-  );
+  useWorkspaceStore.setState({ ...useWorkspaceStore.getInitialState(), ...state }, true);
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -58,10 +55,7 @@ function renderPanel(state: Partial<ReturnType<typeof useWorkspaceStore.getState
 }
 
 function setNumberInputValue(input: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(
-    window.HTMLInputElement.prototype,
-    'value'
-  )?.set;
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
   setter?.call(input, value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
@@ -100,7 +94,9 @@ describe('CpViewControlsPanel', () => {
     expect(useWorkspaceStore.getState().oristudioCpViewport.snapToVertices).toBe(false);
     expect(useWorkspaceStore.getState().oristudioCpViewport.snapToLines).toBe(false);
 
-    const camvToggle = view.querySelector<HTMLButtonElement>('button[aria-label="Foldability issues"]');
+    const camvToggle = view.querySelector<HTMLButtonElement>(
+      'button[aria-label="Foldability issues"]'
+    );
     act(() => camvToggle?.click());
     expect(useWorkspaceStore.getState().oristudioCpViewport.camvIssuesVisible).toBe(false);
 

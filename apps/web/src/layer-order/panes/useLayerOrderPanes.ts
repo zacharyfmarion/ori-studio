@@ -32,6 +32,9 @@
  *   paper on the folded figure. The letters take it on last
  *   (`withPointerLetters`): a hover changes those and nothing else. The marks' lists are held by value, so a caller that builds
  *   them afresh for each hover rebuilds nothing.
+ * - **The face held still** (the Hold still pin, D4) is one dot in its
+ *   middle, on the crease pattern alone, wherever the spot that holds it
+ *   lies (`heldDotAt`).
  *
  * The inks are the theme's, read off the dialog's element, and read again
  * when the theme changes.
@@ -41,7 +44,10 @@ import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes'
 import type { Point } from '../../lib/geometry';
 import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
 import type { PaperScene, ScenePoint } from '../../lib/paper/paperScene';
-import { cpPatternStrokes, type CpPatternStrokes } from '../../cp-workspace/adapters/cpPatternStrokes';
+import {
+  cpPatternStrokes,
+  type CpPatternStrokes,
+} from '../../cp-workspace/adapters/cpPatternStrokes';
 import { foldedFlatPaperScene } from '../../cp-workspace/folded/foldedFlatScene';
 import { StackHitIndex, type StackHit } from '../../cp-workspace/picking/stackHitIndex';
 import type { UserBounds } from '../../cp-workspace/renderer/camera';
@@ -55,6 +61,7 @@ import type { PaperLook, PaperPaneOverlay } from '../../cp-workspace/surface/Pap
 import type { LayerOrderSessionStatus } from '../dialog/useLayerOrderSession';
 import type { FaceLetters, LayerFace } from '../engine/faceIndex';
 import type { LayerSide } from '../engine/layerOrderEngine';
+import { heldDotAt } from './layerHoldPose';
 import {
   creaseSegments,
   foldedOutlinesOf,
@@ -91,6 +98,7 @@ import {
   paneTintFills,
   pointerPanePaint,
   type LayerFaceMarks,
+  type LayerPaneHeld,
   type LayerPaneInks,
   type LayerPaneInk,
   type LayerPanePaint,
@@ -142,6 +150,8 @@ export interface LayerPaneChannels {
   readonly litCrease: readonly LayerPaneSegment[];
   /** The spots fading, in the pane's frame, and which flash they are. */
   readonly flash: { readonly n: number; readonly spots: readonly (readonly Point[])[] } | null;
+  /** The face held still, dotted inside it, in the pane's frame (D4): on the crease pattern only. */
+  readonly heldDot: { readonly face: LayerFace; readonly at: Point } | null;
   readonly labels: readonly LayerPaneLabel[];
   readonly labelSpots: (face: LayerFace) => LayerLabelSpots | null;
   /** Every line the pane draws, in its frame: a letter set beside its face keeps clear of them all (D20). */
@@ -194,7 +204,12 @@ export function useLayerPaneInks(element: Element | null, themeKey: string): Lay
 
 /** The view the dialog opens with: the host's side, X-ray as the host says (D18), Undecided off. */
 export function layerOrderOpeningView(request: LayerOrderRequest): LayerPanesView {
-  return { side: request.look.side, xray: request.look.xray, undecided: false, turnDeg: request.look.turnDeg };
+  return {
+    side: request.look.side,
+    xray: request.look.xray,
+    undecided: false,
+    turnDeg: request.look.turnDeg,
+  };
 }
 
 /** What the session has to draw from, or the request's own until it is open. */
@@ -241,7 +256,10 @@ function useListByValue<T>(list: readonly T[]): readonly T[] {
  * pointer, held by value; and `marks`, the same with the pointer's faces,
  * which only those change.
  */
-export function useSplitMarks(marks: LayerFaceMarks): { base: LayerFaceMarks; marks: LayerFaceMarks } {
+export function useSplitMarks(marks: LayerFaceMarks): {
+  base: LayerFaceMarks;
+  marks: LayerFaceMarks;
+} {
   const pickable = useListByValue(marks.pickable);
   const objects = useListByValue(marks.objects);
   const clash = useListByValue(marks.clash);
@@ -265,7 +283,19 @@ export function useSplitMarks(marks: LayerFaceMarks): { base: LayerFaceMarks; ma
       undecided: { front: undecidedFront, back: undecidedBack },
       crease: crease.length === 2 ? [crease[0]!, crease[1]!] : null,
     }),
-    [picking, pickable, subject, objects, clash, clashStrong, changed, flash, undecidedFront, undecidedBack, crease]
+    [
+      picking,
+      pickable,
+      subject,
+      objects,
+      clash,
+      clashStrong,
+      changed,
+      flash,
+      undecidedFront,
+      undecidedBack,
+      crease,
+    ]
   );
   const full = useMemo<LayerFaceMarks>(
     () => (pointed === null && row.length === 0 ? base : { ...base, pointed, row }),
@@ -285,6 +315,8 @@ export interface LayerPaneInputs {
   readonly marks: LayerFaceMarks;
   /** The order on screen, per side: a preview's while one shows; null for the session's own. */
   readonly stacks: LayerPanesStacks | null;
+  /** The face the fold holds still, when the host offers the Hold still pin: the crease pattern dots it. */
+  readonly held: LayerPaneHeld | null;
   readonly inks: LayerPaneInks | null;
   /** The element the theme's line inks are read off, for the creases. */
   readonly element: Element | null;
@@ -295,7 +327,10 @@ export interface LayerPaneInputs {
  * The overlay channel's fills for what follows the pointer, as `PaperPane`
  * asks for them: `under` the creases, or over the paper.
  */
-function useOverlay(fills: FillGeometry | null, slot: 'underFills' | 'fills'): () => PaperPaneOverlay {
+function useOverlay(
+  fills: FillGeometry | null,
+  slot: 'underFills' | 'fills'
+): () => PaperPaneOverlay {
   return useMemo(() => (fills ? () => ({ [slot]: fills }) : () => NO_OVERLAY), [fills, slot]);
 }
 
@@ -306,6 +341,7 @@ export function useLayerPatternPane({
   letters: faceLetters,
   base: baseIn,
   marks: marksIn,
+  held,
   inks,
   element,
   themeKey,
@@ -334,7 +370,9 @@ export function useLayerPatternPane({
     const cells = faces.pattern.flatMap((ring, face) => (ring.length >= 3 ? [{ ring, face }] : []));
     return {
       faceOf: cells.map((cell) => cell.face),
-      hits: new StackHitIndex(cells.map(({ ring, face }) => ({ polygon: ring, faces_top_to_bottom: [face] }))),
+      hits: new StackHitIndex(
+        cells.map(({ ring, face }) => ({ polygon: ring, faces_top_to_bottom: [face] }))
+      ),
     };
   }, [faces]);
   // A refusal that names a face marks it, and nothing else.
@@ -354,20 +392,32 @@ export function useLayerPatternPane({
   );
   // Under the creases, as the base tints are: a tint never veils a crease (D20).
   const overlay = useOverlay(pointerFills, 'underFills');
-  const baseLetters = useMemo(() => (faces ? paneLetters(base, faces.patternCentroids) : null), [base, faces]);
+  const baseLetters = useMemo(
+    () => (faces ? paneLetters(base, faces.patternCentroids) : null),
+    [base, faces]
+  );
   const letters = useMemo(
-    () => (faces && baseLetters ? withPointerLetters(baseLetters, marks, faces.patternCentroids).labels : []),
+    () =>
+      faces && baseLetters
+        ? withPointerLetters(baseLetters, marks, faces.patternCentroids).labels
+        : [],
     [baseLetters, marks, faces]
   );
   const labelSpots = useMemo(() => (faces ? patternLabelIndex(faces.pattern) : NO_SPOTS), [faces]);
-  const labelLines = useMemo(() => labelLineIndex(lines.map(({ a, b }) => [a, b] as const)), [lines]);
+  const labelLines = useMemo(
+    () => labelLineIndex(lines.map(({ a, b }) => [a, b] as const)),
+    [lines]
+  );
   const lineWidthCss = useMemo(
     () => (widthBoost: number) => cpCreaseStrokeWidthPx(look.lineWidth, { ratio: 1, widthBoost }),
     [look.lineWidth]
   );
   const pickable = useMemo(() => new Set(base.pickable), [base.pickable]);
   const letterOf = useMemo(() => lettersOf(faceLetters), [faceLetters]);
-  const paperLook = useMemo<PaperLook>(() => ({ style: look.style, policy: look.policy }), [look.style, look.policy]);
+  const paperLook = useMemo<PaperLook>(
+    () => ({ style: look.style, policy: look.policy }),
+    [look.style, look.policy]
+  );
   const hitTest = useMemo(
     () =>
       (_at: Point, _radii: unknown, stack: StackHit | null): LayerPaneHit | null => {
@@ -378,10 +428,20 @@ export function useLayerPatternPane({
   );
   const baseRings = useMemo(() => ringMarks([basePaint], ringOf), [basePaint, ringOf]);
   const rings = useMemo(
-    () => (pointerPaint.rings.length === 0 ? baseRings : [...baseRings, ...ringMarks([pointerPaint], ringOf)]),
+    () =>
+      pointerPaint.rings.length === 0
+        ? baseRings
+        : [...baseRings, ...ringMarks([pointerPaint], ringOf)],
     [baseRings, pointerPaint, ringOf]
   );
   const litCrease = useLitCrease(facesScene, base.crease, 'pattern');
+  // The held face's dot: in the middle of the face, wherever the spot that holds it lies.
+  const heldFace = held?.face ?? null;
+  const heldDot = useMemo(() => {
+    if (heldFace === null || !faces) return null;
+    const at = heldDotAt(faces.pattern[heldFace]);
+    return at ? { face: heldFace, at } : null;
+  }, [heldFace, faces]);
   return {
     id: 'pattern',
     scene: null,
@@ -401,6 +461,7 @@ export function useLayerPatternPane({
     rings,
     litCrease,
     flash: null,
+    heldDot,
     labels: letters,
     labelSpots,
     labelLines,
@@ -412,7 +473,10 @@ export function useLayerPatternPane({
 
 /** The scene the folded pane shows from `side`, stacked in the order on screen. */
 function sideScene(
-  scenes: { front: OristudioCpFoldedPaperScene | null; back: OristudioCpFoldedPaperScene | null } | null,
+  scenes: {
+    front: OristudioCpFoldedPaperScene | null;
+    back: OristudioCpFoldedPaperScene | null;
+  } | null,
   stacks: LayerPanesStacks | null,
   side: LayerSide
 ): { kernel: OristudioCpFoldedPaperScene; shown: OristudioCpFoldedPaperScene } | null {
@@ -472,8 +536,14 @@ export function useLayerFoldedPane({
   const index = useMemo(() => (kernel ? new StackHitIndex(kernel.subfaces) : null), [kernel]);
   const outlines = useMemo(() => (kernel ? foldedOutlinesOf(kernel) : null), [kernel]);
   // Fit frames the figure itself, and a turn over keeps it in view.
-  const figureBounds = useMemo(() => (kernel ? foldedPaneFrame(kernel, modelToSvg) : null), [kernel, modelToSvg]);
-  const basePaint = useMemo(() => (shown ? baseFoldedPaint(base, shown, view) : null), [base, shown, view]);
+  const figureBounds = useMemo(
+    () => (kernel ? foldedPaneFrame(kernel, modelToSvg) : null),
+    [kernel, modelToSvg]
+  );
+  const basePaint = useMemo(
+    () => (shown ? baseFoldedPaint(base, shown, view) : null),
+    [base, shown, view]
+  );
   const pointerPaint = useMemo(() => pointerPanePaint(marks, 'folded'), [marks]);
   const ringOf = useMemo(() => (face: LayerFace) => outlines?.[face], [outlines]);
   const fills = useMemo(
@@ -492,15 +562,24 @@ export function useLayerFoldedPane({
   }, [look.style]);
   const lineWidthCss = useMemo(() => () => edgePx, [edgePx]);
   // The aux pen as the paper draws it (`PaperPane`'s painter): null when the style leaves aux lines out.
-  const auxPen = useMemo(() => penForRole(surfacePaperStyle(look.style, look.policy), 'aux'), [look.style, look.policy]);
+  const auxPen = useMemo(
+    () => penForRole(surfacePaperStyle(look.style, look.policy), 'aux'),
+    [look.style, look.policy]
+  );
   const labelLinesWidthCss = useMemo(() => {
     const widest = Math.max(edgePx, auxPen ? ptToDevicePx(auxPen.width, 1) : 0);
     return () => widest;
   }, [edgePx, auxPen]);
   const faces = useMemo(() => (figure.faces ? paneFacesOf(figure.faces) : null), [figure.faces]);
-  const baseLetters = useMemo(() => (faces ? paneLetters(base, faces.patternCentroids) : null), [base, faces]);
+  const baseLetters = useMemo(
+    () => (faces ? paneLetters(base, faces.patternCentroids) : null),
+    [base, faces]
+  );
   const letters = useMemo(
-    () => (faces && baseLetters ? withPointerLetters(baseLetters, marks, faces.patternCentroids).labels : []),
+    () =>
+      faces && baseLetters
+        ? withPointerLetters(baseLetters, marks, faces.patternCentroids).labels
+        : [],
     [baseLetters, marks, faces]
   );
   const labelSpots = useMemo(() => (shown ? foldedLabelIndex(shown) : NO_SPOTS), [shown]);
@@ -514,7 +593,9 @@ export function useLayerFoldedPane({
   const flashSpots = base.flash?.changed[side];
   const flash = useMemo(() => {
     if (!base.flash || !kernel || !flashSpots || flashSpots.length === 0) return null;
-    const polygons = Array.from(flashSpots, (spot) => kernel.subfaces[spot]?.polygon ?? []).filter((ring) => ring.length >= 3);
+    const polygons = Array.from(flashSpots, (spot) => kernel.subfaces[spot]?.polygon ?? []).filter(
+      (ring) => ring.length >= 3
+    );
     return { n: base.flash.n, spots: polygons };
   }, [base.flash, kernel, flashSpots]);
   const pickable = useMemo(() => new Set(base.pickable), [base.pickable]);
@@ -527,9 +608,15 @@ export function useLayerFoldedPane({
       },
     [shown]
   );
-  const baseRings = useMemo(() => (basePaint ? ringMarks([basePaint], ringOf) : []), [basePaint, ringOf]);
+  const baseRings = useMemo(
+    () => (basePaint ? ringMarks([basePaint], ringOf) : []),
+    [basePaint, ringOf]
+  );
   const rings = useMemo(
-    () => (pointerPaint.rings.length === 0 ? baseRings : [...baseRings, ...ringMarks([pointerPaint], ringOf)]),
+    () =>
+      pointerPaint.rings.length === 0
+        ? baseRings
+        : [...baseRings, ...ringMarks([pointerPaint], ringOf)],
     [baseRings, pointerPaint, ringOf]
   );
   const litCrease = useLitCrease(kernel, base.crease, 'folded');
@@ -554,6 +641,8 @@ export function useLayerFoldedPane({
     rings,
     litCrease,
     flash,
+    // The dot is the crease pattern's alone (D4).
+    heldDot: null,
     labels: letters,
     labelSpots,
     labelLines,

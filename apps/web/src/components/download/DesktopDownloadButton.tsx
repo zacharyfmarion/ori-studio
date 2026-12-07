@@ -69,12 +69,7 @@ export function DesktopDownloadButton({
 
   return (
     <div className={`ui-split-button ${className}`.trim()}>
-      <ButtonLink
-        variant={variant}
-        size={size}
-        className="ui-split-button__primary"
-        {...link}
-      >
+      <ButtonLink variant={variant} size={size} className="ui-split-button__primary" {...link}>
         <Download size={15} aria-hidden="true" />
         {desktopDownloadCtaLabel(t, os)}
       </ButtonLink>
@@ -89,18 +84,8 @@ export function DesktopDownloadButton({
             <ChevronDown size={14} />
           </Button>
         </DropdownMenu.Trigger>
-        <MenuContent
-          side="bottom"
-          align="end"
-          sideOffset={6}
-          collisionPadding={8}
-          loop
-        >
-          <DesktopDownloadMenuItems
-            builds={builds}
-            fallbackUrl={fallbackUrl}
-            surface={surface}
-          />
+        <MenuContent side="bottom" align="end" sideOffset={6} collisionPadding={8} loop>
+          <DesktopDownloadMenuItems builds={builds} fallbackUrl={fallbackUrl} surface={surface} />
         </MenuContent>
       </DropdownMenu.Root>
     </div>

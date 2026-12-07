@@ -65,7 +65,10 @@
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
 import { NEWER, hasNewerKey, isRecord } from '../../lib/documentFile';
 import { keyDigest } from '../../lib/keyDigest';
-import type { DetachedFigureLayerOrder, FoldedFigureLayerOrder } from '../../lib/layerOrder/foldedFigureLayerOrder';
+import type {
+  DetachedFigureLayerOrder,
+  FoldedFigureLayerOrder,
+} from '../../lib/layerOrder/foldedFigureLayerOrder';
 import { readLayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import { foldedFigureCurrentCase } from './foldedFigureState';
 
@@ -92,7 +95,8 @@ const SAVED_KEYS: ReadonlySet<string> = new Set(['figureKey', 'refoldKey', 'sour
  * - `figure-changed`: it says given, but its source or its case is not the one
  *   the record was saved with.
  */
-export type FoldedFigureLayerOrderDetachReason = 'figure-missing' | 'order-not-given' | 'figure-changed';
+export type FoldedFigureLayerOrderDetachReason =
+  'figure-missing' | 'order-not-given' | 'figure-changed';
 
 /** A detached record, as the bag holds it. */
 export interface DetachedFoldedFigureLayerOrder {
@@ -118,7 +122,11 @@ export interface LinkedFoldedFigureLayerOrders {
  */
 export function foldedFigureLayerOrderKey(figure: OristudioCpFoldedFigureEntry): string {
   return keyDigest(
-    [figure.sourceFingerprint ?? '', figure.folded3d ? '3d' : 'flat', String(foldedFigureCurrentCase(figure))],
+    [
+      figure.sourceFingerprint ?? '',
+      figure.folded3d ? '3d' : 'flat',
+      String(foldedFigureCurrentCase(figure)),
+    ],
     FIGURE_KEY_PREFIX
   );
 }
@@ -172,7 +180,8 @@ export function linkFoldedFigureLayerOrders(
   const attached = new Map<string, FoldedFigureLayerOrder>();
   for (const [figureId, entry] of Object.entries(isRecord(saved) ? saved : {})) {
     // Damage: not an entry at all.
-    if (!isRecord(entry) || typeof entry.figureKey !== 'string' || typeof entry.record !== 'string') continue;
+    if (!isRecord(entry) || typeof entry.figureKey !== 'string' || typeof entry.record !== 'string')
+      continue;
     const reason = detachReason(byId.get(figureId), entry.figureKey);
     if (reason) {
       stillDetached.push({ figureId, reason, ...entry });
@@ -187,11 +196,18 @@ export function linkFoldedFigureLayerOrders(
       const layerOrder = attached.get(figure.id);
       const detachedLayerOrder = layerOrder ? undefined : shown.get(figure.id);
       if (!layerOrder && !detachedLayerOrder) return figure;
-      return { ...figure, ...(layerOrder ? { layerOrder } : {}), ...(detachedLayerOrder ? { detachedLayerOrder } : {}) };
+      return {
+        ...figure,
+        ...(layerOrder ? { layerOrder } : {}),
+        ...(detachedLayerOrder ? { detachedLayerOrder } : {}),
+      };
     }),
     extensions: {
       ...extensions,
-      [FOLDED_FIGURE_LAYER_ORDERS_KEY]: { ...(stillDetached.length > 0 ? { detached: stillDetached } : {}), ...rest },
+      [FOLDED_FIGURE_LAYER_ORDERS_KEY]: {
+        ...(stillDetached.length > 0 ? { detached: stillDetached } : {}),
+        ...rest,
+      },
     },
   };
 }
@@ -209,10 +225,16 @@ function detachedForReview(
 ): Map<string, DetachedFigureLayerOrder> {
   const shown = new Map<string, DetachedFigureLayerOrder>();
   for (const entry of entries) {
-    if (!isRecord(entry) || entry.reason !== 'order-not-given' || typeof entry.figureId !== 'string') continue;
+    if (
+      !isRecord(entry) ||
+      entry.reason !== 'order-not-given' ||
+      typeof entry.figureId !== 'string'
+    )
+      continue;
     if (typeof entry.refoldKey !== 'string' || typeof entry.record !== 'string') continue;
     const figure = byId.get(entry.figureId);
-    if (!figure || figure.folded3d != null || foldedFigureRefoldKey(figure) !== entry.refoldKey) continue;
+    if (!figure || figure.folded3d != null || foldedFigureRefoldKey(figure) !== entry.refoldKey)
+      continue;
     const read = readLayerOrderRecord(entry.record);
     if (read === NEWER || !read.ok) continue;
     shown.set(entry.figureId, { record: read.record, json: entry.record });
@@ -243,7 +265,10 @@ function savedDetachedEntries(
   const written = entries.flatMap((entry) => {
     if (!isRecord(entry) || typeof entry.figureId !== 'string') return [entry];
     const figure = byId.get(entry.figureId);
-    if (!figure) return entry.reason === 'order-not-given' ? [{ ...entry, reason: 'figure-missing' }] : [entry];
+    if (!figure)
+      return entry.reason === 'order-not-given'
+        ? [{ ...entry, reason: 'figure-missing' }]
+        : [entry];
     const held = figure.detachedLayerOrder;
     if (!held || held.json !== entry.record || found.has(figure.id)) return [entry];
     found.add(figure.id);
@@ -251,14 +276,24 @@ function savedDetachedEntries(
   });
   const restored = figures.flatMap((figure) =>
     figure.detachedLayerOrder && !figure.detachedLayerOrder.settled && !found.has(figure.id)
-      ? [shownEntry(figure, { figureId: figure.id, reason: '', refoldKey: '', record: figure.detachedLayerOrder.json })]
+      ? [
+          shownEntry(figure, {
+            figureId: figure.id,
+            reason: '',
+            refoldKey: '',
+            record: figure.detachedLayerOrder.json,
+          }),
+        ]
       : []
   );
   return [...written, ...restored];
 }
 
 /** The entry of a record `figure` shows for review, keyed to it as it is now. */
-function shownEntry(figure: OristudioCpFoldedFigureEntry, entry: Record<string, unknown>): Record<string, unknown> {
+function shownEntry(
+  figure: OristudioCpFoldedFigureEntry,
+  entry: Record<string, unknown>
+): Record<string, unknown> {
   return { ...entry, reason: 'order-not-given', refoldKey: foldedFigureRefoldKey(figure) };
 }
 
@@ -290,7 +325,9 @@ export function figureIdsInFoldedFigureLayerOrders(extensions: Record<string, un
   if (!isRecord(value)) return [];
   const records = isRecord(value.figures) ? Object.keys(value.figures) : [];
   const detached = Array.isArray(value.detached)
-    ? value.detached.flatMap((entry) => (isRecord(entry) && typeof entry.figureId === 'string' ? [entry.figureId] : []))
+    ? value.detached.flatMap((entry) =>
+        isRecord(entry) && typeof entry.figureId === 'string' ? [entry.figureId] : []
+      )
     : [];
   return [...records, ...detached];
 }
@@ -328,7 +365,9 @@ export function withFoldedFigureLayerOrders(
   }
   const { figures: saved, detached, ...rest } = value;
   const claimed = new Set(live.map(([figureId]) => figureId));
-  const unclaimed = Object.entries(isRecord(saved) ? saved : {}).filter(([figureId]) => !claimed.has(figureId));
+  const unclaimed = Object.entries(isRecord(saved) ? saved : {}).filter(
+    ([figureId]) => !claimed.has(figureId)
+  );
   const written = [...live, ...unclaimed];
   const stillDetached = savedDetachedEntries(Array.isArray(detached) ? detached : [], figures);
   const ours = {
@@ -336,8 +375,11 @@ export function withFoldedFigureLayerOrders(
     ...(stillDetached.length > 0 ? { detached: stillDetached } : {}),
     ...rest,
   };
-  if (Object.keys(ours).length > 0) return { ...extensions, [FOLDED_FIGURE_LAYER_ORDERS_KEY]: ours };
-  return Object.fromEntries(Object.entries(extensions).filter(([key]) => key !== FOLDED_FIGURE_LAYER_ORDERS_KEY));
+  if (Object.keys(ours).length > 0)
+    return { ...extensions, [FOLDED_FIGURE_LAYER_ORDERS_KEY]: ours };
+  return Object.fromEntries(
+    Object.entries(extensions).filter(([key]) => key !== FOLDED_FIGURE_LAYER_ORDERS_KEY)
+  );
 }
 
 /** The detached records the bag holds, each as it reads; for a host to show them. */
@@ -391,7 +433,11 @@ function savedLayerOrder(
 ): Readonly<Record<string, unknown>> {
   return layerOrder.kind === 'newer'
     ? layerOrder.saved
-    : { figureKey: foldedFigureLayerOrderKey(figure), refoldKey: foldedFigureRefoldKey(figure), record: layerOrder.json };
+    : {
+        figureKey: foldedFigureLayerOrderKey(figure),
+        refoldKey: foldedFigureRefoldKey(figure),
+        record: layerOrder.json,
+      };
 }
 
 function isDetachReason(value: unknown): value is FoldedFigureLayerOrderDetachReason {

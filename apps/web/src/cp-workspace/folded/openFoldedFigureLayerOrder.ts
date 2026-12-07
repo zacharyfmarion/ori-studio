@@ -19,6 +19,11 @@
  *   lands as "Set layer order", its turn with it — or, when it only turned
  *   the figure, as "Rotate folded form", the Rotation row's; or as nothing,
  *   when it changed nothing.
+ * - **The Hold still pin** (`implementation-plans/hold-still-face.md`, build
+ *   decision 8): a flat figure whose Held face row can pick a face offers it.
+ *   An Apply after the pin moved lands the figure held by the face picked,
+ *   its pose started over, and its sheet's spot with it, in that same entry;
+ *   the store says so (`held face changed`), and nothing here does.
  *
  * React-free, as the figure's other verbs are (`foldedFigureVerbs.ts`), so the
  * toolbar, the context menu and the Properties pane run the same one.
@@ -39,6 +44,7 @@ import { sayLayerOrderUnavailable } from '../../layer-order/engine/layerOrderLoa
 import { EDIT_PAPER_FRAME, layerOrderRecordToSource } from '../../lib/layerOrder/paperFrame';
 import type {
   LayerOrderApplied,
+  LayerOrderHeld,
   LayerOrderLook,
   LayerOrderRegion,
   LayerOrderRequest,
@@ -52,6 +58,7 @@ import {
   type OristudioCpFoldAngleDisplay,
   type OristudioCpLineStyle,
 } from '../../lib/creasePatternViewport';
+import type { Point } from '../../lib/geometry';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -59,10 +66,13 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import type {
   OristudioCpFigureLayerOrderOpening,
   OristudioCpFigureLayerOrderRefold,
+  OristudioCpHeldLanding,
   WorkspaceState,
 } from '../../store/workspaceStore/types';
+import { selectHeldFaceRow, type HeldFaceRow } from '../held/heldFaceRow';
 import { effectiveObjectPaperStyle } from '../paper/objectPaperStyle';
 import { layerOrderRegionOfLines } from '../regions/layerOrderRegion';
+import { ensureCpSheetIndex } from '../sheets/cpSheetIndex';
 import { foldedFigureGesture } from './foldedFigureGesture';
 import { reselectFoldableLineIds } from './foldedFigureStaleness';
 import { foldedFigureLayerOrderDialogRecord } from './foldedFigureLayerOrderState';
@@ -96,7 +106,8 @@ export function editFigureView(state: WorkspaceState): EditFigureView {
     cameraRotation: state.oristudioCpCamera?.rotation ?? 0,
     lineStyle: state.oristudioCpViewport.lineStyle ?? DEFAULT_ORISTUDIO_CP_LINE_STYLE,
     lineWidth: state.oristudioCpViewport.lineWidth ?? DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
-    foldAngleDisplay: state.oristudioCpViewport.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
+    foldAngleDisplay:
+      state.oristudioCpViewport.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   };
 }
 
@@ -120,32 +131,81 @@ export function editFigureView(state: WorkspaceState): EditFigureView {
  * - **that its Apply also refolds it** (`applyRefolds`), when its creases
  *   changed since the fold and the source is them as they are now (D12);
  * - **the sheet it was folded from** (`region`, {@link foldedFigureRegion}),
- *   which the crease-pattern pane shows alone.
+ *   which the crease-pattern pane shows alone;
+ * - **the Hold still pin** (`held`, {@link editHeldPin}), when its Held face
+ *   row (`row`, `selectHeldFaceRow`) can pick a face for it: held by its
+ *   sheet's picked spot, or by none. A 3D figure has no row, and a figure
+ *   whose row cannot pick (lines on no one sheet, not ready, a newer build's
+ *   layer order) offers no pin.
  */
 export function foldedFigureLayerOrderRequest(
   figure: OristudioCpFoldedFigureEntry,
   opening: Extract<OristudioCpFigureLayerOrderOpening, { status: 'ready' }>,
   view: EditFigureView,
-  region: LayerOrderRegion | null = null
+  region: LayerOrderRegion | null = null,
+  row: HeldFaceRow | null = null
 ): LayerOrderRequest {
   // Its own, or one a reload detached, shown for review (never folded with).
   const record = foldedFigureLayerOrderDialogRecord(figure);
-  return {
-    surface: 'edit_figure',
-    source: layerOrderSourceOf(opening.source, opening.model),
-    ...(region ? { region } : {}),
-    record: record ? layerOrderRecordToSource(record, EDIT_PAPER_FRAME) : null,
-    look: editFigureLook(view, {
-      style: effectiveObjectPaperStyle(figure, view.display),
-      rotation: figure.placement.rotation,
-      model: figure.snapshot?.model ?? opening.model,
-      xray: figure.displayStyle === 'Transparent3',
-    }),
-    ...(opening.shown ? { shown: opening.shown } : {}),
-    name: figure.title,
-    // Opened on creases that changed since the fold: its Apply refolds it too (D12).
-    ...(opening.refold ? { applyRefolds: true } : {}),
-  };
+  return withHeldPin(
+    {
+      surface: 'edit_figure',
+      source: layerOrderSourceOf(opening.source, opening.model),
+      ...(region ? { region } : {}),
+      record: record ? layerOrderRecordToSource(record, EDIT_PAPER_FRAME) : null,
+      look: editFigureLook(view, {
+        style: effectiveObjectPaperStyle(figure, view.display),
+        rotation: figure.placement.rotation,
+        model: figure.snapshot?.model ?? opening.model,
+        xray: figure.displayStyle === 'Transparent3',
+      }),
+      ...(opening.shown ? { shown: opening.shown } : {}),
+      name: figure.title,
+      // Opened on creases that changed since the fold: its Apply refolds it too (D12).
+      ...(opening.refold ? { applyRefolds: true } : {}),
+    },
+    row?.canPick ? editHeldPin(row.spot, view) : null
+  );
+}
+
+/**
+ * The Hold still pin an Edit host offers (`implementation-plans/hold-still-face.md`,
+ * D2–D5 and build decision 8): `spot`, where its fold is held now — its
+ * sheet's picked spot, or null for the middle of the paper or a figure that
+ * keeps the face it was folded from — and the turn a fold held anew rests
+ * at. Its pose starts over (D5), at Rotation 0°: the canvas's own turn, as
+ * the look turns a figure with no rotation of its own.
+ */
+export function editHeldPin(
+  spot: Point | null,
+  view: Pick<EditFigureView, 'cameraRotation'>
+): LayerOrderHeld {
+  return { spot, restTurnDeg: figureTurnDeg(0, view.cameraRotation) };
+}
+
+/**
+ * `request` offering the Hold still pin `held`, or as it is for none. A
+ * request with no Rotate (`rotate: false`) offers no pin either: a held face
+ * always hands a turn back (`LayerOrderRequest.held`).
+ */
+export function withHeldPin(
+  request: LayerOrderRequest,
+  held: LayerOrderHeld | null
+): LayerOrderRequest {
+  return held && request.rotate !== false ? { ...request, held } : request;
+}
+
+/**
+ * An Apply after the pin moved, as the store lands it (`OristudioCpHeldLanding`):
+ * the dialog's held answer, with the Apply's turn, which is then in the new
+ * fold's terms. Undefined for every other answer.
+ */
+export function heldLandingOf(
+  outcome: LayerOrderDialogOutcome
+): OristudioCpHeldLanding | undefined {
+  return outcome.kind === 'applied' && outcome.held
+    ? { ...outcome.held, turnDeg: outcome.turnDeg }
+    : undefined;
 }
 
 /**
@@ -174,14 +234,17 @@ export function foldedFigureRegion(
  */
 export function editFigureLook(
   view: EditFigureView,
-  figure: { style: PaperStyle; rotation: number; model: Pick<OristudioCpFoldedFigureModel, 'state'>; xray: boolean }
+  figure: {
+    style: PaperStyle;
+    rotation: number;
+    model: Pick<OristudioCpFoldedFigureModel, 'state'>;
+    xray: boolean;
+  }
 ): LayerOrderLook {
   return {
     style: figure.style,
     policy: PAPER_STYLE_POLICIES['folded-flat'],
-    // Both turn the paper clockwise on screen by their angle, as a Diagram
-    // step's `rotationDeg` does: the figure on the canvas, the canvas on the screen.
-    turnDeg: wrapDegrees(radiansToDegrees(figure.rotation + view.cameraRotation)),
+    turnDeg: figureTurnDeg(figure.rotation, view.cameraRotation),
     // The kernel's back pass; Both and Transparent are views of the front.
     side: figure.model.state === 'Back1' ? 'back' : 'front',
     xray: figure.xray,
@@ -189,6 +252,16 @@ export function editFigureLook(
     lineWidth: view.lineWidth,
     foldAngleDisplay: view.foldAngleDisplay,
   };
+}
+
+/**
+ * The look's turn, degrees clockwise on screen, of a figure turned
+ * `rotation` on a canvas turned `cameraRotation` (radians). Both turn the
+ * paper clockwise on screen by their angle, as a Diagram step's
+ * `rotationDeg` does: the figure on the canvas, the canvas on the screen.
+ */
+function figureTurnDeg(rotation: number, cameraRotation: number): number {
+  return wrapDegrees(radiansToDegrees(rotation + cameraRotation));
 }
 
 /**
@@ -247,8 +320,11 @@ export async function openFoldedFigureLayerOrder(
     return 'not-opened';
   }
   try {
+    const document = store.getState().oristudioCpDocument?.document;
     // The crease pattern it came from, out of however many the canvas holds.
-    const region = await foldedFigureRegion(store.getState().oristudioCpDocument?.document, figure);
+    const region = await foldedFigureRegion(document, figure);
+    // The sheet index its Held face row reads, so the row knows its sheet.
+    await ensureCpSheetIndex(document);
     const state = store.getState();
     // A crease edited or another document opened while the fold was read or
     // made: its Apply would be refused, so the dialog does not open.
@@ -257,11 +333,24 @@ export async function openFoldedFigureLayerOrder(
       return 'not-opened';
     }
     const shown = state.oristudioCpFoldedFigures.find((entry) => entry.id === id) ?? figure;
-    const request = foldedFigureLayerOrderRequest(shown, opening, editFigureView(state), region);
+    const row = selectHeldFaceRow(state, id);
+    const request = foldedFigureLayerOrderRequest(
+      shown,
+      opening,
+      editFigureView(state),
+      region,
+      row
+    );
     // From the flag's Review…: the dialog opens on the rows that need attention (D14).
-    const outcome = await openLayerOrderDialog(via === 'review' ? { ...request, review: true } : request);
+    const outcome = await openLayerOrderDialog(
+      via === 'review' ? { ...request, review: true } : request
+    );
     if (outcome.kind === 'applied') {
-      await applyFoldedFigureLayerOrder(id, outcome.applied, press, t, opening.refold, outcome.turnDeg);
+      await applyFoldedFigureLayerOrder(id, outcome.applied, press, t, {
+        refold: opening.refold,
+        turnDeg: outcome.turnDeg,
+        held: heldLandingOf(outcome),
+      });
     }
     // A stale figure with no record, its Apply untouched: the order a plain
     // Refold draws (the dialog opened on it), so the Apply is that Refold (D12),
@@ -280,24 +369,39 @@ export async function openFoldedFigureLayerOrder(
   }
 }
 
+/** What an Apply on a figure lands with besides its order ({@link applyFoldedFigureLayerOrder}). */
+export interface FoldedFigureApplyOptions {
+  /**
+   * The opening's, when the dialog was opened on creases that changed since
+   * the fold (D12): the one entry is the figure's refold too, "Refold with
+   * layer order".
+   */
+  refold?: OristudioCpFigureLayerOrderRefold;
+  /** The dialog's Rotate turned it: the figure lands turned so, in the same entry. */
+  turnDeg?: number;
+  /**
+   * The dialog's pin moved (`implementation-plans/hold-still-face.md`, build
+   * decision 8): the figure lands held by the face picked, its pose started
+   * over at the landing's own turn, and its sheet takes the spot, in the same
+   * entry (the store's `applyOristudioCpFigureLayerOrder`, `held`).
+   */
+  held?: OristudioCpHeldLanding;
+}
+
 /**
  * Commit an Apply on figure `id` as one undo entry, "Set layer order": a new
  * fold with the chosen order, the fold before kept by the entry, so an undo
  * shows the order it draws. The bracket holds that fold until the entry has
  * taken it (`foldedFigureGesture.ts`). Nothing, and why, when the crease
- * pattern changed or was replaced since `press`. With `refold`, the dialog
- * was opened on creases that changed since the fold (D12), and the one
- * entry is the figure's refold too: "Refold with layer order". With
- * `turnDeg`, the dialog's Rotate turned it: the figure lands turned so, in
- * the same entry.
+ * pattern changed or was replaced since `press`. What else it lands with:
+ * {@link FoldedFigureApplyOptions}.
  */
 export async function applyFoldedFigureLayerOrder(
   id: string,
   applied: LayerOrderApplied,
   press: FoldPress,
   t: TFunction,
-  refold?: OristudioCpFigureLayerOrderRefold,
-  turnDeg?: number
+  { refold, turnDeg, held }: FoldedFigureApplyOptions = {}
 ): Promise<boolean> {
   const done = await foldedFigureGesture.run(
     'verb',
@@ -307,13 +411,15 @@ export async function applyFoldedFigureLayerOrder(
     async () => {
       const landed = await useWorkspaceStore
         .getState()
-        .applyOristudioCpFigureLayerOrder(id, applied, press, refold ? { refold } : undefined);
-      if (landed && turnDeg !== undefined) turnFoldedFigureTo(id, turnDeg);
+        .applyOristudioCpFigureLayerOrder(id, applied, press, { refold, held });
+      // Held anew, it landed posed at its own turn already (D5).
+      if (landed && !held && turnDeg !== undefined) turnFoldedFigureTo(id, turnDeg);
       return landed;
     }
   );
   // Refused because the creases moved since the press: no fault, so a message.
-  if (done === false && foldPressMoved(press, useWorkspaceStore.getState())) sayLayerOrderPressRefusal('moved', t);
+  if (done === false && foldPressMoved(press, useWorkspaceStore.getState()))
+    sayLayerOrderPressRefusal('moved', t);
   return done === true;
 }
 
@@ -322,7 +428,12 @@ export async function applyFoldedFigureLayerOrder(
  * entry, "Rotate folded form", as the Rotation row's. Nothing, and why, when
  * the crease pattern changed or was replaced since `press`, as any Apply.
  */
-export async function turnFoldedFigureAsEntry(id: string, turnDeg: number, press: FoldPress, t: TFunction): Promise<boolean> {
+export async function turnFoldedFigureAsEntry(
+  id: string,
+  turnDeg: number,
+  press: FoldPress,
+  t: TFunction
+): Promise<boolean> {
   if (foldPressMoved(press, useWorkspaceStore.getState())) {
     sayLayerOrderPressRefusal('moved', t);
     return false;

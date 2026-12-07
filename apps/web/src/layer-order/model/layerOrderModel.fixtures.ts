@@ -21,6 +21,7 @@
 import type {
   LayerCarriedFacts,
   LayerChangedSpots,
+  LayerHoldPoses,
   LayerOpenFacts,
   LayerPosition,
   LayerSidesStacks,
@@ -52,10 +53,26 @@ export function sidesOf(front: readonly (readonly number[])[]): LayerSidesStacks
   return { front: stacksOf(front), back: stacksOf(front.map((spot) => [...spot].reverse())) };
 }
 
-export const SPOTS: readonly (readonly number[])[] = [[0, 1], [0, 1, 2], [2, 3], [4], [4, 5], [3], [6]];
+export const SPOTS: readonly (readonly number[])[] = [
+  [0, 1],
+  [0, 1, 2],
+  [2, 3],
+  [4],
+  [4, 5],
+  [3],
+  [6],
+];
 
 /** The order on screen after the fixture's preview of 2 in front of 0, from the front. */
-export const SPOTS_TWO_OVER_ZERO: readonly (readonly number[])[] = [[0, 1], [2, 0, 1], [2, 3], [4], [4, 5], [3], [6]];
+export const SPOTS_TWO_OVER_ZERO: readonly (readonly number[])[] = [
+  [0, 1],
+  [2, 0, 1],
+  [2, 3],
+  [4],
+  [4, 5],
+  [3],
+  [6],
+];
 
 /** The order the engine would say for `spots`, packed: a stand-in, the same for the same stacks (`layer_order`). */
 export function orderOf(spots: readonly (readonly number[])[]): Uint8Array {
@@ -84,11 +101,14 @@ export function openFactsOf(overrides: Partial<LayerOpenFacts> = {}): LayerOpenF
     constraints: [],
     restore: null,
     letterOrder: Array.from({ length: faces }, (_, face) => face),
+    holds: null,
     ...overrides,
   };
 }
 
-export function carried(overrides: Partial<LayerCarriedFacts> & Pick<LayerCarriedFacts, 'index'>): LayerCarriedFacts {
+export function carried(
+  overrides: Partial<LayerCarriedFacts> & Pick<LayerCarriedFacts, 'index'>
+): LayerCarriedFacts {
   return {
     status: { status: 'intact' },
     subject: 0,
@@ -101,7 +121,12 @@ export function carried(overrides: Partial<LayerCarriedFacts> & Pick<LayerCarrie
   };
 }
 
-export function count(front: number, back: number, orders: number, done = true): LayerSolutionCount {
+export function count(
+  front: number,
+  back: number,
+  orders: number,
+  done = true
+): LayerSolutionCount {
   return {
     front: { n: front, exact: done },
     back: { n: back, exact: done },
@@ -123,13 +148,57 @@ export const INIT: LayerOrderDialogInit = {
   at: 1_000,
 };
 
+/** A spot inside face `face`, as a pin pick holds it. */
+export const holdSpot = (face: number) => ({ x: face + 0.5, y: 0.5 });
+
+/**
+ * Each face's pose held still, as an open works them out for a host that
+ * offers the Hold still pin: faces 0, 2, 4 and 6 show their front from the
+ * front, as `FRONT_UP` says; face 5 has no ring, so no pose.
+ */
+export const HOLDS: LayerHoldPoses = [
+  { side: 'front', paneTurnDeg: 0, spot: holdSpot(0) },
+  { side: 'back', paneTurnDeg: 90, spot: holdSpot(1) },
+  { side: 'front', paneTurnDeg: 270, spot: holdSpot(2) },
+  { side: 'back', paneTurnDeg: 180, spot: holdSpot(3) },
+  { side: 'front', paneTurnDeg: 0, spot: holdSpot(4) },
+  null,
+  { side: 'front', paneTurnDeg: 45, spot: holdSpot(6) },
+];
+
+/**
+ * An Edit figure's pin, on a canvas camera turned 30°: the fold holds face
+ * 0 by no saved spot, the look's turn is the camera's, and so is the rest
+ * turn of a fold it holds anew, shown from its front (D5). It opens let go.
+ */
+export const PIN: Partial<LayerOrderDialogInit> = {
+  hold: { face: 0, spot: null, restTurnDeg: 30, restSide: 'front', armed: false },
+  side: 'front',
+  turnDeg: 30,
+};
+
+/**
+ * A Fold import's pin, for a sequence that starts from the back: the host
+ * shows the sheet from its back at 30°, and so shows a fold it holds anew
+ * (`LayerOrderHeld.restSide`). Face 0, held, shows its front from the
+ * session's front, so the dialog opens as a pick of it would pose it.
+ */
+export const BACK_PIN: Partial<LayerOrderDialogInit> = {
+  hold: { face: 0, spot: null, restTurnDeg: 30, restSide: 'back', armed: false },
+  side: 'back',
+  turnDeg: 30,
+};
+
 /** A run of the reducer: the state now, and every effect asked for on the way. */
 export interface Played {
   readonly state: LayerOrderDialogState;
   readonly effects: readonly LayerOrderEffect[];
 }
 
-export function play(from: LayerOrderStep | LayerOrderDialogState, ...actions: LayerOrderAction[]): Played {
+export function play(
+  from: LayerOrderStep | LayerOrderDialogState,
+  ...actions: LayerOrderAction[]
+): Played {
   let state = 'state' in from ? from.state : from;
   const effects: LayerOrderEffect[] = 'state' in from ? [...from.effects] : [];
   for (const action of actions) {
@@ -149,7 +218,9 @@ export function effectsOf<T extends LayerOrderEffect['type']>(
   effects: readonly LayerOrderEffect[],
   type: T
 ): Extract<LayerOrderEffect, { type: T }>[] {
-  return effects.filter((effect): effect is Extract<LayerOrderEffect, { type: T }> => effect.type === type);
+  return effects.filter(
+    (effect): effect is Extract<LayerOrderEffect, { type: T }> => effect.type === type
+  );
 }
 
 export function lastOf<T extends LayerOrderEffect['type']>(
@@ -157,12 +228,16 @@ export function lastOf<T extends LayerOrderEffect['type']>(
   type: T
 ): Extract<LayerOrderEffect, { type: T }> {
   const found = effectsOf(effects, type);
-  if (found.length === 0) throw new Error(`no ${type} effect among ${effects.map((e) => e.type).join(', ')}`);
+  if (found.length === 0)
+    throw new Error(`no ${type} effect among ${effects.map((e) => e.type).join(', ')}`);
   return found[found.length - 1]!;
 }
 
 /** The dialog opened on `facts`: init, then the open's answer. */
-export function opened(facts: LayerOpenFacts = openFactsOf(), init: Partial<LayerOrderDialogInit> = {}): Played {
+export function opened(
+  facts: LayerOpenFacts = openFactsOf(),
+  init: Partial<LayerOrderDialogInit> = {}
+): Played {
   const start = initLayerOrderDialog({ ...INIT, ...init });
   const open = lastOf(start.effects, 'open');
   return play(start, { type: 'opened', request: open.request, facts });
@@ -178,7 +253,12 @@ export function picked(state: LayerOrderDialogState, subject: number, object: nu
 }
 
 /** Answer the last preview asked for as fitting, with `token`. */
-export function fits(played: Played, token = 7, spots = SPOTS_TWO_OVER_ZERO, changed = changedSpots([1], [1])): Played {
+export function fits(
+  played: Played,
+  token = 7,
+  spots = SPOTS_TWO_OVER_ZERO,
+  changed = changedSpots([1], [1])
+): Played {
   const preview = lastOf(played.effects, 'preview');
   return play(played.state, {
     type: 'previewed',
@@ -198,7 +278,13 @@ export function commits(
   return play(played.state, {
     type: 'committed',
     request: commit.request,
-    facts: { verdict: 'committed', changed, stacks: sidesOf(spots), openPairs, order: orderOf(spots) },
+    facts: {
+      verdict: 'committed',
+      changed,
+      stacks: sidesOf(spots),
+      openPairs,
+      order: orderOf(spots),
+    },
   });
 }
 
@@ -212,7 +298,13 @@ export function steps(
   return play(played.state, {
     type: 'stepped',
     request: lastOf(played.effects, 'step').request,
-    facts: { verdict: 'moved', changed, position: at, stacks: sidesOf(spots), order: orderOf(spots) },
+    facts: {
+      verdict: 'moved',
+      changed,
+      position: at,
+      stacks: sidesOf(spots),
+      order: orderOf(spots),
+    },
   });
 }
 
@@ -229,7 +321,9 @@ export function trashOf(state: LayerOrderDialogState, id: number): LayerOrderAct
 }
 
 /** Open, pick 2 in front of 0, preview it fitting, Add it, and land the commit: one committed row, `[2, 0, 1]`. */
-export function withOneConstraint(openPairsAfter: Uint32Array = Uint32Array.of(2, 3, 4, 5)): Played {
+export function withOneConstraint(
+  openPairsAfter: Uint32Array = Uint32Array.of(2, 3, 4, 5)
+): Played {
   const added = play(fits(picked(opened().state, 2, 0)).state, { type: 'add' });
   return commits(added, openPairsAfter, SPOTS_TWO_OVER_ZERO);
 }

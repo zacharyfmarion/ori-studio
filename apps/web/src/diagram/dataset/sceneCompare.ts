@@ -90,7 +90,11 @@ function within(a: PaperItem, b: PaperItem, tolerance: number): boolean {
 }
 
 /** Items of `after` matched to `before`'s within `tolerance`, whatever their order; how many found no match. */
-function unmatchedIgnoringOrder(before: readonly PaperItem[], after: readonly PaperItem[], tolerance: number): number {
+function unmatchedIgnoringOrder(
+  before: readonly PaperItem[],
+  after: readonly PaperItem[],
+  tolerance: number
+): number {
   // Bucketed by label and a coarse cell of the first point, searching the
   // neighbouring cells too, so a point snapped across a cell edge is found.
   const cell = Math.max(tolerance * 16, 1e-6);
@@ -128,7 +132,10 @@ function unmatchedIgnoringOrder(before: readonly PaperItem[], after: readonly Pa
 export function compareScenes(before: PaperScene, after: PaperScene): SceneChange {
   const a = before.items;
   const b = after.items;
-  if (a.length === b.length && a.every((item, index) => JSON.stringify(item) === JSON.stringify(b[index]))) {
+  if (
+    a.length === b.length &&
+    a.every((item, index) => JSON.stringify(item) === JSON.stringify(b[index]))
+  ) {
     return { kind: 'same' };
   }
   const countsBefore = sceneCounts(before);

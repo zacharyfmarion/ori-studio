@@ -26,12 +26,18 @@ import type { LayerOrderPanesProps } from './LayerOrderDialogFrame';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** The renderer, stubbed whole, keeping what each channel was last handed per canvas. */
-const channels = vi.hoisted(() => ({ last: new Map<HTMLCanvasElement, Map<string, unknown>>(), fits: 0 }));
+const channels = vi.hoisted(() => ({
+  last: new Map<HTMLCanvasElement, Map<string, unknown>>(),
+  fits: 0,
+}));
 vi.mock('../../cp-workspace/renderer/reglRenderer', () => ({
   createReglRenderer: (canvas: HTMLCanvasElement) => {
     const mine = new Map<string, unknown>();
     channels.last.set(canvas, mine);
-    return new Proxy({}, { get: (_target, key: string) => (value: unknown) => mine.set(key, value) });
+    return new Proxy(
+      {},
+      { get: (_target, key: string) => (value: unknown) => mine.set(key, value) }
+    );
   },
 }));
 vi.mock('../../cp-workspace/renderer/webglSupport', async (importOriginal) => ({
@@ -43,7 +49,13 @@ const { LayerOrderPanes } = await import('./LayerOrderPanes');
 
 const VIEWPORT = { left: 0, top: 0, width: 400, height: 400 };
 
-const segment = (color: string, ax: number, ay: number, bx: number, by: number): OristudioCpLineSegment => ({
+const segment = (
+  color: string,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): OristudioCpLineSegment => ({
   a: { x: ax, y: ay },
   b: { x: bx, y: by },
   active: 'INACTIVE_0',
@@ -147,26 +159,42 @@ afterEach(() => {
 
 function render(props: Partial<LayerOrderPanesProps> = {}) {
   act(() =>
-    root.render(<LayerOrderPanes status={READY} phonePane={null} request={REQUEST} letters={LETTERS} {...props} />)
+    root.render(
+      <LayerOrderPanes
+        status={READY}
+        phonePane={null}
+        request={REQUEST}
+        letters={LETTERS}
+        {...props}
+      />
+    )
   );
 }
 
 const canvasOf = (pane: 'pattern' | 'folded') =>
   host.querySelector<HTMLCanvasElement>(`[data-testid="layer-order-${pane}-canvas"]`);
 const lettersOn = (pane: 'pattern' | 'folded') =>
-  [...host.querySelectorAll<HTMLElement>(`[data-layer-order-marks="${pane}"] [data-layer-order-letter]`)].map((chip) => ({
+  [
+    ...host.querySelectorAll<HTMLElement>(
+      `[data-layer-order-marks="${pane}"] [data-layer-order-letter]`
+    ),
+  ].map((chip) => ({
     letter: chip.dataset.layerOrderLetter,
     tone: chip.dataset.tone,
     under: chip.dataset.under !== undefined,
   }));
 const ringsOn = (pane: 'pattern' | 'folded') =>
-  [...host.querySelectorAll<SVGElement>(`[data-layer-order-marks="${pane}"] [data-layer-order-ring]`)].map((ring) =>
-    Number(ring.dataset.layerOrderRing)
-  );
+  [
+    ...host.querySelectorAll<SVGElement>(
+      `[data-layer-order-marks="${pane}"] [data-layer-order-ring]`
+    ),
+  ].map((ring) => Number(ring.dataset.layerOrderRing));
 
 /** The centre of a face's letter on a pane: where its spot lands on the canvas. */
 function letterAt(pane: 'pattern' | 'folded', letter: string): { x: number; y: number } {
-  const chip = host.querySelector<HTMLElement>(`[data-layer-order-marks="${pane}"] [data-layer-order-letter="${letter}"]`);
+  const chip = host.querySelector<HTMLElement>(
+    `[data-layer-order-marks="${pane}"] [data-layer-order-letter="${letter}"]`
+  );
   if (!chip) throw new Error(`no ${letter} on the ${pane} pane`);
   return {
     x: Number.parseFloat(chip.style.left) + Number.parseFloat(chip.style.width) / 2,
@@ -175,7 +203,15 @@ function letterAt(pane: 'pattern' | 'folded', letter: string): { x: number; y: n
 }
 
 const pointer = (type: string, x: number, y: number, pointerType = 'mouse', shiftKey = false) =>
-  new PointerEvent(type, { pointerId: 1, pointerType, button: 0, clientX: x, clientY: y, bubbles: true, shiftKey });
+  new PointerEvent(type, {
+    pointerId: 1,
+    pointerType,
+    button: 0,
+    clientX: x,
+    clientY: y,
+    bubbles: true,
+    shiftKey,
+  });
 
 /** Let the frames asked for run. */
 function runFrames() {
@@ -184,7 +220,12 @@ function runFrames() {
   });
 }
 
-function press(canvas: HTMLCanvasElement, at: { x: number; y: number }, pointerType = 'mouse', shiftKey = false) {
+function press(
+  canvas: HTMLCanvasElement,
+  at: { x: number; y: number },
+  pointerType = 'mouse',
+  shiftKey = false
+) {
   act(() => {
     canvas.dispatchEvent(pointer('pointerdown', at.x, at.y, pointerType, shiftKey));
     canvas.dispatchEvent(pointer('pointerup', at.x, at.y, pointerType, shiftKey));
@@ -196,7 +237,13 @@ const B = LETTERS.faceOf('B')!;
 const C = LETTERS.faceOf('C')!;
 
 /** A subject and two objects picked (D21), every other face of it on offer. */
-const PICKED: LayerFaceMarks = { ...NO_FACE_MARKS, picking: 'object', pickable: [B, C], subject: A, objects: [B, C] };
+const PICKED: LayerFaceMarks = {
+  ...NO_FACE_MARKS,
+  picking: 'object',
+  pickable: [B, C],
+  subject: A,
+  objects: [B, C],
+};
 
 describe('the Layer order panes', () => {
   it('while the session opens: the crease pattern at once, the folded figure loading', () => {
@@ -217,10 +264,16 @@ describe('the Layer order panes', () => {
       'Crease pattern view',
       'Folded figure view',
     ]);
-    expect(allByRole(host, 'button').filter((button) => button.getAttribute('aria-label') === 'Fit both views')).toHaveLength(2);
+    expect(
+      allByRole(host, 'button').filter(
+        (button) => button.getAttribute('aria-label') === 'Fit both views'
+      )
+    ).toHaveLength(2);
     expect(byRole(host, 'button', 'Reset the folded figure zoom').textContent).toMatch(/%$/);
     // The folded figure is the shared painter's, on the folded channel.
-    const folded = channels.last.get(canvasOf('folded')!)?.get('setFolded') as { fills: { count: number } };
+    const folded = channels.last.get(canvasOf('folded')!)?.get('setFolded') as {
+      fills: { count: number };
+    };
     expect(folded.fills.count).toBeGreaterThan(0);
   });
 
@@ -232,13 +285,92 @@ describe('the Layer order panes', () => {
     expect(queryByRole(crease, 'button', 'Rotate Left')).toBeNull();
     expect(queryByRole(crease, 'button', 'Rotate Right')).toBeNull();
     const labels = allByRole(folded, 'button').map((button) => button.getAttribute('aria-label'));
-    expect(labels.slice(labels.indexOf('Fit both views'))).toEqual(['Fit both views', 'Rotate Left', 'Rotate Right']);
+    expect(labels.slice(labels.indexOf('Fit both views'))).toEqual([
+      'Fit both views',
+      'Rotate Left',
+      'Rotate Right',
+    ]);
     act(() => byRole(folded, 'button', 'Rotate Left').click());
     act(() => byRole(folded, 'button', 'Rotate Right').click());
     expect(onTurn.mock.calls).toEqual([['left'], ['right']]);
     // Nothing listening, nothing offered.
     render({ onTurn: undefined });
     expect(queryByRole(host, 'button', 'Rotate Left')).toBeNull();
+  });
+
+  describe('the Hold still pin (D2–D4)', () => {
+    const HOLD = { armed: false, enabled: true };
+    const TIP = 'Pick the face that stays put';
+
+    it('sits on the crease pattern’s bar after Fit, for a host that offers it; the folded figure’s has none', () => {
+      const onHoldToggle = vi.fn();
+      render({ onHoldToggle, hold: HOLD });
+      const crease = byRole(host, 'toolbar', 'Crease pattern view');
+      const labels = allByRole(crease, 'button').map((button) => button.getAttribute('aria-label'));
+      expect(labels.slice(labels.indexOf('Fit both views'))).toEqual([
+        'Fit both views',
+        'Hold still',
+      ]);
+      expect(
+        queryByRole(byRole(host, 'toolbar', 'Folded figure view'), 'button', 'Hold still')
+      ).toBeNull();
+      const pin = byRole(crease, 'button', 'Hold still');
+      expect(pin.getAttribute('aria-pressed')).toBe('false');
+      act(() => pin.click());
+      expect(onHoldToggle).toHaveBeenCalledTimes(1);
+    });
+
+    it('pressed, it says so, with its tip above the bar; let go, the tip goes', () => {
+      const onHoldToggle = vi.fn();
+      render({ onHoldToggle, hold: HOLD });
+      expect(queryByRole(host, 'status', TIP)).toBeNull();
+      render({ onHoldToggle, hold: { ...HOLD, armed: true } });
+      expect(byRole(host, 'button', 'Hold still').getAttribute('aria-pressed')).toBe('true');
+      const tip = byRole(host, 'status', TIP);
+      // Above the crease pattern's bar, not inside it.
+      expect(byRole(host, 'region', 'Crease pattern').contains(tip)).toBe(true);
+      expect(byRole(host, 'toolbar', 'Crease pattern view').contains(tip)).toBe(false);
+      render({ onHoldToggle, hold: HOLD });
+      expect(queryByRole(host, 'status', TIP)).toBeNull();
+    });
+
+    it('waits, disabled, until there is a figure to hold', () => {
+      render({ onHoldToggle: vi.fn(), hold: { armed: false, enabled: false } });
+      expect((byRole(host, 'button', 'Hold still') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('is not offered without a listener or the host’s pin, nor on a phone, which has no bars', () => {
+      render({ hold: HOLD });
+      expect(queryByRole(host, 'button', 'Hold still')).toBeNull();
+      render({ onHoldToggle: vi.fn() });
+      expect(queryByRole(host, 'button', 'Hold still')).toBeNull();
+      render({ onHoldToggle: vi.fn(), hold: HOLD, phonePane: 'crease' });
+      expect(queryByRole(host, 'button', 'Hold still')).toBeNull();
+    });
+
+    const dotOn = (pane: 'pattern' | 'folded') =>
+      host.querySelector<SVGCircleElement>(
+        `[data-layer-order-marks="${pane}"] [data-layer-order-held]`
+      );
+
+    it('dots the face held on the crease pattern alone, in its middle', () => {
+      render({ held: { face: A } });
+      const middle = dotOn('pattern');
+      expect(middle?.dataset.layerOrderHeld).toBe(String(A));
+      expect(dotOn('folded')).toBeNull();
+      render({ held: null });
+      expect(dotOn('pattern')).toBeNull();
+    });
+
+    it('reads the folded figure’s side from the held face’s front', () => {
+      const label = () => canvasOf('folded')!.getAttribute('aria-label');
+      render({
+        view: { side: 'back', xray: false, undecided: false, turnDeg: 0, turnedOver: true },
+      });
+      expect(label()).toMatch(/^The folded figure from the front\./);
+      render({ view: { side: 'back', xray: false, undecided: false, turnDeg: 0 } });
+      expect(label()).toMatch(/^The folded figure from the back\./);
+    });
   });
 
   it('draws the folded figure at the view’s turn, its letters with it; the crease pattern never turns', () => {
@@ -262,7 +394,11 @@ describe('the Layer order panes', () => {
   it('a subject and two objects: lettered and ringed on both panes, tinted under the creases and over the paper', () => {
     render({ marks: PICKED });
     for (const pane of ['pattern', 'folded'] as const) {
-      expect(lettersOn(pane).map(({ letter, tone }) => `${letter} ${tone}`).sort()).toEqual(['A pick', 'B pick', 'C pick']);
+      expect(
+        lettersOn(pane)
+          .map(({ letter, tone }) => `${letter} ${tone}`)
+          .sort()
+      ).toEqual(['A pick', 'B pick', 'C pick']);
       expect(ringsOn(pane).sort()).toEqual([A, B, C].sort());
     }
     // B is buried on the front: its chip is the quieter one.
@@ -277,7 +413,9 @@ describe('the Layer order panes', () => {
     render({ marks: { ...PICKED, clash: [C] } });
     const c = lettersOn('pattern').find(({ letter }) => letter === 'C');
     expect(c?.tone).toBe('danger');
-    const chip = host.querySelector('[data-layer-order-marks="pattern"] [data-layer-order-letter="C"]');
+    const chip = host.querySelector(
+      '[data-layer-order-marks="pattern"] [data-layer-order-letter="C"]'
+    );
     expect(chip?.children.length).toBe(1);
   });
 
@@ -287,12 +425,22 @@ describe('the Layer order panes', () => {
     const onEmptyPaper = vi.fn();
     render({ marks: PICKED, onFacePicked, onEmptyPaper });
     press(canvasOf('folded')!, letterAt('folded', 'C'));
-    expect(onFacePicked).toHaveBeenLastCalledWith({ face: C, origin: 'folded', input: 'pointer', shift: false });
+    expect(onFacePicked).toHaveBeenLastCalledWith({
+      face: C,
+      origin: 'folded',
+      input: 'pointer',
+      shift: false,
+    });
     // A tap's pick waits out the double-tap window.
     press(canvasOf('pattern')!, letterAt('pattern', 'A'), 'touch');
     expect(onFacePicked).toHaveBeenCalledTimes(1);
     act(() => vi.advanceTimersByTime(DOUBLE_TAP_MS));
-    expect(onFacePicked).toHaveBeenLastCalledWith({ face: A, origin: 'pattern', input: 'tap', shift: false });
+    expect(onFacePicked).toHaveBeenLastCalledWith({
+      face: A,
+      origin: 'pattern',
+      input: 'tap',
+      shift: false,
+    });
     press(canvasOf('pattern')!, { x: 2, y: 2 });
     expect(onEmptyPaper).toHaveBeenLastCalledWith({ origin: 'pattern', input: 'pointer' });
   });
@@ -302,20 +450,35 @@ describe('the Layer order panes', () => {
     const onFacePicked = vi.fn();
     render({ marks: PICKED, onFacePicked });
     press(canvasOf('folded')!, letterAt('folded', 'C'), 'mouse', true);
-    expect(onFacePicked).toHaveBeenLastCalledWith({ face: C, origin: 'folded', input: 'pointer', shift: true });
+    expect(onFacePicked).toHaveBeenLastCalledWith({
+      face: C,
+      origin: 'folded',
+      input: 'pointer',
+      shift: true,
+    });
     // Shift let go before the release: a plain click.
     const at = letterAt('pattern', 'A');
     act(() => {
       canvasOf('pattern')!.dispatchEvent(pointer('pointerdown', at.x, at.y, 'mouse', true));
       canvasOf('pattern')!.dispatchEvent(pointer('pointerup', at.x, at.y, 'mouse', false));
     });
-    expect(onFacePicked).toHaveBeenLastCalledWith({ face: A, origin: 'pattern', input: 'pointer', shift: false });
+    expect(onFacePicked).toHaveBeenLastCalledWith({
+      face: A,
+      origin: 'pattern',
+      input: 'pointer',
+      shift: false,
+    });
     // A tap made with Shift held (a keyboard on a tablet) keeps it through the double-tap wait.
     press(canvasOf('folded')!, letterAt('folded', 'A'), 'touch', true);
     // A press without Shift meanwhile, on empty paper of the same pane, changes nothing for it.
     press(canvasOf('folded')!, { x: 2, y: 2 });
     act(() => vi.advanceTimersByTime(DOUBLE_TAP_MS));
-    expect(onFacePicked).toHaveBeenLastCalledWith({ face: A, origin: 'folded', input: 'tap', shift: true });
+    expect(onFacePicked).toHaveBeenLastCalledWith({
+      face: A,
+      origin: 'folded',
+      input: 'tap',
+      shift: true,
+    });
   });
 
   it('two taps far apart are two picks, the first sent as the second comes', () => {
@@ -349,10 +512,17 @@ describe('the Layer order panes', () => {
     expect(onFaceHovered).toHaveBeenLastCalledWith({ face: C, origin: 'folded', input: 'tap' });
     expect(onFacePicked).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(DOUBLE_TAP_MS));
-    expect(onFacePicked).toHaveBeenCalledWith({ face: C, origin: 'folded', input: 'tap', shift: false });
+    expect(onFacePicked).toHaveBeenCalledWith({
+      face: C,
+      origin: 'folded',
+      input: 'tap',
+      shift: false,
+    });
     expect(onFaceHovered).toHaveBeenLastCalledWith({ face: null, origin: 'folded', input: 'tap' });
     // The pick first, then the hover it ends.
-    expect(onFacePicked.mock.invocationCallOrder[0]!).toBeLessThan(onFaceHovered.mock.invocationCallOrder.at(-1)!);
+    expect(onFacePicked.mock.invocationCallOrder[0]!).toBeLessThan(
+      onFaceHovered.mock.invocationCallOrder.at(-1)!
+    );
   });
 
   it('draws the pointer’s tint under the creases on the crease pattern, over the paper on the folded figure', () => {
@@ -434,7 +604,13 @@ describe('the Layer order panes', () => {
   });
 
   it('refused or lost: the crease pattern alone; a face the refusal names marked in danger', () => {
-    render({ status: { kind: 'refused', refusal: { code: 'source_non_convex_face', face: B }, limits: LIMITS } });
+    render({
+      status: {
+        kind: 'refused',
+        refusal: { code: 'source_non_convex_face', face: B },
+        limits: LIMITS,
+      },
+    });
     expect(canvasOf('folded')).toBeNull();
     expect(lettersOn('pattern')).toEqual([{ letter: 'B', tone: 'danger', under: false }]);
     render({ status: { kind: 'lost', cause: 'failed', limits: LIMITS }, phonePane: 'folded' });
@@ -480,7 +656,11 @@ describe('the Layer order panes', () => {
       act(() => byRole(host, 'button', 'Zoom in the folded figure').click());
       act(() => byRole(host, 'button', 'Zoom in the crease pattern').click());
       runFrames();
-      act(() => allByRole(host, 'button').find((button) => button.getAttribute('aria-label') === 'Fit both views')!.click());
+      act(() =>
+        allByRole(host, 'button')
+          .find((button) => button.getAttribute('aria-label') === 'Fit both views')!
+          .click()
+      );
       runFrames();
     };
 
@@ -502,12 +682,20 @@ describe('the Layer order panes', () => {
       // The strip sits in a document whose aux lines run across another pattern far off.
       const far = segment('Cyan3', 900, 900, 980, 940);
       const own = segment('Cyan3', 0, 5, 40, 5);
-      const strokes = () => (channels.last.get(canvasOf('pattern')!)?.get('setStrokes') as { count: number }).count;
+      const strokes = () =>
+        (channels.last.get(canvasOf('pattern')!)?.get('setStrokes') as { count: number }).count;
       const inDocument = { ...REQUEST, source: { ...REQUEST.source, auxSegments: [own, far] } };
       render({ request: inDocument });
       const withEvery = strokes();
       // The region's paper is its sheet, 40 by 80 here: a margin below the strip.
-      const paper = [[{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 80 }, { x: 0, y: 80 }]];
+      const paper = [
+        [
+          { x: 0, y: 0 },
+          { x: 40, y: 0 },
+          { x: 40, y: 80 },
+          { x: 0, y: 80 },
+        ],
+      ];
       act(() => root.unmount());
       root = createRoot(host);
       render({ request: { ...inDocument, region: { paper, auxSegments: [own] } } });
@@ -518,9 +706,13 @@ describe('the Layer order panes', () => {
 
   it('X-ray draws every layer see-through, the buried ones too', () => {
     render();
-    const opaque = channels.last.get(canvasOf('folded')!)?.get('setFolded') as { fills: { count: number; color: Float32Array } };
+    const opaque = channels.last.get(canvasOf('folded')!)?.get('setFolded') as {
+      fills: { count: number; color: Float32Array };
+    };
     render({ view: { side: 'front', xray: true, undecided: false, turnDeg: 0 } });
-    const xray = channels.last.get(canvasOf('folded')!)?.get('setFolded') as { fills: { count: number; color: Float32Array } };
+    const xray = channels.last.get(canvasOf('folded')!)?.get('setFolded') as {
+      fills: { count: number; color: Float32Array };
+    };
     expect(xray.fills.count).toBeGreaterThan(opaque.fills.count);
     expect(xray.fills.color[3]).toBeCloseTo(1 - 0.4 ** (1 / 3), 5);
   });

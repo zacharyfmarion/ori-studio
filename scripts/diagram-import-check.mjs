@@ -20,9 +20,13 @@ await page.routeWebSocket('**', () => {}); // Freeze HMR while measuring an in-f
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 try {
-  await page.goto(process.env.ORI_IMPORT_URL ?? 'http://localhost:5237/', { waitUntil: 'networkidle' });
+  await page.goto(process.env.ORI_IMPORT_URL ?? 'http://localhost:5237/', {
+    waitUntil: 'networkidle',
+  });
   await page.getByRole('button', { name: 'Create a CP' }).click();
-  await page.waitForFunction(() => Boolean(window.__treemakerWorkspaceStore?.getState().oristudioCpDocument));
+  await page.waitForFunction(() =>
+    Boolean(window.__treemakerWorkspaceStore?.getState().oristudioCpDocument)
+  );
   await page.evaluate(async () => {
     window.__importModules = {
       commands: await import('/src/commands/menuActions.ts'),
@@ -60,7 +64,7 @@ try {
       document.querySelector('[role=dialog]')?.textContent?.includes('Steps added:') ||
       document.querySelector('[role=dialog] [role=alert]'),
     {},
-    { timeout: 1800000 },
+    { timeout: 1800000 }
   );
   const alert = await page.locator('[role=dialog] [role=alert]').allTextContents();
   if (alert.length) throw new Error(alert.join(' '));
@@ -69,7 +73,7 @@ try {
   if (cdp)
     await writeFile(
       'artifacts/diagram-import/import.cpuprofile',
-      JSON.stringify((await cdp.send('Profiler.stop')).profile),
+      JSON.stringify((await cdp.send('Profiler.stop')).profile)
     );
 
   await page.screenshot({ path: 'artifacts/diagram-import/result.png', timeout: 180000 });
@@ -90,7 +94,9 @@ try {
       segments: s.oristudioCpDocument.document.crease_pattern.line_segments.length,
       failed: s.diagram.steps.filter((x) => x.importStatus === 'failed').length,
       pending: s.diagram.steps.filter((x) => x.importStatus === 'pending').length,
-      wireframes: s.diagram.steps.filter((x) => x.source?.render?.mode === 'folded-flat' && x.picture?.kind === 'fixed').length,
+      wireframes: s.diagram.steps.filter(
+        (x) => x.source?.render?.mode === 'folded-flat' && x.picture?.kind === 'fixed'
+      ).length,
       readOnly: read?.readOnly,
       readSteps: read?.document.steps.length,
       unknownSteps: read?.document.steps.filter((x) => x.unknown).length,
@@ -130,12 +136,22 @@ try {
               const box = card.getBoundingClientRect();
               return box.bottom > viewport.top && box.top < viewport.bottom;
             });
-            if (visible.length && visible.every((card) => card.querySelector('canvas[data-picture-preview]:not([hidden])'))) {
+            if (
+              visible.length &&
+              visible.every((card) =>
+                card.querySelector('canvas[data-picture-preview]:not([hidden])')
+              )
+            ) {
               readyAtMs = now - start;
             }
           }
         }
-        samples.push({ position, maxFrameMs, readyAtMs, mountedCards: grid.querySelectorAll('[role=option]').length });
+        samples.push({
+          position,
+          maxFrameMs,
+          readyAtMs,
+          mountedCards: grid.querySelectorAll('[role=option]').length,
+        });
       }
       return samples;
     });
@@ -150,11 +166,16 @@ try {
     const sheets = await ensureCpSheetIndex(s.oristudioCpDocument.document);
     const statuses = s.diagram.steps
       .filter((step) => step.source?.kind === 'cp')
-      .map((step) => linkStatus(step.source, s.oristudioCpDocument.document, sheets));
+      .map((step) =>
+        linkStatus(step.source, s.oristudioCpDocument.document, sheets, s.oristudioCpHeldSpots)
+      );
     return {
       ms: performance.now() - at,
       ready: !!sheets,
-      statuses: statuses.reduce((counts, status) => ({ ...counts, [status]: (counts[status] ?? 0) + 1 }), {}),
+      statuses: statuses.reduce(
+        (counts, status) => ({ ...counts, [status]: (counts[status] ?? 0) + 1 }),
+        {}
+      ),
     };
   });
   result.coldSheetIndex = links;
@@ -201,9 +222,11 @@ try {
   await page.evaluate(async () => {
     await window.__importModules.commands.handleMenuAction('view.edit');
   });
-  await page.screenshot({ path: 'artifacts/diagram-import/edit.png', timeout: 60000 }).catch((e) => {
-    result.editScreenshotError = e.message;
-  });
+  await page
+    .screenshot({ path: 'artifacts/diagram-import/edit.png', timeout: 60000 })
+    .catch((e) => {
+      result.editScreenshotError = e.message;
+    });
   await writeFile('artifacts/diagram-import/result.json', JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2));
 } finally {

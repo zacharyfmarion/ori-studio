@@ -15,7 +15,11 @@ import type {
 import type { FoldEngineCrashCause } from '../engine/foldEngineTrap';
 import { foldStateFingerprint } from '../document/foldDigest';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
-import { createFoldSequence, SQUARE_PAPER, type FoldIdFactory } from '../document/foldSequenceDocument';
+import {
+  createFoldSequence,
+  SQUARE_PAPER,
+  type FoldIdFactory,
+} from '../document/foldSequenceDocument';
 import { appendFoldStep, type FoldStepDraft } from '../document/foldSequenceEdits';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
@@ -41,7 +45,8 @@ import type {
 
 /** Let every queued promise reaction run, and the timers they set. */
 export async function settle(rounds = 5): Promise<void> {
-  for (let round = 0; round < rounds; round += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let round = 0; round < rounds; round += 1)
+    await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 // ---------------------------------------------------------------------------
@@ -147,7 +152,12 @@ const fingerprintOf = (trail: readonly string[]) =>
   foldStateFingerprint({ keys: trail.map((label, k) => `${k}:${label}`) });
 
 /** States that are the labels of the steps that landed them: a step's state is its path, as the engine's is. */
-export function fakeFoldEngine({ refuse, fail, compound, report: plain }: FakeFoldEngineOptions = {}): FakeFoldEngine {
+export function fakeFoldEngine({
+  refuse,
+  fail,
+  compound,
+  report: plain,
+}: FakeFoldEngineOptions = {}): FakeFoldEngine {
   const states = new Map<number, readonly string[]>();
   const log: string[] = [];
   let next = 0;
@@ -186,7 +196,8 @@ export function fakeFoldEngine({ refuse, fail, compound, report: plain }: FakeFo
     if (code) return refused(code);
     const trail = [...parent, foldOpLabel(op)];
     const folded = compound?.(op) ?? null;
-    const report = op.kind === 'turn' || op.kind === 'rotate' || folded ? null : { ...REPORT, ...plain?.(op) };
+    const report =
+      op.kind === 'turn' || op.kind === 'rotate' || folded ? null : { ...REPORT, ...plain?.(op) };
     return {
       status: 'ok' as const,
       state: land(trail),
@@ -203,7 +214,12 @@ export function fakeFoldEngine({ refuse, fail, compound, report: plain }: FakeFo
     sheet(paper) {
       log.push('sheet');
       const trail = [`sheet:${paper.shape.kind}:${paper.startSide ?? 'front'}`];
-      return { status: 'ok', state: land(trail), summary: summaryOf(trail), fingerprint: fingerprintOf(trail) };
+      return {
+        status: 'ok',
+        state: land(trail),
+        summary: summaryOf(trail),
+        fingerprint: fingerprintOf(trail),
+      };
     },
 
     analyse(state, op) {
@@ -221,13 +237,22 @@ export function fakeFoldEngine({ refuse, fail, compound, report: plain }: FakeFo
     step(state, op) {
       log.push(`step:${foldOpLabel(op)}`);
       const landed = apply(state, op);
-      return landed.status === 'ok' ? { ...landed, fingerprint: fingerprintOf(held(landed.state)) } : landed;
+      return landed.status === 'ok'
+        ? { ...landed, fingerprint: fingerprintOf(held(landed.state)) }
+        : landed;
     },
 
     returnTo(current, target, history) {
-      held(current); history.forEach(held);
+      held(current);
+      history.forEach(held);
       const trail = [...held(target), 'return'];
-      return { status: 'ok', state: land(trail), report: null, summary: summaryOf(trail), fingerprint: fingerprintOf(trail) };
+      return {
+        status: 'ok',
+        state: land(trail),
+        report: null,
+        summary: summaryOf(trail),
+        fingerprint: fingerprintOf(trail),
+      };
     },
 
     summary(state) {
@@ -254,11 +279,13 @@ export function fakeFoldEngine({ refuse, fail, compound, report: plain }: FakeFo
 
     action: () => notFaked('action'),
     depthChoices: () => notFaked('depthChoices'),
+    chosenLayerGroups: () => notFaked('chosenLayerGroups'),
     crossSection: () => notFaked('crossSection'),
     axiomCandidates: () => notFaked('axiomCandidates'),
     stepSummary: () => notFaked('stepSummary'),
     stepAction: () => notFaked('stepAction'),
     scene: () => notFaked('scene'),
+    poses: () => notFaked('poses'),
     landmarks: () => notFaked('landmarks'),
     topVisibleAt: () => notFaked('topVisibleAt'),
     defaultPinchLength: () => notFaked('defaultPinchLength'),
@@ -295,12 +322,14 @@ function workerOver(calls: FoldEngineCalls, version: number): FoldSessionWorker 
     analyse: async (state, op, choices) => calls.analyse(state, op, choices),
     apply: async (state, op, choices) => calls.apply(state, op, choices),
     previewStep: async (state, op, choices, wants) => previewStep(calls, state, op, choices, wants),
-    axiomRoots: async (state, line, hint) => axiomRootsWithSections(calls, state, line, hint),
+    axiomRoots: async (state, line, hint, on) =>
+      axiomRootsWithSections(calls, state, line, hint, on),
     resolveOrders: async (state, op, choices, query, _search, wants) => {
       const { orderSelection } = calls as Partial<FoldEngineCompoundCalls>;
       return resolveOrdersWithPreview(
         calls,
-        () => (orderSelection ? orderSelection(state, op, choices, query) : notFaked('orderSelection')),
+        () =>
+          orderSelection ? orderSelection(state, op, choices, query) : notFaked('orderSelection'),
         state,
         op,
         choices,
@@ -317,11 +346,13 @@ function workerOver(calls: FoldEngineCalls, version: number): FoldSessionWorker 
     // The queries a surface asks of a landed state.
     action: async (state, op, choices) => calls.action(state, op, choices),
     depthChoices: async (state, op, at, choices) => calls.depthChoices(state, op, at, choices),
+    chosenLayerGroups: async (state, op, choices) => calls.chosenLayerGroups(state, op, choices),
     crossSection: async (state, line, side) => calls.crossSection(state, line, side),
     axiomCandidates: async (state, line) => calls.axiomCandidates(state, line),
     stepSummary: async (state) => calls.stepSummary(state),
     stepAction: async (state) => calls.stepAction(state),
     scene: async (state) => calls.scene(state),
+    poses: async (state) => calls.poses(state),
     landmarks: async (state, marks) => calls.landmarks(state, marks),
     topVisibleAt: async (state, at) => calls.topVisibleAt(state, at),
     defaultPinchLength: async (state) => calls.defaultPinchLength(state),
@@ -332,12 +363,16 @@ function workerOver(calls: FoldEngineCalls, version: number): FoldSessionWorker 
   const passed: Record<string, unknown> = {};
   for (const [name, call] of Object.entries(calls)) {
     if (typeof call !== 'function' || name in worker) continue;
-    passed[name] = async (...args: unknown[]) => (call as (...given: unknown[]) => unknown)(...args);
+    passed[name] = async (...args: unknown[]) =>
+      (call as (...given: unknown[]) => unknown)(...args);
   }
   return { ...passed, ...worker } as FoldSessionWorker;
 }
 
-export function inProcessFoldRuntime(makeEngine: () => FoldEngineCalls, version = 1): InProcessFoldRuntime {
+export function inProcessFoldRuntime(
+  makeEngine: () => FoldEngineCalls,
+  version = 1
+): InProcessFoldRuntime {
   let generation = 0;
   let engine = makeEngine();
   let references = 0;
@@ -347,7 +382,8 @@ export function inProcessFoldRuntime(makeEngine: () => FoldEngineCalls, version 
   const underWay = new Set<(error: unknown) => void>();
 
   const ask = <T>(call: (worker: FoldSessionWorker) => Promise<T>): Promise<T> => {
-    if (references === 0) return Promise.reject(new Error('retain the fold engine client before using it'));
+    if (references === 0)
+      return Promise.reject(new Error('retain the fold engine client before using it'));
     const asked = { engine, generation };
     return new Promise<T>((resolve, reject) => {
       underWay.add(reject);
@@ -419,7 +455,8 @@ export function inProcessFoldRuntime(makeEngine: () => FoldEngineCalls, version 
       generation: () => generation,
       sheet: (paper) => ask((worker) => worker.sheet(paper)),
       step: (state, op, choices) => ask((worker) => worker.step(state, op, choices)),
-      returnTo: (current, target, history) => ask((worker) => worker.returnTo(current, target, history)),
+      returnTo: (current, target, history) =>
+        ask((worker) => worker.returnTo(current, target, history)),
       release: (states) => ask((worker) => worker.release([...states])),
     },
     engine: () => engine,
@@ -485,7 +522,10 @@ export function memoryFoldDocument(
       if (!appended) return null;
       commits.push(draft);
       batches.push(batch);
-      const reader = value.reader?.sequenceId === document.id ? value.reader : initialFoldReaderState(document.id);
+      const reader =
+        value.reader?.sequenceId === document.id
+          ? value.reader
+          : initialFoldReaderState(document.id);
       set({
         held: { document: appended.document, readOnlyRaw: null },
         reader: withFoldCursor(reader, appended.document, appended.id),

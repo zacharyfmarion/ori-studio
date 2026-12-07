@@ -77,9 +77,7 @@ export interface TranslatedDomGuardOptions {
  * Must run before the first render: React only needs to lose one node to lose a subtree.
  */
 export function installTranslatedDomGuard(options: TranslatedDomGuardOptions = {}): () => void {
-  const proto = globalThis.Node?.prototype as
-    | (Node & { [INSTALLED]?: boolean })
-    | undefined;
+  const proto = globalThis.Node?.prototype as (Node & { [INSTALLED]?: boolean }) | undefined;
   // No DOM (SSR, a worker, the prerender) has nothing to protect.
   if (!proto || proto[INSTALLED]) return () => {};
 

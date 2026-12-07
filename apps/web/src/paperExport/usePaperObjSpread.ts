@@ -32,7 +32,10 @@ export interface PaperObjSpreadBinding {
 }
 
 /** The dialog's spread for `source`, prepared while `active` (OBJ chosen); null for a mesh with none. */
-export function usePaperObjSpread(source: PaperObjSpreadSource | undefined, active: boolean): PaperObjSpreadBinding | null {
+export function usePaperObjSpread(
+  source: PaperObjSpreadSource | undefined,
+  active: boolean
+): PaperObjSpreadBinding | null {
   const { t } = useTranslation();
   const [value, set] = useState<PaperObjSpread>(() => source?.initial ?? { on: false, amount: 0 });
   const [preparation, setPreparation] = useState<PaperObjSpreadPreparation>({ status: 'idle' });
@@ -48,7 +51,8 @@ export function usePaperObjSpread(source: PaperObjSpreadSource | undefined, acti
       async (cause: unknown) => {
         // A spread the solver could not make leaves a fold that can still be written flat.
         const flat = await source.unspread();
-        if (current) setPreparation({ status: 'failed', message: objExportFailureMessage(cause, t), flat });
+        if (current)
+          setPreparation({ status: 'failed', message: objExportFailureMessage(cause, t), flat });
       }
     );
     return () => {
@@ -57,6 +61,7 @@ export function usePaperObjSpread(source: PaperObjSpreadSource | undefined, acti
   }, [wanted, source, t]);
   if (!source) return null;
   const writable =
-    preparation.status === 'ready' || (preparation.status === 'failed' && preparation.flat && !value.on);
+    preparation.status === 'ready' ||
+    (preparation.status === 'failed' && preparation.flat && !value.on);
   return { kind: source.kind, value, set, preparation, writable };
 }

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { registerCpCamera, type CpCameraHandle } from '../../cp-workspace/renderer/cpCameraRegistry';
+import {
+  registerCpCamera,
+  type CpCameraHandle,
+} from '../../cp-workspace/renderer/cpCameraRegistry';
 import { createCpSuppressionRegion } from '../../cp-workspace/annotations/suppressionRegion';
 import type { OristudioCpDiagnosticEntry } from '../../engine/oristudioCpTypes';
 import type { WorkspaceState } from './types';

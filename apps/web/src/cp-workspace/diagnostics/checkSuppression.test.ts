@@ -72,10 +72,7 @@ describe('cpDiagnosticCheckClasses', () => {
     // from the `|M - V| != 2` arm alone, which makes the colour the only
     // surviving evidence.
     for (const color of ['NotEnoughMountain', 'NotEnoughValley', 'Equal']) {
-      expect(cpDiagnosticCheckClasses(violation('Angles', color))).toEqual([
-        'kawasaki',
-        'maekawa',
-      ]);
+      expect(cpDiagnosticCheckClasses(violation('Angles', color))).toEqual(['kawasaki', 'maekawa']);
       expect(cpDiagnosticCheckClasses(violation('BigLittleBig', color))).toEqual([
         'bigLittleBig',
         'maekawa',
@@ -100,9 +97,9 @@ describe('cpDiagnosticCheckClasses', () => {
     expect(cpDiagnosticCheckClasses(spatial('InteriorBorder'))).toEqual([]);
     // Line-pair findings from the on-demand checks.
     expect(cpDiagnosticCheckClasses(violation('Check1'))).toEqual([]);
-    expect(cpDiagnosticCheckClasses({ id: 'x', kind: 'x', severity: 'error', message: 'x' })).toEqual(
-      []
-    );
+    expect(
+      cpDiagnosticCheckClasses({ id: 'x', kind: 'x', severity: 'error', message: 'x' })
+    ).toEqual([]);
   });
 });
 
@@ -278,9 +275,9 @@ describe('partitionCpDiagnosticsBySuppression', () => {
     expect(partitionCpDiagnosticsBySuppression(entries, NO_CP_CHECK_SUPPRESSION).visible).toBe(
       entries
     );
-    expect(partitionCpDiagnosticsBySuppression(entries, documentRules('vertexClosure')).visible).toBe(
-      entries
-    );
+    expect(
+      partitionCpDiagnosticsBySuppression(entries, documentRules('vertexClosure')).visible
+    ).toBe(entries);
   });
 
   it('splits the two angle classes out and leaves the rest', () => {

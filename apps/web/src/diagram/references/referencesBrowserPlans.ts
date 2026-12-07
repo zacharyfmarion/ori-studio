@@ -8,14 +8,23 @@
  * Pure: no store, no worker.
  */
 import type { TFunction } from 'i18next';
-import { referencesSheetAux, type ReferencesSheetAux } from '../../cp-workspace/references/referencesAuxCreases';
-import { cachedPlanRecord, planVariantInModel } from '../../cp-workspace/references/referencesCachedPlanRecord';
+import {
+  referencesSheetAux,
+  type ReferencesSheetAux,
+} from '../../cp-workspace/references/referencesAuxCreases';
+import {
+  cachedPlanRecord,
+  planVariantInModel,
+} from '../../cp-workspace/references/referencesCachedPlanRecord';
 import {
   referencesDiagramCard,
   type ReferencesDiagramCard,
   type ReferencesStripContext,
 } from '../../cp-workspace/references/referencesDiagramCards';
-import { candidateFilmstrip, planFilmstrip } from '../../cp-workspace/references/referencesFilmstrip';
+import {
+  candidateFilmstrip,
+  planFilmstrip,
+} from '../../cp-workspace/references/referencesFilmstrip';
 import {
   REFERENCES_PLANNER_BUILD,
   referencesPlanCacheKeyId,
@@ -25,7 +34,10 @@ import {
 } from '../../cp-workspace/references/referencesPlanCache';
 import type { ReferencesPlanCacheListing } from '../../cp-workspace/references/referencesPlanCacheStore';
 import { planStrip } from '../../cp-workspace/references/referencesReaderState';
-import type { ReferencesCandidateResult, ReferencesResults } from '../../cp-workspace/references/referencesResults';
+import type {
+  ReferencesCandidateResult,
+  ReferencesResults,
+} from '../../cp-workspace/references/referencesResults';
 import { referencesSheets, sheetBounds } from '../../cp-workspace/references/referencesSheets';
 import { chosenWitness, type PrecreaseStep } from '../../cp-workspace/references/precreaseSequence';
 import { rfSheetOfFrame } from '../../cp-workspace/references/referenceFinderStepInModel';
@@ -35,11 +47,18 @@ import {
   wayChoicesOfSheet,
   type ReferencesWayChoices,
 } from '../../cp-workspace/references/referencesWays';
-import type { PrecreaseComponent, PrecreaseInput, SheetAnalysis } from '../../cp-workspace/references/sheetFrames';
+import type {
+  PrecreaseComponent,
+  PrecreaseInput,
+  SheetAnalysis,
+} from '../../cp-workspace/references/sheetFrames';
 import { boundariesMatch } from '../../cp-workspace/regions/regionReference';
 import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
 import type { Point } from '../../lib/geometry';
-import type { DiagramStepDiagramPicture, ReferencesPlanSettings } from '../document/diagramDocument';
+import type {
+  DiagramStepDiagramPicture,
+  ReferencesPlanSettings,
+} from '../document/diagramDocument';
 import { referencesCardPicture } from './referencesPulledSteps';
 
 /** A pattern the browser lists: one of References' sheets, with a plan that fits it now. */
@@ -73,8 +92,12 @@ export function plannedPatterns(
     const bounds = component ? sheetBounds(component) : null;
     if (!component?.frame || !bounds) return [];
     const frame = component.frame;
-    const entry = current.find((candidate) => samePlanSheet(candidate.key.sheet, { bounds, frame, fingerprint: '' }));
-    return entry ? [{ id: referencesPlanCacheKeyId(entry.key), number: index + 1, component, listing: entry }] : [];
+    const entry = current.find((candidate) =>
+      samePlanSheet(candidate.key.sheet, { bounds, frame, fingerprint: '' })
+    );
+    return entry
+      ? [{ id: referencesPlanCacheKeyId(entry.key), number: index + 1, component, listing: entry }]
+      : [];
   });
 }
 
@@ -91,7 +114,11 @@ export interface BrowserCard {
   /** How many ways the card's fold can be made, when more than one. */
   ways: number | null;
   /** The step it becomes; null when its picture does not read, and it cannot be added. */
-  step: { card: ReferencesDiagramCard; picture: DiagramStepDiagramPicture; way: string | null } | null;
+  step: {
+    card: ReferencesDiagramCard;
+    picture: DiagramStepDiagramPicture;
+    way: string | null;
+  } | null;
 }
 
 /** A plan's cards, and what the browser says about the plan. */
@@ -119,7 +146,11 @@ export function browserPlanCards(
     landmarksFirst,
     planWays: wayChoicesOfSheet(pattern.listing.ways, 0),
   });
-  return { cards, finished: plan.result.stopReason === 'complete', settings: { ...pattern.listing.key.settings } };
+  return {
+    cards,
+    finished: plan.result.stopReason === 'complete',
+    settings: { ...pattern.listing.key.settings },
+  };
 }
 
 /** The plan's one sheet, as each card's view step names it. */
@@ -147,8 +178,18 @@ export function planCards(
   const strip = planStrip(record, view);
   const aux = referencesSheetAux(pattern.component, geometry);
   const sheetAux: ReferencesSheetAux | null = aux ? { ...aux, component: PLAN_SHEET } : null;
-  const filmstrip = planFilmstrip(t, strip.variants, strip.viewSteps, [plan.result.stopReason], sheetAux);
-  const context: ReferencesStripContext = { strip: filmstrip, viewSteps: strip.viewSteps, variants: strip.variants };
+  const filmstrip = planFilmstrip(
+    t,
+    strip.variants,
+    strip.viewSteps,
+    [plan.result.stopReason],
+    sheetAux
+  );
+  const context: ReferencesStripContext = {
+    strip: filmstrip,
+    viewSteps: strip.viewSteps,
+    variants: strip.variants,
+  };
   const cards = filmstrip.map((row, index): BrowserCard => {
     const step = foldStepOf(strip, index);
     const witness = step && stepWays(step).length > 0 ? chosenWitness(step) : null;
@@ -158,9 +199,14 @@ export function planCards(
 }
 
 /** The planned step a strip's row folds, as presented; undefined for a turn-over or the ending. */
-export function foldStepOf(strip: ReturnType<typeof planStrip>, index: number): PrecreaseStep | undefined {
+export function foldStepOf(
+  strip: ReturnType<typeof planStrip>,
+  index: number
+): PrecreaseStep | undefined {
   const view = strip.viewSteps[index];
-  return view?.kind === 'fold' ? strip.variants[view.component]?.sequence.steps[view.step] : undefined;
+  return view?.kind === 'fold'
+    ? strip.variants[view.component]?.sequence.steps[view.step]
+    : undefined;
 }
 
 /** The Find answer References has on screen, as cards: the candidate it shows. */
@@ -200,5 +246,7 @@ export function sheetPattern<T extends Pick<BrowserPattern, 'component'>>(
   sheet: Point[][] | null | undefined
 ): T | undefined {
   if (!sheet || sheet.length === 0) return undefined;
-  return listed.find((candidate) => boundariesMatch([candidate.component.outline.map(([x, y]) => ({ x, y }))], sheet));
+  return listed.find((candidate) =>
+    boundariesMatch([candidate.component.outline.map(([x, y]) => ({ x, y }))], sheet)
+  );
 }

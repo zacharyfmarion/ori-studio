@@ -75,7 +75,9 @@ export function convexPartition(seed: number, lines: number): StackCell[] {
   for (let k = 0; k < lines; k += 1) {
     const a = { x: next(), y: next() };
     const b = { x: next(), y: next() };
-    rings = rings.flatMap((ring) => [clip(ring, a, b, 1), clip(ring, a, b, -1)].filter((piece) => area(piece) > 1e-9));
+    rings = rings.flatMap((ring) =>
+      [clip(ring, a, b, 1), clip(ring, a, b, -1)].filter((piece) => area(piece) > 1e-9)
+    );
   }
   return rings.map((polygon) => ({ polygon, faces_top_to_bottom: stackOf(next, 32) }));
 }
@@ -188,7 +190,8 @@ function distanceToRing(polygon: readonly Point[], p: Point): number {
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const length2 = dx * dx + dy * dy;
-    const t = length2 > 0 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2)) : 0;
+    const t =
+      length2 > 0 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2)) : 0;
     best = Math.min(best, Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t));
   }
   return best;
@@ -199,7 +202,12 @@ function distanceToRing(polygon: readonly Point[], p: Point): number {
  * of, the outline of a cell either answer names, where inside and outside
  * are a matter of rounding.
  */
-export function onAnOutline(cells: readonly StackCell[], answers: readonly number[], p: Point, tolerance: number): boolean {
+export function onAnOutline(
+  cells: readonly StackCell[],
+  answers: readonly number[],
+  p: Point,
+  tolerance: number
+): boolean {
   return answers.some((cell) => cell >= 0 && distanceToRing(cells[cell]!.polygon, p) <= tolerance);
 }
 
@@ -220,7 +228,10 @@ export function samplePoints(cells: readonly StackCell[], count: number, seed: n
 }
 
 /** The p50, p99 and largest of a query's time over `points`, in microseconds. */
-export function queryTimes(index: StackHitIndex, points: readonly Point[]): { p50: number; p99: number; max: number } {
+export function queryTimes(
+  index: StackHitIndex,
+  points: readonly Point[]
+): { p50: number; p99: number; max: number } {
   // A warm-up pass, so the first queries do not pay for the JIT.
   for (const p of points) index.stackAt(p);
   const times = points.map((p) => {

@@ -4,7 +4,12 @@ import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { FileService } from '../../platform/fileService';
 import { linesUnderMarks } from '../annotate/linesUnderMarks';
 import { annotation, NO_ASSETS, sceneStep } from '../annotate/pictureSnap.fixtures';
-import { createDiagram, insertSteps, type DiagramStep, type DiagramStyle } from '../document/diagramDocument';
+import {
+  createDiagram,
+  insertSteps,
+  type DiagramStep,
+  type DiagramStyle,
+} from '../document/diagramDocument';
 import { referencesStep } from '../document/diagramSteps.fixtures';
 import { estimateTextSetter } from '../pages/estimateTextSetter';
 import { cellPicture, type PictureText } from '../pages/pagePictures';
@@ -38,7 +43,8 @@ const marked: DiagramStep = { ...precrease, annotations: [valley] };
 
 /** How many lines `svg` draws in a pen of this colour. */
 function linesIn(svg: string, color: string): number {
-  return [...svg.matchAll(/<line [^>]*stroke="([^"]+)"/g)].filter(([, stroke]) => stroke === color).length;
+  return [...svg.matchAll(/<line [^>]*stroke="([^"]+)"/g)].filter(([, stroke]) => stroke === color)
+    .length;
 }
 
 const AUX = diagramScenePaintStyle(style, true).auxCreases.pen.color;
@@ -50,7 +56,9 @@ function decoded(url: string | null): string {
 
 describe('a line drawn along a crease, on each surface', () => {
   it('leaves the precrease out of a page’s picture, and only there under the mark', () => {
-    expect(linesIn(cellPicture(precrease, NO_ASSETS, style, CELL, 'c0-', TEXT)!.markup, AUX)).toBe(1);
+    expect(linesIn(cellPicture(precrease, NO_ASSETS, style, CELL, 'c0-', TEXT)!.markup, AUX)).toBe(
+      1
+    );
     expect(linesIn(cellPicture(marked, NO_ASSETS, style, CELL, 'c0-', TEXT)!.markup, AUX)).toBe(0);
     const half: DiagramStep = { ...precrease, annotations: [{ ...valley, to: [0.5, 0.5] }] };
     expect(linesIn(cellPicture(half, NO_ASSETS, style, CELL, 'c0-', TEXT)!.markup, AUX)).toBe(1);
@@ -69,15 +77,21 @@ describe('a line drawn along a crease, on each surface', () => {
   it('keeps the whole picture in Export Picture', async () => {
     const document = { ...insertSteps(createDiagram({ title: 'Crane' }), [marked], 0), style };
     const saveTextFile = vi.fn(async () => 'saved');
-    expect(await exportStepPicture(document, marked.id, { saveTextFile } as unknown as FileService)).toBe('svg');
+    expect(
+      await exportStepPicture(document, marked.id, { saveTextFile } as unknown as FileService)
+    ).toBe('svg');
     const [[{ contents }]] = saveTextFile.mock.calls as unknown as [[{ contents: string }]];
     expect(linesIn(contents, AUX)).toBe(1);
   });
 
   it('keeps the whole picture under Pose’s ghosted marks, and leaves it out under a card’s', () => {
     const source = stepPictureSource(marked, NO_ASSETS)!;
-    expect(linesIn(decoded(annotatedStepUrl(source, marked.annotations, style, 0.3, false)), AUX)).toBe(1);
+    expect(
+      linesIn(decoded(annotatedStepUrl(source, marked.annotations, style, 0.3, false)), AUX)
+    ).toBe(1);
     const covered = sourceUnderMarks(source, linesUnderMarks(marked, NO_ASSETS, style));
-    expect(linesIn(decoded(annotatedStepUrl(covered, marked.annotations, style, 1, false)), AUX)).toBe(0);
+    expect(
+      linesIn(decoded(annotatedStepUrl(covered, marked.annotations, style, 1, false)), AUX)
+    ).toBe(0);
   });
 });

@@ -6,9 +6,25 @@ import { FoldOrderChooser } from './FoldOrderChooser';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
-beforeEach(() => { host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
-afterEach(() => { act(() => root.unmount()); host.remove(); });
-const props = () => ({ index: 0, count: 3, exact: true, ready: true, waiting: false, onStep: vi.fn(), onBack: vi.fn(), onAccept: vi.fn() });
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+const props = () => ({
+  index: 0,
+  count: 3,
+  exact: true,
+  ready: true,
+  waiting: false,
+  onStep: vi.fn(),
+  onBack: vi.fn(),
+  onAccept: vi.fn(),
+});
 
 it('previews the first order without accepting it; cycling and explicit acceptance are separate', () => {
   const p = props();
@@ -24,14 +40,25 @@ it('previews the first order without accepting it; cycling and explicit acceptan
 });
 
 it('keeps the orders found named while a search for more runs, offers Stop in place of Find more, and says when none are left', () => {
-  const p = { ...props(), count: 1, exact: false, ready: false, waiting: true, searching: true, onSearch: vi.fn(), onStop: vi.fn() };
+  const p = {
+    ...props(),
+    count: 1,
+    exact: false,
+    ready: false,
+    waiting: true,
+    searching: true,
+    onSearch: vi.fn(),
+    onStop: vi.fn(),
+  };
   act(() => root.render(<FoldOrderChooser {...p} />));
   expect(host.textContent).toContain('Order 1 of 1 found');
   expect(host.textContent).toContain('Searching for more orders');
   expect(host.textContent).not.toContain('Search incomplete');
   const buttons = () => [...host.querySelectorAll('button')].map((b) => b.textContent);
   expect(buttons()).not.toContain('Find more orders');
-  act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Stop searching')!.click());
+  act(() =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === 'Stop searching')!.click()
+  );
   expect(p.onStop).toHaveBeenCalledOnce();
   // Finished: an exact count after a search says there are no others.
   act(() => root.render(<FoldOrderChooser {...props()} count={1} searched />));
@@ -48,5 +75,7 @@ it('cannot accept a candidate while it is loading, and names incomplete searches
   expect(host.textContent).toContain('Search incomplete');
   act(() => host.querySelector<HTMLButtonElement>('[data-fold-order-accept]')!.click());
   expect(p.onAccept).not.toHaveBeenCalled();
-  expect(host.querySelector<HTMLButtonElement>('[aria-label="Next layer order"]')!.disabled).toBe(true);
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Next layer order"]')!.disabled).toBe(
+    true
+  );
 });

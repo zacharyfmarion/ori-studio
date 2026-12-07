@@ -1,11 +1,5 @@
 import { selectProject } from '../../store/workspaceStore/designTabs';
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Loader2, Origami, SlidersHorizontal } from 'lucide-react';
@@ -48,10 +42,7 @@ import {
   type OristudioCpCommandDefinition,
 } from '../../lib/oristudioCpCommands';
 import { forcedAssignmentNotice } from '../../cp-workspace/tools/toolUnavailable';
-import {
-  resolveCpToolLineColor,
-  squareCommandPayload,
-} from '../../cp-workspace/tools/squareTool';
+import { resolveCpToolLineColor, squareCommandPayload } from '../../cp-workspace/tools/squareTool';
 import { toolPreviewSegments } from '../../cp-workspace/tools/toolPreviewSegments';
 import { cpKernelSnapRadiusModel } from '../../cp-workspace/snapRadius';
 import {
@@ -143,7 +134,10 @@ import { creaseColorForFoldDirection } from '../../lib/foldAngle';
 import type { OristudioCpFoldDirectionHint } from '../../engine/oristudioCpTypes';
 import { CreaseAngleField } from '../../cp-workspace/foldAngle/CreaseAngleField';
 import { CreaseAnglePopover } from '../../cp-workspace/foldAngle/CreaseAnglePopover';
-import { useVertexSolve } from '../../cp-workspace/foldAngleSolve/useVertexSolve';
+import {
+  isVertexSolveOperation,
+  useVertexSolve,
+} from '../../cp-workspace/foldAngleSolve/useVertexSolve';
 import { usePropagationDraft } from '../../cp-workspace/foldPropagation/usePropagationDraft';
 import { CpToolOptionLayer } from '../../cp-workspace/toolOptions/CpToolOptionLayer';
 import { CpFloatingInspectors } from '../../cp-workspace/canvasObjects/CpFloatingInspectors';
@@ -151,6 +145,7 @@ import { useSelectedCanvasObject } from '../../cp-workspace/canvasObjects/useSel
 import { usePropertiesPaneActivation } from '../../cp-workspace/properties/usePropertiesPaneActivation';
 import { CpSelectionToolbar } from '../../cp-workspace/CpSelectionToolbar';
 import { useFoldedFigures } from '../../cp-workspace/folded/useFoldedFigures';
+import { holdStillSelectedFigure } from '../../cp-workspace/held/heldFacePick';
 import {
   mergeCanvasLayerBindings,
   type CanvasObjectGestureKind,
@@ -286,7 +281,6 @@ function measureSnapLabel(t: TFunction, kind: CpSnapTarget['kind'] | null): stri
   }
 }
 
-
 function cpCommandPayloadDefaults(
   command: OristudioCpCommandDefinition,
   gridWidth: number | undefined,
@@ -348,6 +342,7 @@ function cpCommandPayloadDefaults(
   // kernel, so the setting has to travel with the command.
   if (
     operationId === 'VertexMakeAngularlyFlatFoldable' ||
+    operationId === 'VertexAddCreaseAdjustFold' ||
     operationId === 'FoldableLineDraw'
   ) {
     payload.stop_on_auxiliary = toolOptions.foldableLineStopsOnAux;
@@ -465,8 +460,7 @@ function cpCreasesUnderPreviewEndpoints(
   lineSegments: readonly OristudioCpLineSegment[],
   eps: number
 ): { a: Point; b: Point }[] {
-  const nearAnchor = (p: Point) =>
-    anchors.some((a) => Math.hypot(p.x - a.x, p.y - a.y) <= eps);
+  const nearAnchor = (p: Point) => anchors.some((a) => Math.hypot(p.x - a.x, p.y - a.y) <= eps);
   const endpoints: Point[] = [];
   for (const s of previewSegments) {
     if (!nearAnchor(s.a)) endpoints.push(s.a);
@@ -721,13 +715,6 @@ export function CreasePatternPanel() {
     setToolbarContainer(el);
   }, []);
 
-
-
-
-
-
-
-
   const oristudioCpActionRequest = useWorkspaceStore((state) => state.oristudioCpActionRequest);
   const oristudioCpFoldedFigures = useWorkspaceStore((state) => state.oristudioCpFoldedFigures);
   const oristudioCpViewport = useWorkspaceStore((state) => state.oristudioCpViewport);
@@ -763,12 +750,8 @@ export function CreasePatternPanel() {
   );
   const clearOristudioCpSelection = useWorkspaceStore((state) => state.clearOristudioCpSelection);
   const stopOristudioCpFolds = useWorkspaceStore((state) => state.stopOristudioCpFolds);
-  const executeOristudioCpCommand = useWorkspaceStore(
-    (state) => state.executeOristudioCpCommand
-  );
-  const previewOristudioCpCommand = useWorkspaceStore(
-    (state) => state.previewOristudioCpCommand
-  );
+  const executeOristudioCpCommand = useWorkspaceStore((state) => state.executeOristudioCpCommand);
+  const previewOristudioCpCommand = useWorkspaceStore((state) => state.previewOristudioCpCommand);
   const transformOristudioCpSelection = useWorkspaceStore(
     (state) => state.transformOristudioCpSelection
   );
@@ -781,7 +764,10 @@ export function CreasePatternPanel() {
   );
   // The fold chord lands on FoldingEstimate (Fold is the deduped duplicate);
   // `handleCpShortcutAction` routes both to the real fold path.
-  const foldShortcutLabel = shortcutLabelForAction('cp.action.folding-estimate', shortcutResolution);
+  const foldShortcutLabel = shortcutLabelForAction(
+    'cp.action.folding-estimate',
+    shortcutResolution
+  );
   const creaseAngleShortcutLabel = shortcutLabelForAction(
     'cp.setActiveCreaseAngle',
     shortcutResolution
@@ -846,7 +832,8 @@ export function CreasePatternPanel() {
   const editableCpGridWidth = useMemo(
     () =>
       editableCp
-        ? getOrieditaGridBasis(visibleOrieditaGridMetadata(editableCp.crease_pattern.grid)).gridWidth
+        ? getOrieditaGridBasis(visibleOrieditaGridMetadata(editableCp.crease_pattern.grid))
+            .gridWidth
         : undefined,
     [editableCp]
   );
@@ -871,7 +858,6 @@ export function CreasePatternPanel() {
     projectLoadId,
     setCpToolOptions,
   ]);
-
 
   const selectedEditableFoldLineIds = useMemo(
     () => selectedFoldableCpLineIds(editableCp, oristudioCpSelection),
@@ -980,8 +966,7 @@ export function CreasePatternPanel() {
   );
   const importedFoldedForms = useMemo(
     () =>
-      (importedCreasePattern?.sourceFold?.file_frames ?? [])
-        .filter(isRenderableFoldedFormFrame),
+      (importedCreasePattern?.sourceFold?.file_frames ?? []).filter(isRenderableFoldedFormFrame),
     [importedCreasePattern?.sourceFold]
   );
   // WebGL geometry for the imported .fold folded-form frames: faces → fills, edges →
@@ -1021,7 +1006,10 @@ export function CreasePatternPanel() {
   // own no longer populates a tree — and if the CP kernel fails to load it, the
   // imported document is the only evidence a pattern exists at all.
   const hasCreasePattern =
-    hasEditableCreasePattern || !!importedCreasePattern || project.creases.length > 0 || project.facets.length > 0;
+    hasEditableCreasePattern ||
+    !!importedCreasePattern ||
+    project.creases.length > 0 ||
+    project.facets.length > 0;
   const editableSelectionSize = cpSelectionSize(oristudioCpSelection);
   const selectedEditableCpLines = useMemo(
     () => selectedCpLineSegments(editableCp, oristudioCpSelection),
@@ -1068,7 +1056,13 @@ export function CreasePatternPanel() {
         break;
     }
     return true;
-  }, [annotationsInteractive, selectedCanvasObject, deleteSelectedImage, folded, inlineSimulations]);
+  }, [
+    annotationsInteractive,
+    selectedCanvasObject,
+    deleteSelectedImage,
+    folded,
+    inlineSimulations,
+  ]);
   const squareBisectorToolPrompt =
     isSquareBisectorOperation(activeCpCommand?.operationId) &&
     cpToolState.phase === 'active' &&
@@ -1076,7 +1070,10 @@ export function CreasePatternPanel() {
       ? pendingSquareBisectorLineIds.length === 1
         ? t('panels:creasePattern.angleBisectorSelect2Lines', 'Angle Bisector: Select 2 lines')
         : pendingSquareBisectorLineIds.length === 2
-          ? t('panels:creasePattern.angleBisectorSelectSegmentToEnd', 'Angle Bisector: Select segment to end')
+          ? t(
+              'panels:creasePattern.angleBisectorSelectSegmentToEnd',
+              'Angle Bisector: Select segment to end'
+            )
           : cpToolState.prompt
       : cpToolState.prompt;
   // Which measure tool is active decides what is being measured — there is no
@@ -1236,15 +1233,14 @@ export function CreasePatternPanel() {
     [activeCpCommand, buildCpCommandPayload]
   );
 
-  // The three-angle solve holds its answers for review instead of committing on
-  // the third pick, because closing a vertex generally admits more than one set
-  // of fold angles and there is no basis for the software to choose. All of that
-  // state lives in the hook; the panel mounts it and wires it up.
+  // Both vertex solve modes can return multiple answers. The hook keeps the
+  // chosen preview together with the payload that produced it.
   const vertexSolve = useVertexSolve({
+    activeOperation: activeCpCommand?.operationId,
     preview: previewOristudioCpCommand,
     execute: executeOristudioCpCommand,
     buildPayload: buildActiveCpCommandPayload,
-    documentVersion: editableCp?.crease_pattern.line_segments,
+    lineSegments: editableCp?.crease_pattern.line_segments,
   });
 
   // Propagation is the one tool whose scope is the selection *or* a click, so it
@@ -1267,8 +1263,7 @@ export function CreasePatternPanel() {
   const activeCpOperationId = activeCpCommand?.operationId;
   useEffect(() => {
     if (activeCpOperationId !== 'PropagateFoldAngles') propagation.cancel();
-    if (activeCpOperationId !== 'VertexSolveFoldAngles') vertexSolve.cancel();
-  }, [activeCpOperationId, propagation, vertexSolve]);
+  }, [activeCpOperationId, propagation]);
 
   /**
    * The window a solve tool is currently asking a question through, if any.
@@ -1304,15 +1299,24 @@ export function CreasePatternPanel() {
         ? cpToolSelectionForMouseMode(nativeActiveMouseMode)
         : null;
     const restoredAction = persistedAction ?? nativeSelection?.action;
-    const nextAction = isNewDocument ? restoredAction ?? defaultAction : defaultAction;
+    const nextAction = isNewDocument ? (restoredAction ?? defaultAction) : defaultAction;
     if (!nextAction) return;
     const modeOverrides = isNewDocument ? nativeSelection?.options : undefined;
     if (modeOverrides) setCpToolOptions((current) => ({ ...current, ...modeOverrides }));
     setCpToolState((state) =>
-      isNewDocument || state.phase === 'idle' ? armCpTool(state, nextAction, true, modeOverrides) : state
+      isNewDocument || state.phase === 'idle'
+        ? armCpTool(state, nextAction, true, modeOverrides)
+        : state
     );
-  }, [armCpTool, cpToolState.phase, editableCp, editableCpHandle, nativeActiveMouseMode, projectLoadId, setCpToolOptions]);
-
+  }, [
+    armCpTool,
+    cpToolState.phase,
+    editableCp,
+    editableCpHandle,
+    nativeActiveMouseMode,
+    projectLoadId,
+    setCpToolOptions,
+  ]);
 
   const handleCpToolAction = useCallback(
     /**
@@ -1385,7 +1389,9 @@ export function CreasePatternPanel() {
                   ? { type: 'commit', keepActive: true }
                   : {
                       type: 'commandError',
-                      message: useWorkspaceStore.getState().oristudioCpError ?? t('panels:creasePattern.commandFailed', 'Command failed'),
+                      message:
+                        useWorkspaceStore.getState().oristudioCpError ??
+                        t('panels:creasePattern.commandFailed', 'Command failed'),
                     }
               )
             : state
@@ -1425,10 +1431,16 @@ export function CreasePatternPanel() {
           folded.foldModel();
           return;
         }
+        // Hold still (upstream's Change standard face) is no tool: it arms the
+        // selected flat figure's pick, or says why it cannot.
+        if (operationId === 'ChangeStandardFace') {
+          void holdStillSelectedFigure(t);
+          return;
+        }
       }
       handleCpToolAction(action, true);
     },
-    [handleCpToolAction, folded]
+    [handleCpToolAction, folded, t]
   );
 
   useEffect(
@@ -1441,27 +1453,24 @@ export function CreasePatternPanel() {
   // with. Published rather than lifted into a store: this is panel-local state
   // with one subscriber, and the registration is identity-checked on the way out
   // the same way the shortcut executor above is.
-  useEffect(
-    () => {
-      // No editable crease pattern means no tools, so nothing is published and
-      // the Tools button does not exist — the same condition the rail mounts
-      // under.
-      if (!editableCp) return undefined;
-      return publishCpToolSurface({
-        activeActionId: cpToolState.activeActionId,
-        activeOperationId: cpToolState.activeOperationId,
-        activeLineColor: effectiveCpLineColor,
-        onSelectAction: handleCpToolAction,
-      });
-    },
-    [
-      cpToolState.activeActionId,
-      cpToolState.activeOperationId,
-      editableCp,
-      effectiveCpLineColor,
-      handleCpToolAction,
-    ]
-  );
+  useEffect(() => {
+    // No editable crease pattern means no tools, so nothing is published and
+    // the Tools button does not exist — the same condition the rail mounts
+    // under.
+    if (!editableCp) return undefined;
+    return publishCpToolSurface({
+      activeActionId: cpToolState.activeActionId,
+      activeOperationId: cpToolState.activeOperationId,
+      activeLineColor: effectiveCpLineColor,
+      onSelectAction: handleCpToolAction,
+    });
+  }, [
+    cpToolState.activeActionId,
+    cpToolState.activeOperationId,
+    editableCp,
+    effectiveCpLineColor,
+    handleCpToolAction,
+  ]);
 
   useEffect(() => {
     if (!oristudioCpActionRequest) return;
@@ -1538,10 +1547,12 @@ export function CreasePatternPanel() {
           ? transitionOristudioCpToolState(
               state,
               succeeded
-                  ? { type: 'commit', keepActive: true }
+                ? { type: 'commit', keepActive: true }
                 : {
                     type: 'commandError',
-                    message: useWorkspaceStore.getState().oristudioCpError ?? t('panels:creasePattern.commandFailed', 'Command failed'),
+                    message:
+                      useWorkspaceStore.getState().oristudioCpError ??
+                      t('panels:creasePattern.commandFailed', 'Command failed'),
                   }
             )
           : state
@@ -1589,10 +1600,7 @@ export function CreasePatternPanel() {
   // updateSelectionMovePreview, but returns the adjusted delta instead of
   // driving SVG preview state.
   const resolveEditableMoveSnap = useCallback(
-    (
-      rawDelta: Point,
-      toleranceModel: number
-    ): { delta: Point; snapLabel: string | null } => {
+    (rawDelta: Point, toleranceModel: number): { delta: Point; snapLabel: string | null } => {
       const snappingEnabled =
         oristudioCpViewport.snapToGrid ||
         oristudioCpViewport.snapToVertices ||
@@ -1735,9 +1743,7 @@ export function CreasePatternPanel() {
       const isLineEntityCommit = pickedLineIds.length > 0 && points.length === 0;
       if (!isLineEntityCommit && points.length === 0) return;
 
-      // The three-angle solve does not apply on its final pick. It hands the
-      // answers to the review state, which applies one when asked.
-      // Propagation does not apply on its seed click either. It can rewrite
+      // Propagation does not apply on its seed click. It can rewrite
       // hundreds of creases at once, and a change that large is looked at before
       // it lands — the draft waits for an explicit Confirm.
       if (command.operationId === 'PropagateFoldAngles') {
@@ -1754,8 +1760,11 @@ export function CreasePatternPanel() {
         return;
       }
 
-      if (command.operationId === 'VertexSolveFoldAngles') {
-        void vertexSolve.begin(pickedLineIds);
+      if (isVertexSolveOperation(command.operationId)) {
+        void vertexSolve.begin(command.operationId, {
+          line_ids: [...pickedLineIds],
+          points: [...points],
+        });
         setCpToolState((state) =>
           state.activeOperationId === command.operationId
             ? transitionOristudioCpToolState(state, { type: 'commit', keepActive: true })
@@ -1836,22 +1845,21 @@ export function CreasePatternPanel() {
             // must send empty line_ids — CreaseSelect prioritises line_ids over the
             // box, so passing the prior selection would re-select it instead of the
             // new region. Other tools carry the prior selection as their input.
-            line_ids:
-              isLineEntityCommit
-                ? [...pickedLineIds]
-                : isCreaseToggleMvClickTool(command.operationId) ||
-                    isLineEraseClickTool(command.operationId) ||
-                    isLineClickSelectionOperation(command.operationId) ||
-                    // Square Bisector's point mode resolves everything from its 4
-                    // points; the kernel routes to line mode when line_ids has ≥3, so
-                    // never leak the ambient selection into it.
-                    command.operationId === 'SquareBisector' ||
-                    // Lengthen commits a 3-point selection line + target; the kernel
-                    // prioritises line_ids ≥ 2, so a stray ambient selection would
-                    // hijack it into the click-pick path. Send its points alone.
-                    isLengthenCreaseOperation(command.operationId)
-                  ? []
-                  : oristudioCpSelection.lines,
+            line_ids: isLineEntityCommit
+              ? [...pickedLineIds]
+              : isCreaseToggleMvClickTool(command.operationId) ||
+                  isLineEraseClickTool(command.operationId) ||
+                  isLineClickSelectionOperation(command.operationId) ||
+                  // Square Bisector's point mode resolves everything from its 4
+                  // points; the kernel routes to line mode when line_ids has ≥3, so
+                  // never leak the ambient selection into it.
+                  command.operationId === 'SquareBisector' ||
+                  // Lengthen commits a 3-point selection line + target; the kernel
+                  // prioritises line_ids ≥ 2, so a stray ambient selection would
+                  // hijack it into the click-pick path. Send its points alone.
+                  isLengthenCreaseOperation(command.operationId)
+                ? []
+                : oristudioCpSelection.lines,
             circle_ids: oristudioCpSelection.circles,
             points: [...points],
             // A plain box/lasso/polygon select replaces the selection; holding a
@@ -1873,7 +1881,9 @@ export function CreasePatternPanel() {
                   ? { type: 'commit', keepActive: true }
                   : {
                       type: 'commandError',
-                      message: useWorkspaceStore.getState().oristudioCpError ?? t('panels:creasePattern.commandFailed', 'Command failed'),
+                      message:
+                        useWorkspaceStore.getState().oristudioCpError ??
+                        t('panels:creasePattern.commandFailed', 'Command failed'),
                     }
               )
             : state
@@ -1948,7 +1958,9 @@ export function CreasePatternPanel() {
   const toolPreviewColor = useMemo(() => {
     const operationId = activeCpCommand?.operationId;
     if (!cpCommandUsesActiveLineColor(operationId)) {
-      return readCssVarColor(document.documentElement, '--accent-primary', [0.4, 0.6, 1, 1] as const);
+      return readCssVarColor(document.documentElement, '--accent-primary', [
+        0.4, 0.6, 1, 1,
+      ] as const);
     }
     // `resolveCpToolLineColor`, not the active colour directly: Square can
     // override it, and the payload resolves through the same function.
@@ -2009,7 +2021,11 @@ export function CreasePatternPanel() {
       squareBisector: false,
       voronoi: false,
     };
-    if (!activeCpCommand || activeCpCommand.uiStatus !== 'ready' || cpToolState.phase !== 'active') {
+    if (
+      !activeCpCommand ||
+      activeCpCommand.uiStatus !== 'ready' ||
+      cpToolState.phase !== 'active'
+    ) {
       return idle;
     }
     const im = activeCpCommand.inputMode;
@@ -2184,7 +2200,10 @@ export function CreasePatternPanel() {
       // the cursor went. Cancel then reads as a no-op, because what it discards
       // is one of two copies on screen. Cleared identity-preservingly so an
       // armed tool does not re-render this panel on every pointer move.
-      if (command.operationId === 'PropagateFoldAngles') {
+      if (
+        command.operationId === 'PropagateFoldAngles' ||
+        command.operationId === 'VertexAddCreaseAdjustFold'
+      ) {
         webglPreviewRequestRef.current += 1;
         setWebglToolPreviewSegments((current) => (current.length === 0 ? current : []));
         setWebglToolHighlightSegments((current) =>
@@ -2314,7 +2333,8 @@ export function CreasePatternPanel() {
                     : {
                         type: 'commandError',
                         message:
-                          useWorkspaceStore.getState().oristudioCpError ?? t('panels:creasePattern.commandFailed', 'Command failed'),
+                          useWorkspaceStore.getState().oristudioCpError ??
+                          t('panels:creasePattern.commandFailed', 'Command failed'),
                       }
                 )
               : state
@@ -2357,7 +2377,9 @@ export function CreasePatternPanel() {
                     ? { type: 'commit', keepActive: true }
                     : {
                         type: 'commandError',
-                        message: useWorkspaceStore.getState().oristudioCpError ?? t('panels:creasePattern.commandFailed', 'Command failed'),
+                        message:
+                          useWorkspaceStore.getState().oristudioCpError ??
+                          t('panels:creasePattern.commandFailed', 'Command failed'),
                       }
                 )
               : state
@@ -2386,7 +2408,9 @@ export function CreasePatternPanel() {
                     ? { type: 'commit', keepActive: true }
                     : {
                         type: 'commandError',
-                        message: useWorkspaceStore.getState().oristudioCpError ?? t('panels:creasePattern.commandFailed', 'Command failed'),
+                        message:
+                          useWorkspaceStore.getState().oristudioCpError ??
+                          t('panels:creasePattern.commandFailed', 'Command failed'),
                       }
                 )
               : state
@@ -2415,7 +2439,9 @@ export function CreasePatternPanel() {
                     ? { type: 'commit', keepActive: true }
                     : {
                         type: 'commandError',
-                        message: useWorkspaceStore.getState().oristudioCpError ?? t('panels:creasePattern.commandFailed', 'Command failed'),
+                        message:
+                          useWorkspaceStore.getState().oristudioCpError ??
+                          t('panels:creasePattern.commandFailed', 'Command failed'),
                       }
                 )
               : state
@@ -2480,7 +2506,9 @@ export function CreasePatternPanel() {
                       }
                     : {
                         type: 'commandError',
-                        message: useWorkspaceStore.getState().oristudioCpError ?? t('panels:creasePattern.commandFailed', 'Command failed'),
+                        message:
+                          useWorkspaceStore.getState().oristudioCpError ??
+                          t('panels:creasePattern.commandFailed', 'Command failed'),
                       }
                 )
               : state
@@ -2524,7 +2552,9 @@ export function CreasePatternPanel() {
                     ? { type: 'commit', keepActive: true }
                     : {
                         type: 'commandError',
-                        message: useWorkspaceStore.getState().oristudioCpError ?? t('panels:creasePattern.commandFailed', 'Command failed'),
+                        message:
+                          useWorkspaceStore.getState().oristudioCpError ??
+                          t('panels:creasePattern.commandFailed', 'Command failed'),
                       }
                 )
               : state
@@ -2579,13 +2609,6 @@ export function CreasePatternPanel() {
     [activeCpCommand?.operationId, cpToolState.phase, toggleOristudioCpCircleSelection]
   );
 
-
-
-
-
-
-
-
   const emptyStatusLabel =
     status === 'building_crease_pattern'
       ? t('panels:creasePattern.buildingCreasePattern', 'Building crease pattern')
@@ -2604,10 +2627,7 @@ export function CreasePatternPanel() {
     status !== 'building_crease_pattern' &&
     status !== 'optimizing';
   // The zoom-preset dropdown passes a scale (preset/100); the owned camera takes a percent.
-  const setZoomLevel = useCallback(
-    (scale: number) => cpCamera()?.setZoomPercent(scale * 100),
-    []
-  );
+  const setZoomLevel = useCallback((scale: number) => cpCamera()?.setZoomPercent(scale * 100), []);
 
   /**
    * The active tool is holding input the user has not finished placing.
@@ -2670,10 +2690,9 @@ export function CreasePatternPanel() {
       propagation.cancel();
       return;
     }
-    if (vertexSolve.review) {
-      vertexSolve.cancel();
-      return;
-    }
+    // Escape can also arrive between the final pick and the worker reply.
+    vertexSolve.cancel();
+    if (vertexSolve.review) return;
     // A selection takes priority as long as no gesture is in progress; a second
     // Escape then cancels the tool. The drag ref is only readable at event time,
     // so it joins the rendered half here rather than in it.
@@ -2724,12 +2743,7 @@ export function CreasePatternPanel() {
     setCpMeasurements((current) => current.slice(0, -1));
     setCpHoveredMeasureIndex(null);
     return true;
-  }, [
-    editableCp,
-    editableSelectionSize,
-    cpMeasurements.length,
-    cpToolState.activeOperationId,
-  ]);
+  }, [editableCp, editableSelectionSize, cpMeasurements.length, cpToolState.activeOperationId]);
 
   // No `default`: the switch is exhaustive over `ViewportShortcutId`, so a new
   // viewport verb fails to compile here until this surface says whether it
@@ -3023,195 +3037,199 @@ export function CreasePatternPanel() {
               <CpDiagnosticHud />
               {editableCp ? (
                 <>
-                <CreasePatternWebglCanvas
-                  className={CP_VIEWPORT_CANVAS_CLASS}
-                  lineSegments={editableCp.crease_pattern.line_segments}
-                  geometry={oristudioCpDocument?.geometry ?? null}
-                  cpDocumentHandle={editableCpHandle}
-                  images={imageAnnotations}
-                  regions={regionAnnotations}
-                  overlayBoxes={bindings.overlayBoxes}
-                  framingKey={`${projectLoadId}:${editableCpHandle ?? 'none'}`}
-                  modelToSvg={editableModelToSvg}
-                  svgToModel={editableSvgToModel}
-                  foldedOrbit={folded.orbit}
-                  selectedLineIds={oristudioCpSelection.lines}
-                  selectedPointIds={oristudioCpSelection.points}
-                  selectedCircleIds={oristudioCpSelection.circles}
-                  onSelect={(hit, shiftHeld) => {
-                    // The canvas reports the Shift key; the rail's latch is how
-                    // a device with no Shift key says the same thing. Merged
-                    // here, at the boundary, so everything past this line sees
-                    // one `additive` with one meaning — and so the latch
-                    // inherits exactly the behaviour Shift has today, including
-                    // the store-ids-versus-kernel-flags split it already lives
-                    // with (see `implementation-plans/lasso-click-selection.md`).
-                    const additive = withShiftLatch(shiftHeld);
-                    // Any click on the canvas is a click outside every canvas
-                    // object — the overlay captures presses that land on one and
-                    // they never reach here. So deselect first, whether or not
-                    // the click found a crease. Taking a crease selection would
-                    // clear an object anyway, but a click that *deselects* the
-                    // last crease leaves no claim behind to do it.
-                    selectCanvasObject(null);
-                    if (!hit) {
-                      if (!additive) clearOristudioCpSelection();
-                      return;
-                    }
-                    if (hit.kind === 'line') handleEditableLineClick(hit.id, additive);
-                    else if (hit.kind === 'point') handleEditablePointClick(hit.id, additive);
-                    else handleEditableCircleClick(hit.id, additive);
-                  }}
-                  onBoxSelect={(sets, shiftHeld) => {
-                    const additive = withShiftLatch(shiftHeld);
-                    const merge = (prev: number[], next: number[]) =>
-                      Array.from(new Set([...prev, ...next]));
-                    const base = additive ? oristudioCpSelection : emptyOristudioCpSelection();
-                    setOristudioCpSelection({
-                      ...base,
-                      lines: additive ? merge(base.lines, sets.lines) : sets.lines,
-                      points: additive ? merge(base.points, sets.points) : sets.points,
-                      circles: additive ? merge(base.circles, sets.circles) : sets.circles,
-                    });
-                  }}
-                  onTranslateSelection={(delta) => {
-                    void transformOristudioCpSelection({ kind: 'translate', delta });
-                  }}
-                  resolveMoveSnap={resolveEditableMoveSnap}
-                  activeToolInputMode={webglActiveTool.mode}
-                  activeToolOperationId={activeCpCommand?.operationId ?? null}
-                  activeToolStepKinds={webglActiveTool.stepKinds}
-                  activeToolCommitsLoneCandidate={
-                    cpInputModel(activeCpCommand?.operationId)?.commitOnLoneCandidate ?? false
-                  }
-                  snapRadius={cpSnapRadius}
-                  onSnapDistanceChange={handleCpSnapDistanceChange}
-                  activeToolLineCount={webglActiveTool.lineCount}
-                  activeToolDualMirror={webglActiveTool.dualMirror}
-                  activeToolMeasureCreasePick={cpMeasureKind === 'distance'}
-                  activeToolConverging={webglActiveTool.converging}
-                  activeToolSquareBisector={webglActiveTool.squareBisector}
-                  activeToolVoronoi={webglActiveTool.voronoi}
-                  activeToolDashedPreview={isCpMeasurementOperation(activeCpCommand?.operationId)}
-                  activeToolTransform={webglActiveToolTransform}
-                  onTextCreate={webglActiveTool.mode === 'text' ? annotations.createTextAt : undefined}
-                  onTextCreateBox={
-                    webglActiveTool.mode === 'text' ? annotations.createTextBoxFromDrag : undefined
-                  }
-                  voronoiSeeds={cpToolPoints}
-                  onVoronoiSeedsChange={handleWebglVoronoiSeeds}
-                  activeToolRequireSnap={isRestrictedDrawOperation(activeCpCommand?.operationId)}
-                  activeToolClickAction={toolClickAction(activeCpCommand?.operationId)}
-                  resolveDrawPoint={resolveEditableDrawModelPoint}
-                  resolveDrawPointOnCrease={resolveEditableDrawPointOnCrease}
-                  resolveFirstPickKind={resolveEditableFirstPickKind}
-                  onToolCommit={handleWebglToolCommit}
-                  onToolPreviewInput={handleWebglToolPreviewInput}
-                  onToolPickProgress={handleWebglToolPickProgress}
-                  onToolSnapKind={setCpMeasureSnapKind}
-                  toolCommandPreviewSegments={cpPreviewSegments}
-                  toolCommandHighlightSegments={webglToolHighlightSegments}
-                  toolReplacedLineIds={cpReplacedLineIds}
-                  toolCommandPreviewPoints={webglToolPreviewPoints}
-                  toolPreviewColor={toolPreviewColor}
-                  diagnosticMarkers={cpDiagnosticGeometry.markers}
-                  diagnosticWedges={cpDiagnosticGeometry.wedges}
-                  operationFrame={cpOperationFrameStrokes}
-                  panToolActive={panToolActive}
-                  wheelGesture={cpWheelGesture}
-                  onRotationChange={setViewRotation}
-                  onZoomPercentChange={handleWebglZoomPercent}
-                  onViewChange={handleWebglViewChange}
-                  {...documentCamera}
-                  activeToolModelAlignedBox={isModelAlignedBoxOperation(
-                    activeCpCommand?.operationId
-                  )}
-                  onEraseBox={(points) => {
-                    void executeOristudioCpCommand('LineSegmentDelete', {
-                      line_ids: [],
-                      points: [...points],
-                    });
-                  }}
-                  onEraseLine={(id) => {
-                    void executeOristudioCpCommand('LineSegmentDelete', { line_ids: [id] });
-                  }}
-                  onEraseCircle={(id) => {
-                    void executeOristudioCpCommand('LineSegmentDelete', { circle_ids: [id] });
-                  }}
-                  onRequestContextMenu={cpContextMenu.onCanvasContextMenu}
-                  mode={mode}
-                  lineStyle={oristudioCpViewport.lineStyle ?? DEFAULT_ORISTUDIO_CP_LINE_STYLE}
-                  foldAngleDisplay={
-                    oristudioCpViewport.foldAngleDisplay ??
-                    DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY
-                  }
-                  lineWidth={oristudioCpViewport.lineWidth ?? 1}
-                  points={editableCp.crease_pattern.points}
-                  vertices={editableCpVertexPoints}
-                  pinnedVertices={pinnedVertices}
-                  pointSize={oristudioCpViewport.pointSize ?? 1}
-                  circles={editableCp.crease_pattern.circles}
-                  circleRadiusToSvg={editableCircleRadiusToSvg}
-                  foldedFigures={generatedFoldedFigures}
-                  staleFoldedFigureIds={staleFoldedFigureIds}
-                  windowedFoldedFigureIds={folded.windowIds}
-                  importedForms={cpImportedFoldedFormsGeometry}
-                  grid={editableCpVisibleGrid}
-                  gridVisible={oristudioCpViewport.gridVisible}
-                />
-                <ContextMenu
-                  open={cpContextMenu.controller.open}
-                  x={cpContextMenu.controller.x}
-                  y={cpContextMenu.controller.y}
-                  items={cpContextMenu.controller.items}
-                  onOpenChange={cpContextMenu.controller.onOpenChange}
-                  onCloseAutoFocus={cpContextMenu.controller.onCloseAutoFocus}
-                />
-                {webglOverlayView &&
-                  isCpMeasurementOperation(activeCpCommand?.operationId) &&
-                  cpToolState.phase === 'active' && (
-                    <CpMeasureLayer
-                      measurements={cpMeasurements}
-                      hoveredIndex={cpHoveredMeasureIndex}
-                      liveKind={cpMeasureKind ?? 'distance'}
-                      livePoints={cpMeasureLivePoints}
-                      liveValue={cpMeasureLiveValue}
-                      liveSnapLabel={
-                        cpMeasurePicked > 0 &&
-                        cpMeasurePicked < cpMeasurePointCount(cpMeasureKind ?? 'distance')
-                          ? measureSnapLabel(t, cpMeasureSnapKind)
-                          : null
+                  <CreasePatternWebglCanvas
+                    className={CP_VIEWPORT_CANVAS_CLASS}
+                    lineSegments={editableCp.crease_pattern.line_segments}
+                    geometry={oristudioCpDocument?.geometry ?? null}
+                    cpDocumentHandle={editableCpHandle}
+                    images={imageAnnotations}
+                    regions={regionAnnotations}
+                    overlayBoxes={bindings.overlayBoxes}
+                    framingKey={`${projectLoadId}:${editableCpHandle ?? 'none'}`}
+                    modelToSvg={editableModelToSvg}
+                    svgToModel={editableSvgToModel}
+                    foldedOrbit={folded.orbit}
+                    selectedLineIds={oristudioCpSelection.lines}
+                    selectedPointIds={oristudioCpSelection.points}
+                    selectedCircleIds={oristudioCpSelection.circles}
+                    onSelect={(hit, shiftHeld) => {
+                      // The canvas reports the Shift key; the rail's latch is how
+                      // a device with no Shift key says the same thing. Merged
+                      // here, at the boundary, so everything past this line sees
+                      // one `additive` with one meaning — and so the latch
+                      // inherits exactly the behaviour Shift has today, including
+                      // the store-ids-versus-kernel-flags split it already lives
+                      // with (see `implementation-plans/lasso-click-selection.md`).
+                      const additive = withShiftLatch(shiftHeld);
+                      // Any click on the canvas is a click outside every canvas
+                      // object — the overlay captures presses that land on one and
+                      // they never reach here. So deselect first, whether or not
+                      // the click found a crease. Taking a crease selection would
+                      // clear an object anyway, but a click that *deselects* the
+                      // last crease leaves no claim behind to do it.
+                      selectCanvasObject(null);
+                      if (!hit) {
+                        if (!additive) clearOristudioCpSelection();
+                        return;
                       }
-                      unit={cpMeasurePreferences.unit}
-                      angleUnit={cpMeasurePreferences.angleUnit}
-                      scale={cpMeasureScale}
+                      if (hit.kind === 'line') handleEditableLineClick(hit.id, additive);
+                      else if (hit.kind === 'point') handleEditablePointClick(hit.id, additive);
+                      else handleEditableCircleClick(hit.id, additive);
+                    }}
+                    onBoxSelect={(sets, shiftHeld) => {
+                      const additive = withShiftLatch(shiftHeld);
+                      const merge = (prev: number[], next: number[]) =>
+                        Array.from(new Set([...prev, ...next]));
+                      const base = additive ? oristudioCpSelection : emptyOristudioCpSelection();
+                      setOristudioCpSelection({
+                        ...base,
+                        lines: additive ? merge(base.lines, sets.lines) : sets.lines,
+                        points: additive ? merge(base.points, sets.points) : sets.points,
+                        circles: additive ? merge(base.circles, sets.circles) : sets.circles,
+                      });
+                    }}
+                    onTranslateSelection={(delta) => {
+                      void transformOristudioCpSelection({ kind: 'translate', delta });
+                    }}
+                    resolveMoveSnap={resolveEditableMoveSnap}
+                    activeToolInputMode={webglActiveTool.mode}
+                    activeToolOperationId={activeCpCommand?.operationId ?? null}
+                    activeToolStepKinds={webglActiveTool.stepKinds}
+                    activeToolCommitsLoneCandidate={
+                      cpInputModel(activeCpCommand?.operationId)?.commitOnLoneCandidate ?? false
+                    }
+                    snapRadius={cpSnapRadius}
+                    onSnapDistanceChange={handleCpSnapDistanceChange}
+                    activeToolLineCount={webglActiveTool.lineCount}
+                    activeToolDualMirror={webglActiveTool.dualMirror}
+                    activeToolMeasureCreasePick={cpMeasureKind === 'distance'}
+                    activeToolConverging={webglActiveTool.converging}
+                    activeToolSquareBisector={webglActiveTool.squareBisector}
+                    activeToolVoronoi={webglActiveTool.voronoi}
+                    activeToolDashedPreview={isCpMeasurementOperation(activeCpCommand?.operationId)}
+                    activeToolTransform={webglActiveToolTransform}
+                    onTextCreate={
+                      webglActiveTool.mode === 'text' ? annotations.createTextAt : undefined
+                    }
+                    onTextCreateBox={
+                      webglActiveTool.mode === 'text'
+                        ? annotations.createTextBoxFromDrag
+                        : undefined
+                    }
+                    voronoiSeeds={cpToolPoints}
+                    onVoronoiSeedsChange={handleWebglVoronoiSeeds}
+                    activeToolRequireSnap={isRestrictedDrawOperation(activeCpCommand?.operationId)}
+                    activeToolClickAction={toolClickAction(activeCpCommand?.operationId)}
+                    resolveDrawPoint={resolveEditableDrawModelPoint}
+                    resolveDrawPointOnCrease={resolveEditableDrawPointOnCrease}
+                    resolveFirstPickKind={resolveEditableFirstPickKind}
+                    onToolCommit={handleWebglToolCommit}
+                    onToolPreviewInput={handleWebglToolPreviewInput}
+                    onToolPickProgress={handleWebglToolPickProgress}
+                    onToolSnapKind={setCpMeasureSnapKind}
+                    toolCommandPreviewSegments={cpPreviewSegments}
+                    toolCommandHighlightSegments={webglToolHighlightSegments}
+                    toolReplacedLineIds={cpReplacedLineIds}
+                    toolCommandPreviewPoints={webglToolPreviewPoints}
+                    toolPreviewColor={toolPreviewColor}
+                    diagnosticMarkers={cpDiagnosticGeometry.markers}
+                    diagnosticWedges={cpDiagnosticGeometry.wedges}
+                    operationFrame={cpOperationFrameStrokes}
+                    panToolActive={panToolActive}
+                    wheelGesture={cpWheelGesture}
+                    onRotationChange={setViewRotation}
+                    onZoomPercentChange={handleWebglZoomPercent}
+                    onViewChange={handleWebglViewChange}
+                    {...documentCamera}
+                    activeToolModelAlignedBox={isModelAlignedBoxOperation(
+                      activeCpCommand?.operationId
+                    )}
+                    onEraseBox={(points) => {
+                      void executeOristudioCpCommand('LineSegmentDelete', {
+                        line_ids: [],
+                        points: [...points],
+                      });
+                    }}
+                    onEraseLine={(id) => {
+                      void executeOristudioCpCommand('LineSegmentDelete', { line_ids: [id] });
+                    }}
+                    onEraseCircle={(id) => {
+                      void executeOristudioCpCommand('LineSegmentDelete', { circle_ids: [id] });
+                    }}
+                    onRequestContextMenu={cpContextMenu.onCanvasContextMenu}
+                    mode={mode}
+                    lineStyle={oristudioCpViewport.lineStyle ?? DEFAULT_ORISTUDIO_CP_LINE_STYLE}
+                    foldAngleDisplay={
+                      oristudioCpViewport.foldAngleDisplay ??
+                      DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY
+                    }
+                    lineWidth={oristudioCpViewport.lineWidth ?? 1}
+                    points={editableCp.crease_pattern.points}
+                    vertices={editableCpVertexPoints}
+                    pinnedVertices={pinnedVertices}
+                    pointSize={oristudioCpViewport.pointSize ?? 1}
+                    circles={editableCp.crease_pattern.circles}
+                    circleRadiusToSvg={editableCircleRadiusToSvg}
+                    foldedFigures={generatedFoldedFigures}
+                    staleFoldedFigureIds={staleFoldedFigureIds}
+                    windowedFoldedFigureIds={folded.windowIds}
+                    importedForms={cpImportedFoldedFormsGeometry}
+                    grid={editableCpVisibleGrid}
+                    gridVisible={oristudioCpViewport.gridVisible}
+                  />
+                  <ContextMenu
+                    open={cpContextMenu.controller.open}
+                    x={cpContextMenu.controller.x}
+                    y={cpContextMenu.controller.y}
+                    items={cpContextMenu.controller.items}
+                    onOpenChange={cpContextMenu.controller.onOpenChange}
+                    onCloseAutoFocus={cpContextMenu.controller.onCloseAutoFocus}
+                  />
+                  {webglOverlayView &&
+                    isCpMeasurementOperation(activeCpCommand?.operationId) &&
+                    cpToolState.phase === 'active' && (
+                      <CpMeasureLayer
+                        measurements={cpMeasurements}
+                        hoveredIndex={cpHoveredMeasureIndex}
+                        liveKind={cpMeasureKind ?? 'distance'}
+                        livePoints={cpMeasureLivePoints}
+                        liveValue={cpMeasureLiveValue}
+                        liveSnapLabel={
+                          cpMeasurePicked > 0 &&
+                          cpMeasurePicked < cpMeasurePointCount(cpMeasureKind ?? 'distance')
+                            ? measureSnapLabel(t, cpMeasureSnapKind)
+                            : null
+                        }
+                        unit={cpMeasurePreferences.unit}
+                        angleUnit={cpMeasurePreferences.angleUnit}
+                        scale={cpMeasureScale}
+                      />
+                    )}
+                  {webglOverlayView && (
+                    <CpFoldAngleLayer
+                      lineSegments={editableCp?.crease_pattern.line_segments}
+                      toolCandidates={cpPreviewSegments}
+                      toolReplacedLineIds={cpReplacedLineIds}
                     />
                   )}
-                {webglOverlayView && (
-                  <CpFoldAngleLayer
-                    lineSegments={editableCp?.crease_pattern.line_segments}
-                    toolCandidates={cpPreviewSegments}
-                    toolReplacedLineIds={cpReplacedLineIds}
-                  />
-                )}
-                {/* Subscribes to the camera itself and renders nothing without
+                  {/* Subscribes to the camera itself and renders nothing without
                     an option, so it needs no gate of its own. */}
-                {/* One layer, two tools: whichever currently holds a window
+                  {/* One layer, two tools: whichever currently holds a window
                     owns it. They cannot both be open — arming one disarms the
                     other, which the effect beside the two hooks enforces. */}
-                <CpToolOptionLayer option={openToolOptionWindow} />
-                {webglOverlayView && (oristudioCpAnnotations.length > 0 || editingTextId) && (
-                  <CpTextAnnotationLayer
-                    annotations={oristudioCpAnnotations}
-                    editingTextId={editingTextId}
-                    toolbarContainer={toolbarContainer}
-                    onChangeText={annotations.changeTextContent}
-                    onExitEdit={annotations.exitEditText}
-                    onDelete={annotations.deleteEditingText}
-                    onSyncHeight={annotations.syncAnnotationHeight}
-                  />
-                )}
-                {/* Region chips, always mounted — a region *hides findings*, and
+                  <CpToolOptionLayer option={openToolOptionWindow} />
+                  {webglOverlayView && (oristudioCpAnnotations.length > 0 || editingTextId) && (
+                    <CpTextAnnotationLayer
+                      annotations={oristudioCpAnnotations}
+                      editingTextId={editingTextId}
+                      toolbarContainer={toolbarContainer}
+                      onChangeText={annotations.changeTextContent}
+                      onExitEdit={annotations.exitEditText}
+                      onDelete={annotations.deleteEditingText}
+                      onSyncHeight={annotations.syncAnnotationHeight}
+                    />
+                  )}
+                  {/* Region chips, always mounted — a region *hides findings*, and
                     a suppressor you cannot see until you click it is the footgun
                     the hidden count on each chip exists to close. Ungated for the
                     same reason `CpToolOptionLayer` is: it renders nothing when
@@ -3226,65 +3244,65 @@ export function CreasePatternPanel() {
                     solve should show no button rather than a dead one — so
                     dropping it again would typecheck cleanly. `regionWiring.test`
                     is what fails instead. */}
-                <CpRegionLayer
-                  container={toolbarContainer}
-                  solve={regionSolve}
-                  onContextMenu={cpContextMenu.onCanvasObjectContextMenu}
-                />
-                <CpDetectSuggestionLayer container={toolbarContainer} />
-                {webglOverlayView && canvasObjects.length > 0 && (
-                  <CanvasObjectOverlay
-                    objects={canvasObjects}
-                    selectedId={selectedCanvasObjectId}
-                    suppressedId={editingTextId}
-                    inertBodyIds={bindings.inertBodyIds}
-                    interactive={annotationsInteractive}
-                    panToolActive={panToolActive}
-                    onSelect={selectCanvasObject}
-                    onUpdate={handleCanvasObjectUpdate}
-                    onCropUpdate={annotations.applyCrop}
-                    onRequestEdit={annotations.requestEditText}
+                  <CpRegionLayer
+                    container={toolbarContainer}
+                    solve={regionSolve}
                     onContextMenu={cpContextMenu.onCanvasObjectContextMenu}
-                    canCrop={annotations.canCrop}
-                    onGestureStart={beginCanvasObjectGesture}
-                    onGestureCommit={commitCanvasObjectGesture}
-                    onGestureCancel={cancelCanvasObjectGesture}
                   />
-                )}
-                {webglOverlayView && folded.windowFigures.length > 0 && (
-                  <Folded3dWindowLayer
-                    figures={folded.windowFigures}
-                    focusedId={folded.orbit.focusedId}
-                    staleIds={staleFoldedFigureIds}
-                  />
-                )}
-                {webglOverlayView && inlineSimulations.simulations.length > 0 && (
-                  <InlineSimulationLayer
-                    simulations={inlineSimulations.simulations}
-                    focusedId={inlineSimulations.focusedId}
-                    staleIds={inlineSimulations.staleIds}
-                    viewSettings={inlineSimulations.settings}
-                    playing={inlineSimulations.playing}
-                    overlayInteractive={annotationsInteractive}
-                    replayRequest={inlineSimulations.replayRequest}
-                    onFocus={inlineSimulations.focus}
-                    onPlayingChange={inlineSimulations.setPlaying}
-                  />
-                )}
-                {/* The selected object's floating surface: one switch over the
+                  <CpDetectSuggestionLayer container={toolbarContainer} />
+                  {webglOverlayView && canvasObjects.length > 0 && (
+                    <CanvasObjectOverlay
+                      objects={canvasObjects}
+                      selectedId={selectedCanvasObjectId}
+                      suppressedId={editingTextId}
+                      inertBodyIds={bindings.inertBodyIds}
+                      interactive={annotationsInteractive}
+                      panToolActive={panToolActive}
+                      onSelect={selectCanvasObject}
+                      onUpdate={handleCanvasObjectUpdate}
+                      onCropUpdate={annotations.applyCrop}
+                      onRequestEdit={annotations.requestEditText}
+                      onContextMenu={cpContextMenu.onCanvasObjectContextMenu}
+                      canCrop={annotations.canCrop}
+                      onGestureStart={beginCanvasObjectGesture}
+                      onGestureCommit={commitCanvasObjectGesture}
+                      onGestureCancel={cancelCanvasObjectGesture}
+                    />
+                  )}
+                  {webglOverlayView && folded.windowFigures.length > 0 && (
+                    <Folded3dWindowLayer
+                      figures={folded.windowFigures}
+                      focusedId={folded.orbit.focusedId}
+                      staleIds={staleFoldedFigureIds}
+                    />
+                  )}
+                  {webglOverlayView && inlineSimulations.simulations.length > 0 && (
+                    <InlineSimulationLayer
+                      simulations={inlineSimulations.simulations}
+                      focusedId={inlineSimulations.focusedId}
+                      staleIds={inlineSimulations.staleIds}
+                      viewSettings={inlineSimulations.settings}
+                      playing={inlineSimulations.playing}
+                      overlayInteractive={annotationsInteractive}
+                      replayRequest={inlineSimulations.replayRequest}
+                      onFocus={inlineSimulations.focus}
+                      onPlayingChange={inlineSimulations.setPlaying}
+                    />
+                  )}
+                  {/* The selected object's floating surface: one switch over the
                     kind table, so a new kind is a clause there rather than a
                     guard on every clause here. A region's surface is its chip,
                     mounted above for as long as the region exists. */}
-                <CpFloatingInspectors
-                  target={selectedCanvasObject}
-                  container={toolbarContainer}
-                  editingTextId={editingTextId}
-                  annotationsInteractive={annotationsInteractive}
-                  annotations={annotations}
-                  foldedFigureActionDeps={foldedFigureActionDeps}
-                  inlineSimulations={inlineSimulations}
-                />
-                {/* Deliberately not gated on `annotationsInteractive`: that flag
+                  <CpFloatingInspectors
+                    target={selectedCanvasObject}
+                    container={toolbarContainer}
+                    editingTextId={editingTextId}
+                    annotationsInteractive={annotationsInteractive}
+                    annotations={annotations}
+                    foldedFigureActionDeps={foldedFigureActionDeps}
+                    inlineSimulations={inlineSimulations}
+                  />
+                  {/* Deliberately not gated on `annotationsInteractive`: that flag
                     keeps *annotations* from stealing clicks while a drawing tool
                     is mid-gesture, and it is false for exactly the tools that
                     produce crease selections (Box Select and friends), which
@@ -3301,18 +3319,21 @@ export function CreasePatternPanel() {
                     the crease selection, which a click on a region leaves
                     standing, so without the guard picking a region while creases
                     are selected puts two toolbars on the canvas at once. */}
-                {!editingTextId && !selectedCanvasObject && !openToolOptionWindow && (
-                  <CpSelectionToolbar
-                    container={toolbarContainer}
-                    fold={folded.foldLines}
-                    foldWithLayerOrder={folded.foldLinesWithLayerOrder}
-                  />
-                )}
+                  {!editingTextId && !selectedCanvasObject && !openToolOptionWindow && (
+                    <CpSelectionToolbar
+                      container={toolbarContainer}
+                      fold={folded.foldLines}
+                      foldWithLayerOrder={folded.foldLinesWithLayerOrder}
+                    />
+                  )}
                 </>
               ) : (
                 <div className="cp-panel__unopened" role="status">
                   <span className="cp-panel__unopened-title">
-                    {t('panels:creasePattern.couldNotOpenForEditing', 'This crease pattern could not be opened for editing.')}
+                    {t(
+                      'panels:creasePattern.couldNotOpenForEditing',
+                      'This crease pattern could not be opened for editing.'
+                    )}
                   </span>
                   <span className="cp-panel__unopened-detail">
                     {t(
@@ -3326,7 +3347,10 @@ export function CreasePatternPanel() {
                 </div>
               )}
               <ViewportToolbar
-                ariaLabel={t('panels:creasePattern.viewportControls', 'Crease pattern viewport controls')}
+                ariaLabel={t(
+                  'panels:creasePattern.viewportControls',
+                  'Crease pattern viewport controls'
+                )}
                 zoomPercent={zoomPercent}
                 zoomIn={() => cpCamera()?.zoomIn()}
                 zoomOut={() => cpCamera()?.zoomOut()}
@@ -3339,11 +3363,15 @@ export function CreasePatternPanel() {
                 rotateView={(direction) =>
                   cpCamera()?.rotateBy(direction * VIEW_ROTATION_STEP_RADIANS)
                 }
-                setViewRotation={(degrees) =>
-                  cpCamera()?.rotateTo((degrees * Math.PI) / 180)
-                }
-                rotateCcwShortcutLabel={shortcutLabelForAction('viewport.rotateCcw', shortcutResolution)}
-                rotateCwShortcutLabel={shortcutLabelForAction('viewport.rotateCw', shortcutResolution)}
+                setViewRotation={(degrees) => cpCamera()?.rotateTo((degrees * Math.PI) / 180)}
+                rotateCcwShortcutLabel={shortcutLabelForAction(
+                  'viewport.rotateCcw',
+                  shortcutResolution
+                )}
+                rotateCwShortcutLabel={shortcutLabelForAction(
+                  'viewport.rotateCw',
+                  shortcutResolution
+                )}
                 resetViewRotation={() => cpCamera()?.rotateReset()}
                 groups={
                   favoriteToolbarGroup ? [...viewportGroups, favoriteToolbarGroup] : viewportGroups
@@ -3425,10 +3453,18 @@ export function CreasePatternPanel() {
                 {editableCp && <span>{activeCpToolPrompt}</span>}
                 {editableCp && <span>{cpLineTypeStatusLabel(effectiveCpLineColor, t)}</span>}
                 {editableCp && editableCpSummary && (
-                  <span>{t('panels:creasePattern.linesCount', '{{count}} lines', { count: editableCpSummary.line_segments })}</span>
+                  <span>
+                    {t('panels:creasePattern.linesCount', '{{count}} lines', {
+                      count: editableCpSummary.line_segments,
+                    })}
+                  </span>
                 )}
                 {editableCp && editableSelectionSize > 0 && (
-                  <span>{t('panels:creasePattern.selectedCount', '{{count}} selected', { count: editableSelectionSize })}</span>
+                  <span>
+                    {t('panels:creasePattern.selectedCount', '{{count}} selected', {
+                      count: editableSelectionSize,
+                    })}
+                  </span>
                 )}
               </ViewportStatusReadout>
             </div>
@@ -3442,7 +3478,9 @@ export function CreasePatternPanel() {
               </span>
             ) : (
               <>
-                <span title={status === 'error' ? (errorText ?? undefined) : undefined}>{emptyStatusLabel}</span>
+                <span title={status === 'error' ? (errorText ?? undefined) : undefined}>
+                  {emptyStatusLabel}
+                </span>
                 <NextDocumentAction />
               </>
             )}
@@ -3452,7 +3490,6 @@ export function CreasePatternPanel() {
     </section>
   );
 }
-
 
 function isRenderableGeneratedFoldedFigure(figure: OristudioCpFoldedFigureEntry): boolean {
   return foldedFigureDraws(figure) || Boolean(figure.snapshot?.wireframe);

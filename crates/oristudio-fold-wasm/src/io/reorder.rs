@@ -18,7 +18,7 @@
 //!   one), so a committed step is exactly what its replays land.
 //!
 //! A turn or a side the dialog was left at is never part of it: the step
-//! keeps the state's view.
+//! keeps the state's view, and its opening offers no Hold still pin.
 
 use oristudio_cp::folding::{FoldedFigureModel, folded_paper_scene_with_order};
 use oristudio_cp::session::{EngineError, FoldSource};
@@ -91,12 +91,24 @@ pub fn opening(state: &State) -> Outcome<LayerOpening> {
             source: m.source,
             shown,
             look,
+            // The step keeps its parent's paper and pose: no face to hold anew.
+            held: None,
         })
     })();
     match opened {
         Ok(opening) => Outcome::Ok(opening),
         Err(reason) => Outcome::Refused(IoRefusal::LayerUnavailable { reason }.into()),
     }
+}
+
+/// [`opening`] for the held state `state`: what `adjust_order_opening`
+/// answers. Adjust order needs flat paper (plan D6), so a 3D state is
+/// refused as `placed_parent`; a handle not held is thrown.
+pub fn held_opening(bridge: &Bridge, state: u32) -> Result<Outcome<LayerOpening>, IoCallError> {
+    Ok(match bridge.flat_parent(state, "adjust-order")? {
+        Ok(parent) => opening(parent),
+        Err(refusal) => Outcome::Refused(refusal),
+    })
 }
 
 /// Land the order the dialog's Apply chose for the held state `parent`:
@@ -114,7 +126,11 @@ pub fn pick(
             "relations must be [upper, lower] pairs",
         ));
     }
-    let state = bridge.state(parent)?;
+    // Adjust order needs flat paper (plan D6).
+    let state = match bridge.flat_parent(parent, "adjust-order")? {
+        Ok(state) => state,
+        Err(refusal) => return Ok(Outcome::Refused(refusal)),
+    };
     let m = match matched(state) {
         Ok(m) => m,
         Err(reason) => {

@@ -29,7 +29,11 @@ const sourceOf = (digest: string): LayerOrderSource => ({
 });
 
 /** A preview of the pattern `source` names, with the figure folded from `shown` on show. */
-function previewOf(source: LayerOrderSource | null, shown: LayerOrderSource | null, folding: boolean): FoldedFigurePreview {
+function previewOf(
+  source: LayerOrderSource | null,
+  shown: LayerOrderSource | null,
+  folding: boolean
+): FoldedFigurePreview {
   return {
     figure: null,
     scene: null,
@@ -84,13 +88,17 @@ afterEach(() => {
 
 it('draws the figure on show in its own turn while the next pattern folds', () => {
   rememberExportLayerOrder('pattern-1', { chosen: null, turnDeg: 90 });
-  act(() => root.render(<Probe preview={previewOf(sourceOf('pattern-1'), sourceOf('pattern-1'), false)} />));
+  act(() =>
+    root.render(<Probe preview={previewOf(sourceOf('pattern-1'), sourceOf('pattern-1'), false)} />)
+  );
   expect(state?.turnDeg).toBe(90);
 
   // Pattern 2 picked: none of its folds has landed, and Pattern 1's figure is still on show.
   act(() => root.render(<Probe preview={previewOf(null, sourceOf('pattern-1'), true)} />));
   expect(state?.turnDeg).toBe(90);
 
-  act(() => root.render(<Probe preview={previewOf(sourceOf('pattern-2'), sourceOf('pattern-2'), false)} />));
+  act(() =>
+    root.render(<Probe preview={previewOf(sourceOf('pattern-2'), sourceOf('pattern-2'), false)} />)
+  );
   expect(state?.turnDeg).toBe(0);
 });

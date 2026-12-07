@@ -241,8 +241,7 @@ export function planViewportToolbar(
 
 /** A group, or the seam before it. What both renderers actually walk. */
 export type ViewportToolbarSlot<Group extends { id: string }> =
-  | { kind: 'separator'; id: string }
-  | { kind: 'group'; id: string; group: Group };
+  { kind: 'separator'; id: string } | { kind: 'group'; id: string; group: Group };
 
 /**
  * Interleave separators between groups.
@@ -271,10 +270,6 @@ export function viewportToolbarSlots<Group extends { id: string }>(
  * is the state rather than a marker — see that field for why it no longer also
  * consults `checked`, and why "any checked item" was never the question.
  */
-export function hasUnseenActiveControl(
-  overflow: readonly ViewportToolbarOverflowGroup[]
-): boolean {
-  return overflow.some((group) =>
-    group.items.some((item) => item.unseenWhenCollapsed === true)
-  );
+export function hasUnseenActiveControl(overflow: readonly ViewportToolbarOverflowGroup[]): boolean {
+  return overflow.some((group) => group.items.some((item) => item.unseenWhenCollapsed === true));
 }

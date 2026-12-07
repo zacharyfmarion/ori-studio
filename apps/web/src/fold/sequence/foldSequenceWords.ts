@@ -127,12 +127,16 @@ export function statusBadge(t: TFunction, status: FoldEntryStatus): string | nul
 
 /** The step a tool is folding, on its card: landed, or refused. */
 export function pendingBadge(t: TFunction, refused: boolean): string {
-  return refused ? t('panels:fold.sequence.badgeBlocked', 'Blocked') : t('panels:fold.sequence.badgePreview', 'Preview');
+  return refused
+    ? t('panels:fold.sequence.badgeBlocked', 'Blocked')
+    : t('panels:fold.sequence.badgePreview', 'Preview');
 }
 
 /** The word ahead of the pending step's sentence: what it will be once committed. */
 export function pendingTag(t: TFunction, branch: boolean): string {
-  return branch ? t('panels:fold.sequence.tagBranch', 'New branch') : t('panels:fold.sequence.tagNext', 'Next');
+  return branch
+    ? t('panels:fold.sequence.tagBranch', 'New branch')
+    : t('panels:fold.sequence.tagNext', 'Next');
 }
 
 /** "Branch 2 of 3", or "2 / 3" where room is short. */
@@ -158,7 +162,10 @@ export function branchesLabel(t: TFunction): string {
 }
 
 /** The moves between steps, as the chevrons, the menu and the keys name them. */
-export function moveLabel(t: TFunction, move: 'previous' | 'next' | 'previousBranch' | 'nextBranch'): string {
+export function moveLabel(
+  t: TFunction,
+  move: 'previous' | 'next' | 'previousBranch' | 'nextBranch'
+): string {
   switch (move) {
     case 'previous':
       return t('panels:fold.sequence.previousStep', 'Previous step');

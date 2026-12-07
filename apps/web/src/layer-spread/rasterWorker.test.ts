@@ -10,9 +10,16 @@ vi.mock('../cp-workspace/renderer/programs/spreadProgram', () => ({
 }));
 vi.mock('./spreadGeometry', () => ({ spreadGeometry: mocks.geometry }));
 
-let worker: { onmessage: (event: { data: SpreadRasterRequest }) => Promise<void>; postMessage: ReturnType<typeof vi.fn> };
-const scene = { items: [], sheet: 10, bounds: { minX: 0, minY: 0, maxX: 10, maxY: 5 }, connected: {} } as unknown as
-  SpreadRasterRequest['scene'];
+let worker: {
+  onmessage: (event: { data: SpreadRasterRequest }) => Promise<void>;
+  postMessage: ReturnType<typeof vi.fn>;
+};
+const scene = {
+  items: [],
+  sheet: 10,
+  bounds: { minX: 0, minY: 0, maxX: 10, maxY: 5 },
+  connected: {},
+} as unknown as SpreadRasterRequest['scene'];
 
 beforeEach(async () => {
   vi.resetModules();
@@ -40,12 +47,16 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('reads the pens through Fold’s policy when the caller names none, as every bitmap was drawn before', async () => {
   await worker.onmessage({ data: { scene, style: DEFAULT_PAPER_STYLE, mm: 30 } });
-  expect(mocks.geometry).toHaveBeenCalledWith(scene, DEFAULT_PAPER_STYLE, { policy: PAPER_STYLE_POLICIES.fold });
+  expect(mocks.geometry).toHaveBeenCalledWith(scene, DEFAULT_PAPER_STYLE, {
+    policy: PAPER_STYLE_POLICIES.fold,
+  });
   expect(worker.postMessage.mock.lastCall?.[0]).toMatchObject({ kind: 'png' });
 });
 
 it('reads the pens through the policy the caller names, so a bitmap matches its vector', async () => {
-  await worker.onmessage({ data: { scene, style: DEFAULT_PAPER_STYLE, mm: 30, policy: 'folded-flat' } });
+  await worker.onmessage({
+    data: { scene, style: DEFAULT_PAPER_STYLE, mm: 30, policy: 'folded-flat' },
+  });
   expect(mocks.geometry).toHaveBeenCalledWith(scene, DEFAULT_PAPER_STYLE, {
     policy: PAPER_STYLE_POLICIES['folded-flat'],
   });
@@ -58,7 +69,16 @@ it('asks the worker for Fold’s pens unless told otherwise', async () => {
     onerror: (() => void) | null = null;
     postMessage(message: unknown) {
       posted.push(message);
-      this.onmessage?.({ data: { kind: 'png', png: new ArrayBuffer(1), width: 1, height: 1, scale: 1, sceneFrame: [0, 0, 1, 1] } });
+      this.onmessage?.({
+        data: {
+          kind: 'png',
+          png: new ArrayBuffer(1),
+          width: 1,
+          height: 1,
+          scale: 1,
+          sceneFrame: [0, 0, 1, 1],
+        },
+      });
     }
     terminate() {}
   }

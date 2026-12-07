@@ -106,8 +106,10 @@ export type CreaseExportDialogResult = {
   content: CreaseExportContent;
 };
 
-export type CreasePatternExportDialog = { id: number; type: 'crease-export' } &
-  CreasePatternExportDialogOptions;
+export type CreasePatternExportDialog = {
+  id: number;
+  type: 'crease-export';
+} & CreasePatternExportDialogOptions;
 
 export type CommandDialog =
   | ({ id: number; type: 'confirm' } & ConfirmDialogOptions)

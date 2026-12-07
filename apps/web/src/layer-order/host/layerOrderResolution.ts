@@ -142,13 +142,19 @@ export function layerOrderAttentionOf(
 }
 
 /** `record` with `attention` set, or with none when it is null. */
-export function withLayerOrderAttention(record: LayerOrderRecord, attention: LayerOrderAttention | null): LayerOrderRecord {
+export function withLayerOrderAttention(
+  record: LayerOrderRecord,
+  attention: LayerOrderAttention | null
+): LayerOrderRecord {
   const { attention: _was, ...rest } = record;
   return attention ? { ...rest, attention } : rest;
 }
 
 /** Whether two stored summaries say the same: what a host's `layer constraints need attention` waits on changing. */
-export function sameLayerOrderAttention(a: LayerOrderAttention | null, b: LayerOrderAttention | null): boolean {
+export function sameLayerOrderAttention(
+  a: LayerOrderAttention | null,
+  b: LayerOrderAttention | null
+): boolean {
   return a === b || (a !== null && b !== null && a.reason === b.reason && a.count === b.count);
 }
 
@@ -164,13 +170,19 @@ export function routed3dLayerOrderRecord(record: LayerOrderRecord): LayerOrderRe
 }
 
 /** What the host keeps of `record` after `asked`: the record, flagged with its summary. */
-export function keptLayerOrder(asked: LayerOrderAttentionAsked, record: LayerOrderRecord): LayerOrderKept {
+export function keptLayerOrder(
+  asked: LayerOrderAttentionAsked,
+  record: LayerOrderRecord
+): LayerOrderKept {
   const attention = layerOrderAttentionOf(asked, record);
   return { record: withLayerOrderAttention(record, attention), attention };
 }
 
 /** The engine went away or never came: the host keeps `record`, flagged. */
-export function lostLayerOrder(cause: LayerOrderLossCause, record: LayerOrderRecord): LayerOrderResolution {
+export function lostLayerOrder(
+  cause: LayerOrderLossCause,
+  record: LayerOrderRecord
+): LayerOrderResolution {
   return { outcome: 'lost', cause, ...keptLayerOrder({ outcome: 'lost' }, record) };
 }
 

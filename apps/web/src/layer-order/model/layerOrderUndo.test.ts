@@ -49,7 +49,8 @@ function enginesQuiet(played: Played) {
 }
 
 /** A step answered as moving the order on screen to `spots`. */
-const moved = (played: Played, spots = SPOTS_TWO_OVER_ZERO, at = position(2, 9)): Played => steps(played, spots, at);
+const moved = (played: Played, spots = SPOTS_TWO_OVER_ZERO, at = position(2, 9)): Played =>
+  steps(played, spots, at);
 
 // ---------------------------------------------------------------------------
 
@@ -122,9 +123,13 @@ describe('the sentence’s edits', () => {
     const active = dispatch(s, { type: 'slot_activated', slot: 'subject' });
     expect(active.state.history).toBe(s.history);
     // The subject picked again keeps its object: the sentence says the same.
-    expect(dispatch(active.state, { type: 'face_picked', face: 2, origin: 'pattern' }).state.history).toBe(s.history);
+    expect(
+      dispatch(active.state, { type: 'face_picked', face: 2, origin: 'pattern' }).state.history
+    ).toBe(s.history);
     // A face with nothing to choose is inert.
-    expect(dispatch(active.state, { type: 'face_picked', face: 6, origin: 'pattern' }).state.history).toBe(s.history);
+    expect(
+      dispatch(active.state, { type: 'face_picked', face: 6, origin: 'pattern' }).state.history
+    ).toBe(s.history);
     expect(dispatch(s, { type: 'verb_set', verb: 'in_front_of' }).state.history).toBe(s.history);
   });
 
@@ -132,7 +137,10 @@ describe('the sentence’s edits', () => {
     // C in front of A is added; E in front of F is built and fits.
     const built = fits(picked(withOneConstraint().state, 4, 5));
     // Back past the Add (the two picks, then the Add's commit), and forward again.
-    const back = commits(play(built.state, { type: 'undo' }, { type: 'undo' }, { type: 'undo' }), OPEN_PAIRS);
+    const back = commits(
+      play(built.state, { type: 'undo' }, { type: 'undo' }, { type: 'undo' }),
+      OPEN_PAIRS
+    );
     expect(back.state.rows.committed).toEqual([]);
     const forward = commits(play(back.state, { type: 'redo' }), Uint32Array.of(2, 3, 4, 5));
     const again = play(forward.state, { type: 'redo' }, { type: 'redo' });
@@ -153,8 +161,16 @@ describe('the sentence’s edits', () => {
 describe('changes to the list', () => {
   it('Add is one step: undo commits the list before it and brings back its sentence, which previews again', () => {
     const f = fits(picked(opened().state, 2, 0));
-    const added = commits(play(f.state, { type: 'add' }), Uint32Array.of(2, 3, 4, 5), SPOTS_TWO_OVER_ZERO);
-    expect(added.state.history.past.map((entry) => entry.kind)).toEqual(['sentence', 'sentence', 'list']);
+    const added = commits(
+      play(f.state, { type: 'add' }),
+      Uint32Array.of(2, 3, 4, 5),
+      SPOTS_TWO_OVER_ZERO
+    );
+    expect(added.state.history.past.map((entry) => entry.kind)).toEqual([
+      'sentence',
+      'sentence',
+      'list',
+    ]);
 
     const undo = dispatch(added.state, { type: 'undo' });
     expect(lastOf(undo.effects, 'commit')).toMatchObject({ constraints: [], token: null });
@@ -165,8 +181,14 @@ describe('changes to the list', () => {
     expect(says(undone.state)).toEqual({ subject: 2, verb: 'in_front_of', objects: [0] });
     expect(lastOf(undone.effects, 'preview').constraints).toEqual([[2, 0, 1]]);
 
-    const redone = commits(play(undone.state, { type: 'redo' }), Uint32Array.of(2, 3, 4, 5), SPOTS_TWO_OVER_ZERO);
-    expect(redone.state.rows.committed.map((row) => row.id)).toEqual(added.state.rows.committed.map((row) => row.id));
+    const redone = commits(
+      play(undone.state, { type: 'redo' }),
+      Uint32Array.of(2, 3, 4, 5),
+      SPOTS_TWO_OVER_ZERO
+    );
+    expect(redone.state.rows.committed.map((row) => row.id)).toEqual(
+      added.state.rows.committed.map((row) => row.id)
+    );
     expect(says(redone.state)).toMatchObject({ subject: null, objects: [] });
   });
 
@@ -187,7 +209,15 @@ describe('changes to the list', () => {
     const facts = openFactsOf({
       restore: {
         outcome: { kind: 'applied' },
-        carried: [carried({ index: 0, status: { status: 'gone', cause: 'no_overlap' }, subject: 4, object: 0, constraint: null })],
+        carried: [
+          carried({
+            index: 0,
+            status: { status: 'gone', cause: 'no_overlap' },
+            subject: 4,
+            object: 0,
+            constraint: null,
+          }),
+        ],
       },
     });
     const { state } = opened(facts, { hasRecord: true });
@@ -205,15 +235,25 @@ describe('changes to the list', () => {
     const f = fits(picked(opened().state, 2, 0));
     const add = play(f.state, { type: 'add' });
     const picking = play(add.state, { type: 'face_picked', face: 3, origin: 'pattern' });
-    const landed = commits({ state: picking.state, effects: add.effects }, Uint32Array.of(2, 3, 4, 5));
-    expect(landed.state.history.past.map((entry) => entry.kind)).toEqual(['sentence', 'sentence', 'list', 'sentence']);
+    const landed = commits(
+      { state: picking.state, effects: add.effects },
+      Uint32Array.of(2, 3, 4, 5)
+    );
+    expect(landed.state.history.past.map((entry) => entry.kind)).toEqual([
+      'sentence',
+      'sentence',
+      'list',
+      'sentence',
+    ]);
     expect(says(landed.state)).toMatchObject({ subject: 2, objects: [3] });
     // The pick comes off first, with no engine call; A is settled now, so it does not come back.
     const pickUndone = dispatch(landed.state, { type: 'undo' });
     enginesQuiet(pickUndone);
     expect(says(pickUndone.state)).toMatchObject({ subject: 2, objects: [] });
     // Then the Add.
-    expect(lastOf(dispatch(pickUndone.state, { type: 'undo' }).effects, 'commit').constraints).toEqual([]);
+    expect(
+      lastOf(dispatch(pickUndone.state, { type: 'undo' }).effects, 'commit').constraints
+    ).toEqual([]);
   });
 
   it('an edit while an undo is in flight stays, and drops what redo had', () => {
@@ -225,7 +265,11 @@ describe('changes to the list', () => {
     // The sentence the undo would bring back is older than the pick, which stays.
     expect(says(landed.state)).toMatchObject({ subject: 4, objects: [] });
     expect(landed.state.history.future).toEqual([]);
-    expect(landed.state.history.past.map((entry) => entry.kind)).toEqual(['sentence', 'sentence', 'sentence']);
+    expect(landed.state.history.past.map((entry) => entry.kind)).toEqual([
+      'sentence',
+      'sentence',
+      'sentence',
+    ]);
   });
 
   it('an undo of the sentence lets go of a commit that ran out: Keep trying no longer applies', () => {
@@ -244,7 +288,9 @@ describe('changes to the list', () => {
     enginesQuiet(undone);
     expect(undone.state.commit).toEqual({ kind: 'idle' });
     expect(says(undone.state)).toMatchObject({ subject: null });
-    expect(effectsOf(dispatch(undone.state, { type: 'keep_trying' }).effects, 'commit')).toEqual([]);
+    expect(effectsOf(dispatch(undone.state, { type: 'keep_trying' }).effects, 'commit')).toEqual(
+      []
+    );
   });
 });
 
@@ -263,7 +309,11 @@ describe('solution steps: undo and redo put the exact order back (#539’s revie
     const back = play(stepped.state, { type: 'side_set', side: 'back' });
     expect(back.state.history).toBe(stepped.state.history);
     const undo = dispatch(back.state, { type: 'undo' });
-    expect(lastOf(undo.effects, 'commit')).toMatchObject({ constraints: [], token: null, order: OPENING });
+    expect(lastOf(undo.effects, 'commit')).toMatchObject({
+      constraints: [],
+      token: null,
+      order: OPENING,
+    });
     expect(effectsOf(undo.effects, 'step')).toEqual([]);
     // It waits for the engine: nothing else undoes or redoes meanwhile.
     expect(undo.state.history).toBe(back.state.history);
@@ -288,12 +338,20 @@ describe('solution steps: undo and redo put the exact order back (#539’s revie
 
   it('› then Add then ⌘Z ×4 puts back each order exactly, to the opening, which Apply calls unchanged (D16)', () => {
     const stepped = moved(play(opened().state, { type: 'step', direction: 'next' }));
-    const added = commits(play(fits(picked(stepped.state, 2, 3)).state, { type: 'add' }), Uint32Array.of(0, 2, 4, 5), SPOTS);
+    const added = commits(
+      play(fits(picked(stepped.state, 2, 3)).state, { type: 'add' }),
+      Uint32Array.of(0, 2, 4, 5),
+      SPOTS
+    );
     expect(added.state.shownOrder).toEqual(OPENING);
     // The Add, with the order the step left; then the two picks, with no engine call.
     const undoAdd = dispatch(added.state, { type: 'undo' });
     expect(lastOf(undoAdd.effects, 'commit')).toMatchObject({ constraints: [], order: STEPPED });
-    const picks = play(commits(undoAdd, OPEN_PAIRS, SPOTS_TWO_OVER_ZERO).state, { type: 'undo' }, { type: 'undo' });
+    const picks = play(
+      commits(undoAdd, OPEN_PAIRS, SPOTS_TWO_OVER_ZERO).state,
+      { type: 'undo' },
+      { type: 'undo' }
+    );
     enginesQuiet(picks);
     expect(picks.state.history.past).toEqual([{ kind: 'step', order: OPENING }]);
     // The step: the opening order, never `end`, never another picture.
@@ -302,18 +360,25 @@ describe('solution steps: undo and redo put the exact order back (#539’s revie
     const opening = commits(undoStep, OPEN_PAIRS, SPOTS);
     expect(opening.state.history.past).toEqual([]);
     expect(opening.state.shown).toEqual(sidesOf(SPOTS));
-    expect(lastOf(dispatch(opening.state, { type: 'apply', at: 2_000 }).effects, 'apply').result).toEqual({ kind: 'no_change' });
+    expect(
+      lastOf(dispatch(opening.state, { type: 'apply', at: 2_000 }).effects, 'apply').result
+    ).toEqual({ kind: 'no_change' });
   });
 
   it('turning over or X-ray while a step runs keeps it running: its answer lands, and the position is read again', () => {
     const stepping = play(opened().state, { type: 'step', direction: 'next' });
-    for (const view of [{ type: 'side_set', side: 'back' }, { type: 'xray_set', on: true }] as const) {
+    for (const view of [
+      { type: 'side_set', side: 'back' },
+      { type: 'xray_set', on: true },
+    ] as const) {
       const turned = play(stepping.state, view);
       expect(turned.state.solutions.step.kind).toBe('pending');
       const landed = moved({ state: turned.state, effects: stepping.effects });
       expect(landed.state.shown).toEqual(sidesOf(SPOTS_TWO_OVER_ZERO));
       expect(landed.state.history.past).toEqual([{ kind: 'step', order: OPENING }]);
-      expect(lastOf(landed.effects, 'solutions_position').by).toEqual(view.type === 'side_set' ? { picture: 'back' } : 'layer_order');
+      expect(lastOf(landed.effects, 'solutions_position').by).toEqual(
+        view.type === 'side_set' ? { picture: 'back' } : 'layer_order'
+      );
     }
   });
 
@@ -321,15 +386,25 @@ describe('solution steps: undo and redo put the exact order back (#539’s revie
     const start = opened().state;
     const stepping = play(start, { type: 'step', direction: 'next' });
     for (const verdict of ['end', 'timed_out'] as const) {
-      const answered = play(stepping.state, { type: 'stepped', request: lastOf(stepping.effects, 'step').request, facts: { verdict } });
+      const answered = play(stepping.state, {
+        type: 'stepped',
+        request: lastOf(stepping.effects, 'step').request,
+        facts: { verdict },
+      });
       expect(answered.state.history).toBe(start.history);
     }
     const stepped = moved(stepping);
     const undo = play(stepped.state, { type: 'undo' });
-    const out = play(undo.state, { type: 'committed', request: lastOf(undo.effects, 'commit').request, facts: { verdict: 'timed_out' } });
+    const out = play(undo.state, {
+      type: 'committed',
+      request: lastOf(undo.effects, 'commit').request,
+      facts: { verdict: 'timed_out' },
+    });
     expect(out.state.history).toBe(stepped.state.history);
     expect(hintLine(out.state)?.action).toBe('keep_trying');
-    expect(lastOf(dispatch(out.state, { type: 'keep_trying' }).effects, 'commit')).toMatchObject({ order: OPENING });
+    expect(lastOf(dispatch(out.state, { type: 'keep_trying' }).effects, 'commit')).toMatchObject({
+      order: OPENING,
+    });
   });
 });
 

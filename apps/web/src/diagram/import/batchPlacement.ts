@@ -32,11 +32,17 @@ export function batchPlacement(
   bounds: readonly IndexedBounds[],
   existing: IndexedBounds | null,
   columns = Math.ceil(Math.sqrt(bounds.length)),
-  gap = 100,
+  gap = 100
 ): Placement[] {
   if (!bounds.length) return [];
   if (columns === 0) columns = Math.ceil(Math.sqrt(bounds.length));
-  if (!Number.isInteger(columns) || columns < 1 || columns > 1000 || !Number.isFinite(gap) || gap <= 0)
+  if (
+    !Number.isInteger(columns) ||
+    columns < 1 ||
+    columns > 1000 ||
+    !Number.isFinite(gap) ||
+    gap <= 0
+  )
     throw new Error('Invalid layout');
   columns = Math.min(columns, bounds.length);
   const widths = Array<number>(columns).fill(0),
@@ -62,7 +68,11 @@ export function batchPlacement(
   return bounds.map((b, i) => {
     const x = left + xs[i % columns]! - b.minX,
       y = top + ys[Math.floor(i / columns)]! - b.minY;
-    return { x, y, bounds: { minX: b.minX + x, maxX: b.maxX + x, minY: b.minY + y, maxY: b.maxY + y } };
+    return {
+      x,
+      y,
+      bounds: { minX: b.minX + x, maxX: b.maxX + x, minY: b.minY + y, maxY: b.maxY + y },
+    };
   });
 }
 export function placedGeometry(g: CpGeometryTransport, p: Placement): CpGeometryTransport {
@@ -82,7 +92,11 @@ export function placedGeometry(g: CpGeometryTransport, p: Placement): CpGeometry
     circleData: shift(g.circleData, 3),
     tail: {
       ...g.tail,
-      texts: g.tail.texts.map((t) => ({ ...t, x: coordinate(t.x) + p.x, y: coordinate(t.y) + p.y })),
+      texts: g.tail.texts.map((t) => ({
+        ...t,
+        x: coordinate(t.x) + p.x,
+        y: coordinate(t.y) + p.y,
+      })),
     },
   };
 }

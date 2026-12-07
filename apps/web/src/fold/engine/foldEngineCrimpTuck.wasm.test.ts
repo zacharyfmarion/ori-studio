@@ -12,15 +12,25 @@ import {
   type FoldTuckOp,
 } from '../document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from './foldEngineCompoundCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from './foldEngineCompoundCalls';
 import {
   compoundStoredChoices,
   type FoldCompoundAnalysis,
   type FoldCompoundAnalysisOf,
   type FoldCompoundFamily,
 } from './foldEngineCompoundWire';
-import { createFoldEngineCrimpTuckCalls, type FoldEngineCrimpTuckCalls } from './foldEngineCrimpTuckCalls';
-import { FOLD_REFUSAL_CODES, type FoldEngineOutcome, type FoldEngineRefused } from './foldEngineWire';
+import {
+  createFoldEngineCrimpTuckCalls,
+  type FoldEngineCrimpTuckCalls,
+} from './foldEngineCrimpTuckCalls';
+import {
+  FOLD_REFUSAL_CODES,
+  type FoldEngineOutcome,
+  type FoldEngineRefused,
+} from './foldEngineWire';
 
 /**
  * The crimp and the tuck over the real bridge, in-process: exactly what
@@ -69,7 +79,8 @@ function asked<F extends FoldCompoundFamily>(
   family: F
 ): FoldCompoundAnalysisOf<F> {
   const answer = landed(outcome);
-  if (answer.family !== family) throw new Error(`asked of ${family}, answered for ${answer.family}`);
+  if (answer.family !== family)
+    throw new Error(`asked of ${family}, answered for ${answer.family}`);
   return answer as FoldCompoundAnalysisOf<F>;
 }
 
@@ -111,7 +122,13 @@ function triangle(calls: FoldEngineCalls): number {
   return landed(
     calls.step(sheet, {
       kind: 'valley',
-      line: { via: 'free', through: [[1, 0], [0, 1]] },
+      line: {
+        via: 'free',
+        through: [
+          [1, 0],
+          [0, 1],
+        ],
+      },
       moving: [0.1, 0.1],
       seed: { scope: 'all' },
     })
@@ -123,7 +140,13 @@ function perpCrimp(crimp: 'inside' | 'outside'): FoldCrimpOp {
   const angle = (36.87 * Math.PI) / 180;
   return {
     kind: 'crimp',
-    line: { via: 'free', through: [[0.4, 0.6], [0.6, 0.8]] },
+    line: {
+      via: 'free',
+      through: [
+        [0.4, 0.6],
+        [0.6, 0.8],
+      ],
+    },
     second: {
       via: 'free',
       through: [
@@ -143,7 +166,13 @@ function strip(calls: FoldEngineCalls): number {
   const book = landed(
     calls.step(sheet, {
       kind: 'valley',
-      line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+      line: {
+        via: 'free',
+        through: [
+          [0.5, 0],
+          [0.5, 1],
+        ],
+      },
       moving: [0.9, 0.5],
       seed: { scope: 'all' },
     })
@@ -151,7 +180,13 @@ function strip(calls: FoldEngineCalls): number {
   return landed(
     calls.step(book, {
       kind: 'valley',
-      line: { via: 'free', through: [[0.25, 0], [0.25, 1]] },
+      line: {
+        via: 'free',
+        through: [
+          [0.25, 0],
+          [0.25, 1],
+        ],
+      },
       moving: [0.4, 0.5],
       seed: { scope: 'all' },
     })
@@ -160,8 +195,20 @@ function strip(calls: FoldEngineCalls): number {
 
 const STRIP_CRIMP: FoldCrimpOp = {
   kind: 'crimp',
-  line: { via: 'free', through: [[0, 0.5], [0.25, 0.5]] },
-  second: { via: 'free', through: [[0, 0.3], [0.25, 0.3]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.5],
+      [0.25, 0.5],
+    ],
+  },
+  second: {
+    via: 'free',
+    through: [
+      [0, 0.3],
+      [0.25, 0.3],
+    ],
+  },
   crimp: 'inside',
   moving: [0.1, 0.2],
   seed: { scope: 'all' },
@@ -170,7 +217,13 @@ const STRIP_CRIMP: FoldCrimpOp = {
 /** The book fold, the right half over the left; its corner flap tucked under the layer at (0.75, 0.5). */
 const BOOK_TUCK: FoldTuckOp = {
   kind: 'tuck',
-  line: { via: 'free', through: [[0, 0.3], [0.3, 0]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.3],
+      [0.3, 0],
+    ],
+  },
   direction: 'valley',
   seed: { scope: 'flaps', at: [[0.05, 0.05]] },
   target: [0.75, 0.5],
@@ -181,7 +234,13 @@ function book(calls: FoldEngineCalls): number {
   return landed(
     calls.step(sheet, {
       kind: 'valley',
-      line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+      line: {
+        via: 'free',
+        through: [
+          [0.5, 0],
+          [0.5, 1],
+        ],
+      },
       moving: [0.75, 0.5],
       seed: { scope: 'all' },
     })
@@ -211,7 +270,9 @@ describe.skipIf(!available)('the crimp and the tuck over the real bridge', () =>
     expect(folded.compound.kind).toBe('inside');
     // Both lines fold together: a spread and a close, the tip carried.
     expect(folded.compound.motion.legs).toHaveLength(2);
-    expect(folded.compound.motion.legs[0]!.groups.some((group) => group.carrier !== undefined)).toBe(true);
+    expect(
+      folded.compound.motion.legs[0]!.groups.some((group) => group.carrier !== undefined)
+    ).toBe(true);
     expect(compoundStoredChoices(folded.compound)).toEqual(folded.stored);
     expect(folded.fingerprint).toMatch(/^fs1:[0-9a-f]{16}$/);
     // Stored and read back, the step replays through `step` to the same state and report.
@@ -227,7 +288,9 @@ describe.skipIf(!available)('the crimp and the tuck over the real bridge', () =>
     expect(other.fixes).toEqual([{ fix: 'other_kind', kind: 'inside' }]);
     expect(other.faces.length).toBeGreaterThan(0);
     // A replay of it is refused the same way.
-    expect(refused(calls.step(tri, perpCrimp('outside'))).refusal.code).toBe('crimp_kind_infeasible');
+    expect(refused(calls.step(tri, perpCrimp('outside'))).refusal.code).toBe(
+      'crimp_kind_infeasible'
+    );
   });
 
   it('asks for a crimp’s opening, and stores what was chosen so the step replays', () => {
@@ -239,10 +302,18 @@ describe.skipIf(!available)('the crimp and the tuck over the real bridge', () =>
     expect(openings).toHaveLength(2);
     expect(asked(question.compoundAnalysis(at, STRIP_CRIMP), 'crimp').kinds).toBeNull();
     // Stored without its opening, the step needs it.
-    expect(refused(calls.step(at, STRIP_CRIMP)).refusal).toEqual({ code: 'choice_needed', choice: 'opening' });
+    expect(refused(calls.step(at, STRIP_CRIMP)).refusal).toEqual({
+      code: 'choice_needed',
+      choice: 'opening',
+    });
     const chosen: FoldChoices = { opening: [openings[0].stored] };
     const folded = landed(compound.crimp(at, STRIP_CRIMP, chosen));
-    const first = folded.outcome === 'landed' ? folded : folded.outcome === 'choose_order' ? folded.candidates[0] : null;
+    const first =
+      folded.outcome === 'landed'
+        ? folded
+        : folded.outcome === 'choose_order'
+          ? folded.candidates[0]
+          : null;
     if (!first) throw new Error(folded.outcome);
     expect(first.stored.opening).toEqual([openings[0].stored]);
     const stored = throughTheFile(STRIP_CRIMP, first.stored);
@@ -269,7 +340,9 @@ describe.skipIf(!available)('the crimp and the tuck over the real bridge', () =>
     const intoTheFlap = refused(compound.tuck(at, { ...BOOK_TUCK, target: [0.05, 0.05] }));
     expect(FOLD_REFUSAL_CODES).toContain(intoTheFlap.refusal.code);
     // A tuck has no opening to choose.
-    expect(refused(compound.tuck(at, BOOK_TUCK, { opening: [{ upper: [[0.1, 0.1]] }] })).refusal).toEqual({
+    expect(
+      refused(compound.tuck(at, BOOK_TUCK, { opening: [{ upper: [[0.1, 0.1]] }] })).refusal
+    ).toEqual({
       code: 'unexpected_choice',
       choice: 'opening',
     });
@@ -280,12 +353,20 @@ describe.skipIf(!available)('the crimp and the tuck over the real bridge', () =>
     const at = book(calls);
     expect(thrown(() => compound.tuck(0, BOOK_TUCK))).toMatchObject({ code: 'invalid_input' });
     expect(
-      thrown(() => compound.crimp(at, { ...STRIP_CRIMP, second: { via: 'axiom', axiom: 1, inputs: [] } }))
+      thrown(() =>
+        compound.crimp(at, { ...STRIP_CRIMP, second: { via: 'axiom', axiom: 1, inputs: [] } })
+      )
     ).toMatchObject({ code: 'invalid_input' });
     // The compound question is a compound fold's; a tuck answers a plain fold's
     // questions too, of its block against its target: the bounded closure moves.
-    const valley = { kind: 'valley', line: BOOK_TUCK.line, seed: BOOK_TUCK.seed } as unknown as FoldTuckOp;
-    expect(thrown(() => question.compoundAnalysis(at, valley))).toMatchObject({ code: 'invalid_input' });
+    const valley = {
+      kind: 'valley',
+      line: BOOK_TUCK.line,
+      seed: BOOK_TUCK.seed,
+    } as unknown as FoldTuckOp;
+    expect(thrown(() => question.compoundAnalysis(at, valley))).toMatchObject({
+      code: 'invalid_input',
+    });
     // The bottom layer's corner alone (spike case 4a), where the plain fold would take the top's too.
     expect(landed(calls.analyse(at, BOOK_TUCK)).analysis.moving).toHaveLength(1);
     // An order whose witnesses name no face of this state breaks the step.

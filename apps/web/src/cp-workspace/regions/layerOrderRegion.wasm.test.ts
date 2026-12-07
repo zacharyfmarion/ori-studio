@@ -50,7 +50,9 @@ function pattern(x: number, y: number): string[] {
   ];
 }
 
-const GRID = [0, 1, 2].flatMap((row) => [0, 1, 2].flatMap((column) => pattern(column * 60 - 90, row * 60 - 90)));
+const GRID = [0, 1, 2].flatMap((row) =>
+  [0, 1, 2].flatMap((column) => pattern(column * 60 - 90, row * 60 - 90))
+);
 
 let wasm: CpWasm;
 let handle: number;
@@ -60,7 +62,9 @@ let index: CpSheetIndex;
 /** The sheet in the middle of the grid, by its bounds. */
 function middleSheet(): number {
   const regions = sheetRegions(index);
-  const middle = regions.find(({ bounds }) => bounds.minX < 0 && bounds.maxX > 0 && bounds.minY < 0 && bounds.maxY > 0);
+  const middle = regions.find(
+    ({ bounds }) => bounds.minX < 0 && bounds.maxX > 0 && bounds.minY < 0 && bounds.maxY > 0
+  );
   if (!middle) throw new Error('no sheet in the middle of the grid');
   return middle.id;
 }
@@ -68,68 +72,82 @@ function middleSheet(): number {
 const colourOf = (id: number) => document.crease_pattern.line_segments[id - 1]!.color;
 const paperBox = (region: LayerOrderRegion) => ringsBounds(region.paper)!;
 
-describe.skipIf(!wasmAvailable)('the region a Layer order fold came from, on a document of many patterns', () => {
-  beforeAll(async () => {
-    wasm = await loadCpWasm();
-    handle = loadCp(wasm, ...GRID);
-    document = wasm.document_snapshot(handle) as OristudioCpDocumentSnapshot;
-    index = new CpSheetIndex(wasm.sheet_index(handle) as CpSheetIndexTransport);
-    sheets.index = index;
-  });
+describe.skipIf(!wasmAvailable)(
+  'the region a Layer order fold came from, on a document of many patterns',
+  () => {
+    beforeAll(async () => {
+      wasm = await loadCpWasm();
+      handle = loadCp(wasm, ...GRID);
+      document = wasm.document_snapshot(handle) as OristudioCpDocumentSnapshot;
+      index = new CpSheetIndex(wasm.sheet_index(handle) as CpSheetIndexTransport);
+      sheets.index = index;
+    });
 
-  it('is the one pattern its lines lie on, framed on its paper, with its own aux lines only', async () => {
-    expect(index.sheetCount).toBe(9);
-    const sheet = middleSheet();
-    const region = (await layerOrderRegionOfLines(document, index.lines(sheet)))!;
-    expect(paperBox(region)).toEqual(index.bounds(sheet));
-    // Its own aux lines, and none of the other eight patterns'.
-    const ownAux = index.lines(sheet).filter((id) => colourOf(id) === 'Cyan3');
-    expect(ownAux.length).toBeGreaterThan(0);
-    expect(region.auxSegments).toEqual(ownAux.map((id) => document.crease_pattern.line_segments[id - 1]));
-    const allAux = document.crease_pattern.line_segments.filter((line) => line.color === 'Cyan3');
-    expect(allAux.length).toBe(9 * ownAux.length);
-  });
+    it('is the one pattern its lines lie on, framed on its paper, with its own aux lines only', async () => {
+      expect(index.sheetCount).toBe(9);
+      const sheet = middleSheet();
+      const region = (await layerOrderRegionOfLines(document, index.lines(sheet)))!;
+      expect(paperBox(region)).toEqual(index.bounds(sheet));
+      // Its own aux lines, and none of the other eight patterns'.
+      const ownAux = index.lines(sheet).filter((id) => colourOf(id) === 'Cyan3');
+      expect(ownAux.length).toBeGreaterThan(0);
+      expect(region.auxSegments).toEqual(
+        ownAux.map((id) => document.crease_pattern.line_segments[id - 1])
+      );
+      const allAux = document.crease_pattern.line_segments.filter((line) => line.color === 'Cyan3');
+      expect(allAux.length).toBe(9 * ownAux.length);
+    });
 
-  it('is the same from the creases a selection folds alone, aux lines left out, or only some of them', async () => {
-    const sheet = middleSheet();
-    const whole = await layerOrderRegionOfLines(document, index.lines(sheet));
-    const creases = index.lines(sheet).filter((id) => colourOf(id) !== 'Cyan3');
-    expect(await layerOrderRegionOfLines(document, creases)).toEqual(whole);
-    expect(await layerOrderRegionOfLines(document, creases.slice(0, 2))).toEqual(whole);
-  });
+    it('is the same from the creases a selection folds alone, aux lines left out, or only some of them', async () => {
+      const sheet = middleSheet();
+      const whole = await layerOrderRegionOfLines(document, index.lines(sheet));
+      const creases = index.lines(sheet).filter((id) => colourOf(id) !== 'Cyan3');
+      expect(await layerOrderRegionOfLines(document, creases)).toEqual(whole);
+      expect(await layerOrderRegionOfLines(document, creases.slice(0, 2))).toEqual(whole);
+    });
 
-  it('is none for lines across two patterns, or none at all', async () => {
-    const [first, second] = [index.lines(0), index.lines(1)];
-    expect(await layerOrderRegionOfLines(document, [...first, ...second])).toBeNull();
-    expect(await layerOrderRegionOfLines(document, [])).toBeNull();
-  });
+    it('is none for lines across two patterns, or none at all', async () => {
+      const [first, second] = [index.lines(0), index.lines(1)];
+      expect(await layerOrderRegionOfLines(document, [...first, ...second])).toBeNull();
+      expect(await layerOrderRegionOfLines(document, [])).toBeNull();
+    });
 
-  it('is what a Diagram step linked to that pattern has, and Pose with it', async () => {
-    const sheet = middleSheet();
-    const choice = chooseRegionCreases(
-      document,
-      { kind: 'segment', region: regionReferenceFor(sheetRegions(index)[sheet]!) },
-      index
-    );
-    if (choice.status !== 'found') throw new Error(`the step found no creases: ${choice.status}`);
-    expect(layerOrderRegionOf(document, choice.creases)).toEqual(await layerOrderRegionOfLines(document, index.lines(sheet)));
-  });
+    it('is what a Diagram step linked to that pattern has, and Pose with it', async () => {
+      const sheet = middleSheet();
+      const choice = chooseRegionCreases(
+        document,
+        { kind: 'segment', region: regionReferenceFor(sheetRegions(index)[sheet]!) },
+        index
+      );
+      if (choice.status !== 'found') throw new Error(`the step found no creases: ${choice.status}`);
+      expect(layerOrderRegionOf(document, choice.creases)).toEqual(
+        await layerOrderRegionOfLines(document, index.lines(sheet))
+      );
+    });
 
-  it('holds every face the kernel folds from it, so marks on the faces land on the pane’s pattern', async () => {
-    const sheet = middleSheet();
-    const region = (await layerOrderRegionOfLines(document, index.lines(sheet)))!;
-    const folded = wasm.folded_figure_fold_selected(handle, [...index.lines(sheet)], 1, 'Order5', null, 0) as OristudioCpFoldedFigureResult;
-    const scene = wasm.folded_figure_paper_scene(folded.handle) as OristudioCpFoldedPaperScene;
-    wasm.free_folded_figure(folded.handle);
-    const paper = paperBox(region);
-    expect(scene.faces.length).toBe(2);
-    for (const face of scene.faces) {
-      for (const point of face.points.map((at) => scene.sheet_points[at]!)) {
-        expect(point.x).toBeGreaterThanOrEqual(paper.minX - 1e-9);
-        expect(point.x).toBeLessThanOrEqual(paper.maxX + 1e-9);
-        expect(point.y).toBeGreaterThanOrEqual(paper.minY - 1e-9);
-        expect(point.y).toBeLessThanOrEqual(paper.maxY + 1e-9);
+    it('holds every face the kernel folds from it, so marks on the faces land on the pane’s pattern', async () => {
+      const sheet = middleSheet();
+      const region = (await layerOrderRegionOfLines(document, index.lines(sheet)))!;
+      const folded = wasm.folded_figure_fold_selected(
+        handle,
+        [...index.lines(sheet)],
+        1,
+        'Order5',
+        null,
+        0
+      ) as OristudioCpFoldedFigureResult;
+      const scene = wasm.folded_figure_paper_scene(folded.handle) as OristudioCpFoldedPaperScene;
+      wasm.free_folded_figure(folded.handle);
+      const paper = paperBox(region);
+      expect(scene.faces.length).toBe(2);
+      for (const face of scene.faces) {
+        for (const point of face.points.map((at) => scene.sheet_points[at]!)) {
+          expect(point.x).toBeGreaterThanOrEqual(paper.minX - 1e-9);
+          expect(point.x).toBeLessThanOrEqual(paper.maxX + 1e-9);
+          expect(point.y).toBeGreaterThanOrEqual(paper.minY - 1e-9);
+          expect(point.y).toBeLessThanOrEqual(paper.maxY + 1e-9);
+        }
       }
-    }
-  });
-});
+    });
+  }
+);
