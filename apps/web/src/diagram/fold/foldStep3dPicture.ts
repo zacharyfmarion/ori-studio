@@ -59,13 +59,20 @@ export const FOLD_STATE_FOLD: Folded3dSceneFold = {
  * The render a capture draws a Fold step in, for the state it shows
  * (see the module docs): `asked` routed by whether `shown` is 3D, and a 3D
  * render turned to `view` — the state's default view or its top — from its
- * side when one is named. `flatSpread` is the spread a 3D request of a state
- * now flat is drawn with: Fold's, else the Diagram's default (`foldPullRender`).
+ * side when one is named. `home` is the view the state starts at, which
+ * `'default'` names and a state newly drawn in 3D is drawn at: straight on
+ * for a 3D turn's (`foldStateHomeView`). `flatSpread` is the spread a 3D
+ * request of a state now flat is drawn with: Fold's, else the Diagram's
+ * default (`foldPullRender`).
  */
 export function foldStepRenderFor(
   asked: DiagramCpRender,
   shown: FoldStateScene,
-  { view, flatSpread }: { view?: FoldStateView; flatSpread: () => DiagramLayerSpread }
+  {
+    view,
+    home = 'default',
+    flatSpread,
+  }: { view?: FoldStateView; home?: FoldStateView; flatSpread: () => DiagramLayerSpread }
 ): DiagramCpRender {
   if (asked.mode === 'crease-pattern') return asked;
   if (!isPlacedFoldScene(shown)) {
@@ -78,14 +85,17 @@ export function foldStepRenderFor(
       spread: flatSpread(),
     };
   }
+  const named = (at: FoldStateView): FoldStateView => (at === 'default' ? home : at);
   if (asked.mode === 'folded-3d') {
-    return view ? { ...asked, camera: foldStateDiagramCamera(shown, view, asked.side) } : asked;
+    return view
+      ? { ...asked, camera: foldStateDiagramCamera(shown, named(view), asked.side) }
+      : asked;
   }
   if (asked.mode !== 'folded-flat') return asked;
   const amount = foldPlacedSpreadAmount(asked.spread ?? null);
   return {
     mode: 'folded-3d',
-    camera: foldStateDiagramCamera(shown, view ?? 'default', asked.side),
+    camera: foldStateDiagramCamera(shown, named(view ?? 'default'), asked.side),
     side: asked.side,
     ...(amount > 0 ? { spread: { kind: 'spatial', version: 1, amount } } : {}),
   };
