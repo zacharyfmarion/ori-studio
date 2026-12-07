@@ -16,7 +16,7 @@ drawing changing:
   across the whole pattern at once.
 
 Either one marks every step on the affected sheets out of date, and nothing in
-their pictures has changed. Found on a designer's 160-step diagram, which is not
+their pictures has changed. Found on a designer's 152-step diagram, which is not
 committed. There, 46 of the 59 steps linked to Edit sheets read out of date.
 For 26 of them, the sheet at capture time survives as a Fold Import CP copy. In
 every one of those, today's sheet is the same drawing cut differently. For 10
@@ -48,6 +48,12 @@ What this deliberately does not do:
   never makes them.
 - Change Edit's own folded-figure staleness (`cs1:`, `foldedFigureStaleness`).
   That is a different check with its own fingerprint.
+- Make a folded capture independent of the cuts. On the designer's diagram,
+  one folded step captured from its sheet as it was then and as it is now
+  (the same drawing, cut differently) draws some lines black in one picture
+  and grey in the other. Such a step now reads current, and Refresh would
+  redraw those lines. That is the capture depending on how lines are cut, a
+  separate fix.
 
 **Every saved fingerprint is read by its own rule**, as `cs1:` already is:
 
@@ -111,6 +117,6 @@ changed. Refresh in that build writes `rc1:` again. This is the same trade
 - [x] Writers write `rc2:`; a pose keeps an older rule that still matches
 - [x] Tests: link status after a cut and a join (new link current, `rc1:` link
       as before), held spot file, Fold import revision, pose keep rule
-- [ ] Validation: lint, typecheck, affected unit tests, diagram corpus, the
+- [x] Validation: lint, typecheck, affected unit tests, diagram corpus, the
       designer's file before and after
-- [ ] Draft PR
+- [x] Draft PR
