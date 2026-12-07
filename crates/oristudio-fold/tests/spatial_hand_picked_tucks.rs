@@ -12,7 +12,9 @@
 //!   paper first, a target the fold moves before anything else its closure
 //!   says, a block that lands nowhere on the target and a target no order
 //!   fits both `tuck_infeasible`, offering flat paper's other targets, every
-//!   one of which lands;
+//!   one of which lands — except a block whose hinge is a crease already
+//!   folded flat, which the plane view refuses as folding past flat before
+//!   it completes an order, where flat paper finds no order fits;
 //! - a target flat paper lands, the plane view lands: its state, bit for bit
 //!   but for the root's placement, within 1e-12; where flat paper leaves a
 //!   choice of orders, the plane view leaves the same, each pick landing one
@@ -45,6 +47,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use oristudio_fold::complete::Deadline;
+use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::random::{Op, Rng, Sequence, plain_fold};
 use oristudio_fold::spatial::{
     SpatialPlacement, SpatialPlacementSearch, SpatialTuckOutcome, SpatialTuckRefused, fold_against,
@@ -249,6 +252,12 @@ struct Tally {
     /// refused as `tuck_infeasible`: what a closed form with no completion
     /// could not match (#705: 9 of 28 on macOS).
     closed_form_short: usize,
+    /// Flat paper found no order fits (`tuck_infeasible`) and the plane
+    /// view refused the hinge folding past flat (`folds_past_flat`) before
+    /// completing an order: a block whose hinge is a crease already folded
+    /// flat (on macOS seed 2, sequence 16, step 3, a fold along a valley).
+    /// Both refuse; only the code differs.
+    past_flat_for_no_order: usize,
     /// Fixes checked to land.
     fixes_landed: usize,
     /// Previews both answered.
@@ -275,97 +284,16 @@ impl Landing {
 fn on_random_flat_states_read_in_3d_a_target_picked_by_hand_answers_as_flat_papers_tuck() {
     let mut tally = Tally::default();
     each_state(|case, flat, read, plain, op| {
-        for face in flat.faces() {
-            let Some(at) = flat.face_witness(face.id) else {
-                continue;
-            };
-            let case = format!("{case} against {at:?}");
-            let ours = picked(read, op, at);
-            let theirs = flat_tuck(flat, plain, at);
-            match (&ours, &theirs) {
-                (Answer::Landed(a), Answer::Landed(b)) => {
-                    a.assert_same(b, &case);
-                    tally.landed += 1;
-                }
-                (Answer::Choose(a), Answer::Choose(b)) => {
-                    assert_eq!(a.len(), b.len(), "{case}: flat paper's orders");
-                    for landing in a {
-                        assert!(
-                            b.iter().any(|theirs| theirs.same(landing)),
-                            "{case}: an order flat paper's choice does not land"
-                        );
-                    }
-                    tally.chosen += 1;
-                    tally.picks += a.len();
-                }
-                (Answer::Refused { code, .. }, Answer::Landed(_) | Answer::Choose(_))
-                    if code == "tuck_infeasible" =>
-                {
-                    tally.closed_form_short += 1;
-                }
-                (
-                    Answer::Refused { code, fixes },
-                    Answer::Refused {
-                        code: theirs,
-                        fixes: f,
-                    },
-                ) => {
-                    assert_eq!(
-                        code, theirs,
-                        "{case}: flat paper's code ({fixes:?} | {f:?})"
-                    );
-                    *tally.refused.entry(theirs.clone()).or_default() += 1;
-                    // Flat paper's fixes, a tuck no order fits' other
-                    // targets among them, in flat paper's order.
-                    assert_eq!(fixes, f, "{case}: flat paper's fixes for {code}");
-                    if code == "tuck_infeasible" {
-                        for fix in fixes {
-                            let Fix::TuckTarget { at: other, .. } = fix else {
-                                panic!("{case}: a tuck no order fits offers {fix:?}");
-                            };
-                            assert!(
-                                lands(read, op, *other),
-                                "{case}: the fix {fix:?} does not land"
-                            );
-                            tally.fixes_landed += 1;
-                        }
-                    }
-                }
-                _ => panic!("{case}: {ours:?} | flat paper: {theirs:?}"),
-            }
-
-            // The preview: refused as flat paper's, moving what flat
-            // paper's moves, which is what the tuck lands moving.
-            let preview = read.plane_tuck_analysis(op, at);
-            match (&preview, flat.analyse_tuck_fold(&tuck_of(plain, at))) {
-                (Ok(ours), Ok(theirs)) => {
-                    tally.previews += 1;
-                    assert_eq!(
-                        ours.analysis.moving, theirs.moving,
-                        "{case}: flat paper's preview moves"
-                    );
-                }
-                (Err(ours), Err(theirs)) => {
-                    assert_eq!(ours.code(), theirs.refusal.code(), "{case}: preview");
-                }
-                (ours, theirs) => panic!("{case}: preview {ours:?} | flat paper: {theirs:?}"),
-            }
-            if let Ok(Some(SpatialTuckOutcome::Landed(made))) = fold_against(read, op, &[at]) {
-                let moving = &made.folded.report.fold.analysis.moving;
-                if read
-                    .plane_analysis(op)
-                    .is_ok_and(|plain| plain.analysis.moving != *moving)
-                {
-                    tally.plain_previews_differ += 1;
-                }
-                let preview = preview.unwrap_or_else(|e| panic!("{case}: preview {e}"));
-                assert_eq!(
-                    preview.analysis.moving, *moving,
-                    "{case}: the preview moves what the tuck lands moving"
-                );
-            }
-        }
+        against_every_face(&mut tally, case, flat, read, plain, op);
     });
+    // A near miss on the plane's paper, which the random states rarely
+    // reach with a minimum feature of 1e-4.
+    let (flat, plain) = near_miss_beside_a_corner();
+    let read = SpatialState::make(SpatialParts::from_state(&flat))
+        .unwrap_or_else(|e| panic!("read in 3D: {e}"));
+    let op =
+        SpatialFold::from_plain(&flat, &plain, Turn::FULL).unwrap_or_else(|| panic!("no 3D fold"));
+    against_every_face(&mut tally, "a near miss", &flat, &read, &plain, &op);
     eprintln!("{tally:?}");
     // Every code flat paper's tuck gives a target here, the ones the
     // review found the 3D tuck answering otherwise among them.
@@ -393,6 +321,133 @@ fn on_random_flat_states_read_in_3d_a_target_picked_by_hand_answers_as_flat_pape
     assert!(tally.landed > 0, "{tally:?}");
     assert!(tally.previews > 0, "{tally:?}");
     assert!(tally.plain_previews_differ <= tally.landed, "{tally:?}");
+}
+
+/// Each face's witness as the target of `op`, the plane view's tuck against
+/// flat paper's, tallied.
+fn against_every_face(
+    tally: &mut Tally,
+    case: &str,
+    flat: &State,
+    read: &SpatialState,
+    plain: &PlainFold,
+    op: &SpatialFold,
+) {
+    for face in flat.faces() {
+        let Some(at) = flat.face_witness(face.id) else {
+            continue;
+        };
+        let case = format!("{case} against {at:?}");
+        let ours = picked(read, op, at);
+        let theirs = flat_tuck(flat, plain, at);
+        match (&ours, &theirs) {
+            (Answer::Landed(a), Answer::Landed(b)) => {
+                a.assert_same(b, &case);
+                tally.landed += 1;
+            }
+            (Answer::Choose(a), Answer::Choose(b)) => {
+                assert_eq!(a.len(), b.len(), "{case}: flat paper's orders");
+                for landing in a {
+                    assert!(
+                        b.iter().any(|theirs| theirs.same(landing)),
+                        "{case}: an order flat paper's choice does not land"
+                    );
+                }
+                tally.chosen += 1;
+                tally.picks += a.len();
+            }
+            (Answer::Refused { code, .. }, Answer::Landed(_) | Answer::Choose(_))
+                if code == "tuck_infeasible" =>
+            {
+                tally.closed_form_short += 1;
+            }
+            (Answer::Refused { code, fixes }, Answer::Refused { code: theirs, .. })
+                if code == "folds_past_flat" && theirs == "tuck_infeasible" =>
+            {
+                assert_eq!(fixes, &[], "{case}");
+                tally.past_flat_for_no_order += 1;
+            }
+            (
+                Answer::Refused { code, fixes },
+                Answer::Refused {
+                    code: theirs,
+                    fixes: f,
+                },
+            ) => {
+                assert_eq!(
+                    code, theirs,
+                    "{case}: flat paper's code ({fixes:?} | {f:?})"
+                );
+                *tally.refused.entry(theirs.clone()).or_default() += 1;
+                // Flat paper's fixes, a tuck no order fits' other
+                // targets among them, in flat paper's order.
+                assert_eq!(fixes, f, "{case}: flat paper's fixes for {code}");
+                if code == "tuck_infeasible" {
+                    for fix in fixes {
+                        let Fix::TuckTarget { at: other, .. } = fix else {
+                            panic!("{case}: a tuck no order fits offers {fix:?}");
+                        };
+                        assert!(
+                            lands(read, op, *other),
+                            "{case}: the fix {fix:?} does not land"
+                        );
+                        tally.fixes_landed += 1;
+                    }
+                }
+            }
+            _ => panic!("{case}: {ours:?} | flat paper: {theirs:?}"),
+        }
+
+        // The preview: refused as flat paper's, moving what flat
+        // paper's moves, which is what the tuck lands moving.
+        let preview = read.plane_tuck_analysis(op, at);
+        match (&preview, flat.analyse_tuck_fold(&tuck_of(plain, at))) {
+            (Ok(ours), Ok(theirs)) => {
+                tally.previews += 1;
+                assert_eq!(
+                    ours.analysis.moving, theirs.moving,
+                    "{case}: flat paper's preview moves"
+                );
+            }
+            (Err(ours), Err(theirs)) => {
+                assert_eq!(ours.code(), theirs.refusal.code(), "{case}: preview");
+            }
+            (ours, theirs) => panic!("{case}: preview {ours:?} | flat paper: {theirs:?}"),
+        }
+        if let Ok(Some(SpatialTuckOutcome::Landed(made))) = fold_against(read, op, &[at]) {
+            let moving = &made.folded.report.fold.analysis.moving;
+            if read
+                .plane_analysis(op)
+                .is_ok_and(|plain| plain.analysis.moving != *moving)
+            {
+                tally.plain_previews_differ += 1;
+            }
+            let preview = preview.unwrap_or_else(|e| panic!("{case}: preview {e}"));
+            assert_eq!(
+                preview.analysis.moving, *moving,
+                "{case}: the preview moves what the tuck lands moving"
+            );
+        }
+    }
+}
+
+/// The square folded in half, the right half over the left, and a valley
+/// across both layers that passes half the minimum feature beside their
+/// shared corner (0.5, 1), on the side that moves.
+fn near_miss_beside_a_corner() -> (State, PlainFold) {
+    let square = State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+    let half = Line::new([1.0, 0.0], 0.5).unwrap_or_else(|| unreachable!());
+    let book = PlainFold::new(half, Side::Positive, Direction::Valley);
+    let flat = square.fold(&book).unwrap_or_else(|e| panic!("{e}")).state;
+    // Parallel to the line through (0, 0.2) and the corner.
+    let length = 0.8_f64.hypot(0.5);
+    let n = [0.8 / length, -0.5 / length];
+    let c = n[0] * 0.5 + n[1] * 1.0 - 0.5 * MIN_FEATURE;
+    let line = Line::new(n, c).unwrap_or_else(|| unreachable!());
+    (
+        flat,
+        PlainFold::new(line, Side::Positive, Direction::Valley),
+    )
 }
 
 /// The flat state of the digest campaign's seed 2, sequence 8, before its

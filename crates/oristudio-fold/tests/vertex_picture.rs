@@ -8,6 +8,7 @@ mod beloch;
 mod support;
 mod vertex;
 
+use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::random::{self, Rng};
 use oristudio_fold::{
     ActionKind, Direction, FoldActionGeometry, Grip, RabbitEar, ScenePoint, State, Swivel,
@@ -69,7 +70,13 @@ fn assert_along(action: &FoldActionGeometry, line: &Line, direction: Direction) 
     let Some(grip) = action.grip else {
         panic!("no grip: {action:?}");
     };
-    assert!(line.signed_distance(p(grip.at)).abs() > 1e-3);
+    // At least 0.45 of how far the moving paper reaches from the line,
+    // which is at least the minimum feature.
+    let off = line.signed_distance(p(grip.at)).abs();
+    assert!(
+        off > 0.4 * MIN_FEATURE,
+        "grip {off} off the line: {action:?}"
+    );
     assert!(
         close(p(grip.image), reflected(line, p(grip.at)), 1e-9),
         "{grip:?}"
