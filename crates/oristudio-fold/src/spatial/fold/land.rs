@@ -10,7 +10,11 @@
 //!    starts at 0. `|ρ′| > 180°` is refused ([`SpatialRefusal::FoldsPastFlat`],
 //!    or where the motion meets paper at that limit, [`Split::stop_at_limit`]),
 //!    within Edit's flat snap of 180° is a full fold, and 0 is `Flat`,
-//!    keeping its letter. The turn is the same for every layer, so new
+//!    keeping its letter. A tuck, which completes its order before it
+//!    lands, turns a crease folded flat that the full turn takes on to
+//!    ±360° unfolded instead, where flat paper's toggle puts it, and meets
+//!    that refusal as each order lands ([`Split::turn_completing`]). The
+//!    turn is the same for every layer, so new
 //!    creases end at θ and bends at 180° − θ (D3). So each way about ℓ the
 //!    hinges allow a turn of at most the least `180° ∓ s·ρ` of them
 //!    ([`Split::room`]): a half turn for a new fold, `180° − ρ` one way and
@@ -494,25 +498,61 @@ impl Split {
     /// A hinge the turn takes past flat is refused (`folds_past_flat`, the
     /// hinge's own limit), as is a tear the split found, in crease order.
     pub(super) fn turn(&self, turn: Turn) -> Result<(SpatialParts, Turned), SpatialRefused> {
+        self.turn_hinges(turn, false)
+            .map(|(child, turned, _)| (child, turned))
+    }
+
+    /// [`Split::turn`] for a tuck, which completes its order before it
+    /// lands (`super::tuck`). A crease already folded flat that the full
+    /// turn takes on past flat is turned where flat paper's tuck, which
+    /// reads no hinge's angle, toggles it: unfolded, where its face comes to
+    /// rest whichever way it went round ℓ. The first such hinge's refusal
+    /// comes back beside, for every order the completion gives to meet as
+    /// it lands, so that a block no order fits is refused first as flat
+    /// paper refuses it. Any other hinge past flat, and a tear, are refused
+    /// as [`Split::turn`] refuses them.
+    pub(super) fn turn_completing(
+        &self,
+        turn: Turn,
+    ) -> Result<(SpatialParts, Turned, Option<SpatialRefused>), SpatialRefused> {
+        self.turn_hinges(turn, true)
+    }
+
+    /// [`Split::turn`], a crease folded flat that the full turn takes on
+    /// past flat turned unfolded when `unfold_past_flat` says so, with the
+    /// first such hinge's refusal. A refusal is the first in crease order,
+    /// such a hinge's included.
+    fn turn_hinges(
+        &self,
+        turn: Turn,
+        unfold_past_flat: bool,
+    ) -> Result<(SpatialParts, Turned, Option<SpatialRefused>), SpatialRefused> {
         let theta = i64::from(turn.units());
         let full = i64::from(FoldAngle::FULL_UNITS);
         let mut child = self.child.clone();
         let mut turned = Turned::default();
+        let mut past_flat = None;
         for pivot in &self.pivots {
             let hinge = match pivot {
                 Pivot::Hinge(hinge) => hinge,
-                Pivot::Refused(refused) => return Err(refused.clone()),
+                Pivot::Refused(refused) => return Err(past_flat.unwrap_or_else(|| refused.clone())),
             };
             let crease = &hinge.crease;
             let from = hinge.from;
             let mut to = from + hinge.s * theta;
             if to.abs() > full {
-                return Err(SpatialRefusal::FoldsPastFlat {
+                let refused = SpatialRefused::from(SpatialRefusal::FoldsPastFlat {
                     edge: crease.id,
                     from,
                     to,
+                });
+                // ±360°: folded flat, then a half turn on, a whole turn
+                // about ℓ from where the crease lay unfolded.
+                if !unfold_past_flat || to.abs() != 2 * full {
+                    return Err(past_flat.unwrap_or(refused));
                 }
-                .into());
+                past_flat.get_or_insert(refused);
+                to = 0;
             }
             if to != 0 && FoldAngle::snaps_to_full(to.unsigned_abs() as u32) {
                 to = to.signum() * full;
@@ -552,7 +592,7 @@ impl Split {
             });
         }
         turned.unfolded.sort_unstable();
-        Ok((child, turned))
+        Ok((child, turned, past_flat))
     }
 
     /// Steps 3 to 5 on the parts `child` whose hinges [`Split::turn`]
