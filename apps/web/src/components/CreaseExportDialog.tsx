@@ -26,7 +26,6 @@ import {
   type CreaseExportOptions,
   type CreaseExportPalette,
   type CreaseExportPngScale,
-  type CreaseExportTheme,
 } from '../lib/creaseExport';
 import { pngCanvasLimitForPlatform } from '../lib/paper/pngCanvasLimits';
 import { cpThumbnailSvg, type CpSegment } from '../lib/creasePatternSegmentation';
@@ -71,10 +70,15 @@ import { FOLDED_FIGURE_SIDES, type FoldedFigureSide } from '../lib/foldedFigureS
 import { cpFoldAngleDisplayLabel, cpLineStyleLabel } from '../i18n/enumLabels';
 import { Button } from './ui/Button';
 import { IconButton } from './ui/IconButton';
-import { ColorRow, NumberRow, SegmentedRow, SelectRow } from './ui/fieldRows';
-import { SegmentedControl } from './ui/SegmentedControl';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/Select';
-import { Toggle } from './ui/Toggle';
+import {
+  ColorRow,
+  NumberRow,
+  SegmentedRow,
+  SelectRow,
+  TextAreaRow,
+  ToggleRow,
+} from './ui/fieldRows';
+import { Notice } from './ui/Notice';
 import styles from './CreaseExportDialog.module.css';
 
 const THUMBNAIL_SIZE = 104;
@@ -521,77 +525,53 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
               open={openSections.appearance}
               onToggle={toggleSection}
             >
-              <div className="export-modal__control-group">
-                <SegmentedControl<CreaseExportTheme>
-                  aria-label={t('dialogs:export.theme', 'Appearance')}
-                  value={theme}
-                  onChange={(next) => patch({ theme: next })}
-                  options={[
-                    { value: 'light', label: t('dialogs:export.themeLight', 'Light') },
-                    { value: 'dark', label: t('dialogs:export.themeDark', 'Dark') },
-                  ]}
-                />
-              </div>
-              <div className="export-modal__control-group">
-                <span className="export-modal__label">
-                  {t('dialogs:export.lineStyle', 'Line style')}
-                </span>
-                <Select
-                  value={lineStyle}
-                  onValueChange={(next) =>
-                    patch({ lineStyle: next as CreaseExportOptions['lineStyle'] })
-                  }
-                >
-                  <SelectTrigger
-                    aria-label={t('dialogs:export.lineStyle', 'Line style')}
-                    className="export-modal__select"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ORISTUDIO_CP_LINE_STYLES.map((style) => (
-                      <SelectItem key={style} value={style}>
-                        {cpLineStyleLabel(t, style)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {/* Only where there is an angle to encode. Unlike the View panel's
-                  permanent row, this is a modal: a pattern of full folds should not
-                  have to read past a control that would change nothing. */}
-              {hasFoldAngles && (
-                <div className="export-modal__control-group">
-                  <span className="export-modal__label">
-                    {t('dialogs:export.foldAngleDisplay', 'Fold angle style')}
-                  </span>
-                  <Select
-                    value={foldAngleDisplay}
-                    onValueChange={(next) =>
-                      patch({ foldAngleDisplay: next as CreaseExportOptions['foldAngleDisplay'] })
-                    }
-                  >
-                    <SelectTrigger
-                      aria-label={t('dialogs:export.foldAngleDisplay', 'Fold angle style')}
-                      className="export-modal__select"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS.map((display) => (
-                        <SelectItem key={display} value={display}>
-                          {cpFoldAngleDisplayLabel(t, display)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-              {/* The View panel's steppers, by quarters: a line can go to a
-                  quarter here, for a print or a PNG looked at up close, where
-                  the canvas stops at 1. Four digits of room each, so 0.75 sits
-                  where 1 did and the two fields line up. */}
+              {/* Rows, as the View panel and the Folded figure section below draw
+                  them: every control here is one, so the dialog reads as one pane. */}
               <div className={styles.rows}>
+                <SegmentedRow
+                  label={t('dialogs:export.theme', 'Theme')}
+                  value={theme}
+                  options={[
+                    { id: 'light', label: t('dialogs:export.themeLight', 'Light') },
+                    { id: 'dark', label: t('dialogs:export.themeDark', 'Dark') },
+                  ]}
+                  onChange={(next) => patch({ theme: next === 'dark' ? 'dark' : 'light' })}
+                />
+                <SelectRow
+                  label={t('dialogs:export.lineStyle', 'Line style')}
+                  value={lineStyle}
+                  options={ORISTUDIO_CP_LINE_STYLES.map((style) => ({
+                    id: style,
+                    label: cpLineStyleLabel(t, style),
+                  }))}
+                  onChange={(next) => {
+                    const style = ORISTUDIO_CP_LINE_STYLES.find((entry) => entry === next);
+                    if (style) patch({ lineStyle: style });
+                  }}
+                />
+                {/* Only where there is an angle to encode. Unlike the View panel's
+                    permanent row, this is a modal: a pattern of full folds should
+                    not have to read past a control that would change nothing. */}
+                {hasFoldAngles && (
+                  <SelectRow
+                    label={t('dialogs:export.foldAngleDisplay', 'Fold angle style')}
+                    value={foldAngleDisplay}
+                    options={ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS.map((display) => ({
+                      id: display,
+                      label: cpFoldAngleDisplayLabel(t, display),
+                    }))}
+                    onChange={(next) => {
+                      const display = ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS.find(
+                        (entry) => entry === next
+                      );
+                      if (display) patch({ foldAngleDisplay: display });
+                    }}
+                  />
+                )}
+                {/* The View panel's steppers, by quarters: a line can go to a
+                    quarter here, for a print or a PNG looked at up close, where
+                    the canvas stops at 1. Four digits of room each, so 0.75 sits
+                    where 1 did and the two fields line up. */}
                 <NumberRow
                   label={t('dialogs:export.lineWidth', 'Line width')}
                   value={lineWidth}
@@ -629,57 +609,36 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
                     }}
                   />
                 )}
-              </div>
-              <div className="export-modal__toggle-row">
-                <div className="export-modal__toggle-copy">
-                  <span>
-                    {t('dialogs:export.includeUnassigned', 'Include flat / unassigned creases')}
-                  </span>
-                </div>
-                <Toggle
+                <ToggleRow
+                  label={t('dialogs:export.includeUnassigned', 'Include flat / unassigned creases')}
                   checked={includeUnassigned}
                   onChange={(next) => patch({ includeUnassigned: next })}
-                  aria-label={t(
-                    'dialogs:export.includeUnassigned',
-                    'Include flat / unassigned creases'
-                  )}
                 />
-              </div>
-              <div className="export-modal__toggle-row">
-                <div className="export-modal__toggle-copy">
-                  <span>{t('dialogs:export.showBackgroundColor', 'Show background color')}</span>
-                </div>
-                <Toggle
+                <ToggleRow
+                  label={t('dialogs:export.showBackgroundColor', 'Show background color')}
                   checked={showBackgroundColor}
                   onChange={(next) => patch({ showBackgroundColor: next })}
-                  aria-label={t('dialogs:export.showBackgroundColor', 'Show background color')}
                 />
-              </div>
-              <div className="export-modal__toggle-row">
-                <div className="export-modal__toggle-copy">
-                  <span>{t('dialogs:export.showGrid', 'Show grid lines')}</span>
-                  {!dialog.grid && (
-                    <small className="export-modal__hint">
-                      {t(
-                        'dialogs:export.showGridNeedsCp',
-                        'Open an editable crease pattern to draw its grid'
-                      )}
-                    </small>
-                  )}
-                </div>
-                <Toggle
+                <ToggleRow
+                  label={t('dialogs:export.showGrid', 'Show grid lines')}
+                  note={
+                    dialog.grid
+                      ? undefined
+                      : t(
+                          'dialogs:export.showGridNeedsCp',
+                          'Open an editable crease pattern to draw its grid'
+                        )
+                  }
                   checked={showGrid}
                   disabled={!dialog.grid}
                   onChange={(next) => patch({ showGrid: next })}
-                  aria-label={t('dialogs:export.showGrid', 'Show grid lines')}
                 />
-              </div>
-              <div className="export-modal__toggle-row">
-                <div className="export-modal__toggle-copy">
-                  <span>{t('dialogs:export.includeFoldedFigure', 'Include folded figure')}</span>
-                  {!canFold && (
-                    <small className="export-modal__hint">
-                      {dialog.foldSegment === null
+                <ToggleRow
+                  label={t('dialogs:export.includeFoldedFigure', 'Include folded figure')}
+                  note={
+                    canFold
+                      ? undefined
+                      : dialog.foldSegment === null
                         ? t(
                             'dialogs:export.foldedFigureNeedsCp',
                             'Open an editable crease pattern to fold it'
@@ -692,18 +651,11 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
                           : t(
                               'dialogs:export.foldedFigureNeedsOnePattern',
                               'Select a single pattern to fold'
-                            )}
-                    </small>
-                  )}
-                  {folded.error && (
-                    <small className="export-modal__hint export-modal__hint--error" role="alert">
-                      {folded.error}
-                    </small>
-                  )}
-                </div>
-                <Toggle
+                            )
+                  }
                   checked={includeFoldedFigure}
                   disabled={!canFold}
+                  divider={!folded.error}
                   onChange={(next) => {
                     folded.clearError();
                     patch({ includeFoldedFigure: next });
@@ -711,8 +663,14 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
                     // appears under the switch, so nothing being edited moves.
                     if (next) setOpenSections((current) => ({ ...current, folded: true }));
                   }}
-                  aria-label={t('dialogs:export.includeFoldedFigure', 'Include folded figure')}
                 />
+                {/* Why the figure it was asked for is not there: the fold failed, and
+                    the switch went back off. */}
+                {folded.error && (
+                  <div className={styles.notice}>
+                    <Notice tone="danger">{folded.error}</Notice>
+                  </div>
+                )}
               </div>
             </ExportSection>
             {includeFoldedFigure && canFold && (
@@ -769,43 +727,32 @@ export function CreaseExportDialog({ dialog }: { dialog: CreasePatternExportDial
               open={openSections.text}
               onToggle={toggleSection}
             >
-              <div className="export-modal__control-group">
-                <label className="export-modal__label" htmlFor="export-title">
-                  {t('dialogs:export.title', 'Title')}
-                </label>
-                <input
-                  id="export-title"
-                  type="text"
-                  className="export-modal__input"
+              {/* The Diagram title block's rows. No history to keep here, so each
+                  commits as it is typed and the preview follows every keystroke. */}
+              <div className={styles.rows}>
+                <TextAreaRow
+                  label={t('dialogs:export.title', 'Title')}
                   value={caption.title}
                   placeholder={t('dialogs:export.titlePlaceholder', 'Optional')}
-                  onChange={(event) => patchCaption({ title: event.currentTarget.value })}
+                  singleLine
+                  idleMs={0}
+                  onCommit={(title) => patchCaption({ title })}
                 />
-              </div>
-              <div className="export-modal__control-group">
-                <label className="export-modal__label" htmlFor="export-subtitle">
-                  {t('dialogs:export.subtitle', 'Subtitle')}
-                </label>
-                <input
-                  id="export-subtitle"
-                  type="text"
-                  className="export-modal__input"
+                <TextAreaRow
+                  label={t('dialogs:export.subtitle', 'Subtitle')}
                   value={caption.subtitle}
                   placeholder={t('dialogs:export.subtitlePlaceholder', 'Optional')}
-                  onChange={(event) => patchCaption({ subtitle: event.currentTarget.value })}
+                  singleLine
+                  idleMs={0}
+                  onCommit={(subtitle) => patchCaption({ subtitle })}
                 />
-              </div>
-              <div className="export-modal__control-group">
-                <label className="export-modal__label" htmlFor="export-description">
-                  {t('dialogs:export.description', 'Description')}
-                </label>
-                <textarea
-                  id="export-description"
-                  rows={3}
-                  className="export-modal__input export-modal__textarea"
+                <TextAreaRow
+                  label={t('dialogs:export.description', 'Description')}
                   value={caption.description}
                   placeholder={t('dialogs:export.descriptionPlaceholder', 'Optional')}
-                  onChange={(event) => patchCaption({ description: event.currentTarget.value })}
+                  rows={3}
+                  idleMs={0}
+                  onCommit={(description) => patchCaption({ description })}
                 />
               </div>
             </ExportSection>

@@ -10,8 +10,14 @@
   opacity: 0.55;
 }
 
-/* FieldRows, stacked as a pane's are: the Appearance section's steppers and the
-   Folded figure section's rows. */
+/* FieldRows, stacked as a pane's are: every section's controls are rows. */
 .rows {
   display: grid;
+}
+
+/* A failed fold's reason, in the rows' place under the switch that asked for
+   it: their inset, and the rule the switch gave up for it. */
+.notice {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
 }

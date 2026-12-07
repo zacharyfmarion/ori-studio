@@ -1229,27 +1229,6 @@
   color: var(--status-danger);
 }
 
-.export-modal__input {
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 0.78rem;
-}
-
-.export-modal__input:focus-visible {
-  border-color: var(--accent-primary);
-  outline: none;
-}
-
-.export-modal__textarea {
-  resize: vertical;
-  line-height: 1.45;
-}
-
 .export-modal__control-group {
   display: grid;
   gap: var(--space-2);
@@ -5873,7 +5852,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   }
 
   .control-row__input,
-  .export-modal__input,
   .export-modal__select,
   .field-row input,
   .settings-shortcuts__toolbar input[type='search'],

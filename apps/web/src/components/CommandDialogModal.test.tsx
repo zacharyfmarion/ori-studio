@@ -156,6 +156,16 @@ function openSection(container: HTMLElement, title: string) {
   if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click();
 }
 
+/** The text field a row's label names. */
+function labelledField(container: HTMLElement, label: string): HTMLTextAreaElement {
+  const element = Array.from(container.querySelectorAll('label')).find(
+    (candidate) => candidate.textContent === label
+  );
+  const field = document.getElementById(element?.htmlFor ?? '');
+  expect(field).toBeInstanceOf(HTMLTextAreaElement);
+  return field as HTMLTextAreaElement;
+}
+
 /** Set a controlled input's value the way React's onChange expects. */
 function setFieldValue(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
   const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
@@ -454,12 +464,11 @@ describe('CommandDialogModal', () => {
       findButton('Dark').click();
     });
     await act(async () => {
-      setFieldValue(rendered.querySelector('#export-title') as HTMLInputElement, 'Crane');
-      setFieldValue(rendered.querySelector('#export-subtitle') as HTMLInputElement, 'Traditional');
-      setFieldValue(
-        rendered.querySelector('#export-description') as HTMLTextAreaElement,
-        'Folded from a square.'
-      );
+      setFieldValue(labelledField(rendered, 'Title'), 'Crane');
+      setFieldValue(labelledField(rendered, 'Subtitle'), 'Traditional');
+      setFieldValue(labelledField(rendered, 'Description'), 'Folded from a square.');
+      // Each field commits on the next tick after a keystroke, as text rows do.
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => {
       findButton('Export PNG').click();
