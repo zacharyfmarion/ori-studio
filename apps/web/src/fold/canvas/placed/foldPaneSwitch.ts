@@ -14,7 +14,10 @@
  *   orbit kept relative to the home camera, a re-base followed. Where the
  *   home camera turned (Turn over, Rotate) and nothing re-based, the camera
  *   starts from the picture on screen (`turnFrom`) and turns to that orbit,
- *   so the model turns in the hands rather than flipping at once. Where a
+ *   so the model turns in the hands rather than flipping at once. A 3D turn
+ *   (`rotate-3d`) is the exception that proves it: its preview already showed
+ *   the picture its step lands, so the turn left over is none and the camera
+ *   lands at once (`isFoldOrbitStill`). Where a
  *   re-base tilted the paper's up off the screen's under the picture kept,
  *   it starts from that picture and turns to the turntable's view with the
  *   same eye, up up.
@@ -44,6 +47,7 @@ import {
   foldFollowingOrbit,
   foldPictureKeptOrbit,
   invertFrameMotion,
+  isFoldOrbitStill,
   isFrameMotionIdentity,
   type FoldFrameMotion,
 } from './foldPlacedViews';
@@ -286,10 +290,12 @@ export function foldPaneSwitch(
     };
   }
   // The home camera turned with nothing re-based (Turn over, Rotate): turn from the picture on screen.
-  const turnFrom =
+  // A 3D turn's preview showed the picture its step lands, so the turn left over is none and is not made.
+  const turned =
     !rebased && last.homeKey !== input.homeKey
       ? foldPictureKeptOrbit(input.shownOrbit ?? input.orbit, last.home, input.home)
       : kept;
+  const turnFrom = turned && !isFoldOrbitStill(turned, orbit) ? turned : null;
   return {
     next: record(input.pivot),
     change: { kind: 'stay', orbit, rebased, warp: null, turnFrom },

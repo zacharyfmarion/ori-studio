@@ -5,6 +5,7 @@ import {
   FOLD_FRONT_VIEW,
   applyMat3,
   foldHomeRotation,
+  foldOrbitAnglesOf,
   foldOrbitRotation,
   rotationAbout,
   type FoldOrbitAngles,
@@ -222,6 +223,45 @@ describe('across 3D states', () => {
       input({ cursor: 's2', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit })
     );
     expect(same.change).toMatchObject({ kind: 'stay', orbit, turnFrom: null });
+  });
+
+  it('lands a 3D turn at once: its preview showed the picture its step lands, but for the angles’ rounding', () => {
+    // The pane drew the pending turn into the picture, so the orbit on screen, read under the state's
+    // home, shows the model turned; the step's home is the turn recorded, a few 1e-8 rad off it.
+    const turn = multiplyMat3(rotationAbout([1, 0, 0], 0.4), rotationAbout([0, 1, 0], -0.3));
+    const recorded = multiplyMat3(rotationAbout([0, 0, 1], 2.6e-8), turn);
+    const shownOrbit = foldOrbitAnglesOf(multiplyMat3(foldOrbitRotation(orbit), turn));
+    const landed = foldPaneSwitch(
+      placedAt('s1'),
+      input({
+        cursor: 's2',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        orbit,
+        shownOrbit,
+        home: multiplyMat3(recorded, home),
+        homeKey: 'false|0|0.4,0,-0.3',
+      })
+    );
+    expect(landed.change).toMatchObject({ kind: 'stay', orbit, rebased: false, turnFrom: null });
+    // Without the turn drawn in, the same step turns from the picture on screen, as Turn over does.
+    const unturned = foldPaneSwitch(
+      placedAt('s1'),
+      input({
+        cursor: 's2',
+        on: true,
+        flatShown: false,
+        placedShown: true,
+        pivot: RAISED,
+        orbit,
+        home: multiplyMat3(recorded, home),
+        homeKey: 'false|0|0.4,0,-0.3',
+      })
+    );
+    expect(unturned.change).toMatchObject({ kind: 'stay', orbit });
+    expect(unturned.change.kind === 'stay' && unturned.change.turnFrom).toBeTruthy();
   });
 
   it('follows a re-base from the picture kept on to the turntable’s view with the same eye: up up, nothing rolled', () => {
