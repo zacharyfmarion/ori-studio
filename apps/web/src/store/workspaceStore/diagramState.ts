@@ -1,4 +1,10 @@
-import { EDIT_PATH, isEnlargeTool, xrayToolHeld, type AnnotateTool, type XRayStanding } from '../../diagram/annotate/annotateTools';
+import {
+  EDIT_PATH,
+  isEnlargeTool,
+  xrayToolHeld,
+  type AnnotateTool,
+  type XRayStanding,
+} from '../../diagram/annotate/annotateTools';
 import { pathNodesOf } from '../../diagram/annotate/annotationPath';
 import {
   isKnownAnnotation,
@@ -123,11 +129,20 @@ export function annotateToolInHand(
 export function activeAnchorPick(
   state: Pick<
     WorkspaceState,
-    'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId' | 'diagramAnchorPick'
+    | 'diagram'
+    | 'diagramDetail'
+    | 'diagramSelectedStepId'
+    | 'diagramSelectedAnnotationId'
+    | 'diagramAnchorPick'
   >
 ): DiagramAnchorPick | null {
   const pick = state.diagramAnchorPick;
-  if (!pick || pick.stepId !== state.diagramSelectedStepId || pick.target !== state.diagramSelectedAnnotationId) return null;
+  if (
+    !pick ||
+    pick.stepId !== state.diagramSelectedStepId ||
+    pick.target !== state.diagramSelectedAnnotationId
+  )
+    return null;
   return isDiagramAnnotating(state) ? pick : null;
 }
 
@@ -143,7 +158,10 @@ export function anchorPickEndedInPlace(
   state: Pick<WorkspaceState, 'activeEditingContext'> & Parameters<typeof activeAnchorPick>[0],
   pick: DiagramAnchorPick
 ): boolean {
-  return state.activeEditingContext === 'diagram' && activeAnchorPick({ ...state, diagramAnchorPick: pick }) !== null;
+  return (
+    state.activeEditingContext === 'diagram' &&
+    activeAnchorPick({ ...state, diagramAnchorPick: pick }) !== null
+  );
 }
 
 /**
@@ -163,16 +181,32 @@ export function diagramDeleteTarget(
  * while annotating — on any diagram, as copying changes nothing.
  */
 export function canCopyDiagramAnnotation(
-  state: Pick<WorkspaceState, 'activeEditingContext' | 'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId'>
+  state: Pick<
+    WorkspaceState,
+    | 'activeEditingContext'
+    | 'diagram'
+    | 'diagramDetail'
+    | 'diagramSelectedStepId'
+    | 'diagramSelectedAnnotationId'
+  >
 ): boolean {
   return state.activeEditingContext === 'diagram' && annotatingSelectionId(state) !== null;
 }
 
 /** Whether Paste has a step to put annotations on: the one open in Annotate, on a diagram that can change. */
 export function canPasteDiagramAnnotations(
-  state: Pick<WorkspaceState, 'activeEditingContext' | 'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramReadOnly'>
+  state: Pick<
+    WorkspaceState,
+    | 'activeEditingContext'
+    | 'diagram'
+    | 'diagramDetail'
+    | 'diagramSelectedStepId'
+    | 'diagramReadOnly'
+  >
 ): boolean {
-  return state.activeEditingContext === 'diagram' && !state.diagramReadOnly && isDiagramAnnotating(state);
+  return (
+    state.activeEditingContext === 'diagram' && !state.diagramReadOnly && isDiagramAnnotating(state)
+  );
 }
 
 /**
@@ -180,7 +214,10 @@ export function canPasteDiagramAnnotations(
  * the Layers pane shows selected, and what brings it forward.
  */
 export function annotatingSelectionId(
-  state: Pick<WorkspaceState, 'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId'>
+  state: Pick<
+    WorkspaceState,
+    'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId'
+  >
 ): string | null {
   return isDiagramAnnotating(state) ? (selectedDiagramAnnotation(state)?.id ?? null) : null;
 }
@@ -193,12 +230,19 @@ export function annotatingSelectionId(
  * Copy and Delete ask `annotatingSelectionId`, which takes no frame.
  */
 export function layersSelectionId(
-  state: Pick<WorkspaceState, 'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId'>
+  state: Pick<
+    WorkspaceState,
+    'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId'
+  >
 ): string | null {
   const annotation = annotatingSelectionId(state);
   if (annotation !== null) return annotation;
   const { diagram, diagramSelectedStepId: stepId, diagramSelectedAnnotationId: id } = state;
-  return id === ZOOM_FRAME_ID && diagram && stepId !== null && isDiagramAnnotating(state) && showsFrame(diagram, stepId)
+  return id === ZOOM_FRAME_ID &&
+    diagram &&
+    stepId !== null &&
+    isDiagramAnnotating(state) &&
+    showsFrame(diagram, stepId)
     ? id
     : null;
 }
@@ -214,7 +258,8 @@ export function pagesLayersStepId(
   state: Pick<WorkspaceState, 'diagram' | 'diagramView' | 'diagramDetail' | 'diagramSelectedStepId'>
 ): string | null {
   const { diagram, diagramSelectedStepId: stepId } = state;
-  if (state.diagramView !== 'pages' || state.diagramDetail !== null || !diagram || stepId === null) return null;
+  if (state.diagramView !== 'pages' || state.diagramDetail !== null || !diagram || stepId === null)
+    return null;
   return stepById(diagram, stepId) ? stepId : null;
 }
 
@@ -224,7 +269,9 @@ export function selectedDiagramAnnotation(
 ): KnownDiagramAnnotation | null {
   const { diagram, diagramSelectedStepId: stepId, diagramSelectedAnnotationId: id } = state;
   if (!diagram || stepId === null || id === null) return null;
-  const annotation = stepById(diagram, stepId)?.annotations.find((candidate) => candidate.id === id);
+  const annotation = stepById(diagram, stepId)?.annotations.find(
+    (candidate) => candidate.id === id
+  );
   return annotation && isKnownAnnotation(annotation) ? annotation : null;
 }
 
@@ -247,11 +294,18 @@ export function selectedDiagramPathNode(
   >
 ): number | null {
   const selection = state.diagramSelectedPathNode;
-  if (selection === null || state.diagramAnnotateTool !== EDIT_PATH || !isDiagramAnnotating(state)) return null;
+  if (selection === null || state.diagramAnnotateTool !== EDIT_PATH || !isDiagramAnnotating(state))
+    return null;
   const annotation = selectedDiagramAnnotation(state);
   if (!annotation || annotation.id !== selection.annotationId) return null;
   const nodes = pathNodesOf(annotation);
-  if (!nodes || nodes.length !== selection.nodes || selection.node < 0 || selection.node >= nodes.length) return null;
+  if (
+    !nodes ||
+    nodes.length !== selection.nodes ||
+    selection.node < 0 ||
+    selection.node >= nodes.length
+  )
+    return null;
   return selection.node;
 }
 
@@ -281,7 +335,10 @@ export function noteAdoptedPacking(adopted: DiagramDocument, from: DiagramDocume
  * packing taken in: a file written from `written` holds every edit of `now`,
  * and the packing it lacks is packed again, the same, when it opens.
  */
-export function onlyPackedSince(now: DiagramDocument | null, written: DiagramDocument | null): boolean {
+export function onlyPackedSince(
+  now: DiagramDocument | null,
+  written: DiagramDocument | null
+): boolean {
   if (now === written) return true;
   for (let at = now ? adoptedFrom.get(now) : undefined; at; at = adoptedFrom.get(at)) {
     if (at === written) return true;

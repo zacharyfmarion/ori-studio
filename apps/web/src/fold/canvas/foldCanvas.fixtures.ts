@@ -5,7 +5,12 @@
  * deliberately differ from scene indices, as they do after a split.
  */
 import type { Point } from '../../lib/geometry';
-import type { FoldIsometry, FoldLandmarks, FoldScene, FoldSceneCrease } from '../engine/foldEngineWire';
+import type {
+  FoldIsometry,
+  FoldLandmarks,
+  FoldScene,
+  FoldSceneCrease,
+} from '../engine/foldEngineWire';
 
 const IDENTITY: FoldIsometry = [1, 0, 0, 0, 1, 0];
 /** x ↦ 1 − x: the right half laid over the left. */
@@ -26,7 +31,11 @@ function crease(
 }
 
 const ring = (points: Point[]) =>
-  points.map((from, k) => ({ from, to: points[(k + 1) % points.length]!, kind: 'border' as const }));
+  points.map((from, k) => ({
+    from,
+    to: points[(k + 1) % points.length]!,
+    kind: 'border' as const,
+  }));
 
 export function flatSquareScene(): FoldScene {
   const corners = [p(0, 0), p(1, 0), p(1, 1), p(0, 1)];

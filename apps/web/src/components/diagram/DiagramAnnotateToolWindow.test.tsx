@@ -57,7 +57,16 @@ beforeEach(() => {
   // right edge the seam with a 260 px pane, so the window has a place to be.
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
     return this.hasAttribute('data-tool')
-      ? ({ left: 0, top: 0, right: 764, bottom: 700, width: 764, height: 700, x: 0, y: 0 } as DOMRect)
+      ? ({
+          left: 0,
+          top: 0,
+          right: 764,
+          bottom: 700,
+          width: 764,
+          height: 700,
+          x: 0,
+          y: 0,
+        } as DOMRect)
       : realRect.call(this);
   };
   host = document.createElement('div');
@@ -69,16 +78,20 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   HTMLElement.prototype.getBoundingClientRect = realRect;
-  for (const key of ['platform', 'userAgent', 'maxTouchPoints']) Reflect.deleteProperty(navigator, key);
+  for (const key of ['platform', 'userAgent', 'maxTouchPoints'])
+    Reflect.deleteProperty(navigator, key);
   localStorage.clear();
   vi.unstubAllGlobals();
 });
 
 /** A step with a picture, open in Annotate, and the canvas on it. */
 function mount({ readOnly = false } = {}) {
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
   act(() => {
-    state().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length }]);
+    state().addDiagramPictures([
+      { id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length },
+    ]);
   });
   act(() => {
     state().openDiagramStep(state().diagramSelectedStepId!, 'annotate');
@@ -88,17 +101,25 @@ function mount({ readOnly = false } = {}) {
 
 function rerender(readOnly = false) {
   const { diagram } = state();
-  const step = stepsIn(diagram!).find((candidate) => candidate.id === state().diagramSelectedStepId)!;
+  const step = stepsIn(diagram!).find(
+    (candidate) => candidate.id === state().diagramSelectedStepId
+  )!;
   act(() =>
     root.render(
       <TooltipProvider>
-        <DiagramAnnotateCanvas step={step} assets={diagram!.assets} style={diagram!.style} readOnly={readOnly} />
+        <DiagramAnnotateCanvas
+          step={step}
+          assets={diagram!.assets}
+          style={diagram!.style}
+          readOnly={readOnly}
+        />
       </TooltipProvider>
     )
   );
 }
 
-const windowEl = () => document.querySelector<HTMLElement>('section[aria-label="Annotate tool instructions"]');
+const windowEl = () =>
+  document.querySelector<HTMLElement>('section[aria-label="Annotate tool instructions"]');
 const title = () => windowEl()?.querySelector('button[aria-expanded]')?.textContent ?? '';
 const intro = () => windowEl()?.querySelector('p')?.textContent ?? null;
 const keys = () => [...(windowEl()?.querySelectorAll('li') ?? [])].map((item) => item.textContent);
@@ -109,7 +130,9 @@ describe('DiagramAnnotateToolWindow', () => {
   it('names every tool and says how to use it, over the canvas rather than in it, on its side of the seam (review 4)', () => {
     mount();
     // X-Ray aside: an upload has no layers to x-ray, and Select is in hand there in its place (R3-18a A), with no window.
-    for (const each of ANNOTATE_TOOL_GROUPS.flatMap((group) => group.tools).filter((each) => each !== null && each !== 'x-ray')) {
+    for (const each of ANNOTATE_TOOL_GROUPS.flatMap((group) => group.tools).filter(
+      (each) => each !== null && each !== 'x-ray'
+    )) {
       tool(each);
       expect(title()).toContain(annotateToolLabel(i18n.t.bind(i18n), each));
       expect(intro()).toBeTruthy();
@@ -212,13 +235,17 @@ describe('DiagramAnnotateToolWindow', () => {
     coarse = true;
     mount();
     tool('circle');
-    expect(intro()).toBe('Drag between opposite corners to bound the circle. Click for a small circle.');
+    expect(intro()).toBe(
+      'Drag between opposite corners to bound the circle. Click for a small circle.'
+    );
     expect(windowEl()?.querySelector('ul')).toBeNull();
     // The words are typed where a touch screen keeps the Layers pane: a tab of the Settings sheet (review).
     tool('label');
     expect(intro()).toBe('Click where the label goes, then type it in Settings, under Layers.');
     tool('callout');
-    expect(intro()).toBe('Drag from a point to where the box goes, or click the point, then type its words in Settings, under Layers.');
+    expect(intro()).toBe(
+      'Drag from a point to where the box goes, or click the point, then type its words in Settings, under Layers.'
+    );
     // Equal divisions' count too (Revision 2).
     tool('divisions');
     expect(intro()).toBe(
@@ -237,7 +264,9 @@ describe('DiagramAnnotateToolWindow', () => {
     tool('circle');
     expect(windowEl()?.querySelector('[aria-label="Draw circle"]')).not.toBeNull();
     act(() => windowEl()!.querySelector<HTMLButtonElement>('button[title="Center"]')!.click());
-    expect(intro()).toBe('Drag from the center to the edge of the circle. Click for a small circle.');
+    expect(intro()).toBe(
+      'Drag from the center to the edge of the circle. Click for a small circle.'
+    );
     tool('label');
     expect(windowEl()?.querySelector('[aria-label="Text Color"]')).not.toBeNull();
     expect(windowEl()?.querySelector('[aria-label="Draw circle"]')).toBeNull();

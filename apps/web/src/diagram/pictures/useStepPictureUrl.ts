@@ -56,10 +56,16 @@ export function useStepPictureUrl(
     const bare = stepPictureSource(step, assets);
     return bare && sourceUnderMarks(bare, covering);
   }, [step, assets, covering]);
-  const zoomed = useMemo(() => zoomedUnderMarks(zoomedSource(step, assets), covering), [step, assets, covering]);
+  const zoomed = useMemo(
+    () => zoomedUnderMarks(zoomedSource(step, assets), covering),
+    [step, assets, covering]
+  );
   const annotated = hasDrawnAnnotations(step.annotations);
   // A flat fold's layers, in the units the marks are in: a mark behind a flap is dotted under it (15e).
-  const layers = useMemo(() => annotated ? viewGeometry(viewOfStep(step), assets, style).layers : null, [annotated, step, assets, style]);
+  const layers = useMemo(
+    () => (annotated ? viewGeometry(viewOfStep(step), assets, style).layers : null),
+    [annotated, step, assets, style]
+  );
   // Its faces, on a picture with layers: each x-ray's window is drawn (Revision 3).
   const xRays = useMemo(() => annotatedXRaySurface(step), [step]);
   const { annotations } = step;
@@ -89,7 +95,13 @@ export function zoomedStepUrl(
 ): string | null {
   const key = `zoomed|${sourceKey(zoomed.source)}|${zoomedKey(zoomed)}|${objectSerial(annotations)}|${diagramStyleKey(style)}|${layers ? 'layers' : ''}|${xRaysKey(xRays)}`;
   return throughCache(key, kept, () => {
-    const svg = zoomedCardPicture(zoomed, annotations, style, layers, xRays && xrayPainter(xRays, style));
+    const svg = zoomedCardPicture(
+      zoomed,
+      annotations,
+      style,
+      layers,
+      xRays && xrayPainter(xRays, style)
+    );
     return svg ? svgDataUrl(svg) : null;
   });
 }
@@ -122,7 +134,10 @@ export function posedZoomUrl(
             style,
             opacity,
             null,
-            { paper: sourcePaper(zoomed.source, zoomed.view.window), xRays: xRays && xrayPainter(xRays, style) }
+            {
+              paper: sourcePaper(zoomed.source, zoomed.view.window),
+              xRays: xRays && xrayPainter(xRays, style),
+            }
           )
         )
       : null;
@@ -137,7 +152,11 @@ const zoomedSizes = new Map<string, Omit<CloseUpPictureUrl, 'url'>>();
  * a close-up's inside on the canvas (15f on an enlarged step): its URL, its
  * size and where its frame — the window — is on it. Through the cache.
  */
-export function zoomedPictureUrl(zoomed: ZoomedSource, style: DiagramStyle, scale: number): CloseUpPictureUrl | null {
+export function zoomedPictureUrl(
+  zoomed: ZoomedSource,
+  style: DiagramStyle,
+  scale: number
+): CloseUpPictureUrl | null {
   const key = `zoomed-at|${sourceKey(zoomed.source)}|${zoomedKey(zoomed)}|${diagramStyleKey(style)}|${scale}`;
   const paint = () => paintZoomedPicture(zoomed, style, { scale });
   let size = zoomedSizes.get(key);
@@ -176,7 +195,8 @@ export function zoomSurroundUrl(
   const { source } = zoomed;
   const held = zoomSurroundRegion(zoomed, alsoShow);
   if (!held) return null;
-  if (source.kind === 'asset' || source.kind === 'fixed') return closeUpPictureUrl(source, style, held.scale);
+  if (source.kind === 'asset' || source.kind === 'fixed')
+    return closeUpPictureUrl(source, style, held.scale);
   const { scale, region } = held;
   const key = `zoom-surround|${sourceKey(source)}|${diagramStyleKey(style)}|${scale}|${region.x}|${region.y}|${region.width}|${region.height}`;
   const paint = () => paintZoomSurround(source, style, scale, region);
@@ -223,10 +243,13 @@ export function annotatedStepUrl(
   const key = `annotated|${sourceKey(source)}|${objectSerial(annotations)}|${diagramStyleKey(style)}|${opacity}|${layers ? 'layers' : ''}|${xRaysKey(xRays)}`;
   return throughCache(key, kept, () => {
     const painted = paintSource(source, style);
-    const paintAt = opacity < 1 ? null : (scale: number) => paintSource(source, style, undefined, scale);
+    const paintAt =
+      opacity < 1 ? null : (scale: number) => paintSource(source, style, undefined, scale);
     // A References picture's sheet: a label's halo is filled with the face it stands on (17b).
     const paint = { paper: sourcePaper(source), xRays: xRays && xrayPainter(xRays, style) };
-    return painted ? svgDataUrl(annotatedPicture(painted, annotations, style, opacity, layers, paintAt, paint)) : null;
+    return painted
+      ? svgDataUrl(annotatedPicture(painted, annotations, style, opacity, layers, paintAt, paint))
+      : null;
   });
 }
 
@@ -275,7 +298,11 @@ function coveringKey(covering: CoveringMarks | undefined): string {
  * `null` only for a scene that does not read. A scene not `kept` is painted
  * and not cached ({@link annotatedStepUrl}).
  */
-export function stepPictureUrl(source: StepPictureSource, style: DiagramStyle, kept = true): string | null {
+export function stepPictureUrl(
+  source: StepPictureSource,
+  style: DiagramStyle,
+  kept = true
+): string | null {
   switch (source.kind) {
     case 'asset':
       return posedAssetUrl(source.asset, source.pose);
@@ -317,14 +344,22 @@ const closeUpSizes = new WeakMap<object, Map<string, Omit<CloseUpPictureUrl, 'ur
  * or a fixed picture its own URL, drawn larger whole. Null for a scene that
  * does not read.
  */
-export function closeUpPictureUrl(source: StepPictureSource, style: DiagramStyle, scale: number): CloseUpPictureUrl | null {
+export function closeUpPictureUrl(
+  source: StepPictureSource,
+  style: DiagramStyle,
+  scale: number
+): CloseUpPictureUrl | null {
   if (source.kind === 'asset' || source.kind === 'fixed') {
     // Its own picture, its frame the whole of it, at `scale` times its size.
     const url = stepPictureUrl(source, style);
     const { widthPx, heightPx } =
-      source.kind === 'asset' ? poseTransform(source.asset.widthPx, source.asset.heightPx, source.pose) : source.picture;
+      source.kind === 'asset'
+        ? poseTransform(source.asset.widthPx, source.asset.heightPx, source.pose)
+        : source.picture;
     const [width, height] = [widthPx * scale, heightPx * scale];
-    return url ? { url, widthPx: width, heightPx: height, frame: { x: 0, y: 0, width, height } } : null;
+    return url
+      ? { url, widthPx: width, heightPx: height, frame: { x: 0, y: 0, width, height } }
+      : null;
   }
   const at = `${diagramStyleKey(style)}|${scale}`;
   let sizes = closeUpSizes.get(source.picture);

@@ -8,7 +8,11 @@
  */
 import type { FoldOp, FoldStepNode } from '../../document/foldSequenceDocument';
 import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
-import { foldFrameMotionBetween, type FoldFrameMotion, type FoldFrameSteps } from './foldPlacedViews';
+import {
+  foldFrameMotionBetween,
+  type FoldFrameMotion,
+  type FoldFrameSteps,
+} from './foldPlacedViews';
 
 /** A state the pane showed: the step on screen, and a preview shown in its place. */
 export interface FoldShownAt {

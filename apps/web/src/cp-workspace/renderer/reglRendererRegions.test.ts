@@ -1,4 +1,6 @@
-vi.mock('./programs/spreadProgram', () => ({createSpreadProgram:()=>({setData:()=>{},draw:()=>{},dispose:()=>{}})}));
+vi.mock('./programs/spreadProgram', () => ({
+  createSpreadProgram: () => ({ setData: () => {}, draw: () => {}, dispose: () => {} }),
+}));
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCpSuppressionRegion } from '../annotations/suppressionRegion';
@@ -76,10 +78,7 @@ function region(overrides: Partial<Parameters<typeof createCpSuppressionRegion>[
 }
 
 /** Render one frame with `regions` uploaded; returns the single draw's props. */
-function renderRegions(
-  regions: ReturnType<typeof region>[],
-  dpr = 1
-): RegionDrawProps | undefined {
+function renderRegions(regions: ReturnType<typeof region>[], dpr = 1): RegionDrawProps | undefined {
   const renderer = createReglRenderer(document.createElement('canvas'));
   renderer.resize({ width: 100, height: 100, dpr });
   renderer.setRegions(regions);
@@ -128,11 +127,7 @@ describe('reglRenderer suppression regions', () => {
    * reachable mid-drag, before the creation gesture has swept any area.
    */
   it('skips degenerate and fully transparent regions', () => {
-    renderRegions([
-      region({ width: 0 }),
-      region({ height: 0 }),
-      region({ opacity: 0 }),
-    ]);
+    renderRegions([region({ width: 0 }), region({ height: 0 }), region({ opacity: 0 })]);
 
     expect(draws).toHaveLength(0);
   });

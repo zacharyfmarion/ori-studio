@@ -91,7 +91,10 @@ export function setFoldedFigureHandleFree(free: FreeFoldedFigureHandle): void {
  * or, for a duplicate (`copyFrom`, its original's handle), as far as the
  * session it is a copy of (`foldedSolutionFrontiers.ts`).
  */
-export function adoptFoldedFigureHandle(handle: number, { copyFrom }: { copyFrom?: number | null } = {}): void {
+export function adoptFoldedFigureHandle(
+  handle: number,
+  { copyFrom }: { copyFrom?: number | null } = {}
+): void {
   if (copyFrom === undefined) startSolutionFrontier(handle);
   else seedSolutionFrontier(handle, copyFrom);
   retainFoldedFigureHandle(handle);
@@ -125,9 +128,7 @@ export function retainFoldedFigureHandle(handle: number | null | undefined): voi
 }
 
 /** Retain every handle in a figure list (a history entry taking ownership). */
-export function retainFoldedFigureHandles(
-  figures: readonly { handle: number | null }[]
-): void {
+export function retainFoldedFigureHandles(figures: readonly { handle: number | null }[]): void {
   for (const figure of figures) retainFoldedFigureHandle(figure.handle);
 }
 
@@ -159,9 +160,7 @@ export function releaseFoldedFigureHandle(handle: number | null | undefined): vo
 }
 
 /** Release every handle in a figure list (a history entry being evicted). */
-export function releaseFoldedFigureHandles(
-  figures: readonly { handle: number | null }[]
-): void {
+export function releaseFoldedFigureHandles(figures: readonly { handle: number | null }[]): void {
   for (const figure of figures) releaseFoldedFigureHandle(figure.handle);
 }
 

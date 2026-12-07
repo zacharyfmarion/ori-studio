@@ -70,7 +70,9 @@ describe('the document choice', () => {
 
   it('ignores a malformed saved value', () => {
     expect(chosenAuxLinesAreFacets({ [SIMULATION_EXTENSION_KEY]: 'yes' })).toBeNull();
-    expect(chosenAuxLinesAreFacets({ [SIMULATION_EXTENSION_KEY]: { auxLinesAreFacets: 1 } })).toBeNull();
+    expect(
+      chosenAuxLinesAreFacets({ [SIMULATION_EXTENSION_KEY]: { auxLinesAreFacets: 1 } })
+    ).toBeNull();
   });
 });
 
@@ -81,7 +83,10 @@ describe('foldTextStatingAuxLines', () => {
   });
 
   it('states a choice the file would otherwise contradict, so a round trip keeps it', () => {
-    const facets = foldTextStatingAuxLines(JSON.stringify(fold({ file_creator: 'oriedita' })), true);
+    const facets = foldTextStatingAuxLines(
+      JSON.stringify(fold({ file_creator: 'oriedita' })),
+      true
+    );
     expect(foldAuxLinesAreFacets(JSON.parse(facets) as FoldDocument)).toBe(true);
 
     const drawn = foldTextStatingAuxLines(

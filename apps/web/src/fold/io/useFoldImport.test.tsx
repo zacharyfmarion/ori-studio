@@ -10,7 +10,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoreApi } from 'zustand/vanilla';
-import type { FoldImportFlow, FoldImportFlowOptions, FoldImportFlowState, FoldImportRequest } from './foldImportFlow';
+import type {
+  FoldImportFlow,
+  FoldImportFlowOptions,
+  FoldImportFlowState,
+  FoldImportRequest,
+} from './foldImportFlow';
 
 const made = vi.hoisted(() => ({
   flows: [] as { store: StoreApi<FoldImportFlowState>; dispose: () => void }[],
@@ -45,7 +50,11 @@ import { createAppFoldImportFlow, useFoldImportFlow } from './useFoldImport';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const FILE: FoldImportRequest = { kind: 'file', name: 'kabuto.fold', source: { format: 'fold', text: '{}' } };
+const FILE: FoldImportRequest = {
+  kind: 'file',
+  name: 'kabuto.fold',
+  source: { format: 'fold', text: '{}' },
+};
 
 function Harness({ request }: { request: FoldImportRequest | null }) {
   useFoldImportFlow(request);
@@ -83,7 +92,16 @@ describe('useFoldImportFlow', () => {
     const state =
       phase === 'ordering'
         ? { phase, request: FILE }
-        : ({ phase, request: FILE, opened: {}, choice: [0], previews: new Map(), committing: false, confirmed: [false], component: 0 } as never);
+        : ({
+            phase,
+            request: FILE,
+            opened: {},
+            choice: [0],
+            previews: new Map(),
+            committing: false,
+            confirmed: [false],
+            component: 0,
+          } as never);
     act(() => flow.store.setState(state, true));
     act(() => root.unmount());
     expect(flow.dispose).toHaveBeenCalledOnce();

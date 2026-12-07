@@ -104,12 +104,7 @@ describe('a kind with more than two', () => {
       'Diagnostics',
       'Conditions',
     ]);
-    expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual([
-      'true',
-      null,
-      null,
-      null,
-    ]);
+    expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual(['true', null, null, null]);
   });
 
   it('shows the pane chosen and closes, handing focus back to the pill', () => {

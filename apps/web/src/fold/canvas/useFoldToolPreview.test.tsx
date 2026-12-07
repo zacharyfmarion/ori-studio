@@ -12,10 +12,10 @@ import i18n from '../../i18n';
 import type { FoldAnalysis, FoldCrossSection, FoldFlap } from '../engine/foldEngineWire';
 import { foldToolWindow } from '../tools/foldToolWindow';
 import { foldTuckWindowView, foldWindowPreview } from './foldCanvasModel';
-import { foldShownPreview } from './foldHeldPreview';
+import { foldShownPreview, foldWindowShown } from './foldHeldPreview';
 import type { FoldPendingAnalysis } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
-import { FOLD_TOOL_INITIAL, type FoldToolState } from '../tools/foldToolState';
+import { createFoldTools, FOLD_TOOL_INITIAL, type FoldToolState } from '../tools/foldToolState';
 import { bookScene, flatSquareLandmarks, flatSquareScene } from './foldCanvas.fixtures';
 import { foldPickIndex, type FoldPick } from './foldPicking';
 import type { FoldStateView } from './useFoldStateView';
@@ -73,18 +73,41 @@ const engine = {
   })),
   crossSection: vi.fn(async () => ({ status: 'ok', section: SECTION })),
   // A 3D state's plane's section (`foldEnginePlaneCalls`): the flat call refuses a 3D state.
-  planeCrossSection: vi.fn(async () => ({ status: 'ok', section: SECTION, spatial: { plane: 0, flipped: false } })),
+  planeCrossSection: vi.fn(async () => ({
+    status: 'ok',
+    section: SECTION,
+    spatial: { plane: 0, flipped: false },
+  })),
   action: vi.fn(async () => ({ status: 'refused' })),
   scene: vi.fn(async () => TURNED),
   stepSummary: vi.fn(async () => ({ status: 'ok', summary: null })),
   compoundAnalysis: vi.fn(tipCannotOpen),
-  orderSelection: vi.fn(async () => ({ status: 'ok', count: { orders: 1, exact: true }, index: 0, completion: null })),
+  orderSelection: vi.fn(async () => ({
+    status: 'ok',
+    count: { orders: 1, exact: true },
+    index: 0,
+    completion: null,
+  })),
   // A crimp's and a tuck's own calls, which list the orders they leave.
-  crimp: vi.fn(async (): Promise<unknown> => ({ status: 'ok', outcome: 'landed', state: 40, stored: {} })),
-  tuck: vi.fn(async (): Promise<unknown> => ({ status: 'ok', outcome: 'landed', state: 41, stored: {} })),
+  crimp: vi.fn(async (): Promise<unknown> => ({
+    status: 'ok',
+    outcome: 'landed',
+    state: 40,
+    stored: {},
+  })),
+  tuck: vi.fn(async (): Promise<unknown> => ({
+    status: 'ok',
+    outcome: 'landed',
+    state: 41,
+    stored: {},
+  })),
   release: vi.fn(async () => 1),
   // The Fold angle row's reach (`foldReachQuery`): nothing in the way by default.
-  reach: vi.fn(async (): Promise<unknown> => ({ status: 'ok', valley: { status: 'refused' }, mountain: { status: 'refused' } })),
+  reach: vi.fn(async (): Promise<unknown> => ({
+    status: 'ok',
+    valley: { status: 'refused' },
+    mountain: { status: 'refused' },
+  })),
 };
 
 let analysis: FoldPendingAnalysis = { status: 'idle' };
@@ -110,7 +133,10 @@ const verbs = {
   peek: vi.fn(() => null),
   resolveOrders: vi.fn(async (...asked: unknown[]) => ({
     status: 'answered',
-    value: await (engine.orderSelection as (...args: unknown[]) => Promise<unknown>)(PARENT, ...asked.filter((arg, k) => k < 3 || arg !== undefined)),
+    value: await (engine.orderSelection as (...args: unknown[]) => Promise<unknown>)(
+      PARENT,
+      ...asked.filter((arg, k) => k < 3 || arg !== undefined)
+    ),
   })),
   // A plain fold's placements are a search with a ticket, stopped when no longer wanted.
   cancelSearch: vi.fn(),
@@ -129,14 +155,19 @@ const session = (): FoldSessionSurface =>
     pending,
   }) as unknown as FoldSessionSurface;
 
-const view = { index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []) } as unknown as FoldStateView;
+const view = {
+  index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []),
+} as unknown as FoldStateView;
 
 let seen: FoldToolPreview | null = null;
+/** Every preview a render put on screen, oldest first. */
+let commits: FoldToolPreview[] = [];
 /** Captured in an effect, which `act` flushes. */
 function Probe({ tools, shownView = view }: { tools: FoldToolState; shownView?: FoldStateView }) {
   const preview = useFoldToolPreview(session(), shownView, tools);
   useEffect(() => {
     seen = preview;
+    commits.push(preview);
   });
   return null;
 }
@@ -147,8 +178,14 @@ beforeEach(() => {
   analysis = { status: 'idle' };
   pending = { status: 'idle' };
   seen = null;
+  commits = [];
   vi.clearAllMocks();
-  engine.orderSelection.mockImplementation(async () => ({ status: 'ok', count: { orders: 1, exact: true }, index: 0, completion: null }));
+  engine.orderSelection.mockImplementation(async () => ({
+    status: 'ok',
+    count: { orders: 1, exact: true },
+    index: 0,
+    completion: null,
+  }));
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -161,8 +198,17 @@ const render = async (tools: FoldToolState, shownView?: FoldStateView) => {
   for (let k = 0; k < 3; k += 1) await act(async () => {});
 };
 
-const free = (x: number, y: number): FoldPick => ({ kind: 'free', pane: 'folded', scene: { x, y }, sheet: [x, y] });
-const FREE_LINE: FoldToolState = { ...FOLD_TOOL_INITIAL, lineMode: 'free', picks: [free(0, 0.5), free(1, 0.5)] };
+const free = (x: number, y: number): FoldPick => ({
+  kind: 'free',
+  pane: 'folded',
+  scene: { x, y },
+  sheet: [x, y],
+});
+const FREE_LINE: FoldToolState = {
+  ...FOLD_TOOL_INITIAL,
+  lineMode: 'free',
+  picks: [free(0, 0.5), free(1, 0.5)],
+};
 
 /** The analysis slot answering the step the hook last asked about. */
 function answer(status: 'working' | 'analysed', side: 'positive' | 'negative' = 'positive'): void {
@@ -184,7 +230,11 @@ const point = (x: number, y: number): FoldPick => ({
 
 describe('the axiom’s roots', () => {
   it('are asked once per set of picks, and their choice counted once', async () => {
-    let tools: FoldToolState = { ...FOLD_TOOL_INITIAL, lineMode: 'axiom-2', picks: [point(0, 0), point(1, 1)] };
+    let tools: FoldToolState = {
+      ...FOLD_TOOL_INITIAL,
+      lineMode: 'axiom-2',
+      picks: [point(0, 0), point(1, 1)],
+    };
     await render(tools);
     expect(engine.axiomCandidates).toHaveBeenCalledTimes(1);
     expect(tracked.offered).toHaveBeenCalledTimes(1);
@@ -192,7 +242,13 @@ describe('the axiom’s roots', () => {
     expect(seen?.candidates).toHaveLength(2);
 
     // Shift+→, a flap hovered and let go, Swap, the fold's kind: the same picks.
-    for (const next of [{ root: 1 }, { hoveredFlap: 0 }, { hoveredFlap: null }, { swapped: true }, { tool: 'mountain' as const }]) {
+    for (const next of [
+      { root: 1 },
+      { hoveredFlap: 0 },
+      { hoveredFlap: null },
+      { swapped: true },
+      { tool: 'mountain' as const },
+    ]) {
       tools = { ...tools, ...next };
       await render(tools);
     }
@@ -213,14 +269,73 @@ describe('on a 3D state', () => {
   const placed = { plane: 1, on: [0.7, 0.3] as [number, number], seen: 'back' as const };
 
   it('asks an axiom’s roots of the plane of the first pick', async () => {
-    await render({ ...FOLD_TOOL_INITIAL, lineMode: 'axiom-2', picks: [{ ...point(0, 0), placed }, { ...point(1, 1), placed }] });
+    await render({
+      ...FOLD_TOOL_INITIAL,
+      lineMode: 'axiom-2',
+      picks: [
+        { ...point(0, 0), placed },
+        { ...point(1, 1), placed },
+      ],
+    });
     expect(verbs.axiomRoots).toHaveBeenCalledWith(expect.anything(), null, placed.on);
     expect(seen?.candidates).toHaveLength(2);
   });
 
+  it('reads the layers of an analysed reverse from its working plane and viewed side', async () => {
+    // A replacement line gets its section from the analysis. Its plane can
+    // be named by a different face than the one under the original picks.
+    const reverse = (seen: 'front' | 'back'): FoldToolState => ({
+      ...FREE_LINE,
+      tool: 'inside-reverse',
+      picks: FREE_LINE.picks.map((p) => ({ ...p, placed })),
+      override: {
+        op: {
+          kind: 'inside-reverse',
+          line: {
+            via: 'free',
+            through: [
+              [0, 0.5],
+              [1, 0.5],
+            ],
+          },
+          moving: [0.5, 0.75],
+          seed: { scope: 'all' },
+          plane: { on: [0.2, 0.75], seen },
+        },
+      },
+    });
+    for (const side of ['front', 'back'] as const) {
+      const tools = reverse(side);
+      await render(tools);
+      answer('analysed');
+      await render(tools);
+      expect(engine.planeCrossSection).toHaveBeenLastCalledWith(
+        PARENT,
+        [0.2, 0.75],
+        { n: [0, 1], d: 0.5 },
+        'positive',
+        side
+      );
+      expect(seen?.section).toBe(SECTION);
+    }
+    expect(engine.crossSection).not.toHaveBeenCalled();
+  });
+
   it('reads the layers at the line on the plane of the first pick, from the side it saw', async () => {
-    await render({ ...FREE_LINE, picks: [{ ...free(0, 0.5), placed }, { ...free(1, 0.5), placed }] });
-    expect(engine.planeCrossSection).toHaveBeenCalledWith(expect.anything(), placed.on, { n: [0, 1], d: 0.5 }, expect.anything(), 'back');
+    await render({
+      ...FREE_LINE,
+      picks: [
+        { ...free(0, 0.5), placed },
+        { ...free(1, 0.5), placed },
+      ],
+    });
+    expect(engine.planeCrossSection).toHaveBeenCalledWith(
+      expect.anything(),
+      placed.on,
+      { n: [0, 1], d: 0.5 },
+      expect.anything(),
+      'back'
+    );
     expect(engine.crossSection).not.toHaveBeenCalled();
     expect(seen?.section).toBe(SECTION);
   });
@@ -238,12 +353,27 @@ describe('on a 3D state', () => {
     };
     const tools: FoldToolState = {
       ...FREE_LINE,
-      picks: [{ ...free(0, 0.5), placed }, { ...free(1, 0.5), placed }],
+      picks: [
+        { ...free(0, 0.5), placed },
+        { ...free(1, 0.5), placed },
+      ],
       override: { op: onto },
     };
-    const NEEDS_UP = { status: 'refused', refusal: { code: 'needs_up' }, fixes: [], faces: [], vertices: [] };
-    const ONE_ORDER = { status: 'ok', count: { orders: 1, exact: true }, index: 0, completion: null };
-    const asked = () => engine.orderSelection.mock.calls.map((call) => (call as unknown[])[1] as { up?: string });
+    const NEEDS_UP = {
+      status: 'refused',
+      refusal: { code: 'needs_up' },
+      fixes: [],
+      faces: [],
+      vertices: [],
+    };
+    const ONE_ORDER = {
+      status: 'ok',
+      count: { orders: 1, exact: true },
+      index: 0,
+      completion: null,
+    };
+    const asked = () =>
+      engine.orderSelection.mock.calls.map((call) => (call as unknown[])[1] as { up?: string });
 
     it('is asked once more with up set to the side the first pick saw, and previews and commits that', async () => {
       engine.orderSelection.mockImplementation((async (_parent: unknown, op: { up?: string }) =>
@@ -265,7 +395,11 @@ describe('on a 3D state', () => {
     });
 
     it('asks a fold on flat paper, which never needs up, once as it is', async () => {
-      await render({ ...tools, picks: [free(0, 0.5), free(1, 0.5)], override: { op: { ...onto, on: undefined } } });
+      await render({
+        ...tools,
+        picks: [free(0, 0.5), free(1, 0.5)],
+        override: { op: { ...onto, on: undefined } },
+      });
       expect(asked()).toHaveLength(1);
       expect(seen?.step?.op.kind === 'valley' && seen.step.op.up).toBeFalsy();
     });
@@ -300,7 +434,10 @@ describe('the layers at the line', () => {
     expect(engine.compoundAnalysis).toHaveBeenCalledTimes(1);
     expect(seen?.refused?.refusal.code).toBe('reverse_no_opening');
     // Refused, the tip is still a step: analysed like any other, its layers shown.
-    expect(analyse).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'inside-reverse' }), undefined);
+    expect(analyse).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'inside-reverse' }),
+      undefined
+    );
     answer('analysed');
     await render(reverse);
     expect(seen?.section).toBe(SECTION);
@@ -318,7 +455,12 @@ describe('the layers at the line', () => {
       orders: [],
     }));
     engine.orderSelection.mockImplementation(
-      async () => ({ status: 'refused', refusal: { code: 'reverse_kind_infeasible', kind: 'inside', faces: [0] }, fixes: [] }) as never
+      async () =>
+        ({
+          status: 'refused',
+          refusal: { code: 'reverse_kind_infeasible', kind: 'inside', faces: [0] },
+          fixes: [],
+        }) as never
     );
     try {
       const reverse: FoldToolState = { ...FREE_LINE, tool: 'inside-reverse' };
@@ -326,7 +468,10 @@ describe('the layers at the line', () => {
       expect(seen?.step).toBeNull();
       expect(seen?.refused?.refusal.code).toBe('reverse_kind_infeasible');
       // Its base step is asked what it moves, for the layers alone: nothing previewed, nothing landed.
-      expect(analyse).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'inside-reverse' }), undefined);
+      expect(analyse).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: 'inside-reverse' }),
+        undefined
+      );
       expect(verbs.preview).not.toHaveBeenCalled();
       answer('analysed');
       await render(reverse);
@@ -335,10 +480,25 @@ describe('the layers at the line', () => {
       expect(seen?.refused?.refusal.code).toBe('reverse_kind_infeasible');
       // So the window keeps its Layers, and every flap can be picked there again.
       const shown = seen && foldWindowPreview(reverse, foldShownPreview(seen));
-      const reverseView = { kind: 'inside' as const, kinds: ['inside' as const], known: true, ways: 0, way: 0, orders: 0, order: 0 };
+      const reverseView = {
+        kind: 'inside' as const,
+        kinds: ['inside' as const],
+        known: true,
+        ways: 0,
+        way: 0,
+        orders: 0,
+        order: 0,
+      };
       const model = foldToolWindow(
         i18n.t.bind(i18n),
-        { tool: 'inside-reverse', lineMode: 'free', picks: 2, readOnly: null, preview: shown ?? null, reverse: reverseView },
+        {
+          tool: 'inside-reverse',
+          lineMode: 'free',
+          picks: 2,
+          readOnly: null,
+          preview: shown ?? null,
+          reverse: reverseView,
+        },
         {
           selectTool: vi.fn(),
           selectLineMode: vi.fn(),
@@ -362,7 +522,13 @@ describe('the layers at the line', () => {
   it('take a reverse fold along a fix’s line in place of the picks’, asked about and folded along it', async () => {
     const fixed = {
       kind: 'inside-reverse' as const,
-      line: { via: 'free' as const, through: [[0.25, 0.5], [0.75, 0.5]] as [[number, number], [number, number]] },
+      line: {
+        via: 'free' as const,
+        through: [
+          [0.25, 0.5],
+          [0.75, 0.5],
+        ] as [[number, number], [number, number]],
+      },
       moving: [0.5, 0.75] as [number, number],
       seed: { scope: 'all' as const },
     };
@@ -413,7 +579,13 @@ function deferredSection(): { resolve: (section: FoldCrossSection | null) => voi
           resolve(
             (section
               ? { status: 'ok', section }
-              : { status: 'refused', refusal: { code: 'near_miss' }, fixes: [], faces: [], vertices: [] }) as never
+              : {
+                  status: 'refused',
+                  refusal: { code: 'near_miss' },
+                  fixes: [],
+                  faces: [],
+                  vertices: [],
+                }) as never
           );
       })
   );
@@ -422,7 +594,8 @@ function deferredSection(): { resolve: (section: FoldCrossSection | null) => voi
 
 describe('the top flap a fold takes by default (owner request, 2026-10-13)', () => {
   /** The ops the session was asked to preview, in order. */
-  const previewed = () => (verbs.preview.mock.calls as unknown as [Record<string, unknown>][]).map(([op]) => op);
+  const previewed = () =>
+    (verbs.preview.mock.calls as unknown as [Record<string, unknown>][]).map(([op]) => op);
 
   it('builds no step until the section at the line says which flap is on top, then folds that flap alone', async () => {
     const asked = deferredSection();
@@ -431,7 +604,10 @@ describe('the top flap a fold takes by default (owner request, 2026-10-13)', () 
     expect(engine.crossSection).toHaveBeenCalledTimes(1);
     expect(engine.crossSection).toHaveBeenLastCalledWith(
       PARENT,
-      expect.objectContaining({ n: [expect.closeTo(0), expect.closeTo(1)], d: expect.closeTo(0.5) }),
+      expect.objectContaining({
+        n: [expect.closeTo(0), expect.closeTo(1)],
+        d: expect.closeTo(0.5),
+      }),
       'negative'
     );
     expect(seen?.seed).toBeNull();
@@ -443,7 +619,10 @@ describe('the top flap a fold takes by default (owner request, 2026-10-13)', () 
     await render(FREE_LINE);
     // The top row's flap, Flap 1: what the step folds, what is previewed and analysed.
     expect(seen?.seed).toEqual({ scope: 'flaps', flaps: [FLAPS[0]] });
-    expect(seen?.step?.op).toMatchObject({ kind: 'valley', seed: { scope: 'flaps', at: [FLAPS[0]!.witness] } });
+    expect(seen?.step?.op).toMatchObject({
+      kind: 'valley',
+      seed: { scope: 'flaps', at: [FLAPS[0]!.witness] },
+    });
     expect(seen?.step?.op).not.toHaveProperty('moving');
     expect(previewed()).toEqual([seen?.step?.op]);
     expect(analyse).toHaveBeenLastCalledWith(seen?.step?.op, undefined);
@@ -456,9 +635,15 @@ describe('the top flap a fold takes by default (owner request, 2026-10-13)', () 
 
   it('takes the same top flap for a mountain, the top as the front shows it, and for a precrease and a tuck', async () => {
     await render({ ...FREE_LINE, tool: 'mountain' });
-    expect(seen?.step?.op).toMatchObject({ kind: 'mountain', seed: { scope: 'flaps', at: [FLAPS[0]!.witness] } });
+    expect(seen?.step?.op).toMatchObject({
+      kind: 'mountain',
+      seed: { scope: 'flaps', at: [FLAPS[0]!.witness] },
+    });
     await render({ ...FREE_LINE, tool: 'precrease' });
-    expect(seen?.step?.op).toMatchObject({ kind: 'precrease', seed: { scope: 'flaps', at: [FLAPS[0]!.witness] } });
+    expect(seen?.step?.op).toMatchObject({
+      kind: 'precrease',
+      seed: { scope: 'flaps', at: [FLAPS[0]!.witness] },
+    });
   });
 
   it('folds every layer when the moving side is that one flap, as a fold always has', async () => {
@@ -466,17 +651,24 @@ describe('the top flap a fold takes by default (owner request, 2026-10-13)', () 
     engine.crossSection.mockImplementationOnce(async () => ({ status: 'ok', section: one }));
     await render(FREE_LINE);
     expect(seen?.seed).toEqual({ scope: 'all' });
-    expect(seen?.step?.op).toMatchObject({ kind: 'valley', seed: { scope: 'all' }, moving: expect.any(Array) });
+    expect(seen?.step?.op).toMatchObject({
+      kind: 'valley',
+      seed: { scope: 'all' },
+      moving: expect.any(Array),
+    });
   });
 
   it('folds every layer when the engine refuses the section, so the fold is refused and worded as before', async () => {
-    engine.crossSection.mockImplementationOnce(async () => ({
-      status: 'refused',
-      refusal: { code: 'near_miss' },
-      fixes: [],
-      faces: [],
-      vertices: [],
-    }) as never);
+    engine.crossSection.mockImplementationOnce(
+      async () =>
+        ({
+          status: 'refused',
+          refusal: { code: 'near_miss' },
+          fixes: [],
+          faces: [],
+          vertices: [],
+        }) as never
+    );
     await render(FREE_LINE);
     expect(seen?.section).toBeNull();
     expect(seen?.step?.op).toMatchObject({ seed: { scope: 'all' } });
@@ -492,14 +684,20 @@ describe('the top flap a fold takes by default (owner request, 2026-10-13)', () 
 
   it('asks the section first for a reverse fold drawn as a free line: it takes every layer on the stretch drawn', async () => {
     // The line runs on past the stretch drawn, from (0, 0.5) to (0.5, 0.5), over a second flap.
-    const beyond = { ...SECTION, rows: [SECTION.rows[0]!, { faces: [1], spans: [[0.6, 1]], flap: 1 }] } as FoldCrossSection;
+    const beyond = {
+      ...SECTION,
+      rows: [SECTION.rows[0]!, { faces: [1], spans: [[0.6, 1]], flap: 1 }],
+    } as FoldCrossSection;
     engine.crossSection.mockImplementationOnce(async () => ({ status: 'ok', section: beyond }));
     await render({ ...FREE_LINE, tool: 'inside-reverse', picks: [free(0, 0.5), free(0.5, 0.5)] });
     expect(engine.crossSection).toHaveBeenCalledTimes(1);
     expect(seen?.seed).toEqual({ scope: 'flaps', flaps: [FLAPS[0]] });
     expect(engine.compoundAnalysis).toHaveBeenLastCalledWith(
       PARENT,
-      expect.objectContaining({ kind: 'inside-reverse', seed: { scope: 'flaps', at: [FLAPS[0]!.witness] } }),
+      expect.objectContaining({
+        kind: 'inside-reverse',
+        seed: { scope: 'flaps', at: [FLAPS[0]!.witness] },
+      }),
       undefined
     );
   });
@@ -520,8 +718,15 @@ describe('the crimp and the tuck', () => {
     engine.compoundAnalysis.mockImplementation(tipCannotOpen);
   });
 
-  const ORDER = (k: number) => ({ faces: [[0.1 * k, 0.1] as [number, number]], orders: [[0, 1, 1] as [number, number, 1]] });
-  const target = (face: number, feasible: boolean | null) => ({ face, at: [face / 10, 0.2] as [number, number], feasible });
+  const ORDER = (k: number) => ({
+    faces: [[0.1 * k, 0.1] as [number, number]],
+    orders: [[0, 1, 1] as [number, number, 1]],
+  });
+  const target = (face: number, feasible: boolean | null) => ({
+    face,
+    at: [face / 10, 0.2] as [number, number],
+    feasible,
+  });
   /** A tuck's listing; `turnedOver`, as the engine answers a valley tuck on a view turned over: in the model frame. */
   const tuckListing =
     (targets: ReturnType<typeof target>[], turnedOver = false) =>
@@ -545,7 +750,13 @@ describe('the crimp and the tuck', () => {
       status: 'ok',
       family: 'crimp',
       analysis: {
-        tip: { line: { n: [0, 1], d: 0.5 }, side: 'positive', snap: {}, tip: [0, 1], flaps: [{ index: 0, flap: FLAPS[0], openings: [], truncated: false }] },
+        tip: {
+          line: { n: [0, 1], d: 0.5 },
+          side: 'positive',
+          snap: {},
+          tip: [0, 1],
+          flaps: [{ index: 0, flap: FLAPS[0], openings: [], truncated: false }],
+        },
         second: { n: [0, 1], d: 0.8 },
         second_side: 'positive',
         second_snap: {},
@@ -553,7 +764,15 @@ describe('the crimp and the tuck', () => {
       },
       kinds: ['inside', 'outside'],
     }));
-    engine.orderSelection.mockImplementation(async () => ({ status: 'ok', count: { orders: 2, exact: true }, index: 0, completion: ORDER(1) } as never));
+    engine.orderSelection.mockImplementation(
+      async () =>
+        ({
+          status: 'ok',
+          count: { orders: 2, exact: true },
+          index: 0,
+          completion: ORDER(1),
+        }) as never
+    );
     engine.crimp.mockImplementationOnce(async () => ({
       status: 'ok',
       outcome: 'choose_order',
@@ -564,35 +783,70 @@ describe('the crimp and the tuck', () => {
         { state: 51, stored: { completion: ORDER(2) } },
       ],
     }));
-    const crimp: FoldToolState = { ...FREE_LINE, tool: 'crimp', picks: [...FREE_LINE.picks, free(0, 0.8), free(1, 0.8)] };
+    const crimp: FoldToolState = {
+      ...FREE_LINE,
+      tool: 'crimp',
+      picks: [...FREE_LINE.picks, free(0, 0.8), free(1, 0.8)],
+    };
     await render(crimp);
     // Its orders asked of its own call with the kind taken, every state that call landed let go.
-    expect(engine.crimp).toHaveBeenCalledWith(PARENT, expect.objectContaining({ kind: 'crimp', crimp: 'inside' }), undefined);
+    expect(engine.crimp).toHaveBeenCalledWith(
+      PARENT,
+      expect.objectContaining({ kind: 'crimp', crimp: 'inside' }),
+      undefined
+    );
     expect(engine.release).toHaveBeenCalledWith([50, 51]);
-    expect(seen?.crimp).toMatchObject({ kind: 'inside', kinds: ['inside', 'outside'], orders: [ORDER(1), ORDER(2)] });
-    expect(seen?.step?.op).toMatchObject({ kind: 'crimp', crimp: 'inside', second: { via: 'free' } });
+    expect(seen?.crimp).toMatchObject({
+      kind: 'inside',
+      kinds: ['inside', 'outside'],
+      orders: [ORDER(1), ORDER(2)],
+    });
+    expect(seen?.step?.op).toMatchObject({
+      kind: 'crimp',
+      crimp: 'inside',
+      second: { via: 'free' },
+    });
     expect(seen?.step?.choices).toEqual({ completion: ORDER(1) });
     expect(tracked.offered).toHaveBeenCalledWith('order', 2);
     // Both lines across the paper, for the folded pane.
     expect(seen?.crimp?.lines.second).not.toBeNull();
 
     // The outside kind chosen: its orders asked again, and the step folds it.
-    engine.orderSelection.mockImplementation(async () => ({ status: 'ok', count: { orders: 1, exact: true }, index: 0, completion: null }));
+    engine.orderSelection.mockImplementation(async () => ({
+      status: 'ok',
+      count: { orders: 1, exact: true },
+      index: 0,
+      completion: null,
+    }));
     const outside = { ...crimp, compound: { ...crimp.compound, reverseKind: 'outside' as const } };
     await render(outside);
-    expect(engine.crimp).toHaveBeenLastCalledWith(PARENT, expect.objectContaining({ crimp: 'outside' }), undefined);
+    expect(engine.crimp).toHaveBeenLastCalledWith(
+      PARENT,
+      expect.objectContaining({ crimp: 'outside' }),
+      undefined
+    );
     expect(seen?.step?.op).toMatchObject({ crimp: 'outside' });
     expect(seen?.step?.choices).toBeUndefined();
   });
 
   it('builds a tuck against the first layer listed as taking it, and steps to another by its face', async () => {
-    engine.compoundAnalysis.mockImplementation(tuckListing([target(2, false), target(3, true), target(4, null)]));
+    engine.compoundAnalysis.mockImplementation(
+      tuckListing([target(2, false), target(3, true), target(4, null)])
+    );
     await render(TUCK);
-    expect(engine.compoundAnalysis).toHaveBeenCalledWith(PARENT, expect.objectContaining({ kind: 'tuck' }), undefined);
+    expect(engine.compoundAnalysis).toHaveBeenCalledWith(
+      PARENT,
+      expect.objectContaining({ kind: 'tuck' }),
+      undefined
+    );
     // Only the layers that take it, never the one that does not.
     expect(seen?.tuck?.targets.map((each) => each.face)).toEqual([3, 4]);
     expect(tracked.offered).toHaveBeenCalledWith('tuck_target', 2);
-    expect(engine.tuck).toHaveBeenCalledWith(PARENT, expect.objectContaining({ target: [0.3, 0.2] }), undefined);
+    expect(engine.tuck).toHaveBeenCalledWith(
+      PARENT,
+      expect.objectContaining({ target: [0.3, 0.2] }),
+      undefined
+    );
     expect(engine.release).toHaveBeenCalledWith([41]);
     expect(seen?.step?.op).toMatchObject({ kind: 'tuck', direction: 'valley', target: [0.3, 0.2] });
     expect(seen?.refused).toBeNull();
@@ -606,13 +860,21 @@ describe('the crimp and the tuck', () => {
     engine.compoundAnalysis.mockImplementation(tuckListing([target(2, false)]));
     await render(TUCK);
     expect(seen?.step).toBeNull();
-    expect(seen?.refused?.refusal).toEqual({ code: 'tuck_infeasible', target: null, placement: 'under', faces: [] });
+    expect(seen?.refused?.refusal).toEqual({
+      code: 'tuck_infeasible',
+      target: null,
+      placement: 'under',
+      faces: [],
+    });
     // No flap is offered before the layers are in.
     expect(seen?.refused?.fixes).toEqual([]);
     expect(engine.tuck).not.toHaveBeenCalled();
     expect(verbs.preview).not.toHaveBeenCalled();
     // The picker's layers: the plain valley fold along the same line, side and seed, asked for its analysis alone.
-    expect(analyse).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'valley', line: expect.anything() }), undefined);
+    expect(analyse).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'valley', line: expect.anything() }),
+      undefined
+    );
     answer('analysed');
     await render(TUCK);
     expect(seen?.section).toBe(SECTION);
@@ -631,7 +893,14 @@ describe('the crimp and the tuck', () => {
           lineMode: 'free',
           readOnly: null,
           picks: 2,
-          preview: { section: null, interval: null, seed: 'all', added: [], refused: seen?.refused ?? null, landing: false },
+          preview: {
+            section: null,
+            interval: null,
+            seed: 'all',
+            added: [],
+            refused: seen?.refused ?? null,
+            landing: false,
+          },
           tuck: foldTuckWindowView(TUCK, seen!),
         },
         {
@@ -649,10 +918,14 @@ describe('the crimp and the tuck', () => {
         },
         { coarse: false, alt: 'Alt' }
       );
-    engine.compoundAnalysis.mockImplementation(tuckListing([target(3, true), target(4, true)], true));
+    engine.compoundAnalysis.mockImplementation(
+      tuckListing([target(3, true), target(4, true)], true)
+    );
     await render(TUCK);
     expect(window()?.tuck?.target?.label).toBe('Tuck under');
-    expect(window()?.tuck?.note).toBe('2 layers here take the tuck under them: the folded paper lights each.');
+    expect(window()?.tuck?.note).toBe(
+      '2 layers here take the tuck under them: the folded paper lights each.'
+    );
 
     // None takes it: refused here, under as the viewer sees it.
     engine.compoundAnalysis.mockImplementation(tuckListing([target(3, false)], true));
@@ -733,7 +1006,11 @@ describe('a vertex fold’s step', () => {
     tool: 'swivel',
     swivelInput: 'edge',
     // The pivot, the bottom edge, the left edge it lands on.
-    picks: [point(0.8, 0.3), edges.find((edge) => edge.edge === 0)!, edges.find((edge) => edge.edge === 3)!],
+    picks: [
+      point(0.8, 0.3),
+      edges.find((edge) => edge.edge === 0)!,
+      edges.find((edge) => edge.edge === 3)!,
+    ],
   };
 
   const reverseTip = engine.compoundAnalysis.getMockImplementation();
@@ -745,11 +1022,17 @@ describe('a vertex fold’s step', () => {
 
   it('automatically changes the stationary anchor while keeping the selected hinge', async () => {
     let picked: string | null = null;
-    engine.compoundAnalysis.mockImplementation((async (_at: unknown, op: { emergent: [number, number]; stayer: [number, number] }) => {
+    engine.compoundAnalysis.mockImplementation((async (
+      _at: unknown,
+      op: { emergent: [number, number]; stayer: [number, number] }
+    ) => {
       const stayer = op.stayer.join();
       picked ??= stayer;
       // None lands with the paper picked; one does with other paper staying.
-      return { ...fanAnswer(op), emergents: stayer === picked ? [false, true, true] : [true, false, false] };
+      return {
+        ...fanAnswer(op),
+        emergents: stayer === picked ? [false, true, true] : [true, false, false],
+      };
     }) as never);
     await render(EAR);
     for (let k = 0; k < 3; k += 1) await render(EAR);
@@ -757,18 +1040,24 @@ describe('a vertex fold’s step', () => {
     expect(seen?.refused).toBeNull();
     expect(seen?.vertex).toMatchObject({ emergent: 0, fourths: [0], elsewhere: null });
     expect(verbs.preview).toHaveBeenCalled();
-    const rays = engine.compoundAnalysis.mock.calls.map(call => (call as unknown as [unknown, { emergent: number[] }])[1].emergent);
+    const rays = engine.compoundAnalysis.mock.calls.map(
+      (call) => (call as unknown as [unknown, { emergent: number[] }])[1].emergent
+    );
     expect(rays[1]).toEqual(rays[0]);
     // The fan, then another region as the paper that stays — the first that has one is enough.
-    const stayers = engine.compoundAnalysis.mock.calls.map((call) => (call as unknown as [unknown, { stayer: number[] }])[1].stayer.join());
+    const stayers = engine.compoundAnalysis.mock.calls.map((call) =>
+      (call as unknown as [unknown, { stayer: number[] }])[1].stayer.join()
+    );
     expect(stayers).toHaveLength(2);
     expect(stayers[1]).not.toBe(stayers[0]);
     expect(tracked.refused).not.toHaveBeenCalled();
   });
 
   it('previews the selected hinge after one analysis when its first anchor works', async () => {
-    engine.compoundAnalysis.mockImplementation((async (_at: unknown, op: { emergent: [number, number] }) =>
-      fanAnswer(op)) as never);
+    engine.compoundAnalysis.mockImplementation((async (
+      _at: unknown,
+      op: { emergent: [number, number] }
+    ) => fanAnswer(op)) as never);
     const PICTURE = {
       kind: 'fold',
       direction: 'valley',
@@ -784,8 +1073,14 @@ describe('a vertex fold’s step', () => {
     await render(EAR);
     for (let k = 0; k < 3; k += 1) await render(EAR);
     expect(engine.compoundAnalysis).toHaveBeenCalledTimes(1);
-    const asked = (engine.compoundAnalysis.mock.calls[0] as unknown as [unknown, { emergent: number[] }])[1].emergent;
-    expect(seen?.step?.op).toMatchObject({ kind: 'rabbit-ear', emergent: asked, seed: { scope: 'all' } });
+    const asked = (
+      engine.compoundAnalysis.mock.calls[0] as unknown as [unknown, { emergent: number[] }]
+    )[1].emergent;
+    expect(seen?.step?.op).toMatchObject({
+      kind: 'rabbit-ear',
+      emergent: asked,
+      seed: { scope: 'all' },
+    });
     expect(seen?.vertex).toMatchObject({ emergent: 0, fourths: [0], layers: 1, orders: [] });
     // Previewed through the session and pictured; a vertex fold has no line to analyse.
     expect(verbs.preview).toHaveBeenCalledWith(seen?.step?.op, undefined);
@@ -797,8 +1092,10 @@ describe('a vertex fold’s step', () => {
   });
 
   it('never substitutes a different hinge when both anchors reject the selected region', async () => {
-    engine.compoundAnalysis.mockImplementation((async (_at: unknown, op: { emergent: [number, number] }) =>
-      ({ ...fanAnswer(op), emergents: [false, true, true] })) as never);
+    engine.compoundAnalysis.mockImplementation((async (
+      _at: unknown,
+      op: { emergent: [number, number] }
+    ) => ({ ...fanAnswer(op), emergents: [false, true, true] })) as never);
     await render(EAR);
     for (let k = 0; k < 3; k += 1) await render(EAR);
     expect(engine.compoundAnalysis).toHaveBeenCalledTimes(2);
@@ -809,13 +1106,17 @@ describe('a vertex fold’s step', () => {
 
   it('asks a swivel by its edge, takes the foot’s ridge by storing none, and still folds its own when no ridge lands', async () => {
     let lands = [true, true];
-    engine.compoundAnalysis.mockImplementation((async (_at: unknown, op: { ridge?: [number, number] }) =>
-      swivelAnswer(op, lands)) as never);
+    engine.compoundAnalysis.mockImplementation((async (
+      _at: unknown,
+      op: { ridge?: [number, number] }
+    ) => swivelAnswer(op, lands)) as never);
     await render(SWIVEL);
     for (let k = 0; k < 3; k += 1) await render(SWIVEL);
     // Asked once: the foot's ridge is the one asked with.
     expect(engine.compoundAnalysis).toHaveBeenCalledTimes(1);
-    expect((engine.compoundAnalysis.mock.calls[0] as unknown as [unknown, unknown] | undefined)?.[1]).toMatchObject({
+    expect(
+      (engine.compoundAnalysis.mock.calls[0] as unknown as [unknown, unknown] | undefined)?.[1]
+    ).toMatchObject({
       kind: 'swivel',
       via: 'edge',
       pivot: [0.8, 0.3],
@@ -828,7 +1129,8 @@ describe('a vertex fold’s step', () => {
     expect(tracked.offered).toHaveBeenCalledWith('ridge', 2);
     // The other ridge taken: stored as its direction, asked again.
     await render({ ...SWIVEL, compound: { ...SWIVEL.compound, emergent: 1 } });
-    for (let k = 0; k < 3; k += 1) await render({ ...SWIVEL, compound: { ...SWIVEL.compound, emergent: 1 } });
+    for (let k = 0; k < 3; k += 1)
+      await render({ ...SWIVEL, compound: { ...SWIVEL.compound, emergent: 1 } });
     expect(seen?.step?.op).toMatchObject({ ridge: RIDGES[1] });
     // Neither lands: the step is the foot's, previewed, so the engine's refusal says why.
     lands = [false, false];
@@ -865,7 +1167,11 @@ describe('a vertex fold’s step', () => {
 });
 
 describe('Rotate’s turn', () => {
-  const rotating = (rotation: FoldToolState['rotation']): FoldToolState => ({ ...FOLD_TOOL_INITIAL, tool: 'rotate', rotation });
+  const rotating = (rotation: FoldToolState['rotation']): FoldToolState => ({
+    ...FOLD_TOOL_INITIAL,
+    tool: 'rotate',
+    rotation,
+  });
 
   it('is previewed through the session from the moment Rotate is in hand, with nothing analysed or pictured', async () => {
     const thirty = { amount: 'degrees', degrees: 30, direction: 'cw' } as const;
@@ -881,18 +1187,70 @@ describe('Rotate’s turn', () => {
 
     // Another amount is another turn, previewed in its place.
     await render(rotating({ amount: 'half', direction: 'ccw' }));
-    expect(verbs.preview).toHaveBeenLastCalledWith({ kind: 'rotate', rotate: { amount: 'half', direction: 'ccw' } }, undefined);
+    expect(verbs.preview).toHaveBeenLastCalledWith(
+      { kind: 'rotate', rotate: { amount: 'half', direction: 'ccw' } },
+      undefined
+    );
   });
 
   it('shows the model turned on the folded pane once it lands, and leaves the crease pattern front up', async () => {
     const thirty = { amount: 'degrees', degrees: 30, direction: 'ccw' } as const;
     const op = { kind: 'rotate', rotate: thirty };
-    pending = { status: 'landed', request: { op }, parent: PARENT, state: { generation: 1, id: 8 }, summary: { step: 1 } };
+    pending = {
+      status: 'landed',
+      request: { op },
+      parent: PARENT,
+      state: { generation: 1, id: 8 },
+      summary: { step: 1 },
+    };
     await render(rotating(thirty));
     expect(seen?.landing).toBe(false);
     expect(seen?.turned).toBe(TURNED);
     // The crease pattern does not turn: no landed state for its pane.
     expect(seen?.landed).toBeNull();
+  });
+});
+
+describe('a fold that lands on 3D paper', () => {
+  /** A 3D state's scene, as the engine answers it: the book's, with planes. */
+  const PLACED = {
+    ...bookScene(),
+    spatial: { render: { edge_fold_degrees: [] }, edge_ids: [] },
+  } as unknown;
+
+  /** The session's answer for the step the hook last asked to preview: landed, as the state `id`. */
+  function land(id: number): void {
+    const step = seen?.step;
+    if (!step) throw new Error('no step');
+    const request = step.choices ? { op: step.op, choices: step.choices } : { op: step.op };
+    pending = {
+      status: 'landed',
+      request,
+      parent: PARENT,
+      state: { generation: 1, id },
+      summary: { step: 20 },
+    };
+  }
+
+  it('gives the crease pattern no landed state of any tool but Repeat: its 3D preview is its own (fold-3d-repeat §6)', async () => {
+    await render(FREE_LINE);
+    answer('analysed');
+    // Landed flat: the crease pattern draws what it adds.
+    land(9);
+    await render(FREE_LINE);
+    expect(seen?.landed).not.toBeNull();
+    expect(seen?.landedPlaced ?? null).toBeNull();
+    // Landed 3D: its scene asked as a flat landing's is, and nothing kept of it, flat or 3D.
+    engine.scene.mockImplementation(async () => PLACED);
+    try {
+      land(10);
+      await render(FREE_LINE);
+      expect(engine.scene).toHaveBeenLastCalledWith({ generation: 1, id: 10 });
+      expect(seen?.landed).toBeNull();
+      expect(seen?.landedPlaced ?? null).toBeNull();
+    } finally {
+      engine.scene.mockImplementation(async () => TURNED);
+    }
   });
 });
 
@@ -904,8 +1262,19 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
     const request = step.choices ? { op: step.op, choices: step.choices } : { op: step.op };
     pending =
       outcome === 'landed'
-        ? { status: 'landed', request, parent: PARENT, state: { generation: 1, id: 9 }, summary: { step: 20 } }
-        : { status: 'refused', request, parent: PARENT, refused: { refusal: { code: 'near_miss' }, fixes: [] } };
+        ? {
+            status: 'landed',
+            request,
+            parent: PARENT,
+            state: { generation: 1, id: 9 },
+            summary: { step: 20 },
+          }
+        : {
+            status: 'refused',
+            request,
+            parent: PARENT,
+            refused: { refusal: { code: 'near_miss' }, fixes: [] },
+          };
   }
 
   /** The next layer orders the engine is asked for, answered when the test says. */
@@ -914,7 +1283,13 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
     engine.orderSelection.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          answerIt = () => resolve({ status: 'ok', count: { orders: 1, exact: true }, index: 0, completion: null });
+          answerIt = () =>
+            resolve({
+              status: 'ok',
+              count: { orders: 1, exact: true },
+              index: 0,
+              completion: null,
+            });
         })
     );
     return () => answerIt();
@@ -929,7 +1304,7 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
         lineMode: 'free',
         readOnly: null,
         picks: 2,
-        preview: foldWindowPreview(tools, foldShownPreview(seen!)),
+        preview: foldWindowPreview(tools, foldWindowShown(foldShownPreview(seen!))),
       },
       {
         selectTool: vi.fn(),
@@ -946,7 +1321,10 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
       { coarse: false, alt: 'Alt' }
     );
 
-  const BOTH: FoldToolState = { ...FREE_LINE, seed: { scope: 'flaps', flaps: [FLAPS[0]!, FLAPS[1]!] } };
+  const BOTH: FoldToolState = {
+    ...FREE_LINE,
+    seed: { scope: 'flaps', flaps: [FLAPS[0]!, FLAPS[1]!] },
+  };
 
   it('keeps the last fold on show, and with the session, until the new seed’s lands', async () => {
     await render(FREE_LINE);
@@ -977,7 +1355,9 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
     // Its orders in: the new step is previewed, and the last fold stands in while it lands.
     orders();
     await render(BOTH);
-    expect(seen?.step?.op).toMatchObject({ seed: { scope: 'flaps', at: [FLAPS[0]!.witness, FLAPS[1]!.witness] } });
+    expect(seen?.step?.op).toMatchObject({
+      seed: { scope: 'flaps', at: [FLAPS[0]!.witness, FLAPS[1]!.witness] },
+    });
     expect(verbs.preview).toHaveBeenLastCalledWith(seen?.step?.op, seen?.step?.choices);
     expect(foldShownPreview(seen!).landed).toBe(last.landed);
 
@@ -1014,6 +1394,115 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
     expect(windowOf(BOTH)?.held).toBeUndefined();
   });
 
+  it('keeps a refused line’s refusal in its place, dimmed, while the point clicked in its last one’s place is answered (owner decision, 2026-12-03)', async () => {
+    const tools = createFoldTools(FREE_LINE);
+    await render(tools.store.getState());
+    answer('analysed');
+    settle('refused');
+    await render(tools.store.getState());
+    expect(windowOf(FREE_LINE)?.refusal?.title).toBe('Too close to a point');
+
+    // Under the refusal, how to try again: the point clicked last, another in its place.
+    const retry = 'Click another point to use it instead of the last one. Esc clears the picks.';
+    expect(windowOf(FREE_LINE)?.refusal?.retry).toBe(retry);
+
+    // Another point in the refused one's place, its line's section still being asked: no step yet.
+    const asked = deferredSection();
+    expect(tools.retake(free(1, 0.25))).toBe(true);
+    const retaken = tools.store.getState();
+    await render(retaken);
+    expect(seen?.step).toBeNull();
+    expect(seen?.refused).toBeNull();
+    // The refused line's answer is the window's alone: the panes draw the new line, and ink no refusal but its own.
+    expect(seen?.held).toBeNull();
+    expect(seen?.retaken?.refused?.refusal.code).toBe('near_miss');
+    expect(foldShownPreview(seen!).refused).toBeNull();
+    // The refusal keeps its slot, dimmed, its fixes not this line's, the hint under it; nothing can be committed.
+    const waiting = windowOf(retaken);
+    expect(waiting?.refusal?.title).toBe('Too close to a point');
+    expect(waiting?.refusal?.retry).toBe(retry);
+    expect(waiting?.refusal?.actions.every((action) => action.disabled)).toBe(true);
+    expect(waiting?.held).toBe(true);
+    expect(waiting?.footer?.commit.disabled).toBe(true);
+
+    // Its section in, its step asked of the engine: still the refusal, until the answer.
+    asked.resolve(SECTION);
+    await render(retaken);
+    expect(seen?.step).not.toBeNull();
+    expect(windowOf(retaken)?.held).toBe(true);
+
+    // Its own answer replaces it.
+    settle('landed');
+    await render(retaken);
+    expect(seen?.held).toBeNull();
+    expect(seen?.retaken).toBeNull();
+    expect(windowOf(retaken)?.refusal).toBeNull();
+  });
+
+  it('lets a refused crease’s refusal go once the crease in its place stands at its own angle: nothing is coming for it', async () => {
+    // The book's fold on a 3D state, seen from its back (so the valley stores a mountain), standing at 90°; set to 45°.
+    const book = { index: foldPickIndex(bookScene(), null, []) } as unknown as FoldStateView;
+    const crease: FoldPick = {
+      kind: 'segment',
+      edge: 6,
+      segment: 'bend',
+      sheet: [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+      scene: [
+        { x: 0.5, y: 0 },
+        { x: 0.5, y: 1 },
+      ],
+      placed: { plane: 0, on: [0.75, 0.5], seen: 'back', face: 1 },
+    };
+    engine.reach.mockImplementation(async () => ({
+      status: 'ok',
+      standing: { kind: 'mountain', angle: 90 },
+      valley: {
+        status: 'ok',
+        extent: 0,
+        limit: 0,
+        stop: null,
+        to: { extent: { kind: 'valley', angle: 180 }, limit: { kind: 'valley', angle: 180 } },
+      },
+      mountain: {
+        status: 'ok',
+        extent: 0,
+        limit: 0,
+        stop: null,
+        to: { extent: { kind: 'mountain', angle: 180 }, limit: { kind: 'mountain', angle: 180 } },
+      },
+    }));
+    const tools = createFoldTools({
+      ...FOLD_TOOL_INITIAL,
+      tool: 'valley',
+      lineMode: 'crease',
+      picks: [crease],
+      angle: 45,
+    });
+    await render(tools.store.getState(), book);
+    expect(seen?.step).not.toBeNull();
+    answer('analysed');
+    settle('refused');
+    await render(tools.store.getState(), book);
+    expect(seen?.refused).not.toBeNull();
+
+    // A crease clicked in its place takes no angle with it: left where it stands, it has nothing to fold.
+    expect(tools.retake(crease)).toBe(true);
+    commits = [];
+    await render(tools.store.getState(), book);
+    expect(seen?.step).toBeNull();
+    expect(seen?.angle?.hinge?.unchanged).toBe(true);
+    // So the refusal is let go: nothing is coming to replace it, and the window says what this crease is.
+    expect(seen?.retaken).toBeNull();
+    expect(seen?.held).toBeNull();
+    // Not one render holds it once the crease is known to stand where it is.
+    const known = commits.findIndex((preview) => preview.angle?.hinge?.unchanged === true);
+    expect(known).toBeGreaterThanOrEqual(0);
+    expect(commits.slice(known).filter((preview) => preview.retaken !== null)).toEqual([]);
+  });
+
   it('lets the last fold go when the line itself changes', async () => {
     await render(FREE_LINE);
     answer('analysed');
@@ -1033,14 +1522,43 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
 describe('the Fold angle along a crease', () => {
   // The book's fold, picked in the existing-crease mode: a bend, which the row unfolds by default.
   const book = { index: foldPickIndex(bookScene(), null, []) } as unknown as FoldStateView;
-  const bend: FoldPick = { kind: 'segment', edge: 6, segment: 'bend', sheet: [[0.5, 0], [0.5, 1]], scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }] };
-  const ALONG_BEND: FoldToolState = { ...FOLD_TOOL_INITIAL, tool: 'valley', lineMode: 'crease', picks: [bend] };
+  const bend: FoldPick = {
+    kind: 'segment',
+    edge: 6,
+    segment: 'bend',
+    sheet: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+    scene: [
+      { x: 0.5, y: 0 },
+      { x: 0.5, y: 1 },
+    ],
+  };
+  const ALONG_BEND: FoldToolState = {
+    ...FOLD_TOOL_INITIAL,
+    tool: 'valley',
+    lineMode: 'crease',
+    picks: [bend],
+  };
   /** A crease standing at 90° with the letter the reach is asked with, as the engine says on a 3D state; each way reaching flat. */
   const standingAt = (kind: 'valley' | 'mountain', angle: number) => ({
     status: 'ok',
     standing: { kind, angle },
-    valley: { status: 'ok', extent: 0, limit: 0, stop: null, to: { extent: { kind: 'valley', angle: 180 }, limit: { kind: 'valley', angle: 180 } } },
-    mountain: { status: 'ok', extent: 0, limit: 0, stop: null, to: { extent: { kind: 'mountain', angle: 180 }, limit: { kind: 'mountain', angle: 180 } } },
+    valley: {
+      status: 'ok',
+      extent: 0,
+      limit: 0,
+      stop: null,
+      to: { extent: { kind: 'valley', angle: 180 }, limit: { kind: 'valley', angle: 180 } },
+    },
+    mountain: {
+      status: 'ok',
+      extent: 0,
+      limit: 0,
+      stop: null,
+      to: { extent: { kind: 'mountain', angle: 180 }, limit: { kind: 'mountain', angle: 180 } },
+    },
   });
 
   it('starts a crease that stands at the angle it stands at, as the reach says, and a bend folded flat at 0°', async () => {

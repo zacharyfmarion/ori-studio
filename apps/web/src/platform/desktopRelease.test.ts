@@ -8,8 +8,16 @@ const CACHE_KEY = storageKey(STORAGE_KEYS.desktopRelease);
 const RELEASE = {
   tag_name: 'v0.4.0',
   assets: [
-    { name: 'Ori.Studio_0.4.0_aarch64.dmg', browser_download_url: 'https://example.test/arm.dmg', size: 36432845 },
-    { name: 'Ori.Studio_0.4.0_x64-setup.exe', browser_download_url: 'https://example.test/setup.exe', size: 26522343 },
+    {
+      name: 'Ori.Studio_0.4.0_aarch64.dmg',
+      browser_download_url: 'https://example.test/arm.dmg',
+      size: 36432845,
+    },
+    {
+      name: 'Ori.Studio_0.4.0_x64-setup.exe',
+      browser_download_url: 'https://example.test/setup.exe',
+      size: 26522343,
+    },
   ],
 };
 
@@ -79,14 +87,18 @@ describe('fetchDesktopRelease', () => {
   it('resolves null on a rate-limited response instead of throwing', async () => {
     const fetchImpl = vi.fn().mockResolvedValue({ ok: false, status: 403 } as unknown as Response);
 
-    await expect(fetchDesktopRelease(fetchImpl as unknown as typeof fetch, 1_000)).resolves.toBeNull();
+    await expect(
+      fetchDesktopRelease(fetchImpl as unknown as typeof fetch, 1_000)
+    ).resolves.toBeNull();
     expect(localStorage.getItem(CACHE_KEY)).toBeNull();
   });
 
   it('resolves null when the network is unreachable', async () => {
     const fetchImpl = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
 
-    await expect(fetchDesktopRelease(fetchImpl as unknown as typeof fetch, 1_000)).resolves.toBeNull();
+    await expect(
+      fetchDesktopRelease(fetchImpl as unknown as typeof fetch, 1_000)
+    ).resolves.toBeNull();
   });
 
   it('retries after a failure rather than memoizing it', async () => {
@@ -94,11 +106,16 @@ describe('fetchDesktopRelease', () => {
     await fetchDesktopRelease(failing as unknown as typeof fetch, 1_000);
 
     const fetchImpl = vi.fn().mockResolvedValue(okResponse(RELEASE));
-    await expect(fetchDesktopRelease(fetchImpl as unknown as typeof fetch, 1_000)).resolves.not.toBeNull();
+    await expect(
+      fetchDesktopRelease(fetchImpl as unknown as typeof fetch, 1_000)
+    ).resolves.not.toBeNull();
   });
 
   it('ignores a cache entry it cannot understand', async () => {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ fetchedAt: 1_000, release: { version: '9.9.9' } }));
+    localStorage.setItem(
+      CACHE_KEY,
+      JSON.stringify({ fetchedAt: 1_000, release: { version: '9.9.9' } })
+    );
     const fetchImpl = vi.fn().mockResolvedValue(okResponse(RELEASE));
 
     const release = await fetchDesktopRelease(fetchImpl as unknown as typeof fetch, 1_500);

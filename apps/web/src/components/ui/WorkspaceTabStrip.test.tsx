@@ -32,7 +32,11 @@ function render(props: Partial<Parameters<typeof WorkspaceTabStrip>[0]> = {}) {
     root.render(
       <TooltipProvider>
         <WorkspaceTabStrip value="a" onValueChange={() => undefined} label="Open things" {...props}>
-          <WorkspaceTab value="a" title="Alpha" close={<WorkspaceTabClose aria-label="Close Alpha" />} />
+          <WorkspaceTab
+            value="a"
+            title="Alpha"
+            close={<WorkspaceTabClose aria-label="Close Alpha" />}
+          />
           <WorkspaceTab value="b" title="Beta" />
         </WorkspaceTabStrip>
       </TooltipProvider>

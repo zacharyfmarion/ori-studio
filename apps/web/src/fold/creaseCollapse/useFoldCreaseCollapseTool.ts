@@ -12,12 +12,29 @@ import { foldStepInputKey } from '../session/foldSessionEngine';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { useFoldStateQuery, type FoldSessionSurface } from '../session/useFoldSession';
 import { foldToolInputKey, foldTools, type FoldToolState } from '../tools/foldToolState';
-import { collapsePieceAt, collapsePieceIndex, type FoldCollapsePieceIndex } from './creaseCollapsePieces';
-import { clickPiece, collapsePicksKey, collapseStretches, picksOn, type FoldCollapsePick } from './creaseCollapsePicks';
-import type { FoldCreaseCollapseProblem, FoldCreaseCollapseWindowView, FoldCreaseCollapseWindowVerbs } from './creaseCollapseToolWindow';
+import {
+  collapsePieceAt,
+  collapsePieceIndex,
+  type FoldCollapsePieceIndex,
+} from './creaseCollapsePieces';
+import {
+  clickPiece,
+  collapsePicksKey,
+  collapseStretches,
+  picksOn,
+  type FoldCollapsePick,
+} from './creaseCollapsePicks';
+import type {
+  FoldCreaseCollapseProblem,
+  FoldCreaseCollapseWindowView,
+  FoldCreaseCollapseWindowVerbs,
+} from './creaseCollapseToolWindow';
 
 /** How long the tool waits after a click before it asks the engine: a run of clicks asks once, for the last. */
 export const CREASE_COLLAPSE_DELAY_MS = 120;
+
+/** No refusal, no marks: one array, so the marks drawn from it stay the same between renders. */
+const NO_POINTS: readonly SheetPoint[] = [];
 
 /** Collapse while it is in hand: its window, what the canvas previews and draws, and its clicks. */
 export interface FoldCreaseCollapseTool {
@@ -60,15 +77,22 @@ export function collapseChoice(components: readonly { orders: number }[], index:
 }
 
 /** Why a refusal says the creases do not fold, as the window words it, and the sheet points it names. */
-export function collapseProblem(refused: FoldEngineRefused): { problem: FoldCreaseCollapseProblem; points: SheetPoint[] } {
+export function collapseProblem(refused: FoldEngineRefused): {
+  problem: FoldCreaseCollapseProblem;
+  points: SheetPoint[];
+} {
   const body = refused.refusal as { code: string; point?: unknown; points?: unknown };
   const point = (value: unknown): SheetPoint | null =>
-    Array.isArray(value) && value.length === 2 && typeof value[0] === 'number' && typeof value[1] === 'number'
+    Array.isArray(value) &&
+    value.length === 2 &&
+    typeof value[0] === 'number' &&
+    typeof value[1] === 'number'
       ? [value[0], value[1]]
       : null;
-  const points = [point(body.point), ...(Array.isArray(body.points) ? body.points.map(point) : [])].filter(
-    (p): p is SheetPoint => p !== null
-  );
+  const points = [
+    point(body.point),
+    ...(Array.isArray(body.points) ? body.points.map(point) : []),
+  ].filter((p): p is SheetPoint => p !== null);
   switch (body.code) {
     case 'collapse_not_flat_at_vertex':
     case 'import_not_flat_foldable':
@@ -103,7 +127,10 @@ export function useFoldCreaseCollapseTool(
   const stateKey = handle ? `${handle.generation}:${handle.id}` : null;
   // A Collapse changes flat paper's own creases (plan D6): a 3D state has no pieces.
   const parent = flatSceneOf(useFoldStateQuery(handle, FOLD_SCENE_QUERY));
-  const index = useMemo(() => (active && parent && shown ? collapsePieceIndex(parent, shown) : null), [active, parent, shown]);
+  const index = useMemo(
+    () => (active && parent && shown ? collapsePieceIndex(parent, shown) : null),
+    [active, parent, shown]
+  );
 
   // A pick the step on screen has no piece for any more — another step, an undo — is let go.
   const picks = tools.collapsePicks;
@@ -122,8 +149,8 @@ export function useFoldCreaseCollapseTool(
   const release = useCallback(
     (importHandle: number | null) => {
       if (importHandle === null || !handle) return;
-      void withState(handle, (engine) => engine.releaseImports([importHandle])).catch((error: unknown) =>
-        reportError(error, { surface: 'fold:collapse-release' })
+      void withState(handle, (engine) => engine.releaseImports([importHandle])).catch(
+        (error: unknown) => reportError(error, { surface: 'fold:collapse-release' })
       );
     },
     [withState, handle]
@@ -171,6 +198,11 @@ export function useFoldCreaseCollapseTool(
   // Let the last one go when the tool is put down, or the canvas goes.
   useEffect(() => () => release(held.current), [release]);
   const answer = opened && opened.key === key ? opened : null;
+  // Read once per answer: the canvas's marks are memoised on its points, and the folded pane's picture on those.
+  const refused = useMemo(
+    () => (answer?.status === 'refused' ? collapseProblem(answer.refused) : null),
+    [answer]
+  );
 
   // A refusal shown is counted once, by its code.
   const counted = useRef<string | null>(null);
@@ -183,7 +215,11 @@ export function useFoldCreaseCollapseTool(
   // --- The order shown, and its op.
   const live = answer?.status === 'opened' ? answer.opened : null;
   const count = live ? Math.min(Number.MAX_SAFE_INTEGER, live.count.orders) : 0;
-  const [order, setOrder] = useState<{ key: string; index: number; reviewing: boolean }>({ key: '', index: 0, reviewing: false });
+  const [order, setOrder] = useState<{ key: string; index: number; reviewing: boolean }>({
+    key: '',
+    index: 0,
+    reviewing: false,
+  });
   const nav = order.key === key ? order : { key: key ?? '', index: 0, reviewing: false };
   const [built, setBuilt] = useState<{ key: string; op: FoldCollapseOp } | null>(null);
   const opKey = live && key ? `${key}|${nav.index}` : null;
@@ -193,7 +229,8 @@ export function useFoldCreaseCollapseTool(
     const choice = collapseChoice(live.components, nav.index);
     void withState(handle, (engine) => engine.collapseOp(live.import, choice)).then(
       (reply) => {
-        if (current && reply.status === 'answered' && reply.value.status === 'ok') setBuilt({ key: opKey, op: reply.value.op });
+        if (current && reply.status === 'answered' && reply.value.status === 'ok')
+          setBuilt({ key: opKey, op: reply.value.op });
       },
       (error: unknown) => reportError(error, { surface: 'fold:collapse-op' })
     );
@@ -204,7 +241,10 @@ export function useFoldCreaseCollapseTool(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opKey, withState]);
   const op = built && built.key === opKey ? built.op : null;
-  const step = useMemo<FoldToolStep | null>(() => (op ? { op, key: foldStepInputKey({ op }) } : null), [op]);
+  const step = useMemo<FoldToolStep | null>(
+    () => (op ? { op, key: foldStepInputKey({ op }) } : null),
+    [op]
+  );
 
   const inputKey = foldToolInputKey(tools);
   const resolution = useMemo<FoldOrderResolution | null>(() => {
@@ -250,7 +290,13 @@ export function useFoldCreaseCollapseTool(
       return {
         pane,
         at,
-        pick: { kind: 'segment', edge: -1_000_000 - found.piece, segment: 'crease', sheet: piece.sheet, scene: image },
+        pick: {
+          kind: 'segment',
+          edge: -1_000_000 - found.piece,
+          segment: 'crease',
+          sheet: piece.sheet,
+          scene: image,
+        },
       };
     },
     [pieceIndex]
@@ -267,7 +313,6 @@ export function useFoldCreaseCollapseTool(
   );
 
   if (!active) return null;
-  const refused = answer?.status === 'refused' ? collapseProblem(answer.refused) : null;
   const status: FoldCreaseCollapseWindowView['status'] =
     picks.length === 0
       ? 'empty'
@@ -281,14 +326,20 @@ export function useFoldCreaseCollapseTool(
               ? 'landed'
               : 'working';
   return {
-    view: { to: tools.collapseTo, picks: picks.length, status, problem: refused?.problem ?? null, orders: live ? count : null },
+    view: {
+      to: tools.collapseTo,
+      picks: picks.length,
+      status,
+      problem: refused?.problem ?? null,
+      orders: live ? count : null,
+    },
     verbs: { setTo },
     step,
     resolution,
     orders: Math.max(1, count),
     picks,
     index,
-    marked: refused?.points ?? [],
+    marked: refused?.points ?? NO_POINTS,
     hitTest,
     pick,
   };

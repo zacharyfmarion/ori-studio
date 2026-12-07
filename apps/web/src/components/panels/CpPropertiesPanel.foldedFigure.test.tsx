@@ -131,7 +131,9 @@ function stubbedActions() {
     duplicateOristudioCpFoldedFigure: vi.fn(async () => true),
     deleteOristudioCpFoldedFigure: vi.fn(async () => {}),
   };
-  useWorkspaceStore.setState(actions as unknown as Partial<ReturnType<typeof useWorkspaceStore.getState>>);
+  useWorkspaceStore.setState(
+    actions as unknown as Partial<ReturnType<typeof useWorkspaceStore.getState>>
+  );
   return actions;
 }
 
@@ -167,7 +169,9 @@ const rowOf = (label: string) =>
     .find((candidate) => candidate.textContent === label)
     ?.closest<HTMLElement>('[data-field-row]') ?? null;
 const sectionLabels = (name: string) =>
-  [...(group(name)?.querySelectorAll('[data-field-label]') ?? [])].map((label) => label.textContent);
+  [...(group(name)?.querySelectorAll('[data-field-label]') ?? [])].map(
+    (label) => label.textContent
+  );
 
 async function press(target: HTMLButtonElement | null) {
   expect(target).not.toBeNull();
@@ -199,23 +203,25 @@ describe('A, a flat figure', () => {
     expect(header.querySelector('h2')?.textContent).toBe('Kabuto');
     // Which solution it shows is the Layer order row's (D11), so no subtitle.
     expect(sheet().querySelector('[data-property-sheet-subtitle]')).toBeNull();
-    expect([...header.querySelectorAll('button')].map((verb) => verb.getAttribute('aria-label'))).toEqual([
-      'Export…',
-      'Duplicate',
-      'Delete',
-    ]);
+    expect(
+      [...header.querySelectorAll('button')].map((verb) => verb.getAttribute('aria-label'))
+    ).toEqual(['Export…', 'Duplicate', 'Delete']);
 
     const renderAs = group('Render as');
-    expect([...(renderAs?.querySelectorAll('button') ?? [])].map((option) => option.textContent)).toEqual([
-      'Paper',
-      'Wireframe',
-      'X-ray',
-    ]);
+    expect(
+      [...(renderAs?.querySelectorAll('button') ?? [])].map((option) => option.textContent)
+    ).toEqual(['Paper', 'Wireframe', 'X-ray']);
     expect(button(renderAs, 'Paper')?.getAttribute('aria-pressed')).toBe('true');
 
     expect(sectionLabels('Pose')).toEqual(['Rotation', 'Side', 'Held face', 'Layer order']);
     expect(sectionLabels('Appearance')).toEqual(
-      expect.arrayContaining(['Front color', 'Back color', 'Line color', 'Shadow', 'Auxiliary creases'])
+      expect.arrayContaining([
+        'Front color',
+        'Back color',
+        'Line color',
+        'Shadow',
+        'Auxiliary creases',
+      ])
     );
     expect(sectionLabels('Placement')).toEqual(['Scale']);
     expect(group('Camera')).toBeNull();
@@ -239,7 +245,9 @@ describe('A, a flat figure', () => {
     expect(store.setOristudioCpFoldedFigureDisplayStyle).toHaveBeenCalledWith(FLAT.id, 'Wire2');
 
     await press(button(group('Side'), 'Back'));
-    expect(store.updateOristudioCpFoldedFigureModel).toHaveBeenCalledWith(FLAT.id, { state: 'Back1' });
+    expect(store.updateOristudioCpFoldedFigureModel).toHaveBeenCalledWith(FLAT.id, {
+      state: 'Back1',
+    });
 
     await press(button(rowOf('Rotation'), 'Increase Rotation'));
     expect(store.setOristudioCpFoldedFigurePlacement).toHaveBeenCalledWith(FLAT.id, {
@@ -372,7 +380,9 @@ describe('a constrained figure (H6)', () => {
 
     mount(constrained);
     const layerOrder = rowOf('Layer order')!;
-    expect(layerOrder.querySelector('[data-field-note="status"]')?.textContent).toBe('2 constraints');
+    expect(layerOrder.querySelector('[data-field-note="status"]')?.textContent).toBe(
+      '2 constraints'
+    );
     const next = button(layerOrder, 'Another solution');
     expect(next?.getAttribute('aria-disabled')).toBeNull();
     expect(button(layerOrder, 'Previous solution')?.getAttribute('aria-disabled')).toBeNull();
@@ -386,7 +396,9 @@ describe('a constrained figure (H6)', () => {
     await vi.waitFor(() => expect(spawned).toHaveLength(1));
     expect(spawned[0]).toMatch(/layerOrderWorker/);
     expect(cpRuntime.getOristudioCpFoldedFigureSource).toHaveBeenCalledWith(constrained.handle);
-    await vi.waitFor(() => expect(useWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.status).toBe('ready'));
+    await vi.waitFor(() =>
+      expect(useWorkspaceStore.getState().oristudioCpFoldedFigures[0]?.status).toBe('ready')
+    );
     expect(useWorkspaceStore.getState().oristudioCpFoldedFigures[0]).toMatchObject({
       handle: constrained.handle,
       layerOrder: record.layerOrder,
@@ -411,12 +423,18 @@ describe('the Held face row', () => {
     sourceBounds: foldedSourceBounds(cpLinesByIds(sheets.document, sheets.left)),
   } as unknown as OristudioCpFoldedFigureEntry;
 
-  async function mountOnSheets(figure: OristudioCpFoldedFigureEntry, more: Partial<ReturnType<typeof useWorkspaceStore.getState>> = {}) {
+  async function mountOnSheets(
+    figure: OristudioCpFoldedFigureEntry,
+    more: Partial<ReturnType<typeof useWorkspaceStore.getState>> = {}
+  ) {
     cpRuntime.sheetIndex = sheets.index;
     mount(figure);
     // On the two sheets' document; then its sheets are found, and the row reads them.
     await act(async () => {
-      useWorkspaceStore.setState({ oristudioCpDocument: { ...DOCUMENT, document: sheets.document }, ...more });
+      useWorkspaceStore.setState({
+        oristudioCpDocument: { ...DOCUMENT, document: sheets.document },
+        ...more,
+      });
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
   }
@@ -436,7 +454,10 @@ describe('the Held face row', () => {
     expect(pick.getAttribute('aria-disabled')).toBeNull();
 
     await press(pick);
-    expect(useWorkspaceStore.getState().oristudioCpHeldFacePick).toEqual({ figureId: ON_A_SHEET.id, handle: 3 });
+    expect(useWorkspaceStore.getState().oristudioCpHeldFacePick).toEqual({
+      figureId: ON_A_SHEET.id,
+      handle: 3,
+    });
     expect(button(rowOf('Held face'), 'Pick')?.getAttribute('aria-pressed')).toBe('true');
     // Pressed again, it turns the pick off.
     await press(button(rowOf('Held face'), 'Pick'));
@@ -469,7 +490,9 @@ describe('the Held face row', () => {
     const across = {
       ...ON_A_SHEET,
       sourceLineIds: [...sheets.left, ...sheets.right],
-      sourceBounds: foldedSourceBounds(cpLinesByIds(sheets.document, [...sheets.left, ...sheets.right])),
+      sourceBounds: foldedSourceBounds(
+        cpLinesByIds(sheets.document, [...sheets.left, ...sheets.right])
+      ),
     } as OristudioCpFoldedFigureEntry;
     await mountOnSheets(across);
     const pick = button(rowOf('Held face'), 'Pick')!;

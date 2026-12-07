@@ -4,12 +4,21 @@ import { fileURLToPath } from 'node:url';
 import { act, useLayoutEffect, type MutableRefObject } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cameraUniforms, projectVertices, type CameraUniforms, type OrbitView } from '@treemaker/origami-simulator';
+import {
+  cameraUniforms,
+  projectVertices,
+  type CameraUniforms,
+  type OrbitView,
+} from '@treemaker/origami-simulator';
 import { spatialBaseMesh } from '../../../cp-workspace/folded/folded3dSpread';
 import type { OristudioCpFolded3dRenderModel } from '../../../engine/oristudioCpTypes';
 import type { PaperScene } from '../../../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
-import { prepareSpatialMaterial, spatialRestMesh, type SpatialSpreadSolution } from '../../../paper3d/folded3dMaterial';
+import {
+  prepareSpatialMaterial,
+  spatialRestMesh,
+  type SpatialSpreadSolution,
+} from '../../../paper3d/folded3dMaterial';
 import { folded3dMesh, toSimBasis, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import { modelCentroid } from '../../../paper3d/folded3dModelReader';
 import { pickSkinsMesh } from '../../../paper3d/folded3dSkinsPick';
@@ -40,9 +49,18 @@ import {
 } from './foldPlacedCamera';
 import { foldPlacedCpuScene } from './foldPlacedCpuScene';
 import { foldMeshPivot } from './foldPlacedMesh';
-import { foldDefaultView, foldEyeDirection, foldFollowingOrbit, foldFrameMotionOf } from './foldPlacedViews';
+import {
+  foldDefaultView,
+  foldEyeDirection,
+  foldFollowingOrbit,
+  foldFrameMotionOf,
+} from './foldPlacedViews';
 import { foldViewVerbs } from './foldViewVerbs';
-import { useFoldPlacedPane, type FoldPlacedPane, type FoldPlacedSettled } from './useFoldPlacedPane';
+import {
+  useFoldPlacedPane,
+  type FoldPlacedPane,
+  type FoldPlacedSettled,
+} from './useFoldPlacedPane';
 
 /**
  * The folded pane's 3D side as the canvas mounts it (`useFoldPlacedPane`):
@@ -54,10 +72,14 @@ import { useFoldPlacedPane, type FoldPlacedPane, type FoldPlacedSettled } from '
 
 /** The session as the hook reads it: the steps, and each landed step's re-base. */
 const session = vi.hoisted(() => ({
-  snapshot: { sequence: null as { steps: unknown[] } | null, nodes: new Map<string, { rebase?: unknown }>() },
+  snapshot: {
+    sequence: null as { steps: unknown[] } | null,
+    nodes: new Map<string, { rebase?: unknown }>(),
+  },
 }));
 vi.mock('../../session/useFoldSession', () => ({
-  useFoldSessionState: (select: (snapshot: typeof session.snapshot) => unknown) => select(session.snapshot),
+  useFoldSessionState: (select: (snapshot: typeof session.snapshot) => unknown) =>
+    select(session.snapshot),
 }));
 const analytics = vi.hoisted(() => ({ orbited: vi.fn() }));
 vi.mock('../../../analytics/trackFold', async (importOriginal) => ({
@@ -69,11 +91,15 @@ const kernel = { scale: 400, linear: [1, 0, 0, 0, -1, 0, 0, 0, 1], offset: [-200
  * The state's mesh: a stand-in, unless a test hands a real one (the main-thread picture, the skins pick),
  * or one for a scene's render model (`byRender`).
  */
-const meshes = vi.hoisted(() => ({ built: null as unknown, byRender: new Map<unknown, unknown>() }));
+const meshes = vi.hoisted(() => ({
+  built: null as unknown,
+  byRender: new Map<unknown, unknown>(),
+}));
 vi.mock('./foldPlacedMesh', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./foldPlacedMesh')>()),
   foldPlacedMesh: (spatial: { render: unknown }) =>
-    meshes.byRender.get(spatial.render) ?? meshes.built ?? { mesh: { radius: 260 }, kind: 'material', kernel, centroid: [0, 0, 60] },
+    meshes.byRender.get(spatial.render) ??
+    meshes.built ?? { mesh: { radius: 260 }, kind: 'material', kernel, centroid: [0, 0, 60] },
 }));
 /** The worker's GPU answer: yes unless a test says otherwise (jsdom has no worker, which answers no). */
 const gpu = vi.hoisted(() => ({ support: true as boolean | null, asked: [] as boolean[] }));
@@ -96,7 +122,11 @@ vi.mock('../../../store/workspaceStore/simulatorRuntime', () => ({
   },
 }));
 /** The spread solve, as the shared service would answer it: none until a test lands one. */
-const solve = vi.hoisted(() => ({ mesh: null as unknown, status: 'preparing' as string, asked: [] as boolean[] }));
+const solve = vi.hoisted(() => ({
+  mesh: null as unknown,
+  status: 'preparing' as string,
+  asked: [] as boolean[],
+}));
 vi.mock('../../../cp-workspace/folded/useSpatialFoldedMesh', () => ({
   usePreparedSpatialMesh: (_model: unknown, _aux: unknown, enabled: boolean) => {
     solve.asked.push(enabled);
@@ -111,12 +141,27 @@ vi.mock('./foldPlacedViews', async (importOriginal) => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+/**
+ * The 3D layer's canvas as a browser gives it, with a 2D context that takes the frames painted on
+ * it. jsdom's has none, and a frame with no context to draw it on is not on screen (`paint`).
+ */
+function paperCanvas(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  const context = { clearRect: vi.fn(), drawImage: vi.fn() };
+  canvas.getContext = (() => context) as unknown as HTMLCanvasElement['getContext'];
+  return canvas;
+}
+
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
 beforeEach(() => {
   // Reduced motion: every tween lands at once, so the test reads where it lands.
-  window.matchMedia = ((query: string) => ({ matches: query.includes('reduce'), addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes('reduce'),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -147,10 +192,25 @@ const summary = (spatial: boolean): FoldStateSummary =>
     creases: { border: 4, mountain: 0, valley: 1, flat: 0 },
     view: { flipped: false, rotation: 0 },
     residual: 0,
-    sheet: [[0, 0], [1, 0], [1, 1], [0, 1]],
+    sheet: [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
     ...(spatial ? { spatial: true } : {}),
   }) as FoldStateSummary;
-const placedScene = { view_transform: [1, 0, 0, 0, 1, 0], spatial: { render: {}, face_ids: [], edge_ids: [], aux_lines: { faces: [], points: [] }, aux_marks: [], model_to_kernel: [] } } as unknown as FoldPlacedScene;
+const placedScene = {
+  view_transform: [1, 0, 0, 0, 1, 0],
+  spatial: {
+    render: {},
+    face_ids: [],
+    edge_ids: [],
+    aux_lines: { faces: [], points: [] },
+    aux_marks: [],
+    model_to_kernel: [],
+  },
+} as unknown as FoldPlacedScene;
 const flatPaper = { faces: [] } as unknown as PaperScene;
 const lastFlat = { faces: ['the sheet'] } as unknown as PaperScene;
 
@@ -209,15 +269,34 @@ function render(initial: ProbeProps) {
 
 /** A 2D frame of the pane: 800 × 600 CSS px at 2 device px each, the sheet 500 device px across. */
 const FRAME = {
-  view: { origin: [400, 300] as [number, number], ex: [500, 0] as [number, number], ey: [0, -500] as [number, number] },
-  userView: { origin: [0, 0] as [number, number], ex: [1, 0] as [number, number], ey: [0, 1] as [number, number] },
+  view: {
+    origin: [400, 300] as [number, number],
+    ex: [500, 0] as [number, number],
+    ey: [0, -500] as [number, number],
+  },
+  userView: {
+    origin: [0, 0] as [number, number],
+    ex: [1, 0] as [number, number],
+    ey: [0, 1] as [number, number],
+  },
   viewport: { width: 800, height: 600, dpr: 2 },
   widthPx: 1,
 };
 
 /** A mouse sample at a point of the pane, primary button, no modifier: a press the orbit takes. */
 const at = (x: number, y: number) =>
-  ({ pointerId: 1, pointerType: 'mouse', button: 0, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, clientX: x, clientY: y, currentTarget: null }) as unknown as PointerEvent;
+  ({
+    pointerId: 1,
+    pointerType: 'mouse',
+    button: 0,
+    shiftKey: false,
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    clientX: x,
+    clientY: y,
+    currentTarget: null,
+  }) as unknown as PointerEvent;
 
 /** How far the eye at `angles` is from looking at the step face on (1: face on, −1: from behind). */
 const faceOn = (angles: { yaw: number; pitch: number; roll: number } | null) => {
@@ -229,18 +308,41 @@ const faceOn = (angles: { yaw: number; pitch: number; roll: number } | null) => 
 /** s1 raises the right half; s2 lays the rest flat against it, the frame re-based onto it (D5). */
 const book: FoldPlainOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
 };
 const STEPS: FoldStep[] = [
   { id: 's1', parent: null, op: { ...book, angle: 90, on: [0.75, 0.5] } },
-  { id: 's2', parent: 's1', op: { ...book, line: { via: 'crease', at: [0.5, 0.5] }, angle: 180, on: [0.25, 0.5], up: 'front' } },
+  {
+    id: 's2',
+    parent: 's1',
+    op: {
+      ...book,
+      line: { via: 'crease', at: [0.5, 0.5] },
+      angle: 180,
+      on: [0.25, 0.5],
+      up: 'front',
+    },
+  },
 ];
 const REBASE: FoldRigidMotion = (() => {
   const r = rotationAbout([0, 1, 0], -Math.PI / 2);
-  return { r: [[r[0], r[1], r[2]], [r[3], r[4], r[5]], [r[6], r[7], r[8]]], t: [0.5, 0, 0.5] };
+  return {
+    r: [
+      [r[0], r[1], r[2]],
+      [r[3], r[4], r[5]],
+      [r[6], r[7], r[8]],
+    ],
+    t: [0.5, 0, 0.5],
+  };
 })();
 
 /** What the pane was told to show of its drawn picture, in order. */
@@ -283,7 +385,7 @@ describe('useFoldPlacedPane', () => {
     // The view attaches the core's runtime; each 2D frame then draws at the orbit, its pivot the principal point.
     expect(pane.layer!.settings.lighting).toBeDefined();
     const setCamera = vi.fn();
-    act(() => pane.layer!.attach({ setCamera }));
+    act(() => pane.layer!.attach({ setCamera, invalidate: () => undefined }));
     act(() =>
       pane.layer!.onFrame({
         view: { origin: [400, 300], ex: [500, 0], ey: [0, -500] },
@@ -321,7 +423,10 @@ describe('useFoldPlacedPane', () => {
   });
 
   it('fades the last flat picture out over the 3D one while the camera turns in (D16), about a quarter second', async () => {
-    window.matchMedia = ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+    })) as unknown as typeof window.matchMedia;
     const canvas = document.createElement('canvas');
     const { result, rerender } = render({ view: view('s0', 'flat'), flat: lastFlat });
     act(() => result.current!.onCanvas(canvas));
@@ -336,7 +441,10 @@ describe('useFoldPlacedPane', () => {
   });
 
   it('hides the overlays while the flat picture turns back to the top view, and shows them once it lies face on', async () => {
-    window.matchMedia = ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+    })) as unknown as typeof window.matchMedia;
     setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0 });
     const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
     await act(() => new Promise((done) => setTimeout(done, 400)));
@@ -377,7 +485,13 @@ describe('useFoldPlacedPane', () => {
       pictureless: true,
     };
     rerender({ view: broken, flat: null });
-    expect(result.current).toMatchObject({ placed: false, layer: null, cube: null, verbs: null, paperScene: null });
+    expect(result.current).toMatchObject({
+      placed: false,
+      layer: null,
+      cube: null,
+      verbs: null,
+      paperScene: null,
+    });
     expect(foldViewVerbs()).toBeNull();
     // Out of it into 3D again: nothing flat was shown to fade from.
     rerender({ view: view('s1', '3d'), flat: null });
@@ -390,10 +504,17 @@ describe('useFoldPlacedPane', () => {
     const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
     expect(foldOrbitOf('fold-test')).toEqual(orbitA);
     rerender({ view: view('s1', '3d'), flat: null, sequence: 'fold-other' });
-    const expected = foldDefaultView({ axis: [0, 1, 0], seen: [-1, 0, 0], lean: [-1, 0, 0], raised: false });
+    const expected = foldDefaultView({
+      axis: [0, 1, 0],
+      seen: [-1, 0, 0],
+      lean: [-1, 0, 0],
+      raised: false,
+    });
     const other = foldOrbitOf('fold-other');
     expect(other).not.toBeNull();
-    (['yaw', 'pitch', 'roll'] as const).forEach((key) => expect(other![key]).toBeCloseTo(expected[key], 9));
+    (['yaw', 'pitch', 'roll'] as const).forEach((key) =>
+      expect(other![key]).toBeCloseTo(expected[key], 9)
+    );
     // The first sequence's orbit is its own still.
     expect(foldOrbitOf('fold-test')).toEqual(orbitA);
     expect(result.current!.layer).not.toBeNull();
@@ -405,8 +526,16 @@ describe('useFoldPlacedPane', () => {
     act(() => result.current!.onCanvas(canvas));
     const meshBefore = result.current!.layer!.mesh;
     const shows = pictureShows(result.current!);
-    const returnOp: FoldReturnOp = { kind: 'unfold-to', target: null, source: { path: 'p', state: 'a', targetState: 'b' } };
-    const kept: FoldStateView = { ...view('s1', 'flat'), placed: true, shown: { cursor: 's1', preview: { op: returnOp, rebase: null }, report: null } };
+    const returnOp: FoldReturnOp = {
+      kind: 'unfold-to',
+      target: null,
+      source: { path: 'p', state: 'a', targetState: 'b' },
+    };
+    const kept: FoldStateView = {
+      ...view('s1', 'flat'),
+      placed: true,
+      shown: { cursor: 's1', preview: { op: returnOp, rebase: null }, report: null },
+    };
     rerender({ view: kept, flat: flatPaper });
     expect(result.current!.placed).toBe(true);
     expect(result.current!.paperScene).toBe(flatPaper);
@@ -422,6 +551,76 @@ describe('useFoldPlacedPane', () => {
     rerender({ view: view('s1', '3d'), flat: null });
     rerender({ view: view('s2', 'flat'), flat: flatPaper });
     expect(shows.at(-1)).toBeNull();
+  });
+
+  it('tells the runtime its 3D picture is gone while a preview keeps a flat state 3D, so the camera it was drawn at draws it again', () => {
+    const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
+    const pane = () => result.current!;
+    const setCamera = vi.fn();
+    const invalidate = vi.fn();
+    act(() => pane().layer!.attach({ setCamera, invalidate }));
+    (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
+    act(() => pane().layer!.onFrame(FRAME));
+    const [v, width, height, principal] = setCamera.mock.calls.at(-1)!;
+    const drawn = cameraUniforms(v, [0, 0, 0], 260, width, height, principal);
+    const bitmap = () => ({ width: 800, height: 600, close: vi.fn() }) as unknown as ImageBitmap;
+    // A frame painted stays on screen: nothing to say.
+    act(() => pane().layer!.paint(bitmap(), drawn));
+    expect(invalidate).not.toHaveBeenCalled();
+    // The flat state shows: the 3D canvas is cleared, and a frame still on its way is dropped. Each is said.
+    const returnOp: FoldReturnOp = {
+      kind: 'unfold-to',
+      target: null,
+      source: { path: 'p', state: 'a', targetState: 'b' },
+    };
+    rerender({
+      view: {
+        ...view('s1', 'flat'),
+        placed: true,
+        shown: { cursor: 's1', preview: { op: returnOp, rebase: null }, report: null },
+      },
+      flat: flatPaper,
+    });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    const late = bitmap();
+    act(() => pane().layer!.paint(late, drawn));
+    expect(late.close).toHaveBeenCalledOnce();
+    expect(invalidate).toHaveBeenCalledTimes(2);
+    // Back on the 3D state, the same mesh and the same camera: asked again, for the runtime to draw.
+    const asked = setCamera.mock.calls.length;
+    rerender({ view: view('s1', '3d'), flat: null });
+    expect(setCamera.mock.calls.length).toBeGreaterThan(asked);
+    expect(setCamera.mock.calls.at(-1)).toEqual([v, width, height, principal]);
+  });
+
+  it('counts a frame with no 2D context to draw it on as not on screen: closed, the runtime told, nothing settled on it', () => {
+    const settled = vi.fn();
+    const { result } = render({ view: view('s1', '3d'), flat: null, onSettled: settled });
+    const pane = () => result.current!;
+    const setCamera = vi.fn();
+    const invalidate = vi.fn();
+    act(() => pane().layer!.attach({ setCamera, invalidate }));
+    const contextless = document.createElement('canvas');
+    contextless.getContext = (() => null) as unknown as HTMLCanvasElement['getContext'];
+    (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = contextless;
+    act(() => pane().layer!.onFrame(FRAME));
+    const [v, width, height, principal] = setCamera.mock.calls.at(-1)!;
+    const drawn = cameraUniforms(v, [0, 0, 0], 260, width, height, principal);
+    const frame = { width: 800, height: 600, close: vi.fn() } as unknown as ImageBitmap;
+    act(() => pane().layer!.paint(frame, drawn));
+    expect(frame.close).toHaveBeenCalledOnce();
+    expect(invalidate).toHaveBeenCalledOnce();
+    expect(settled).not.toHaveBeenCalled();
+    // The same frame on a canvas that takes it is on screen, and settles.
+    (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
+    act(() =>
+      pane().layer!.paint(
+        { width: 800, height: 600, close: vi.fn() } as unknown as ImageBitmap,
+        drawn
+      )
+    );
+    expect(invalidate).toHaveBeenCalledOnce();
+    expect(settled).toHaveBeenCalledOnce();
   });
 
   describe('the orbit mode (D9), the views and the analytics', () => {
@@ -474,12 +673,20 @@ describe('useFoldPlacedPane', () => {
     it('turns as a turntable: however many drags, the table’s normal stays up and the eye never goes over a pole', () => {
       const { result } = render({ view: view('s1', '3d'), flat: null });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(FRAME));
       const orbit = result.current!.orbit()!;
       let x = 300;
       let y = 300;
-      for (const [dx, dy] of [[200, 0], [0, 400], [-500, -900], [80, 30], [0, 2000], [-300, -2500], [900, 120]] as const) {
+      for (const [dx, dy] of [
+        [200, 0],
+        [0, 400],
+        [-500, -900],
+        [80, 30],
+        [0, 2000],
+        [-300, -2500],
+        [900, 120],
+      ] as const) {
         act(() => {
           orbit.down(at(x, y));
           for (let k = 1; k <= 6; k += 1) orbit.move(at(x + (dx * k) / 6, y + (dy * k) / 6));
@@ -511,7 +718,9 @@ describe('useFoldPlacedPane', () => {
         expect(result.current!.verbs!.resetView()).toBe(true);
       });
       const reset = foldOrbitOf('fold-test')!;
-      (['yaw', 'pitch', 'roll'] as const).forEach((key) => expect(reset[key]).toBeCloseTo(defaultView[key], 9));
+      (['yaw', 'pitch', 'roll'] as const).forEach((key) =>
+        expect(reset[key]).toBeCloseTo(defaultView[key], 9)
+      );
     });
 
     it('keeps the camera on the paper that stayed from one answer of a fold’s angle to the next, through the commit and the next fold; a jump takes the state’s own', () => {
@@ -525,33 +734,62 @@ describe('useFoldPlacedPane', () => {
       session.snapshot = { sequence: { steps }, nodes: new Map() };
       /** A 3D scene whose mesh has a centroid and reach of its own: the flap that moved moves both. */
       const sceneAt = (centroid: Vec3, radius: number) => {
-        const render = { cell_points: [-200, 200, 0, 200, -200, 0, 2 * centroid[0], 0, 2 * centroid[2]] };
-        meshes.byRender.set(render, { mesh: { radius, center: [0, 0, 0] }, kind: 'material', kernel, centroid });
-        return { centroid, scene: { ...placedScene, spatial: { ...placedScene.spatial, render } } as unknown as FoldPlacedScene };
+        const render = {
+          cell_points: [-200, 200, 0, 200, -200, 0, 2 * centroid[0], 0, 2 * centroid[2]],
+        };
+        meshes.byRender.set(render, {
+          mesh: { radius, center: [0, 0, 0] },
+          kind: 'material',
+          kernel,
+          centroid,
+        });
+        return {
+          centroid,
+          scene: {
+            ...placedScene,
+            spatial: { ...placedScene.spatial, render },
+          } as unknown as FoldPlacedScene,
+        };
       };
       /** The state shown: an answer of the fold's angle on the step on screen, or the step itself. */
-      const shownAs = (cursor: string | null, angle: number | null, scene: FoldPlacedScene): FoldStateView => ({
+      const shownAs = (
+        cursor: string | null,
+        angle: number | null,
+        scene: FoldPlacedScene
+      ): FoldStateView => ({
         ...view(cursor, '3d'),
         placedScene: scene,
-        shown: { cursor, preview: angle === null ? null : { op: raise(angle), rebase: null }, report: null },
+        shown: {
+          cursor,
+          preview: angle === null ? null : { op: raise(angle), rebase: null },
+          report: null,
+        },
       });
       const { result, rerender } = render({ view: view(null, 'flat'), flat: flatPaper });
       const a84 = sceneAt([-60, 0, 90], 270);
       rerender({ view: shownAs(null, 84, a84.scene), flat: null });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(FRAME));
       // A corner of the half that stayed, on the table: where the camera the pane last asked for draws it.
       const corner: Vec3 = [-200, 200, 0];
       const cornerPx = (centroid: Vec3) => {
         const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
         const { center, radius } = result.current!.layer!.mesh;
-        const at = toSimBasis([corner[0] - centroid[0], corner[1] - centroid[1], corner[2] - centroid[2]]);
-        const { screen } = projectVertices(Float32Array.from(at), cameraUniforms(orbitView, center, radius, width, height, principal));
+        const at = toSimBasis([
+          corner[0] - centroid[0],
+          corner[1] - centroid[1],
+          corner[2] - centroid[2],
+        ]);
+        const { screen } = projectVertices(
+          Float32Array.from(at),
+          cameraUniforms(orbitView, center, radius, width, height, principal)
+        );
         return [screen[0]!, screen[1]!];
       };
       const first = cornerPx(a84.centroid);
-      const expectStill = (centroid: Vec3) => cornerPx(centroid).forEach((v, i) => expect(v).toBeCloseTo(first[i]!, 3));
+      const expectStill = (centroid: Vec3) =>
+        cornerPx(centroid).forEach((v, i) => expect(v).toBeCloseTo(first[i]!, 3));
       // Typed 45°: an answer of its own, its centroid and reach moved with the flap. The camera is the first's.
       const a45 = sceneAt([-30, 0, 60], 250);
       rerender({ view: shownAs(null, 45, a45.scene), flat: null });
@@ -568,7 +806,9 @@ describe('useFoldPlacedPane', () => {
       rerender({ view: shownAs('s2', null, s2.scene), flat: null });
       expectStill(s2.centroid);
       // The orbit was never touched: the paper did not move because the camera stood still.
-      expect(foldOrbitOf('fold-test')).toEqual(foldDefaultView({ axis: [0, 1, 0], seen: [-1, 0, 0], lean: [-1, 0, 0], raised: false }));
+      expect(foldOrbitOf('fold-test')).toEqual(
+        foldDefaultView({ axis: [0, 1, 0], seen: [-1, 0, 0], lean: [-1, 0, 0], raised: false })
+      );
       // A jump two steps on: the state's own frame, its paper where its own pivot puts it.
       const s4 = sceneAt([100, 0, 40], 240);
       rerender({ view: shownAs('s4', null, s4.scene), flat: null });
@@ -580,20 +820,51 @@ describe('useFoldPlacedPane', () => {
 
     it('never carries the camera’s frame into another model frame, past a flat state the pane keeps 3D either', () => {
       // s1's own re-base: its frame is not the sheet's, and a return to the sheet lands in the sheet's.
-      session.snapshot = { sequence: { steps: [{ id: 's1', parent: null, op: { ...book, angle: 90, on: [0.75, 0.5] } }] }, nodes: new Map([['s1', { rebase: REBASE }]]) };
+      session.snapshot = {
+        sequence: {
+          steps: [{ id: 's1', parent: null, op: { ...book, angle: 90, on: [0.75, 0.5] } }],
+        },
+        nodes: new Map([['s1', { rebase: REBASE }]]),
+      };
       const sceneAt = (centroid: Vec3, radius: number) => {
         const render = { cell_points: [-200, 200, 0, 200, -200, 0] };
-        meshes.byRender.set(render, { mesh: { radius, center: [0, 0, 0] }, kind: 'material', kernel, centroid });
-        return { ...placedScene, spatial: { ...placedScene.spatial, render } } as unknown as FoldPlacedScene;
+        meshes.byRender.set(render, {
+          mesh: { radius, center: [0, 0, 0] },
+          kind: 'material',
+          kernel,
+          centroid,
+        });
+        return {
+          ...placedScene,
+          spatial: { ...placedScene.spatial, render },
+        } as unknown as FoldPlacedScene;
       };
-      const back = (source: string): FoldReturnOp => ({ kind: 'unfold-to', target: null, source: { path: source, state: 'a', targetState: 'b' } });
-      const { result, rerender } = render({ view: { ...view('s1', '3d'), placedScene: sceneAt([-60, 0, 90], 270) }, flat: null });
+      const back = (source: string): FoldReturnOp => ({
+        kind: 'unfold-to',
+        target: null,
+        source: { path: source, state: 'a', targetState: 'b' },
+      });
+      const { result, rerender } = render({
+        view: { ...view('s1', '3d'), placedScene: sceneAt([-60, 0, 90], 270) },
+        flat: null,
+      });
       expect(result.current!.layer!.mesh.radius).toBe(270);
       // A preview back to the sheet, flat, the pane kept 3D: across s1's re-base.
-      rerender({ view: { ...view('s1', 'flat'), placed: true, shown: { cursor: 's1', preview: { op: back('p1'), rebase: null }, report: null } }, flat: flatPaper });
+      rerender({
+        view: {
+          ...view('s1', 'flat'),
+          placed: true,
+          shown: { cursor: 's1', preview: { op: back('p1'), rebase: null }, report: null },
+        },
+        flat: flatPaper,
+      });
       // Another preview back to the sheet, 3D: one fold from the last, in the same frame, but not in the first's.
       rerender({
-        view: { ...view('s1', '3d'), placedScene: sceneAt([30, 0, 20], 240), shown: { cursor: 's1', preview: { op: back('p2'), rebase: null }, report: null } },
+        view: {
+          ...view('s1', '3d'),
+          placedScene: sceneAt([30, 0, 20], 240),
+          shown: { cursor: 's1', preview: { op: back('p2'), rebase: null }, report: null },
+        },
         flat: null,
       });
       expect(result.current!.layer!.mesh.center).toEqual([0, 0, 0]);
@@ -601,7 +872,10 @@ describe('useFoldPlacedPane', () => {
     });
 
     it('keeps for the sequence the turntable view a re-base is followed on to, once the camera has turned to it', () => {
-      session.snapshot = { sequence: { steps: STEPS }, nodes: new Map([['s2', { rebase: REBASE }]]) };
+      session.snapshot = {
+        sequence: { steps: STEPS },
+        nodes: new Map([['s2', { rebase: REBASE }]]),
+      };
       const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
       act(() => result.current!.layer!.onFrame(FRAME));
       const before = foldOrbitOf('fold-test')!;
@@ -612,18 +886,25 @@ describe('useFoldPlacedPane', () => {
       // Kept as the view it turned to, the same eye, nothing rolled: what the next entry into 3D turns to.
       const kept = foldOrbitOf('fold-test')!;
       const upright = foldTurntableAngles(picture);
-      (['yaw', 'pitch', 'roll'] as const).forEach((key) => expect(kept[key]).toBeCloseTo(upright[key], 12));
+      (['yaw', 'pitch', 'roll'] as const).forEach((key) =>
+        expect(kept[key]).toBeCloseTo(upright[key], 12)
+      );
       expect(kept.roll).toBe(0);
     });
 
     it('follows the re-base the session holds for a step when it goes back to 2D: the flat picture eases from where the re-base leaves it', () => {
-      session.snapshot = { sequence: { steps: STEPS }, nodes: new Map([['s2', { rebase: REBASE }]]) };
+      session.snapshot = {
+        sequence: { steps: STEPS },
+        nodes: new Map([['s2', { rebase: REBASE }]]),
+      };
       // The top view kept: with no re-base there would be nothing to ease.
       setFoldOrbit('fold-test', FOLD_TOP_VIEW);
       const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
       const shows = pictureShows(result.current!);
       rerender({ view: view('s2', 'flat'), flat: flatPaper });
-      expect(shows.some((shown) => shown !== null && /^matrix3d\(/.test(shown.transform))).toBe(true);
+      expect(shows.some((shown) => shown !== null && /^matrix3d\(/.test(shown.transform))).toBe(
+        true
+      );
       // Eased to the top view, the flat painter carries on with the picture as drawn.
       expect(shows.at(-1)).toBeNull();
       expect(result.current!.placed).toBe(false);
@@ -632,18 +913,38 @@ describe('useFoldPlacedPane', () => {
     it('settles the picks’ frame on the frame drawn at the camera asked for: never on pan or zoom, anew once an orbit settles, the overlays hidden between', () => {
       const settled = vi.fn();
       // The tool's tint, cut at a fold's line: on the mesh, so it stays on through every turn below.
-      const fills: SpatialFaceFills = [{ faces: [0], color: [0, 0, 1], mix: 0.3, clip: [1, 0, 0, 0] }];
-      const { result } = render({ view: view('s1', '3d'), flat: null, onSettled: settled, faceFills: fills });
+      const fills: SpatialFaceFills = [
+        { faces: [0], color: [0, 0, 1], mix: 0.3, clip: [1, 0, 0, 0] },
+      ];
+      const { result } = render({
+        view: view('s1', '3d'),
+        flat: null,
+        onSettled: settled,
+        faceFills: fills,
+      });
       const pane = () => result.current!;
-      const asked: { view: OrbitView; width: number; height: number; principal: readonly [number, number] }[] = [];
-      act(() => pane().layer!.attach({ setCamera: (view, width, height, principal) => asked.push({ view, width, height, principal: principal ?? [0, 0] }) }));
+      const asked: {
+        view: OrbitView;
+        width: number;
+        height: number;
+        principal: readonly [number, number];
+      }[] = [];
+      act(() =>
+        pane().layer!.attach({
+          setCamera: (view, width, height, principal) =>
+            asked.push({ view, width, height, principal: principal ?? [0, 0] }),
+          invalidate: () => undefined,
+        })
+      );
       // The frame the worker draws: the camera last asked for, or an older one still on its way.
-      (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+      (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current =
+        paperCanvas();
       const drawnAt = (k: number) => {
         const { view: v, width, height, principal } = asked.at(k)!;
         return cameraUniforms(v, [0, 0, 0], 260, width, height, principal);
       };
-      const bitmap = () => ({ width: 800, height: 600, close: () => undefined }) as unknown as ImageBitmap;
+      const bitmap = () =>
+        ({ width: 800, height: 600, close: () => undefined }) as unknown as ImageBitmap;
       const draw = (camera: CameraUniforms) => act(() => pane().layer!.paint(bitmap(), camera));
       act(() => pane().layer!.onFrame(FRAME));
       draw(drawnAt(-1));
@@ -653,7 +954,12 @@ describe('useFoldPlacedPane', () => {
       expect(pane().turning).toBe(false);
       expect(pane().layer!.fills).toBe(fills);
       // Pan and zoom move the picture with the pane's frame: the frame the picks were placed at holds.
-      act(() => pane().layer!.onFrame({ ...FRAME, view: { origin: [470, 260], ex: [640, 0], ey: [0, -640] } }));
+      act(() =>
+        pane().layer!.onFrame({
+          ...FRAME,
+          view: { origin: [470, 260], ex: [640, 0], ey: [0, -640] },
+        })
+      );
       draw(drawnAt(-1));
       expect(settled).toHaveBeenCalledTimes(1);
       // A turn: while the frame on screen is still the settled one, the overlays placed on it hold; a frame
@@ -666,7 +972,9 @@ describe('useFoldPlacedPane', () => {
       expect(pane().turning).toBe(false);
       expect(settled).toHaveBeenCalledTimes(1);
       const { view: last, width, height, principal } = asked.at(-1)!;
-      draw(cameraUniforms({ ...last, yaw: last.yaw + 0.3 }, [0, 0, 0], 260, width, height, principal));
+      draw(
+        cameraUniforms({ ...last, yaw: last.yaw + 0.3 }, [0, 0, 0], 260, width, height, principal)
+      );
       expect(pane().turning).toBe(true);
       expect(settled).toHaveBeenCalledTimes(1);
       // The overlays hide while the camera turns; the tint on the mesh stays, and turns with it.
@@ -696,14 +1004,28 @@ describe('useFoldPlacedPane', () => {
     it('tells a listener that comes in late the frame on screen: the tools, when a posed preview lets go of the frame its step shows', () => {
       const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
       const pane = () => result.current!;
-      const asked: { view: OrbitView; width: number; height: number; principal: readonly [number, number] }[] = [];
-      act(() => pane().layer!.attach({ setCamera: (v, width, height, principal) => asked.push({ view: v, width, height, principal: principal ?? [0, 0] }) }));
-      (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+      const asked: {
+        view: OrbitView;
+        width: number;
+        height: number;
+        principal: readonly [number, number];
+      }[] = [];
+      act(() =>
+        pane().layer!.attach({
+          setCamera: (v, width, height, principal) =>
+            asked.push({ view: v, width, height, principal: principal ?? [0, 0] }),
+          invalidate: () => undefined,
+        })
+      );
+      (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current =
+        paperCanvas();
       act(() => pane().layer!.onFrame(FRAME));
       const { view: v, width, height, principal } = asked.at(-1)!;
       const bitmap = { width: 800, height: 600, close: () => undefined } as unknown as ImageBitmap;
       // The frame settles while no one listens (a posed preview holds the tools' frame back).
-      act(() => pane().layer!.paint(bitmap, cameraUniforms(v, [0, 0, 0], 260, width, height, principal)));
+      act(() =>
+        pane().layer!.paint(bitmap, cameraUniforms(v, [0, 0, 0], 260, width, height, principal))
+      );
       const onScreen = pane().settled;
       expect(onScreen).not.toBeNull();
       // The tools listen again, the camera unmoved: they are told that frame at once.
@@ -729,9 +1051,19 @@ describe('useFoldPlacedPane', () => {
 
   describe('drawing it all: the spread, the main-thread picture, Turn over and Rotate, Face this paper', () => {
     const KERNEL = kernel as unknown as FoldKernelFrame;
-    const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'paper3d', '__fixtures__', 'material');
+    const FIXTURES = join(
+      dirname(fileURLToPath(import.meta.url)),
+      '..',
+      '..',
+      '..',
+      'paper3d',
+      '__fixtures__',
+      'material'
+    );
     const model = (name: string) =>
-      JSON.parse(readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')) as OristudioCpFolded3dRenderModel;
+      JSON.parse(
+        readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')
+      ) as OristudioCpFolded3dRenderModel;
     /** A 3D view of a real render model, its mesh handed to the hook as `foldPlacedMesh` would build it. */
     function realState(name: string, kind: 'material' | 'skins' = 'material') {
       const render = model(name);
@@ -741,7 +1073,10 @@ describe('useFoldPlacedPane', () => {
       if (skins.kind !== 'mesh') throw new Error('no skins mesh');
       const mesh = kind === 'material' ? rest : skins.mesh;
       meshes.built = { mesh, kind, kernel, centroid: modelCentroid(render) };
-      const scene = { ...placedScene, spatial: { ...placedScene.spatial, render } } as unknown as FoldPlacedScene;
+      const scene = {
+        ...placedScene,
+        spatial: { ...placedScene.spatial, render },
+      } as unknown as FoldPlacedScene;
       const at3d: FoldStateView = { ...view('s1', '3d'), placedScene: scene };
       return { render, prepared, rest, skins: skins.mesh, mesh, view: at3d };
     }
@@ -749,14 +1084,23 @@ describe('useFoldPlacedPane', () => {
     const frameAt = (x: number, y: number) => {
       const s = 500 / FOLD_USER_PER_UNIT;
       return {
-        view: { origin: [x, y] as [number, number], ex: [500, 0] as [number, number], ey: [0, -500] as [number, number] },
-        userView: { origin: [x, y] as [number, number], ex: [s, 0] as [number, number], ey: [0, s] as [number, number] },
+        view: {
+          origin: [x, y] as [number, number],
+          ex: [500, 0] as [number, number],
+          ey: [0, -500] as [number, number],
+        },
+        userView: {
+          origin: [x, y] as [number, number],
+          ex: [s, 0] as [number, number],
+          ey: [0, s] as [number, number],
+        },
         viewport: { width: 800, height: 600, dpr: 2 },
         widthPx: 1,
       };
     };
     /** An animation frame passing, with what it runs. */
-    const nextFrame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done, 0))));
+    const nextFrame = () =>
+      act(() => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done, 0))));
     const toDevice = (frame: ReturnType<typeof frameAt>, [x, y]: readonly number[]) => [
       frame.userView.origin[0] + x! * frame.userView.ex[0] + y! * frame.userView.ey[0],
       frame.userView.origin[1] + x! * frame.userView.ex[1] + y! * frame.userView.ey[1],
@@ -765,14 +1109,35 @@ describe('useFoldPlacedPane', () => {
     function gpuCamera(mesh: Folded3dMesh, frame: ReturnType<typeof frameAt>, home = IDENTITY) {
       const angles = foldOrbitOf('fold-test')!;
       const pivot = foldMeshPivot(meshes.built as Parameters<typeof foldMeshPivot>[0], home);
-      const request = foldPlacedCamera(frame, pivot, foldOrbitView(angles, foldHomeOrient(home, KERNEL)));
-      return drawnCamera({ view: request.view, center: mesh.center, radius: mesh.radius, width: request.width, height: request.height, principal: request.principal }, request.width, request.height);
+      const request = foldPlacedCamera(
+        frame,
+        pivot,
+        foldOrbitView(angles, foldHomeOrient(home, KERNEL))
+      );
+      return drawnCamera(
+        {
+          view: request.view,
+          center: mesh.center,
+          radius: mesh.radius,
+          width: request.width,
+          height: request.height,
+          principal: request.principal,
+        },
+        request.width,
+        request.height
+      );
     }
     /**
      * Every unclipped triangle of the picture's paper, in device px, against the GPU path's projection of its
      * corners (`projectVertices`, the shader's CPU mirror, in Float32: hence a thousandth of a px).
      */
-    function expectSameGeometry(scene: PaperScene, frame: ReturnType<typeof frameAt>, positions: Float32Array, indices: Uint32Array | number[], camera: CameraUniforms) {
+    function expectSameGeometry(
+      scene: PaperScene,
+      frame: ReturnType<typeof frameAt>,
+      positions: Float32Array,
+      indices: Uint32Array | number[],
+      camera: CameraUniforms
+    ) {
       const { screen } = projectVertices(positions, camera);
       const triangles = scene.items.filter((item) => item.kind === 'face' && item.hidden);
       expect(triangles.length).toBe(indices.length / 3);
@@ -837,11 +1202,22 @@ describe('useFoldPlacedPane', () => {
       const frame = frameAt(400, 300);
       const { result, rerender } = render({ view: state.view, flat: null });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(frame));
       // The camera the GPU path asks the worker for is the one rebuilt here.
       const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
-      const asked = drawnCamera({ view: orbitView, center: state.rest.center, radius: state.rest.radius, width, height, principal }, width, height);
+      const asked = drawnCamera(
+        {
+          view: orbitView,
+          center: state.rest.center,
+          radius: state.rest.radius,
+          width,
+          height,
+          principal,
+        },
+        width,
+        height
+      );
       const camera = gpuCamera(state.rest, frame);
       expect(camera).toEqual(asked);
       // No GPU: the same state is the core's vector scene, in user space, which the pane paints.
@@ -851,19 +1227,37 @@ describe('useFoldPlacedPane', () => {
       expect(layer.drawer).toBe('cpu');
       const shown = layer.cpu.shown();
       expect(shown?.scene).not.toBeNull();
-      expectSameGeometry(shown!.scene!, frame, state.rest.positions, state.rest.topology.faceIndices, camera);
+      expectSameGeometry(
+        shown!.scene!,
+        frame,
+        state.rest.positions,
+        state.rest.topology.faceIndices,
+        camera
+      );
       // A pan or a zoom moves user space with the picture: nothing is rebuilt, and it lands where the GPU would draw it.
       const panned = frameAt(310, 420);
       act(() => layer.onFrame(panned));
       expect(layer.cpu.shown()).toBe(shown);
-      expectSameGeometry(shown!.scene!, panned, state.rest.positions, state.rest.topology.faceIndices, gpuCamera(state.rest, panned));
+      expectSameGeometry(
+        shown!.scene!,
+        panned,
+        state.rest.positions,
+        state.rest.topology.faceIndices,
+        gpuCamera(state.rest, panned)
+      );
       // An orbit is a new picture: at once, or at the next frame when one was built less than a frame ago.
       act(() => {
         result.current!.verbs!.topView();
       });
       await nextFrame();
       expect(layer.cpu.shown()).not.toBe(shown);
-      expectSameGeometry(layer.cpu.shown()!.scene!, panned, state.rest.positions, state.rest.topology.faceIndices, gpuCamera(state.rest, panned));
+      expectSameGeometry(
+        layer.cpu.shown()!.scene!,
+        panned,
+        state.rest.positions,
+        state.rest.topology.faceIndices,
+        gpuCamera(state.rest, panned)
+      );
     });
 
     it('draws a model turned over on the pane’s own canvas about its turned home camera, though the kept orbit’s angles are the same', async () => {
@@ -889,7 +1283,13 @@ describe('useFoldPlacedPane', () => {
       expect(foldOrbitOf('fold-test')).toEqual({ yaw: 0.6, pitch: -0.5, roll: 0.1 });
       const after = result.current!.layer!.cpu.shown();
       expect(after).not.toBe(before);
-      expectSameGeometry(after!.scene!, frame, state.rest.positions, state.rest.topology.faceIndices, gpuCamera(state.rest, frame, flippedHome));
+      expectSameGeometry(
+        after!.scene!,
+        frame,
+        state.rest.positions,
+        state.rest.topology.faceIndices,
+        gpuCamera(state.rest, frame, flippedHome)
+      );
     });
 
     it('builds the main-thread picture at most once a frame while a drag turns the model, at the newest orbit', async () => {
@@ -915,7 +1315,13 @@ describe('useFoldPlacedPane', () => {
         orbit.up(at(208, 148));
       });
       stop();
-      expectSameGeometry(layer.cpu.shown()!.scene!, frame, state.rest.positions, state.rest.topology.faceIndices, gpuCamera(state.rest, frame));
+      expectSameGeometry(
+        layer.cpu.shown()!.scene!,
+        frame,
+        state.rest.positions,
+        state.rest.topology.faceIndices,
+        gpuCamera(state.rest, frame)
+      );
     });
 
     it('settles the picks’ frame on the pane’s own picture where the worker cannot draw: at its camera, not on pan or zoom, anew once a drag lets go', async () => {
@@ -924,7 +1330,12 @@ describe('useFoldPlacedPane', () => {
       setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0.1 });
       const fills: SpatialFaceFills = [{ faces: [0], color: [0, 0, 0], mix: 0.35 }];
       const settled = vi.fn();
-      const { result } = render({ view: state.view, flat: null, onSettled: settled, faceFills: fills });
+      const { result } = render({
+        view: state.view,
+        flat: null,
+        onSettled: settled,
+        faceFills: fills,
+      });
       const layer = () => result.current!.layer!;
       expect(layer().drawer).toBe('cpu');
       // Nothing drawn yet: no settled frame, and no fills over a picture the picks cannot read.
@@ -966,19 +1377,32 @@ describe('useFoldPlacedPane', () => {
       setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0.1 });
       const faceCount = state.rest.spatial!.ranges.length;
       // A fold's moving side, cut at its line: the plane x = 0 at rest, through the model's centre.
-      const tint = { faces: Array.from({ length: faceCount }, (_, face) => face), color: [0, 0, 1] as const, mix: 0.3, clip: [1, 0, 0, 0] as const };
+      const tint = {
+        faces: Array.from({ length: faceCount }, (_, face) => face),
+        color: [0, 0, 1] as const,
+        mix: 0.3,
+        clip: [1, 0, 0, 0] as const,
+      };
       const { result, rerender } = render({ view: state.view, flat: null, faceFills: [tint] });
       const layer = () => result.current!.layer!;
       const frame = frameAt(400, 300);
       act(() => layer().onFrame(frame));
       await nextFrame();
-      const clippedOf = (scene: PaperScene) => scene.items.filter((item) => item.kind === 'face' && item.clipped === true);
+      const clippedOf = (scene: PaperScene) =>
+        scene.items.filter((item) => item.kind === 'face' && item.clipped === true);
       /** The picture the builder makes at the camera the pane has now, cut at `planes`. */
       const expected = (planes: readonly (readonly number[] | undefined)[]) =>
-        foldPlacedCpuScene(state.rest, state.render, gpuCamera(state.rest, frame), frame.userView, DEFAULT_PAPER_STYLE, {
-          rest: state.rest.positions,
-          planes: planes as readonly [number, number, number, number][],
-        });
+        foldPlacedCpuScene(
+          state.rest,
+          state.render,
+          gpuCamera(state.rest, frame),
+          frame.userView,
+          DEFAULT_PAPER_STYLE,
+          {
+            rest: state.rest.positions,
+            planes: planes as readonly [number, number, number, number][],
+          }
+        );
       const planes = Array.from({ length: faceCount }, () => tint.clip);
       const first = layer().cpu.shown()!.scene!;
       expect(clippedOf(first).length).toBeGreaterThan(0);
@@ -1010,7 +1434,9 @@ describe('useFoldPlacedPane', () => {
       rerender({ view: state.view, flat: null, faceFills: [moved] });
       await nextFrame();
       expect(layer().cpu.shown()).not.toBe(shown);
-      expect(clippedOf(layer().cpu.shown()!.scene!)).toEqual(clippedOf(expected(planes.map(() => moved.clip))));
+      expect(clippedOf(layer().cpu.shown()!.scene!)).toEqual(
+        clippedOf(expected(planes.map(() => moved.clip)))
+      );
     });
 
     it('spreads a 3D state’s layers as the step says: the rest mesh, then the spread mesh when its solve lands, posed by a uniform (D17)', () => {
@@ -1021,9 +1447,17 @@ describe('useFoldPlacedPane', () => {
         constraint_residual: 0,
         mean_gap: 0.1,
         max_order_violation: 0,
-        displacements: state.prepared.source.positions.map((_, i) => [0.01 * (i % 5), -0.02 * (i % 3), 0.015]),
+        displacements: state.prepared.source.positions.map((_, i) => [
+          0.01 * (i % 5),
+          -0.02 * (i % 3),
+          0.015,
+        ]),
       };
-      const spreadMesh = spatialBaseMesh(state.render, state.view.placedScene!.spatial.aux_lines, solution);
+      const spreadMesh = spatialBaseMesh(
+        state.render,
+        state.view.placedScene!.spatial.aux_lines,
+        solution
+      );
       setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0 });
       const { result, rerender } = render({ view: state.view, flat: null, spread: 0 });
       expect(result.current!.layer!.mesh).toBe(state.rest);
@@ -1053,8 +1487,17 @@ describe('useFoldPlacedPane', () => {
       rerender({ view: state.view, flat: null, spread: 1.2 });
       const frame = frameAt(400, 300);
       act(() => result.current!.layer!.onFrame(frame));
-      const posed = Float32Array.from(spreadMesh.positions, (v, i) => v + 1.2 * spreadMesh.displacement![i]!);
-      expectSameGeometry(result.current!.layer!.cpu.shown()!.scene!, frame, posed, spreadMesh.topology.faceIndices, gpuCamera(spreadMesh, frame));
+      const posed = Float32Array.from(
+        spreadMesh.positions,
+        (v, i) => v + 1.2 * spreadMesh.displacement![i]!
+      );
+      expectSameGeometry(
+        result.current!.layer!.cpu.shown()!.scene!,
+        frame,
+        posed,
+        spreadMesh.topology.faceIndices,
+        gpuCamera(spreadMesh, frame)
+      );
     });
 
     it('settles the picks’ frame on the mesh as it is drawn: the spread mesh posed at the spread drawn, anew when the spread moves it', () => {
@@ -1065,28 +1508,52 @@ describe('useFoldPlacedPane', () => {
         constraint_residual: 0,
         mean_gap: 0.1,
         max_order_violation: 0,
-        displacements: state.prepared.source.positions.map((_, i) => [0.01 * (i % 5), -0.02 * (i % 3), 0.015]),
+        displacements: state.prepared.source.positions.map((_, i) => [
+          0.01 * (i % 5),
+          -0.02 * (i % 3),
+          0.015,
+        ]),
       });
       solve.mesh = spreadMesh;
       setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0 });
       const settled = vi.fn();
-      const { result, rerender } = render({ view: state.view, flat: null, spread: 1.2, onSettled: settled });
+      const { result, rerender } = render({
+        view: state.view,
+        flat: null,
+        spread: 1.2,
+        onSettled: settled,
+      });
       const frame = frameAt(400, 300);
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(frame));
       // The worker's frame at the camera last asked for.
       const paintAsked = () => {
         const layer = result.current!.layer!;
-        (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+        (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
         const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
-        const camera = drawnCamera({ view: orbitView, center: spreadMesh.center, radius: spreadMesh.radius, width, height, principal }, width, height);
-        act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
+        const camera = drawnCamera(
+          {
+            view: orbitView,
+            center: spreadMesh.center,
+            radius: spreadMesh.radius,
+            width,
+            height,
+            principal,
+          },
+          width,
+          height
+        );
+        act(() =>
+          layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera)
+        );
       };
-      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
       paintAsked();
       expect(result.current!.layer!.mesh).toBe(spreadMesh);
-      const posed = Float32Array.from(spreadMesh.positions, (v, i) => v + 1.2 * spreadMesh.displacement![i]!);
+      const posed = Float32Array.from(
+        spreadMesh.positions,
+        (v, i) => v + 1.2 * spreadMesh.displacement![i]!
+      );
       expect(result.current!.settled!.mesh.positions).toEqual(posed);
       expect(result.current!.settled!.built).toBe(meshes.built);
       // Spread layers off: the same mesh, at rest, settles anew at the same camera.
@@ -1095,7 +1562,6 @@ describe('useFoldPlacedPane', () => {
       paintAsked();
       expect(settled.mock.calls.length).toBe(before + 1);
       expect(result.current!.settled!.mesh).toBe(spreadMesh);
-      context.mockRestore();
     });
 
     it('lays the picks’ face fills over the spread mesh too: the state’s own faces, vertex for vertex', () => {
@@ -1111,18 +1577,29 @@ describe('useFoldPlacedPane', () => {
       const fills: SpatialFaceFills = [{ faces: [1], color: [0, 0, 0], mix: 0.35 }];
       const { result } = render({ view: state.view, flat: null, spread: 1, faceFills: fills });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(frameAt(400, 300)));
       const layer = result.current!.layer!;
       expect(layer.mesh).toBe(solve.mesh);
-      (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
-      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+      (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
       const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
-      const camera = drawnCamera({ view: orbitView, center: layer.mesh.center, radius: layer.mesh.radius, width, height, principal }, width, height);
-      act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
+      const camera = drawnCamera(
+        {
+          view: orbitView,
+          center: layer.mesh.center,
+          radius: layer.mesh.radius,
+          width,
+          height,
+          principal,
+        },
+        width,
+        height
+      );
+      act(() =>
+        layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera)
+      );
       expect(result.current!.settled).not.toBeNull();
       expect(result.current!.layer!.fills).toBe(fills);
-      context.mockRestore();
     });
 
     it('lays the picks’ face fills over the skins fallback once its frame settles, as over the material mesh', () => {
@@ -1130,22 +1607,33 @@ describe('useFoldPlacedPane', () => {
       const fills: SpatialFaceFills = [{ faces: [1], color: [0, 0, 0], mix: 0.35 }];
       const { result } = render({ view: state.view, flat: null, faceFills: fills });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(frameAt(400, 300)));
       const layer = result.current!.layer!;
       expect(layer.mesh).toBe(state.skins);
       // No fills over a picture the picks cannot read yet.
       expect(layer.fills).toBeNull();
-      (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
-      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+      (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
       const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
-      const camera = drawnCamera({ view: orbitView, center: layer.mesh.center, radius: layer.mesh.radius, width, height, principal }, width, height);
-      act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
+      const camera = drawnCamera(
+        {
+          view: orbitView,
+          center: layer.mesh.center,
+          radius: layer.mesh.radius,
+          width,
+          height,
+          principal,
+        },
+        width,
+        height
+      );
+      act(() =>
+        layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera)
+      );
       expect(result.current!.settled).not.toBeNull();
       // The runtime tints the skins by these faces (`skinsFaceFills.ts`), which the skins mesh's runs name.
       expect(result.current!.layer!.fills).toBe(fills);
       expect([...state.skins.faceRuns!.face]).toContain(1);
-      context.mockRestore();
     });
 
     it('says a 3D state the skins fallback draws cannot spread, and asks for no solve', () => {
@@ -1161,16 +1649,23 @@ describe('useFoldPlacedPane', () => {
       setFoldOrbit('fold-test', kept);
       const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(FRAME));
       const [before, width, height, principalBefore] = setCamera.mock.calls.at(-1)!;
-      window.matchMedia = ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
-      const turned: FoldStateView = { ...view('s5', '3d'), summary: { ...summary(true), view: { flipped: true, rotation: 0 } } };
+      window.matchMedia = ((query: string) => ({
+        matches: false,
+        media: query,
+      })) as unknown as typeof window.matchMedia;
+      const turned: FoldStateView = {
+        ...view('s5', '3d'),
+        summary: { ...summary(true), view: { flipped: true, rotation: 0 } },
+      };
       const calls = setCamera.mock.calls.length;
       rerender({ view: turned, flat: null });
       // The first frame of the turn shows the model as it was: the same rotation on screen, the pivot where it was.
       const [start, , , principalStart] = setCamera.mock.calls[calls]!;
-      const rotationOf = (v: typeof before) => cameraUniforms(v, [0, 0, 0], 260, width, height).rotation;
+      const rotationOf = (v: typeof before) =>
+        cameraUniforms(v, [0, 0, 0], 260, width, height).rotation;
       rotationOf(start).forEach((value, i) => expect(value).toBeCloseTo(rotationOf(before)[i]!, 9));
       expect(principalStart[0]).toBeCloseTo(principalBefore[0], 9);
       expect(principalStart[1]).toBeCloseTo(principalBefore[1], 9);
@@ -1183,8 +1678,12 @@ describe('useFoldPlacedPane', () => {
       expect(foldOrbitOf('fold-test')).toEqual(kept);
       // Turned over: the same orbit about the turned-over home camera, so the model is seen from its other side.
       const turnedOrient = foldHomeOrient(foldHomeRotation({ flipped: true, rotation: 0 }), KERNEL);
-      (end.orient as number[]).forEach((value, i) => expect(value).toBeCloseTo(turnedOrient[i]!, 12));
-      const moved = rotationOf(end).some((value, i) => Math.abs(value - rotationOf(before)[i]!) > 0.1);
+      (end.orient as number[]).forEach((value, i) =>
+        expect(value).toBeCloseTo(turnedOrient[i]!, 12)
+      );
+      const moved = rotationOf(end).some(
+        (value, i) => Math.abs(value - rotationOf(before)[i]!) > 0.1
+      );
       expect(moved).toBe(true);
       // One turn about one axis: frame by frame the camera goes no further round than the half turn
       // from the first picture to the last, where easing yaw, pitch and roll apart swings about a quarter further.
@@ -1192,7 +1691,9 @@ describe('useFoldPlacedPane', () => {
         Math.acos(Math.min(1, Math.max(-1, (a.reduce((sum, v, i) => sum + v * b[i]!, 0) - 1) / 2)));
       const frames = setCamera.mock.calls.slice(calls).map(([orbitView]) => rotationOf(orbitView));
       expect(frames.length).toBeGreaterThanOrEqual(4);
-      const travelled = frames.slice(1).reduce((sum, rotation, i) => sum + between(frames[i]!, rotation), 0);
+      const travelled = frames
+        .slice(1)
+        .reduce((sum, rotation, i) => sum + between(frames[i]!, rotation), 0);
       const direct = between(frames[0]!, frames.at(-1)!);
       expect(direct).toBeCloseTo(Math.PI, 4);
       expect(travelled).toBeLessThan(direct + 1e-3);
@@ -1214,23 +1715,37 @@ describe('useFoldPlacedPane', () => {
     it('hides the picks’ overlays while Turn over turns the model, and settles their frame on the turned model when it lands', async () => {
       setFoldOrbit('fold-test', { yaw: 0.7, pitch: -0.6, roll: 0 });
       const settled = vi.fn();
-      const { result, rerender } = render({ view: view('s1', '3d'), flat: null, onSettled: settled });
+      const { result, rerender } = render({
+        view: view('s1', '3d'),
+        flat: null,
+        onSettled: settled,
+      });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(FRAME));
       // The worker's frame at the camera last asked for.
       const paintAsked = () => {
         const layer = result.current!.layer!;
-        (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+        (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
         const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
-        act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, cameraUniforms(orbitView, [0, 0, 0], 260, width, height, principal)));
+        act(() =>
+          layer.paint(
+            { width, height, close: () => undefined } as unknown as ImageBitmap,
+            cameraUniforms(orbitView, [0, 0, 0], 260, width, height, principal)
+          )
+        );
         return orbitView as OrbitView;
       };
-      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
       paintAsked();
       expect(settled).toHaveBeenCalledTimes(1);
-      window.matchMedia = ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
-      const turned: FoldStateView = { ...view('s5', '3d'), summary: { ...summary(true), view: { flipped: true, rotation: 0 } } };
+      window.matchMedia = ((query: string) => ({
+        matches: false,
+        media: query,
+      })) as unknown as typeof window.matchMedia;
+      const turned: FoldStateView = {
+        ...view('s5', '3d'),
+        summary: { ...summary(true), view: { flipped: true, rotation: 0 } },
+      };
       rerender({ view: turned, flat: null, onSettled: settled });
       // Part way round: the overlays placed on the last frame hide, and nothing settles.
       await act(() => new Promise((done) => setTimeout(done, 110)));
@@ -1242,8 +1757,9 @@ describe('useFoldPlacedPane', () => {
       const end = paintAsked();
       expect(result.current!.turning).toBe(false);
       expect(settled).toHaveBeenCalledTimes(2);
-      expect(result.current!.settled!.camera.rotation).toEqual(cameraUniforms(end, [0, 0, 0], 260, 800, 600).rotation);
-      context.mockRestore();
+      expect(result.current!.settled!.camera.rotation).toEqual(
+        cameraUniforms(end, [0, 0, 0], 260, 800, 600).rotation
+      );
     });
 
     it('faces the paper as it is drawn, spread included: a point only the spread paper covers', async () => {
@@ -1269,10 +1785,26 @@ describe('useFoldPlacedPane', () => {
       const frame = frameAt(400, 300);
       act(() => layer.onFrame(frame));
       const camera = gpuCamera(spreadMesh, frame);
-      const posed = { ...spreadMesh, positions: Float32Array.from(spreadMesh.positions, (v, i) => v + spreadMesh.displacement![i]!) };
+      const posed = {
+        ...spreadMesh,
+        positions: Float32Array.from(
+          spreadMesh.positions,
+          (v, i) => v + spreadMesh.displacement![i]!
+        ),
+      };
       // The pane's canvas, 400 × 300 CSS px over the 800 × 600 device px frame.
       const surface = document.createElement('canvas');
-      surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300, x: 0, y: 0, toJSON: () => ({}) });
+      surface.getBoundingClientRect = () => ({
+        left: 0,
+        top: 0,
+        width: 400,
+        height: 300,
+        right: 400,
+        bottom: 300,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
       act(() => result.current!.onCanvas(surface));
       let hit: { face: number } | null = null;
       let client = { x: 0, y: 0 };
@@ -1286,7 +1818,9 @@ describe('useFoldPlacedPane', () => {
         }
       }
       expect(hit).not.toBeNull();
-      surface.dispatchEvent(new MouseEvent('pointermove', { clientX: client.x, clientY: client.y }));
+      surface.dispatchEvent(
+        new MouseEvent('pointermove', { clientX: client.x, clientY: client.y })
+      );
       let faced = false;
       act(() => {
         faced = result.current!.verbs!.facePaper();
@@ -1294,7 +1828,14 @@ describe('useFoldPlacedPane', () => {
       expect(faced).toBe(true);
       await nextFrame();
       const n = state.render.face_normals;
-      const normal = applyMat3(IDENTITY, kernelDirectionToModel(KERNEL, [n[hit!.face * 3]!, n[hit!.face * 3 + 1]!, n[hit!.face * 3 + 2]!]));
+      const normal = applyMat3(
+        IDENTITY,
+        kernelDirectionToModel(KERNEL, [
+          n[hit!.face * 3]!,
+          n[hit!.face * 3 + 1]!,
+          n[hit!.face * 3 + 2]!,
+        ])
+      );
       expect(Math.abs(dot(foldEyeDirection(foldOrbitOf('fold-test')!), normal))).toBeCloseTo(1, 6);
     });
 
@@ -1302,20 +1843,42 @@ describe('useFoldPlacedPane', () => {
       const state = realState('hinge_90', 'skins');
       setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0 });
       const { result } = render({ view: state.view, flat: null });
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
       const layer = result.current!.layer!;
       const frame = frameAt(400, 300);
       const setCamera = vi.fn();
-      act(() => layer.attach({ setCamera }));
+      act(() => layer.attach({ setCamera, invalidate: () => undefined }));
       act(() => layer.onFrame(frame));
       const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
-      const camera = drawnCamera({ view: orbitView, center: state.skins.center, radius: state.skins.radius, width, height, principal }, width, height);
+      const camera = drawnCamera(
+        {
+          view: orbitView,
+          center: state.skins.center,
+          radius: state.skins.radius,
+          width,
+          height,
+          principal,
+        },
+        width,
+        height
+      );
       // The frame on screen: the GPU's bitmap and the camera it drew with.
-      (layer.canvasRef as { current: HTMLCanvasElement | null }).current = document.createElement('canvas');
-      act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
+      (layer.canvasRef as { current: HTMLCanvasElement | null }).current = paperCanvas();
+      act(() =>
+        layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera)
+      );
       // The pane's canvas, 400 × 300 CSS px over the 800 × 600 device px frame, and a pointer over paper on it.
       const surface = document.createElement('canvas');
-      surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300, x: 0, y: 0, toJSON: () => ({}) });
+      surface.getBoundingClientRect = () => ({
+        left: 0,
+        top: 0,
+        width: 400,
+        height: 300,
+        right: 400,
+        bottom: 300,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
       act(() => result.current!.onCanvas(surface));
       let hit: { face: number } | null = null;
       let client = { x: 0, y: 0 };
@@ -1326,14 +1889,23 @@ describe('useFoldPlacedPane', () => {
         }
       }
       expect(hit).not.toBeNull();
-      surface.dispatchEvent(new MouseEvent('pointermove', { clientX: client.x, clientY: client.y }));
+      surface.dispatchEvent(
+        new MouseEvent('pointermove', { clientX: client.x, clientY: client.y })
+      );
       let faced = false;
       act(() => {
         faced = result.current!.verbs!.facePaper();
       });
       expect(faced).toBe(true);
       const n = state.render.face_normals;
-      const normal = applyMat3(IDENTITY, kernelDirectionToModel(KERNEL, [n[hit!.face * 3]!, n[hit!.face * 3 + 1]!, n[hit!.face * 3 + 2]!]));
+      const normal = applyMat3(
+        IDENTITY,
+        kernelDirectionToModel(KERNEL, [
+          n[hit!.face * 3]!,
+          n[hit!.face * 3 + 1]!,
+          n[hit!.face * 3 + 2]!,
+        ])
+      );
       const eye = foldEyeDirection(foldOrbitOf('fold-test')!);
       expect(Math.abs(dot(eye, normal))).toBeCloseTo(1, 6);
       // Face on, with up still up: nothing rolled, the eye inside the turntable's bounds.
@@ -1347,18 +1919,40 @@ describe('useFoldPlacedPane', () => {
       // From the standing face's own side, where the table half does not hide it: it hangs below the table's edge.
       setFoldOrbit('fold-test', { yaw: -2.3, pitch: -0.6, roll: 0 });
       const { result } = render({ view: state.view, flat: null });
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
       const layer = result.current!.layer!;
       const frame = frameAt(400, 300);
       const setCamera = vi.fn();
-      act(() => layer.attach({ setCamera }));
+      act(() => layer.attach({ setCamera, invalidate: () => undefined }));
       act(() => layer.onFrame(frame));
       const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
-      const camera = drawnCamera({ view: orbitView, center: state.skins.center, radius: state.skins.radius, width, height, principal }, width, height);
-      (layer.canvasRef as { current: HTMLCanvasElement | null }).current = document.createElement('canvas');
-      act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
+      const camera = drawnCamera(
+        {
+          view: orbitView,
+          center: state.skins.center,
+          radius: state.skins.radius,
+          width,
+          height,
+          principal,
+        },
+        width,
+        height
+      );
+      (layer.canvasRef as { current: HTMLCanvasElement | null }).current = paperCanvas();
+      act(() =>
+        layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera)
+      );
       const surface = document.createElement('canvas');
-      surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300, x: 0, y: 0, toJSON: () => ({}) });
+      surface.getBoundingClientRect = () => ({
+        left: 0,
+        top: 0,
+        width: 400,
+        height: 300,
+        right: 400,
+        bottom: 300,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
       act(() => result.current!.onCanvas(surface));
       // A point on the standing face (the render's face 1), its front across the table.
       const n = state.render.face_normals;
@@ -1367,11 +1961,14 @@ describe('useFoldPlacedPane', () => {
       let client: { x: number; y: number } | null = null;
       for (let y = 5; y < 600 && !client; y += 5) {
         for (let x = 5; x < 800 && !client; x += 5) {
-          if (pickSkinsMesh(state.skins, camera, [x, y])?.face === 1) client = { x: x / 2, y: y / 2 };
+          if (pickSkinsMesh(state.skins, camera, [x, y])?.face === 1)
+            client = { x: x / 2, y: y / 2 };
         }
       }
       expect(client).not.toBeNull();
-      surface.dispatchEvent(new MouseEvent('pointermove', { clientX: client!.x, clientY: client!.y }));
+      surface.dispatchEvent(
+        new MouseEvent('pointermove', { clientX: client!.x, clientY: client!.y })
+      );
       act(() => {
         expect(result.current!.verbs!.facePaper()).toBe(true);
       });

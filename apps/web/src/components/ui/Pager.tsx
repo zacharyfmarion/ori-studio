@@ -33,7 +33,9 @@ export function Pager({
   /** Where it stands, between the two: "2 of 5+". */
   children: ReactNode;
 }) {
-  const naming = name.labelledBy ? { 'aria-labelledby': name.labelledBy } : { 'aria-label': name.label };
+  const naming = name.labelledBy
+    ? { 'aria-labelledby': name.labelledBy }
+    : { 'aria-label': name.label };
   return (
     <span className={styles.pager} role="group" {...naming}>
       {previous && <PagerButton verb={previous} icon={<ChevronLeft size={14} />} />}

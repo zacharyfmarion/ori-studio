@@ -38,7 +38,9 @@ vi.mock('../../store/workspaceStore', () => ({
 }));
 
 const t = ((_key: string, fallback: string, options?: Record<string, unknown>) =>
-  fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options?.[name]))) as unknown as TFunction;
+  fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
+    String(options?.[name])
+  )) as unknown as TFunction;
 
 const DIAGRAM: StepDiagramModel = {
   sheet: { width: 400, height: 400, centre: [200, 200], axes: { x: [1, 0], y: [0, -1] } },
@@ -63,7 +65,9 @@ function sequenceReading() {
   const fixture = plannerSequenceWithGridFixture();
   const sequence: PrecreaseSequence = {
     ...fixture,
-    steps: fixture.steps.map((step, index) => (index === 2 ? { ...step, side: 'back' as const } : step)),
+    steps: fixture.steps.map((step, index) =>
+      index === 2 ? { ...step, side: 'back' as const } : step
+    ),
   };
   const variants = [
     { sequence, model: decodePlanModel(sequence, mapToModel(planModelPoints(sequence))) },
@@ -229,7 +233,10 @@ describe('useReferencesStepExport', () => {
     expect(target.sceneKey({ ...base, markHidden: true })).toBe(key);
     expect(target.sceneKey({ ...base, background: '#000000' })).not.toBe(key);
     expect(
-      target.sceneKey({ ...base, style: { ...style, arrows: { ...style.arrows, color: '#ff0000' } } })
+      target.sceneKey({
+        ...base,
+        style: { ...style, arrows: { ...style.arrows, color: '#ff0000' } },
+      })
     ).not.toBe(key);
     // Drawn at the page's scale, so its marks keep their size on any sheet.
     expect(target.sceneKey({ ...base, sheet: { mm: 120 } })).not.toBe(key);
@@ -239,7 +246,11 @@ describe('useReferencesStepExport', () => {
 describe('useReferencesStepExport, on every step', () => {
   it('opens the dialog on all steps, a page for each card the strip has', () => {
     const { viewSteps, at } = sequenceReading();
-    mount({ subject: referencesSequenceSubject(viewSteps, 3), mirrored: true, source: at(3) }).exportAllSteps();
+    mount({
+      subject: referencesSequenceSubject(viewSteps, 3),
+      mirrored: true,
+      source: at(3),
+    }).exportAllSteps();
     const opened = request();
     expect(opened?.scope).toBe('all');
     expect(opened?.format).toBeNull();
@@ -260,7 +271,10 @@ describe('useReferencesStepExport, on every step', () => {
   });
 
   it('zero-pads the entries to the count, and names a candidate’s archive for it', () => {
-    mount({ subject: { kind: 'reference', candidate: 0, step: 9 }, source: findSource(9) }).exportAllSteps();
+    mount({
+      subject: { kind: 'reference', candidate: 0, step: 9 },
+      source: findSource(9),
+    }).exportAllSteps();
     const pages = request()?.target.pages;
     expect(pages?.list).toHaveLength(10);
     expect(pages?.list[0]).toEqual({ label: 'Step 1', fileStem: '01 step 1' });
@@ -274,7 +288,11 @@ describe('useReferencesStepExport, on every step', () => {
     const source = at(3);
     const captured = referencesExportSteps(source).steps;
     expect(captured[3]!.diagram).not.toEqual(DIAGRAM);
-    mount({ subject: referencesSequenceSubject(viewSteps, 3), mirrored: true, source }).exportAllSteps();
+    mount({
+      subject: referencesSequenceSubject(viewSteps, 3),
+      mirrored: true,
+      source,
+    }).exportAllSteps();
     const target = request()!.target;
     const style = exportPaperStyle(useSettingsStore.getState().paperStyle);
     const options = {

@@ -167,7 +167,10 @@ export function referenceFinderDiagramToPrimitives(diagram: Diagram): StepDiagra
         return;
       case 4:
         if (typeof raw.text !== 'string') {
-          throw new StepDiagramAdapterError('malformed_element', `element ${index} has no label text`);
+          throw new StepDiagramAdapterError(
+            'malformed_element',
+            `element ${index} has no label text`
+          );
         }
         primitives.push({
           kind: 'label',

@@ -1,4 +1,8 @@
-import { APPLE_MOBILE_PNG_CANVAS_LIMIT, pngFitsCanvas, type PngCanvasLimit } from './paper/pngCanvasLimits';
+import {
+  APPLE_MOBILE_PNG_CANVAS_LIMIT,
+  pngFitsCanvas,
+  type PngCanvasLimit,
+} from './paper/pngCanvasLimits';
 
 /**
  * Rasterize a standalone SVG document through an offscreen canvas, at the pixel
@@ -72,7 +76,12 @@ export function svgPageOversample(
 ): number {
   if (!/<image[\s/>]/.test(svg)) return 1;
   for (const factor of [2 * Math.max(1, source.width / place.width), 2]) {
-    if (pngFitsCanvas({ width: Math.round(place.width * factor), height: Math.round(place.height * factor) }, limit)) {
+    if (
+      pngFitsCanvas(
+        { width: Math.round(place.width * factor), height: Math.round(place.height * factor) },
+        limit
+      )
+    ) {
       return factor;
     }
   }
@@ -92,7 +101,10 @@ export function drawSvgPage(
   source: Size = place
 ): void {
   const factor = svgPageOversample(svg, place, source);
-  let large = factor > 1 ? canvasOf(Math.round(place.width * factor), Math.round(place.height * factor)) : null;
+  let large =
+    factor > 1
+      ? canvasOf(Math.round(place.width * factor), Math.round(place.height * factor))
+      : null;
   if (!large) {
     ctx.drawImage(image, place.x, place.y, place.width, place.height);
     return;
@@ -114,7 +126,10 @@ export function drawSvgPage(
   release(large.canvas);
 }
 
-function canvasOf(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+function canvasOf(
+  width: number,
+  height: number
+): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;

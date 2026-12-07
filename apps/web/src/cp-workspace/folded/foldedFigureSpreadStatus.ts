@@ -18,10 +18,15 @@ interface FoldedFigureSpreadStatusState {
   readonly byFigure: Readonly<Record<string, FoldedFigureSpreadStatus>>;
 }
 
-export const useFoldedFigureSpreadStatusStore = create<FoldedFigureSpreadStatusState>()(() => ({ byFigure: {} }));
+export const useFoldedFigureSpreadStatusStore = create<FoldedFigureSpreadStatusState>()(() => ({
+  byFigure: {},
+}));
 
 /** Record a figure's status, or forget it with `null`. A status that stands already changes nothing. */
-export function setFoldedFigureSpreadStatus(id: string, status: FoldedFigureSpreadStatus | null): void {
+export function setFoldedFigureSpreadStatus(
+  id: string,
+  status: FoldedFigureSpreadStatus | null
+): void {
   const { byFigure } = useFoldedFigureSpreadStatusStore.getState();
   if ((byFigure[id] ?? null) === status) return;
   const next = { ...byFigure };
@@ -32,5 +37,7 @@ export function setFoldedFigureSpreadStatus(id: string, status: FoldedFigureSpre
 
 /** A figure's status as a hook, or null when it has none. */
 export function useFoldedFigureSpreadStatus(id: string | null): FoldedFigureSpreadStatus | null {
-  return useFoldedFigureSpreadStatusStore((state) => (id === null ? null : (state.byFigure[id] ?? null)));
+  return useFoldedFigureSpreadStatusStore((state) =>
+    id === null ? null : (state.byFigure[id] ?? null)
+  );
 }

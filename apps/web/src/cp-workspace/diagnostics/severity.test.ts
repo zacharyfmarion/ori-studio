@@ -33,7 +33,12 @@ describe('what kind of thing an entry is', () => {
     expect(cpDiagnosticClass(entry({ severity: 'info', rule: 'UndecidedChoice' }))).toBe(
       'undecided'
     );
-    for (const rule of ['UnsplitJunction', 'NotEnoughCreases', 'TooManyUnknowns', 'NoUniqueAnswer']) {
+    for (const rule of [
+      'UnsplitJunction',
+      'NotEnoughCreases',
+      'TooManyUnknowns',
+      'NoUniqueAnswer',
+    ]) {
       expect(cpDiagnosticClass(entry({ severity: 'info', rule })), rule).toBe('unexamined');
     }
   });

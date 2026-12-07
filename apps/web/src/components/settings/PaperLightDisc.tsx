@@ -10,7 +10,12 @@
  * so it counts once and settles once, the way the colour pickers on this tab
  * do. Arrow keys step it instead, each press a write of its own.
  */
-import { useCallback, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  useCallback,
+  useRef,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   lightAtDiscOffset,

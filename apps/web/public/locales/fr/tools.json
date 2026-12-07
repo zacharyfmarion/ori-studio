@@ -843,6 +843,14 @@
         "text": "Un point des couches qui bougent se poserait à un cheveu à l’intérieur du bord d’une autre couche.",
         "title": "Un point tombe juste à l’intérieur d’un bord"
       },
+      "squashClearance": {
+        "text": "En s’ouvrant ou en se refermant, le volet traverserait le papier marqué. Écartez ce papier de sa trajectoire.",
+        "title": "Le volet manque de place"
+      },
+      "squashPlane": {
+        "text": "Utilisez un volet articulé sur un pli existant, dans un panneau à plat ou relevé.",
+        "title": "Choisissez un volet à deux couches"
+      },
       "stackedTooDeep": {
         "fold": "Ce pli empilerait les couches trop profondément pour que leur ordre puisse être déterminé : jusqu’à {{deepest, number}} les unes sur les autres. Pliez moins de couches.",
         "pattern": "Ce patron de plis empile ses couches trop profondément pour que leur ordre puisse être déterminé : jusqu’à {{deepest, number}} les unes sur les autres. Importez un patron plus simple.",
@@ -895,6 +903,15 @@
         "text": "Dépliez le long d’un bord plié, et repliez le long d’un pli à plat.",
         "title": "Ce n’est pas le bon type de pli"
       }
+    },
+    "retry": {
+      "crease": "Cliquez sur un autre pli ou bord plié pour plier plutôt le long de celui-ci. {{clear}}",
+      "creaseTouch": "Touchez un autre pli ou bord plié pour plier plutôt le long de celui-ci, ou touchez {{cancel}} pour recommencer.",
+      "freeTouch": "Touchez {{cancel}} pour recommencer.",
+      "line": "Cliquez sur un autre bord ou pli pour l’utiliser à la place du dernier. {{clear}}",
+      "lineTouch": "Touchez un autre bord ou pli pour l’utiliser à la place du dernier, ou touchez {{cancel}} pour recommencer.",
+      "point": "Cliquez sur un autre point pour l’utiliser à la place du dernier. {{clear}}",
+      "pointTouch": "Touchez un autre point pour l’utiliser à la place du dernier, ou touchez {{cancel}} pour recommencer."
     },
     "reverse": {
       "auto": "Automatique",

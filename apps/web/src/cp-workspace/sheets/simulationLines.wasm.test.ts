@@ -35,7 +35,10 @@ function sheetSimulation(handle: number, auxLinesAreFacets: boolean) {
   const source =
     aux.length === 0
       ? base.fold
-      : { ...(JSON.parse(wasm.export_fold_lines(handle, paper)) as FoldDocument), [AUX_LINES_KEY]: aux };
+      : {
+          ...(JSON.parse(wasm.export_fold_lines(handle, paper)) as FoldDocument),
+          [AUX_LINES_KEY]: aux,
+        };
   const artifacts = { ...foldArtifactsSimulating(base.fold, source), segments: base.segments };
   const fold = buildSegmentSimulationFold(artifacts, wholeFoldSegment(artifacts.fold, 0));
   return {

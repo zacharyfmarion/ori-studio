@@ -55,8 +55,22 @@ export const BEHIND_LAYERS: PictureLayers = {
  * corner; and an arrow two layers down, under the base too.
  */
 export const BEHIND_CASES: readonly KnownDiagramAnnotation[] = [
-  { id: 'arc-tail', kind: 'valley-arrow', from: [0.4, 0.35], to: [0.85, 0.47], bend: 0.15, behind: { from: 1 } },
-  { id: 'fold-unfold', kind: 'fold-unfold-arrow', from: [0.35, 0.22], to: [0.9, 0.18], bend: 0.12, behind: { from: 1 } },
+  {
+    id: 'arc-tail',
+    kind: 'valley-arrow',
+    from: [0.4, 0.35],
+    to: [0.85, 0.47],
+    bend: 0.15,
+    behind: { from: 1 },
+  },
+  {
+    id: 'fold-unfold',
+    kind: 'fold-unfold-arrow',
+    from: [0.35, 0.22],
+    to: [0.9, 0.18],
+    bend: 0.12,
+    behind: { from: 1 },
+  },
   {
     id: 'shaped',
     kind: 'mountain-arrow',
@@ -71,5 +85,12 @@ export const BEHIND_CASES: readonly KnownDiagramAnnotation[] = [
   { id: 'pleat', kind: 'pleat-arrow', from: [0.42, 0.42], to: [0.9, 0.58], behind: { from: 1 } },
   { id: 'line', kind: 'valley-line', from: [0.1, 0.32], to: [0.5, 0.32], behind: { to: 1 } },
   { id: 'circle', kind: 'circle', from: [0.6, 0.55], to: [0.6, 0.55], behind: { from: 1 } },
-  { id: 'deep', kind: 'valley-arrow', from: [0.45, 0.2], to: [1.05, 0.1], bend: 0.1, behind: { from: 2 } },
+  {
+    id: 'deep',
+    kind: 'valley-arrow',
+    from: [0.45, 0.2],
+    to: [1.05, 0.1],
+    bend: 0.1,
+    behind: { from: 2 },
+  },
 ];

@@ -41,7 +41,13 @@ const FRONT = '#ddeeff';
 const BACK = '#001122';
 
 const hex = ([r, g, b]: readonly number[]): string =>
-  `#${[r, g, b].map((c) => Math.round(c * 255).toString(16).padStart(2, '0')).join('')}`;
+  `#${[r, g, b]
+    .map((c) =>
+      Math.round(c * 255)
+        .toString(16)
+        .padStart(2, '0')
+    )
+    .join('')}`;
 
 const rootVar = (name: string) => document.documentElement.style.getPropertyValue(name);
 
@@ -148,7 +154,10 @@ describe('referencesPaperTokens', () => {
       ...DEFAULT_PAPER_STYLE,
       mountainFolds: { ...DEFAULT_PAPER_STYLE.mountainFolds, color: MOUNTAIN },
       valleyFolds: { ...DEFAULT_PAPER_STYLE.valleyFolds, color: VALLEY },
-      mountainDiagramCreases: { ...DEFAULT_PAPER_STYLE.mountainDiagramCreases, color: DIAGRAM_MOUNTAIN },
+      mountainDiagramCreases: {
+        ...DEFAULT_PAPER_STYLE.mountainDiagramCreases,
+        color: DIAGRAM_MOUNTAIN,
+      },
       valleyDiagramCreases: { ...DEFAULT_PAPER_STYLE.valleyDiagramCreases, color: DIAGRAM_VALLEY },
     });
     expect(tokens['--fold-mountain']).toBe(MOUNTAIN);
@@ -185,7 +194,11 @@ describe('referencesPaperTokens', () => {
   });
 
   it('ignores fields outside the policy', () => {
-    const restyled = { ...DEFAULT_PAPER_STYLE, erode: 0.2, light: { ...DEFAULT_PAPER_STYLE.light, azimuth: 90 } };
+    const restyled = {
+      ...DEFAULT_PAPER_STYLE,
+      erode: 0.2,
+      light: { ...DEFAULT_PAPER_STYLE.light, azimuth: 90 },
+    };
     expect(referencesPaperTokens(restyled)).toEqual(referencesPaperTokens(DEFAULT_PAPER_STYLE));
   });
 
@@ -200,7 +213,10 @@ describe('referencesPaperTokens', () => {
 
 describe('referencesMarkupTokens', () => {
   it('is the workspace’s tokens and the light theme’s reference accent: a printed diagram is on light paper', () => {
-    const style = { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, color: '#405060' } };
+    const style = {
+      ...DEFAULT_PAPER_STYLE,
+      arrows: { ...DEFAULT_PAPER_STYLE.arrows, color: '#405060' },
+    };
     expect(referencesMarkupTokens(style)).toEqual({
       ...referencesPaperTokens(style),
       '--cp-reference-input': REFERENCE_COLORS.light.input,
@@ -306,9 +322,9 @@ describe('usePaperStyleTokens', () => {
     // The References option, once set, is what decides.
     act(() => useSettingsStore.getState().setReferencesShowAuxCreases(true));
     expect(latest?.inks.showAux).toBe(true);
-    expect(referencesCardInks(useSettingsStore.getState().paperStyle.display, true).creases).toEqual(
-      { showAux: true, erode: 0.05 }
-    );
+    expect(
+      referencesCardInks(useSettingsStore.getState().paperStyle.display, true).creases
+    ).toEqual({ showAux: true, erode: 0.05 });
     act(() => useSettingsStore.getState().setReferencesShowAuxCreases(null));
     expect(card.pens.crease.width).toBeCloseTo(
       (DIAGRAM_LINE_INK.edge.width * DEFAULT_PAPER_STYLE.auxCreases.pen.width) /
@@ -326,9 +342,9 @@ describe('usePaperStyleTokens', () => {
     expect(hex(resolve('Blue2').color)).toBe(VALLEY);
     expect(hex(resolve('Black0').color)).toBe(EDGE);
     // ...and not what the same resolver answers on the document.
-    expect(hex(createCpLineAppearanceResolver('color', 'mvf', document.documentElement)('Red1').color)).toBe(
-      rootVar('--fold-mountain')
-    );
+    expect(
+      hex(createCpLineAppearanceResolver('color', 'mvf', document.documentElement)('Red1').color)
+    ).toBe(rootVar('--fold-mountain'));
   });
 });
 
@@ -391,31 +407,34 @@ describe('the theme’s inks inside the workspace', () => {
   it.each([
     ['dark', DEFAULT_DARK_THEME],
     ['light', DEFAULT_LIGHT_THEME],
-  ])('inside the workspace, gives the %s theme’s ink while --fold-border is the style’s', (_, theme) => {
-    const style = document.createElement('style');
-    style.textContent = rootBlock;
-    document.head.append(style);
-    try {
-      act(() => {
-        useThemeStore.getState().setTheme(theme);
-        applyTheme(theme);
-      });
-      restyle();
-      const canvas = workspace?.querySelector('canvas');
-      if (!canvas) throw new Error('no canvas');
-      const themes = rootVar('--fold-border');
-      expect(themes).not.toBe('');
-      expect(themes).not.toBe(EDGE);
-      expect(getComputedStyle(canvas).getPropertyValue('--fold-border')).toBe(EDGE);
-      expect(resolvedOn(canvas, '--references-ground-ink')).toBe(themes);
-      expect(resolvedOn(canvas, '--theme-fold-border')).toBe(themes);
-      // Nothing on the way down re-points them.
-      expect(workspace?.style.getPropertyValue('--references-ground-ink')).toBe('');
-      expect(workspace?.style.getPropertyValue('--theme-fold-border')).toBe('');
-    } finally {
-      style.remove();
+  ])(
+    'inside the workspace, gives the %s theme’s ink while --fold-border is the style’s',
+    (_, theme) => {
+      const style = document.createElement('style');
+      style.textContent = rootBlock;
+      document.head.append(style);
+      try {
+        act(() => {
+          useThemeStore.getState().setTheme(theme);
+          applyTheme(theme);
+        });
+        restyle();
+        const canvas = workspace?.querySelector('canvas');
+        if (!canvas) throw new Error('no canvas');
+        const themes = rootVar('--fold-border');
+        expect(themes).not.toBe('');
+        expect(themes).not.toBe(EDGE);
+        expect(getComputedStyle(canvas).getPropertyValue('--fold-border')).toBe(EDGE);
+        expect(resolvedOn(canvas, '--references-ground-ink')).toBe(themes);
+        expect(resolvedOn(canvas, '--theme-fold-border')).toBe(themes);
+        // Nothing on the way down re-points them.
+        expect(workspace?.style.getPropertyValue('--references-ground-ink')).toBe('');
+        expect(workspace?.style.getPropertyValue('--theme-fold-border')).toBe('');
+      } finally {
+        style.remove();
+      }
     }
-  });
+  );
 
   it('draws a mark off the paper in the alias, and the arrow in the arrow pen on it', () => {
     const rule = (selector: string) => {
@@ -444,9 +463,10 @@ describe('the theme’s inks inside the workspace', () => {
     const inline = (name: string) => workspace?.style.getPropertyValue(name);
     expect(inline('--references-arrow')).toBe(DEFAULT_PAPER_STYLE.arrows.color);
     act(() =>
-      useSettingsStore
-        .getState()
-        .setPaperStyleField('display', 'arrows', { ...DEFAULT_PAPER_STYLE.arrows, color: '#405060' })
+      useSettingsStore.getState().setPaperStyleField('display', 'arrows', {
+        ...DEFAULT_PAPER_STYLE.arrows,
+        color: '#405060',
+      })
     );
     expect(inline('--references-arrow')).toBe('#405060');
     // A colour the canvas re-reads: the ink key moves with it.
@@ -460,7 +480,12 @@ describe('useReferencesDiagramScene', () => {
       sheet: { width: 1, height: 1, centre: [0.5, 0.5] as [number, number] },
       primitives: [
         { kind: 'sheet' as const, width: 1, height: 1 },
-        { kind: 'line' as const, from: [0, 0] as [number, number], to: [1, 1] as [number, number], style: 'mountain' as const },
+        {
+          kind: 'line' as const,
+          from: [0, 0] as [number, number],
+          to: [1, 1] as [number, number],
+          style: 'mountain' as const,
+        },
       ],
     };
     const scenes: ReturnType<typeof useReferencesDiagramScene>[] = [];
@@ -478,7 +503,9 @@ describe('useReferencesDiagramScene', () => {
     act(() => probeRoot.render(<Probe />));
     const packed = (scene: ReturnType<typeof useReferencesDiagramScene>) =>
       hex([...(scene.strokes?.color.slice(0, 3) ?? [])]);
-    expect(packed(scenes[scenes.length - 1]!)).toBe(DEFAULT_PAPER_STYLE.mountainDiagramCreases.color);
+    expect(packed(scenes[scenes.length - 1]!)).toBe(
+      DEFAULT_PAPER_STYLE.mountainDiagramCreases.color
+    );
     restyle();
     // The instruction's pen, not the fold pen a crease pattern is drawn in.
     expect(packed(scenes[scenes.length - 1]!)).toBe(DIAGRAM_MOUNTAIN);
@@ -504,7 +531,12 @@ describe('useReferencesDiagramScene', () => {
     const diagram = {
       sheet: { width: 100, height: 100, centre: [50, 50] as [number, number] },
       primitives: [
-        { kind: 'line' as const, from: [50, 50] as [number, number], to: [150, 50] as [number, number], style: 'arrow' as const },
+        {
+          kind: 'line' as const,
+          from: [50, 50] as [number, number],
+          to: [150, 50] as [number, number],
+          style: 'arrow' as const,
+        },
       ],
     };
     const scenes: ReturnType<typeof useReferencesDiagramScene>[] = [];
@@ -604,7 +636,7 @@ describe('referencesCanvasPens', () => {
     expect(pens.crease.width * ink).toBeCloseTo(auxCss, 9);
   });
 
-  it('measures the floors at the reader\'s line width, not a heavy edge pen\'s', () => {
+  it("measures the floors at the reader's line width, not a heavy edge pen's", () => {
     const style = {
       ...DEFAULT_PAPER_STYLE,
       edges: { ...DEFAULT_PAPER_STYLE.edges, width: 3 },
@@ -637,6 +669,8 @@ describe('referencesCanvasPens', () => {
       valleyDiagramCreases: { ...DEFAULT_PAPER_STYLE.valleyDiagramCreases, dash: null },
     }).pens;
     expect(swapped.valley.dash).toBeUndefined();
-    expect(swapped['fold-valley'].dash!.map((run) => run / swapped['fold-valley'].width)).toEqual([4, 2]);
+    expect(swapped['fold-valley'].dash!.map((run) => run / swapped['fold-valley'].width)).toEqual([
+      4, 2,
+    ]);
   });
 });

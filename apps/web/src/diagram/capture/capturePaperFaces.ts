@@ -125,7 +125,12 @@ export function flatPaperFaces(
   const creases = kernel.aux_lines.flatMap(({ face, from, to }, index): DiagramPaperCrease[] => {
     if (!named[face]) return [];
     const [a, b] = [toScenePx(from), toScenePx(to)];
-    const [ax, ay, bx, by] = [rounded(a[0], sceneStep), rounded(a[1], sceneStep), rounded(b[0], sceneStep), rounded(b[1], sceneStep)];
+    const [ax, ay, bx, by] = [
+      rounded(a[0], sceneStep),
+      rounded(a[1], sceneStep),
+      rounded(b[0], sceneStep),
+      rounded(b[1], sceneStep),
+    ];
     if (ax === bx && ay === by) return [];
     // Which ends erode pulls back: the picture's own rule, on the crease the line is a piece of.
     const { onBoundary } = runEnds(a, b, runs[index]!);
@@ -134,7 +139,12 @@ export function flatPaperFaces(
   return {
     points: sheet.map(({ x, y }, vertex): [number, number, number, number] => {
       const [u, v] = unspread[vertex] ?? [0, 0];
-      return [rounded(x - cx, paperStep), rounded(y - cy, paperStep), rounded(u, sceneStep), rounded(v, sceneStep)];
+      return [
+        rounded(x - cx, paperStep),
+        rounded(y - cy, paperStep),
+        rounded(u, sceneStep),
+        rounded(v, sceneStep),
+      ];
     }),
     rings: kernel.faces.map(({ points }, face) => (named[face] ? [...points] : [])),
     levels: kernel.faces.map((_, face) => levels[face] ?? 0),

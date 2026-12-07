@@ -401,9 +401,9 @@ describe('crease pattern viewport helpers', () => {
     };
 
     // Far from every vertex, the grid point is still the answer.
-    expect(nearestOrieditaDrawPointTarget(damaged, { x: 38, y: 42 }, bounds, options)).toMatchObject(
-      { kind: 'grid', point: { x: 40, y: 40 } }
-    );
+    expect(
+      nearestOrieditaDrawPointTarget(damaged, { x: 38, y: 42 }, bounds, options)
+    ).toMatchObject({ kind: 'grid', point: { x: 40, y: 40 } });
     expect(nearestCpSnapTarget(damaged, { x: 38, y: 42 }, bounds, options)).toMatchObject({
       kind: 'grid',
       point: { x: 40, y: 40 },
@@ -504,9 +504,15 @@ describe('crease pattern viewport helpers', () => {
 
   it('maps Oriedita line colors to existing CP render classes', () => {
     expect(orieditaGridBaseState('WITHIN_PAPER')).toBe('within-paper');
-    expect(cpLineColorClass('Red1', 'mvf')).toBe('crease crease--fold-mountain crease--line-color-mountain');
-    expect(cpLineColorClass('Blue2', 'mvf')).toBe('crease crease--fold-valley crease--line-color-valley');
-    expect(cpLineColorClass('Cyan3', 'mvf')).toBe('crease crease--fold-flat crease--line-color-flat');
+    expect(cpLineColorClass('Red1', 'mvf')).toBe(
+      'crease crease--fold-mountain crease--line-color-mountain'
+    );
+    expect(cpLineColorClass('Blue2', 'mvf')).toBe(
+      'crease crease--fold-valley crease--line-color-valley'
+    );
+    expect(cpLineColorClass('Cyan3', 'mvf')).toBe(
+      'crease crease--fold-flat crease--line-color-flat'
+    );
     expect(cpLineColorClass('None', 'mvf')).toBe('crease crease--line-color-unassigned');
     expect(cpLineColorClass('Purple8', 'mvf')).toBe('crease crease--line-color-purple');
     expect(cpLineColorClass('Red1', 'agrh')).toBe('crease crease--kind-axial');
@@ -733,7 +739,8 @@ describe('nearestCpJunctionTarget', () => {
     const crossing = patternOf([segment(-10, 0, 10, 0), segment(0, -10, 0, 10)]);
 
     expect(
-      nearestCpJunctionTarget(crossing, { x: 0.2, y: 0.2 }, ORIEDITA_PAPER_BOUNDS, options, 4)?.label
+      nearestCpJunctionTarget(crossing, { x: 0.2, y: 0.2 }, ORIEDITA_PAPER_BOUNDS, options, 4)
+        ?.label
     ).toBe('line 1 x line 2');
   });
 
@@ -756,11 +763,7 @@ describe('nearestCpJunctionTarget', () => {
   });
 
   it('prefers the nearer of two crossings', () => {
-    const two = patternOf([
-      segment(-10, 0, 10, 0),
-      segment(0, -10, 0, 10),
-      segment(4, -10, 4, 10),
-    ]);
+    const two = patternOf([segment(-10, 0, 10, 0), segment(0, -10, 0, 10), segment(4, -10, 4, 10)]);
 
     expect(
       nearestCpJunctionTarget(two, { x: 3.4, y: 0 }, ORIEDITA_PAPER_BOUNDS, options, 4)
@@ -781,7 +784,11 @@ describe('nearestCpJunctionTarget', () => {
   });
 
   it('ignores parallel creases and creases that do not reach each other', () => {
-    const apart = patternOf([segment(-10, 0, 10, 0), segment(-10, 1, 10, 1), segment(2, 40, 8, 40)]);
+    const apart = patternOf([
+      segment(-10, 0, 10, 0),
+      segment(-10, 1, 10, 1),
+      segment(2, 40, 8, 40),
+    ]);
 
     expect(
       nearestCpJunctionTarget(apart, { x: 0, y: 0.5 }, ORIEDITA_PAPER_BOUNDS, options, 4)

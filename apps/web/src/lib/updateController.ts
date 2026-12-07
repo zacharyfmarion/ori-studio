@@ -1,9 +1,4 @@
-import {
-  ANALYTICS_EVENTS,
-  UPDATE_PENDING_MS_BUCKETS,
-  bucketCount,
-  track,
-} from '../analytics';
+import { ANALYTICS_EVENTS, UPDATE_PENDING_MS_BUCKETS, bucketCount, track } from '../analytics';
 import type { UpdateFailureReason, UpdateFailureStage, UpdateTrigger } from '../analytics/events';
 import { reportError } from '../monitoring';
 import {
@@ -74,7 +69,10 @@ export function classifyUpdateError(error: unknown): UpdateFailureReason {
   }
   // The plugin's non-2xx path says "Could not fetch a valid release JSON" — it
   // contains "fetch", so it is tested before the transport keywords.
-  if (message.includes('could not fetch a valid release') || message.includes('failed with status')) {
+  if (
+    message.includes('could not fetch a valid release') ||
+    message.includes('failed with status')
+  ) {
     return 'http_status';
   }
   if (
@@ -199,9 +197,7 @@ export async function runUpdateCheck(trigger: UpdateTrigger): Promise<UpdateChec
     });
 
     if (!environment.selfUpdateSupported) {
-      useUpdateStore
-        .getState()
-        .setUnsupported(update.version, environment.installKind, checkedAt);
+      useUpdateStore.getState().setUnsupported(update.version, environment.installKind, checkedAt);
       return 'unsupported';
     }
 

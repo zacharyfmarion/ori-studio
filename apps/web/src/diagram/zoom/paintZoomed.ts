@@ -22,7 +22,12 @@
  */
 import { ANNOTATE_SELECTION_INK, CARD_FRAME_PX } from '../annotate/canvasInk';
 import { frameOf, type PictureFrame } from '../annotate/annotationModel';
-import { annotatedPicture, hasDrawnAnnotations, paintAnnotations, type XRayPainter } from '../annotate/paintAnnotations';
+import {
+  annotatedPicture,
+  hasDrawnAnnotations,
+  paintAnnotations,
+  type XRayPainter,
+} from '../annotate/paintAnnotations';
 import type { AnnotationPaper } from '../annotate/annotationPrimitives';
 import type { PictureCover, PictureLayers } from '../annotate/pictureGeometry';
 import type {
@@ -49,7 +54,13 @@ import { paintedFrameLongerPx, stepPictureFrame } from '../pictures/pictureFrame
 import { prefixIds } from '../pictures/prefixIds';
 import { SVG_NS } from '../upload/svgSanitize';
 import { marksInWindow, sourcePaper, viewOfStep, type StepZoomView } from './stepView';
-import { paperSilhouette, zoomEdgeDrawn, zoomEdgePaths, zoomOvershootMm, type ZoomEdgeDrawn } from './zoomEdge';
+import {
+  paperSilhouette,
+  zoomEdgeDrawn,
+  zoomEdgePaths,
+  zoomOvershootMm,
+  type ZoomEdgeDrawn,
+} from './zoomEdge';
 import { zoomCornerRadius, zoomEdgeOf, zoomShapeOf, type PictureBox } from './zoomModel';
 
 /** How much of the page's white lies over the picture outside an enlarged step's frame, where it is shown. */
@@ -82,7 +93,11 @@ export interface ZoomPlacement {
  * the window's own shape; its picture's frame, `pictureFrame` in picture
  * units, and its frame placed with it by the same scale and shift.
  */
-export function zoomPlacement(view: StepZoomView, pictureFrame: PictureFrame, window: PictureBox): ZoomPlacement {
+export function zoomPlacement(
+  view: StepZoomView,
+  pictureFrame: PictureFrame,
+  window: PictureBox
+): ZoomPlacement {
   const k = Math.max(window.width, window.height) / Math.max(view.window.width, view.window.height);
   const [x, y] = [window.x - view.window.x * k, window.y - view.window.y * k];
   const { centre, radius, size, angle } = view.frame;
@@ -111,7 +126,8 @@ export function windowBox(frame: PictureFrame, longer: number, x = 0, y = 0): Pi
  */
 export function zoomCull(view: StepZoomView, printedMm: number): PictureBox {
   const longer = Math.max(view.window.width, view.window.height);
-  const grow = printedMm > 0 ? (zoomOvershootMm(view.frame, printedMm / longer) / printedMm) * longer : 0;
+  const grow =
+    printedMm > 0 ? (zoomOvershootMm(view.frame, printedMm / longer) / printedMm) * longer : 0;
   const { x, y, width, height } = view.window;
   return { x: x - grow, y: y - grow, width: width + 2 * grow, height: height + 2 * grow };
 }
@@ -119,10 +135,13 @@ export function zoomCull(view: StepZoomView, printedMm: number): PictureBox {
 /** The frame's outline as one SVG shape, in a surface's units: what the picture is clipped to. */
 export function zoomClipShape(outline: DiagramZoomOutline): string {
   const [cx, cy] = outline.centre;
-  if (zoomShapeOf(outline) === 'circle') return `<circle cx="${num(cx)}" cy="${num(cy)}" r="${num(outline.radius!)}"/>`;
+  if (zoomShapeOf(outline) === 'circle')
+    return `<circle cx="${num(cx)}" cy="${num(cy)}" r="${num(outline.radius!)}"/>`;
   const [width, height] = outline.size!;
   const r = zoomCornerRadius(outline);
-  const turn = outline.angle ? ` transform="rotate(${num(outline.angle)} ${num(cx)} ${num(cy)})"` : '';
+  const turn = outline.angle
+    ? ` transform="rotate(${num(outline.angle)} ${num(cx)} ${num(cy)})"`
+    : '';
   return (
     `<rect x="${num(cx - width / 2)}" y="${num(cy - height / 2)}" width="${num(width)}" height="${num(height)}" ` +
     `rx="${num(r)}" ry="${num(r)}"${turn}/>`
@@ -130,7 +149,10 @@ export function zoomClipShape(outline: DiagramZoomOutline): string {
 }
 
 /** The paper's edges pen, its width in a surface's units at `unitsPerPx` of them to a CSS px: the boundary's. */
-export function zoomEdgePen(style: DiagramStyle, unitsPerPx: number): { width: number; color: string } {
+export function zoomEdgePen(
+  style: DiagramStyle,
+  unitsPerPx: number
+): { width: number; color: string } {
   const { edges } = diagramSurfaceStyle(style);
   return { width: edges.width * PT_TO_CSS_PX * unitsPerPx, color: edges.color };
 }
@@ -149,7 +171,11 @@ export interface ZoomPaint {
 }
 
 /** What an enlarged step's boundary draws on a surface that prints its window `printedMm` across. */
-export function zoomBoundary(view: StepZoomView, silhouette: readonly PictureCover[] | null, printedMm: number): ZoomEdgeDrawn {
+export function zoomBoundary(
+  view: StepZoomView,
+  silhouette: readonly PictureCover[] | null,
+  printedMm: number
+): ZoomEdgeDrawn {
   const longer = Math.max(view.window.width, view.window.height);
   const edge = zoomEdgeOf(view.zoom.shape, view.zoom.edge);
   return zoomEdgeDrawn(view.frame, edge, silhouette, printedMm / longer);
@@ -168,7 +194,10 @@ export function paintZoomed(
   paint: ZoomPaint
 ): { markup: string; bounds: PictureBox } {
   const pen = zoomEdgePen(paint.style, paint.unitsPerPx);
-  const paths = zoomEdgePaths(placement.outline, zoomBoundary(view, paint.silhouette, paint.printedMm));
+  const paths = zoomEdgePaths(
+    placement.outline,
+    zoomBoundary(view, paint.silhouette, paint.printedMm)
+  );
   const id = `${paint.idPrefix}zoom-clip`;
   const boundary = paths
     .map(
@@ -184,7 +213,12 @@ export function paintZoomed(
   const { window } = placement;
   return {
     markup: `<g data-zoom-window="">${clipped}${boundary}</g>`,
-    bounds: { x: window.x - half, y: window.y - half, width: window.width + 2 * half, height: window.height + 2 * half },
+    bounds: {
+      x: window.x - half,
+      y: window.y - half,
+      width: window.width + 2 * half,
+      height: window.height + 2 * half,
+    },
   };
 }
 
@@ -201,12 +235,17 @@ export interface ZoomedSource {
  * What a step's window is painted from, when it is enlarged and shows one
  * (`stepView`); null for a step that shows its whole picture, or none.
  */
-export function zoomedSource(step: DiagramStep, assets: Readonly<Record<string, DiagramAsset>>): ZoomedSource | null {
+export function zoomedSource(
+  step: DiagramStep,
+  assets: Readonly<Record<string, DiagramAsset>>
+): ZoomedSource | null {
   const view = viewOfStep(step).zoom;
   if (!view) return null;
   const source = stepPictureSource(step, assets);
   const pictureFrame = stepPictureFrame(step, assets);
-  return source && pictureFrame ? { view, source, pictureFrame, silhouette: paperSilhouette(step, assets) } : null;
+  return source && pictureFrame
+    ? { view, source, pictureFrame, silhouette: paperSilhouette(step, assets) }
+    : null;
 }
 
 /**
@@ -214,7 +253,10 @@ export function zoomedSource(step: DiagramStep, assets: Readonly<Record<string, 
  * along left out (`sourceUnderMarks`), as a surface that draws its marks on
  * it paints it. The window itself with none, and with no window.
  */
-export function zoomedUnderMarks(zoomed: ZoomedSource | null, covering: CoveringMarks | null): ZoomedSource | null {
+export function zoomedUnderMarks(
+  zoomed: ZoomedSource | null,
+  covering: CoveringMarks | null
+): ZoomedSource | null {
   if (!zoomed || !covering) return zoomed;
   const source = sourceUnderMarks(zoomed.source, covering);
   return source === zoomed.source ? zoomed : { ...zoomed, source };
@@ -255,7 +297,11 @@ export function paintZoomedPicture(
  * drawn in pt, as every captured picture and step file is — so a drawing
  * editor opens it at the size it prints, its pens at their pt widths.
  */
-export function zoomedPictureFile(zoomed: ZoomedSource, style: DiagramStyle, paddingMm: number): string | null {
+export function zoomedPictureFile(
+  zoomed: ZoomedSource,
+  style: DiagramStyle,
+  paddingMm: number
+): string | null {
   const drawn = windowDocument(zoomed, style, 1, paddingMm, PT_PER_CSS_PX);
   if (!drawn) return null;
   const [width, height] = [num(drawn.width), num(drawn.height)];
@@ -281,7 +327,11 @@ function windowDocument(
   const atOne = paintedFrameLongerPx(source);
   if (!window || !atOne || !(scale > 0)) return null;
   const pad = mmToCssPx(paddingMm) * u;
-  const placement = zoomPlacement(view, pictureFrame, windowBox(window, CARD_FRAME_PX * scale * u, pad, pad));
+  const placement = zoomPlacement(
+    view,
+    pictureFrame,
+    windowBox(window, CARD_FRAME_PX * scale * u, pad, pad)
+  );
   const printedMm = DEFAULT_PAPER_SIZE_MM * scale;
   // Painted at the size in CSS px the picture's frame takes, and nested there.
   const painted = paintSource(
@@ -292,7 +342,13 @@ function windowDocument(
     zoomCull(view, printedMm)
   );
   const nested = painted && nestedOn(painted, placement.pictureFrame, 'zoom-picture-');
-  const { markup } = paintZoomed(view, placement, nested, { style, silhouette, unitsPerPx: u, printedMm, idPrefix: '' });
+  const { markup } = paintZoomed(view, placement, nested, {
+    style,
+    silhouette,
+    unitsPerPx: u,
+    printedMm,
+    idPrefix: '',
+  });
   return {
     markup,
     width: placement.window.width + 2 * pad,
@@ -422,7 +478,11 @@ export function paintZoomSurround(
 }
 
 /** A painted picture nested whole, its frame on `frame`, every id it declares under `idPrefix`. */
-export function nestedOn(painted: PaintedPicture, frame: PictureBox, idPrefix: string): string | null {
+export function nestedOn(
+  painted: PaintedPicture,
+  frame: PictureBox,
+  idPrefix: string
+): string | null {
   const longer = Math.max(painted.frame.width, painted.frame.height);
   if (!(longer > 0)) return null;
   const m = Math.max(frame.width, frame.height) / longer;
@@ -448,7 +508,12 @@ export const ZOOM_GHOST_PEN = { live: 1.5, picture: 0.5 } as const;
  * view's camera is not dimmed) — `outline` placed there. Screen only: no
  * page prints it.
  */
-export function zoomFrameGhost(outline: DiagramZoomOutline, box: PictureBox, pen: number, dim: boolean): string {
+export function zoomFrameGhost(
+  outline: DiagramZoomOutline,
+  box: PictureBox,
+  pen: number,
+  dim: boolean
+): string {
   const [d] = zoomEdgePaths(outline, { kind: 'whole' });
   if (!d) return '';
   const shade = dim
@@ -478,7 +543,10 @@ export function posedZoomPicture(
   style: DiagramStyle,
   opacity: number,
   layers: PictureLayers | null = null,
-  { paper = null, xRays = null }: { paper?: AnnotationPaper | null; xRays?: XRayPainter | null } = {}
+  {
+    paper = null,
+    xRays = null,
+  }: { paper?: AnnotationPaper | null; xRays?: XRayPainter | null } = {}
 ): string {
   const longer = Math.max(painted.frame.width, painted.frame.height);
   const k = longer / Math.max(pictureFrame.width, pictureFrame.height);
@@ -489,12 +557,20 @@ export function posedZoomPicture(
     height: view.window.height * k,
   };
   const placement = zoomPlacement(view, pictureFrame, window);
-  const marks = paintAnnotations(annotations, window, CARD_FRAME_PX, style, layers, { paper, xRays });
+  const marks = paintAnnotations(annotations, window, CARD_FRAME_PX, style, layers, {
+    paper,
+    xRays,
+  });
   // The picture, its marks, and its frame's outline, which may reach past the picture: an area round the model's edge.
   const reach = ZOOM_GHOST_PEN.picture / 2;
   const boxes = [
     { x: 0, y: 0, width: painted.widthPx, height: painted.heightPx },
-    { x: window.x - reach, y: window.y - reach, width: window.width + 2 * reach, height: window.height + 2 * reach },
+    {
+      x: window.x - reach,
+      y: window.y - reach,
+      width: window.width + 2 * reach,
+      height: window.height + 2 * reach,
+    },
     ...(marks ? [marks.bounds] : []),
   ];
   const x = Math.min(...boxes.map((box) => box.x));
@@ -502,8 +578,17 @@ export function posedZoomPicture(
   const width = Math.max(...boxes.map((box) => box.x + box.width)) - x;
   const height = Math.max(...boxes.map((box) => box.y + box.height)) - y;
   const picture = painted.svg.replace(/^\s*<\?xml[^>]*\?>\s*/, '');
-  const ghost = zoomFrameGhost(placement.outline, { x, y, width, height }, ZOOM_GHOST_PEN.picture, true);
-  const drawn = marks ? (opacity < 1 ? `<g opacity="${opacity}">${marks.markup}</g>` : marks.markup) : '';
+  const ghost = zoomFrameGhost(
+    placement.outline,
+    { x, y, width, height },
+    ZOOM_GHOST_PEN.picture,
+    true
+  );
+  const drawn = marks
+    ? opacity < 1
+      ? `<g opacity="${opacity}">${marks.markup}</g>`
+      : marks.markup
+    : '';
   return (
     `<svg xmlns="${SVG_NS}" width="${num(width)}" height="${num(height)}" ` +
     `viewBox="${num(x)} ${num(y)} ${num(width)} ${num(height)}">${picture}${ghost}${drawn}</svg>`
@@ -524,7 +609,8 @@ export function poseGhostMarkup(
   zoom: StepZoomView | null = null
 ): string | null {
   const pictureFrame = frameOf(frame.width, frame.height);
-  if (!zoom || !pictureFrame) return paintAnnotations(annotations, frame, CARD_FRAME_PX, style)?.markup ?? null;
+  if (!zoom || !pictureFrame)
+    return paintAnnotations(annotations, frame, CARD_FRAME_PX, style)?.markup ?? null;
   const k = Math.max(frame.width, frame.height);
   const window = {
     x: frame.x + zoom.window.x * k,

@@ -5,7 +5,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpDocument } from '../../diagram/capture/capture.fixtures';
 import { createDiagram, type DiagramCpRender } from '../../diagram/document/diagramDocument';
-import { cpStep, foldStepStep, referencesStep, SENT_MODEL, stepsIn } from '../../diagram/document/diagramSteps.fixtures';
+import {
+  cpStep,
+  foldStepStep,
+  referencesStep,
+  SENT_MODEL,
+  stepsIn,
+} from '../../diagram/document/diagramSteps.fixtures';
 import { MAX_STEP_ANNOTATIONS } from '../../diagram/annotate/annotationModel';
 import {
   buildDiagramLinkedPoseActions,
@@ -29,11 +35,14 @@ const side = vi.hoisted(() => ({
 vi.mock('../../diagram/capture/creasePatternSide', () => side);
 
 // A Fold step's pose verbs capture through the Fold session: here, what they were asked.
-const foldPose = vi.hoisted(() => ({ spread: vi.fn(async () => true), rotate: vi.fn(async () => true) }));
+const foldPose = vi.hoisted(() => ({
+  spread: vi.fn(async () => true),
+  rotate: vi.fn(async () => true),
+}));
 vi.mock('../../diagram/fold/foldStepActions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../diagram/fold/foldStepActions')>()),
   spreadDiagramFoldStep: foldPose.spread,
-  rotateDiagramFoldStepTo: foldPose.rotate,
+  turnDiagramFoldStepTo: foldPose.rotate,
 }));
 // And its link is told against no replay: the session's worker is not this test's.
 vi.mock('../../diagram/fold/useFoldLinkContext', async (importOriginal) => ({
@@ -53,11 +62,14 @@ let host: HTMLDivElement | null = null;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal('ResizeObserver', class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   useWorkspaceStore.setState(initialState, true);
   host = document.createElement('div');
   document.body.append(host);
@@ -93,6 +105,18 @@ function setField(field: HTMLInputElement | HTMLTextAreaElement, value: string) 
     Object.getOwnPropertyDescriptor(prototype.prototype, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
+}
+
+/** Type an exact angle into the Rotation row: its readout opens a field, and Enter sets what it holds. */
+function typeRotation(text: string) {
+  act(() =>
+    host!.querySelector<HTMLButtonElement>('[aria-label^="Exact rotation, in degrees"]')!.click()
+  );
+  const field = host!.querySelector<HTMLInputElement>(
+    'input[aria-label="Exact rotation, in degrees"]'
+  )!;
+  setField(field, text);
+  act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
 }
 
 function threeSteps() {
@@ -139,25 +163,33 @@ describe('DiagramStepPanel', () => {
     const [first] = threeSteps();
     let turn = '';
     act(() => {
-      turn = state().insertDiagramTurn({ kind: 'turn-over', axis: 'vertical' }, { stepId: first!, where: 'after' })!;
+      turn = state().insertDiagramTurn(
+        { kind: 'turn-over', axis: 'vertical' },
+        { stepId: first!, where: 'after' }
+      )!;
     });
     expect(host!.textContent).toContain('Turn over, side to side');
     expect(host!.textContent).toContain('Between steps 1 and 2');
     // No instruction, no position: a turn has neither.
     expect(instruction()).toBeNull();
     const option = (label: string) =>
-      [...host!.querySelectorAll<HTMLElement>('button[aria-pressed]')].find((element) => element.textContent === label)!;
+      [...host!.querySelectorAll<HTMLElement>('button[aria-pressed]')].find(
+        (element) => element.textContent === label
+      )!;
     act(() => option('Rotate').click());
-    expect(state().diagram!.steps[1]).toEqual({ id: turn, kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } });
+    expect(state().diagram!.steps[1]).toEqual({
+      id: turn,
+      kind: 'rotate',
+      rotate: { amount: 'quarter', direction: 'cw' },
+    });
     expect(host!.textContent).toContain('Rotate 1/4 turn clockwise');
     // Each control its own name.
-    expect([...host!.querySelectorAll('[role="group"]')].map((group) => group.getAttribute('aria-label'))).toEqual([
-      'Turn',
-      'Amount',
-      'Direction',
-      'Turn actions',
-    ]);
-    const remove = [...host!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Delete Turn')!;
+    expect(
+      [...host!.querySelectorAll('[role="group"]')].map((group) => group.getAttribute('aria-label'))
+    ).toEqual(['Turn', 'Amount', 'Direction', 'Turn actions']);
+    const remove = [...host!.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent === 'Delete Turn'
+    )!;
     act(() => remove.click());
     expect(state().diagram!.steps.some((entry) => entry.id === turn)).toBe(false);
   });
@@ -165,7 +197,10 @@ describe('DiagramStepPanel', () => {
   it('numbers and walks the steps alone, past a turn between them', () => {
     const [first, second, third] = threeSteps();
     act(() => {
-      state().insertDiagramTurn({ kind: 'turn-over', axis: 'vertical' }, { stepId: first!, where: 'after' });
+      state().insertDiagramTurn(
+        { kind: 'turn-over', axis: 'vertical' },
+        { stepId: first!, where: 'after' }
+      );
       state().selectDiagramStep(third!);
     });
     expect(position().value).toBe('3');
@@ -177,7 +212,12 @@ describe('DiagramStepPanel', () => {
     act(() => position().focus());
     setField(position(), '2');
     act(() => position().blur());
-    expect(state().diagram!.steps.map((entry) => ('kind' in entry ? 'turn' : entry.id))).toEqual(['turn', second, first, third]);
+    expect(state().diagram!.steps.map((entry) => ('kind' in entry ? 'turn' : entry.id))).toEqual([
+      'turn',
+      second,
+      first,
+      third,
+    ]);
     expect(position().value).toBe('2');
   });
 
@@ -221,17 +261,33 @@ describe('DiagramStepPanel', () => {
   });
 
   describe('the picture', () => {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1105.6" height="800" viewBox="0 0 1105.6 800"/>';
-    const asset = { id: 'asset-a', kind: 'svg' as const, svg, widthPx: 1105.6, heightPx: 800, bytes: svg.length };
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1105.6" height="800" viewBox="0 0 1105.6 800"/>';
+    const asset = {
+      id: 'asset-a',
+      kind: 'svg' as const,
+      svg,
+      widthPx: 1105.6,
+      heightPx: 800,
+      bytes: svg.length,
+    };
     const textButton = (label: string) =>
-      [...(host?.querySelectorAll('button') ?? [])].find((candidate) => candidate.textContent === label);
+      [...(host?.querySelectorAll('button') ?? [])].find(
+        (candidate) => candidate.textContent === label
+      );
     /** The option pressed in a segmented row, by the row's name. */
     const pressed = (label: string) =>
-      host?.querySelector(`[aria-label="${label}"] button[aria-pressed="true"]`)?.textContent ?? null;
+      host?.querySelector(`[aria-label="${label}"] button[aria-pressed="true"]`)?.textContent ??
+      null;
 
     it('offers Make Marks Editable on a References step whose card’s marks are part of its picture, until they are lifted (17e)', () => {
       act(() => {
-        useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [referencesStep('step-r')] } });
+        useWorkspaceStore.setState({
+          diagram: {
+            ...createDiagram({ newId: () => 'diagram-1' }),
+            steps: [referencesStep('step-r')],
+          },
+        });
         state().selectDiagramStep('step-r');
       });
       // Out of Annotate, the step's summary says where its marks are, not that it has none.
@@ -243,7 +299,11 @@ describe('DiagramStepPanel', () => {
       act(() => make!.click());
       const [step] = stepsIn(state().diagram!);
       expect(step!.picture).toMatchObject({ kind: 'step-diagram', key: 'steps-1-marks' });
-      expect(step!.annotations.map((mark) => ('kind' in mark ? mark.kind : null))).toEqual(['valley-line', 'fold-unfold-arrow', 'label']);
+      expect(step!.annotations.map((mark) => ('kind' in mark ? mark.kind : null))).toEqual([
+        'valley-line',
+        'fold-unfold-arrow',
+        'label',
+      ]);
       expect(state().diagramHistory.past).toHaveLength(past + 1);
       // Lifted: nothing left in the picture to lift.
       expect(textButton('Make Marks Editable')).toBeUndefined();
@@ -266,7 +326,11 @@ describe('DiagramStepPanel', () => {
       const picker = () => host?.querySelector('[role="listbox"][aria-label="Patterns"]') ?? null;
       const withPattern = () =>
         useWorkspaceStore.setState({
-          oristudioCpDocument: { handle: 1, document: cpDocument(), geometry: null } as unknown as OristudioCpDocumentState,
+          oristudioCpDocument: {
+            handle: 1,
+            document: cpDocument(),
+            geometry: null,
+          } as unknown as OristudioCpDocumentState,
         });
 
       it('stands open with no Link Pattern… to press first, and nothing to cancel, offering Folded', () => {
@@ -312,7 +376,10 @@ describe('DiagramStepPanel', () => {
         act(() => {
           withPattern();
           useWorkspaceStore.setState({
-            diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [cpStep('step-cp', { mode: 'crease-pattern', rotationDeg: 0 })] },
+            diagram: {
+              ...createDiagram({ newId: () => 'diagram-1' }),
+              steps: [cpStep('step-cp', { mode: 'crease-pattern', rotationDeg: 0 })],
+            },
           });
           state().selectDiagramStep('step-cp');
         });
@@ -351,7 +418,11 @@ describe('DiagramStepPanel', () => {
       act(() => {
         // A pattern open, so there is something to plan.
         useWorkspaceStore.setState({
-          oristudioCpDocument: { handle: 1, document: cpDocument(), geometry: null } as unknown as OristudioCpDocumentState,
+          oristudioCpDocument: {
+            handle: 1,
+            document: cpDocument(),
+            geometry: null,
+          } as unknown as OristudioCpDocumentState,
         });
         stepId = state().addDiagramStep()!;
       });
@@ -361,8 +432,14 @@ describe('DiagramStepPanel', () => {
 
     it('says which way a 3D step looks at its model', () => {
       act(() => {
-        const step = cpStep('step-3d', { mode: 'folded-3d', camera: { yaw: Math.PI / 4, pitch: -0.955, zoom: 1 }, side: 'front' });
-        useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] } });
+        const step = cpStep('step-3d', {
+          mode: 'folded-3d',
+          camera: { yaw: Math.PI / 4, pitch: -0.955, zoom: 1 },
+          side: 'front',
+        });
+        useWorkspaceStore.setState({
+          diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] },
+        });
         state().selectDiagramStep('step-3d');
       });
       expect(host?.textContent).toContain('ViewYaw 45° · Pitch -55°');
@@ -370,9 +447,15 @@ describe('DiagramStepPanel', () => {
 
     it('says which way a Fold step’s 3D picture looks at its state, and names it in 3D, as a linked pattern’s', () => {
       act(() => {
-        const render = { mode: 'folded-3d' as const, camera: { yaw: Math.PI / 4, pitch: -0.955, zoom: 1 }, side: 'front' as const };
+        const render = {
+          mode: 'folded-3d' as const,
+          camera: { yaw: Math.PI / 4, pitch: -0.955, zoom: 1 },
+          side: 'front' as const,
+        };
         const step = foldStepStep('step-f3d', { moment: 'after', render });
-        useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] } });
+        useWorkspaceStore.setState({
+          diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] },
+        });
         state().selectDiagramStep('step-f3d');
       });
       expect(host?.textContent).toContain('SourceA Fold step’s result · Folded, in 3D');
@@ -381,13 +464,21 @@ describe('DiagramStepPanel', () => {
 
     it('turns a step sent from References over from the pane, by choosing its side', () => {
       act(() => {
-        useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [referencesStep('step-r')] } });
+        useWorkspaceStore.setState({
+          diagram: {
+            ...createDiagram({ newId: () => 'diagram-1' }),
+            steps: [referencesStep('step-r')],
+          },
+        });
         state().openDiagramStep('step-r');
       });
       expect(pressed('Side')).toBe('Front');
       expect(textButton('Turn Over')).toBeUndefined();
       act(() => textButton('Back')?.click());
-      expect(stepsIn(state().diagram!)[0]!.picture).toMatchObject({ kind: 'step-diagram', mirrored: true });
+      expect(stepsIn(state().diagram!)[0]!.picture).toMatchObject({
+        kind: 'step-diagram',
+        mirrored: true,
+      });
       expect(pressed('Side')).toBe('Back');
       // The side it shows already: nothing to turn.
       act(() => textButton('Back')?.click());
@@ -403,17 +494,27 @@ describe('DiagramStepPanel', () => {
             steps: [
               cpStep('step-cp', { mode: 'crease-pattern', rotationDeg: 0 }),
               cpStep('step-f', { mode: 'folded-flat', side: 'back', rotationDeg: 0, foldCase: 1 }),
-              cpStep('step-sim', { mode: 'simulated', foldPercent: 0, view: { yaw: 1, pitch: -0.9, zoom: 1.4 } }),
+              cpStep('step-sim', {
+                mode: 'simulated',
+                foldPercent: 0,
+                view: { yaw: 1, pitch: -0.9, zoom: 1.4 },
+              }),
               referencesStep('step-r'),
             ],
           },
           // A pattern open, so the step can be captured again.
-          oristudioCpDocument: { handle: 1, document: cpDocument(), geometry: null } as unknown as OristudioCpDocumentState,
+          oristudioCpDocument: {
+            handle: 1,
+            document: cpDocument(),
+            geometry: null,
+          } as unknown as OristudioCpDocumentState,
         });
         state().selectDiagramStep('step-cp');
       });
       expect(pressed('Side')).toBe('Front');
-      expect(group('Show as')!.compareDocumentPosition(group('Side')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        group('Show as')!.compareDocumentPosition(group('Side')!) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
       // A field, not one of Pose's verbs: there outside Pose too, and no Turn Over beside it.
       expect(state().diagramDetail).toBeNull();
       expect(textButton('Turn Over')).toBeUndefined();
@@ -431,7 +532,10 @@ describe('DiagramStepPanel', () => {
       act(() => {
         const diagram = state().diagram!;
         useWorkspaceStore.setState({
-          diagram: { ...diagram, steps: [cpStep('step-cp', { mode: 'crease-pattern', rotationDeg: 330, side: 'back' })] },
+          diagram: {
+            ...diagram,
+            steps: [cpStep('step-cp', { mode: 'crease-pattern', rotationDeg: 330, side: 'back' })],
+          },
         });
         state().selectDiagramStep('step-cp');
       });
@@ -443,13 +547,21 @@ describe('DiagramStepPanel', () => {
     // Zach, 2026-10-12: one pattern drawn from the front, turned over for a step seen from the back.
     it('offers Flip creases right under Side on the back alone, off until turned on, held while read-only', () => {
       side.flipCreasePatternCreases.mockClear();
-      const flip = () => host!.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Flip creases"]');
+      const flip = () =>
+        host!.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Flip creases"]');
       const showWith = (render: DiagramCpRender) =>
         act(() => {
           useWorkspaceStore.setState({
-            diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [cpStep('step-cp', render)] },
+            diagram: {
+              ...createDiagram({ newId: () => 'diagram-1' }),
+              steps: [cpStep('step-cp', render)],
+            },
             // A pattern open, so the step can be captured again.
-            oristudioCpDocument: { handle: 1, document: cpDocument(), geometry: null } as unknown as OristudioCpDocumentState,
+            oristudioCpDocument: {
+              handle: 1,
+              document: cpDocument(),
+              geometry: null,
+            } as unknown as OristudioCpDocumentState,
           });
           state().selectDiagramStep('step-cp');
         });
@@ -463,7 +575,9 @@ describe('DiagramStepPanel', () => {
       showWith({ mode: 'crease-pattern', rotationDeg: 0, side: 'back' });
       expect(flip()).not.toBeNull();
       expect(flip()!.getAttribute('aria-checked')).toBe('false');
-      const sideRow = host!.querySelector('[role="group"][aria-label="Side"]')!.closest('[data-field-row]')!;
+      const sideRow = host!
+        .querySelector('[role="group"][aria-label="Side"]')!
+        .closest('[data-field-row]')!;
       const flipRow = flip()!.closest('[data-field-row]')!;
       expect(sideRow.nextElementSibling).toBe(flipRow);
       expect(flipRow.hasAttribute('data-nested')).toBe(false);
@@ -485,19 +599,41 @@ describe('DiagramStepPanel', () => {
       act(() => useWorkspaceStore.setState({ diagramReadOnly: true }));
       expect(flip()!.disabled).toBe(true);
       act(() => flip()!.click());
-      act(() => useWorkspaceStore.setState({ diagramReadOnly: false, diagramCaptures: { 'step-cp': { runId: null } } }));
+      act(() =>
+        useWorkspaceStore.setState({
+          diagramReadOnly: false,
+          diagramCaptures: { 'step-cp': { runId: null } },
+        })
+      );
       expect(flip()!.disabled).toBe(true);
       act(() => useWorkspaceStore.setState({ diagramCaptures: {} }));
       expect(flip()!.disabled).toBe(false);
       expect(side.flipCreasePatternCreases).toHaveBeenCalledTimes(2);
     });
 
-    it('poses a linked flat fold from the pane with the open step’s own verbs, and its turn as a field', () => {
+    it('poses a linked flat fold from the pane with the open step’s own verbs, and its turn as a slider', () => {
       const pose = vi.fn();
-      const rotateTo = vi.fn();
-      const render = { mode: 'folded-flat' as const, side: 'back' as const, rotationDeg: 30, foldCase: 2 };
+      const turn = {
+        held: false,
+        preview: vi.fn(),
+        commit: vi.fn(async () => {}),
+        cancel: vi.fn(),
+        previewed: null,
+        measured: null,
+      };
+      const render = {
+        mode: 'folded-flat' as const,
+        side: 'back' as const,
+        rotationDeg: 30,
+        foldCase: 2,
+      };
       act(() => {
-        useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [cpStep('step-f', render)] } });
+        useWorkspaceStore.setState({
+          diagram: {
+            ...createDiagram({ newId: () => 'diagram-1' }),
+            steps: [cpStep('step-f', render)],
+          },
+        });
         state().openDiagramStep('step-f');
         const actions = buildDiagramLinkedPoseActions(
           { render, readOnly: false, busy: false, solutions: { discovered: 1, hasNext: true } },
@@ -509,10 +645,15 @@ describe('DiagramStepPanel', () => {
           layerOrder: { count: '2 of 2+' },
           layerOrderEdit: null,
           editLayerOrder: async () => false,
-          spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
+          spatial: null,
+          connected: null,
+          connectedPreparing: false,
+          connectedSpread: null,
+          setPresentation: async () => {},
+          onReveal: () => {},
           onCamera: () => {},
           registerLiveView: () => () => {},
-          rotateTo,
+          turn,
           showAs: async () => true,
           setSide: async () => true,
           setFlipCreases: async () => true,
@@ -528,36 +669,48 @@ describe('DiagramStepPanel', () => {
       expect(pose).toHaveBeenCalledWith('turn-over');
       // Show as leads the pane, above the pose.
       const showAs = host!.querySelector('[role="group"][aria-label="Show as"]')!;
-      const rotationField = host!.querySelector('input[aria-label="Rotation"]')!;
-      expect(showAs.compareDocumentPosition(rotationField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      const rotation = host!.querySelector<HTMLInputElement>('input[aria-label="Rotation"]')!;
-      expect(rotation.value).toBe('30');
-      act(() => rotation.focus());
-      setField(rotation, '100');
-      act(() => rotation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-      expect(rotateTo).toHaveBeenCalledWith(100);
-      // Any angle, to a tenth (Zach, 2026-10-05): a 22.5° design stands at 157.5°, and 359.5 is not 359.
+      const slider = host!.querySelector<HTMLInputElement>(
+        'input[type="range"][aria-label="Rotation"]'
+      )!;
+      expect(
+        showAs.compareDocumentPosition(slider) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(Number(slider.value)).toBe(30);
+      // Its readout, the Fold angle's, takes any angle typed, to a tenth (Zach, 2026-10-05): a 22.5° design stands
+      // at 157.5°, 359.5 is not 359, and a turn past either end comes round, as the step stores it from 0° to 360°.
+      expect(host!.querySelector('[data-slider-exact]')?.textContent).toBe('30°');
       for (const [typed, turned] of [
+        ['100', 100],
         ['157.5', 157.5],
         ['157.54', 157.5],
         ['359.5', 359.5],
         ['-22.5', 337.5],
       ] as const) {
-        act(() => rotation.focus());
-        setField(rotation, typed);
-        act(() => rotation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-        expect(rotateTo).toHaveBeenLastCalledWith(turned);
+        typeRotation(typed);
+        expect(turn.commit).toHaveBeenLastCalledWith(turned, 'typed');
       }
       act(() => publishOpenLinkedPose(null, null));
     });
 
     /** A flat fold's spread published as the open step's controller would, its verbs mocks. */
     function spreadPane() {
-      const verbs = { pose: vi.fn(), kind: vi.fn(), direction: vi.fn(), keep: vi.fn(), preview: vi.fn(), commit: vi.fn() };
+      const verbs = {
+        pose: vi.fn(),
+        kind: vi.fn(),
+        direction: vi.fn(),
+        keep: vi.fn(),
+        preview: vi.fn(),
+        commit: vi.fn(),
+      };
       const t = ((_key: string, fallback: string, values?: Record<string, unknown>) =>
         fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name]))) as never;
       const publish = (render: DiagramCpRender, busy = false) => {
-        const poseState = { render, readOnly: false, busy, solutions: { discovered: 1, hasNext: false } };
+        const poseState = {
+          render,
+          readOnly: false,
+          busy,
+          solutions: { discovered: 1, hasNext: false },
+        };
         const controls = buildDiagramSpreadControls(poseState, null, { t, ...verbs });
         publishOpenLinkedPose('step-f', {
           actions: buildDiagramLinkedPoseActions(poseState, { t, pose: verbs.pose }),
@@ -565,26 +718,48 @@ describe('DiagramStepPanel', () => {
           layerOrder: null,
           layerOrderEdit: null,
           editLayerOrder: async () => false,
-          spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
+          spatial: null,
+          connected: null,
+          connectedPreparing: false,
+          connectedSpread: null,
+          setPresentation: async () => {},
+          onReveal: () => {},
           onCamera: () => {},
           registerLiveView: () => () => {},
-          rotateTo: () => {},
+          turn: null,
           showAs: async () => true,
           setSide: async () => true,
           setFlipCreases: async () => true,
           simulate: async () => {},
           wantsSave: () => false,
-          spread: controls && { ...controls, previewReveal: vi.fn(), preview: verbs.preview, commit: verbs.commit, start: () => true },
+          spread: controls && {
+            ...controls,
+            previewReveal: vi.fn(),
+            preview: verbs.preview,
+            commit: verbs.commit,
+            start: () => true,
+          },
           preview: null,
         });
       };
-      const flat = { mode: 'folded-flat' as const, side: 'front' as const, rotationDeg: 0, foldCase: 1 };
+      const flat = {
+        mode: 'folded-flat' as const,
+        side: 'front' as const,
+        rotationDeg: 0,
+        foldCase: 1,
+      };
       act(() => {
-        useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [cpStep('step-f', flat)] } });
+        useWorkspaceStore.setState({
+          diagram: {
+            ...createDiagram({ newId: () => 'diagram-1' }),
+            steps: [cpStep('step-f', flat)],
+          },
+        });
         state().openDiagramStep('step-f');
         publish(flat);
       });
-      const slider = (name: string) => host!.querySelector<HTMLInputElement>(`input[type="range"][aria-label="${name}"]`);
+      const slider = (name: string) =>
+        host!.querySelector<HTMLInputElement>(`input[type="range"][aria-label="${name}"]`);
       const kinds = () => host!.querySelector('[role="group"][aria-label="Spread by"]');
       return { verbs, publish, flat, slider, kinds };
     }
@@ -593,37 +768,74 @@ describe('DiagramStepPanel', () => {
       const { publish, flat } = spreadPane();
       const render = { ...flat, spread: DEFAULT_CONNECTED_SPREAD };
       act(() => {
-        useWorkspaceStore.setState({ diagram: { ...createDiagram(), steps: [cpStep('step-f', render)] },
-          diagramCaptures: { 'step-f': { runId: null } } });
+        useWorkspaceStore.setState({
+          diagram: { ...createDiagram(), steps: [cpStep('step-f', render)] },
+          diagramCaptures: { 'step-f': { runId: null } },
+        });
         publish(render, true);
       });
-      const select = host!.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Presentation"]')!;
+      const select = host!.querySelector<HTMLButtonElement>(
+        '[role="combobox"][aria-label="Presentation"]'
+      )!;
       expect(select).not.toBeNull();
       expect(select.disabled).toBe(false);
       act(() => select.click());
-      expect([...document.querySelectorAll('[role="option"]')].map((el) => el.textContent)).toEqual(['Diagram', 'Perspective 3D']);
+      expect([...document.querySelectorAll('[role="option"]')].map((el) => el.textContent)).toEqual(
+        ['Diagram', 'Perspective 3D']
+      );
     });
 
     it('keeps Presentation available while a Fold-derived capture runs', () => {
       act(() => {
-        useWorkspaceStore.setState({ diagram: { ...createDiagram(), steps: [foldStepStep('step-k', { render: {
-          mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1, spread: DEFAULT_CONNECTED_SPREAD,
-        } })] }, diagramCaptures: { 'step-k': { runId: null } } });
+        useWorkspaceStore.setState({
+          diagram: {
+            ...createDiagram(),
+            steps: [
+              foldStepStep('step-k', {
+                render: {
+                  mode: 'folded-flat',
+                  side: 'front',
+                  rotationDeg: 0,
+                  foldCase: 1,
+                  spread: DEFAULT_CONNECTED_SPREAD,
+                },
+              }),
+            ],
+          },
+          diagramCaptures: { 'step-k': { runId: null } },
+        });
         state().openDiagramStep('step-k');
       });
-      const select = host!.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Presentation"]')!;
+      const select = host!.querySelector<HTMLButtonElement>(
+        '[role="combobox"][aria-label="Presentation"]'
+      )!;
       expect(select).not.toBeNull();
       expect(select.disabled).toBe(false);
     });
 
     it('drops a Fold-derived reveal preview when history moves mid-drag', () => {
       act(() => {
-        useWorkspaceStore.setState({ diagram: { ...createDiagram(), steps: [foldStepStep('step-k', { render: {
-          mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1, spread: DEFAULT_CONNECTED_SPREAD,
-        } })] } });
+        useWorkspaceStore.setState({
+          diagram: {
+            ...createDiagram(),
+            steps: [
+              foldStepStep('step-k', {
+                render: {
+                  mode: 'folded-flat',
+                  side: 'front',
+                  rotationDeg: 0,
+                  foldCase: 1,
+                  spread: DEFAULT_CONNECTED_SPREAD,
+                },
+              }),
+            ],
+          },
+        });
         state().openDiagramStep('step-k');
       });
-      const pad = host!.querySelector<HTMLButtonElement>('[role="slider"][aria-label="Layer reveal"]')!;
+      const pad = host!.querySelector<HTMLButtonElement>(
+        '[role="slider"][aria-label="Layer reveal"]'
+      )!;
       pad.setPointerCapture = vi.fn();
       pad.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
       const pointer = (type: string) => {
@@ -641,7 +853,10 @@ describe('DiagramStepPanel', () => {
 
     it('spreads a flat fold’s layers from the pane: on, by depth, how far as a percentage, and which way (Phase 13)', () => {
       const { verbs, publish, flat, slider, kinds } = spreadPane();
-      const toggle = () => host!.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Spread layers"]')!;
+      const toggle = () =>
+        host!.querySelector<HTMLButtonElement>(
+          'button[role="switch"][aria-label="Spread layers"]'
+        )!;
       const amount = () => slider('Spread amount');
       expect(toggle().getAttribute('aria-checked')).toBe('false');
       // Off: nothing to set.
@@ -650,7 +865,9 @@ describe('DiagramStepPanel', () => {
       act(() => toggle().click());
       expect(verbs.pose).toHaveBeenCalledWith('spread-layers');
 
-      act(() => publish({ ...flat, spread: { kind: 'depth' as const, amount: 0.08, toward: 'up-left' } }));
+      act(() =>
+        publish({ ...flat, spread: { kind: 'depth' as const, amount: 0.08, toward: 'up-left' } })
+      );
       expect(toggle().getAttribute('aria-checked')).toBe('true');
       expect(amount()!.value).toBe('8');
       expect(amount()!.getAttribute('aria-valuetext')).toBe('8% of the model');
@@ -661,16 +878,25 @@ describe('DiagramStepPanel', () => {
       const compass = host!.querySelector('[role="group"][aria-label="Spread direction"]')!;
       const directions = [...compass.querySelectorAll<HTMLButtonElement>('button')];
       expect(directions).toHaveLength(8);
-      expect(directions.filter((button) => button.getAttribute('aria-pressed') === 'true').map((button) => button.getAttribute('aria-label'))).toEqual([
-        'Deeper layers up and left',
-      ]);
-      act(() => directions.find((button) => button.getAttribute('aria-label') === 'Deeper layers down')!.click());
+      expect(
+        directions
+          .filter((button) => button.getAttribute('aria-pressed') === 'true')
+          .map((button) => button.getAttribute('aria-label'))
+      ).toEqual(['Deeper layers up and left']);
+      act(() =>
+        directions
+          .find((button) => button.getAttribute('aria-label') === 'Deeper layers down')!
+          .click()
+      );
       expect(verbs.direction).toHaveBeenCalledWith('down');
 
       // A drag previews every move, and commits once, as the native change says it ended.
       setField(amount()!, '10');
       setField(amount()!, '12');
-      expect(verbs.preview.mock.calls).toEqual([['amount', 0.1], ['amount', 0.12]]);
+      expect(verbs.preview.mock.calls).toEqual([
+        ['amount', 0.1],
+        ['amount', 0.12],
+      ]);
       expect(verbs.commit).not.toHaveBeenCalled();
       act(() => amount()!.dispatchEvent(new Event('change', { bubbles: true })));
       expect(verbs.commit).toHaveBeenCalledOnce();
@@ -678,7 +904,11 @@ describe('DiagramStepPanel', () => {
       // Default is another option; the saved Depth selection stays selected.
       const segments = [...kinds()!.querySelectorAll<HTMLButtonElement>('button')];
       expect(segments.map((button) => button.textContent)).toEqual(['Default', 'Affine', 'Depth']);
-      expect(segments.map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+      expect(segments.map((button) => button.getAttribute('aria-pressed'))).toEqual([
+        'false',
+        'false',
+        'true',
+      ]);
       act(() => segments[1]!.click());
       expect(verbs.kind).toHaveBeenCalledWith('affine');
       act(() => publishOpenLinkedPose(null, null));
@@ -686,14 +916,21 @@ describe('DiagramStepPanel', () => {
 
     it('spreads a flat fold affine from the pane: the layer held still, the amount, skew and axis (13g)', () => {
       const { verbs, publish, flat, slider } = spreadPane();
-      act(() => publish({ ...flat, spread: { kind: 'affine', amount: 0.03, keep: 'top', skew: 1, axisDeg: 81 } }));
+      act(() =>
+        publish({
+          ...flat,
+          spread: { kind: 'affine', amount: 0.03, keep: 'top', skew: 1, axisDeg: 81 },
+        })
+      );
       // Affine: no compass.
       expect(host!.querySelector('[role="group"][aria-label="Spread direction"]')).toBeNull();
       expect(pressed('Spread by')).toBe('Affine');
       expect(pressed('Keep still')).toBe('Top');
       const amount = slider('Spread amount')!;
       expect(amount.max).toBe('25');
-      expect(amount.getAttribute('aria-valuetext')).toBe('3% of the way back to the sheet along the axis');
+      expect(amount.getAttribute('aria-valuetext')).toBe(
+        '3% of the way back to the sheet along the axis'
+      );
       const skew = slider('Spread skew')!;
       expect(skew.value).toBe('100');
       const axis = slider('Spread axis')!;
@@ -701,14 +938,22 @@ describe('DiagramStepPanel', () => {
       expect(axis.getAttribute('aria-valuetext')).toBe('Axis at 81° on the sheet');
       expect(host!.textContent).toContain('81°');
 
-      const keeps = [...host!.querySelector('[role="group"][aria-label="Keep still"]')!.querySelectorAll<HTMLButtonElement>('button')];
+      const keeps = [
+        ...host!
+          .querySelector('[role="group"][aria-label="Keep still"]')!
+          .querySelectorAll<HTMLButtonElement>('button'),
+      ];
       act(() => keeps.find((button) => button.textContent === 'Bottom')!.click());
       expect(verbs.keep).toHaveBeenCalledWith('bottom');
 
       setField(skew, '40');
       setField(axis, '99');
       setField(amount, '5');
-      expect(verbs.preview.mock.calls).toEqual([['skew', 0.4], ['axis', 99], ['amount', 0.05]]);
+      expect(verbs.preview.mock.calls).toEqual([
+        ['skew', 0.4],
+        ['axis', 99],
+        ['amount', 0.05],
+      ]);
       act(() => axis.dispatchEvent(new Event('change', { bubbles: true })));
       expect(verbs.commit).toHaveBeenCalledOnce();
       act(() => publishOpenLinkedPose(null, null));
@@ -716,29 +961,49 @@ describe('DiagramStepPanel', () => {
 
     it('poses a Fold step from the pane: its angle, and its layers spread as a linked pattern’s are (D17)', () => {
       const depth = { kind: 'depth' as const, amount: 0.05, toward: 'down' as const };
-      const flat = { mode: 'folded-flat' as const, side: 'front' as const, rotationDeg: 30, foldCase: 1 };
+      const flat = {
+        mode: 'folded-flat' as const,
+        side: 'front' as const,
+        rotationDeg: 30,
+        foldCase: 1,
+      };
       act(() => {
         useWorkspaceStore.setState({
-          diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [foldStepStep('step-k', { render: { ...flat, spread: depth } })] },
+          diagram: {
+            ...createDiagram({ newId: () => 'diagram-1' }),
+            steps: [foldStepStep('step-k', { render: { ...flat, spread: depth } })],
+          },
         });
         state().openDiagramStep('step-k');
       });
-      const toggle = host!.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Spread layers"]')!;
+      const toggle = host!.querySelector<HTMLButtonElement>(
+        'button[role="switch"][aria-label="Spread layers"]'
+      )!;
       expect(toggle.getAttribute('aria-checked')).toBe('true');
-      expect(host!.querySelector<HTMLInputElement>('input[type="range"][aria-label="Spread amount"]')!.value).toBe('5');
+      expect(
+        host!.querySelector<HTMLInputElement>('input[type="range"][aria-label="Spread amount"]')!
+          .value
+      ).toBe('5');
       // Its layer order is the sequence's: no pager.
       expect(host!.textContent).not.toContain('Layer order');
-      act(() => host!.querySelector<HTMLButtonElement>('button[aria-label="Deeper layers up"]')!.click());
-      expect(foldPose.spread).toHaveBeenLastCalledWith('step-k', { verb: 'spread-direction', toward: 'up' });
+      act(() =>
+        host!.querySelector<HTMLButtonElement>('button[aria-label="Deeper layers up"]')!.click()
+      );
+      expect(foldPose.spread).toHaveBeenLastCalledWith('step-k', {
+        verb: 'spread-direction',
+        toward: 'up',
+      });
       act(() => toggle.click());
       expect(foldPose.spread).toHaveBeenLastCalledWith('step-k', { verb: 'spread-layers' });
 
-      const rotation = host!.querySelector<HTMLInputElement>('input[aria-label="Rotation"]')!;
-      expect(rotation.value).toBe('30');
-      act(() => rotation.focus());
-      setField(rotation, '157.54');
-      act(() => rotation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-      expect(foldPose.rotate).toHaveBeenCalledWith('step-k', 157.5);
+      // Its turn, as a linked pattern's: the slider, and any angle typed into its readout to a tenth.
+      expect(
+        Number(
+          host!.querySelector<HTMLInputElement>('input[type="range"][aria-label="Rotation"]')!.value
+        )
+      ).toBe(30);
+      typeRotation('157.54');
+      expect(foldPose.rotate).toHaveBeenCalledWith('step-k', 157.5, 'typed');
 
       // Shown as its crease pattern: nothing to spread.
       act(() =>
@@ -774,22 +1039,33 @@ describe('DiagramStepPanel', () => {
 describe('DiagramStepPanel in Annotate', () => {
   /** A step with a picture, open in Annotate, carrying a label and an arrow. */
   function annotatedStep() {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
     act(() => {
-      state().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length }]);
+      state().addDiagramPictures([
+        { id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length },
+      ]);
     });
     const stepId = state().diagramSelectedStepId!;
     act(() => {
       state().editDiagramAnnotations(stepId, 'Add annotation', () => [
         { id: 'a-1', kind: 'valley-arrow', from: [0.1, 0.2], to: [0.5, 0.2], bend: 0.1 },
         { id: 'a-2', kind: 'label', from: [0.5, 0.5], to: [0.5, 0.5], text: 'B' },
-        { id: 'a-3', kind: 'rotate', from: [0.8, 0.8], to: [0.8, 0.8], rotate: { amount: 'quarter', direction: 'cw' } },
+        {
+          id: 'a-3',
+          kind: 'rotate',
+          from: [0.8, 0.8],
+          to: [0.8, 0.8],
+          rotate: { amount: 'quarter', direction: 'cw' },
+        },
       ]);
     });
     return stepId;
   }
   const buttonNamed = (name: string) =>
-    [...(host?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((candidate) => candidate.textContent?.trim() === name)!;
+    [...(host?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+      (candidate) => candidate.textContent?.trim() === name
+    )!;
 
   it('counts them out of Annotate, and leads in', () => {
     const stepId = annotatedStep();
@@ -805,7 +1081,9 @@ describe('DiagramStepPanel in Annotate', () => {
     act(() => state().selectDiagramAnnotation('a-1'));
     expect(host?.querySelector('ul[aria-label="Layers"]')).toBeNull();
     expect(host?.textContent).not.toContain('Flip Arc');
-    expect(host?.querySelector('button[role="switch"][aria-label="Snap to Picture"]')).not.toBeNull();
+    expect(
+      host?.querySelector('button[role="switch"][aria-label="Snap to Picture"]')
+    ).not.toBeNull();
   });
 
   it('leaves what the tool in hand does to the tool window (decision 7)', () => {
@@ -818,20 +1096,29 @@ describe('DiagramStepPanel in Annotate', () => {
     }
     // What is about drawing on the step stays: the Snap switch.
     act(() => state().selectDiagramAnnotation('a-2'));
-    expect(host?.querySelector('button[role="switch"][aria-label="Snap to Picture"]')).not.toBeNull();
+    expect(
+      host?.querySelector('button[role="switch"][aria-label="Snap to Picture"]')
+    ).not.toBeNull();
   });
 
   it('offers the Snap switch in Annotate, for a finger, and remembers it as a preference', () => {
     const stepId = annotatedStep();
-    const snapSwitch = () => host?.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Snap to Picture"]') ?? null;
+    const snapSwitch = () =>
+      host?.querySelector<HTMLButtonElement>(
+        'button[role="switch"][aria-label="Snap to Picture"]'
+      ) ?? null;
     expect(snapSwitch()).toBeNull();
     act(() => state().openDiagramStep(stepId, 'annotate'));
     useSettingsStore.setState({ diagramAnnotateSnap: true });
     expect(snapSwitch()?.getAttribute('aria-checked')).toBe('true');
     // The key that puts a mark down freely follows the marks that snap, never
     // the arrows, which it does nothing to (review).
-    const help = host?.querySelector('[data-field-help][aria-label^="Circles"]')?.getAttribute('aria-label');
-    expect(help).toMatch(/nearby\. Hold (Cmd|Ctrl) to put one down anywhere\. Arrows go where they are drawn\.$/);
+    const help = host
+      ?.querySelector('[data-field-help][aria-label^="Circles"]')
+      ?.getAttribute('aria-label');
+    expect(help).toMatch(
+      /nearby\. Hold (Cmd|Ctrl) to put one down anywhere\. Arrows go where they are drawn\.$/
+    );
     const past = state().diagramHistory.past.length;
     act(() => snapSwitch()!.click());
     expect(useSettingsStore.getState().diagramAnnotateSnap).toBe(false);
@@ -845,7 +1132,12 @@ describe('DiagramStepPanel in Annotate', () => {
 
   it('says when a References step’s marks are part of its picture, and makes them editable on a press (17e)', () => {
     act(() => {
-      useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [referencesStep('step-r')] } });
+      useWorkspaceStore.setState({
+        diagram: {
+          ...createDiagram({ newId: () => 'diagram-1' }),
+          steps: [referencesStep('step-r')],
+        },
+      });
       state().openDiagramStep('step-r', 'annotate');
     });
     expect(host?.textContent).toContain('This step’s marks are part of its picture.');
@@ -874,20 +1166,37 @@ describe('DiagramStepPanel in Annotate', () => {
     };
     act(() => {
       const step = referencesStep('step-r');
-      const picture = { kind: 'step-diagram' as const, model: crowded, mirrored: false, key: 'steps-crowded' };
-      useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [{ ...step, picture }] } });
+      const picture = {
+        kind: 'step-diagram' as const,
+        model: crowded,
+        mirrored: false,
+        key: 'steps-crowded',
+      };
+      useWorkspaceStore.setState({
+        diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [{ ...step, picture }] },
+      });
       state().openDiagramStep('step-r', 'annotate');
     });
-    expect(host?.textContent).toContain(`${MAX_STEP_ANNOTATIONS + 1} marks: a step holds ${MAX_STEP_ANNOTATIONS}`);
+    expect(host?.textContent).toContain(
+      `${MAX_STEP_ANNOTATIONS + 1} marks: a step holds ${MAX_STEP_ANNOTATIONS}`
+    );
     expect(buttonNamed('Make Editable').disabled).toBe(true);
   });
 
   it('says when the picture changed under them, and keeps them on a press', () => {
     const stepId = annotatedStep();
     act(() => state().openDiagramStep(stepId, 'annotate'));
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"/>';
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"/>';
     act(() => {
-      state().setDiagramStepPicture(stepId, { id: 'asset-2', kind: 'svg', svg, widthPx: 10, heightPx: 10, bytes: 1 });
+      state().setDiagramStepPicture(stepId, {
+        id: 'asset-2',
+        kind: 'svg',
+        svg,
+        widthPx: 10,
+        heightPx: 10,
+        bytes: 1,
+      });
     });
     expect(host?.textContent).toContain('The picture changed since these annotations were drawn.');
     act(() => buttonNamed('Keep Them Here').click());

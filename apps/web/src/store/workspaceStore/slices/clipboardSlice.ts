@@ -19,7 +19,11 @@ import {
   pastedOnto,
 } from '../../../diagram/annotate/annotationClipboard';
 import { applyAnnotationEdit } from '../../../diagram/annotate/applyAnnotationEdit';
-import { canCopyDiagramAnnotation, canPasteDiagramAnnotations, selectedDiagramAnnotation } from '../diagramState';
+import {
+  canCopyDiagramAnnotation,
+  canPasteDiagramAnnotations,
+  selectedDiagramAnnotation,
+} from '../diagramState';
 import { selectedEdgeIds, selectedNodeIds } from '../../../lib/selection';
 import {
   engineError,
@@ -99,7 +103,12 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
       const annotation = canCopyDiagramAnnotation(get()) ? selectedDiagramAnnotation(get()) : null;
       const stepId = get().diagramSelectedStepId;
       if (annotation && stepId !== null) {
-        set({ clipboard: annotationClipboard([annotation], stepId, { view: copiedViewOf(get().diagram, stepId) }), clipboardPasteCount: 0 });
+        set({
+          clipboard: annotationClipboard([annotation], stepId, {
+            view: copiedViewOf(get().diagram, stepId),
+          }),
+          clipboardPasteCount: 0,
+        });
       }
       return;
     }
@@ -144,8 +153,15 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
       if (!annotation || stepId === null || !canPasteDiagramAnnotations(get())) return;
       // The view it was drawn in, as it was before it was taken out.
       const view = copiedViewOf(get().diagram, stepId);
-      const cut = applyAnnotationEdit(get(), stepId, { ...annotationActionEdit('delete', annotation.id), label: 'Cut annotation' });
-      if (cut) set({ clipboard: annotationClipboard([annotation], stepId, { cut: true, view }), clipboardPasteCount: 0 });
+      const cut = applyAnnotationEdit(get(), stepId, {
+        ...annotationActionEdit('delete', annotation.id),
+        label: 'Cut annotation',
+      });
+      if (cut)
+        set({
+          clipboard: annotationClipboard([annotation], stepId, { cut: true, view }),
+          clipboardPasteCount: 0,
+        });
       return;
     }
     if (get().activeEditingContext === 'crease-pattern') {
@@ -168,12 +184,19 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
       // hand to move it — Edit Path kept — as a press on the list selects.
       const clipboard = get().clipboard;
       const stepId = get().diagramSelectedStepId;
-      if (clipboard?.kind !== 'diagram-annotations' || stepId === null || !canPasteDiagramAnnotations(get())) return;
+      if (
+        clipboard?.kind !== 'diagram-annotations' ||
+        stepId === null ||
+        !canPasteDiagramAnnotations(get())
+      )
+        return;
       // A step is enlarged or holds areas, not both (Revision 2): an area pasted on an enlarged step is left out.
       const target = get().diagram ? stepById(get().diagram!, stepId) : undefined;
       // On the picture they came from, on the same paper: an enlarged step's window or its whole picture.
       const copies = pastedAnnotations(clipboard, stepId, undefined, target ?? undefined);
-      const pasted = target?.zoom ? copies.filter((annotation) => annotation.kind !== 'zoom') : copies;
+      const pasted = target?.zoom
+        ? copies.filter((annotation) => annotation.kind !== 'zoom')
+        : copies;
       if (pasted.length < copies.length) toast.message(enlargedStepTakesNoArea(i18n.t));
       if (pasted.length === 0) return;
       const label = pasted.length === 1 ? 'Paste annotation' : 'Paste annotations';
@@ -331,28 +354,29 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
       if (!latestSnapshot) latestSnapshot = await api.snapshot(treeHandle);
       const pastedNodes = Array.from(mappedIds.values()).sort((a, b) => a - b);
       set({
-      ...patchTreemakerDesign(get(), {
-        project: projectFromSnapshot(latestSnapshot, selectProject(get()).title),
-        selection:
-          pastedNodes.length === 1
-            ? { kind: 'node', id: pastedNodes[0] }
-            : {
-                kind: 'multi',
-                nodes: pastedNodes,
-                edges: [],
-                paths: [],
-                creases: [],
-                facets: [],
-                conditions: [],
-              },
-        lastOptimization: null
-      }),
+        ...patchTreemakerDesign(get(), {
+          project: projectFromSnapshot(latestSnapshot, selectProject(get()).title),
+          selection:
+            pastedNodes.length === 1
+              ? { kind: 'node', id: pastedNodes[0] }
+              : {
+                  kind: 'multi',
+                  nodes: pastedNodes,
+                  edges: [],
+                  paths: [],
+                  creases: [],
+                  facets: [],
+                  conditions: [],
+                },
+          lastOptimization: null,
+        }),
         status: statusAfterEdit(latestSnapshot),
         dirty: true,
         error: null,
         ...staleFoldArtifactResourceState(get().foldArtifactRevision),
         clipboardPasteCount: get().clipboardPasteCount + 1,
-        projectMessage: `Pasted ${pastedNodes.length} nodes`});
+        projectMessage: `Pasted ${pastedNodes.length} nodes`,
+      });
       get().commitHistoryCheckpoint(checkpoint, 'Paste');
     } catch (error) {
       set({ status: 'error', error: engineError(error) });

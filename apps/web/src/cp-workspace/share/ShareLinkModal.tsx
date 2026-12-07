@@ -41,7 +41,10 @@ import {
   useCreaseExportPaper,
 } from '../../hooks/useCreaseExportPaper';
 import type { LayerOrderApplied } from '../../lib/layerOrder/layerOrderRequest';
-import { PAPER_EXPORT_STYLE_SLOT, type PaperExportStyleChoice } from '../../lib/paperExportSettings';
+import {
+  PAPER_EXPORT_STYLE_SLOT,
+  type PaperExportStyleChoice,
+} from '../../lib/paperExportSettings';
 import { useSettingsStore } from '../../store/settingsStore';
 import { LayerOrderReadoutReserved, LayerOrderRow } from '../../components/paper/LayerOrderRow';
 import { PaperStyleRow } from '../../components/paperExport/PaperStylePicker';
@@ -190,7 +193,10 @@ export function ShareLinkModal() {
     [draft]
   );
   // The Layer order dialog's side of the card's figure, for the draft open now.
-  const layerOrderHost = useMemo(() => (draft ? shareLayerOrderHost() : null), [draft, shareLayerOrderHost]);
+  const layerOrderHost = useMemo(
+    () => (draft ? shareLayerOrderHost() : null),
+    [draft, shareLayerOrderHost]
+  );
   const foldInOrder = useCallback(
     (settings: CreaseExportFoldedFigureSettings, order: LayerOrderApplied) => {
       if (!layerOrderHost) throw new Error('This share cannot fold a chosen layer order');
@@ -209,7 +215,8 @@ export function ShareLinkModal() {
       : ''
   );
   const cacheKeyPrefix = useMemo(
-    () => (draft ? `${draft.segmentId}:${documentVersion}:${keyDigest([draft.payload], 'shr1:')}` : ''),
+    () =>
+      draft ? `${draft.segmentId}:${documentVersion}:${keyDigest([draft.payload], 'shr1:')}` : '',
     [draft, documentVersion]
   );
 
@@ -226,7 +233,10 @@ export function ShareLinkModal() {
   const trimmedAuthor = author.trim();
   const editLayerOrderRef = useRef<HTMLButtonElement | null>(null);
   const cardMade = url
-    ? t('dialogs:share.layerOrderPublished', 'The link’s card is made. Create another link to change it.')
+    ? t(
+        'dialogs:share.layerOrderPublished',
+        'The link’s card is made. Create another link to change it.'
+      )
     : undefined;
   const layerOrder = useExportLayerOrder({
     surface: 'share_card',
@@ -236,7 +246,9 @@ export function ShareLinkModal() {
     settings: foldedSettings,
     style: paper.style,
     name: title.trim() || t('dialogs:share.titlePlaceholder', 'Untitled crease pattern'),
-    byline: trimmedAuthor ? t('dialogs:share.byline', 'by {{author}}', { author: trimmedAuthor }) : null,
+    byline: trimmedAuthor
+      ? t('dialogs:share.byline', 'by {{author}}', { author: trimmedAuthor })
+      : null,
     setFoldCase,
     // The card is uploaded once, as the link is made: after that it cannot change.
     held: cardMade ?? null,
@@ -252,7 +264,10 @@ export function ShareLinkModal() {
     [paper.style, frontColor, backColor]
   );
   const figureHeight = useMemo(
-    () => (draft ? creaseExportFigureHeight(draft.fold, draft.segments, draft.segmentId) : CREASE_EXPORT_FIGURE_SPAN),
+    () =>
+      draft
+        ? creaseExportFigureHeight(draft.fold, draft.segments, draft.segmentId)
+        : CREASE_EXPORT_FIGURE_SPAN,
     [draft]
   );
   const spread = useExportFoldedSpread({
@@ -272,7 +287,9 @@ export function ShareLinkModal() {
   // Create link waits for the figure the card shows — its fold, its layer
   // order, its spread — so a link is never made with a card that lacks it.
   const figureWaits =
-    showFolded && canFold && ((folded.figure === null && folded.error === null) || cardBusy || layerOrder.busy);
+    showFolded &&
+    canFold &&
+    ((folded.figure === null && folded.error === null) || cardBusy || layerOrder.busy);
 
   useEffect(() => {
     // While the Layer order dialog it opened is up, Escape is that dialog's.
@@ -376,8 +393,10 @@ export function ShareLinkModal() {
         foldedFigureStyle: showFolded && canFold ? figureStyle : null,
         foldedFigureSpread: showFolded && canFold ? spreadSetting : null,
         // What the card has, not what was asked: a spread that could not be made is none.
-        foldedFigureSpreadDrawn: showFolded && folded.figure !== null ? creaseExportSpreadDrawn(foldedSpread) : null,
-        foldedFigureLayerOrder: showFolded && folded.figure !== null && layerOrder.chosen ? 'chosen' : 'default',
+        foldedFigureSpreadDrawn:
+          showFolded && folded.figure !== null ? creaseExportSpreadDrawn(foldedSpread) : null,
+        foldedFigureLayerOrder:
+          showFolded && folded.figure !== null && layerOrder.chosen ? 'chosen' : 'default',
       });
     } finally {
       setPublishing(false);
@@ -431,9 +450,7 @@ export function ShareLinkModal() {
         <div className={styles.columns}>
           <div className={styles.controls}>
             <label className={styles.field}>
-              <span className={styles.fieldLabel}>
-                {t('dialogs:share.title', 'Title')}
-              </span>
+              <span className={styles.fieldLabel}>{t('dialogs:share.title', 'Title')}</span>
               <input
                 type="text"
                 className="ph-no-capture"
@@ -444,9 +461,7 @@ export function ShareLinkModal() {
               />
             </label>
             <label className={styles.field}>
-              <span className={styles.fieldLabel}>
-                {t('dialogs:share.author', 'Author')}
-              </span>
+              <span className={styles.fieldLabel}>{t('dialogs:share.author', 'Author')}</span>
               <input
                 type="text"
                 className="ph-no-capture"
@@ -465,9 +480,7 @@ export function ShareLinkModal() {
                 <span>{t('dialogs:share.foldAngleDisplay', 'Fold angle style')}</span>
                 <Select
                   value={foldAngleDisplay}
-                  onValueChange={(next) =>
-                    setFoldAngleDisplay(next as OristudioCpFoldAngleDisplay)
-                  }
+                  onValueChange={(next) => setFoldAngleDisplay(next as OristudioCpFoldAngleDisplay)}
                 >
                   <SelectTrigger
                     aria-label={t('dialogs:share.foldAngleDisplay', 'Fold angle style')}
@@ -550,8 +563,16 @@ export function ShareLinkModal() {
                   ]}
                   onChange={(next) => setSide(next as FoldedFigureSide)}
                 />
-                <ColorRow label={t('dialogs:share.frontColor', 'Front color')} value={frontColor} onChange={setFrontColor} />
-                <ColorRow label={t('dialogs:share.backColor', 'Back color')} value={backColor} onChange={setBackColor} />
+                <ColorRow
+                  label={t('dialogs:share.frontColor', 'Front color')}
+                  value={frontColor}
+                  onChange={setFrontColor}
+                />
+                <ColorRow
+                  label={t('dialogs:share.backColor', 'Back color')}
+                  value={backColor}
+                  onChange={setBackColor}
+                />
                 <LayerOrderRow
                   ref={editLayerOrderRef}
                   layout="stacked"
@@ -566,7 +587,11 @@ export function ShareLinkModal() {
                   noteKind={layerOrder.row.note?.kind}
                   onEditIntent={layerOrder.prefetch}
                 />
-                <LayerSpreadRows kindLayout="stacked" toggle={spread.rows.toggle} spread={spread.rows.spread} />
+                <LayerSpreadRows
+                  kindLayout="stacked"
+                  toggle={spread.rows.toggle}
+                  spread={spread.rows.spread}
+                />
               </div>
             )}
           </div>
@@ -577,26 +602,26 @@ export function ShareLinkModal() {
             </span>
 
             <div className={styles.embed}>
-                {/* No status line while the figure folds or spreads: the last card stays, dimmed. */}
-                <div
-                  className={styles.embedImage}
-                  aria-busy={cardBusy || undefined}
-                  style={{
-                    aspectRatio: `${SHARE_CARD_WIDTH} / ${SHARE_CARD_HEIGHT}`,
-                    // `svgToPngCard` fills the whole canvas with this before drawing, so the
-                    // preview must letterbox against it too — against the app background it
-                    // would show a framing the published PNG never has.
-                    background: card.background,
-                  }}
-                >
-                  {previewSrc && (
-                    <img
-                      data-busy={cardBusy || undefined}
-                      src={previewSrc}
-                      alt={t('dialogs:share.previewAlt', 'Preview of the shared crease pattern')}
-                    />
-                  )}
-                </div>
+              {/* No status line while the figure folds or spreads: the last card stays, dimmed. */}
+              <div
+                className={styles.embedImage}
+                aria-busy={cardBusy || undefined}
+                style={{
+                  aspectRatio: `${SHARE_CARD_WIDTH} / ${SHARE_CARD_HEIGHT}`,
+                  // `svgToPngCard` fills the whole canvas with this before drawing, so the
+                  // preview must letterbox against it too — against the app background it
+                  // would show a framing the published PNG never has.
+                  background: card.background,
+                }}
+              >
+                {previewSrc && (
+                  <img
+                    data-busy={cardBusy || undefined}
+                    src={previewSrc}
+                    alt={t('dialogs:share.previewAlt', 'Preview of the shared crease pattern')}
+                  />
+                )}
+              </div>
               <div className={styles.embedMeta}>
                 <div className={styles.embedTitle}>{shareCardTitle(cardText)}</div>
                 <div className={styles.embedHost}>{shareHost}</div>
@@ -620,7 +645,11 @@ export function ShareLinkModal() {
                 onFocus={(event) => event.currentTarget.select()}
               />
               <Button variant="primary" onClick={() => void copy()}>
-                {justCopied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                {justCopied ? (
+                  <Check size={14} aria-hidden="true" />
+                ) : (
+                  <Copy size={14} aria-hidden="true" />
+                )}
                 {justCopied
                   ? t('dialogs:shareLink.copied', 'Copied')
                   : t('dialogs:shareLink.copy', 'Copy link')}
@@ -633,10 +662,20 @@ export function ShareLinkModal() {
                   pressed: nothing has left this machine yet, or why it cannot yet be made. */}
               <span className={styles.status}>
                 {figureWaits
-                  ? t('dialogs:share.waitingForFigure', 'Create link waits for the folded figure to be drawn.')
-                  : t('dialogs:share.notPublished', 'Nothing is published until you create the link.')}
+                  ? t(
+                      'dialogs:share.waitingForFigure',
+                      'Create link waits for the folded figure to be drawn.'
+                    )
+                  : t(
+                      'dialogs:share.notPublished',
+                      'Nothing is published until you create the link.'
+                    )}
               </span>
-              <Button variant="primary" disabled={publishing || figureWaits} onClick={() => void onPublish()}>
+              <Button
+                variant="primary"
+                disabled={publishing || figureWaits}
+                onClick={() => void onPublish()}
+              >
                 <Link2 size={14} aria-hidden="true" />
                 {publishing
                   ? t('dialogs:share.creating', 'Creating link…')

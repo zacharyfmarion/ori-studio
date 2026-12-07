@@ -138,13 +138,7 @@ export class StartFigureMesh {
   render(view: { yaw: number; pitch: number }, settings: RenderSettings): void {
     if (this.lost) return;
     const { width, height } = this.canvas;
-    const camera = cameraUniforms(
-      { ...view, zoom: 1 },
-      [0, 0, 0],
-      this.radius,
-      width,
-      height
-    );
+    const camera = cameraUniforms({ ...view, zoom: 1 }, [0, 0, 0], this.radius, width, height);
     const orthographic = {
       ...camera,
       camDist: camera.depthRange * ORTHOGRAPHIC_EYE_DISTANCE,

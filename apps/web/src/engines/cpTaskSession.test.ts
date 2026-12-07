@@ -29,7 +29,11 @@ it('cancels and disposes only its own native session, once', async () => {
 it('disposes a timed out solve without waiting for the solver to return', async () => {
   vi.useFakeTimers();
   const session = await createCpTaskSession();
-  const work = session.run(() => new Promise<void>(() => undefined), new AbortController().signal, 100);
+  const work = session.run(
+    () => new Promise<void>(() => undefined),
+    new AbortController().signal,
+    100
+  );
   const rejected = expect(work).rejects.toThrow('time limit');
   await vi.advanceTimersByTimeAsync(100);
   await rejected;
@@ -43,6 +47,8 @@ it('reuses its engine for completed work and does not create an already cancelle
   expect(invoke).toHaveBeenCalledTimes(1);
   await session.close();
   invoke.mockClear();
-  await expect(createCpTaskSession(AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
+  await expect(createCpTaskSession(AbortSignal.abort())).rejects.toMatchObject({
+    name: 'AbortError',
+  });
   expect(invoke).not.toHaveBeenCalled();
 });

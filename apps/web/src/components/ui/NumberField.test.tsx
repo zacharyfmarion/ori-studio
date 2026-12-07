@@ -63,10 +63,7 @@ function field(view: HTMLElement) {
 }
 
 function type(input: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(
-    window.HTMLInputElement.prototype,
-    'value'
-  )?.set;
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
   act(() => {
     input.focus();
     setter?.call(input, value);
@@ -212,7 +209,9 @@ describe('NumberField', () => {
   // A number input's own width ignores its value, so a hidden copy of the
   // draft sizes the number: the field is as wide as what it shows.
   it('sizes the number to its draft, and to two digits at least', () => {
-    const view = render(<Harness initial={2} min={undefined} max={undefined} normalize={undefined} />);
+    const view = render(
+      <Harness initial={2} min={undefined} max={undefined} normalize={undefined} />
+    );
     const { input } = field(view);
     const sizer = () => input.parentElement?.querySelector('[aria-hidden="true"]');
     expect(sizer()?.textContent).toBe('02');

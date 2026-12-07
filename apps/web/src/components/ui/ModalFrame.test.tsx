@@ -106,7 +106,11 @@ describe('a modal frame', () => {
   });
 
   it('puts a lead right after the title, before the detail and the tools', () => {
-    render({ lead: <button type="button">Folded</button>, detail: 'Kabuto', tools: <button type="button">X-ray</button> });
+    render({
+      lead: <button type="button">Folded</button>,
+      detail: 'Kabuto',
+      tools: <button type="button">X-ray</button>,
+    });
     const close = byRole(dialog(), 'button', 'Close Layer order');
     const bar = close.parentElement!;
     expect(bar.textContent?.startsWith('Layer orderFoldedKabutoX-ray')).toBe(true);
@@ -122,7 +126,11 @@ describe('a modal frame', () => {
     const close = byRole(dialog(), 'button', 'Close Layer order');
     const bar = close.parentElement!;
     expect(bar.dataset.rows).toBeUndefined();
-    expect([...bar.children].map((child) => child.textContent)).toEqual(['Layer order', 'Kabuto', '']);
+    expect([...bar.children].map((child) => child.textContent)).toEqual([
+      'Layer order',
+      'Kabuto',
+      '',
+    ]);
   });
 
   it('closes on a press on the backdrop unless told not to', () => {
@@ -148,7 +156,10 @@ describe('a modal frame', () => {
   });
 
   it('is the whole screen at the width its stylesheet says', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/components/ui/ModalFrame.module.css'), 'utf8');
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/components/ui/ModalFrame.module.css'),
+      'utf8'
+    );
     expect(css).toContain(`@media ${MODAL_FULL_SCREEN_QUERY} {`);
   });
 

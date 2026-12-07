@@ -52,7 +52,10 @@ const kindOf = (id: string) => KIND_OF[id] ?? null;
 
 describe('mergeCanvasLayerBindings', () => {
   it('concatenates every layer in order and unions the inert bodies', () => {
-    const annotations = binding(['image', 'text', 'suppressionRegion'], ['image-1', 'text-1', 'inert-region']);
+    const annotations = binding(
+      ['image', 'text', 'suppressionRegion'],
+      ['image-1', 'text-1', 'inert-region']
+    );
     const folded = binding(['folded-figure'], ['figure-1']);
     const windows = binding(['inline-simulation'], ['inert-window']);
     const merged = mergeCanvasLayerBindings([annotations, folded, windows], kindOf);
@@ -93,9 +96,8 @@ describe('mergeCanvasLayerBindings', () => {
     // a binding from its layer; nothing in the merge names one.
     const stubKind = 'stub' as CanvasObjectKind;
     const stub = binding([stubKind], ['stub-1']);
-    const merged = mergeCanvasLayerBindings(
-      [binding(['image'], ['image-1']), stub],
-      (id) => (id === 'stub-1' ? stubKind : kindOf(id))
+    const merged = mergeCanvasLayerBindings([binding(['image'], ['image-1']), stub], (id) =>
+      id === 'stub-1' ? stubKind : kindOf(id)
     );
     expect(merged.byId('stub-1')).toBe(stub);
     merged.byId('stub-1')?.applyBoxUpdate('stub-1', { width: 2 });

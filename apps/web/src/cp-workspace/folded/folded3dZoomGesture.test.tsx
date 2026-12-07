@@ -17,11 +17,7 @@ import { defaultFolded3dCamera, folded3dFrameRadius } from '../../paper3d/folded
 import { folded3dWindowView } from '../../paper3d/folded3dWindow';
 import { project3dScene } from './folded3dReproject';
 import { setFolded3dRenderModel, resetFolded3dRenderModels } from './folded3dRenderModels';
-import {
-  clearAllFolded3dOrbits,
-  folded3dOrbitCount,
-  getFolded3dOrbit,
-} from './folded3dRuntime';
+import { clearAllFolded3dOrbits, folded3dOrbitCount, getFolded3dOrbit } from './folded3dRuntime';
 import { useFoldedFigures } from './useFoldedFigures';
 
 /**

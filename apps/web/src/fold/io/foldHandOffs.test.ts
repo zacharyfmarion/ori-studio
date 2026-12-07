@@ -15,7 +15,11 @@ import type { FoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldSentFolded } from '../engine/foldEngineIoWire';
 import type { FoldScene } from '../engine/foldEngineWire';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
-import { fakeFoldEngine, inProcessFoldRuntime, memoryFoldDocument } from '../session/foldSession.fixtures';
+import {
+  fakeFoldEngine,
+  inProcessFoldRuntime,
+  memoryFoldDocument,
+} from '../session/foldSession.fixtures';
 import {
   exportFoldSequence,
   openFoldStepsExport,
@@ -24,7 +28,9 @@ import {
 } from './foldHandOffs';
 
 const t = ((_key: string, english: string, values?: Record<string, unknown>) =>
-  english.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(values?.[name] ?? ''))) as unknown as TFunction;
+  english.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
+    String(values?.[name] ?? '')
+  )) as unknown as TFunction;
 
 let sessions: FoldSession[] = [];
 afterEach(() => {
@@ -43,7 +49,13 @@ function sequence(): FoldSequenceDocument {
 
 /** A 3D state's send, as the bridge answers one: its order and its text's line box. */
 const FOLDED: FoldSentFolded = {
-  order: { faces: [[-100, 0], [100, 0]], orders: [[0, 1, 1]] },
+  order: {
+    faces: [
+      [-100, 0],
+      [100, 0],
+    ],
+    orders: [[0, 1, 1]],
+  },
   bounds: [-200, -200, 200, 200],
 };
 
@@ -69,7 +81,13 @@ function setup(
         asked.push(`exportFold:${states.length}:${title}`);
         if (thrown) throw thrown;
         return exportRefusal
-          ? { status: 'refused', refusal: { code: exportRefusal }, fixes: [], faces: [], vertices: [] }
+          ? {
+              status: 'refused',
+              refusal: { code: exportRefusal },
+              fixes: [],
+              faces: [],
+              vertices: [],
+            }
           : { status: 'ok', text: `{"frames":${states.length}}` };
       },
       scene(state: number): FoldScene {
@@ -112,22 +130,25 @@ describe('Fold’s hand-offs', () => {
     ['b', 'sheet:square:front>valley@0.5>turn'],
     ['c', 'sheet:square:front>valley@0.5>turn>valley@0.25'],
     [null, 'sheet:square:front'],
-  ])('sends the selected state %s to Edit, with precreases as aux lines, holding the engine only while it does', async (cursor, trail) => {
-    const { deps, asked, runtime } = setup(sequence(), cursor);
-    await expect(sendFoldSequenceToEdit(deps)).resolves.toBe(true);
-    expect(asked).toEqual([`sendToEdit:${trail}:Crane`]);
-    expect(deps.sendToEdit).toHaveBeenCalledExactlyOnceWith({
-      text: expect.stringMatching(/^\{"fold"/),
-      format: 'fold',
-      label: 'Send to Edit',
-      filename: 'Crane.fold',
-      unassignedAsAuxiliary: true,
-    });
-    expect(deps.sentToEdit).toHaveBeenCalledExactlyOnceWith();
-    // A flat state's send opens no 3D figure.
-    expect(deps.openSentFigure).not.toHaveBeenCalled();
-    expect(runtime.holders()).toBe(0);
-  });
+  ])(
+    'sends the selected state %s to Edit, with precreases as aux lines, holding the engine only while it does',
+    async (cursor, trail) => {
+      const { deps, asked, runtime } = setup(sequence(), cursor);
+      await expect(sendFoldSequenceToEdit(deps)).resolves.toBe(true);
+      expect(asked).toEqual([`sendToEdit:${trail}:Crane`]);
+      expect(deps.sendToEdit).toHaveBeenCalledExactlyOnceWith({
+        text: expect.stringMatching(/^\{"fold"/),
+        format: 'fold',
+        label: 'Send to Edit',
+        filename: 'Crane.fold',
+        unassignedAsAuxiliary: true,
+      });
+      expect(deps.sentToEdit).toHaveBeenCalledExactlyOnceWith();
+      // A flat state's send opens no 3D figure.
+      expect(deps.openSentFigure).not.toHaveBeenCalled();
+      expect(runtime.holders()).toBe(0);
+    }
+  );
 
   it('sends a 3D state with its angles, and has Edit open the merged creases in its 3D figure with the order sent', async () => {
     const { deps, asked, runtime } = setup(sequence(), 'c', undefined, undefined, FOLDED);
@@ -185,7 +206,11 @@ describe('Fold’s hand-offs', () => {
   });
 
   it('sends an earlier state even when a later step cannot land, while refusing a whole-path export', async () => {
-    const locked = { id: 'd', parent: 'c', unknown: { id: 'd', parent: 'c', op: { kind: 'sink' } } };
+    const locked = {
+      id: 'd',
+      parent: 'c',
+      unknown: { id: 'd', parent: 'c', op: { kind: 'sink' } },
+    };
     const document = { ...sequence(), steps: [...sequence().steps, locked] };
     const { deps, asked } = setup(document, 'a');
     await expect(sendFoldSequenceToEdit(deps)).resolves.toBe(true);
@@ -207,7 +232,12 @@ describe('Fold’s hand-offs', () => {
     await expect(exportFoldSequence(deps)).resolves.toBe(true);
     expect(asked).toEqual(['exportFold:4:Crane']);
     expect(saved).toEqual([
-      { title: 'Export Fold Sequence', contents: '{"frames":4}', suggestedName: 'Crane.fold', extensions: ['fold'] },
+      {
+        title: 'Export Fold Sequence',
+        contents: '{"frames":4}',
+        suggestedName: 'Crane.fold',
+        extensions: ['fold'],
+      },
     ]);
   });
 
@@ -249,7 +279,10 @@ describe('Fold’s hand-offs', () => {
   });
 
   it('has no page for a turn before the first step, though the sequence has steps', async () => {
-    const document = sequenceOf([step('t', null, { kind: 'turn', axis: 'vertical' }), step('a', 't', valleyAt(0.5))]);
+    const document = sequenceOf([
+      step('t', null, { kind: 'turn', axis: 'vertical' }),
+      step('a', 't', valleyAt(0.5)),
+    ]);
     const { deps } = setup(document, 't');
     await expect(openFoldStepsExport(deps, 'this')).resolves.toBe(false);
     expect(deps.blocked).toHaveBeenCalledExactlyOnceWith('sheet-on-screen');
@@ -263,7 +296,11 @@ describe('Fold’s hand-offs', () => {
   });
 
   it('hands off no path with a step that does not land', async () => {
-    const locked = { id: 'd', parent: 'c', unknown: { id: 'd', parent: 'c', op: { kind: 'sink' } } };
+    const locked = {
+      id: 'd',
+      parent: 'c',
+      unknown: { id: 'd', parent: 'c', op: { kind: 'sink' } },
+    };
     const document = { ...sequence(), steps: [...sequence().steps, locked] };
     const { deps, asked } = setup(document, 'd');
     await expect(sendFoldSequenceToEdit(deps)).resolves.toBe(false);
@@ -274,7 +311,10 @@ describe('Fold’s hand-offs', () => {
 
   it('throws whatever the engine throws, for the crash reporter, and lets the engine go', async () => {
     // The FOLD export takes a 3D state (fold-3d-folds, "Downstream"): a placed_parent from it is a defect too.
-    const placed = { code: 'placed_parent', message: 'state 3 is 3D, and export_fold needs flat paper' };
+    const placed = {
+      code: 'placed_parent',
+      message: 'state 3 is 3D, and export_fold needs flat paper',
+    };
     for (const thrown of [{ code: 'internal', message: 'a defect' }, placed]) {
       const { deps, saved, runtime } = setup(sequence(), 'c', undefined, thrown);
       await expect(sendFoldSequenceToEdit(deps)).rejects.toMatchObject({ code: thrown.code });

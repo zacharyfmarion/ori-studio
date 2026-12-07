@@ -35,7 +35,9 @@ vi.mock('comlink', () => ({
 vi.mock('../generated/oristudio-fold-wasm/oristudio_fold_wasm', () => ({
   default: () => {
     worker.inits += 1;
-    return worker.failFirstInit && worker.inits === 1 ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve();
+    return worker.failFirstInit && worker.inits === 1
+      ? Promise.reject(new TypeError('Failed to fetch'))
+      : Promise.resolve();
   },
   FoldEngine: class {
     live() {
@@ -90,7 +92,11 @@ describe('the Fold worker', () => {
     worker.throwOnLive.push(trap);
 
     const trapped = await api.live!().catch((error: unknown) => error);
-    expect(trapped).toMatchObject({ code: 'fold_engine_trapped', trap: 'wasm_trap', message: 'unreachable' });
+    expect(trapped).toMatchObject({
+      code: 'fold_engine_trapped',
+      trap: 'wasm_trap',
+      message: 'unreachable',
+    });
     // Its own stack, for Sentry: the module's frames, not the runtime's.
     expect((trapped as { stack?: string }).stack).toBe(trap.stack);
 
@@ -107,7 +113,10 @@ describe('the Fold worker', () => {
     worker.throwOnLive.push(
       new Error('recursive use of an object detected which would lead to unsafe aliasing in rust')
     );
-    await expect(api.live!()).rejects.toMatchObject({ code: 'fold_engine_trapped', trap: 'engine_poisoned' });
+    await expect(api.live!()).rejects.toMatchObject({
+      code: 'fold_engine_trapped',
+      trap: 'engine_poisoned',
+    });
   });
 
   it('calls any other throw that is not an envelope a trap', async () => {

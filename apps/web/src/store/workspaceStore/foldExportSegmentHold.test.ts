@@ -10,7 +10,10 @@ import type { CpSegment } from '../../lib/creasePatternSegmentation';
 import { squareRenderSnapshot } from '../../diagram/capture/capture.fixtures';
 import { useWorkspaceStore } from './store';
 
-const kernel = vi.hoisted(() => ({ runtime: null as CpFoldRuntime | null, index: null as CpSheetIndex | null }));
+const kernel = vi.hoisted(() => ({
+  runtime: null as CpFoldRuntime | null,
+  index: null as CpSheetIndex | null,
+}));
 
 vi.mock('./cpFoldRuntimeBindings', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./cpFoldRuntimeBindings')>()),
@@ -34,16 +37,32 @@ describe('the Share card’s fold, and the face it holds still', () => {
   const segmentOf = (id: number, x: number): CpSegment => ({
     id,
     faceIndices: [],
-    boundary: [[{ x, y: 0 }, { x: x + 4, y: 0 }, { x: x + 4, y: 4 }, { x, y: 4 }]],
+    boundary: [
+      [
+        { x, y: 0 },
+        { x: x + 4, y: 0 },
+        { x: x + 4, y: 4 },
+        { x, y: 4 },
+      ],
+    ],
     bounds: { minX: x, minY: 0, maxX: x + 4, maxY: 4 },
   });
   const initial = useWorkspaceStore.getInitialState();
-  const heldFace = (id: number) => ({ starting_face_id: id, point: { x: 0, y: 0 }, found: 'spot' as const, ring: [] });
+  const heldFace = (id: number) => ({
+    starting_face_id: id,
+    point: { x: 0, y: 0 },
+    found: 'spot' as const,
+    ring: [],
+  });
 
   beforeEach(() => {
     kernel.index = at.index;
     kernel.runtime = {
-      fold: vi.fn(async () => ({ handle: 7, discoveredCases: 1, displayStyle: 'Transparent3' as const })),
+      fold: vi.fn(async () => ({
+        handle: 7,
+        discoveredCases: 1,
+        displayStyle: 'Transparent3' as const,
+      })),
       startingFaceAt: vi.fn(async () => heldFace(3)),
       foldToCase: vi.fn(),
       setModel: vi.fn(),
@@ -53,7 +72,11 @@ describe('the Share card’s fold, and the face it holds still', () => {
       free: vi.fn(async () => {}),
     };
     useWorkspaceStore.setState({
-      oristudioCpDocument: { handle: 1, document: at.document, geometry: null } as unknown as OristudioCpDocumentState,
+      oristudioCpDocument: {
+        handle: 1,
+        document: at.document,
+        geometry: null,
+      } as unknown as OristudioCpDocumentState,
       oristudioCpShareDraft: {
         segmentId: 0,
         payload: 'payload',
@@ -70,8 +93,12 @@ describe('the Share card’s fold, and the face it holds still', () => {
   });
 
   it('holds the spot picked on its sheet, in the crease pattern’s coordinates', async () => {
-    useWorkspaceStore.setState({ oristudioCpHeldSpots: [keyedHeldSpot(at, at.left, { x: 1, y: 3 })] });
-    await useWorkspaceStore.getState().foldOristudioCpShareFigure(DEFAULT_CREASE_EXPORT_FOLDED_FIGURE);
+    useWorkspaceStore.setState({
+      oristudioCpHeldSpots: [keyedHeldSpot(at, at.left, { x: 1, y: 3 })],
+    });
+    await useWorkspaceStore
+      .getState()
+      .foldOristudioCpShareFigure(DEFAULT_CREASE_EXPORT_FOLDED_FIGURE);
     const folded = foldableLineIdsForSegment(at.document, segmentOf(0, LEFT.x));
     expect(folded.every((id) => at.left.includes(id))).toBe(true);
     expect(kernel.runtime!.startingFaceAt).toHaveBeenCalledWith(folded, { x: 1, y: 3 });
@@ -79,11 +106,17 @@ describe('the Share card’s fold, and the face it holds still', () => {
   });
 
   it('holds the middle of its paper when its sheet has no spot, another one’s picked or none', async () => {
-    useWorkspaceStore.setState({ oristudioCpHeldSpots: [keyedHeldSpot(at, at.right, { x: 11, y: 1 })] });
-    await useWorkspaceStore.getState().foldOristudioCpShareFigure(DEFAULT_CREASE_EXPORT_FOLDED_FIGURE);
+    useWorkspaceStore.setState({
+      oristudioCpHeldSpots: [keyedHeldSpot(at, at.right, { x: 11, y: 1 })],
+    });
+    await useWorkspaceStore
+      .getState()
+      .foldOristudioCpShareFigure(DEFAULT_CREASE_EXPORT_FOLDED_FIGURE);
     expect(vi.mocked(kernel.runtime!.startingFaceAt).mock.calls[0]![1]).toBeNull();
     useWorkspaceStore.setState({ oristudioCpHeldSpots: [] });
-    await useWorkspaceStore.getState().foldOristudioCpShareFigure(DEFAULT_CREASE_EXPORT_FOLDED_FIGURE);
+    await useWorkspaceStore
+      .getState()
+      .foldOristudioCpShareFigure(DEFAULT_CREASE_EXPORT_FOLDED_FIGURE);
     expect(vi.mocked(kernel.runtime!.startingFaceAt).mock.calls[1]![1]).toBeNull();
     expect(vi.mocked(kernel.runtime!.fold).mock.calls.map(([face]) => face)).toEqual([3, 3]);
   });

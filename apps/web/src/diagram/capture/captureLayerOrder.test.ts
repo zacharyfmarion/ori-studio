@@ -47,7 +47,10 @@ describe('a step’s layer order record', () => {
     expect(waiting.record.attention).toEqual({ reason: 'route-3d', count: 1 });
     expect(routed3dLayerOrder(waiting)).toBe(waiting);
     // The record itself is kept as it was.
-    expect({ ...waiting.record, attention: undefined }).toEqual({ ...STEP_LAYER_ORDER, attention: undefined });
+    expect({ ...waiting.record, attention: undefined }).toEqual({
+      ...STEP_LAYER_ORDER,
+      attention: undefined,
+    });
   });
 
   it('is kept in the frame its faces on the paper are kept in: about the centre of the paper’s box', () => {
@@ -55,21 +58,30 @@ describe('a step’s layer order record', () => {
     const frame = diagramLayerOrderFrame(scene);
     const faces = flatPaperFaces(scene, ({ x, y }) => [x, y], 1)!;
     // The sheet's first corner, as the step's faces keep it and as its record would.
-    expect(frame.fromSource(scene.sheet_points[0]!)).toEqual([faces.points[0]![0], faces.points[0]![1]]);
+    expect(frame.fromSource(scene.sheet_points[0]!)).toEqual([
+      faces.points[0]![0],
+      faces.points[0]![1],
+    ]);
     expect(frame.toSource([0, 0])).toEqual({ x: 50, y: 50 });
   });
 });
 
 describe('a record read at rest and keyed', () => {
   const json = stepLayerOrderJson();
-  const flagged = stepLayerOrderJson({ ...STEP_LAYER_ORDER, attention: { reason: 'conflict', count: 1 } });
+  const flagged = stepLayerOrderJson({
+    ...STEP_LAYER_ORDER,
+    attention: { reason: 'conflict', count: 1 },
+  });
 
   it('reads a source’s summary once, and again for another source', () => {
     const source = { layerOrder: json };
     const summary = layerOrderSummaryOf(source);
     expect(summary).toEqual({ constraints: 1, attention: null });
     expect(layerOrderSummaryOf(source)).toBe(summary);
-    expect(layerOrderSummaryOf({ layerOrder: flagged })).toEqual({ constraints: 1, attention: { reason: 'conflict', count: 1 } });
+    expect(layerOrderSummaryOf({ layerOrder: flagged })).toEqual({
+      constraints: 1,
+      attention: { reason: 'conflict', count: 1 },
+    });
     expect(layerOrderSummaryOf({})).toBeNull();
     expect(layerOrderSummaryOf(null)).toBeNull();
     expect(layerOrderSummaryOf({ layerOrder: '{"v":1,' })).toBeNull();
@@ -81,12 +93,19 @@ describe('a record read at rest and keyed', () => {
     expect(layerOrderKeyOf({ layerOrder: other })).not.toBe(layerOrderKeyOf({ layerOrder: json }));
     expect(layerOrderKeyOf({})).toBeNull();
     // One that does not read is its text: only the same text is the same order.
-    expect(layerOrderKeyOf({ layerOrder: '{"v":1,' })).toBe(layerOrderKeyOf({ layerOrder: '{"v":1,' }));
-    expect(layerOrderKeyOf({ layerOrder: '{"v":1,' })).not.toBe(layerOrderKeyOf({ layerOrder: '{"v":1, ' }));
+    expect(layerOrderKeyOf({ layerOrder: '{"v":1,' })).toBe(
+      layerOrderKeyOf({ layerOrder: '{"v":1,' })
+    );
+    expect(layerOrderKeyOf({ layerOrder: '{"v":1,' })).not.toBe(
+      layerOrderKeyOf({ layerOrder: '{"v":1, ' })
+    );
   });
 
   it('digests a record’s text into a short key, the same for the same text, another for any change', () => {
-    const faces = Array.from({ length: 4000 }, (_, k) => ({ at: [k, k + 0.5] as const, area: 1 + k }));
+    const faces = Array.from({ length: 4000 }, (_, k) => ({
+      at: [k, k + 0.5] as const,
+      area: 1 + k,
+    }));
     const large = stepLayerOrderJson({ faces, constraints: [[0, 1, 1]], order: [] });
     expect(large.length).toBeGreaterThan(100_000);
     const digest = layerOrderDigestOf(large);
@@ -94,9 +113,15 @@ describe('a record read at rest and keyed', () => {
     expect(layerOrderDigestOf(`${large}`)).toBe(digest);
     expect(layerOrderDigestOf(json)).not.toBe(layerOrderDigestOf(flagged));
     // A step's fold key stays as short, however large its record.
-    const key = linkedFoldKey('step-1', { scope: { kind: 'all' } as never, fingerprint: 'rc1:0', layerOrder: large });
+    const key = linkedFoldKey('step-1', {
+      scope: { kind: 'all' } as never,
+      fingerprint: 'rc1:0',
+      layerOrder: large,
+    });
     expect(key.length).toBeLessThan(100);
-    expect(linkedFoldKey('step-1', { scope: { kind: 'all' } as never, fingerprint: 'rc1:0' })).not.toBe(key);
+    expect(
+      linkedFoldKey('step-1', { scope: { kind: 'all' } as never, fingerprint: 'rc1:0' })
+    ).not.toBe(key);
   });
 });
 
@@ -122,7 +147,8 @@ describe('stepFoldSource', () => {
     const runtime = fakeCaptureRuntime();
     await stepFoldSource(runtime, [1], model, { startingFace: 1, foldCase: 2 });
     expect(runtime.foldToCase).toHaveBeenCalledWith(7, 2);
-    const order = (spy: unknown) => (spy as { mock: { invocationCallOrder: number[] } }).mock.invocationCallOrder[0]!;
+    const order = (spy: unknown) =>
+      (spy as { mock: { invocationCallOrder: number[] } }).mock.invocationCallOrder[0]!;
     expect(order(runtime.foldToCase)).toBeLessThan(order(runtime.paperScene));
     const first = fakeCaptureRuntime();
     await stepFoldSource(first, [1], model, { startingFace: 1, foldCase: 1 });
@@ -130,7 +156,9 @@ describe('stepFoldSource', () => {
   });
 
   it('frees the fold when reading its source fails', async () => {
-    const runtime = fakeCaptureRuntime({ source: vi.fn(async () => Promise.reject(new Error('gone'))) });
+    const runtime = fakeCaptureRuntime({
+      source: vi.fn(async () => Promise.reject(new Error('gone'))),
+    });
     await expect(stepFoldSource(runtime, [1], model, { startingFace: 1 })).rejects.toThrow('gone');
     expect(runtime.free).toHaveBeenCalledWith(7);
   });
@@ -142,11 +170,29 @@ describe('foldWithLayerOrder', () => {
 
   it('restores the record in the crease pattern’s coordinates, then folds its relations into a new figure', async () => {
     const runtime = fakeCaptureRuntime();
-    const resolve = resolving((source) => Promise.resolve(fakeLayerOrderResolutions.applied(inSource, source)));
+    const resolve = resolving((source) =>
+      Promise.resolve(fakeLayerOrderResolutions.applied(inSource, source))
+    );
     const stop = new AbortController().signal;
-    const shown = await foldWithLayerOrder(runtime, [1, 3, 5, 7, 8], model, 1, layerOrder, resolve, stop);
-    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ digest: 'fixture-digest' }), inSource, stop);
-    expect(runtime.foldWithOrder).toHaveBeenCalledWith(fakeFoldSource(), new Uint32Array([1, 0]), model);
+    const shown = await foldWithLayerOrder(
+      runtime,
+      [1, 3, 5, 7, 8],
+      model,
+      1,
+      layerOrder,
+      resolve,
+      stop
+    );
+    expect(resolve).toHaveBeenCalledWith(
+      expect.objectContaining({ digest: 'fixture-digest' }),
+      inSource,
+      stop
+    );
+    expect(runtime.foldWithOrder).toHaveBeenCalledWith(
+      fakeFoldSource(),
+      new Uint32Array([1, 0]),
+      model
+    );
     expect(shown.kind).toBe('shown');
     if (shown.kind !== 'shown') return;
     expect(shown.state.handle).toBe(ORDERED_HANDLE);
@@ -169,7 +215,9 @@ describe('foldWithLayerOrder', () => {
       model,
       1,
       layerOrder,
-      resolving((source) => Promise.resolve(fakeLayerOrderResolutions.applied(inSource, source, attention)))
+      resolving((source) =>
+        Promise.resolve(fakeLayerOrderResolutions.applied(inSource, source, attention))
+      )
     );
     expect(shown).toMatchObject({ kind: 'shown', attention });
     if (shown.kind === 'shown') expect(shown.layerOrder.record.attention).toEqual(attention);
@@ -215,14 +263,24 @@ describe('foldWithLayerOrder', () => {
 
   it('answers a Stop with nothing to keep', async () => {
     const runtime = fakeCaptureRuntime();
-    const shown = await foldWithLayerOrder(runtime, [1], model, 1, layerOrder, resolving(() => Promise.resolve({ outcome: 'cancelled' })));
+    const shown = await foldWithLayerOrder(
+      runtime,
+      [1],
+      model,
+      1,
+      layerOrder,
+      resolving(() => Promise.resolve({ outcome: 'cancelled' }))
+    );
     expect(shown).toEqual({ kind: 'cancelled' });
     expect(runtime.foldWithOrder).not.toHaveBeenCalled();
   });
 
   it('keeps the step’s picture when the kernel cannot draw the order, every constraint flagged', async () => {
     const runtime = fakeCaptureRuntime({
-      foldWithOrder: vi.fn(async () => ({ status: 'refused' as const, refusal: { code: 'not_found' as const } })),
+      foldWithOrder: vi.fn(async () => ({
+        status: 'refused' as const,
+        refusal: { code: 'not_found' as const },
+      })),
     });
     const shown = await foldWithLayerOrder(
       runtime,
@@ -232,30 +290,74 @@ describe('foldWithLayerOrder', () => {
       layerOrder,
       resolving((source) => Promise.resolve(fakeLayerOrderResolutions.applied(inSource, source)))
     );
-    expect(shown).toMatchObject({ kind: 'kept', outcome: 'refused', attention: { reason: 'unresolved', count: 1 } });
-    if (shown.kind === 'kept') expect(shown.layerOrder.record.faces).toEqual(STEP_LAYER_ORDER.faces);
+    expect(shown).toMatchObject({
+      kind: 'kept',
+      outcome: 'refused',
+      attention: { reason: 'unresolved', count: 1 },
+    });
+    if (shown.kind === 'kept')
+      expect(shown.layerOrder.record.faces).toEqual(STEP_LAYER_ORDER.faces);
   });
 });
 
 describe('foldAppliedOrder', () => {
   it('folds what the dialog analysed, as it is, and saves its record in the step’s frame with no summary', async () => {
     const runtime = fakeCaptureRuntime();
-    const source: LayerOrderSource = { segments: [], startingFaceId: 1, auxSegments: [], model, digest: 'd' };
-    const frame = diagramLayerOrderFrame({ sheet_points: [{ x: 0, y: 0 }, { x: 100, y: 100 }] });
-    const shown = await foldAppliedOrder(runtime, { record: inSource, relations: new Uint32Array([0, 1]), source }, model, frame);
+    const source: LayerOrderSource = {
+      segments: [],
+      startingFaceId: 1,
+      auxSegments: [],
+      model,
+      digest: 'd',
+    };
+    const frame = diagramLayerOrderFrame({
+      sheet_points: [
+        { x: 0, y: 0 },
+        { x: 100, y: 100 },
+      ],
+    });
+    const shown = await foldAppliedOrder(
+      runtime,
+      { record: inSource, relations: new Uint32Array([0, 1]), source },
+      model,
+      frame
+    );
     expect(runtime.fold).not.toHaveBeenCalled();
-    expect(runtime.foldWithOrder).toHaveBeenCalledWith({ segments: [], starting_face_id: 1, aux_segments: [], digest: 'd' }, new Uint32Array([0, 1]), model);
+    expect(runtime.foldWithOrder).toHaveBeenCalledWith(
+      { segments: [], starting_face_id: 1, aux_segments: [], digest: 'd' },
+      new Uint32Array([0, 1]),
+      model
+    );
     expect(shown).toMatchObject({ kind: 'shown', attention: null });
     if (shown.kind === 'shown') expect(shown.layerOrder.record).toEqual(STEP_LAYER_ORDER);
   });
 
   it('encodes the record before it folds: one it cannot save leaves no figure behind', async () => {
     const runtime = fakeCaptureRuntime();
-    const source: LayerOrderSource = { segments: [], startingFaceId: 1, auxSegments: [], model, digest: 'd' };
-    const frame = diagramLayerOrderFrame({ sheet_points: [{ x: 0, y: 0 }, { x: 100, y: 100 }] });
-    const unsaveable = { ...inSource, faces: [{ at: [Number.NaN, 0] as const, area: 1 }, ...inSource.faces.slice(1)] };
+    const source: LayerOrderSource = {
+      segments: [],
+      startingFaceId: 1,
+      auxSegments: [],
+      model,
+      digest: 'd',
+    };
+    const frame = diagramLayerOrderFrame({
+      sheet_points: [
+        { x: 0, y: 0 },
+        { x: 100, y: 100 },
+      ],
+    });
+    const unsaveable = {
+      ...inSource,
+      faces: [{ at: [Number.NaN, 0] as const, area: 1 }, ...inSource.faces.slice(1)],
+    };
     await expect(
-      foldAppliedOrder(runtime, { record: unsaveable, relations: new Uint32Array([0, 1]), source }, model, frame)
+      foldAppliedOrder(
+        runtime,
+        { record: unsaveable, relations: new Uint32Array([0, 1]), source },
+        model,
+        frame
+      )
     ).rejects.toThrow('cannot be saved');
     expect(runtime.foldWithOrder).not.toHaveBeenCalled();
   });

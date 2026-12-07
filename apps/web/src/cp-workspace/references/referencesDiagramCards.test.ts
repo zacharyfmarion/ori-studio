@@ -77,7 +77,11 @@ describe('referencesDiagramCards', () => {
   });
 
   it('converts ReferenceFinder’s own diagram through the card’s adapter', () => {
-    const result = referencesDiagramCards({ strip: [rfRow(RF_DIAGRAM, 1)], viewSteps: [], variants: [] });
+    const result = referencesDiagramCards({
+      strip: [rfRow(RF_DIAGRAM, 1)],
+      viewSteps: [],
+      variants: [],
+    });
     expect(result.status === 'ok' && result.cards[0]).toMatchObject({
       card: 1,
       line: null,
@@ -91,8 +95,14 @@ describe('referencesDiagramCards', () => {
   it('refuses rather than sending a blank step when the adapter refuses a diagram', () => {
     const unreadable = [{ type: 1, from: [0, 0], to: [1, 1], style: 3 }] as unknown as Diagram;
     const strip = [rfRow(RF_DIAGRAM, 1), rfRow(unreadable, 2)];
-    expect(referencesDiagramCards({ strip, viewSteps: [], variants: [] })).toEqual({ status: 'unreadable' });
-    expect(referencesDiagramCard({ strip, viewSteps: [], variants: [] }, 1)).toEqual({ status: 'unreadable' });
-    expect(referencesDiagramCard({ strip, viewSteps: [], variants: [] }, 5)).toEqual({ status: 'none' });
+    expect(referencesDiagramCards({ strip, viewSteps: [], variants: [] })).toEqual({
+      status: 'unreadable',
+    });
+    expect(referencesDiagramCard({ strip, viewSteps: [], variants: [] }, 1)).toEqual({
+      status: 'unreadable',
+    });
+    expect(referencesDiagramCard({ strip, viewSteps: [], variants: [] }, 5)).toEqual({
+      status: 'none',
+    });
   });
 });

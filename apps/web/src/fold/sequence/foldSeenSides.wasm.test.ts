@@ -2,10 +2,18 @@ import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
 import type { FoldPlainOp } from '../document/foldSequenceDocument';
 import { flatSceneOf } from '../engine/foldEngineWire';
-import { available, engine, landed, raised, SQUARE, STANDING_POINT, TABLE_POINT } from '../canvas/placed/foldPlacedPicks.fixtures';
+import {
+  available,
+  engine,
+  landed,
+  raised,
+  SQUARE,
+  STANDING_POINT,
+  TABLE_POINT,
+} from '../canvas/placed/foldPlacedPicks.fixtures';
 import { foldStepSentence } from '../stepSentence';
 import { operationBadge } from '../stepWords';
-import { flatSeenSide, foldPlacedSides, placedSeenSide } from './foldSeenSides';
+import { flatSeenSide, foldDefaultEye, foldPlacedSides, placedSeenSide } from './foldSeenSides';
 import { foldSentenceStepOf } from './foldSentenceStep';
 import { foldStateFrame } from './foldStateFrame';
 
@@ -23,6 +31,17 @@ describe.skipIf(!available)('the side of the paper a step’s picture shows (pla
     expect(placedSeenSide(sides, [2, 2])).toBeNull();
   });
 
+  it('gives where a 3D state’s default view looks from in the model frame, seeing what its sides say; a flat state, nothing', async () => {
+    const { scene } = await raised();
+    const eye = foldDefaultEye(scene)!;
+    expect(Math.hypot(...eye)).toBeCloseTo(1, 12);
+    // Above the table, and on the −x side of the standing half, whose front faces −x: both fronts in view.
+    expect(eye[2]).toBeGreaterThan(0);
+    expect(eye[0]).toBeLessThan(0);
+    const e = await engine();
+    expect(foldDefaultEye(e.calls.scene(landed(e.calls.sheet(SQUARE)).state))).toBeNull();
+  });
+
   it('says a Valley raised from a turned-over sheet as the Valley the folder saw, though it is stored as a Mountain from the front', async () => {
     const e = await engine();
     const sheet = landed(e.calls.sheet(SQUARE)).state;
@@ -33,7 +52,13 @@ describe.skipIf(!available)('the side of the paper a step’s picture shows (pla
     // Seen from the back, a valley is a mountain on the paper's front (D4), and the engine folds it so.
     const raise: FoldPlainOp = {
       kind: 'mountain',
-      line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+      line: {
+        via: 'free',
+        through: [
+          [0.5, 0],
+          [0.5, 1],
+        ],
+      },
       moving: [0.75, 0.5],
       seed: { scope: 'all' },
       landing: { kind: 'outer' },
@@ -42,8 +67,14 @@ describe.skipIf(!available)('the side of the paper a step’s picture shows (pla
     };
     landed(e.calls.step(turned, raise));
     const words = foldSentenceStepOf(raise, { parent: frame, child: null, report: null });
-    expect(words).toMatchObject({ op: 'fold', direction: 'valley', angle: { change: 'partial', degrees: 90 } });
+    expect(words).toMatchObject({
+      op: 'fold',
+      direction: 'valley',
+      angle: { change: 'partial', degrees: 90 },
+    });
     expect(operationBadge(t, words)).toBe('Valley 90°');
-    expect(foldStepSentence(t, words)).toBe('Valley fold along the line drawn, through all layers. Stop at 90°.');
+    expect(foldStepSentence(t, words)).toBe(
+      'Valley fold along the line drawn, through all layers. Stop at 90°.'
+    );
   });
 });

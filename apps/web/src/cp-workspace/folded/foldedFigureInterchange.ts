@@ -23,9 +23,7 @@ import { isFolded3dFigure } from './foldedFigureCapabilities';
  * Kernel handles of the 3D figures a `.fold` export should write frames for, in
  * canvas order — which is the order the frames appear in the file.
  */
-export function folded3dExportHandles(
-  figures: readonly OristudioCpFoldedFigureEntry[]
-): number[] {
+export function folded3dExportHandles(figures: readonly OristudioCpFoldedFigureEntry[]): number[] {
   const handles: number[] = [];
   for (const figure of figures) {
     if (!isFolded3dFigure(figure)) continue;

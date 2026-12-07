@@ -12,7 +12,11 @@
  *
  * Pure: no React, no store, no engine.
  */
-import type { FoldCollapseCrease, FoldCollapseTo, SheetPoint } from '../document/foldSequenceDocument';
+import type {
+  FoldCollapseCrease,
+  FoldCollapseTo,
+  SheetPoint,
+} from '../document/foldSequenceDocument';
 import type { FoldLetter } from '../engine/foldEngineWire';
 import type { FoldCollapsePiece } from './creaseCollapsePieces';
 
@@ -32,13 +36,19 @@ const SAME = 1e-7;
 const near = (p: SheetPoint, q: SheetPoint) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= SAME;
 
 /** Whether a pick names this piece. */
-export function picksPiece(pick: Pick<FoldCollapsePick, 'a' | 'b'>, piece: FoldCollapsePiece): boolean {
+export function picksPiece(
+  pick: Pick<FoldCollapsePick, 'a' | 'b'>,
+  piece: FoldCollapsePiece
+): boolean {
   const [a, b] = piece.sheet;
   return (near(pick.a, a) && near(pick.b, b)) || (near(pick.a, b) && near(pick.b, a));
 }
 
 /** The pick on a piece; null for none. */
-export function pickOf(picks: readonly FoldCollapsePick[], piece: FoldCollapsePiece): FoldCollapsePick | null {
+export function pickOf(
+  picks: readonly FoldCollapsePick[],
+  piece: FoldCollapsePiece
+): FoldCollapsePick | null {
   return picks.find((pick) => picksPiece(pick, piece)) ?? null;
 }
 
@@ -46,12 +56,19 @@ export function pickOf(picks: readonly FoldCollapsePick[], piece: FoldCollapsePi
  * The picks after a click on `piece` with `to` in hand (see the module docs):
  * set, set again, unset, or as they were.
  */
-export function clickPiece(picks: readonly FoldCollapsePick[], piece: FoldCollapsePiece, to: FoldCollapseTo): readonly FoldCollapsePick[] {
+export function clickPiece(
+  picks: readonly FoldCollapsePick[],
+  piece: FoldCollapsePiece,
+  to: FoldCollapseTo
+): readonly FoldCollapsePick[] {
   const picked = pickOf(picks, piece);
   const others = picks.filter((pick) => pick !== picked);
   // Set to it already, or already it on the paper: the piece goes back to what it is.
   if (picked?.to === to || piece.now === to) return picked ? others : picks;
-  return [...others, { a: piece.sheet[0], b: piece.sheet[1], to, was: piece.now, letter: piece.letter }];
+  return [
+    ...others,
+    { a: piece.sheet[0], b: piece.sheet[1], to, was: piece.now, letter: piece.letter },
+  ];
 }
 
 /** What a Collapse is asked for: the picks' stretches and what each becomes. The engine merges and orders them. */
@@ -71,7 +88,10 @@ export function collapsePicksKey(picks: readonly FoldCollapsePick[]): string {
 }
 
 /** The picks still standing on a state whose pieces are `pieces`: a pick no piece names any more is let go. */
-export function picksOn(picks: readonly FoldCollapsePick[], pieces: readonly FoldCollapsePiece[]): readonly FoldCollapsePick[] {
+export function picksOn(
+  picks: readonly FoldCollapsePick[],
+  pieces: readonly FoldCollapsePiece[]
+): readonly FoldCollapsePick[] {
   const kept = picks.filter((pick) => pieces.some((piece) => picksPiece(pick, piece)));
   return kept.length === picks.length ? picks : kept;
 }

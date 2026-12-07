@@ -38,7 +38,8 @@ const DOCUMENT = {
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
-let previewCalls: { operationId: OristudioCpOperationId; payload: OristudioCpCommandPayload }[] = [];
+let previewCalls: { operationId: OristudioCpOperationId; payload: OristudioCpCommandPayload }[] =
+  [];
 
 function mountWithSelection(lines: number[]): void {
   previewCalls = [];
@@ -77,7 +78,17 @@ const measure = Element.prototype.getBoundingClientRect;
 beforeEach(() => {
   vi.clearAllMocks();
   Element.prototype.getBoundingClientRect = function rect(this: Element): DOMRect {
-    return { x: 0, y: 0, top: 0, left: 0, right: 800, bottom: 600, width: 800, height: 600, toJSON: () => ({}) } as DOMRect;
+    return {
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      toJSON: () => ({}),
+    } as DOMRect;
   };
 });
 
@@ -90,7 +101,6 @@ afterEach(() => {
 });
 
 describe('propagation’s Apply button', () => {
-
   it('previews the selection as the scope, with no seed', () => {
     mountWithSelection([2, 5]);
     const button = applyButton();

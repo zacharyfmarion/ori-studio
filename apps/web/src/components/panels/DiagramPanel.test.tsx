@@ -29,14 +29,19 @@ let host: HTMLDivElement | null = null;
 
 beforeEach(() => {
   // Exercise the real virtualized grid with a viewport; jsdom has no layout.
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
     return this.hasAttribute('data-index') ? 100 : 1000;
   });
-  vi.stubGlobal('ResizeObserver', class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   useWorkspaceStore.setState(initialState, true);
   host = document.createElement('div');
   document.body.append(host);
@@ -63,8 +68,7 @@ afterEach(() => {
 const state = () => useWorkspaceStore.getState();
 const buttonNamed = (name: string) =>
   [...(host?.querySelectorAll('button') ?? [])].find((button) => button.textContent === name) as
-    | HTMLButtonElement
-    | undefined;
+    HTMLButtonElement | undefined;
 const options = () => [...(host?.querySelectorAll('[role="option"]') ?? [])] as HTMLElement[];
 
 /** A key as the app's one keydown listener hands it to the shortcut runtime. */
@@ -147,7 +151,12 @@ describe('DiagramPanel', () => {
   it('says a newer build’s diagram is read-only, and offers nothing that would change it', () => {
     act(() =>
       state().installDiagram(
-        readDiagram({ formatVersion: 99, id: 'diagram-x', title: 'Future', steps: [{ id: 's1', text: 'Hi' }] })
+        readDiagram({
+          formatVersion: 99,
+          id: 'diagram-x',
+          title: 'Future',
+          steps: [{ id: 's1', text: 'Hi' }],
+        })
       )
     );
     expect(host?.textContent).toContain('opens read-only');
@@ -269,7 +278,9 @@ describe('DiagramPanel', () => {
         act(() => paneRoot.unmount());
         pane.remove();
       });
-      const label = [...pane.querySelectorAll('label')].find((each) => each.textContent === 'Title')!;
+      const label = [...pane.querySelectorAll('label')].find(
+        (each) => each.textContent === 'Title'
+      )!;
       const titleField = document.getElementById(label.htmlFor) as HTMLTextAreaElement;
       act(() => titleField.focus());
       for (const key of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
@@ -310,7 +321,12 @@ describe('DiagramPanel', () => {
       const [first, second] = addSteps(2);
       act(() => {
         options()[0].dispatchEvent(
-          new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX: 10,
+            clientY: 10,
+          })
         );
       });
       expect(state().diagramSelectedStepId).toBe(first);
@@ -336,7 +352,9 @@ describe('DiagramPanel', () => {
       );
       act(() => {
         move?.focus();
-        move?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+        move?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
+        );
       });
       const moveLater = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
         (item) => item.textContent?.startsWith('Later')
@@ -350,11 +368,16 @@ describe('DiagramPanel', () => {
       const [first] = addSteps(2);
       act(() => {
         options()[0].dispatchEvent(
-          new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX: 10,
+            clientY: 10,
+          })
         );
       });
-      const duplicate = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
-        item.textContent?.startsWith('Duplicate Step')
+      const duplicate = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (item) => item.textContent?.startsWith('Duplicate Step')
       );
       act(() => duplicate?.click());
       // The menu hands focus back after it has unmounted, a task later.
@@ -369,7 +392,12 @@ describe('DiagramPanel', () => {
       act(() => state().setDiagramStepText(first, 'Fold in half.'));
       act(() => {
         options()[0].dispatchEvent(
-          new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX: 10,
+            clientY: 10,
+          })
         );
       });
       const remove = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
@@ -410,7 +438,8 @@ describe('DiagramPanel', () => {
         state().selectDiagramStep(first);
         state().selectDiagramPagesPart('frame');
       });
-      const dialogTitle = () => document.querySelector('[role="dialog"]')?.getAttribute('aria-label');
+      const dialogTitle = () =>
+        document.querySelector('[role="dialog"]')?.getAttribute('aria-label');
       const dialogButton = (name: string) =>
         [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
           (button) => button.textContent === name
@@ -423,7 +452,10 @@ describe('DiagramPanel', () => {
         const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
         let claimed = false;
         act(() => {
-          claimed = handleShortcutRuntimeKeyDown(event, { context: { activeEditingContext: 'diagram' }, menu });
+          claimed = handleShortcutRuntimeKeyDown(event, {
+            context: { activeEditingContext: 'diagram' },
+            menu,
+          });
         });
         expect(claimed, key).toBe(true);
         expect(menu).toHaveBeenCalledExactlyOnceWith('edit.delete');
@@ -483,7 +515,9 @@ describe('DiagramPanel', () => {
       expect(stepsIn(state().diagram!).map((step) => step.id)[1]).toBe(second);
       expect(state().diagram?.steps).toHaveLength(2);
       expect(state().diagramSelectedStepId).toBe(second);
-      await vi.waitFor(() => expect(options()[1].querySelector('[data-picture-preview]')).not.toBeNull());
+      await vi.waitFor(() =>
+        expect(options()[1].querySelector('[data-picture-preview]')).not.toBeNull()
+      );
     });
 
     it('adds several dropped pictures as steps after the card they land on', async () => {
@@ -514,7 +548,11 @@ describe('DiagramPanel', () => {
       expect(drag('dragover', options()[0], mixed).defaultPrevented).toBe(true);
       const enter = new Event('dragenter', { bubbles: true, cancelable: true });
       Object.defineProperty(enter, 'dataTransfer', {
-        value: { types: ['Files'], items: mixed.map((file) => ({ kind: 'file', type: file.type })), files: [] },
+        value: {
+          types: ['Files'],
+          items: mixed.map((file) => ({ kind: 'file', type: file.type })),
+          files: [],
+        },
       });
       act(() => {
         options()[0].dispatchEvent(enter);
@@ -564,8 +602,16 @@ describe('DiagramPanel', () => {
   });
 
   describe('the step detail', () => {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20"/>';
-    const asset = { id: 'asset-a', kind: 'svg' as const, svg, widthPx: 40, heightPx: 20, bytes: svg.length };
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20"/>';
+    const asset = {
+      id: 'asset-a',
+      kind: 'svg' as const,
+      svg,
+      widthPx: 40,
+      heightPx: 20,
+      bytes: svg.length,
+    };
     const detail = () => host?.querySelector('[role="region"]') as HTMLElement | null;
     const namedButton = (label: string) =>
       host?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
@@ -646,12 +692,21 @@ describe('DiagramPanel', () => {
       expect(host?.querySelector('img')).not.toBeNull();
       expect(namedButton('Reset Pose')?.disabled).toBe(true);
       act(() => namedButton('Rotate Right')?.click());
-      expect(stepsIn(state().diagram!)[1].source).toMatchObject({ rotationQuarterTurns: 1, mirrored: false });
+      expect(stepsIn(state().diagram!)[1].source).toMatchObject({
+        rotationQuarterTurns: 1,
+        mirrored: false,
+      });
       act(() => namedButton('Flip Horizontally')?.click());
-      expect(stepsIn(state().diagram!)[1].source).toMatchObject({ rotationQuarterTurns: 3, mirrored: true });
+      expect(stepsIn(state().diagram!)[1].source).toMatchObject({
+        rotationQuarterTurns: 3,
+        mirrored: true,
+      });
       act(() => namedButton('Reset Pose')?.focus());
       act(() => namedButton('Reset Pose')?.click());
-      expect(stepsIn(state().diagram!)[1].source).toMatchObject({ rotationQuarterTurns: 0, mirrored: false });
+      expect(stepsIn(state().diagram!)[1].source).toMatchObject({
+        rotationQuarterTurns: 0,
+        mirrored: false,
+      });
       // Reset turned itself off; focus stays among the pose verbs.
       expect(document.activeElement?.closest('[role="toolbar"]')).not.toBeNull();
     });

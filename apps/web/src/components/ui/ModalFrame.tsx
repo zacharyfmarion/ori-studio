@@ -39,7 +39,11 @@ function subscribeFullScreen(onChange: () => void): () => void {
  * where media queries can't be asked, so a headless render lays out wide.
  */
 export function useModalFullScreen(): boolean {
-  return useSyncExternalStore(subscribeFullScreen, () => fullScreenQuery()?.matches ?? false, () => false);
+  return useSyncExternalStore(
+    subscribeFullScreen,
+    () => fullScreenQuery()?.matches ?? false,
+    () => false
+  );
 }
 
 /**
@@ -173,7 +177,11 @@ export function ModalFrame({
         <div className={styles.bar} data-rows={rows || undefined}>
           {rows ? <div className={styles.head}>{heading}</div> : heading}
           {tools !== undefined && <div className={styles.tools}>{tools}</div>}
-          <IconButton size="sm" aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: title })} onClick={onClose}>
+          <IconButton
+            size="sm"
+            aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: title })}
+            onClick={onClose}
+          >
             <X size={15} />
           </IconButton>
         </div>

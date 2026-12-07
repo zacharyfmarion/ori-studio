@@ -114,7 +114,10 @@ export function simulatorToolDescription(t: TFunction, id: SimulatorToolId): str
 }
 
 /** What the canvas says it does under each tool: its accessible name, and its hover title. */
-export function simulatorCanvasLabels(t: TFunction, id: SimulatorToolId): { ariaLabel: string; title: string } {
+export function simulatorCanvasLabels(
+  t: TFunction,
+  id: SimulatorToolId
+): { ariaLabel: string; title: string } {
   switch (id) {
     case 'pin':
       return {
@@ -122,7 +125,10 @@ export function simulatorCanvasLabels(t: TFunction, id: SimulatorToolId): { aria
           'panels:simulator.canvasAriaLabelPin',
           'Origami folded-base simulator. Drag a box or click a face to pin it, scroll to zoom.'
         ),
-        title: t('panels:simulator.canvasTitlePin', 'Drag a box or click a face to pin it, scroll to zoom'),
+        title: t(
+          'panels:simulator.canvasTitlePin',
+          'Drag a box or click a face to pin it, scroll to zoom'
+        ),
       };
     case 'pull':
       return {
@@ -138,7 +144,10 @@ export function simulatorCanvasLabels(t: TFunction, id: SimulatorToolId): { aria
           'panels:simulator.canvasAriaLabel',
           'Origami folded-base simulator. Drag to rotate, scroll to zoom, double-click to reset view.'
         ),
-        title: t('panels:simulator.canvasTitle', 'Drag to rotate, scroll to zoom, double-click to reset view'),
+        title: t(
+          'panels:simulator.canvasTitle',
+          'Drag to rotate, scroll to zoom, double-click to reset view'
+        ),
       };
   }
 }
@@ -181,14 +190,20 @@ function pinInstructions(t: TFunction, host: SimulatorToolHost): string[] {
     ];
   }
   return [
-    t('panels:simulator.tools.pin.box', 'Drag a box to pin the faces inside it, or click one face.'),
+    t(
+      'panels:simulator.tools.pin.box',
+      'Drag a box to pin the faces inside it, or click one face.'
+    ),
     t(
       'panels:simulator.tools.pin.shift',
       'Shift-drag adds to the pins. Shift-click pins or unpins one face.'
     ),
     host.apple
       ? t('panels:simulator.tools.pin.orbitApple', 'Cmd-drag turns the model.')
-      : t('panels:simulator.tools.pin.orbitMiddle', 'Drag with the middle button to turn the model.'),
+      : t(
+          'panels:simulator.tools.pin.orbitMiddle',
+          'Drag with the middle button to turn the model.'
+        ),
   ];
 }
 
@@ -201,18 +216,28 @@ function pullInstructions(t: TFunction, host: SimulatorToolHost): string[] {
     ),
   ];
   if (host.coarse) {
-    return [...lines, t('panels:simulator.tools.pin.touchOrbit', 'Switch to Orbit to turn the model.')];
+    return [
+      ...lines,
+      t('panels:simulator.tools.pin.touchOrbit', 'Switch to Orbit to turn the model.'),
+    ];
   }
   return [
     ...lines,
     t('panels:simulator.tools.pull.cancel', 'Esc while dragging puts it back.'),
     host.apple
       ? t('panels:simulator.tools.pin.orbitApple', 'Cmd-drag turns the model.')
-      : t('panels:simulator.tools.pin.orbitMiddle', 'Drag with the middle button to turn the model.'),
+      : t(
+          'panels:simulator.tools.pin.orbitMiddle',
+          'Drag with the middle button to turn the model.'
+        ),
   ];
 }
 
-function windowTitle(t: TFunction, kind: SimulatorToolWindowModel['kind'], pinnedCount: number): string {
+function windowTitle(
+  t: TFunction,
+  kind: SimulatorToolWindowModel['kind'],
+  pinnedCount: number
+): string {
   switch (kind) {
     case 'pin':
       return simulatorToolLabel(t, 'pin');

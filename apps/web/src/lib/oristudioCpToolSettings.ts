@@ -1,11 +1,5 @@
-import type {
-  OristudioCpCustomLineType,
-  OristudioCpRgbColor,
-} from '../engine/oristudioCpTypes';
-import type {
-  OristudioCpCommandDefinition,
-  OristudioCpOperationId,
-} from './oristudioCpCommands';
+import type { OristudioCpCustomLineType, OristudioCpRgbColor } from '../engine/oristudioCpTypes';
+import type { OristudioCpCommandDefinition, OristudioCpOperationId } from './oristudioCpCommands';
 
 export type OristudioCpToolSettingGroup =
   | 'line-color'
@@ -245,24 +239,15 @@ export const ORISTUDIO_CP_REPLACE_TARGET_LINE_TYPE_OPTIONS =
 export const ORISTUDIO_CP_RATIO_PRESETS = [
   {
     label: '1:1',
-    expression: ratioExpressionFromHalves(
-      { a: 1, b: 0, c: 0 },
-      { a: 1, b: 0, c: 0 }
-    ),
+    expression: ratioExpressionFromHalves({ a: 1, b: 0, c: 0 }, { a: 1, b: 0, c: 0 }),
   },
   {
     label: '1:2',
-    expression: ratioExpressionFromHalves(
-      { a: 1, b: 0, c: 0 },
-      { a: 2, b: 0, c: 0 }
-    ),
+    expression: ratioExpressionFromHalves({ a: 1, b: 0, c: 0 }, { a: 2, b: 0, c: 0 }),
   },
   {
     label: '2:1',
-    expression: ratioExpressionFromHalves(
-      { a: 2, b: 0, c: 0 },
-      { a: 1, b: 0, c: 0 }
-    ),
+    expression: ratioExpressionFromHalves({ a: 2, b: 0, c: 0 }, { a: 1, b: 0, c: 0 }),
   },
   {
     label: '1:sqrt(2)',
@@ -270,10 +255,7 @@ export const ORISTUDIO_CP_RATIO_PRESETS = [
   },
   {
     label: 'sqrt(2):1',
-    expression: ratioExpressionFromHalves(
-      { a: 0, b: 1, c: 2 },
-      { a: 1, b: 0, c: 0 }
-    ),
+    expression: ratioExpressionFromHalves({ a: 0, b: 1, c: 2 }, { a: 1, b: 0, c: 0 }),
   },
 ] as const;
 
@@ -387,13 +369,7 @@ const TOOL_OPTION_KEYS_BY_GROUP: Partial<
   'erase-line-type': ['customLineType'],
   'fix-precision': ['fixPrecision', 'fixPrecisionUseBp', 'fixPrecisionUse22_5'],
   'polygon-corners': ['polygonCorners'],
-  square: [
-    'squareSize',
-    'squareSizeUnit',
-    'squareOrientation',
-    'squareAnchor',
-    'squareLineType',
-  ],
+  square: ['squareSize', 'squareSizeUnit', 'squareOrientation', 'squareAnchor', 'squareLineType'],
   'parallel-width': ['parallelWidth'],
   'candidate-choice': ['candidateIndex'],
   'completion-stops': ['foldableLineStopsOnAux'],
@@ -428,9 +404,10 @@ export function cpToolSettingGroupsForCommand(
   return command ? cpToolSettingGroupsForOperation(command.operationId) : [];
 }
 
-export function evaluateOrieditaRatioExpression(
-  expression: OristudioCpRatioExpression
-): { ratioS: number; ratioT: number } {
+export function evaluateOrieditaRatioExpression(expression: OristudioCpRatioExpression): {
+  ratioS: number;
+  ratioT: number;
+} {
   return {
     ratioS: evaluateRatioPart(expression.a, expression.b, expression.c),
     ratioT: evaluateRatioPart(expression.d, expression.e, expression.f),
@@ -459,9 +436,10 @@ export function ratioExpressionFromHalves(
   };
 }
 
-export function ratioHalvesFromExpression(
-  expression: OristudioCpRatioExpression
-): { left: OristudioCpRatioHalf; right: OristudioCpRatioHalf } {
+export function ratioHalvesFromExpression(expression: OristudioCpRatioExpression): {
+  left: OristudioCpRatioHalf;
+  right: OristudioCpRatioHalf;
+} {
   return {
     left: { a: expression.a, b: expression.b, c: expression.c },
     right: { a: expression.d, b: expression.e, c: expression.f },
@@ -479,9 +457,7 @@ export function formatOrieditaRatioHalf(half: OristudioCpRatioHalf): string {
   return `${formatOrieditaRatioNumber(a)} ${b < 0 ? '-' : '+'} ${radical}`;
 }
 
-export function parseOrieditaRatioHalfInput(
-  input: string
-): OristudioCpRatioHalf | null {
+export function parseOrieditaRatioHalfInput(input: string): OristudioCpRatioHalf | null {
   const normalized = input.trim().toLowerCase().replace(/\s+/g, '');
   if (normalized.length === 0) return null;
   const number = parseFiniteNumber(normalized);

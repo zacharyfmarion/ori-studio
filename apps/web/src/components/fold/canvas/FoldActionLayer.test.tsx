@@ -32,7 +32,8 @@ afterEach(() => {
 });
 
 /** The References view's letter, on screen: what the folded pane's must match. */
-const REFERENCES_LETTER_PX = REFERENCES_VIEW_MARKS.labelSize * canvasDiagramInk(DEFAULT_ORISTUDIO_CP_LINE_WIDTH);
+const REFERENCES_LETTER_PX =
+  REFERENCES_VIEW_MARKS.labelSize * canvasDiagramInk(DEFAULT_ORISTUDIO_CP_LINE_WIDTH);
 
 const SQUARE = [
   { x: 0, y: 0 },
@@ -94,10 +95,67 @@ describe('FoldActionLayer', () => {
     const { push: _push, ...plain } = action;
     act(() =>
       root.render(
-        <FoldActionLayer action={plain} view={VIEW as never} style={DEFAULT_PAPER_STYLE} outline={SQUARE} ground="#ffffff" />
+        <FoldActionLayer
+          action={plain}
+          view={VIEW as never}
+          style={DEFAULT_PAPER_STYLE}
+          outline={SQUARE}
+          ground="#ffffff"
+        />
       )
     );
     expect(withPush - host.querySelectorAll('path').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('draws each visible crease in its diagram pen, including while the action arrows are pending', () => {
+    const line = [
+      { x: 0.25, y: 0.5 },
+      { x: 0.75, y: 0.75 },
+    ] as const;
+    const style = {
+      ...DEFAULT_PAPER_STYLE,
+      valleyDiagramCreases: {
+        ...DEFAULT_PAPER_STYLE.valleyDiagramCreases,
+        color: '#345678',
+        width: 1.5,
+        dash: [3, 2],
+      },
+      mountainDiagramCreases: {
+        ...DEFAULT_PAPER_STYLE.mountainDiagramCreases,
+        color: '#654321',
+        width: 3,
+        dash: null,
+      },
+    };
+    act(() =>
+      root.render(
+        <FoldActionLayer
+          action={null}
+          placed={null}
+          creases={[
+            { line, letter: 'valley' },
+            { line, letter: 'mountain' },
+          ]}
+          view={VIEW as never}
+          style={style}
+          outline={[]}
+          ground="#ffffff"
+        />
+      )
+    );
+    const valley = host.querySelector('[data-fold-preview-crease="valley"]')!;
+    expect(valley.getAttribute('stroke')).toBe('#345678');
+    expect(valley.getAttribute('stroke-dasharray')).toBe('6 4');
+    expect(['x1', 'y1', 'x2', 'y2'].map((a) => valley.getAttribute(a))).toEqual([
+      '200',
+      '300',
+      '400',
+      '200',
+    ]);
+    const mountain = host.querySelector('[data-fold-preview-crease="mountain"]')!;
+    expect(mountain.getAttribute('stroke')).toBe('#654321');
+    expect(mountain.getAttribute('stroke-width')).toBe('4');
+    expect(mountain.hasAttribute('stroke-dasharray')).toBe(false);
   });
 
   it('on a 3D picture draws the picture’s arrow, never the flat frame’s, its head as the eye reads it; none for null', () => {
@@ -113,10 +171,20 @@ describe('FoldActionLayer', () => {
     const render = (placed: FoldPlacedArrowPicture | null | undefined) =>
       act(() =>
         root.render(
-          <FoldActionLayer action={action} placed={placed} view={VIEW as never} style={DEFAULT_PAPER_STYLE} outline={SQUARE} ground="#ffffff" />
+          <FoldActionLayer
+            action={action}
+            placed={placed}
+            view={VIEW as never}
+            style={DEFAULT_PAPER_STYLE}
+            outline={SQUARE}
+            ground="#ffffff"
+          />
         )
       );
-    const starts = () => [...host.querySelectorAll('path')].map((path) => path.getAttribute('d') ?? '').filter((d) => d.includes(' A '));
+    const starts = () =>
+      [...host.querySelectorAll('path')]
+        .map((path) => path.getAttribute('d') ?? '')
+        .filter((d) => d.includes(' A '));
     // Flat: the grip's arc, from (0.8, 0.3): (420, 380) on the canvas.
     render(undefined);
     expect(starts().some((d) => d.startsWith('M 420 380'))).toBe(true);
@@ -146,13 +214,21 @@ describe('FoldActionLayer', () => {
     const render = (shown: FoldActionGeometry) =>
       act(() =>
         root.render(
-          <FoldActionLayer action={shown} view={VIEW as never} style={DEFAULT_PAPER_STYLE} outline={SQUARE} ground="#ffffff" />
+          <FoldActionLayer
+            action={shown}
+            view={VIEW as never}
+            style={DEFAULT_PAPER_STYLE}
+            outline={SQUARE}
+            ground="#ffffff"
+          />
         )
       );
     render(action);
     // Nothing else to draw, and still drawn: its shaft and its head.
     expect(host.querySelector('[data-fold-action]')).not.toBeNull();
-    const shafts = [...host.querySelectorAll('path')].filter((path) => path.getAttribute('stroke-linejoin') === 'miter');
+    const shafts = [...host.querySelectorAll('path')].filter(
+      (path) => path.getAttribute('stroke-linejoin') === 'miter'
+    );
     expect(shafts.length).toBeGreaterThan(0);
     const { pleat: _pleat, ...without } = action;
     render(without);

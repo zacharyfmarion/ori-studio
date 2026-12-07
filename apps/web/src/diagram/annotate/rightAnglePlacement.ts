@@ -20,7 +20,12 @@
  */
 import { DIAGRAM_RIGHT_ANGLE_INK } from '../../lib/stepDiagram/diagramInk';
 import { placePoint, type PlacedPoint, type SnapContext } from './annotateSnap';
-import { DEFAULT_RIGHT_ANGLE_DIAGONAL, MIN_ANNOTATION_LENGTH, type PictureFrame, type PicturePoint } from './annotationModel';
+import {
+  DEFAULT_RIGHT_ANGLE_DIAGONAL,
+  MIN_ANNOTATION_LENGTH,
+  type PictureFrame,
+  type PicturePoint,
+} from './annotationModel';
 import { INK_UNITS } from './canvasInk';
 import { pictureSnapTarget } from './pictureSnap';
 import { rightAngleCorner, rightAnglesAt, type RightAngleCorner } from './rightAngles';
@@ -35,13 +40,17 @@ export interface RightAngleStart extends PlacedPoint {
   opens: PicturePoint | null;
 }
 
-const snapOptions = (context: SnapContext) => ({ annotations: context.annotations, style: context.style });
+const snapOptions = (context: SnapContext) => ({
+  annotations: context.annotations,
+  style: context.style,
+});
 
 /**
  * How far past its vertex a right-angle mark is drawn on the canvas, in
  * picture units: its square's far corner, along the diagonal.
  */
-export const RIGHT_ANGLE_FOOTPRINT = (DIAGRAM_RIGHT_ANGLE_INK.inset + DIAGRAM_RIGHT_ANGLE_INK.side) * Math.SQRT2 * INK_UNITS;
+export const RIGHT_ANGLE_FOOTPRINT =
+  (DIAGRAM_RIGHT_ANGLE_INK.inset + DIAGRAM_RIGHT_ANGLE_INK.side) * Math.SQRT2 * INK_UNITS;
 
 /**
  * The corner a press at `point` puts a right-angle mark in, and the way it
@@ -50,7 +59,11 @@ export const RIGHT_ANGLE_FOOTPRINT = (DIAGRAM_RIGHT_ANGLE_INK.inset + DIAGRAM_RI
  * With snapping off or ⌘ held (`free`), where the pointer is, opening no
  * way yet.
  */
-export function placeRightAngle(context: SnapContext, point: PicturePoint, { free }: { free: boolean }): RightAngleStart {
+export function placeRightAngle(
+  context: SnapContext,
+  point: PicturePoint,
+  { free }: { free: boolean }
+): RightAngleStart {
   if (context.enabled && !free && context.radius > 0) {
     const corner = rightAngleCorner(context.step, context.assets, point, context.radius, {
       ...snapOptions(context),
@@ -58,9 +71,22 @@ export function placeRightAngle(context: SnapContext, point: PicturePoint, { fre
     });
     if (corner) {
       // The vertex, as the snap would report it: a point of the picture, a line's end, a crossing.
-      const found = pictureSnapTarget(context.step, context.assets, corner.at, context.radius, snapOptions(context));
-      const kind = found && found.at[0] === corner.at[0] && found.at[1] === corner.at[1] ? found.kind : 'vertex';
-      return { at: [corner.at[0], corner.at[1]], target: { at: [corner.at[0], corner.at[1]], kind }, opens: corner.diagonal };
+      const found = pictureSnapTarget(
+        context.step,
+        context.assets,
+        corner.at,
+        context.radius,
+        snapOptions(context)
+      );
+      const kind =
+        found && found.at[0] === corner.at[0] && found.at[1] === corner.at[1]
+          ? found.kind
+          : 'vertex';
+      return {
+        at: [corner.at[0], corner.at[1]],
+        target: { at: [corner.at[0], corner.at[1]], kind },
+        opens: corner.diagonal,
+      };
     }
   }
   return { ...placePoint(context, point, { free }), opens: null };
@@ -102,8 +128,8 @@ export function draggedOpening(
   if (!(length >= MIN_ANNOTATION_LENGTH)) return null;
   const toward: PicturePoint = [dx / length, dy / length];
   if (context.enabled && !free) {
-    const into = rightAnglesAt(context.step, context.assets, corner, snapOptions(context)).find((square) =>
-      inside(square, toward)
+    const into = rightAnglesAt(context.step, context.assets, corner, snapOptions(context)).find(
+      (square) => inside(square, toward)
     );
     if (into) return [into.diagonal[0], into.diagonal[1]];
   }
@@ -137,7 +163,9 @@ export function squaredOpening(
 
 /** Whether a unit direction lies in a right angle's sector: within 45° of its diagonal, a hair over for the edges. */
 function inside(square: RightAngleCorner, direction: PicturePoint): boolean {
-  return square.diagonal[0] * direction[0] + square.diagonal[1] * direction[1] >= Math.SQRT1_2 - 1e-9;
+  return (
+    square.diagonal[0] * direction[0] + square.diagonal[1] * direction[1] >= Math.SQRT1_2 - 1e-9
+  );
 }
 
 /** A unit direction held to the nearest of the eight 45° ones. */
@@ -155,7 +183,8 @@ function nearestEighth([x, y]: PicturePoint): PicturePoint {
 export function towardMiddle(corner: PicturePoint, frame: PictureFrame): PicturePoint {
   const dx = frame.width / 2 - corner[0];
   const dy = frame.height / 2 - corner[1];
-  if (dx === 0 && dy === 0) return [DEFAULT_RIGHT_ANGLE_DIAGONAL[0], DEFAULT_RIGHT_ANGLE_DIAGONAL[1]];
+  if (dx === 0 && dy === 0)
+    return [DEFAULT_RIGHT_ANGLE_DIAGONAL[0], DEFAULT_RIGHT_ANGLE_DIAGONAL[1]];
   // A diagonal's signs: toward the middle on each axis, and on one the middle is level with, the default's.
   const sx = dx === 0 ? Math.sign(DEFAULT_RIGHT_ANGLE_DIAGONAL[0]) : Math.sign(dx);
   const sy = dy === 0 ? Math.sign(DEFAULT_RIGHT_ANGLE_DIAGONAL[1]) : Math.sign(dy);

@@ -107,22 +107,22 @@ const seated = () => document.querySelector<HTMLButtonElement>('.test-slot .view
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
 const sheet = () => document.querySelector<HTMLElement>('.view-drawer__sheet');
 const tab = (label: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('.view-drawer__header [role="group"] button')].find(
-    (option) => option.textContent === label
-  );
+  [
+    ...document.querySelectorAll<HTMLButtonElement>('.view-drawer__header [role="group"] button'),
+  ].find((option) => option.textContent === label);
 
 function press(element: Element | null | undefined) {
   act(() => element?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 }
 
 function pointerDown(element: Element | null | undefined) {
-  act(() => element?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true })));
+  act(() =>
+    element?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
+  );
 }
 
 function pressEscape(target: EventTarget = window) {
-  act(() =>
-    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-  );
+  act(() => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 }
 
 beforeEach(() => {
@@ -467,13 +467,18 @@ describe('the workspace View drawer', () => {
     seatSlot();
     useLayoutStore.setState({ activeWorkspace: 'diagram' });
     const store = useWorkspaceStore.getState;
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
     act(() => {
-      store().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length }]);
+      store().addDiagramPictures([
+        { id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length },
+      ]);
     });
     const stepId = store().diagramSelectedStepId!;
     act(() => {
-      store().editDiagramAnnotations(stepId, 'Add annotation', () => [{ id: 'a-1', kind: 'circle', from: [0.5, 0.5], to: [0.5, 0.5] }]);
+      store().editDiagramAnnotations(stepId, 'Add annotation', () => [
+        { id: 'a-1', kind: 'circle', from: [0.5, 0.5], to: [0.5, 0.5] },
+      ]);
       store().openDiagramStep(stepId, 'annotate');
     });
     render();
@@ -489,7 +494,10 @@ describe('the workspace View drawer', () => {
     press(seated());
     expect(tab('Layers')?.getAttribute('aria-pressed')).toBe('true');
     expect(dialog()?.textContent).toContain('diagram layers');
-    expect(analytics.track).toHaveBeenLastCalledWith('view drawer opened', { workspace: 'diagram', pane: 'diagram-layers' });
+    expect(analytics.track).toHaveBeenLastCalledWith('view drawer opened', {
+      workspace: 'diagram',
+      pane: 'diagram-layers',
+    });
   });
 
   it('seats the Fold pill in its pane’s slot, on a sheet with its Step and Paper panes', () => {
@@ -505,7 +513,10 @@ describe('the workspace View drawer', () => {
 
     expect(tab('Step')?.getAttribute('aria-pressed')).toBe('true');
     expect(dialog()?.querySelector('section[aria-label="Step"]')).not.toBeNull();
-    expect(analytics.track).toHaveBeenLastCalledWith('view drawer opened', { workspace: 'fold', pane: 'fold-step' });
+    expect(analytics.track).toHaveBeenLastCalledWith('view drawer opened', {
+      workspace: 'fold',
+      pane: 'fold-step',
+    });
     press(tab('Paper'));
     expect(dialog()?.querySelector('section[aria-label="Paper"]')).not.toBeNull();
   });
@@ -516,13 +527,18 @@ describe('the workspace View drawer', () => {
     seatSlot();
     useLayoutStore.setState({ activeWorkspace: 'diagram' });
     const store = useWorkspaceStore.getState;
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
     act(() => {
-      store().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length }]);
+      store().addDiagramPictures([
+        { id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length },
+      ]);
     });
     const stepId = store().diagramSelectedStepId!;
     act(() => {
-      store().editDiagramAnnotations(stepId, 'Add annotation', () => [{ id: 'area', kind: 'zoom', from: [0.5, 0.5], to: [0.5, 0.5], radius: 0.1 }]);
+      store().editDiagramAnnotations(stepId, 'Add annotation', () => [
+        { id: 'area', kind: 'zoom', from: [0.5, 0.5], to: [0.5, 0.5], radius: 0.1 },
+      ]);
       store().openDiagramStep(stepId, 'annotate');
       store().selectDiagramAnnotation('area');
       // The Diagram is where the keys go: its panel is the active one.
@@ -566,7 +582,8 @@ describe('the workspace View drawer', () => {
     seatSlot();
     useLayoutStore.setState({ activeWorkspace: 'diagram' });
     const store = useWorkspaceStore.getState;
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
     act(() => {
       store().addDiagramPictures([
         { id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length },

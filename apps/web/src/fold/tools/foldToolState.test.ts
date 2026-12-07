@@ -9,10 +9,13 @@ import {
   FOLD_EVERY_LAYER,
   FOLD_TOOL_INITIAL,
   foldToolInputKey,
+  foldToolLineKey,
   hasToolInput,
   isLocated,
+  locatesLineAfterFirst,
   locatesTakenLine,
   picksAlongLine,
+  retakesLastPick,
   swivelMeetingLine,
   takesLocatedLine,
   type FoldResolvedSeed,
@@ -54,7 +57,9 @@ describe('the Fold tools’ state', () => {
     tools.setFreeLineSnap(false);
     expect(foldToolInputKey(tools.store.getState())).toBe(key);
     expect(tools.store.getState().picks).toEqual([point(1, 0)]);
-    tools.clear(); tools.selectTool('mountain'); tools.selectLineMode('free');
+    tools.clear();
+    tools.selectTool('mountain');
+    tools.selectLineMode('free');
     expect(tools.store.getState().freeLineSnap).toBe(false);
   });
 
@@ -68,12 +73,32 @@ describe('the Fold tools’ state', () => {
     expect(tools.store.getState().picks).toHaveLength(2);
   });
 
+  it('takes a pick made on another plane of a 3D state with the picks before it as they are there, in one change', () => {
+    const tools = createFoldTools();
+    // Another plane is open only while the line is located, after its first click.
+    expect(locatesLineAfterFirst(tools.store.getState())).toBe(false);
+    tools.pick(point(1, 0));
+    expect(locatesLineAfterFirst(tools.store.getState())).toBe(true);
+    let changes = 0;
+    const stop = tools.store.subscribe(() => {
+      changes += 1;
+    });
+    expect(tools.pick(point(0, 1), undefined, [point(0.5, 0)])).toBe(true);
+    stop();
+    expect(changes).toBe(1);
+    expect(tools.store.getState().picks).toEqual([point(0.5, 0), point(0, 1)]);
+    expect(locatesLineAfterFirst(tools.store.getState())).toBe(false);
+  });
+
   it('keeps the line through V, M and P, and locates anew for another line mode or the Divide line', () => {
     const tools = createFoldTools();
     tools.pick(point(1, 0));
     tools.pick(point(0, 1));
     tools.selectTool('mountain');
-    expect(tools.store.getState()).toMatchObject({ tool: 'mountain', picks: [point(1, 0), point(0, 1)] });
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'mountain',
+      picks: [point(1, 0), point(0, 1)],
+    });
     tools.selectLineMode('free');
     expect(tools.store.getState()).toMatchObject({ lineMode: 'free', picks: [] });
     tools.selectTool('divide-line');
@@ -90,7 +115,12 @@ describe('the Fold tools’ state', () => {
     tools.stepRoot(1, 2);
     expect(hasToolInput(tools.store.getState())).toBe(true);
     tools.clear();
-    expect(tools.store.getState()).toMatchObject({ picks: [], swapped: false, root: 0, seed: { scope: 'top' } });
+    expect(tools.store.getState()).toMatchObject({
+      picks: [],
+      swapped: false,
+      root: 0,
+      seed: { scope: 'top' },
+    });
   });
 
   it('starts every fold on the top flap, and goes back to it on a clear and on a new pick (owner request, 2026-10-13)', () => {
@@ -147,7 +177,12 @@ describe('the Fold tools’ state', () => {
 
   it('folds the other side on a swap under a flap seed', () => {
     const index = foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []);
-    const free = (x: number, y: number): FoldPick => ({ kind: 'free', pane: 'folded', scene: { x, y }, sheet: [x, y] });
+    const free = (x: number, y: number): FoldPick => ({
+      kind: 'free',
+      pane: 'folded',
+      scene: { x, y },
+      sheet: [x, y],
+    });
     const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, lineMode: 'free' });
     tools.pick(free(0, 0.5));
     tools.pick(free(1, 0.5));
@@ -220,11 +255,25 @@ describe('the Fold tools’ state', () => {
     tools.pick(point(1, 0));
     tools.pick(point(0, 1));
     const square = {
-      op: { kind: 'open-sink' as const, line: { via: 'free' as const, through: [[0, 0.4], [1, 0.4]] as [[number, number], [number, number]] }, seed: { scope: 'all' as const } },
+      op: {
+        kind: 'open-sink' as const,
+        line: {
+          via: 'free' as const,
+          through: [
+            [0, 0.4],
+            [1, 0.4],
+          ] as [[number, number], [number, number]],
+        },
+        seed: { scope: 'all' as const },
+      },
     };
     tools.setOverride(square);
     tools.selectTool('closed-sink');
-    expect(tools.store.getState()).toMatchObject({ tool: 'closed-sink', picks: [point(1, 0), point(0, 1)], override: square });
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'closed-sink',
+      picks: [point(1, 0), point(0, 1)],
+      override: square,
+    });
     tools.stepPocket(1, 2);
     expect(tools.store.getState().compound).toMatchObject({ pocket: 1, order: 0 });
     tools.stepPocket(1, 2);
@@ -233,7 +282,11 @@ describe('the Fold tools’ state', () => {
     expect(tools.store.getState().compound.pocket).toBe(0);
     // The unsink keeps the line, but not a sink's fix.
     tools.selectTool('unsink');
-    expect(tools.store.getState()).toMatchObject({ tool: 'unsink', picks: [point(1, 0), point(0, 1)], override: null });
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'unsink',
+      picks: [point(1, 0), point(0, 1)],
+      override: null,
+    });
   });
 
   it('steps through the roots round, and keeps the Divide line’s parts within the Diagram’s', () => {
@@ -284,18 +337,29 @@ describe('the Fold tools’ state', () => {
     expect(tools.store.getState().compound).toMatchObject({ tuckTarget: 5, order: 0 });
     tools.stepOrder(1, 2);
     tools.setTuckDirection('valley');
-    expect(tools.store.getState()).toMatchObject({ tuckDirection: 'valley', compound: { tuckTarget: null, order: 0 } });
+    expect(tools.store.getState()).toMatchObject({
+      tuckDirection: 'valley',
+      compound: { tuckTarget: null, order: 0 },
+    });
     tools.setTuckDirection('mountain');
     tools.pick(point(0.1, 0.1));
     tools.setTuckTarget(3);
     tools.clear();
     // A clear lets the target go; the direction stays chosen, as a precrease's does.
-    expect(tools.store.getState()).toMatchObject({ tuckDirection: 'mountain', compound: { tuckTarget: null } });
+    expect(tools.store.getState()).toMatchObject({
+      tuckDirection: 'mountain',
+      compound: { tuckTarget: null },
+    });
   });
 });
 
 describe('the vertex folds’ tool state', () => {
-  const free = (x: number, y: number): FoldPick => ({ kind: 'free', pane: 'folded', scene: { x, y }, sheet: [x, y] });
+  const free = (x: number, y: number): FoldPick => ({
+    kind: 'free',
+    pane: 'folded',
+    scene: { x, y },
+    sheet: [x, y],
+  });
 
   it('takes each tool’s own clicks, and swaps no moving side', () => {
     const tools = createFoldTools();
@@ -335,7 +399,10 @@ describe('the vertex folds’ tool state', () => {
     tools.pick(edge);
     tools.setEmergent(1);
     tools.setSwivelTarget('points');
-    expect(tools.store.getState()).toMatchObject({ swivelTarget: 'points', compound: { emergent: null } });
+    expect(tools.store.getState()).toMatchObject({
+      swivelTarget: 'points',
+      compound: { emergent: null },
+    });
     expect(tools.store.getState().picks).toHaveLength(2);
     tools.pick(point(0, 1));
     expect(isLocated(tools.store.getState())).toBe(false);
@@ -356,7 +423,11 @@ describe('the vertex folds’ tool state', () => {
     tools.pick(free(0.5, 0.2));
     expect(isLocated(tools.store.getState())).toBe(true);
     tools.setPetalHinge('points');
-    expect(tools.store.getState()).toMatchObject({ tool: 'petal', petalHinge: 'points', picks: [] });
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'petal',
+      petalHinge: 'points',
+      picks: [],
+    });
     // Its two ends, then the flap.
     tools.pick(point(0.2, 0.5));
     tools.pick(point(0.8, 0.5));
@@ -418,6 +489,83 @@ describe('the vertex folds’ tool state', () => {
     expect(fresh.store.getState().picks).toEqual([]);
   });
 
+  it('takes a located line’s last click again in its place, the clicks before it kept and the line’s choices let go', () => {
+    const tools = createFoldTools();
+    tools.selectTool('precrease');
+    tools.selectLineMode('axiom-1');
+    // Nothing to take again until the line is located.
+    expect(tools.retake(point(1, 1))).toBe(false);
+    tools.pick(point(0, 0));
+    expect(retakesLastPick(tools.store.getState())).toBe(false);
+    expect(tools.retake(point(1, 1))).toBe(false);
+    expect(tools.store.getState().picks).toEqual([point(0, 0)]);
+    tools.pick(point(1, 0));
+    expect(retakesLastPick(tools.store.getState())).toBe(true);
+    // Choices made for the line located: its side, its layers, its root.
+    tools.swapSide();
+    tools.setSeed({ scope: 'all' });
+    tools.stepRoot(1, 2);
+    const refused = tools.store.getState();
+    expect(tools.retake(point(1, 1))).toBe(true);
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'precrease',
+      lineMode: 'axiom-1',
+      picks: [point(0, 0), point(1, 1)],
+      swapped: false,
+      seed: FOLD_TOOL_INITIAL.seed,
+      root: 0,
+    });
+    // The refused line, named for the preview to keep its refusal on show until
+    // this line's answer is in; the line itself is what it would be clicked afresh.
+    const retaken = tools.store.getState();
+    expect(retaken.retakeOf).toBe(foldToolLineKey(refused));
+    expect(foldToolInputKey(retaken)).toBe(foldToolInputKey({ ...retaken, retakeOf: undefined }));
+    // Made on another plane: the clicks before it as they are on that plane's paper.
+    const there = point(0, 0.5);
+    expect(tools.retake(point(0.5, 1), undefined, [there])).toBe(true);
+    expect(tools.store.getState().picks).toEqual([there, point(0.5, 1)]);
+    // A precrease of part of its line: a click near the line is one of its points along it.
+    tools.setExtent('segment');
+    expect(retakesLastPick(tools.store.getState())).toBe(false);
+    expect(tools.retake(point(1, 1))).toBe(false);
+    // A line started over names no refused line.
+    tools.clear();
+    expect(tools.store.getState().retakeOf).toBeUndefined();
+    // A vertex fold picks its own choices again: a fan's paper that stays.
+    tools.selectTool('rabbit-ear');
+    for (const corner of [point(0, 1), point(1, 1), point(1, 0)]) tools.pick(corner);
+    tools.pick(free(0.3, 0.3));
+    expect(retakesLastPick(tools.store.getState())).toBe(false);
+  });
+
+  it('takes an Existing crease mode line again as its first click: the folder’s letter back, the new crease’s taken up', () => {
+    const tools = createFoldTools();
+    const top: FoldPick = {
+      ...edge,
+      edge: 2,
+      sheet: [
+        [0, 1],
+        [1, 1],
+      ],
+      scene: [
+        { x: 0, y: 1 },
+        { x: 1, y: 1 },
+      ],
+    };
+    tools.selectLineMode('crease');
+    tools.pick(edge, 'mountain');
+    expect(tools.store.getState()).toMatchObject({ tool: 'mountain', chosenLetter: 'valley' });
+    expect(tools.retake(top)).toBe(true);
+    expect(tools.store.getState()).toMatchObject({ tool: 'valley', picks: [top] });
+    expect(tools.store.getState().chosenLetter).toBeUndefined();
+    expect(tools.retake(edge, 'mountain')).toBe(true);
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'mountain',
+      chosenLetter: 'valley',
+      picks: [edge],
+    });
+  });
+
   it('clicks a precrease’s extent along its located line, steps back on Escape, and keeps the extent from fold to fold', () => {
     const tools = createFoldTools();
     tools.selectTool('precrease');
@@ -465,7 +613,6 @@ function alongPoint(x: number, y: number): FoldPointPick {
   return { kind: 'point', provenance: 'crossing', sheet: [x, y], mark: null, scene: { x, y } };
 }
 
-
 it('retains additional tuck targets while comparing the primary target, and clears them for new geometry', () => {
   const tools = createFoldTools();
   tools.selectTool('tuck');
@@ -482,7 +629,6 @@ it('retains additional tuck targets while comparing the primary target, and clea
   expect(tools.store.getState().compound.tuckPinned).toEqual([]);
 });
 
-
 it('steps the largest indexed opening list without losing a choice to integer rounding', () => {
   const tools = createFoldTools();
   const count = Number.MAX_SAFE_INTEGER;
@@ -495,13 +641,30 @@ it('steps the largest indexed opening list without losing a choice to integer ro
 });
 
 it('keeps a swivel’s valley taken while the mountain’s line mode changes, and clears both on Escape', () => {
-  const tools=createFoldTools();
-  tools.selectTool('swivel');tools.setSwivelInput('valley-mountain');tools.selectLineMode('axiom-3');
-  const valley={line:{via:'free' as const,through:[[0,0],[1,1]] as [[number,number],[number,number]]},sceneLine:{n:[1,-1] as [number,number],d:0}};
+  const tools = createFoldTools();
+  tools.selectTool('swivel');
+  tools.setSwivelInput('valley-mountain');
+  tools.selectLineMode('axiom-3');
+  const valley = {
+    line: {
+      via: 'free' as const,
+      through: [
+        [0, 0],
+        [1, 1],
+      ] as [[number, number], [number, number]],
+    },
+    sceneLine: { n: [1, -1] as [number, number], d: 0 },
+  };
   tools.takeLine(valley);
   expect(hasToolInput(tools.store.getState())).toBe(true);
   tools.selectLineMode('crease');
-  expect(tools.store.getState()).toMatchObject({tool:'swivel',takenLine:valley,lineMode:'crease',picks:[],root:0});
+  expect(tools.store.getState()).toMatchObject({
+    tool: 'swivel',
+    takenLine: valley,
+    lineMode: 'crease',
+    picks: [],
+    root: 0,
+  });
   tools.clear();
   expect(tools.store.getState().takenLine).toBeUndefined();
   expect(hasToolInput(tools.store.getState())).toBe(false);
@@ -509,10 +672,20 @@ it('keeps a swivel’s valley taken while the mountain’s line mode changes, an
 
 it('holds a swivel taken as the first of two while its other end is located, the shared valley taken for it', () => {
   const line = (n: [number, number], d: number) => ({
-    line: { via: 'free' as const, through: [[0, 0], [1, 1]] as [[number, number], [number, number]] },
+    line: {
+      via: 'free' as const,
+      through: [
+        [0, 0],
+        [1, 1],
+      ] as [[number, number], [number, number]],
+    },
     sceneLine: { n, d },
   });
-  const [valley, mountain, meetingLine] = [line([1, -1], 0), line([1, 1], 1), { n: [0, 1] as [number, number], d: 0.25 }];
+  const [valley, mountain, meetingLine] = [
+    line([1, -1], 0),
+    line([1, 1], 1),
+    { n: [0, 1] as [number, number], d: 0.25 },
+  ];
   for (const shared of ['valley', 'mountain', 'behind'] as const) {
     const tools = createFoldTools();
     tools.selectTool('swivel');
@@ -545,7 +718,16 @@ it('keeps the kind a swivel by its valley and mountain asks for across its locat
   tools.selectTool('swivel');
   tools.setSwivelInput('valley-mountain');
   tools.setSwivelKind('inside');
-  const valley = { line: { via: 'free' as const, through: [[0, 0], [1, 1]] as [[number, number], [number, number]] }, sceneLine: { n: [1, -1] as [number, number], d: 0 } };
+  const valley = {
+    line: {
+      via: 'free' as const,
+      through: [
+        [0, 0],
+        [1, 1],
+      ] as [[number, number], [number, number]],
+    },
+    sceneLine: { n: [1, -1] as [number, number], d: 0 },
+  };
   // Another line mode, the valley taken, Escape: still the inside swivel asked.
   tools.selectLineMode('axiom-3');
   tools.takeLine(valley);
@@ -569,7 +751,11 @@ describe('the letter a fold that stands takes up', () => {
     tools.selectTool('valley');
     tools.selectLineMode('crease');
     expect(tools.pick(edge, 'mountain')).toBe(true);
-    expect(tools.store.getState()).toMatchObject({ tool: 'mountain', chosenLetter: 'valley', picks: [edge] });
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'mountain',
+      chosenLetter: 'valley',
+      picks: [edge],
+    });
     return tools;
   }
 
@@ -588,14 +774,23 @@ describe('the letter a fold that stands takes up', () => {
     const tools = standing();
     tools.setAngle(45);
     tools.clear();
-    expect(tools.store.getState()).toMatchObject({ tool: 'valley', lineMode: 'crease', picks: [], angle: null });
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'valley',
+      lineMode: 'crease',
+      picks: [],
+      angle: null,
+    });
     expect(tools.store.getState().chosenLetter).toBeUndefined();
   });
 
   it('gives it back when the tool leaves Existing crease mode, and keeps the pick for the same mode', () => {
     const tools = standing();
     tools.selectLineMode('crease');
-    expect(tools.store.getState()).toMatchObject({ tool: 'mountain', chosenLetter: 'valley', picks: [edge] });
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'mountain',
+      chosenLetter: 'valley',
+      picks: [edge],
+    });
     tools.selectLineMode('free');
     expect(tools.store.getState()).toMatchObject({ tool: 'valley', lineMode: 'free', picks: [] });
     expect(tools.store.getState().chosenLetter).toBeUndefined();
@@ -604,7 +799,11 @@ describe('the letter a fold that stands takes up', () => {
   it('keeps it through the other letter, which swings the same crease, and gives back the one chosen before the pick', () => {
     const tools = standing();
     tools.selectTool('valley');
-    expect(tools.store.getState()).toMatchObject({ tool: 'valley', chosenLetter: 'valley', picks: [edge] });
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'valley',
+      chosenLetter: 'valley',
+      picks: [edge],
+    });
     tools.selectTool('mountain');
     tools.clear();
     expect(tools.store.getState().tool).toBe('valley');
@@ -668,7 +867,11 @@ describe('the sequence tools in hand', () => {
     tools.setRepeatIndividual(true);
     // Escape's rung lets the picks go, not the settings.
     tools.clear();
-    expect(tools.store.getState()).toMatchObject({ repeatFirst: 's1', repeatLast: 's2', repeatIndividual: true });
+    expect(tools.store.getState()).toMatchObject({
+      repeatFirst: 's1',
+      repeatLast: 's2',
+      repeatIndividual: true,
+    });
     tools.putDown();
     tools.selectTool('repeat');
     tools.selectTool('unfold-to');
@@ -704,9 +907,21 @@ describe('the sequence tools in hand', () => {
       tool: 'repeat',
       id: 'r',
       parent: 's2',
-      expected: { kind: 'repeat', source: { first: 's1', last: 's2', revision: 'fh1:x' }, parentState: 'p', axis: { n: [0, 1], d: 0.5 }, steps: [] },
+      expected: {
+        kind: 'repeat',
+        source: { first: 's1', last: 's2', revision: 'fh1:x' },
+        parentState: 'p',
+        axis: { n: [0, 1], d: 0.5 },
+        steps: [],
+      },
     });
-    expect(tools.store.getState()).toMatchObject({ tool: 'repeat', repeatFirst: 's1', repeatLast: 's2', repeatAxis: { n: [0, 1], d: 0.5 }, rebuild: { id: 'r' } });
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'repeat',
+      repeatFirst: 's1',
+      repeatLast: 's2',
+      repeatAxis: { n: [0, 1], d: 0.5 },
+      rebuild: { id: 'r' },
+    });
     // A rebuild's op is the store's to check, never part of what the tools are asked to fold.
     expect(foldToolInputKey(tools.store.getState())).toContain('"rebuild":"r"');
     tools.selectTool('valley');
@@ -715,9 +930,17 @@ describe('the sequence tools in hand', () => {
       tool: 'unfold-to',
       id: 'u',
       parent: 's2',
-      expected: { kind: 'unfold-to', target: 's1', source: { path: 'p', state: 'f', targetState: 't' } },
+      expected: {
+        kind: 'unfold-to',
+        target: 's1',
+        source: { path: 'p', state: 'f', targetState: 't' },
+      },
     });
-    expect(tools.store.getState()).toMatchObject({ tool: 'unfold-to', unfoldTarget: { id: 's1' }, rebuild: { id: 'u' } });
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'unfold-to',
+      unfoldTarget: { id: 's1' },
+      rebuild: { id: 'u' },
+    });
     tools.dropRebuild();
     expect(tools.store.getState()).toMatchObject({ tool: 'unfold-to', rebuild: null });
   });

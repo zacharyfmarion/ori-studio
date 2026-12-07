@@ -3,10 +3,17 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import { createFoldReplayer } from '../document/foldReplay';
-import { isLockedStep, type FoldOp, type FoldSequenceDocument } from '../document/foldSequenceDocument';
+import {
+  isLockedStep,
+  type FoldOp,
+  type FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
 import { readFoldSequences } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from '../engine/foldEngineCompoundCalls';
 import { createFoldEnginePort, type FoldEngineSource } from '../engine/foldEnginePort';
 
 /**
@@ -51,7 +58,10 @@ async function ordersListed(): Promise<{ orders: number; exact: boolean }> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const raw = new wasm.FoldEngine();
-  const calls: FoldEngineCalls & FoldEngineCompoundCalls = { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
+  const calls: FoldEngineCalls & FoldEngineCompoundCalls = {
+    ...createFoldEngineCalls(raw),
+    ...createFoldEngineCompoundCalls(raw),
+  };
   const source: FoldEngineSource = {
     generation: () => 0,
     sheet: async (paper) => calls.sheet(paper),
@@ -61,16 +71,28 @@ async function ordersListed(): Promise<{ orders: number; exact: boolean }> {
   const project = parseNativeProjectFile(readFileSync(FIXTURE, 'utf8'));
   const [held] = readFoldSequences(project.workspace.foldSequences);
   const document = held?.document as FoldSequenceDocument;
-  const done = await createFoldReplayer(createFoldEnginePort(source, wasm.fold_engine_version())).run({ loadId: 1, sequence: document });
+  const done = await createFoldReplayer(
+    createFoldEnginePort(source, wasm.fold_engine_version())
+  ).run({ loadId: 1, sequence: document });
   if (!done) throw new Error('superseded');
   const last = document.steps.at(-1)!;
   if (isLockedStep(last)) throw new Error('locked');
   const parent = done.steps.get(last.id)?.state?.id;
   if (parent === undefined) throw new Error('no state');
   // Search until the chooser says its list is complete, as Find more orders would.
-  let answer = calls.orderSelection(parent, ACROSS_BOTH, { root: ROOT_LINE }, { index: 0, searchMs: 2_000 });
+  let answer = calls.orderSelection(
+    parent,
+    ACROSS_BOTH,
+    { root: ROOT_LINE },
+    { index: 0, searchMs: 2_000 }
+  );
   for (let press = 0; answer.status === 'ok' && !answer.count.exact && press < 6; press++)
-    answer = calls.orderSelection(parent, ACROSS_BOTH, { root: ROOT_LINE }, { index: 0, searchMs: 8_000 });
+    answer = calls.orderSelection(
+      parent,
+      ACROSS_BOTH,
+      { root: ROOT_LINE },
+      { index: 0, searchMs: 8_000 }
+    );
   if (answer.status !== 'ok') throw new Error(JSON.stringify(answer));
   return answer.count;
 }

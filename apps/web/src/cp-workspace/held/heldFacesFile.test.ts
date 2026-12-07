@@ -40,7 +40,9 @@ describe('the held spots in the extensions bag', () => {
     // The key stays where it was, holding the value's other fields (none).
     expect(linked.extensions).toEqual({ other: 1, [HELD_FACES_KEY]: {} });
     // Saved again with the spot, the same bytes; with none, the key goes.
-    expect(JSON.stringify(withHeldSpots(linked.extensions, linked.heldSpots))).toBe(JSON.stringify(written));
+    expect(JSON.stringify(withHeldSpots(linked.extensions, linked.heldSpots))).toBe(
+      JSON.stringify(written)
+    );
     expect(withHeldSpots(linked.extensions, [])).toEqual({ other: 1 });
   });
 
@@ -72,7 +74,10 @@ describe('the held spots in the extensions bag', () => {
     ]);
     expect(linked.extensions).toEqual({ [HELD_FACES_KEY]: { future: { kept: true } } });
     expect(withHeldSpots(linked.extensions, linked.heldSpots)).toEqual({
-      [HELD_FACES_KEY]: { sheets: [newerKey, newerRegion, newerFingerprint, SPOT], future: { kept: true } },
+      [HELD_FACES_KEY]: {
+        sheets: [newerKey, newerRegion, newerFingerprint, SPOT],
+        future: { kept: true },
+      },
     });
   });
 

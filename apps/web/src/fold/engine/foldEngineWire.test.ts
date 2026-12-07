@@ -33,19 +33,31 @@ function codesBetween(source: string, from: string, to: string): string[] {
 
 describe('the refusal codes', () => {
   it('list exactly the engine’s, in FoldRefusal::code’s order', () => {
-    const codes = codesBetween(crate('oristudio-fold/src/refusal.rs'), 'pub fn code(&self)', 'pub fn faces(&self)');
+    const codes = codesBetween(
+      crate('oristudio-fold/src/refusal.rs'),
+      'pub fn code(&self)',
+      'pub fn faces(&self)'
+    );
     expect(codes.length).toBeGreaterThan(30);
     expect(FOLD_ENGINE_REFUSAL_CODES).toEqual(codes);
   });
 
   it('list exactly an anchored line’s, in LineRefusal::code’s order', () => {
-    const codes = codesBetween(crate('oristudio-fold/src/anchored.rs'), 'impl LineRefusal', 'pub enum AnchoredRefused');
+    const codes = codesBetween(
+      crate('oristudio-fold/src/anchored.rs'),
+      'impl LineRefusal',
+      'pub enum AnchoredRefused'
+    );
     expect(codes.length).toBeGreaterThan(5);
     expect(FOLD_LINE_REFUSAL_CODES).toEqual(codes);
   });
 
   it('list exactly the bridge’s, in BridgeRefusal::code’s order', () => {
-    const codes = codesBetween(crate('oristudio-fold-wasm/src/wire.rs'), 'impl BridgeRefusal', 'pub struct SheetMade');
+    const codes = codesBetween(
+      crate('oristudio-fold-wasm/src/wire.rs'),
+      'impl BridgeRefusal',
+      'pub struct SheetMade'
+    );
     expect(codes.length).toBeGreaterThan(3);
     expect(FOLD_BRIDGE_REFUSAL_CODES).toEqual(codes);
   });
@@ -64,14 +76,24 @@ describe('the refusal codes', () => {
   });
 
   it('list exactly Edit’s 3D fold’s, in edit_code’s order, its near-coplanar alarm held with the 3D state’s', () => {
-    const codes = codesBetween(crate('oristudio-fold/src/spatial/refusal.rs'), 'fn edit_code', '#[cfg(test)]');
+    const codes = codesBetween(
+      crate('oristudio-fold/src/spatial/refusal.rs'),
+      'fn edit_code',
+      '#[cfg(test)]'
+    );
     expect(codes).toContain('tolerance_window_closed');
-    expect(FOLD_EDIT_3D_REFUSAL_CODES).toEqual(codes.filter((code) => code !== 'tolerance_window_closed'));
+    expect(FOLD_EDIT_3D_REFUSAL_CODES).toEqual(
+      codes.filter((code) => code !== 'tolerance_window_closed')
+    );
     expect(FOLD_SPATIAL_REFUSAL_CODES).toContain('tolerance_window_closed');
   });
 
   it('list exactly a 3D scene’s errors, in SceneError::code’s order, thrown rather than refused', () => {
-    const codes = codesBetween(crate('oristudio-fold/src/spatial/scene.rs'), 'pub fn code(&self)', 'impl SpatialState');
+    const codes = codesBetween(
+      crate('oristudio-fold/src/spatial/scene.rs'),
+      'pub fn code(&self)',
+      'impl SpatialState'
+    );
     expect(codes.length).toBeGreaterThan(3);
     expect(FOLD_SCENE_ERROR_CODES).toEqual(codes);
     const refusals: readonly string[] = FOLD_REFUSAL_CODES;
@@ -95,7 +117,13 @@ describe('a state’s scene', () => {
     creases: [],
     lineage: [],
   };
-  const flat: FoldStateScene = { ...common, faces: [], subfaces: [], aux_lines: [], face_transforms: [] };
+  const flat: FoldStateScene = {
+    ...common,
+    faces: [],
+    subfaces: [],
+    aux_lines: [],
+    face_transforms: [],
+  };
   // Only its tag is read: the block's own fields are the CP 3D render types'.
   const placed = { ...common, spatial: {} } as unknown as FoldStateScene;
 

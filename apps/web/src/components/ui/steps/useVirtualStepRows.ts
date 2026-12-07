@@ -14,14 +14,21 @@ import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/rea
  * then the layout is a guess of one column, so a row index is an entry index:
  * nothing should scroll to a row until it is true.
  */
-export function useVirtualStepRows(grid: RefObject<HTMLDivElement | null>, ids: readonly string[], kept = -1) {
+export function useVirtualStepRows(
+  grid: RefObject<HTMLDivElement | null>,
+  ids: readonly string[],
+  kept = -1
+) {
   const [layout, setLayout] = useState({ columns: 1, estimate: 300, margin: 0, measured: false });
   useLayoutEffect(() => {
     const element = grid.current;
     if (!element) return;
     const measure = () => {
       const css = getComputedStyle(element);
-      const widths = css.gridTemplateColumns.split(' ').map(Number.parseFloat).filter(Number.isFinite);
+      const widths = css.gridTemplateColumns
+        .split(' ')
+        .map(Number.parseFloat)
+        .filter(Number.isFinite);
       // No tracks to read (no layout, as in jsdom): one column is the answer.
       if (!widths.length) {
         setLayout((old) => (old.measured ? old : { ...old, measured: true }));

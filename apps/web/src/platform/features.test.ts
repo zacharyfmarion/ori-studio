@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CP_DETECT_MODEL_ORIGIN, cpDetectModelBaseUrl, cpDetectModelOriginOverride } from './features';
+import {
+  CP_DETECT_MODEL_ORIGIN,
+  cpDetectModelBaseUrl,
+  cpDetectModelOriginOverride,
+} from './features';
 import { isCpDetectBuildEnabled, isCpDetectSurfaceAvailable, isFeatureVisible } from './features';
 
 describe('platform feature visibility', () => {
@@ -42,13 +46,19 @@ describe('cpDetectModelBaseUrl', () => {
   });
 
   it('lets a build-time origin win on both surfaces', () => {
-    expect(cpDetectModelBaseUrl('web', 'https://pr-7.oristudio.pages.dev/', false)).toBe('https://pr-7.oristudio.pages.dev/');
-    expect(cpDetectModelBaseUrl('desktop', 'https://pr-7.oristudio.pages.dev/', true)).toBe('https://pr-7.oristudio.pages.dev/');
+    expect(cpDetectModelBaseUrl('web', 'https://pr-7.oristudio.pages.dev/', false)).toBe(
+      'https://pr-7.oristudio.pages.dev/'
+    );
+    expect(cpDetectModelBaseUrl('desktop', 'https://pr-7.oristudio.pages.dev/', true)).toBe(
+      'https://pr-7.oristudio.pages.dev/'
+    );
   });
 
   it('accepts an origin only, normalised to a trailing slash, and refuses a path', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(cpDetectModelOriginOverride('https://pr-7.oristudio.pages.dev')).toBe('https://pr-7.oristudio.pages.dev/');
+    expect(cpDetectModelOriginOverride('https://pr-7.oristudio.pages.dev')).toBe(
+      'https://pr-7.oristudio.pages.dev/'
+    );
     expect(cpDetectModelOriginOverride('https://pr-7.oristudio.pages.dev/models/')).toBeUndefined();
     expect(cpDetectModelOriginOverride('not a url')).toBeUndefined();
     expect(cpDetectModelOriginOverride(undefined)).toBeUndefined();

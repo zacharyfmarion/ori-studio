@@ -101,7 +101,10 @@ export const CpToolRail = memo(function CpToolRail({
                   shortcutLabelForAction(action.id, shortcutResolution)
                 ),
                 glyph: (
-                  <CpToolGlyph action={action} glyphOperationId={active ? activeOperationId : null} />
+                  <CpToolGlyph
+                    action={action}
+                    glyphOperationId={active ? activeOperationId : null}
+                  />
                 ),
                 active,
                 available: editable && action.uiStatus === 'ready',

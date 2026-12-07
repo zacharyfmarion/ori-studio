@@ -1,8 +1,15 @@
 import { useMemo, useState } from 'react';
+import { useRenderLoopGuard } from '../../../hooks/useRenderLoopGuard';
 import type { FoldStepNode } from '../../document/foldSequenceDocument';
 import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
-import { foldFrameReach, foldMeshFrame, foldNextFrame, type FoldCameraFrame, type FoldHeldFrame } from './foldCameraFrame';
+import {
+  foldFrameReach,
+  foldMeshFrame,
+  foldNextFrame,
+  type FoldCameraFrame,
+  type FoldHeldFrame,
+} from './foldCameraFrame';
 import type { FoldPlacedMesh } from './foldPlacedMesh';
 import { isFrameMotionIdentity } from './foldPlacedViews';
 import { foldShownFrameMotion, foldShownKey, type FoldShownAt } from './foldShownFrames';
@@ -38,22 +45,34 @@ export function useFoldCameraFrame(input: {
   /** A landed step's re-base (`FoldSessionNode.rebase`). */
   rebaseOf: (id: string) => FoldRigidMotion | null | undefined;
 }): FoldCameraFrame | null {
-  const { on, scene, built, placedShown, flatShown, sequence, homeKey, shown, steps, rebaseOf } = input;
-  const parents = useMemo(() => new Map((steps ?? []).map((step) => [step.id, step.parent])), [steps]);
+  const { on, scene, built, placedShown, flatShown, sequence, homeKey, shown, steps, rebaseOf } =
+    input;
+  const parents = useMemo(
+    () => new Map((steps ?? []).map((step) => [step.id, step.parent])),
+    [steps]
+  );
   const own = useMemo(() => (built ? foldMeshFrame(built) : null), [built]);
+  const guard = useRenderLoopGuard('useFoldCameraFrame');
   const [held, setHeld] = useState<Held | null>(null);
   if (!on) {
-    if (held) setHeld(null);
+    if (held) setHeld(guard(null));
     return null;
   }
   if (!scene || !built || !own) return held?.frame ?? null;
-  const settled = held !== null && held.scene === scene && held.sequence === sequence && held.homeKey === homeKey;
+  const settled =
+    held !== null && held.scene === scene && held.sequence === sequence && held.homeKey === homeKey;
   if (settled) {
     // The scene drawn is the one decided for: a state shown with it — the step an answer was committed
     // as, a flat state the pane keeps 3D — is the one the next state is one fold from. Unless a re-base
     // lies between them (D5): the frame's centre is a point of the frame it was taken in, so it goes.
     if ((placedShown || flatShown) && foldShownKey(held.shown) !== foldShownKey(shown)) {
-      setHeld(isFrameMotionIdentity(foldShownFrameMotion(steps ?? [], rebaseOf, held.shown, shown)) ? { ...held, shown } : null);
+      setHeld(
+        guard(
+          isFrameMotionIdentity(foldShownFrameMotion(steps ?? [], rebaseOf, held.shown, shown))
+            ? { ...held, shown }
+            : null
+        )
+      );
     }
     return held.frame;
   }
@@ -68,6 +87,6 @@ export function useFoldCameraFrame(input: {
     parentOf: (id) => (parents.has(id) ? parents.get(id) : undefined),
     motion: (from) => foldShownFrameMotion(steps ?? [], rebaseOf, from, shown),
   });
-  setHeld({ frame, sequence, homeKey, shown, scene });
+  setHeld(guard({ frame, sequence, homeKey, shown, scene }));
   return frame;
 }

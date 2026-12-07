@@ -112,9 +112,17 @@ export function gripParameters(
  *
  * The GPU's `gripForce` in `webgl/passes.ts` is this, in GLSL.
  */
-export function gripForce(point: Vec3, velocity: Vec3, ray: CursorRay, parameters: GripParameters): Vec3 {
+export function gripForce(
+  point: Vec3,
+  velocity: Vec3,
+  ray: CursorRay,
+  parameters: GripParameters
+): Vec3 {
   const d = ray.direction;
-  const along = (point[0] - ray.origin[0]) * d[0] + (point[1] - ray.origin[1]) * d[1] + (point[2] - ray.origin[2]) * d[2];
+  const along =
+    (point[0] - ray.origin[0]) * d[0] +
+    (point[1] - ray.origin[1]) * d[1] +
+    (point[2] - ray.origin[2]) * d[2];
   const toRay: Vec3 = [
     ray.origin[0] + d[0] * along - point[0],
     ray.origin[1] + d[1] * along - point[1],
@@ -126,7 +134,8 @@ export function gripForce(point: Vec3, velocity: Vec3, ray: CursorRay, parameter
   const force: Vec3 = [0, 0, 0];
   for (let axis = 0; axis < 3; axis += 1) {
     const across = velocity[axis]! - d[axis]! * speedAlong;
-    force[axis] = parameters.stiffness * toRay[axis]! - parameters.damping * across - towardEye * d[axis]!;
+    force[axis] =
+      parameters.stiffness * toRay[axis]! - parameters.damping * across - towardEye * d[axis]!;
   }
   const size = Math.hypot(force[0], force[1], force[2]);
   if (size > parameters.maxForce && size > 0) {
@@ -143,14 +152,22 @@ export function gripForce(point: Vec3, velocity: Vec3, ray: CursorRay, parameter
  * deviation at the press (`baseline`) would put it at. A crease the pull does not
  * push keeps its rest angle exactly.
  */
-export function yieldedRest(rest: number, theta: number, baseline: number, yieldAngle: number): number {
+export function yieldedRest(
+  rest: number,
+  theta: number,
+  baseline: number,
+  yieldAngle: number
+): number {
   const free = theta - baseline;
   return Math.min(free + yieldAngle, Math.max(free - yieldAngle, rest));
 }
 
 /** An edge's rest length in a pose: its length now, within tolerance of the sheet's. */
 export function keptRestLength(current: number, sheet: number): number {
-  return Math.min(sheet * (1 + POSE_REST_LENGTH_TOLERANCE), Math.max(sheet * (1 - POSE_REST_LENGTH_TOLERANCE), current));
+  return Math.min(
+    sheet * (1 + POSE_REST_LENGTH_TOLERANCE),
+    Math.max(sheet * (1 - POSE_REST_LENGTH_TOLERANCE), current)
+  );
 }
 
 /** Interior angles at a, b and c of a triangle; the face constraint's rest angles. */

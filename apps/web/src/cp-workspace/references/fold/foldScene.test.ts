@@ -3,7 +3,13 @@ import { decodePlanModel, planModelPoints } from '../referencesPlanGeometry';
 import { plannerSequenceFixture } from '../__fixtures__/plannerSequence';
 import { referencesViewSteps } from '../referencesSequenceView';
 import type { ReferencesPlanVariant } from '../referencesResults';
-import { candidateFoldScene, chordFrame, fromChordFrame, inChordFrame, planFoldScene } from './foldScene';
+import {
+  candidateFoldScene,
+  chordFrame,
+  fromChordFrame,
+  inChordFrame,
+  planFoldScene,
+} from './foldScene';
 import { sideOf as sideOfChord } from '../diagram/plannerDiagram';
 import type { ReferencesCandidateResult, ReferencesOriginals } from '../referencesResults';
 import type { ExtractedSolution } from '../referenceFinder/extractor';
@@ -28,7 +34,10 @@ function variant(): ReferencesPlanVariant {
 
 describe('planFoldScene', () => {
   const plan = variant();
-  const steps = referencesViewSteps([plan], plan.sequence.steps.map((_, step) => ({ component: 0, step })));
+  const steps = referencesViewSteps(
+    [plan],
+    plan.sequence.steps.map((_, step) => ({ component: 0, step }))
+  );
 
   it('describes the landmark fold: the bottom half swings, pinched at both ends', () => {
     const scene = planFoldScene([plan], steps, 0)!;
@@ -120,7 +129,13 @@ describe('candidateFoldScene', () => {
 
   it('reads the fold line, the side the arrow starts from, and the pinch from the picture', () => {
     // The arrow starts below the line: the bottom half swings up.
-    const scene = candidateFoldScene(frame, originals, candidate, { kind: 'rf', steps: [0, 1], diagramIndex: 0 }, arrowFrom([0, -200], [0, 200]))!;
+    const scene = candidateFoldScene(
+      frame,
+      originals,
+      candidate,
+      { kind: 'rf', steps: [0, 1], diagramIndex: 0 },
+      arrowFrom([0, -200], [0, 200])
+    )!;
     expect(scene.kind).toBe('reference');
     const [flap] = scene.flaps;
     expect(flap!.chord).toEqual([
@@ -132,7 +147,13 @@ describe('candidateFoldScene', () => {
     expect(scene.reach).toBeCloseTo(200);
     expect(scene.sheetShortSide).toBe(400);
     // The other way round, the top half swings.
-    const down = candidateFoldScene(frame, originals, candidate, { kind: 'rf', steps: [0, 1], diagramIndex: 0 }, arrowFrom([0, 200], [0, -200]))!;
+    const down = candidateFoldScene(
+      frame,
+      originals,
+      candidate,
+      { kind: 'rf', steps: [0, 1], diagramIndex: 0 },
+      arrowFrom([0, 200], [0, -200])
+    )!;
     expect(sideOfChord(down.flaps[0]!.chord, { x: 0, y: 100 })).toBe(down.flaps[0]!.side);
   });
 
@@ -141,15 +162,35 @@ describe('candidateFoldScene', () => {
       sheet: { width: 400, height: 400, centre: [0, 0] },
       primitives: [{ kind: 'line', from: [-200, 0], to: [200, 0], style: 'valley' }],
     };
-    const scene = candidateFoldScene(frame, originals, candidate, { kind: 'rf', steps: [0], diagramIndex: 0 }, whole)!;
+    const scene = candidateFoldScene(
+      frame,
+      originals,
+      candidate,
+      { kind: 'rf', steps: [0], diagramIndex: 0 },
+      whole
+    )!;
     expect(scene.flaps[0]!.creased).toEqual([[0, 400]]);
     // Equal halves and no arrow: the side holding the sheet's first corner.
     expect(scene.flaps[0]!.side).toBe(sideOfChord(scene.flaps[0]!.chord, { x: -200, y: -200 }));
   });
 
   it('has no fold for a card that only makes a mark, and folds a diagonal corner to corner', () => {
-    expect(candidateFoldScene(frame, originals, candidate, { kind: 'rf', steps: [1], diagramIndex: null }, null)).toBeNull();
-    const diagonal = candidateFoldScene(frame, originals, candidate, { kind: 'diagonal', diagonal: 'sw_ne' }, null)!;
+    expect(
+      candidateFoldScene(
+        frame,
+        originals,
+        candidate,
+        { kind: 'rf', steps: [1], diagramIndex: null },
+        null
+      )
+    ).toBeNull();
+    const diagonal = candidateFoldScene(
+      frame,
+      originals,
+      candidate,
+      { kind: 'diagonal', diagonal: 'sw_ne' },
+      null
+    )!;
     expect(diagonal.flaps[0]!.chord).toEqual([
       { x: -200, y: -200 },
       { x: 200, y: 200 },
@@ -159,7 +200,13 @@ describe('candidateFoldScene', () => {
     // starts on — the bottom-right corner's half, off the crease — so the
     // animation and the card agree on what moves.
     const card = diagramInModel(diagonalStepDiagram('sw_ne', { width: 1, height: 1 }), frame);
-    const drawn = candidateFoldScene(frame, originals, candidate, { kind: 'diagonal', diagonal: 'sw_ne' }, card)!;
+    const drawn = candidateFoldScene(
+      frame,
+      originals,
+      candidate,
+      { kind: 'diagonal', diagonal: 'sw_ne' },
+      card
+    )!;
     expect(drawn.flaps[0]!.side).toBe(sideOfChord(drawn.flaps[0]!.chord, { x: 200, y: -200 }));
     expect(drawn.flaps[0]!.side).not.toBe(sideOfChord(drawn.flaps[0]!.chord, { x: -200, y: 200 }));
   });

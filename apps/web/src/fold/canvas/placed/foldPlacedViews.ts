@@ -9,10 +9,17 @@
  * Pure: no React, no DOM, no worker.
  */
 import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simulator';
-import { FOLDED_3D_EDGE_ATTR_STRIDE, FOLDED_3D_FACE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
+import {
+  FOLDED_3D_EDGE_ATTR_STRIDE,
+  FOLDED_3D_FACE_ATTR_STRIDE,
+} from '../../../engine/oristudioCpTypes';
 import type { Point } from '../../../lib/geometry';
 import { viewCubeSnapAt } from '../../../paper3d/orbit/viewCube/viewCubeTween';
-import type { FoldRigidMotion, FoldSpatialFoldReport, FoldSpatialScene } from '../../engine/foldEngineSpatialWire';
+import type {
+  FoldRigidMotion,
+  FoldSpatialFoldReport,
+  FoldSpatialScene,
+} from '../../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
 import {
   FOLD_TOP_VIEW,
@@ -58,7 +65,8 @@ export const FOLD_DEFAULT_LEAN = (30 * Math.PI) / 180;
 /** Below this a flap lies flat: 1e-7° is Edit's unit, so anything this close is 0 or 180. */
 const FLAT_DEGREES = 1e-6;
 
-const isOpen = (degrees: number) => Math.abs(degrees) > FLAT_DEGREES && Math.abs(Math.abs(degrees) - 180) > FLAT_DEGREES;
+const isOpen = (degrees: number) =>
+  Math.abs(degrees) > FLAT_DEGREES && Math.abs(Math.abs(degrees) - 180) > FLAT_DEGREES;
 
 /** The raised hinge a default view looks at, read in the display frame. */
 export interface FoldRaisedHinge {
@@ -129,7 +137,9 @@ const SHEET_UNITS = 1e9;
 function sheetPlace(from: Point, to: Point): readonly [number, number, number, number] {
   const a = [Math.round(from.x * SHEET_UNITS), Math.round(from.y * SHEET_UNITS)] as const;
   const b = [Math.round(to.x * SHEET_UNITS), Math.round(to.y * SHEET_UNITS)] as const;
-  return a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? [a[0], a[1], b[0], b[1]] : [b[0], b[1], a[0], a[1]];
+  return a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1])
+    ? [a[0], a[1], b[0], b[1]]
+    : [b[0], b[1], a[0], a[1]];
 }
 
 function placeBefore(a: readonly number[], b: readonly number[]): boolean {
@@ -155,14 +165,26 @@ function faceWitness(render: FoldSpatialScene['render'], face: number): [number,
 }
 
 /** A face's middle, in the display frame: the mean of its ring's corners. */
-function faceMiddle(render: FoldSpatialScene['render'], kernel: FoldKernelFrame, home: Mat3, face: number): Vec3 | null {
+function faceMiddle(
+  render: FoldSpatialScene['render'],
+  kernel: FoldKernelFrame,
+  home: Mat3,
+  face: number
+): Vec3 | null {
   const start = render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE + 1] ?? 0;
   const length = render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE + 2] ?? 0;
   if (length <= 0) return null;
   const sum = [0, 0, 0];
   for (let k = 0; k < length; k += 1) {
     const at = (start + k) * 3;
-    const point = applyMat3(home, kernelToModel(kernel, [render.ring_points[at] ?? 0, render.ring_points[at + 1] ?? 0, render.ring_points[at + 2] ?? 0]));
+    const point = applyMat3(
+      home,
+      kernelToModel(kernel, [
+        render.ring_points[at] ?? 0,
+        render.ring_points[at + 1] ?? 0,
+        render.ring_points[at + 2] ?? 0,
+      ])
+    );
     for (let i = 0; i < 3; i += 1) sum[i]! += point[i]!;
   }
   return [sum[0]! / length, sum[1]! / length, sum[2]! / length];
@@ -199,14 +221,32 @@ function hingeOfEdge(
   const faceB = render.edge_attr[edge * FOLDED_3D_EDGE_ATTR_STRIDE + 1] ?? -1;
   if (faceA < 0 || faceB < 0) return null;
   const at = edge * 6;
-  const a = applyMat3(home, kernelToModel(kernel, [render.edge_points[at]!, render.edge_points[at + 1]!, render.edge_points[at + 2]!]));
-  const b = applyMat3(home, kernelToModel(kernel, [render.edge_points[at + 3]!, render.edge_points[at + 4]!, render.edge_points[at + 5]!]));
+  const a = applyMat3(
+    home,
+    kernelToModel(kernel, [
+      render.edge_points[at]!,
+      render.edge_points[at + 1]!,
+      render.edge_points[at + 2]!,
+    ])
+  );
+  const b = applyMat3(
+    home,
+    kernelToModel(kernel, [
+      render.edge_points[at + 3]!,
+      render.edge_points[at + 4]!,
+      render.edge_points[at + 5]!,
+    ])
+  );
   const axis = normalize([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
   if (!axis) return null;
   const front = (face: number): [number, number, number] =>
     applyMat3(
       home,
-      kernelDirectionToModel(kernel, [render.face_normals[face * 3]!, render.face_normals[face * 3 + 1]!, render.face_normals[face * 3 + 2]!])
+      kernelDirectionToModel(kernel, [
+        render.face_normals[face * 3]!,
+        render.face_normals[face * 3 + 1]!,
+        render.face_normals[face * 3 + 2]!,
+      ])
     );
   const movedA = moved.has(spatial.face_ids[faceA] ?? -1);
   const movedB = moved.has(spatial.face_ids[faceB] ?? -1);
@@ -217,24 +257,35 @@ function hingeOfEdge(
     const [wa, wb] = [faceWitness(render, faceA), faceWitness(render, faceB)];
     return !wa || !wb || !placeBefore(wb, wa);
   };
-  const flapIsB = movedA !== movedB ? movedB : Math.abs(levelA - levelB) > LEVEL_TIE ? levelA > levelB : laterB();
+  const flapIsB =
+    movedA !== movedB ? movedB : Math.abs(levelA - levelB) > LEVEL_TIE ? levelA > levelB : laterB();
   const [stayedFace, flapFace] = flapIsB ? [faceA, faceB] : [faceB, faceA];
   const stayed = front(stayedFace);
   const flap = front(flapFace);
   // The paper that stayed faces the eye with the side whose normal points at it.
   const side = stayed[2] >= 0 ? 1 : -1;
-  const wasFlat = stepHinge !== null && Math.abs(Math.abs(stepHinge.from / ANGLE_UNITS) - 180) <= FLAT_DEGREES;
+  const wasFlat =
+    stepHinge !== null && Math.abs(Math.abs(stepHinge.from / ANGLE_UNITS) - 180) <= FLAT_DEGREES;
   const sign = wasFlat ? -side : side;
   const seen = normalize([flap[0] * sign, flap[1] * sign, flap[2] * sign]);
   if (!seen) return null;
-  const plane = foldSpatialPlaneFrame(spatial, render.face_attr[stayedFace * FOLDED_3D_FACE_ATTR_STRIDE] ?? -1);
+  const plane = foldSpatialPlaneFrame(
+    spatial,
+    render.face_attr[stayedFace * FOLDED_3D_FACE_ATTR_STRIDE] ?? -1
+  );
   const raised = plane !== null && !isTablePlane(plane);
   // On paper standing off the table the side read for `seen` came from a normal that may point
   // across the table rather than up, so the eye looks from the side of that paper the flap lies on.
   let lean = across(seen);
   if (raised) {
     const middle = faceMiddle(render, kernel, home, flapFace);
-    const toward = middle ? dot(stayed, [middle[0] - (a[0] + b[0]) / 2, middle[1] - (a[1] + b[1]) / 2, middle[2] - (a[2] + b[2]) / 2]) : 0;
+    const toward = middle
+      ? dot(stayed, [
+          middle[0] - (a[0] + b[0]) / 2,
+          middle[1] - (a[1] + b[1]) / 2,
+          middle[2] - (a[2] + b[2]) / 2,
+        ])
+      : 0;
     lean = across(toward >= 0 ? stayed : [-stayed[0], -stayed[1], -stayed[2]]) ?? lean;
   }
   return { axis, seen, lean, raised };
@@ -285,8 +336,11 @@ export function foldDefaultView(hinge: FoldRaisedHinge | null): FoldOrbitAngles 
 function leanYaw(lean: Vec3 | null): number {
   if (!lean) return 0;
   const toward = Math.atan2(lean[0], -lean[1]);
-  if (lean[1] <= ACROSS_TIE) return Math.max(-FOLD_DEFAULT_LEAN, Math.min(FOLD_DEFAULT_LEAN, toward));
-  return toward >= 0 ? Math.max(toward, Math.PI - FOLD_DEFAULT_LEAN) : Math.min(toward, FOLD_DEFAULT_LEAN - Math.PI);
+  if (lean[1] <= ACROSS_TIE)
+    return Math.max(-FOLD_DEFAULT_LEAN, Math.min(FOLD_DEFAULT_LEAN, toward));
+  return toward >= 0
+    ? Math.max(toward, Math.PI - FOLD_DEFAULT_LEAN)
+    : Math.min(toward, FOLD_DEFAULT_LEAN - Math.PI);
 }
 
 /**
@@ -298,10 +352,15 @@ function leanYaw(lean: Vec3 | null): number {
  * folded in and which `fs1` leaves out, so two histories that reach one
  * state read one hinge.
  */
-export function foldStateHinge(scene: Pick<FoldPlacedScene, 'spatial' | 'creases'>, home: Mat3): FoldRaisedHinge | null {
+export function foldStateHinge(
+  scene: Pick<FoldPlacedScene, 'spatial' | 'creases'>,
+  home: Mat3
+): FoldRaisedHinge | null {
   const { spatial } = scene;
   const { render } = spatial;
-  const places = new Map(scene.creases.map((crease) => [crease.id, sheetPlace(crease.from, crease.to)]));
+  const places = new Map(
+    scene.creases.map((crease) => [crease.id, sheetPlace(crease.from, crease.to)])
+  );
   let edge = -1;
   let first: readonly number[] | null = null;
   for (let e = 0; e < render.edge_count; e += 1) {
@@ -323,7 +382,10 @@ export function foldStateHinge(scene: Pick<FoldPlacedScene, 'spatial' | 'creases
  * from (`implementation-plans/fold-3d-folds.md` §4: the card key names one
  * picture).
  */
-export function foldStateDefaultView(scene: Pick<FoldPlacedScene, 'spatial' | 'creases'>, home: Mat3): FoldOrbitAngles {
+export function foldStateDefaultView(
+  scene: Pick<FoldPlacedScene, 'spatial' | 'creases'>,
+  home: Mat3
+): FoldOrbitAngles {
   return foldDefaultView(foldStateHinge(scene, home));
 }
 
@@ -344,13 +406,22 @@ export const FOLD_NO_MOTION: FoldFrameMotion = { r: IDENTITY, t: [0, 0, 0] };
 export function foldFrameMotionOf(rebase: FoldRigidMotion | null | undefined): FoldFrameMotion {
   if (!rebase) return FOLD_NO_MOTION;
   const [r0, r1, r2] = rebase.r;
-  return { r: [r0[0], r0[1], r0[2], r1[0], r1[1], r1[2], r2[0], r2[1], r2[2]], t: [rebase.t[0], rebase.t[1], rebase.t[2]] };
+  return {
+    r: [r0[0], r0[1], r0[2], r1[0], r1[1], r1[2], r2[0], r2[1], r2[2]],
+    t: [rebase.t[0], rebase.t[1], rebase.t[2]],
+  };
 }
 
 /** `second` after `first`: `x ↦ second(first(x))`. */
-export function composeFrameMotion(first: FoldFrameMotion, second: FoldFrameMotion): FoldFrameMotion {
+export function composeFrameMotion(
+  first: FoldFrameMotion,
+  second: FoldFrameMotion
+): FoldFrameMotion {
   const t = applyMat3(second.r, first.t);
-  return { r: multiplyMat3(second.r, first.r), t: [t[0] + second.t[0], t[1] + second.t[1], t[2] + second.t[2]] };
+  return {
+    r: multiplyMat3(second.r, first.r),
+    t: [t[0] + second.t[0], t[1] + second.t[1], t[2] + second.t[2]],
+  };
 }
 
 export function invertFrameMotion(motion: FoldFrameMotion): FoldFrameMotion {
@@ -360,7 +431,10 @@ export function invertFrameMotion(motion: FoldFrameMotion): FoldFrameMotion {
 }
 
 export function isFrameMotionIdentity(motion: FoldFrameMotion, epsilon = 1e-12): boolean {
-  return motion.r.every((value, i) => Math.abs(value - IDENTITY[i]!) <= epsilon) && motion.t.every((value) => Math.abs(value) <= epsilon);
+  return (
+    motion.r.every((value, i) => Math.abs(value - IDENTITY[i]!) <= epsilon) &&
+    motion.t.every((value) => Math.abs(value) <= epsilon)
+  );
 }
 
 /** What the frame motion between two steps needs of the step tree. */
@@ -404,7 +478,11 @@ export function foldStepFrameMotion(steps: FoldFrameSteps, id: string): FoldFram
  * the re-bases along the tree path between them, undone going up and made
  * going down. Identity when no re-base lies between.
  */
-export function foldFrameMotionBetween(steps: FoldFrameSteps, from: string | null, to: string | null): FoldFrameMotion {
+export function foldFrameMotionBetween(
+  steps: FoldFrameSteps,
+  from: string | null,
+  to: string | null
+): FoldFrameMotion {
   if (from === to) return FOLD_NO_MOTION;
   const up = ancestry(steps, from);
   const down = ancestry(steps, to);
@@ -438,7 +516,10 @@ export function foldFollowingOrbit(
   motion: FoldFrameMotion
 ): FoldOrbitAngles {
   if (isFrameMotionIdentity(motion)) return last;
-  const kept = multiplyMat3(multiplyMat3(foldOrbitRotation(last), lastHome), multiplyMat3(transposeMat3(motion.r), transposeMat3(nextHome)));
+  const kept = multiplyMat3(
+    multiplyMat3(foldOrbitRotation(last), lastHome),
+    multiplyMat3(transposeMat3(motion.r), transposeMat3(nextHome))
+  );
   return foldOrbitAnglesOf(kept);
 }
 
@@ -449,8 +530,14 @@ export function foldFollowingOrbit(
  * relative to the new home camera, so the model is seen turning in the hands
  * rather than flipping at once.
  */
-export function foldPictureKeptOrbit(last: FoldOrbitAngles, lastHome: Mat3, nextHome: Mat3): FoldOrbitAngles {
-  return foldOrbitAnglesOf(multiplyMat3(multiplyMat3(foldOrbitRotation(last), lastHome), transposeMat3(nextHome)));
+export function foldPictureKeptOrbit(
+  last: FoldOrbitAngles,
+  lastHome: Mat3,
+  nextHome: Mat3
+): FoldOrbitAngles {
+  return foldOrbitAnglesOf(
+    multiplyMat3(multiplyMat3(foldOrbitRotation(last), lastHome), transposeMat3(nextHome))
+  );
 }
 
 /**
@@ -462,8 +549,16 @@ export function foldPictureKeptOrbit(last: FoldOrbitAngles, lastHome: Mat3, next
  * short way round, a tie at a half turn, would swing it over the far side
  * upside down. How the camera turns into 3D and back. Exactly `to` at the end.
  */
-export function foldSnapAt(from: FoldOrbitAngles, to: FoldOrbitAngles, progress: number): FoldOrbitAngles {
-  return foldOrbitAnglesOfView(viewCubeSnapAt(foldOrbitView(from, IDENTITY), foldOrbitView(to, IDENTITY), progress, { turntable: true }));
+export function foldSnapAt(
+  from: FoldOrbitAngles,
+  to: FoldOrbitAngles,
+  progress: number
+): FoldOrbitAngles {
+  return foldOrbitAnglesOfView(
+    viewCubeSnapAt(foldOrbitView(from, IDENTITY), foldOrbitView(to, IDENTITY), progress, {
+      turntable: true,
+    })
+  );
 }
 
 /**
@@ -497,7 +592,11 @@ function axisAngle(m: Mat3): { axis: Vec3; angle: number } | null {
  * model turned over through about a quarter more turn than the half turn it
  * makes, so it would wobble rather than turn over. Exactly `to` at the end.
  */
-export function foldOrbitTurnAt(from: FoldOrbitAngles, to: FoldOrbitAngles, progress: number): FoldOrbitAngles {
+export function foldOrbitTurnAt(
+  from: FoldOrbitAngles,
+  to: FoldOrbitAngles,
+  progress: number
+): FoldOrbitAngles {
   if (progress >= 1) return to;
   const start = foldOrbitRotation(from);
   const turn = axisAngle(multiplyMat3(foldOrbitRotation(to), transposeMat3(start)));

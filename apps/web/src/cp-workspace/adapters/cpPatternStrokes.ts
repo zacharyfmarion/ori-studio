@@ -20,7 +20,10 @@
  *
  * Pure: no React, no store.
  */
-import type { OristudioCpFoldAngleDisplay, OristudioCpLineStyle } from '../../lib/creasePatternViewport';
+import type {
+  OristudioCpFoldAngleDisplay,
+  OristudioCpLineStyle,
+} from '../../lib/creasePatternViewport';
 import type { Point } from '../../lib/geometry';
 import { cpLineStyleDashPatterns } from '../../lib/oristudioCpLineStyle';
 import { FOLD_ANGLE_ANCHOR_FALLBACK, FOLD_ANGLE_ANCHOR_VAR } from '../foldAngle/foldAngleRamp';
@@ -87,7 +90,9 @@ export function cpPatternStrokes(
     foldAngle
   ).strokes;
   const groups: PreviewStrokeGroup[] = (instruction?.groups ?? []).flatMap((group) =>
-    group.segments.length > 0 ? [{ segments: group.segments, color: resolveCpLineColor(group.color, 'mvf', element) }] : []
+    group.segments.length > 0
+      ? [{ segments: group.segments, color: resolveCpLineColor(group.color, 'mvf', element) }]
+      : []
   );
   let over: StrokeGeometry | null = null;
   if (instruction && groups.length > 0) {

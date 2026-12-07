@@ -57,7 +57,11 @@ const VIEWPORT_MARGIN_CSS = 8;
  * on one diagonal and cutting it on the other.
  * A supplied viewport clips the padded frame to its visible area.
  */
-export function toolOptionFrame(view: CpOverlayView, bounds: CpToolOptionBounds, viewport?: Size): Box {
+export function toolOptionFrame(
+  view: CpOverlayView,
+  bounds: CpToolOptionBounds,
+  viewport?: Size
+): Box {
   const corners = [
     { x: bounds.minX, y: bounds.minY },
     { x: bounds.maxX, y: bounds.minY },
@@ -123,11 +127,7 @@ export function toolOptionFrame(view: CpOverlayView, bounds: CpToolOptionBounds,
  * vertices is the only thing it is saying. Escape, the arrows and Enter all
  * dispatch focus-independently, so the tool stays operable either way.
  */
-export function toolOptionHeaderOffset(
-  frame: Box,
-  headerHeight: number,
-  viewport: Size
-): number {
+export function toolOptionHeaderOffset(frame: Box, headerHeight: number, viewport: Size): number {
   const above = frame.top - headerHeight;
   const fitsAbove = above >= VIEWPORT_MARGIN_CSS && above + headerHeight <= viewport.height;
   return fitsAbove ? -headerHeight : 0;
@@ -170,16 +170,23 @@ export function toolOptionInView(
   const shift = (width: number) => {
     const pinned = frame.left + frame.width - width;
     const most = visible.width - VIEWPORT_MARGIN_CSS - width;
-    const placed = most < VIEWPORT_MARGIN_CSS ? VIEWPORT_MARGIN_CSS : Math.min(Math.max(pinned, VIEWPORT_MARGIN_CSS), most);
+    const placed =
+      most < VIEWPORT_MARGIN_CSS
+        ? VIEWPORT_MARGIN_CSS
+        : Math.min(Math.max(pinned, VIEWPORT_MARGIN_CSS), most);
     return placed - pinned;
   };
   const headerTop = toolOptionHeaderOffset(frame, header.height, visible);
   const below = Math.max(frame.height, headerTop + header.height) + NOTE_GAP_CSS;
   const above = headerTop - NOTE_GAP_CSS - (note?.height ?? 0);
-  const fitsBelow = !note || frame.top + below + note.height <= visible.height - VIEWPORT_MARGIN_CSS;
+  const fitsBelow =
+    !note || frame.top + below + note.height <= visible.height - VIEWPORT_MARGIN_CSS;
   const fitsAbove = frame.top + above >= VIEWPORT_MARGIN_CSS;
   // When the frame fills the pane, tuck the note inside its bottom edge.
-  const insideBottom = Math.max(VIEWPORT_MARGIN_CSS, visible.height - VIEWPORT_MARGIN_CSS - (note?.height ?? 0));
+  const insideBottom = Math.max(
+    VIEWPORT_MARGIN_CSS,
+    visible.height - VIEWPORT_MARGIN_CSS - (note?.height ?? 0)
+  );
   return {
     headerTop,
     headerShift: shift(header.width),

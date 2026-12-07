@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import { useFold3dViewShownEvent } from '../../../analytics/useFold3dViewShownEvent';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
-import { useFolded3dMeshRuntime, type Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
+import {
+  useFolded3dMeshRuntime,
+  type Folded3dMeshStatus,
+} from '../../../paper3d/useFolded3dMeshRuntime';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
 
 /**
@@ -52,8 +55,14 @@ export function FoldPlacedPaper({
  * A mesh the worker cannot load hands the layer to the `cpu` drawer. The
  * layer's face fills (other planes than the picks' dimmed) go to the runtime.
  */
-function FoldPlacedGpuRuntime({ layer, onStatus }: { layer: FoldPlacedLayer; onStatus: (status: Folded3dMeshStatus) => void }) {
-  const { attach, settings, paint, failed, fills } = layer;
+function FoldPlacedGpuRuntime({
+  layer,
+  onStatus,
+}: {
+  layer: FoldPlacedLayer;
+  onStatus: (status: Folded3dMeshStatus) => void;
+}) {
+  const { attach, settings, paint, failed, fills, canvasRef } = layer;
   const painted = useRef(false);
   const onFrame = useCallback(
     (bitmap: ImageBitmap, camera: CameraUniforms) => {
@@ -62,11 +71,27 @@ function FoldPlacedGpuRuntime({ layer, onStatus }: { layer: FoldPlacedLayer; onS
     },
     [paint]
   );
-  const { status, setCamera, setRenderSettings, setFaceFills } = useFolded3dMeshRuntime({ mesh: layer.mesh, onFrame });
+  const { status, setCamera, invalidate, setRenderSettings, setFaceFills } = useFolded3dMeshRuntime(
+    { mesh: layer.mesh, onFrame }
+  );
+  const runtime = useMemo(() => ({ setCamera, invalidate }), [setCamera, invalidate]);
   useLayoutEffect(() => {
-    attach({ setCamera });
+    attach(runtime);
     return () => attach(null);
-  }, [attach, setCamera]);
+  }, [attach, runtime]);
+  // A 2D canvas whose context the browser lost (a GPU process reset) comes back blank when it is
+  // restored, with the camera unchanged: the runtime is told the frame is gone, and attached again,
+  // which asks it for the pane's camera.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const restored = () => {
+      invalidate();
+      attach(runtime);
+    };
+    canvas.addEventListener('contextrestored', restored);
+    return () => canvas.removeEventListener('contextrestored', restored);
+  }, [canvasRef, attach, runtime, invalidate]);
   useEffect(() => setRenderSettings(settings), [settings, setRenderSettings]);
   useEffect(() => setFaceFills(fills), [fills, setFaceFills]);
   useEffect(() => {
@@ -74,7 +99,9 @@ function FoldPlacedGpuRuntime({ layer, onStatus }: { layer: FoldPlacedLayer; onS
   }, [status, failed]);
   useEffect(() => {
     // An error is not the pane's to show: the `cpu` drawer takes over and draws it.
-    onStatus(status === 'error' ? 'loading' : status === 'loading' && painted.current ? 'ready' : status);
+    onStatus(
+      status === 'error' ? 'loading' : status === 'loading' && painted.current ? 'ready' : status
+    );
     return () => onStatus('idle');
   }, [status, onStatus]);
   return null;

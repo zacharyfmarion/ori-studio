@@ -7,13 +7,21 @@
  */
 import type { PicturePoint } from '../annotate/annotationModel';
 import { facesAt } from '../annotate/behindFlaps';
-import type { DiagramAsset, DiagramStep, DiagramStyle, KnownDiagramAnnotation } from '../document/diagramDocument';
+import type {
+  DiagramAsset,
+  DiagramStep,
+  DiagramStyle,
+  KnownDiagramAnnotation,
+} from '../document/diagramDocument';
 import { markGeometry, viewOfStep } from '../zoom/stepView';
 import { fromBox } from '../zoom/zoomFrames';
 import { xrayFacesOf, xrayPeel, xrayPeelPoint } from './xrayScene';
 
 /** The steps an x-ray's window peels (R3-34 A); null on a step whose picture has no layers to x-ray. */
-export function xrayStepsIn(step: DiagramStep, xray: Pick<KnownDiagramAnnotation, 'from' | 'radius' | 'anchor'>): number | null {
+export function xrayStepsIn(
+  step: DiagramStep,
+  xray: Pick<KnownDiagramAnnotation, 'from' | 'radius' | 'anchor'>
+): number | null {
   const faces = xrayFacesOf(step);
   if (!faces) return null;
   const { window } = viewOfStep(step);

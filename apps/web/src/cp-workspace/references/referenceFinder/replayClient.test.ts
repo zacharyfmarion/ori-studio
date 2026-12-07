@@ -124,9 +124,9 @@ describe('replay client', () => {
     expect('error' in outcome.results[1] && outcome.results[1].error.code).toBe(
       'reference_finder_replay_miss'
     );
-    expect('solutions' in outcome.results[2] && outcome.results[2].solutions.every((s) => !s.exact)).toBe(
-      true
-    );
+    expect(
+      'solutions' in outcome.results[2] && outcome.results[2].solutions.every((s) => !s.exact)
+    ).toBe(true);
     expect(progress).toEqual([
       [0, 3],
       [1, 3],

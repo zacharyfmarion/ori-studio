@@ -322,11 +322,17 @@ describe('import (add) with the extra-vertex sweep', () => {
 
   it('preserves shared AUX junctions during automatic cleanup', async () => {
     await createBlankOristudioCpDocument();
-    await importAdd({ mergeExtraVertices: true }, JSON.stringify({ segments: [
-      segment(-100, 0, 0, 0), segment(0, 0, 100, 0),
-      { ...segment(0, -100, 0, 0), color: 'Cyan3' },
-      { ...segment(0, 0, 0, 100), color: 'Cyan3' },
-    ] }));
+    await importAdd(
+      { mergeExtraVertices: true },
+      JSON.stringify({
+        segments: [
+          segment(-100, 0, 0, 0),
+          segment(0, 0, 100, 0),
+          { ...segment(0, -100, 0, 0), color: 'Cyan3' },
+          { ...segment(0, 0, 0, 100), color: 'Cyan3' },
+        ],
+      })
+    );
     expect(api.executeCommand).not.toHaveBeenCalled();
   });
 
@@ -384,7 +390,10 @@ describe('import (add) with unassigned creases as auxiliary', () => {
   it('recolours after the sweep, so unassigned pieces merge before they become guides', async () => {
     await createBlankOristudioCpDocument();
 
-    await importAdd({ mergeExtraVertices: true, unassignedAsAuxiliary: true }, UNASSIGNED_DIAGONAL_TEXT);
+    await importAdd(
+      { mergeExtraVertices: true, unassignedAsAuxiliary: true },
+      UNASSIGNED_DIAGONAL_TEXT
+    );
 
     const operations = api.executeCommand.mock.calls.map((call) => call[1]);
     expect(operations).toEqual(['DeleteExtraVerticesAmong', 'CreaseSetLineColor']);

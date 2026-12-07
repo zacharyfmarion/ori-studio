@@ -9,7 +9,12 @@ const MODEL = new TextEncoder().encode('bytes');
 
 /** jsdom has no ImageData; the client only reads width, height and the pixel buffer. */
 function image(size: number): ImageData {
-  return { width: size, height: size, data: new Uint8ClampedArray(size * size * 4), colorSpace: 'srgb' } as ImageData;
+  return {
+    width: size,
+    height: size,
+    data: new Uint8ClampedArray(size * size * 4),
+    colorSpace: 'srgb',
+  } as ImageData;
 }
 
 async function manifestText(): Promise<string> {
@@ -17,7 +22,12 @@ async function manifestText(): Promise<string> {
     schema: 'oristudio/cp-detect-model-manifest/v1',
     id: 'native-model',
     created_at: '2026-07-08',
-    model: { url: 'model.onnx', sha256: await sha256Hex(MODEL), size_bytes: MODEL.byteLength, format: 'onnx' },
+    model: {
+      url: 'model.onnx',
+      sha256: await sha256Hex(MODEL),
+      size_bytes: MODEL.byteLength,
+      format: 'onnx',
+    },
     inference: { image_size: 4, threshold: 0.65, junction_offset_radius_px: 3 },
     outputs: {},
   });
@@ -33,7 +43,11 @@ function fetchOf(text: string): typeof fetch {
 }
 
 function recognizedResponse() {
-  const fold = { cp_detector: { source: 'exact_solve_candidate' }, vertices_coords: [], edges_vertices: [] };
+  const fold = {
+    cp_detector: { source: 'exact_solve_candidate' },
+    vertices_coords: [],
+    edges_vertices: [],
+  };
   return {
     fold_json: JSON.stringify(fold),
     report: {
@@ -58,7 +72,11 @@ function recognizedResponse() {
         },
       },
     },
-    runtime: { active_execution_provider: 'coreml', model_id: 'native-model', total_inference_ms: 420 },
+    runtime: {
+      active_execution_provider: 'coreml',
+      model_id: 'native-model',
+      total_inference_ms: 420,
+    },
   };
 }
 
@@ -79,7 +97,10 @@ describe('the native detect client', () => {
     const progress: number[] = [];
     const result = await client.recognizeRectifiedFold(
       pixels,
-      { manifestUrl: 'https://example.test/models/native/manifest.json', decoderBackend: 'legacy_candidate_exact_solve_v1' },
+      {
+        manifestUrl: 'https://example.test/models/native/manifest.json',
+        decoderBackend: 'legacy_candidate_exact_solve_v1',
+      },
       (p) => progress.push(p.loaded)
     );
 
@@ -89,7 +110,11 @@ describe('the native detect client', () => {
     // The command got pixels, not JSON, and the manifest's numbers as headers.
     // Found rather than indexed: the client probes for native inference first.
     const recognizeCall = invokeMock.mock.calls.find(([c]) => c === 'cp_detect_recognize');
-    const [command, body, options] = recognizeCall as unknown as [string, Uint8Array, { headers: Record<string, string> }];
+    const [command, body, options] = recognizeCall as unknown as [
+      string,
+      Uint8Array,
+      { headers: Record<string, string> },
+    ];
     expect(command).toBe('cp_detect_recognize');
     expect(body).toBeInstanceOf(Uint8Array);
     expect(body.byteLength).toBe(4 * 4 * 4);
@@ -110,13 +135,20 @@ describe('the native detect client', () => {
     expect(result.runtime?.active_execution_provider).toBe('coreml');
 
     // A second run finds the model installed and downloads nothing.
-    const again = await client.recognizeRectifiedFold(pixels, { manifestUrl: 'https://example.test/models/native/manifest.json' });
+    const again = await client.recognizeRectifiedFold(pixels, {
+      manifestUrl: 'https://example.test/models/native/manifest.json',
+    });
     expect(again.runtime?.model_source).toBe('installed');
   });
 
   it('leaves rectification with the worker', async () => {
-    const worker = { autoRectifyImage: vi.fn(async () => 'rectified') } as unknown as CpDetectClient;
-    const client = nativeCpDetectClient(worker, { invokeImpl: vi.fn() as never, store: memoryModelStore() });
+    const worker = {
+      autoRectifyImage: vi.fn(async () => 'rectified'),
+    } as unknown as CpDetectClient;
+    const client = nativeCpDetectClient(worker, {
+      invokeImpl: vi.fn() as never,
+      store: memoryModelStore(),
+    });
     expect(await client.autoRectifyImage(image(2))).toBe('rectified');
   });
 
@@ -210,12 +242,17 @@ describe('a desktop build with no native inference', () => {
     const worker = {
       recognizeRectifiedFold: vi.fn(async () => ({ status: 'recognized' })),
     } as unknown as CpDetectClient;
-    const client = nativeCpDetectClient(worker, { invokeImpl: invokeImpl as never, store: memoryModelStore() });
+    const client = nativeCpDetectClient(worker, {
+      invokeImpl: invokeImpl as never,
+      store: memoryModelStore(),
+    });
 
     await client.recognizeRectifiedFold(image(4), {});
     await client.recognizeRectifiedFold(image(4), {});
 
-    const probes = invokeImpl.mock.calls.filter(([c]) => c === 'cp_detect_native_inference_available');
+    const probes = invokeImpl.mock.calls.filter(
+      ([c]) => c === 'cp_detect_native_inference_available'
+    );
     expect(probes).toHaveLength(1);
     expect(worker.recognizeRectifiedFold).toHaveBeenCalledTimes(2);
   });
@@ -232,7 +269,9 @@ describe('a desktop build with no native inference', () => {
       fetchImpl: fetchOf(await manifestText()),
     });
 
-    await client.recognizeRectifiedFold(image(4), { manifestUrl: 'https://example.test/models/native/manifest.json' });
+    await client.recognizeRectifiedFold(image(4), {
+      manifestUrl: 'https://example.test/models/native/manifest.json',
+    });
     expect(invokeImpl.mock.calls.some(([c]) => c === 'cp_detect_recognize')).toBe(true);
     expect(worker.recognizeRectifiedFold).not.toHaveBeenCalled();
   });
@@ -252,19 +291,26 @@ describe('the native solve session', () => {
   it('turns Stop into the cancel command and the cancelled error', async () => {
     let finish: (value: unknown) => void = () => {};
     const invokeImpl = vi.fn((command: string) =>
-      command === 'cp_detect_solve_cancel' ? Promise.resolve(true) : new Promise((resolve) => (finish = resolve))
+      command === 'cp_detect_solve_cancel'
+        ? Promise.resolve(true)
+        : new Promise((resolve) => (finish = resolve))
     ) as never;
     const session = nativeCpExactSolveSession(invokeImpl);
     const solver = await session.solver;
     const pending = solver.solveExact('{}', '');
     session.stop?.();
-    expect(invokeImpl).toHaveBeenCalledWith('cp_detect_solve_cancel', { runId: expect.any(Number) });
+    expect(invokeImpl).toHaveBeenCalledWith('cp_detect_solve_cancel', {
+      runId: expect.any(Number),
+    });
     finish({ status: 'failed', movement_report: { cancelled: true } });
     await expect(pending).rejects.toBeInstanceOf(CpExactSolveCancelledError);
   });
 
   it('reads a result the solver marked cancelled as a Stop even without a press', async () => {
-    const invokeImpl = vi.fn(async () => ({ status: 'failed', movement_report: { cancelled: true } })) as never;
+    const invokeImpl = vi.fn(async () => ({
+      status: 'failed',
+      movement_report: { cancelled: true },
+    })) as never;
     const session = nativeCpExactSolveSession(invokeImpl);
     const solver = await session.solver;
     await expect(solver.solveExact('{}', '')).rejects.toBeInstanceOf(CpExactSolveCancelledError);
@@ -273,7 +319,9 @@ describe('the native solve session', () => {
 
 describe('the Tauri model store', () => {
   it('hands bytes across as a raw body with the id and digest as headers', async () => {
-    const invokeImpl = vi.fn(async (command: string) => (command === 'cp_detect_model_list' ? [] : undefined)) as never;
+    const invokeImpl = vi.fn(async (command: string) =>
+      command === 'cp_detect_model_list' ? [] : undefined
+    ) as never;
     const store = tauriModelStore(invokeImpl);
     await store.put('m', MODEL, { sha256: 'a'.repeat(64) });
     expect(invokeImpl).toHaveBeenCalledWith('cp_detect_model_store', MODEL, {

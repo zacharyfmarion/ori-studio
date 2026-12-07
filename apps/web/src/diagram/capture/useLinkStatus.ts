@@ -23,7 +23,10 @@ function wantsSheetIndex(steps: readonly DiagramStep[]): boolean {
  * tell, and so needs it: a link to a step that is gone, a newer build's, or in
  * a sequence Fold does not show is told without it.
  */
-function wantsFoldReplay(steps: readonly DiagramStep[], sequences: FoldLinkContext['sequences']): boolean {
+function wantsFoldReplay(
+  steps: readonly DiagramStep[],
+  sequences: FoldLinkContext['sequences']
+): boolean {
   return steps.some((step) => {
     const source = linkedSourceOf(step);
     return source?.kind === 'fold-step' && foldLinkNeedsReplay(source, sequences);
@@ -62,10 +65,14 @@ export function useDiagramLinkStatuses(
     // render blocks a scroll as soon as the sheet index lands. Fill the shared
     // choice cache between frames, and publish one complete answer.
     // Single-step inspectors still check their selected source immediately.
-    const cancel = checkLinkStatusesInBackground(steps, (step) => {
-      const source = linkedSourceOf(step);
-      return source ? diagramLinkStatus(source, context) : null;
-    }, setChecked);
+    const cancel = checkLinkStatusesInBackground(
+      steps,
+      (step) => {
+        const source = linkedSourceOf(step);
+        return source ? diagramLinkStatus(source, context) : null;
+      },
+      setChecked
+    );
     return cancel;
   }, [background, steps, context]);
   return useMemo(() => {
@@ -107,7 +114,10 @@ export function checkLinkStatusesInBackground(
     else publish(statuses);
   };
   timer = setTimeout(batch, 0);
-  return () => { cancelled = true; clearTimeout(timer); };
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
 }
 
 /**

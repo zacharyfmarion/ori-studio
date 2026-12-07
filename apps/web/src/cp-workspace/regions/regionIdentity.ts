@@ -187,16 +187,22 @@ export function resolveMovedRegion<Region extends RegionLike>(
   if (boundary.length === 0) return null;
   const inPlace = resolveRegion(reference, segments);
   if (inPlace) {
-    const unchanged = isRelativeFingerprint(identity.fingerprint) && identity.fingerprintOf(inPlace) === identity.fingerprint;
+    const unchanged =
+      isRelativeFingerprint(identity.fingerprint) &&
+      identity.fingerprintOf(inPlace) === identity.fingerprint;
     return { segment: inPlace, found: unchanged ? 'unchanged' : 'in-place' };
   }
   if (!isRelativeFingerprint(identity.fingerprint)) return null;
   const same = segments.filter(
-    (segment) => boundariesMatchMoved(boundary, segment.boundary) && identity.fingerprintOf(segment) === identity.fingerprint
+    (segment) =>
+      boundariesMatchMoved(boundary, segment.boundary) &&
+      identity.fingerprintOf(segment) === identity.fingerprint
   );
   if (same.length === 0) return null;
   const nearest = same.reduce((best, segment) =>
-    boundaryDistance(boundary, segment.boundary) < boundaryDistance(boundary, best.boundary) ? segment : best
+    boundaryDistance(boundary, segment.boundary) < boundaryDistance(boundary, best.boundary)
+      ? segment
+      : best
   );
   return { segment: nearest, found: 'unchanged' };
 }

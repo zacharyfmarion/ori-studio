@@ -61,13 +61,23 @@ export interface DiagramStepLayerOrderDeps {
 }
 
 /** Why the dialog cannot open on the step, or nothing when it can. */
-function blocker(state: Pick<DiagramStepLayerOrderState, 'render' | 'readOnly' | 'seeThrough'>, t: TFunction): string | undefined {
+function blocker(
+  state: Pick<DiagramStepLayerOrderState, 'render' | 'readOnly' | 'seeThrough'>,
+  t: TFunction
+): string | undefined {
   if (state.readOnly) {
-    return t('panels:diagram.actions.readOnlyHint', 'This diagram was made with a newer Ori Studio and opens read-only');
+    return t(
+      'panels:diagram.actions.readOnlyHint',
+      'This diagram was made with a newer Ori Studio and opens read-only'
+    );
   }
-  if (state.render.mode === 'folded-3d') return t('panels:diagram.layerOrder.needsFlat', 'Layer order works on flat folds');
+  if (state.render.mode === 'folded-3d')
+    return t('panels:diagram.layerOrder.needsFlat', 'Layer order works on flat folds');
   if (state.seeThrough) {
-    return t('panels:diagram.layerOrder.noOrder', 'Layer order couldn’t be determined for this step');
+    return t(
+      'panels:diagram.layerOrder.noOrder',
+      'Layer order couldn’t be determined for this step'
+    );
   }
   return undefined;
 }
@@ -93,7 +103,11 @@ export function diagramStepLayerOrderGate(
   const held = blocker(state, t);
   const disabled = held !== undefined;
   const waiting = !disabled && state.busy;
-  const hint = held ?? (waiting ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured') : undefined);
+  const hint =
+    held ??
+    (waiting
+      ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured')
+      : undefined);
   return { disabled, waiting, ...(hint !== undefined ? { hint } : {}) };
 }
 
@@ -141,7 +155,10 @@ export function buildDiagramStepLayerOrderRow(
     return {
       edit,
       note: {
-        text: t('panels:diagram.layerOrder.needsFlatNote', 'Layer order works on flat folds. This step folds in 3D.'),
+        text: t(
+          'panels:diagram.layerOrder.needsFlatNote',
+          'Layer order works on flat folds. This step folds in 3D.'
+        ),
         kind: 'reason',
       },
     };
@@ -213,7 +230,8 @@ export function buildDiagramStepLayerOrderFlag(
           )
         : t('panels:diagram.layerOrder.waiting3d', {
             count,
-            defaultValue_one: 'This step folds in 3D now. Its layer constraint is kept for when it folds flat again.',
+            defaultValue_one:
+              'This step folds in 3D now. Its layer constraint is kept for when it folds flat again.',
             defaultValue_other:
               'This step folds in 3D now. Its {{count}} layer constraints are kept for when it folds flat again.',
           }),
@@ -223,7 +241,10 @@ export function buildDiagramStepLayerOrderFlag(
   const sentence =
     attention.reason === 'timeout'
       ? chosen
-        ? t('panels:diagram.layerOrder.chosenOrderTimedOut', 'This step’s chosen layer order couldn’t be checked in time.')
+        ? t(
+            'panels:diagram.layerOrder.chosenOrderTimedOut',
+            'This step’s chosen layer order couldn’t be checked in time.'
+          )
         : t('panels:diagram.layerOrder.timedOut', {
             count,
             defaultValue_one: '{{count}} layer constraint couldn’t be checked in time.',
@@ -236,8 +257,10 @@ export function buildDiagramStepLayerOrderFlag(
           )
         : t('panels:diagram.layerOrder.needAttention', {
             count,
-            defaultValue_one: '{{count}} layer constraint needs attention since the pattern changed.',
-            defaultValue_other: '{{count}} layer constraints need attention since the pattern changed.',
+            defaultValue_one:
+              '{{count}} layer constraint needs attention since the pattern changed.',
+            defaultValue_other:
+              '{{count}} layer constraints need attention since the pattern changed.',
           });
   // A saved Defox view is none of the ways a fold is shown: Show as replaces it first.
   const review =

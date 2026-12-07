@@ -54,7 +54,12 @@ export function useFoldCreaseCollapseMarks(
       if (piece < 0) continue;
       const open = pick.to === 'open';
       const letter: FoldLetter = pick.to === 'open' ? pick.letter : pick.to;
-      creasePattern.push({ a: toPoint(pick.a), b: toPoint(pick.b), letter, ...(open ? { open: true as const } : {}) });
+      creasePattern.push({
+        a: toPoint(pick.a),
+        b: toPoint(pick.b),
+        letter,
+        ...(open ? { open: true as const } : {}),
+      });
       for (const image of index.images) {
         if (image.piece !== piece) continue;
         folded.push({
@@ -65,12 +70,16 @@ export function useFoldCreaseCollapseMarks(
         });
       }
     }
-    const dots = (place: (p: readonly [number, number]) => { x: number; y: number } | null): FoldOverlayMarks | null => {
+    const dots = (
+      place: (p: readonly [number, number]) => { x: number; y: number } | null
+    ): FoldOverlayMarks | null => {
       if (!inks || !marked || marked.length === 0) return null;
       return {
         dots: marked.flatMap((p) => {
           const at = place(p);
-          return at ? [{ at, radius: MARKED_RADIUS, fill: inks.danger, stroke: inks.overlay.outline }] : [];
+          return at
+            ? [{ at, radius: MARKED_RADIUS, fill: inks.danger, stroke: inks.overlay.outline }]
+            : [];
         }),
         strokes: [],
       };

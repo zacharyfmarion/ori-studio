@@ -29,8 +29,16 @@
  * Pure types and constants: no React, no store, no wasm.
  */
 
-import type { FoldCompletionChoice, FoldDirection, FoldModelLine } from '../document/foldSequenceDocument';
-import type { FoldCompoundFingerprinted, FoldCompoundLanded, FoldCompoundReportBase } from './foldEngineCompoundWire';
+import type {
+  FoldCompletionChoice,
+  FoldDirection,
+  FoldModelLine,
+} from '../document/foldSequenceDocument';
+import type {
+  FoldCompoundFingerprinted,
+  FoldCompoundLanded,
+  FoldCompoundReportBase,
+} from './foldEngineCompoundWire';
 import type { FoldLetter, FoldModelPoint } from './foldEngineWire';
 
 /** Which vertex fold a report is (`VertexFoldKind`). */
@@ -380,7 +388,8 @@ export type FoldNoPetal = 'no_ends' | 'no_corner';
  *   `corner` (model frame), but the flap reaches past it; `faces` are the
  *   paper beyond. H lies too near the flap's closed point.
  */
-export type FoldNoPetalDetail = { kind: 'misses_flap' } | { kind: 'past_corner'; corner: FoldModelPoint };
+export type FoldNoPetalDetail =
+  { kind: 'misses_flap' } | { kind: 'past_corner'; corner: FoldModelPoint };
 
 /**
  * A swivel's own refusals, in `FoldRefusal::code`'s order. By its edge, each

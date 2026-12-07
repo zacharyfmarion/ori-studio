@@ -37,7 +37,12 @@ export type SpatialFaceClip = readonly [number, number, number, number];
  * rest) + plane.w > 0` (pinned in the simulator's `meshRendererDraw.test.ts`),
  * which the vector picture cuts its faces by.
  */
-export function spatialFaceClipSide(plane: SpatialFaceClip, x: number, y: number, z: number): number {
+export function spatialFaceClipSide(
+  plane: SpatialFaceClip,
+  x: number,
+  y: number,
+  z: number
+): number {
   return plane[0] * x + plane[1] * y + plane[2] * z + plane[3];
 }
 
@@ -96,10 +101,15 @@ function laid(under: Composite | undefined, fill: SpatialFaceFill, mix: number):
 
 const tintOf = ([r, g, b, a]: Composite): SpatialFaceTint => [r / a, g / a, b / a, a];
 
-const samePlane = (a: SpatialFaceClip, b: SpatialFaceClip) => a === b || a.every((value, i) => value === b[i]);
+const samePlane = (a: SpatialFaceClip, b: SpatialFaceClip) =>
+  a === b || a.every((value, i) => value === b[i]);
 
 /** Each fill's mix clamped to 0..1, a fill of 0 dropped, and each face it names once, in the mesh. */
-function eachFill(fills: SpatialFaceFills, faceCount: number, visit: (fill: SpatialFaceFill, mix: number, face: number) => void): void {
+function eachFill(
+  fills: SpatialFaceFills,
+  faceCount: number,
+  visit: (fill: SpatialFaceFill, mix: number, face: number) => void
+): void {
   for (const fill of fills) {
     const mix = Math.min(1, Math.max(0, Number.isFinite(fill.mix) ? fill.mix : 0));
     if (mix <= 0) continue;
@@ -162,11 +172,18 @@ export function resolveSpatialFaceClips(
     inside.set(face, { plane, composite: laid(inside.get(face)?.composite, fill, mix) });
   });
   const clips: (SpatialFaceClipTint | undefined)[] = new Array(faceCount);
-  for (const [face, { plane, composite }] of inside) clips[face] = { plane, tint: tintOf(composite) };
+  for (const [face, { plane, composite }] of inside)
+    clips[face] = { plane, tint: tintOf(composite) };
   return clips;
 }
 
 /** Whether two faces' clipped tints set the same uniforms: none, or equal values. */
-export function sameSpatialFaceClip(a: SpatialFaceClipTint | undefined, b: SpatialFaceClipTint | undefined): boolean {
-  return a === b || (!!a && !!b && samePlane(a.plane, b.plane) && a.tint.every((value, i) => value === b.tint[i]));
+export function sameSpatialFaceClip(
+  a: SpatialFaceClipTint | undefined,
+  b: SpatialFaceClipTint | undefined
+): boolean {
+  return (
+    a === b ||
+    (!!a && !!b && samePlane(a.plane, b.plane) && a.tint.every((value, i) => value === b.tint[i]))
+  );
 }

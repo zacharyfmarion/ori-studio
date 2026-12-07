@@ -843,6 +843,14 @@
         "text": "Un punto de las capas que se mueven quedaría a un pelo por dentro del borde de otra capa.",
         "title": "Un punto cae justo dentro de un borde"
       },
+      "squashClearance": {
+        "text": "Al abrirse o cerrarse, la solapa atravesaría el papel marcado. Aparta ese papel de su trayectoria.",
+        "title": "La solapa necesita más espacio"
+      },
+      "squashPlane": {
+        "text": "Usa una solapa con una bisagra plegada en un panel plano o levantado.",
+        "title": "Elige una solapa de dos capas"
+      },
       "stackedTooDeep": {
         "fold": "Este pliegue apilaría las capas demasiado como para determinar su orden: hasta {{deepest, number}} unas sobre otras. Pliega menos capas.",
         "pattern": "Este patrón de pliegues apila sus capas demasiado como para determinar su orden: hasta {{deepest, number}} unas sobre otras. Importa un patrón más sencillo.",
@@ -895,6 +903,15 @@
         "text": "Despliega a lo largo de un borde plegado y vuelve a plegar a lo largo de un pliegue plano.",
         "title": "No es ese tipo de pliegue"
       }
+    },
+    "retry": {
+      "crease": "Haz clic en otro pliegue o borde plegado para plegar por él en su lugar. {{clear}}",
+      "creaseTouch": "Toca otro pliegue o borde plegado para plegar por él en su lugar, o toca {{cancel}} para empezar de nuevo.",
+      "freeTouch": "Toca {{cancel}} para empezar de nuevo.",
+      "line": "Haz clic en otro borde o pliegue para usarlo en lugar del último. {{clear}}",
+      "lineTouch": "Toca otro borde o pliegue para usarlo en lugar del último, o toca {{cancel}} para empezar de nuevo.",
+      "point": "Haz clic en otro punto para usarlo en lugar del último. {{clear}}",
+      "pointTouch": "Toca otro punto para usarlo en lugar del último, o toca {{cancel}} para empezar de nuevo."
     },
     "reverse": {
       "auto": "Automático",

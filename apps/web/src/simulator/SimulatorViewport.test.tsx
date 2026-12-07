@@ -23,6 +23,7 @@ type PushCamera = (view: SimulatorOrbitView, width: number, height: number) => v
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let pushCamera: Mock<PushCamera>;
+let onOrbitGesture: Mock<(active: boolean) => void>;
 
 function render(interactive: boolean, claimsWheel?: () => boolean, viewCube = false) {
   act(() => {
@@ -37,6 +38,7 @@ function render(interactive: boolean, claimsWheel?: () => boolean, viewCube = fa
         paperStyle={DEFAULT_PAPER_STYLE}
         viewCube={viewCube}
         pushCamera={pushCamera}
+        onOrbitGesture={onOrbitGesture}
         pushRenderSettings={() => {}}
         ariaLabel="simulator"
       />
@@ -77,6 +79,7 @@ beforeEach(() => {
   document.body.appendChild(host);
   root = createRoot(host);
   pushCamera = vi.fn<PushCamera>();
+  onOrbitGesture = vi.fn<(active: boolean) => void>();
 });
 
 afterEach(() => {
@@ -337,6 +340,39 @@ describe('SimulatorViewport view cube', () => {
     // Dragging right lowers the yaw, the same way and by the same amount as on
     // the canvas — 60px at the shared sensitivity.
     expect(lastView().yaw).toBeCloseTo(DEFAULT_SIMULATOR_VIEW.yaw - 0.6, 12);
+  });
+
+  it('says a drag is held while one is, on the canvas, the cube and its ring, and lets go of one whose capture is lost', () => {
+    render(true, undefined, true);
+    const said = () => onOrbitGesture.mock.calls.map(([active]) => active);
+    const send = (target: Element, type: string, pointerId: number, x = 200) =>
+      act(() => {
+        target.dispatchEvent(
+          new PointerEvent(type, { pointerId, clientX: x, clientY: 200, bubbles: true })
+        );
+      });
+
+    // The canvas: a release lets go; a capture lost after it says nothing more.
+    send(canvas(), 'pointerdown', 1);
+    send(canvas(), 'pointermove', 1, 240);
+    send(canvas(), 'pointerup', 1, 240);
+    send(canvas(), 'lostpointercapture', 1, 240);
+    expect(said()).toEqual([true, false]);
+    // A press whose release never comes (a native menu took it): its capture lost lets it go.
+    send(canvas(), 'pointerdown', 2);
+    send(canvas(), 'lostpointercapture', 9);
+    expect(said()).toEqual([true, false, true]);
+    send(canvas(), 'lostpointercapture', 2);
+    expect(said()).toEqual([true, false, true, false]);
+    // The cube's face, the same.
+    send(faceButton('Front'), 'pointerdown', 3);
+    send(faceButton('Front'), 'lostpointercapture', 3);
+    // Its roll ring, a drag too.
+    const ring = host?.querySelector<SVGCircleElement>('[data-view-cube-ring] [role="slider"]');
+    expect(ring).not.toBeNull();
+    send(ring!, 'pointerdown', 4);
+    send(ring!, 'pointerup', 4);
+    expect(said()).toEqual([true, false, true, false, true, false, true, false]);
   });
 
   it('puts the cube in the bottom-left corner', () => {

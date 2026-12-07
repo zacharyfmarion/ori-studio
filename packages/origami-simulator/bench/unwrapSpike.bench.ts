@@ -67,7 +67,12 @@ describe('thetaCalc 2pi unwrap spike', () => {
               worst = maxAbs;
               worstLabel = label;
             }
-            const flag = maxAbs >= CATASTROPHE ? '  <-- CATASTROPHIC' : maxAbs > TIER_C ? '  <-- over Tier C' : '';
+            const flag =
+              maxAbs >= CATASTROPHE
+                ? '  <-- CATASTROPHIC'
+                : maxAbs > TIER_C
+                  ? '  <-- over Tier C'
+                  : '';
             rows.push(`${label.padEnd(34)} max ${maxAbs.toExponential(2)}${flag}`);
           }
         }

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { svgPageOversample } from './svgToPng';
 
 const VECTORS = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L1 1"/></svg>';
-const BITMAP = '<svg xmlns="http://www.w3.org/2000/svg"><image x="0" y="0" width="1" height="1" href="data:image/png;base64,"/></svg>';
+const BITMAP =
+  '<svg xmlns="http://www.w3.org/2000/svg"><image x="0" y="0" width="1" height="1" href="data:image/png;base64,"/></svg>';
 const PAGE = { width: 1814, height: 1024 };
 
 describe('svgPageOversample', () => {
@@ -20,9 +21,15 @@ describe('svgPageOversample', () => {
 
   it('settles for less past an iPhone’s canvas, down to the page’s own size', () => {
     // Twice the card's page is past 4096² px; twice the card is not.
-    expect(svgPageOversample(BITMAP, { width: 1000, height: 1000 }, { width: 2100, height: 2100 })).toBe(2);
-    expect(svgPageOversample(BITMAP, { width: 3000, height: 2000 }, { width: 3000, height: 2000 })).toBe(1);
+    expect(
+      svgPageOversample(BITMAP, { width: 1000, height: 1000 }, { width: 2100, height: 2100 })
+    ).toBe(2);
+    expect(
+      svgPageOversample(BITMAP, { width: 3000, height: 2000 }, { width: 3000, height: 2000 })
+    ).toBe(1);
     // A dense export: at 600 dpi the bitmap is enlarged, not shrunk, so nothing is lost.
-    expect(svgPageOversample(BITMAP, { width: 5000, height: 5000 }, { width: 5000, height: 5000 })).toBe(1);
+    expect(
+      svgPageOversample(BITMAP, { width: 5000, height: 5000 }, { width: 5000, height: 5000 })
+    ).toBe(1);
   });
 });

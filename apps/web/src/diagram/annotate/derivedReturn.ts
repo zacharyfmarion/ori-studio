@@ -12,7 +12,12 @@
  */
 import { fitCubic, measurePath, nearestOnPath, type Cubic, type Vec2 } from '../../lib/cubicBezier';
 import { DIAGRAM_FOLD_RETURN_INK } from '../../lib/stepDiagram/diagramInk';
-import { arcExtent, arcThroughPoints, pathReturn, returnStroke } from '../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  arcExtent,
+  arcThroughPoints,
+  pathReturn,
+  returnStroke,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
 import type { DiagramPathNode } from '../document/diagramDocument';
 import { MAX_PATH_NODES, arrowApex, pathCubics, type PicturePoint } from './annotationModel';
 import { INK_UNITS } from './canvasInk';
@@ -57,7 +62,10 @@ export function derivedReturn(out: readonly DiagramPathNode[]): DiagramPathNode[
   const cubics = pathCubics(out);
   const length = measurePath(cubics).length;
   if (!(length > 1e-9)) return null;
-  const offset = Math.min(DIAGRAM_FOLD_RETURN_INK.offset * INK_UNITS, DIAGRAM_FOLD_RETURN_INK.ofChord * length);
+  const offset = Math.min(
+    DIAGRAM_FOLD_RETURN_INK.offset * INK_UNITS,
+    DIAGRAM_FOLD_RETURN_INK.ofChord * length
+  );
   const runs = pathReturn(cubics, offset, length * 1e-4);
   const along = runs && measureRuns(runs);
   if (!along || !(along.length > 1e-9)) return null;
@@ -69,12 +77,22 @@ export function derivedReturn(out: readonly DiagramPathNode[]): DiagramPathNode[
   while (pieces.length < MAX_PATH_NODES - 1) {
     let index = -1;
     pieces.forEach((piece, at) => {
-      if (piece.worst !== null && piece.error > tolerance && (index < 0 || piece.error > pieces[index]!.error)) index = at;
+      if (
+        piece.worst !== null &&
+        piece.error > tolerance &&
+        (index < 0 || piece.error > pieces[index]!.error)
+      )
+        index = at;
     });
     if (index < 0) break;
     const piece = pieces[index]!;
     const middle: Cut = { distance: piece.worst!, corner: false };
-    pieces.splice(index, 1, fitPiece(along, piece.start, middle), fitPiece(along, middle, piece.end));
+    pieces.splice(
+      index,
+      1,
+      fitPiece(along, piece.start, middle),
+      fitPiece(along, middle, piece.end)
+    );
   }
   const point = (p: Vec2): PicturePoint => [p[0], p[1]];
   const nodes: DiagramPathNode[] = pieces.map((piece, index) => ({
@@ -97,11 +115,18 @@ export function derivedReturn(out: readonly DiagramPathNode[]): DiagramPathNode[
  * arrow's first edit writes it. Null where the arc has none: ends that meet,
  * or a bend of nothing.
  */
-export function arcReturn(from: PicturePoint, to: PicturePoint, bend: number): DiagramPathNode[] | null {
+export function arcReturn(
+  from: PicturePoint,
+  to: PicturePoint,
+  bend: number
+): DiagramPathNode[] | null {
   const up = ([x, y]: readonly [number, number]): [number, number] => [x, -y];
   const out = arcThroughPoints(up(from), up(arrowApex(from, to, bend)), up(to));
   const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  const offset = Math.min(DIAGRAM_FOLD_RETURN_INK.offset * INK_UNITS, DIAGRAM_FOLD_RETURN_INK.ofChord * chord);
+  const offset = Math.min(
+    DIAGRAM_FOLD_RETURN_INK.offset * INK_UNITS,
+    DIAGRAM_FOLD_RETURN_INK.ofChord * chord
+  );
   const back = out && returnStroke(out, offset);
   if (!back) return null;
   const sweep = arcExtent(back);
@@ -114,13 +139,20 @@ export function arcReturn(from: PicturePoint, to: PicturePoint, bend: number): D
   for (let index = 0; index <= pieces; index += 1) {
     const angle = back.from + turn * step * index;
     // Back to the picture's y-down: the point and its tangent flipped.
-    const onArc: PicturePoint = [back.center[0] + back.radius * Math.cos(angle), -(back.center[1] + back.radius * Math.sin(angle))];
+    const onArc: PicturePoint = [
+      back.center[0] + back.radius * Math.cos(angle),
+      -(back.center[1] + back.radius * Math.sin(angle)),
+    ];
     const at: PicturePoint = index === 0 ? [to[0], to[1]] : onArc;
     const tangent: PicturePoint = [-Math.sin(angle) * turn, -Math.cos(angle) * turn];
     nodes.push({
       at,
-      ...(index > 0 ? { in: [at[0] - tangent[0] * handle, at[1] - tangent[1] * handle] as PicturePoint } : {}),
-      ...(index < pieces ? { out: [at[0] + tangent[0] * handle, at[1] + tangent[1] * handle] as PicturePoint } : {}),
+      ...(index > 0
+        ? { in: [at[0] - tangent[0] * handle, at[1] - tangent[1] * handle] as PicturePoint }
+        : {}),
+      ...(index < pieces
+        ? { out: [at[0] + tangent[0] * handle, at[1] + tangent[1] * handle] as PicturePoint }
+        : {}),
     });
   }
   return nodes;
@@ -143,7 +175,9 @@ function returnCuts(shares: readonly number[], length: number, corners: readonly
   }
   const inner = [
     ...corners.map((distance) => ({ distance, corner: true })),
-    ...(corners.length + smooth.length < MAX_PATH_NODES - 1 ? smooth.map((distance) => ({ distance, corner: false })) : []),
+    ...(corners.length + smooth.length < MAX_PATH_NODES - 1
+      ? smooth.map((distance) => ({ distance, corner: false }))
+      : []),
   ].sort((a, b) => a.distance - b.distance);
   return [{ distance: 0, corner: false }, ...inner, { distance: length, corner: false }];
 }
@@ -174,10 +208,15 @@ type MeasuredRuns = ReturnType<typeof measureRuns>;
  * leaving it, and where they turn sharply. Points that repeat are taken once.
  */
 function measureRuns(runs: readonly Vec2[]) {
-  const points = runs.filter((p, index) => index === 0 || Math.hypot(p[0] - runs[index - 1]![0], p[1] - runs[index - 1]![1]) > 1e-12);
+  const points = runs.filter(
+    (p, index) =>
+      index === 0 || Math.hypot(p[0] - runs[index - 1]![0], p[1] - runs[index - 1]![1]) > 1e-12
+  );
   const at = [0];
   for (let i = 1; i < points.length; i += 1) {
-    at.push(at[i - 1]! + Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1]));
+    at.push(
+      at[i - 1]! + Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1])
+    );
   }
   const length = at[at.length - 1]!;
   const unit = (index: number): Vec2 => {
@@ -222,7 +261,9 @@ function measureRuns(runs: readonly Vec2[]) {
         const t = run > 0 ? Math.min(1, Math.max(0, (distance - at[index - 1]!) / run)) : 0;
         return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
       };
-      const inside = points.flatMap((p, index) => (at[index]! > start && at[index]! < end ? [index] : []));
+      const inside = points.flatMap((p, index) =>
+        at[index]! > start && at[index]! < end ? [index] : []
+      );
       return {
         points: [pointAt(start), ...inside.map((index) => points[index]!), pointAt(end)],
         distances: [start, ...inside.map((index) => at[index]!), end],
@@ -234,7 +275,8 @@ function measureRuns(runs: readonly Vec2[]) {
       for (let index = 1; index < points.length - 1; index += 1) {
         const a = unit(index);
         const b = unit(index + 1);
-        if (Math.atan2(Math.abs(a[0] * b[1] - a[1] * b[0]), a[0] * b[0] + a[1] * b[1]) > angle) found.push(at[index]!);
+        if (Math.atan2(Math.abs(a[0] * b[1] - a[1] * b[0]), a[0] * b[0] + a[1] * b[1]) > angle)
+          found.push(at[index]!);
       }
       return found;
     },

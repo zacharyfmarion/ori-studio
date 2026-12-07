@@ -19,7 +19,11 @@ import type { FoldLinkContext, FoldLinkReplay } from './foldStepLink';
 /** The session's replay as a link reads it; null while nothing holds the session. */
 function replayOf(snapshot: FoldSessionSnapshot): FoldLinkReplay | null {
   if (!snapshot.live) return null;
-  return { sequenceId: snapshot.sequence?.id ?? null, sheet: snapshot.sheet, nodes: snapshot.nodes };
+  return {
+    sequenceId: snapshot.sequence?.id ?? null,
+    sheet: snapshot.sheet,
+    nodes: snapshot.nodes,
+  };
 }
 
 /**
@@ -37,7 +41,11 @@ export function foldLinkContextNow(): FoldLinkContext {
 const NO_SUBSCRIPTION = () => () => undefined;
 
 /** One field of the session's snapshot, kept current; `none` while there is no session. */
-function useSessionField<T>(session: FoldSession | null, select: (snapshot: FoldSessionSnapshot) => T, none: T): T {
+function useSessionField<T>(
+  session: FoldSession | null,
+  select: (snapshot: FoldSessionSnapshot) => T,
+  none: T
+): T {
   return useSyncExternalStore(session ? session.store.subscribe : NO_SUBSCRIPTION, () =>
     session ? select(session.store.getState()) : none
   );

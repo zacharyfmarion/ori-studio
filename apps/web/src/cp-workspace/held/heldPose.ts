@@ -25,7 +25,10 @@
  *
  * Pure: no store, no kernel.
  */
-import type { FoldedFigurePlacement, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  FoldedFigurePlacement,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import { cpModelToSvg } from '../../lib/creasePatternViewport';
 import type { Point } from '../../lib/geometry';
 
@@ -105,7 +108,12 @@ export function foldedPictureFit(
   const pairs: Array<readonly [from: Point, to: Point]> = [];
   after.faces.forEach((face, index) => {
     const old = before.faces[index];
-    if (!old || face.points.length !== face.outline.length || old.points.length !== old.outline.length) return;
+    if (
+      !old ||
+      face.points.length !== face.outline.length ||
+      old.points.length !== old.outline.length
+    )
+      return;
     const where = new Map(old.points.map((point, k) => [point, old.outline[k]!] as const));
     face.points.forEach((point, k) => {
       const to = where.get(point);

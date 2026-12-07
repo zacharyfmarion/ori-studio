@@ -149,7 +149,10 @@ export function nextTurntableOrbitView(
 ): SimulatorOrbitView {
   return {
     ...nextSimulatorOrbitView(view, drag, point),
-    pitch: clampTurntablePitch(drag.pitch + (point.y - drag.y) * SIMULATOR_ORBIT_SENSITIVITY, turntable),
+    pitch: clampTurntablePitch(
+      drag.pitch + (point.y - drag.y) * SIMULATOR_ORBIT_SENSITIVITY,
+      turntable
+    ),
   };
 }
 
@@ -326,5 +329,3 @@ export function simulatorViewLookingFrom(
     pitch: Math.atan2(-flat, direction[1]),
   };
 }
-
-

@@ -50,18 +50,50 @@ const cursor = () => selectFoldCursorNode(snapshot());
 /** The cupboard on screen, the Swivel fold tool in hand by its valley and mountain, lines through two free points on the crease pattern. */
 async function cupboard(): Promise<{ tools: FoldTools; seen: { current: Seen | null } }> {
   const document = sequenceOf([]);
-  useWorkspaceStore.getState().installFoldSequences([{ document, readOnlyRaw: null }], initialFoldReaderState(document.id));
+  useWorkspaceStore
+    .getState()
+    .installFoldSequences([{ document, readOnlyRaw: null }], initialFoldReaderState(document.id));
   await until(() => cursor().status === 'ok', 'the sheet');
-  await session.commitStep({ kind: 'valley', line: { via: 'free', through: [[0.25, 0], [0.25, 1]] }, moving: [0.1, 0.5], seed: { scope: 'all' } });
-  await until(() => cursor().status === 'ok' && snapshot().sequence!.steps.length === 1, 'the left strip');
-  await session.commitStep({ kind: 'valley', line: { via: 'free', through: [[0.75, 0], [0.75, 1]] }, moving: [0.9, 0.5], seed: { scope: 'all' } });
-  await until(() => cursor().status === 'ok' && snapshot().sequence!.steps.length === 2, 'the right strip');
+  await session.commitStep({
+    kind: 'valley',
+    line: {
+      via: 'free',
+      through: [
+        [0.25, 0],
+        [0.25, 1],
+      ],
+    },
+    moving: [0.1, 0.5],
+    seed: { scope: 'all' },
+  });
+  await until(
+    () => cursor().status === 'ok' && snapshot().sequence!.steps.length === 1,
+    'the left strip'
+  );
+  await session.commitStep({
+    kind: 'valley',
+    line: {
+      via: 'free',
+      through: [
+        [0.75, 0],
+        [0.75, 1],
+      ],
+    },
+    moving: [0.9, 0.5],
+    seed: { scope: 'all' },
+  });
+  await until(
+    () => cursor().status === 'ok' && snapshot().sequence!.steps.length === 2,
+    'the right strip'
+  );
   const index = await shownPickIndex(session);
   const tools = createFoldTools();
   tools.selectTool('swivel');
   const seen: { current: Seen | null } = { current: null };
   await act(async () => {
-    root.render(<Canvas session={session} tools={tools} view={{ index } as FoldStateView} seenRef={seen} />);
+    root.render(
+      <Canvas session={session} tools={tools} view={{ index } as FoldStateView} seenRef={seen} />
+    );
     await settle();
   });
   await act(async () => {
@@ -93,13 +125,34 @@ async function enter(seen: { current: Seen | null }) {
 }
 
 /** On the left flap: its valley up toward the middle, its mountain down to the bottom edge. */
-const LEFT = { valley: [[0.25, 0.25], [0.15, 0.35]], mountain: [[0.25, 0.25], [0.15, 0.15]] } as const;
-const RIGHT = { valley: [[0.75, 0.25], [0.85, 0.35]], mountain: [[0.75, 0.25], [0.85, 0.15]] } as const;
+const LEFT = {
+  valley: [
+    [0.25, 0.25],
+    [0.15, 0.35],
+  ],
+  mountain: [
+    [0.25, 0.25],
+    [0.15, 0.15],
+  ],
+} as const;
+const RIGHT = {
+  valley: [
+    [0.75, 0.25],
+    [0.85, 0.35],
+  ],
+  mountain: [
+    [0.75, 0.25],
+    [0.85, 0.15],
+  ],
+} as const;
 
 describe.skipIf(!available)('two swivels made together, through the Swivel fold tool', () => {
   beforeEach(async () => {
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
-    session = createFoldSession({ document: foldSessionDocumentSource(useWorkspaceStore), runtime: await bridge() });
+    session = createFoldSession({
+      document: foldSessionDocumentSource(useWorkspaceStore),
+      runtime: await bridge(),
+    });
     session.retain();
     await settle();
     host = document.createElement('div');
@@ -153,20 +206,33 @@ describe.skipIf(!available)('two swivels made together, through the Swivel fold 
       via: 'valley-mountain',
       valley: { line: { via: 'axiom', axiom: 1 } },
       mountain: { line: { via: 'axiom', axiom: 1 } },
-      otherEnd: { valley: { line: { via: 'axiom', axiom: 1 } }, mountain: { line: { via: 'axiom', axiom: 1 } } },
+      otherEnd: {
+        valley: { line: { via: 'axiom', axiom: 1 } },
+        mountain: { line: { via: 'axiom', axiom: 1 } },
+      },
     });
     // Previewed as one: the second's vertex is the other end, and nothing more is offered.
     const analysis = seen.current!.preview.vertex?.base?.analysis;
-    expect(analysis?.kind === 'swivel-valley-mountain' ? analysis.other_end?.shared : null).toBe('behind');
-    expect(foldVertexWindowView(tools.store.getState(), seen.current!.preview)!.otherEnd?.locating).toBe(true);
+    expect(analysis?.kind === 'swivel-valley-mountain' ? analysis.other_end?.shared : null).toBe(
+      'behind'
+    );
+    expect(
+      foldVertexWindowView(tools.store.getState(), seen.current!.preview)!.otherEnd?.locating
+    ).toBe(true);
     const committed = await commitPreviewed(session, seen);
     expect(committed.op).toMatchObject({ otherEnd: {} });
     expect(tools.store.getState().otherEnd).toBeUndefined();
     const saved = snapshot().sequence!.steps.at(-1) as FoldStep;
     session.dispose();
-    session = createFoldSession({ document: foldSessionDocumentSource(useWorkspaceStore), runtime: await bridge() });
+    session = createFoldSession({
+      document: foldSessionDocumentSource(useWorkspaceStore),
+      runtime: await bridge(),
+    });
     session.retain();
-    await until(() => cursor().status === 'ok' && cursor().fingerprint === saved.expect, 'a fresh replay of the pair');
+    await until(
+      () => cursor().status === 'ok' && cursor().fingerprint === saved.expect,
+      'a fresh replay of the pair'
+    );
   });
 
   it('still commits the single swivel when its other end is not taken', async () => {
@@ -175,7 +241,9 @@ describe.skipIf(!available)('two swivels made together, through the Swivel fold 
     await enter(seen);
     await line(seen, LEFT.mountain[0] as [number, number], LEFT.mountain[1] as [number, number]);
     await until(() => seen.current?.preview.landed, 'the single swivel');
-    expect(foldVertexWindowView(tools.store.getState(), seen.current!.preview)!.otherEnd?.locating).toBe(false);
+    expect(
+      foldVertexWindowView(tools.store.getState(), seen.current!.preview)!.otherEnd?.locating
+    ).toBe(false);
     const committed = await commitPreviewed(session, seen);
     expect(committed.op).toMatchObject({ kind: 'swivel', via: 'valley-mountain' });
     expect(committed.op).not.toHaveProperty('otherEnd');

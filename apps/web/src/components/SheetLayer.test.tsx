@@ -59,7 +59,10 @@ describe('the sheet layer', () => {
   });
 
   it('is laid out by App before every modal it renders', () => {
-    const app = readFileSync(join(dirname(new URL(import.meta.url).pathname), '../App.tsx'), 'utf8');
+    const app = readFileSync(
+      join(dirname(new URL(import.meta.url).pathname), '../App.tsx'),
+      'utf8'
+    );
     const rendered = app.slice(app.indexOf('<TooltipProvider>'));
     const layer = rendered.indexOf('<SheetLayer />');
     expect(layer).toBeGreaterThan(0);

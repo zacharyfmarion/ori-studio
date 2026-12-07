@@ -90,8 +90,10 @@ describe('trackFoldViewOrbited', () => {
     trackFoldViewOrbited();
     const orbited = client.capture.mock.calls.filter((call) => call[0] === 'fold view orbited');
     expect(orbited).toHaveLength(1);
-    expect(Object.keys((orbited[0]?.[1] as Record<string, unknown> | undefined) ?? {}).filter((key) => !key.startsWith('$'))).toEqual(
-      expect.not.arrayContaining(['yaw', 'pitch', 'angle'])
-    );
+    expect(
+      Object.keys((orbited[0]?.[1] as Record<string, unknown> | undefined) ?? {}).filter(
+        (key) => !key.startsWith('$')
+      )
+    ).toEqual(expect.not.arrayContaining(['yaw', 'pitch', 'angle']));
   });
 });

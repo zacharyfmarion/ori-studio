@@ -1,10 +1,12 @@
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import type { FoldCpOrigin } from '../fold/document/foldSequenceDocument';
+import type { FoldLineToolId } from '../fold/tools/foldToolCatalog';
 import { ANALYTICS_EVENTS, bucketCount, COUNT_BUCKETS, FOLD_CHOICE_COUNT_BUCKETS } from './events';
 import type {
   DiagramStyleChoiceName,
   FoldChoiceKind,
   FoldMarkDivideMode,
+  FoldRepeatPaper,
   FoldSheetSetting,
   FoldSheetShape,
   FoldSpreadAction,
@@ -63,6 +65,8 @@ type FoldStepAddedDetails =
         side?: 'same' | 'behind';
         /** Whether the range ended at the step it was added after, or at an earlier one (repeated again, across another axis). */
         rangeEnd?: 'current' | 'earlier';
+        /** Whether it folds flat paper only, or folds from, passes through or lands a 3D state. */
+        paper?: FoldRepeatPaper;
       };
     };
 
@@ -88,20 +92,24 @@ type FoldStepAddedDetails =
  * once the angle control reports it, which part set the angle
  * (`fold_angle_input`); a flat-only step carries none of them.
  */
-export function trackFoldStepAdded(opKind: FoldStepAddedOpKind, details?: FoldStepAddedDetails): void {
+export function trackFoldStepAdded(
+  opKind: FoldStepAddedOpKind,
+  details?: FoldStepAddedDetails
+): void {
   track(ANALYTICS_EVENTS.foldStepAdded, { op_kind: opKind, ...detailProperties(details) });
 }
 
 function detailProperties(details: FoldStepAddedDetails | undefined): Record<string, string> {
   if (!details) return {};
   if ('repeat' in details) {
-    const { mode, count, axisSource, side, rangeEnd } = details.repeat;
+    const { mode, count, axisSource, side, rangeEnd, paper } = details.repeat;
     return {
       repeat_mode: mode,
       count_bucket: bucketCount(count, COUNT_BUCKETS),
       ...(axisSource ? { axis_source: axisSource } : {}),
       ...(side ? { side } : {}),
       ...(rangeEnd ? { range_end: rangeEnd } : {}),
+      ...(paper ? { repeat_paper: paper } : {}),
     };
   }
   if ('amount' in details) return { amount: details.amount };
@@ -117,7 +125,9 @@ function detailProperties(details: FoldStepAddedDetails | undefined): Record<str
     via: details.via,
     ...(details.extent ? { extent: details.extent } : {}),
     ...(details.precreaseLayers ? { precrease_layers: details.precreaseLayers } : {}),
-    ...(details.targetCount !== undefined ? { target_count_bucket: bucketCount(details.targetCount, COUNT_BUCKETS) } : {}),
+    ...(details.targetCount !== undefined
+      ? { target_count_bucket: bucketCount(details.targetCount, COUNT_BUCKETS) }
+      : {}),
     ...(details.pleatEnd ? { pleat_end: details.pleatEnd } : {}),
     ...(details.fold3d
       ? {
@@ -159,7 +169,8 @@ function vertexFormProperties(form: FoldStepVertexForm): Record<string, string> 
     };
   }
   if (form.swivelForm === 'rays') return { swivel_form: 'rays' };
-  if (form.swivelForm === 'fold') return { swivel_form: 'fold', target: form.target, swivel_kind: form.swivelKind };
+  if (form.swivelForm === 'fold')
+    return { swivel_form: 'fold', target: form.target, swivel_kind: form.swivelKind };
   return { swivel_form: form.swivelForm, target: form.target };
 }
 
@@ -167,10 +178,29 @@ function vertexFormProperties(form: FoldStepVertexForm): Record<string, string> 
  * A refusal shown to the folder, by the engine's stable code: never a face, a
  * vertex or a line. A Repeat's refusal names its op (`op_kind: repeat`, as
  * `fold step added` spells it), since the steps it mirrors refuse in the
- * canvas tools' own codes; a canvas tool's carries none.
+ * canvas tools' own codes, and the paper it would fold (`repeat_paper`, as
+ * its step added says it); a canvas tool's carries neither.
  */
-export function trackFoldRefused(code: string, opKind?: FoldStepAddedOpKind): void {
-  track(ANALYTICS_EVENTS.foldRefused, { code, ...(opKind ? { op_kind: opKind } : {}) });
+export function trackFoldRefused(
+  code: string,
+  opKind?: FoldStepAddedOpKind,
+  repeatPaper?: FoldRepeatPaper
+): void {
+  track(ANALYTICS_EVENTS.foldRefused, {
+    code,
+    ...(opKind ? { op_kind: opKind } : {}),
+    ...(repeatPaper ? { repeat_paper: repeatPaper } : {}),
+  });
+}
+
+/**
+ * A refused line's last click made again on another target, the clicks
+ * before it kept (`FoldTools.retake`): the line tool in hand, by its id, and
+ * the refusal's code as `fold refused` sent it. Never the point clicked, or
+ * the one it took the place of.
+ */
+export function trackFoldLineRetried(tool: FoldLineToolId, code: string): void {
+  track(ANALYTICS_EVENTS.foldLineRetried, { tool, code });
 }
 
 /** A saved Repeat updated from its source steps: no step, no range, no axis. */
@@ -245,7 +275,11 @@ export function trackFoldChoiceOffered(choiceKind: FoldChoiceKind, count: number
  * Explicit order review, without model data or candidate indices. The callers'
  * `canceled` is sent as `cancelled`, as every other event spells it.
  */
-export function trackFoldOrderResolved(result: 'accepted' | 'canceled', source: 'tool' | 'cp', count: number): void {
+export function trackFoldOrderResolved(
+  result: 'accepted' | 'canceled',
+  source: 'tool' | 'cp',
+  count: number
+): void {
   track(ANALYTICS_EVENTS.foldOrderResolved, {
     result: result === 'canceled' ? 'cancelled' : result,
     source,
@@ -259,7 +293,11 @@ export function trackFoldOrderResolved(result: 'accepted' | 'canceled', source: 
  * orders the review did not have before it (`found`), and how many there are
  * now, bucketed. Never which orders.
  */
-export function trackFoldOrdersSearched(result: 'exhausted' | 'incomplete' | 'stopped', foundMore: boolean, count: number): void {
+export function trackFoldOrdersSearched(
+  result: 'exhausted' | 'incomplete' | 'stopped',
+  foundMore: boolean,
+  count: number
+): void {
   track(ANALYTICS_EVENTS.foldOrdersSearched, {
     result,
     found: foundMore ? 'more' : 'none',

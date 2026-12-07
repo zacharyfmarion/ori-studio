@@ -6,7 +6,9 @@ import { storageKey, STORAGE_KEYS } from './storage';
 const chromeMiss = new TypeError(
   'Failed to fetch dynamically imported module: https://oristudio.dev/assets/workspaceEntry-abc.js'
 );
-const webkitMiss = new TypeError('/assets/workspaceEntry-abc.js is not a valid JavaScript MIME type.');
+const webkitMiss = new TypeError(
+  '/assets/workspaceEntry-abc.js is not a valid JavaScript MIME type.'
+);
 
 function host() {
   return { location: { reload: vi.fn() } };

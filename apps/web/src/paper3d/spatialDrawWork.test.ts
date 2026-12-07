@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  spatialPlaneSide,
-  type Point3,
-  type SpatialPlane,
-} from '@oristudio/layer-spread';
+import { spatialPlaneSide, type Point3, type SpatialPlane } from '@oristudio/layer-spread';
 import {
   cameraUniforms,
   type CameraUniforms,
@@ -15,11 +11,7 @@ import type {
   OristudioCpFolded3dAuxLines,
   OristudioCpFolded3dRenderModel,
 } from '../engine/oristudioCpTypes';
-import {
-  prepareSpatialMaterial,
-  spatialRestMesh,
-  type SpatialMeshOrder,
-} from './folded3dMaterial';
+import { prepareSpatialMaterial, spatialRestMesh, type SpatialMeshOrder } from './folded3dMaterial';
 import { modelRadius } from './folded3dModelReader';
 import { spatialDrawLayout } from './spatialDrawLayout';
 import { prepareSpatialDrawPlan } from './spatialDrawPlan';
@@ -63,7 +55,7 @@ function maskTriangles(
     { get: (target, key) => target[key as string] ?? (() => undefined) }
   ) as unknown as WebGL2RenderingContext;
   const mesh = {
-    withDrawBatch: (draw: () => void) => draw(),
+    withDrawBatch: (draw: (state: WebGL2RenderingContext) => void) => draw(gl),
     render: (_c: unknown, used: RenderSettings, _t: unknown, options: MeshDrawOptions = {}) => {
       colour = true;
       if (!used.showFaces) return;
@@ -71,7 +63,7 @@ function maskTriangles(
       if (!colour) triangles += (options.faceRange?.count ?? faceIndices.length) / 3;
     },
   } as unknown as MeshRenderer;
-  renderSpatialMesh(gl, mesh, laid.order, plan, ink, camera, SETTINGS, null);
+  renderSpatialMesh(mesh, laid.order, plan, ink, camera, SETTINGS, null);
   return triangles;
 }
 
@@ -116,7 +108,13 @@ function randomMesh(seed: number) {
     groups: [],
     orders: [],
     witnesses: [],
-    normal: ([[0, 0, 1], [1, 0, 0], [0, 0.6, 0.8]] as Point3[])[p]!,
+    normal: (
+      [
+        [0, 0, 1],
+        [1, 0, 0],
+        [0, 0.6, 0.8],
+      ] as Point3[]
+    )[p]!,
     origin: [0.1 * p, -0.1 * p, 0.2 * p],
   }));
   const pool = 3 + next(faceCount + 2);
@@ -138,7 +136,9 @@ function randomMesh(seed: number) {
     const count = next(3 * p.faces.length + 1);
     for (let k = 0; k < count; k++) {
       const [a, b] = [p.faces[next(p.faces.length)]!, p.faces[next(p.faces.length)]!];
-      p.orders.push(next(8) === 0 ? [Math.max(a, b), Math.min(a, b)] : [Math.min(a, b), Math.max(a, b)]);
+      p.orders.push(
+        next(8) === 0 ? [Math.max(a, b), Math.min(a, b)] : [Math.min(a, b), Math.max(a, b)]
+      );
     }
   }
   const faceIndices: number[] = [],
@@ -178,7 +178,11 @@ function randomMesh(seed: number) {
 
 describe('the draw work', () => {
   it('counts each distinct pair of display layers once', () => {
-    const plane = (faces: number[], groups: number[], orders: [number, number][]): SpatialPlane => ({
+    const plane = (
+      faces: number[],
+      groups: number[],
+      orders: [number, number][]
+    ): SpatialPlane => ({
       faces,
       groups,
       orders,
@@ -189,7 +193,17 @@ describe('the draw work', () => {
     // Layers {0, 1} and {2} stacked by three orders, one of them in-layer, and
     // {3} under {2} twice; another plane's lone pair.
     const planes = [
-      plane([0, 1, 2, 3], [0, 0, 2, 3], [[0, 2], [1, 2], [0, 1], [3, 2], [3, 2]]),
+      plane(
+        [0, 1, 2, 3],
+        [0, 0, 2, 3],
+        [
+          [0, 2],
+          [1, 2],
+          [0, 1],
+          [3, 2],
+          [3, 2],
+        ]
+      ),
       { ...plane([4, 5], [0, 1], [[4, 5]]), normal: [1, 0, 0] as Point3 },
     ];
     const faces = Array.from({ length: 6 }, () => [0, 1, 2]);
@@ -199,11 +213,21 @@ describe('the draw work', () => {
   it('is the most mask triangles a frame of the plans draws, on either side', () => {
     for (const [rows, stacks] of [
       [3, [{ columns: 4, layers: 4 }]],
-      [2, [{ columns: 2, layers: 3 }, { columns: 3, layers: 2 }]],
+      [
+        2,
+        [
+          { columns: 2, layers: 3 },
+          { columns: 3, layers: 2 },
+        ],
+      ],
       [6, [{ columns: 6, layers: 8 }]],
     ] as const) {
       const { order, mesh } = precreasedStacks(rows, stacks);
-      const work = spatialDrawWork(rings(order, mesh.edgeIndices), order.planes, order.triangleFaces);
+      const work = spatialDrawWork(
+        rings(order, mesh.edgeIndices),
+        order.planes,
+        order.triangleFaces
+      );
       const frames = views.map((view) => {
         const camera = cameraUniforms(view, [0, 0, 0], 4, 32, 32);
         return {
@@ -218,7 +242,11 @@ describe('the draw work', () => {
 
   it('never counts less than a frame draws: a cycle’s coverage, aux pieces, several planes', () => {
     const { order, mesh } = precreasedStacks(2, [{ columns: 3, layers: 3 }], { cycle: true });
-    const cyclic = spatialDrawWork(rings(order, mesh.edgeIndices), order.planes, order.triangleFaces);
+    const cyclic = spatialDrawWork(
+      rings(order, mesh.edgeIndices),
+      order.planes,
+      order.triangleFaces
+    );
     for (const view of views) {
       const camera = cameraUniforms(view, [0, 0, 0], 4, 32, 32);
       const drawn = maskTriangles(order, mesh.faceIndices, mesh.edgeIndices, camera);
@@ -241,7 +269,11 @@ describe('the draw work', () => {
       const triangleFaces = mesh.order.triangleFaces;
       const work = spatialDrawWork(mesh.faces, mesh.order.planes, triangleFaces);
       const laid = spatialDrawLayout(mesh.order, mesh.faceIndices);
-      const ink = prepareSpatialInkPlan(laid.order, prepareSpatialDrawPlan(laid.order), mesh.edgeIndices);
+      const ink = prepareSpatialInkPlan(
+        laid.order,
+        prepareSpatialDrawPlan(laid.order),
+        mesh.edgeIndices
+      );
       if (ink.some((g) => g.rank)) tested++;
       for (const view of eyes) {
         const camera = cameraUniforms(view, [0, 0, 0], 2, 16, 16);
@@ -278,10 +310,19 @@ describe('the draw work', () => {
       const work = spatialDrawWork(faces, prepared.planes, prepared.input.triangle_faces);
       for (const lines of [null, aux]) {
         const rest = spatialRestMesh(model, prepared, lines);
-        for (const view of [...views, { yaw: 2.1, pitch: -1.1, zoom: 1 }, { yaw: -2.5, pitch: 1.2, zoom: 1 }]) {
+        for (const view of [
+          ...views,
+          { yaw: 2.1, pitch: -1.1, zoom: 1 },
+          { yaw: -2.5, pitch: 1.2, zoom: 1 },
+        ]) {
           const camera = cameraUniforms(view, [0, 0, 0], modelRadius(model), 32, 32);
           expect(
-            maskTriangles(rest.spatial!, rest.topology.faceIndices, rest.topology.edgeIndices, camera)
+            maskTriangles(
+              rest.spatial!,
+              rest.topology.faceIndices,
+              rest.topology.edgeIndices,
+              camera
+            )
           ).toBeLessThanOrEqual(work.draws);
         }
       }
@@ -301,7 +342,11 @@ describe('the draw work', () => {
     for (const run of [8, 1]) {
       const { order, mesh } = precreasedStacks(16, [{ columns: 32, layers: 8 }], { run });
       expect(order.ranges).toHaveLength(4096);
-      const work = spatialDrawWork(rings(order, mesh.edgeIndices), order.planes, order.triangleFaces);
+      const work = spatialDrawWork(
+        rings(order, mesh.edgeIndices),
+        order.planes,
+        order.triangleFaces
+      );
       expect(work).toEqual({ relations: 28, draws: fill + 8 * 1024 });
     }
   });
@@ -316,7 +361,11 @@ describe('the draw work', () => {
     for (const pleats of [2, 4, 8, 16, 32, 64]) {
       const columns = 64 / pleats;
       const { order, mesh } = precreasedStacks(64, [{ columns, layers: pleats }], { run: columns });
-      const work = spatialDrawWork(rings(order, mesh.edgeIndices), order.planes, order.triangleFaces);
+      const work = spatialDrawWork(
+        rings(order, mesh.edgeIndices),
+        order.planes,
+        order.triangleFaces
+      );
       expect(work.draws, `${pleats} pleats`).toBeLessThanOrEqual(2_000_000);
       if (pleats === 64)
         // Fill: 2,016 pairs of layers of 128 triangles. Ink, per row and on

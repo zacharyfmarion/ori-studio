@@ -75,7 +75,14 @@ describe('assignFaceLetters', () => {
   it('letters faces in the crease pattern’s reading order: rows from the top, left to right', () => {
     const letters = assignFaceLetters(pointsOf(GRID), PAPER);
     expect(letters.inLetterOrder).toEqual([5, 4, 1, 2, 3, 0]);
-    expect([0, 1, 2, 3, 4, 5].map((face) => letters.letterOf(face))).toEqual(['F', 'C', 'D', 'E', 'B', 'A']);
+    expect([0, 1, 2, 3, 4, 5].map((face) => letters.letterOf(face))).toEqual([
+      'F',
+      'C',
+      'D',
+      'E',
+      'B',
+      'A',
+    ]);
     expect(letters.faceOf('A')).toBe(5);
     expect(letters.faceOf('F')).toBe(0);
     expect(letters.faceOf('G')).toBeNull();
@@ -161,7 +168,9 @@ describe('letters from a paper scene', () => {
         front_up: (k % 2 === 0) === (side === 'front'),
         edges: [],
       })),
-      subfaces: [{ polygon: spot, faces_top_to_bottom: side === 'front' ? [0, 1, 2, 3] : [3, 2, 1, 0] }],
+      subfaces: [
+        { polygon: spot, faces_top_to_bottom: side === 'front' ? [0, 1, 2, 3] : [3, 2, 1, 0] },
+      ],
       aux_lines: [],
       sheet_points: [square(10, 10), square(30, 10), square(10, 30), square(30, 30)].flat(),
     };

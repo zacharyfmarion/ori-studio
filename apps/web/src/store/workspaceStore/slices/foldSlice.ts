@@ -62,13 +62,18 @@ const STEP_LABELS: Record<FoldOpKind, string> = {
  * (`foldReaderAfter`).
  */
 export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
-  const documentHistory = createProjectDocumentHistory<WorkspaceState, FoldSequences, FoldSequences>({
+  const documentHistory = createProjectDocumentHistory<
+    WorkspaceState,
+    FoldSequences,
+    FoldSequences
+  >({
     get,
     set,
     // No read-only field: each sequence is a newer build's or not on its own (`commitShown`).
     keys: { document: 'foldSequences', history: 'foldHistory', loadId: 'foldLoadId' },
     // A project with none is given the sequence its first edit edits: a square, front up.
-    base: (stored) => (stored.length > 0 ? stored : [{ document: createFoldSequence(), readOnlyRaw: null }]),
+    base: (stored) =>
+      stored.length > 0 ? stored : [{ document: createFoldSequence(), readOnlyRaw: null }],
     discard: discardFoldState,
     // An edit is reconciled as a delete is: an append or an annotation takes
     // nothing away, so it moves nothing; a delete or a change of shape takes
@@ -104,13 +109,17 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
     );
 
   /** Whether an edit was started against sequences that have since been replaced. */
-  const outlived = (loadId: number | undefined) => loadId !== undefined && loadId !== get().foldLoadId;
+  const outlived = (loadId: number | undefined) =>
+    loadId !== undefined && loadId !== get().foldLoadId;
 
   return {
     ...discardFoldState(),
 
     installFoldSequences: (sequences, reader) =>
-      documentHistory.install({ foldSequences: sequences, foldReader: settledFoldReader(reader, sequences) }),
+      documentHistory.install({
+        foldSequences: sequences,
+        foldReader: settledFoldReader(reader, sequences),
+      }),
 
     commitFoldStep: (draft, { loadId, batch } = {}) => {
       if (outlived(loadId)) return null;
@@ -149,15 +158,21 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
       return id;
     },
     updateFoldRepeat: (stepId, expected, op, expect, loadId) =>
-      !outlived(loadId) && commitShown('Update Repeat from source', (document) =>
-        foldEdits.updateFoldRepeat(document, stepId, expected, op, expect)) !== null,
+      !outlived(loadId) &&
+      commitShown('Update Repeat from source', (document) =>
+        foldEdits.updateFoldRepeat(document, stepId, expected, op, expect)
+      ) !== null,
 
     updateFoldReturn: (stepId, expected, op, expect, loadId) =>
-      !outlived(loadId) && commitShown('Rebuild unfold', (document) =>
-        foldEdits.updateFoldReturn(document, stepId, expected, op, expect)) !== null,
+      !outlived(loadId) &&
+      commitShown('Rebuild unfold', (document) =>
+        foldEdits.updateFoldReturn(document, stepId, expected, op, expect)
+      ) !== null,
     updateFoldCollapse: (stepId, expected, op, expect, loadId) =>
-      !outlived(loadId) && commitShown('Update Collapse from CP', (document) =>
-        foldEdits.updateFoldCollapse(document, stepId, expected, op, expect)) !== null,
+      !outlived(loadId) &&
+      commitShown('Update Collapse from CP', (document) =>
+        foldEdits.updateFoldCollapse(document, stepId, expected, op, expect)
+      ) !== null,
 
     deleteFoldStep: (stepId) =>
       commitShown('Delete step', (document) => foldEdits.deleteFoldStep(document, stepId)) !== null,
@@ -166,26 +181,38 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
       if (outlived(loadId)) return false;
       // A drag of one of its sliders is one sitting: one undo step, however many values it passed.
       const { extend, remember } = documentHistory.session(`spread:${stepId}`, session);
-      const next = commitShown('Change spread', (document) => foldEdits.setFoldStepSpread(document, stepId, spread), extend);
+      const next = commitShown(
+        'Change spread',
+        (document) => foldEdits.setFoldStepSpread(document, stepId, spread),
+        extend
+      );
       if (!next) return false;
       remember();
       return true;
     },
 
     setFoldMarks: (stepId, marks) =>
-      commitShown('Change marks', (document) => foldEdits.setFoldMarks(document, stepId, marks)) !== null,
+      commitShown('Change marks', (document) => foldEdits.setFoldMarks(document, stepId, marks)) !==
+      null,
 
     setFoldPaperShape: (shape) =>
-      commitShown('Change paper', (document) => foldEdits.setFoldPaperShape(document, shape)) !== null,
+      commitShown('Change paper', (document) => foldEdits.setFoldPaperShape(document, shape)) !==
+      null,
 
     setFoldPaperStyle: (style) =>
-      commitShown('Change paper style', (document) => foldEdits.setFoldPaperStyle(document, style)) !== null,
+      commitShown('Change paper style', (document) =>
+        foldEdits.setFoldPaperStyle(document, style)
+      ) !== null,
 
     setFoldSequenceTitle: (title) =>
-      commitShown('Rename sequence', (document) => foldEdits.setFoldSequenceTitle(document, title)) !== null,
+      commitShown('Rename sequence', (document) =>
+        foldEdits.setFoldSequenceTitle(document, title)
+      ) !== null,
 
     setFoldStartSide: (startSide) =>
-      commitShown('Change start side', (document) => foldEdits.setFoldStartSide(document, startSide)) !== null,
+      commitShown('Change start side', (document) =>
+        foldEdits.setFoldStartSide(document, startSide)
+      ) !== null,
 
     moveFoldCursor: (stepId) => {
       const shown = shownFoldSequence(get());

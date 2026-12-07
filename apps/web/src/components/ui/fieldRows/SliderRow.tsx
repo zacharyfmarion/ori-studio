@@ -61,12 +61,14 @@ export interface SliderRowDetent {
  * - `exact`, which makes the readout a button that opens, in its own place
  *   and size, a field for an exact value: Enter sets it, clamped as a drag is,
  *   and Escape puts the readout back. Such a row is laid out for its slider:
- *   the readout just wide enough for its widest value, the label as wide as
- *   its words, and the slider the rest.
+ *   the readout just wide enough for its widest value (`exact.widest`), the
+ *   label as wide as its words, and the slider the rest.
  *
  * Shift with an arrow steps by `bigStep`, and `onEnter` is Enter on the
  * slider itself — a tool's commit, since a slider keeps its keys from the
- * workspace's shortcuts.
+ * workspace's shortcuts. `wrap` is for a turn (the Diagram's Rotation), whose
+ * ends are one value: a value typed or stepped past one end comes round from
+ * the other, as 370° is 10°, where any other row stops it at the end.
  */
 export function SliderRow({
   label,
@@ -95,6 +97,7 @@ export function SliderRow({
   bigStep,
   exact,
   onEnter,
+  wrap = false,
 }: {
   label: string;
   /** What the setting does, behind a help mark beside its label (`FieldRow.help`). */
@@ -123,14 +126,25 @@ export function SliderRow({
   detents?: readonly SliderRowDetent[];
   /** Shift+arrow's step; the arrows alone take `step`. */
   bigStep?: number;
-  /** The readout opens a field for an exact value: the field's name, the button's hover, and the value as the field shows it. */
-  exact?: { label: string; title?: string; text?: (value: number) => string };
+  /**
+   * The readout opens a field for an exact value: the field's name, the
+   * button's hover, the value as the field shows it, and the value whose text
+   * is the widest the row shows, readout and field — `max` where absent — which
+   * the box is sized for: 179.99 for a Fold angle that shows "179.99°".
+   */
+  exact?: { label: string; title?: string; text?: (value: number) => string; widest?: number };
   /** Enter on the slider. */
   onEnter?: () => void;
+  /** A turn: typed and Shift-stepped values past an end come round from the other; a drag still stops there. */
+  wrap?: boolean;
 } & SliderRowValue) {
   const lower = Math.max(min, range?.from ?? min);
   const upper = Math.min(max, range?.to ?? max);
   const clamp = (next: number) => Math.min(upper, Math.max(lower, next));
+  const turn = upper - lower;
+  // A value set at once comes round on a turn's slider: 370° is 10°, −90° is 270°.
+  const comeRound = (next: number) =>
+    wrap && turn > 0 ? lower + ((((next - lower) % turn) + turn) % turn) : clamp(next);
   // A drag snaps to a detent near it; a key steps past one.
   const dragging = useRef(false);
   const snap = (next: number) => {
@@ -138,7 +152,11 @@ export function SliderRow({
     const near = (max - min) / 60;
     let best: number | null = null;
     for (const detent of detents) {
-      if (Math.abs(detent.value - next) <= near && (best === null || Math.abs(detent.value - next) < Math.abs(best - next))) best = detent.value;
+      if (
+        Math.abs(detent.value - next) <= near &&
+        (best === null || Math.abs(detent.value - next) < Math.abs(best - next))
+      )
+        best = detent.value;
     }
     return best ?? next;
   };
@@ -146,12 +164,13 @@ export function SliderRow({
   const held = useHeldDrag(value, onCommit, onDrag);
   const shown = onCommit ? held.value : value;
   const formatted = format ?? defaultFormat(step);
+  const fieldText = (at: number) => exact?.text?.(at) ?? String(at);
   const drawsTrack = range !== undefined || detents !== undefined;
   const sliderRef = useRef<HTMLDivElement | null>(null);
 
   /** A value set at once, not dragged: a Shift+arrow step, or one typed. */
   const handOver = (next: number, input: SliderRowInput) => {
-    const at = clamp(next);
+    const at = comeRound(next);
     if (onCommit) {
       if (at !== value) onCommit(at, input);
       return;
@@ -170,7 +189,12 @@ export function SliderRow({
       return;
     }
     if (bigStep === undefined || !event.shiftKey) return;
-    const sign = event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowDown' || event.key === 'ArrowLeft' ? -1 : 0;
+    const sign =
+      event.key === 'ArrowUp' || event.key === 'ArrowRight'
+        ? 1
+        : event.key === 'ArrowDown' || event.key === 'ArrowLeft'
+          ? -1
+          : 0;
     if (sign === 0) return;
     event.preventDefault();
     handOver(shown + sign * bigStep, 'slider');
@@ -187,7 +211,9 @@ export function SliderRow({
       step={step}
       value={shown}
       disabled={disabled}
-      onChange={onCommit ? (next) => held.move(settle(next)) : (next) => (onChange ?? noop)(settle(next))}
+      onChange={
+        onCommit ? (next) => held.move(settle(next)) : (next) => (onChange ?? noop)(settle(next))
+      }
       onGestureStart={onCommit ? held.start : (onGestureStart ?? noop)}
       onGestureCommit={
         onCommit
@@ -219,13 +245,18 @@ export function SliderRow({
         exact ? (
           <ExactReadout
             text={formatted(shown)}
-            edit={exact.text?.(shown) ?? String(shown)}
+            edit={fieldText(shown)}
+            widest={{
+              readout: formatted(exact.widest ?? max),
+              field: fieldText(exact.widest ?? max),
+            }}
             label={exact.label}
             title={exact.title}
             disabled={disabled}
             onSet={(typed) => handOver(typed, 'typed')}
             onClosed={(set) => {
-              if (set) sliderRef.current?.querySelector<HTMLInputElement>('input[type="range"]')?.focus();
+              if (set)
+                sliderRef.current?.querySelector<HTMLInputElement>('input[type="range"]')?.focus();
             }}
           />
         ) : (
@@ -251,18 +282,34 @@ export function SliderRow({
           <span className={styles.hairline} aria-hidden="true" />
           {upper >= lower && (
             <>
-              <span className={styles.track} data-slider-track="" aria-hidden="true" style={span(at(lower), at(upper))} />
-              <span className={styles.fill} aria-hidden="true" style={span(at(lower), at(Math.max(lower, shown)))} />
+              <span
+                className={styles.track}
+                data-slider-track=""
+                aria-hidden="true"
+                style={span(at(lower), at(upper))}
+              />
+              <span
+                className={styles.fill}
+                aria-hidden="true"
+                style={span(at(lower), at(Math.max(lower, shown)))}
+              />
             </>
           )}
           {detents
-            ?.filter((detent) => detent.value > min && detent.value < max && detent.value >= lower && detent.value <= upper)
+            ?.filter(
+              (detent) =>
+                detent.value > min &&
+                detent.value < max &&
+                detent.value >= lower &&
+                detent.value <= upper
+            )
             .map((detent) => (
               <span
                 key={detent.value}
                 className={styles.tick}
                 data-slider-detent={detent.value}
                 data-strong={detent.strong ? '' : undefined}
+                data-on-fill={detent.value <= shown ? '' : undefined}
                 title={detent.title}
                 aria-hidden="true"
                 style={place(at(detent.value))}
@@ -315,11 +362,17 @@ function edge(side: 'left' | 'right', fraction: number): CSSProperties {
 /**
  * The readout as a button that opens, in its place and at its size, a field
  * for an exact value, its text selected: Enter sets what it holds (`onSet`),
- * Escape puts the readout back, and leaving it sets it as Enter does.
+ * Escape puts the readout back, and leaving it sets it as Enter does. Closed
+ * with the text it opened with, it sets nothing, so a value finer than the
+ * field shows (a Rotation stop at 37.147°, shown 37.1) stays where it is.
+ *
+ * Both sit in one box as wide as the widest text the row shows in it
+ * (`widest`), so neither a longer value nor opening the field moves the slider.
  */
 function ExactReadout({
   text,
   edit,
+  widest,
   label,
   title,
   disabled,
@@ -328,6 +381,7 @@ function ExactReadout({
 }: {
   text: string;
   edit: string;
+  widest: { readout: string; field: string };
   label: string;
   title?: string;
   disabled?: boolean;
@@ -335,6 +389,8 @@ function ExactReadout({
   onClosed: (set: boolean) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  // The text the field opened with: closed holding it, the field sets nothing.
+  const opened = useRef('');
   const field = useRef<HTMLInputElement | null>(null);
   const button = useRef<HTMLButtonElement | null>(null);
   const closing = useRef(false);
@@ -348,51 +404,58 @@ function ExactReadout({
   const close = (set: boolean) => {
     if (closing.current) return;
     closing.current = true;
-    const typed = draft === null ? NaN : Number.parseFloat(draft.replace(',', '.'));
+    const typed =
+      draft === null || draft === opened.current ? NaN : Number.parseFloat(draft.replace(',', '.'));
     setDraft(null);
     if (set && Number.isFinite(typed)) onSet(typed);
     onClosed(set);
     if (!set) requestAnimationFrame(() => button.current?.focus());
   };
-  if (open) {
-    return (
-      <input
-        ref={field}
-        className={styles.exact}
-        data-slider-exact="field"
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        spellCheck={false}
-        aria-label={label}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            close(true);
-          } else if (event.key === 'Escape') {
-            event.preventDefault();
-            close(false);
-          }
-        }}
-        onBlur={() => close(true)}
-      />
-    );
-  }
   return (
-    <button
-      ref={button}
-      type="button"
-      className={styles.exact}
-      data-slider-exact="readout"
-      aria-label={`${label}: ${text}`}
-      title={title}
-      disabled={disabled}
-      onClick={() => setDraft(edit)}
-    >
-      {text}
-    </button>
+    <span className={styles.exactBox} data-widest={widest.readout} data-widest-field={widest.field}>
+      {open ? (
+        <input
+          ref={field}
+          className={styles.exact}
+          data-slider-exact="field"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          // As narrow as it can be: the box, not the field, says how wide it is.
+          size={1}
+          aria-label={label}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              close(true);
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              close(false);
+            }
+          }}
+          onBlur={() => close(true)}
+        />
+      ) : (
+        <button
+          ref={button}
+          type="button"
+          className={styles.exact}
+          data-slider-exact="readout"
+          aria-label={`${label}: ${text}`}
+          title={title}
+          disabled={disabled}
+          onClick={() => {
+            opened.current = edit;
+            setDraft(edit);
+          }}
+        >
+          {text}
+        </button>
+      )}
+    </span>
   );
 }
 

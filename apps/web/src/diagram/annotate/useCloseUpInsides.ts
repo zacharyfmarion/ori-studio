@@ -8,7 +8,12 @@ import type { StepPictureSource } from '../pictures/paintDiagramStep';
 import { closeUpPictureUrl, zoomedPictureUrl } from '../pictures/useStepPictureUrl';
 import type { ZoomedSource } from '../zoom/paintZoomed';
 import { closeUpScale, type PictureFrame } from './annotationModel';
-import { annotationDrawing, closeUpMarks, type AnnotationDrawing, type AnnotationPaper } from './annotationPrimitives';
+import {
+  annotationDrawing,
+  closeUpMarks,
+  type AnnotationDrawing,
+  type AnnotationPaper,
+} from './annotationPrimitives';
 import type { PictureLayers } from './pictureGeometry';
 
 /** A close-up's inside as the Annotate canvas draws it (15f), in the drawing's px. */
@@ -77,7 +82,9 @@ export function closeUpInsides({
         : null;
     const { frame } = closeUp;
     // Its frame on the close-up's: a pixel for a pixel, unless painted at another scale.
-    const m = painted ? Math.max(frame.width, frame.height) / Math.max(painted.frame.width, painted.frame.height) : 1;
+    const m = painted
+      ? Math.max(frame.width, frame.height) / Math.max(painted.frame.width, painted.frame.height)
+      : 1;
     return {
       id: closeUp.id,
       clip: closeUp.inset,
@@ -89,16 +96,50 @@ export function closeUpInsides({
         width: painted.widthPx * m,
         height: painted.heightPx * m,
       },
-      marks: { drawing: annotationDrawing(others, pictureFrame, framePx * closeUp.scale, style, layers, paper), x: frame.x, y: frame.y },
+      marks: {
+        drawing: annotationDrawing(
+          others,
+          pictureFrame,
+          framePx * closeUp.scale,
+          style,
+          layers,
+          paper
+        ),
+        x: frame.x,
+        y: frame.y,
+      },
     };
   });
 }
 
 /** {@link closeUpInsides}, worked out again only when what it is drawn from changes. */
 export function useCloseUpInsides(input: CloseUpInsidesInput): readonly CloseUpInside[] {
-  const { drawing, shown, committed, source, zoomed = null, style, layers, paper = null, pictureFrame, framePx } = input;
+  const {
+    drawing,
+    shown,
+    committed,
+    source,
+    zoomed = null,
+    style,
+    layers,
+    paper = null,
+    pictureFrame,
+    framePx,
+  } = input;
   return useMemo(
-    () => closeUpInsides({ drawing, shown, committed, source, zoomed, style, layers, paper, pictureFrame, framePx }),
+    () =>
+      closeUpInsides({
+        drawing,
+        shown,
+        committed,
+        source,
+        zoomed,
+        style,
+        layers,
+        paper,
+        pictureFrame,
+        framePx,
+      }),
     [drawing, shown, committed, source, zoomed, style, layers, paper, pictureFrame, framePx]
   );
 }

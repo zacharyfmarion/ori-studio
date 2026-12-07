@@ -63,14 +63,17 @@ function publish(): void {
 }
 
 /** A scene that can ring faces on the crease pattern: one that names where its points lie on the sheet. */
-function ringed(scene: OristudioCpFoldedPaperScene | null | undefined): OristudioCpFoldedPaperScene | null {
+function ringed(
+  scene: OristudioCpFoldedPaperScene | null | undefined
+): OristudioCpFoldedPaperScene | null {
   return scene && scene.sheet_points.length > 0 ? scene : null;
 }
 
 /** A live flat figure the kernel can answer for. */
-function fetchable(
-  figure: OristudioCpFoldedFigureEntry
-): figure is OristudioCpFoldedFigureEntry & { handle: number; snapshot: OristudioCpFoldedFigureSnapshot } {
+function fetchable(figure: OristudioCpFoldedFigureEntry): figure is OristudioCpFoldedFigureEntry & {
+  handle: number;
+  snapshot: OristudioCpFoldedFigureSnapshot;
+} {
   // Handle 0 is a valid wasm slot index; only null/undefined means "not ready".
   return figure.handle != null && figure.snapshot !== null && !isFolded3dFigure(figure);
 }
@@ -80,12 +83,18 @@ function fetchable(
  * fetched (ask with {@link requestHeldFaceScene}), null when there is none to
  * ring faces with. Never starts work.
  */
-export function heldFaceScene(figure: OristudioCpFoldedFigureEntry): OristudioCpFoldedPaperScene | null | undefined {
+export function heldFaceScene(
+  figure: OristudioCpFoldedFigureEntry
+): OristudioCpFoldedPaperScene | null | undefined {
   if (!fetchable(figure)) return null;
   const shared = foldedFlatScene(figure.handle, figure.snapshot);
   if (shared) return ringed(shared);
   const entry = entries.get(figure.handle);
-  if (!entry || entry.epoch !== foldedFigureHandleEpoch() || entry.key !== foldedPaperSceneKey(figure.snapshot)) {
+  if (
+    !entry ||
+    entry.epoch !== foldedFigureHandleEpoch() ||
+    entry.key !== foldedPaperSceneKey(figure.snapshot)
+  ) {
     return undefined;
   }
   return entry.scene;
@@ -99,12 +108,18 @@ export function requestHeldFaceScene(figure: OristudioCpFoldedFigureEntry): void
   void fetchScene(figure.handle, figure.snapshot, key);
 }
 
-async function fetchScene(handle: number, snapshot: OristudioCpFoldedFigureSnapshot, key: string): Promise<void> {
+async function fetchScene(
+  handle: number,
+  snapshot: OristudioCpFoldedFigureSnapshot,
+  key: string
+): Promise<void> {
   asking.set(handle, key);
   const epoch = foldedFigureHandleEpoch();
   // A handle freed, a document replaced, or a newer ask meanwhile lands nothing.
   const wanted = () =>
-    asking.get(handle) === key && foldedFigureHandleEpoch() === epoch && foldedFigureHandleRefCount(handle) > 0;
+    asking.get(handle) === key &&
+    foldedFigureHandleEpoch() === epoch &&
+    foldedFigureHandleRefCount(handle) > 0;
   let scene: OristudioCpFoldedPaperScene | null = null;
   try {
     // An undo can put back an entry whose handle shows another scene (`useFoldedFlatAux.ts`):
@@ -161,7 +176,9 @@ export function heldFaceFacesOf(scene: OristudioCpFoldedPaperScene): HeldFaceFac
   if (cached) return cached;
   const rings = paneFacesOf(scene).pattern;
   // A face with no ring is no cell, and so never under a point; its cell's stack names it.
-  const cells = rings.flatMap((ring, face) => (ring.length >= 3 ? [{ polygon: ring, faces_top_to_bottom: [face] }] : []));
+  const cells = rings.flatMap((ring, face) =>
+    ring.length >= 3 ? [{ polygon: ring, faces_top_to_bottom: [face] }] : []
+  );
   const faces = { rings, hits: new StackHitIndex(cells) };
   facesCache.set(scene, faces);
   return faces;

@@ -12,6 +12,7 @@
  * new load (`foldLoadId`), and its camera starts afresh.
  */
 import { useState } from 'react';
+import { useRenderLoopGuard } from '../../../hooks/useRenderLoopGuard';
 import { shownFoldSequence } from '../../../store/workspaceStore/foldState';
 import { useWorkspaceStore } from '../../../store/workspaceStore/store';
 
@@ -22,7 +23,11 @@ export interface FoldCameraSequence {
 }
 
 /** The camera's sequence for `loadId`, the sequence shown now `sequenceId` (null for a blank sheet): the last one while the load is the same. */
-export function foldCameraSequence(last: FoldCameraSequence | null, loadId: number, sequenceId: string | null): FoldCameraSequence {
+export function foldCameraSequence(
+  last: FoldCameraSequence | null,
+  loadId: number,
+  sequenceId: string | null
+): FoldCameraSequence {
   if (last && last.loadId === loadId) return last;
   return { loadId, key: sequenceId ?? `blank:${loadId}` };
 }
@@ -31,8 +36,9 @@ export function foldCameraSequence(last: FoldCameraSequence | null, loadId: numb
 export function useFoldCameraSequence(): string {
   const loadId = useWorkspaceStore((state) => state.foldLoadId);
   const sequenceId = useWorkspaceStore((state) => shownFoldSequence(state)?.document.id ?? null);
+  const guard = useRenderLoopGuard('useFoldCameraSequence');
   const [held, setHeld] = useState<FoldCameraSequence | null>(null);
   const next = foldCameraSequence(held, loadId, sequenceId);
-  if (next !== held) setHeld(next);
+  if (next !== held) setHeld(guard(next));
   return next.key;
 }

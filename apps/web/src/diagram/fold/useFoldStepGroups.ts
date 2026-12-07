@@ -15,7 +15,10 @@ export function useFoldStepGroups(
   sequence: string,
   entries: readonly FoldPathEntry[]
 ): FoldPathMerges | null {
-  const path = useMemo(() => entries.flatMap((entry) => (entry.node ? [entry.node] : [])), [entries]);
+  const path = useMemo(
+    () => entries.flatMap((entry) => (entry.node ? [entry.node] : [])),
+    [entries]
+  );
   const [told, setTold] = useState<FoldPathMerges | null>(null);
   useEffect(() => {
     let live = true;

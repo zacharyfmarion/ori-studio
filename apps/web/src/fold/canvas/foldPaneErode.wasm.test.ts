@@ -12,7 +12,11 @@ import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineOp, FoldScene } from '../engine/foldEngineWire';
 import { withFlatScenes, type FlatFoldEngineCalls } from '../engine/foldFlatScenes.fixtures';
 import { foldUnitToScenePx } from './foldCanvasGeometry';
-import { creasePatternPaperScene, FOLD_PANE_DISPLAY_DEFAULT, foldedPaneScene } from './foldPaneScenes';
+import {
+  creasePatternPaperScene,
+  FOLD_PANE_DISPLAY_DEFAULT,
+  foldedPaneScene,
+} from './foldPaneScenes';
 
 /**
  * Erode on Fold's pictures, over the real engine: a flat crease reaches the
@@ -24,7 +28,10 @@ import { creasePatternPaperScene, FOLD_PANE_DISPLAY_DEFAULT, foldedPaneScene } f
  * pieces' erosions merged, against that line eroded whole. Skipped when the
  * bridge has not been built.
  */
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 const available = existsSync(WASM);
 
 /** A noticeable erode: a twenty-fifth of the sheet, the Settings slider's top. */
@@ -40,7 +47,14 @@ async function engine(): Promise<FlatFoldEngineCalls> {
 
 type Pair = [number, number];
 
-const through = (a: Pair, b: Pair) => ({ via: 'axiom', axiom: 1, inputs: [{ kind: 'point', at: a }, { kind: 'point', at: b }] });
+const through = (a: Pair, b: Pair) => ({
+  via: 'axiom',
+  axiom: 1,
+  inputs: [
+    { kind: 'point', at: a },
+    { kind: 'point', at: b },
+  ],
+});
 const horizontal = (y: number) => ({ n: [0, 1] as Pair, d: y });
 const vertical = (x: number) => ({ n: [1, 0] as Pair, d: x });
 
@@ -50,17 +64,37 @@ interface Step {
 }
 
 function precrease(a: Pair, b: Pair, moving: Pair, root: Step['root'], pinchAt?: Pair): Step {
-  const extent = pinchAt ? { extent: { kind: 'pinch', at: { kind: 'point', at: pinchAt }, length: PINCH } } : {};
-  return { op: { kind: 'precrease', line: through(a, b), direction: 'valley', moving, seed: { scope: 'all' }, ...extent } as FoldEngineOp, root };
+  const extent = pinchAt
+    ? { extent: { kind: 'pinch', at: { kind: 'point', at: pinchAt }, length: PINCH } }
+    : {};
+  return {
+    op: {
+      kind: 'precrease',
+      line: through(a, b),
+      direction: 'valley',
+      moving,
+      seed: { scope: 'all' },
+      ...extent,
+    } as FoldEngineOp,
+    root,
+  };
 }
 
 /** The top half valley-folded down over the bottom: two layers, the fold at y = ½. */
 const BOOK: Step = {
-  op: { kind: 'valley', line: through([0, 0.5], [1, 0.5]), moving: [0.6, 0.9], seed: { scope: 'all' } } as FoldEngineOp,
+  op: {
+    kind: 'valley',
+    line: through([0, 0.5], [1, 0.5]),
+    moving: [0.6, 0.9],
+    seed: { scope: 'all' },
+  } as FoldEngineOp,
   root: horizontal(0.5),
 };
 
-function fold(calls: FlatFoldEngineCalls, steps: readonly Step[]): { scene: FoldScene; sheet: [number, number][]; step: number } {
+function fold(
+  calls: FlatFoldEngineCalls,
+  steps: readonly Step[]
+): { scene: FoldScene; sheet: [number, number][]; step: number } {
   const sheet = calls.sheet({ shape: { kind: 'square' }, startSide: 'front' });
   if (sheet.status !== 'ok') throw new Error('no sheet');
   let state = sheet.state;
@@ -70,7 +104,11 @@ function fold(calls: FlatFoldEngineCalls, steps: readonly Step[]): { scene: Fold
     state = landed.state;
   }
   const summary = calls.summary(state);
-  return { scene: calls.scene(state), sheet: summary.sheet.map(([x, y]) => [x, y] as Pair), step: steps.length };
+  return {
+    scene: calls.scene(state),
+    sheet: summary.sheet.map(([x, y]) => [x, y] as Pair),
+    step: steps.length,
+  };
 }
 
 /**
@@ -128,7 +166,8 @@ const round = (value: number) => Math.round(value * 1e4) / 1e4;
 /** The Diagram's picture of a Fold state, flat, front up: the scene a Fold step keeps. */
 function diagramScene(scene: FoldScene): PaperScene {
   const captured = flatScenePicture(foldScenePattern(scene, 'front'), 0);
-  if (captured.kind !== 'picture' || captured.picture.kind !== 'scene') throw new Error('a scene picture');
+  if (captured.kind !== 'picture' || captured.picture.kind !== 'scene')
+    throw new Error('a scene picture');
   return storedScene(captured.picture)!;
 }
 const inDiagram = ({ x, y }: Point): ScenePoint => [
@@ -147,14 +186,36 @@ describe.skipIf(!available)('erode on Fold’s pictures', () => {
     ]);
     const whole = wholeInk(1, [true, true]);
     expect(whole).toEqual([[ERODE, 1 - ERODE]]);
-    const cp = creasePatternPaperScene(scene, { display: FOLD_PANE_DISPLAY_DEFAULT, sheet, step: step + 1 });
+    const cp = creasePatternPaperScene(scene, {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      sheet,
+      step: step + 1,
+    });
     for (const [picture, place] of [
       [foldedPaneScene(scene, FOLD_PANE_DISPLAY_DEFAULT), foldUnitToScenePx],
       [cp, foldUnitToScenePx],
       [diagramScene(scene), inDiagram],
     ] as const) {
-      expect(inkAlong(picture, [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }], place)).toEqual(whole);
-      expect(inkAlong(picture, [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }], place)).toEqual(whole);
+      expect(
+        inkAlong(
+          picture,
+          [
+            { x: 0.5, y: 0 },
+            { x: 0.5, y: 1 },
+          ],
+          place
+        )
+      ).toEqual(whole);
+      expect(
+        inkAlong(
+          picture,
+          [
+            { x: 0, y: 0.5 },
+            { x: 1, y: 0.5 },
+          ],
+          place
+        )
+      ).toEqual(whole);
     }
   });
 
@@ -166,8 +227,13 @@ describe.skipIf(!available)('erode on Fold’s pictures', () => {
     // The pinch is cut in two where the precrease bounds the faces it lies on.
     expect(scene.aux_lines).toHaveLength(2);
     const pinch = [stretch(0.5 - PINCH / 2, 0.5 + PINCH / 2)];
-    const line: [Point, Point] = [{ x: 0, y: 0.25 }, { x: 1, y: 0.25 }];
-    expect(inkAlong(foldedPaneScene(scene, FOLD_PANE_DISPLAY_DEFAULT), line, foldUnitToScenePx)).toEqual(pinch);
+    const line: [Point, Point] = [
+      { x: 0, y: 0.25 },
+      { x: 1, y: 0.25 },
+    ];
+    expect(
+      inkAlong(foldedPaneScene(scene, FOLD_PANE_DISPLAY_DEFAULT), line, foldUnitToScenePx)
+    ).toEqual(pinch);
     expect(inkAlong(diagramScene(scene), line, inDiagram)).toEqual(pinch);
   });
 
@@ -179,9 +245,18 @@ describe.skipIf(!available)('erode on Fold’s pictures', () => {
     // A sixteenth from the edge, the piece below the crossing is shorter than twice the pull.
     expect(1 / 16).toBeLessThan(2 * ERODE);
     const whole = wholeInk(1, [true, true]);
-    const line: [Point, Point] = [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }];
-    const cp = creasePatternPaperScene(scene, { display: FOLD_PANE_DISPLAY_DEFAULT, sheet, step: step + 1 });
-    expect(inkAlong(foldedPaneScene(scene, FOLD_PANE_DISPLAY_DEFAULT), line, foldUnitToScenePx)).toEqual(whole);
+    const line: [Point, Point] = [
+      { x: 0.5, y: 0 },
+      { x: 0.5, y: 1 },
+    ];
+    const cp = creasePatternPaperScene(scene, {
+      display: FOLD_PANE_DISPLAY_DEFAULT,
+      sheet,
+      step: step + 1,
+    });
+    expect(
+      inkAlong(foldedPaneScene(scene, FOLD_PANE_DISPLAY_DEFAULT), line, foldUnitToScenePx)
+    ).toEqual(whole);
     expect(inkAlong(cp, line, foldUnitToScenePx)).toEqual(whole);
     expect(inkAlong(diagramScene(scene), line, inDiagram)).toEqual(whole);
   });
@@ -195,8 +270,14 @@ describe.skipIf(!available)('erode on Fold’s pictures', () => {
     // Half a sheet from the raw edge to the fold, pulled back at both.
     const crease = wholeInk(0.5, [true, true], 1);
     const pinch = [stretch(0.5 - PINCH / 2, 0.5 + PINCH / 2)];
-    const upright: [Point, Point] = [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }];
-    const across: [Point, Point] = [{ x: 0, y: 0.25 }, { x: 1, y: 0.25 }];
+    const upright: [Point, Point] = [
+      { x: 0.5, y: 0 },
+      { x: 0.5, y: 1 },
+    ];
+    const across: [Point, Point] = [
+      { x: 0, y: 0.25 },
+      { x: 1, y: 0.25 },
+    ];
     const pane = foldedPaneScene(scene, FOLD_PANE_DISPLAY_DEFAULT);
     const diagram = diagramScene(scene);
     for (const layer of [shows, buried]) {
@@ -219,12 +300,37 @@ describe.skipIf(!available)('erode on Fold’s pictures', () => {
     ]);
     const crease = wholeInk(0.5, [true, true], 1);
     const pane = foldedPaneScene(scene, FOLD_PANE_DISPLAY_DEFAULT);
-    expect(inkAlong(pane, [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }], foldUnitToScenePx, shows)).toEqual(crease);
-    expect(inkAlong(diagramScene(scene), [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }], inDiagram, shows)).toEqual(crease);
+    expect(
+      inkAlong(
+        pane,
+        [
+          { x: 0.5, y: 0 },
+          { x: 0.5, y: 1 },
+        ],
+        foldUnitToScenePx,
+        shows
+      )
+    ).toEqual(crease);
+    expect(
+      inkAlong(
+        diagramScene(scene),
+        [
+          { x: 0.5, y: 0 },
+          { x: 0.5, y: 1 },
+        ],
+        inDiagram,
+        shows
+      )
+    ).toEqual(crease);
     // The top half's diagonals, folded down: from the fold's middle to the corners below.
     const diagonal = wholeInk(Math.SQRT1_2, [true, true]);
-    for (const corner of [{ x: 0, y: 0 }, { x: 1, y: 0 }]) {
-      expect(inkAlong(pane, [{ x: 0.5, y: 0.5 }, corner], foldUnitToScenePx, shows)).toEqual(diagonal);
+    for (const corner of [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+    ]) {
+      expect(inkAlong(pane, [{ x: 0.5, y: 0.5 }, corner], foldUnitToScenePx, shows)).toEqual(
+        diagonal
+      );
     }
   });
 });

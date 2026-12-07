@@ -17,12 +17,7 @@
  * DOM-free, store-free, React-free, and pure.
  */
 
-import {
-  viewDepthAxis,
-  viewRotationFor,
-  type Mat3,
-  type Vec3,
-} from '@treemaker/origami-simulator';
+import { viewDepthAxis, viewRotationFor, type Mat3, type Vec3 } from '@treemaker/origami-simulator';
 import type {
   OristudioCpFold3dTolerances,
   OristudioCpFolded3dRenderModel,
@@ -229,7 +224,12 @@ function finiteNumber(value: unknown): number | null {
  * build's, which a Diagram step carries whole rather than drop on save
  * (`diagramFile.ts`); {@link readFoldedFigureCamera} reads these alone.
  */
-export const FOLDED_FIGURE_CAMERA_KEYS: ReadonlySet<string> = new Set(['yaw', 'pitch', 'zoom', 'orient']);
+export const FOLDED_FIGURE_CAMERA_KEYS: ReadonlySet<string> = new Set([
+  'yaw',
+  'pitch',
+  'zoom',
+  'orient',
+]);
 
 /**
  * A stored 3D viewpoint, read leniently: `null` for anything that is not one.

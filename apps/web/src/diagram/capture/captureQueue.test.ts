@@ -4,7 +4,10 @@ import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { NEW_LINK_HOLD } from './stepHold';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
-import { createFakeLayerOrderBackend, FakeLayerOrderWorker } from '../../layer-order/engine/layerOrderEngine.fixtures';
+import {
+  createFakeLayerOrderBackend,
+  FakeLayerOrderWorker,
+} from '../../layer-order/engine/layerOrderEngine.fixtures';
 import { registerWorkerFailureSink } from '../../lib/workerDiagnostics';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -51,20 +54,31 @@ const state = () => useWorkspaceStore.getState();
 
 const useDocument = (document = cpDocument()) =>
   useWorkspaceStore.setState({
-    oristudioCpDocument: { handle: 1, document, geometry: null } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 1,
+      document,
+      geometry: null,
+    } as unknown as OristudioCpDocumentState,
   });
 
 /** Both diagonals turned the other way: both squares' links go out of date. */
 const edited = () =>
   cpDocument(
     TWO_SQUARES.map((line, i): FixtureLine =>
-      i === 7 ? [...line.slice(0, 4), 'Blue2'] as FixtureLine : i === 8 ? [...line.slice(0, 4), 'Red1'] as FixtureLine : line
+      i === 7
+        ? ([...line.slice(0, 4), 'Blue2'] as FixtureLine)
+        : i === 8
+          ? ([...line.slice(0, 4), 'Red1'] as FixtureLine)
+          : line
     )
   );
 
 const FLAT: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 };
 
-async function link(segment: typeof left, render: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 }) {
+async function link(
+  segment: typeof left,
+  render: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 }
+) {
   const stepId = state().addDiagramStep()!;
   await state().captureDiagramStep(stepId, {
     scope: { kind: 'segment', region: regionReferenceFor(segment!) },
@@ -91,7 +105,10 @@ describe('Refresh all out-of-date steps', () => {
     state().addDiagramStep();
     const before = state().diagramHistory.past.length;
     useDocument(edited());
-    const fingerprints = () => stepsIn(state().diagram!).map((step) => (step.source?.kind === 'cp' ? step.source.fingerprint : null));
+    const fingerprints = () =>
+      stepsIn(state().diagram!).map((step) =>
+        step.source?.kind === 'cp' ? step.source.fingerprint : null
+      );
     const stale = fingerprints();
     expect(await refreshAllDiagramSteps()).toBe(2);
     const fresh = fingerprints();
@@ -103,7 +120,11 @@ describe('Refresh all out-of-date steps', () => {
     expect(toasts.success).toHaveBeenCalledWith('Refreshed 2 steps');
     // Counted step by step, as a refresh of one step is.
     expect(analytics.trackDiagramPictureCaptured).toHaveBeenCalledTimes(2);
-    expect(analytics.trackDiagramPictureCaptured).toHaveBeenCalledWith('crease_pattern', 'ok', 'refresh_all');
+    expect(analytics.trackDiagramPictureCaptured).toHaveBeenCalledWith(
+      'crease_pattern',
+      'ok',
+      'refresh_all'
+    );
     // One undo takes the whole run back.
     state().undoDiagram();
     expect(fingerprints()).toEqual(stale);
@@ -199,7 +220,9 @@ describe('Refresh all, offline (layer order H7)', () => {
     registerWorkerFailureSink(sink);
     for (let i = 0; i < 5; i += 1) {
       const stepId = await link(left, FLAT);
-      useWorkspaceStore.setState({ diagram: setLinkedLayerOrder(state().diagram!, stepId, stepLayerOrderJson()) });
+      useWorkspaceStore.setState({
+        diagram: setLinkedLayerOrder(state().diagram!, stepId, stepLayerOrderJson()),
+      });
     }
     await link(right, FLAT);
     useDocument(edited());

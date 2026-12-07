@@ -42,7 +42,11 @@ import {
   type OristudioCpFoldAngleDisplay,
   type OristudioCpLineStyle,
 } from '../../lib/creasePatternViewport';
-import type { LayerOrderHeld, LayerOrderLook, LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
+import type {
+  LayerOrderHeld,
+  LayerOrderLook,
+  LayerOrderRequest,
+} from '../../lib/layerOrder/layerOrderRequest';
 import type { FoldImportLayerHold, FoldImportLayerOpening } from '../engine/foldEngineIoWire';
 import { layerOrderSourceOf } from '../../lib/layerOrder/layerOrderSource';
 import { DEFAULT_FOLDED_MODEL } from '../../lib/orieditaNativeMetadata';
@@ -66,12 +70,15 @@ export interface FoldImportView {
 }
 
 /** The Fold workspace's view, as `state` holds it. */
-export function foldImportView(state: Pick<WorkspaceState, 'foldSequences' | 'oristudioCpViewport'>): FoldImportView {
+export function foldImportView(
+  state: Pick<WorkspaceState, 'foldSequences' | 'oristudioCpViewport'>
+): FoldImportView {
   return {
     style: documentPaperStyleOf(foldStoredPaperStyle(shownFoldSequence(state)?.document)),
     lineStyle: state.oristudioCpViewport.lineStyle ?? DEFAULT_ORISTUDIO_CP_LINE_STYLE,
     lineWidth: state.oristudioCpViewport.lineWidth ?? DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
-    foldAngleDisplay: state.oristudioCpViewport.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
+    foldAngleDisplay:
+      state.oristudioCpViewport.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   };
 }
 
@@ -90,7 +97,10 @@ export function foldImportView(state: Pick<WorkspaceState, 'foldSequences' | 'or
  *
  * **The Hold still pin** only where the opening offers it (`opening.held`).
  */
-export function foldImportLayerOrderRequest(ask: FoldImportLayerOrderAsk, view: FoldImportView): LayerOrderRequest {
+export function foldImportLayerOrderRequest(
+  ask: FoldImportLayerOrderAsk,
+  view: FoldImportView
+): LayerOrderRequest {
   const { opening, request } = ask;
   return {
     surface: 'fold_import',
@@ -122,7 +132,10 @@ function foldImportHeld(held: FoldImportLayerHold): LayerOrderHeld {
  * policy, from the side Fold shows it and turned as Fold turns it, in Edit's
  * crease pen.
  */
-export function foldLayerOrderLook(look: FoldImportLayerOpening['look'], view: FoldImportView): LayerOrderLook {
+export function foldLayerOrderLook(
+  look: FoldImportLayerOpening['look'],
+  view: FoldImportView
+): LayerOrderLook {
   return {
     style: view.style,
     policy: PAPER_STYLE_POLICIES.fold,
@@ -144,14 +157,22 @@ function turnOf(outcome: { readonly turnDeg?: number }): { turnDeg?: number } {
  * The dialog's answer as the import flow acts on it (see the module docs).
  * After a moved pin, Apply's turn is always there, in the new face's terms.
  */
-export function foldImportLayerOrderAnswer(outcome: LayerOrderDialogOutcome): FoldImportLayerOrderAnswer {
+export function foldImportLayerOrderAnswer(
+  outcome: LayerOrderDialogOutcome
+): FoldImportLayerOrderAnswer {
   switch (outcome.kind) {
     case 'applied': {
       const { relations, source } = outcome.applied;
       if (outcome.held) {
         const { spot, startingFaceId, sideChanged } = outcome.held;
         const held = { spot: { x: spot.x, y: spot.y }, startingFaceId, sideChanged };
-        return { kind: 'applied', relations, digest: source.digest, turnDeg: outcome.turnDeg, held };
+        return {
+          kind: 'applied',
+          relations,
+          digest: source.digest,
+          turnDeg: outcome.turnDeg,
+          held,
+        };
       }
       return { kind: 'applied', relations, digest: source.digest, ...turnOf(outcome) };
     }
@@ -175,7 +196,10 @@ export async function chooseFoldImportLayerOrder(
   t: TFunction,
   signal?: AbortSignal
 ): Promise<FoldImportLayerOrderAnswer> {
-  const outcome = await openLayerOrderDialog(foldImportLayerOrderRequest(ask, view), signal ? { signal } : {});
+  const outcome = await openLayerOrderDialog(
+    foldImportLayerOrderRequest(ask, view),
+    signal ? { signal } : {}
+  );
   if (outcome.kind === 'busy') {
     toast(
       t(

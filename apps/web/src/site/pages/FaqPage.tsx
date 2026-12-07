@@ -12,7 +12,15 @@ const ORIEDITA = CONTENT_PAGES.find((page) => page.id === 'oriedita');
 const DOWNLOAD = CONTENT_PAGES.find((page) => page.id === 'download');
 
 /** One question. The heading is the question, so a searcher's own words are in an `<h2>`. */
-function Question({ id, question, children }: { id: string; question: string; children: ReactNode }) {
+function Question({
+  id,
+  question,
+  children,
+}: {
+  id: string;
+  question: string;
+  children: ReactNode;
+}) {
   return (
     <section className="site-section site-faq" aria-labelledby={`${id}-title`}>
       <h2 className="site-heading site-faq__question" id={`${id}-title`}>
@@ -61,7 +69,10 @@ export function FaqPage() {
           </p>
         </Question>
 
-        <Question id="faq-install" question={t('site:faq.install.q', 'Do I need to install anything?')}>
+        <Question
+          id="faq-install"
+          question={t('site:faq.install.q', 'Do I need to install anything?')}
+        >
           <p>
             {t(
               'site:faq.install.a',
@@ -84,7 +95,10 @@ export function FaqPage() {
           </p>
         </Question>
 
-        <Question id="faq-files" question={t('site:faq.files.q', 'What files can I open and export?')}>
+        <Question
+          id="faq-files"
+          question={t('site:faq.files.q', 'What files can I open and export?')}
+        >
           <p>
             {t(
               'site:faq.files.open',
@@ -122,7 +136,13 @@ export function FaqPage() {
           </p>
         </Question>
 
-        <Question id="faq-ports" question={t('site:faq.ports.q', 'How does it relate to TreeMaker and Box Pleating Studio?')}>
+        <Question
+          id="faq-ports"
+          question={t(
+            'site:faq.ports.q',
+            'How does it relate to TreeMaker and Box Pleating Studio?'
+          )}
+        >
           <p>
             {t(
               'site:faq.ports.a',
@@ -131,7 +151,10 @@ export function FaqPage() {
           </p>
         </Question>
 
-        <Question id="faq-mobile" question={t('site:faq.mobile.q', 'Does it work on a phone or a tablet?')}>
+        <Question
+          id="faq-mobile"
+          question={t('site:faq.mobile.q', 'Does it work on a phone or a tablet?')}
+        >
           <p>
             {t(
               'site:faq.mobile.a',
@@ -149,7 +172,10 @@ export function FaqPage() {
           </p>
         </Question>
 
-        <Question id="faq-help" question={t('site:faq.help.q', 'Where do I ask a question or report a bug?')}>
+        <Question
+          id="faq-help"
+          question={t('site:faq.help.q', 'Where do I ask a question or report a bug?')}
+        >
           <p>
             {t(
               'site:faq.help.a',
@@ -157,9 +183,13 @@ export function FaqPage() {
             )}
           </p>
           <p className="site-note">
-            <ExternalLink href={ISSUES_URL}>{t('site:faq.help.issues', 'Report a bug on GitHub')}</ExternalLink>
+            <ExternalLink href={ISSUES_URL}>
+              {t('site:faq.help.issues', 'Report a bug on GitHub')}
+            </ExternalLink>
             {' · '}
-            <ExternalLink href={DISCORD_URL}>{t('site:faq.help.discord', 'Join the Discord')}</ExternalLink>
+            <ExternalLink href={DISCORD_URL}>
+              {t('site:faq.help.discord', 'Join the Discord')}
+            </ExternalLink>
           </p>
         </Question>
       </article>

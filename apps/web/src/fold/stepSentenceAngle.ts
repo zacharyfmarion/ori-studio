@@ -64,11 +64,18 @@ export function partialSentenceFamily(line: SentenceLine): PartialSentenceFamily
 
 /** Today's sentence, and where the fold stops: "… Stop at 90°." */
 export function stopAtSentence(t: TFunction, sentence: string, degrees: number): string {
-  return t('panels:fold.sentence.angle.stop', '{{sentence}} Stop at {{angle}}.', { sentence, angle: foldAngleText(degrees) });
+  return t('panels:fold.sentence.angle.stop', '{{sentence}} Stop at {{angle}}.', {
+    sentence,
+    angle: foldAngleText(degrees),
+  });
 }
 
 /** A fold that stands, set to another angle. */
-export function standingFoldSentence(t: TFunction, change: StandingFoldChange, degrees: number): string {
+export function standingFoldSentence(
+  t: TFunction,
+  change: StandingFoldChange,
+  degrees: number
+): string {
   const angle = foldAngleText(degrees);
   switch (change) {
     case 'further':
@@ -76,14 +83,23 @@ export function standingFoldSentence(t: TFunction, change: StandingFoldChange, d
     case 'open':
       return t('panels:fold.sentence.angle.open', 'Open the flap to {{angle}}.', { angle });
     case 'over':
-      return t('panels:fold.sentence.angle.over', 'Fold the flap over to the other side, to {{angle}}.', { angle });
+      return t(
+        'panels:fold.sentence.angle.over',
+        'Fold the flap over to the other side, to {{angle}}.',
+        { angle }
+      );
     case 'flat':
       return t('panels:fold.sentence.angle.flat', 'Fold the flap flat.');
   }
 }
 
 /** One family's three sentences, by the layers the fold takes. */
-function byScope(scope: FoldLayerScope, all: () => string, depth: (count: number) => string, flaps: (count: number) => string): string {
+function byScope(
+  scope: FoldLayerScope,
+  all: () => string,
+  depth: (count: number) => string,
+  flaps: (count: number) => string
+): string {
   switch (scope.kind) {
     case 'all':
       return all();
@@ -104,186 +120,366 @@ export function partialFoldSentence(
   degrees: number
 ): string {
   const angle = foldAngleText(degrees);
-  return direction === 'valley' ? valleyPartial(t, family, names, scope, angle) : mountainPartial(t, family, names, scope, angle);
+  return direction === 'valley'
+    ? valleyPartial(t, family, names, scope, angle)
+    : mountainPartial(t, family, names, scope, angle);
 }
 
-function valleyPartial(t: TFunction, family: PartialSentenceFamily, names: SentenceClause['names'], scope: FoldLayerScope, angle: string): string {
+function valleyPartial(
+  t: TFunction,
+  family: PartialSentenceFamily,
+  names: SentenceClause['names'],
+  scope: FoldLayerScope,
+  angle: string
+): string {
   const { a, b, c, d, self } = names;
   switch (family) {
     case 'towards':
       return byScope(
         scope,
-        () => t('panels:fold.sentence.valleyPartial.towards.all', 'Valley fold {{a}} towards {{b}}, to {{angle}}.', { a, b, angle }),
+        () =>
+          t(
+            'panels:fold.sentence.valleyPartial.towards.all',
+            'Valley fold {{a}} towards {{b}}, to {{angle}}.',
+            { a, b, angle }
+          ),
         (count) =>
           t('panels:fold.sentence.valleyPartial.towards.depth', {
-            a, b, angle, count,
-            defaultValue_one: 'Valley fold {{a}} towards {{b}}, folding only the top layer, to {{angle}}.',
-            defaultValue_other: 'Valley fold {{a}} towards {{b}}, folding only the top {{count}} layers, to {{angle}}.',
+            a,
+            b,
+            angle,
+            count,
+            defaultValue_one:
+              'Valley fold {{a}} towards {{b}}, folding only the top layer, to {{angle}}.',
+            defaultValue_other:
+              'Valley fold {{a}} towards {{b}}, folding only the top {{count}} layers, to {{angle}}.',
           }),
         (count) =>
           t('panels:fold.sentence.valleyPartial.towards.flaps', {
-            a, b, angle, count,
-            defaultValue_one: 'Valley fold {{a}} towards {{b}}, folding only the flap shown, to {{angle}}.',
-            defaultValue_other: 'Valley fold {{a}} towards {{b}}, folding only the {{count}} flaps shown, to {{angle}}.',
+            a,
+            b,
+            angle,
+            count,
+            defaultValue_one:
+              'Valley fold {{a}} towards {{b}}, folding only the flap shown, to {{angle}}.',
+            defaultValue_other:
+              'Valley fold {{a}} towards {{b}}, folding only the {{count}} flaps shown, to {{angle}}.',
           })
       );
     case 'o4':
       return byScope(
         scope,
-        () => t('panels:fold.sentence.valleyPartial.o4.all', 'Valley fold square to {{b}}, pivoting on {{a}}, to {{angle}}.', { a, b, angle }),
+        () =>
+          t(
+            'panels:fold.sentence.valleyPartial.o4.all',
+            'Valley fold square to {{b}}, pivoting on {{a}}, to {{angle}}.',
+            { a, b, angle }
+          ),
         (count) =>
           t('panels:fold.sentence.valleyPartial.o4.depth', {
-            a, b, angle, count,
-            defaultValue_one: 'Valley fold square to {{b}}, pivoting on {{a}}, folding only the top layer, to {{angle}}.',
-            defaultValue_other: 'Valley fold square to {{b}}, pivoting on {{a}}, folding only the top {{count}} layers, to {{angle}}.',
+            a,
+            b,
+            angle,
+            count,
+            defaultValue_one:
+              'Valley fold square to {{b}}, pivoting on {{a}}, folding only the top layer, to {{angle}}.',
+            defaultValue_other:
+              'Valley fold square to {{b}}, pivoting on {{a}}, folding only the top {{count}} layers, to {{angle}}.',
           }),
         (count) =>
           t('panels:fold.sentence.valleyPartial.o4.flaps', {
-            a, b, angle, count,
-            defaultValue_one: 'Valley fold square to {{b}}, pivoting on {{a}}, folding only the flap shown, to {{angle}}.',
-            defaultValue_other: 'Valley fold square to {{b}}, pivoting on {{a}}, folding only the {{count}} flaps shown, to {{angle}}.',
+            a,
+            b,
+            angle,
+            count,
+            defaultValue_one:
+              'Valley fold square to {{b}}, pivoting on {{a}}, folding only the flap shown, to {{angle}}.',
+            defaultValue_other:
+              'Valley fold square to {{b}}, pivoting on {{a}}, folding only the {{count}} flaps shown, to {{angle}}.',
           })
       );
     case 'o5':
       return byScope(
         scope,
-        () => t('panels:fold.sentence.valleyPartial.o5.all', 'Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, to {{angle}}.', { a, b, c, angle }),
+        () =>
+          t(
+            'panels:fold.sentence.valleyPartial.o5.all',
+            'Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, to {{angle}}.',
+            { a, b, c, angle }
+          ),
         (count) =>
           t('panels:fold.sentence.valleyPartial.o5.depth', {
-            a, b, c, angle, count,
-            defaultValue_one: 'Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the top layer, to {{angle}}.',
-            defaultValue_other: 'Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the top {{count}} layers, to {{angle}}.',
+            a,
+            b,
+            c,
+            angle,
+            count,
+            defaultValue_one:
+              'Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the top layer, to {{angle}}.',
+            defaultValue_other:
+              'Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the top {{count}} layers, to {{angle}}.',
           }),
         (count) =>
           t('panels:fold.sentence.valleyPartial.o5.flaps', {
-            a, b, c, angle, count,
-            defaultValue_one: 'Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the flap shown, to {{angle}}.',
-            defaultValue_other: 'Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the {{count}} flaps shown, to {{angle}}.',
+            a,
+            b,
+            c,
+            angle,
+            count,
+            defaultValue_one:
+              'Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the flap shown, to {{angle}}.',
+            defaultValue_other:
+              'Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the {{count}} flaps shown, to {{angle}}.',
           })
       );
     case 'o6':
       return byScope(
         scope,
-        () => t('panels:fold.sentence.valleyPartial.o6.all', 'Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, to {{angle}}.', { a, b, c, d, angle }),
+        () =>
+          t(
+            'panels:fold.sentence.valleyPartial.o6.all',
+            'Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, to {{angle}}.',
+            { a, b, c, d, angle }
+          ),
         (count) =>
           t('panels:fold.sentence.valleyPartial.o6.depth', {
-            a, b, c, d, angle, count,
-            defaultValue_one: 'Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the top layer, to {{angle}}.',
-            defaultValue_other: 'Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the top {{count}} layers, to {{angle}}.',
+            a,
+            b,
+            c,
+            d,
+            angle,
+            count,
+            defaultValue_one:
+              'Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the top layer, to {{angle}}.',
+            defaultValue_other:
+              'Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the top {{count}} layers, to {{angle}}.',
           }),
         (count) =>
           t('panels:fold.sentence.valleyPartial.o6.flaps', {
-            a, b, c, d, angle, count,
-            defaultValue_one: 'Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the flap shown, to {{angle}}.',
-            defaultValue_other: 'Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the {{count}} flaps shown, to {{angle}}.',
+            a,
+            b,
+            c,
+            d,
+            angle,
+            count,
+            defaultValue_one:
+              'Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the flap shown, to {{angle}}.',
+            defaultValue_other:
+              'Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the {{count}} flaps shown, to {{angle}}.',
           })
       );
     case 'o7':
       return byScope(
         scope,
-        () => t('panels:fold.sentence.valleyPartial.o7.all', 'Valley fold {{a}} towards {{b}}, square to {{self}}, to {{angle}}.', { a, b, self, angle }),
+        () =>
+          t(
+            'panels:fold.sentence.valleyPartial.o7.all',
+            'Valley fold {{a}} towards {{b}}, square to {{self}}, to {{angle}}.',
+            { a, b, self, angle }
+          ),
         (count) =>
           t('panels:fold.sentence.valleyPartial.o7.depth', {
-            a, b, self, angle, count,
-            defaultValue_one: 'Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the top layer, to {{angle}}.',
-            defaultValue_other: 'Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the top {{count}} layers, to {{angle}}.',
+            a,
+            b,
+            self,
+            angle,
+            count,
+            defaultValue_one:
+              'Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the top layer, to {{angle}}.',
+            defaultValue_other:
+              'Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the top {{count}} layers, to {{angle}}.',
           }),
         (count) =>
           t('panels:fold.sentence.valleyPartial.o7.flaps', {
-            a, b, self, angle, count,
-            defaultValue_one: 'Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the flap shown, to {{angle}}.',
-            defaultValue_other: 'Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the {{count}} flaps shown, to {{angle}}.',
+            a,
+            b,
+            self,
+            angle,
+            count,
+            defaultValue_one:
+              'Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the flap shown, to {{angle}}.',
+            defaultValue_other:
+              'Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the {{count}} flaps shown, to {{angle}}.',
           })
       );
   }
 }
 
-function mountainPartial(t: TFunction, family: PartialSentenceFamily, names: SentenceClause['names'], scope: FoldLayerScope, angle: string): string {
+function mountainPartial(
+  t: TFunction,
+  family: PartialSentenceFamily,
+  names: SentenceClause['names'],
+  scope: FoldLayerScope,
+  angle: string
+): string {
   const { a, b, c, d, self } = names;
   switch (family) {
     case 'towards':
       return byScope(
         scope,
-        () => t('panels:fold.sentence.mountainPartial.towards.all', 'Mountain fold {{a}} towards {{b}}, to {{angle}}.', { a, b, angle }),
+        () =>
+          t(
+            'panels:fold.sentence.mountainPartial.towards.all',
+            'Mountain fold {{a}} towards {{b}}, to {{angle}}.',
+            { a, b, angle }
+          ),
         (count) =>
           t('panels:fold.sentence.mountainPartial.towards.depth', {
-            a, b, angle, count,
-            defaultValue_one: 'Mountain fold {{a}} towards {{b}}, folding only the bottom layer, to {{angle}}.',
-            defaultValue_other: 'Mountain fold {{a}} towards {{b}}, folding only the bottom {{count}} layers, to {{angle}}.',
+            a,
+            b,
+            angle,
+            count,
+            defaultValue_one:
+              'Mountain fold {{a}} towards {{b}}, folding only the bottom layer, to {{angle}}.',
+            defaultValue_other:
+              'Mountain fold {{a}} towards {{b}}, folding only the bottom {{count}} layers, to {{angle}}.',
           }),
         (count) =>
           t('panels:fold.sentence.mountainPartial.towards.flaps', {
-            a, b, angle, count,
-            defaultValue_one: 'Mountain fold {{a}} towards {{b}}, folding only the flap shown, to {{angle}}.',
-            defaultValue_other: 'Mountain fold {{a}} towards {{b}}, folding only the {{count}} flaps shown, to {{angle}}.',
+            a,
+            b,
+            angle,
+            count,
+            defaultValue_one:
+              'Mountain fold {{a}} towards {{b}}, folding only the flap shown, to {{angle}}.',
+            defaultValue_other:
+              'Mountain fold {{a}} towards {{b}}, folding only the {{count}} flaps shown, to {{angle}}.',
           })
       );
     case 'o4':
       return byScope(
         scope,
-        () => t('panels:fold.sentence.mountainPartial.o4.all', 'Mountain fold square to {{b}}, pivoting on {{a}}, to {{angle}}.', { a, b, angle }),
+        () =>
+          t(
+            'panels:fold.sentence.mountainPartial.o4.all',
+            'Mountain fold square to {{b}}, pivoting on {{a}}, to {{angle}}.',
+            { a, b, angle }
+          ),
         (count) =>
           t('panels:fold.sentence.mountainPartial.o4.depth', {
-            a, b, angle, count,
-            defaultValue_one: 'Mountain fold square to {{b}}, pivoting on {{a}}, folding only the bottom layer, to {{angle}}.',
-            defaultValue_other: 'Mountain fold square to {{b}}, pivoting on {{a}}, folding only the bottom {{count}} layers, to {{angle}}.',
+            a,
+            b,
+            angle,
+            count,
+            defaultValue_one:
+              'Mountain fold square to {{b}}, pivoting on {{a}}, folding only the bottom layer, to {{angle}}.',
+            defaultValue_other:
+              'Mountain fold square to {{b}}, pivoting on {{a}}, folding only the bottom {{count}} layers, to {{angle}}.',
           }),
         (count) =>
           t('panels:fold.sentence.mountainPartial.o4.flaps', {
-            a, b, angle, count,
-            defaultValue_one: 'Mountain fold square to {{b}}, pivoting on {{a}}, folding only the flap shown, to {{angle}}.',
-            defaultValue_other: 'Mountain fold square to {{b}}, pivoting on {{a}}, folding only the {{count}} flaps shown, to {{angle}}.',
+            a,
+            b,
+            angle,
+            count,
+            defaultValue_one:
+              'Mountain fold square to {{b}}, pivoting on {{a}}, folding only the flap shown, to {{angle}}.',
+            defaultValue_other:
+              'Mountain fold square to {{b}}, pivoting on {{a}}, folding only the {{count}} flaps shown, to {{angle}}.',
           })
       );
     case 'o5':
       return byScope(
         scope,
-        () => t('panels:fold.sentence.mountainPartial.o5.all', 'Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, to {{angle}}.', { a, b, c, angle }),
+        () =>
+          t(
+            'panels:fold.sentence.mountainPartial.o5.all',
+            'Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, to {{angle}}.',
+            { a, b, c, angle }
+          ),
         (count) =>
           t('panels:fold.sentence.mountainPartial.o5.depth', {
-            a, b, c, angle, count,
-            defaultValue_one: 'Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the bottom layer, to {{angle}}.',
-            defaultValue_other: 'Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the bottom {{count}} layers, to {{angle}}.',
+            a,
+            b,
+            c,
+            angle,
+            count,
+            defaultValue_one:
+              'Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the bottom layer, to {{angle}}.',
+            defaultValue_other:
+              'Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the bottom {{count}} layers, to {{angle}}.',
           }),
         (count) =>
           t('panels:fold.sentence.mountainPartial.o5.flaps', {
-            a, b, c, angle, count,
-            defaultValue_one: 'Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the flap shown, to {{angle}}.',
-            defaultValue_other: 'Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the {{count}} flaps shown, to {{angle}}.',
+            a,
+            b,
+            c,
+            angle,
+            count,
+            defaultValue_one:
+              'Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the flap shown, to {{angle}}.',
+            defaultValue_other:
+              'Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the {{count}} flaps shown, to {{angle}}.',
           })
       );
     case 'o6':
       return byScope(
         scope,
-        () => t('panels:fold.sentence.mountainPartial.o6.all', 'Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, to {{angle}}.', { a, b, c, d, angle }),
+        () =>
+          t(
+            'panels:fold.sentence.mountainPartial.o6.all',
+            'Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, to {{angle}}.',
+            { a, b, c, d, angle }
+          ),
         (count) =>
           t('panels:fold.sentence.mountainPartial.o6.depth', {
-            a, b, c, d, angle, count,
-            defaultValue_one: 'Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the bottom layer, to {{angle}}.',
-            defaultValue_other: 'Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the bottom {{count}} layers, to {{angle}}.',
+            a,
+            b,
+            c,
+            d,
+            angle,
+            count,
+            defaultValue_one:
+              'Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the bottom layer, to {{angle}}.',
+            defaultValue_other:
+              'Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the bottom {{count}} layers, to {{angle}}.',
           }),
         (count) =>
           t('panels:fold.sentence.mountainPartial.o6.flaps', {
-            a, b, c, d, angle, count,
-            defaultValue_one: 'Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the flap shown, to {{angle}}.',
-            defaultValue_other: 'Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the {{count}} flaps shown, to {{angle}}.',
+            a,
+            b,
+            c,
+            d,
+            angle,
+            count,
+            defaultValue_one:
+              'Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the flap shown, to {{angle}}.',
+            defaultValue_other:
+              'Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the {{count}} flaps shown, to {{angle}}.',
           })
       );
     case 'o7':
       return byScope(
         scope,
-        () => t('panels:fold.sentence.mountainPartial.o7.all', 'Mountain fold {{a}} towards {{b}}, square to {{self}}, to {{angle}}.', { a, b, self, angle }),
+        () =>
+          t(
+            'panels:fold.sentence.mountainPartial.o7.all',
+            'Mountain fold {{a}} towards {{b}}, square to {{self}}, to {{angle}}.',
+            { a, b, self, angle }
+          ),
         (count) =>
           t('panels:fold.sentence.mountainPartial.o7.depth', {
-            a, b, self, angle, count,
-            defaultValue_one: 'Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the bottom layer, to {{angle}}.',
-            defaultValue_other: 'Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the bottom {{count}} layers, to {{angle}}.',
+            a,
+            b,
+            self,
+            angle,
+            count,
+            defaultValue_one:
+              'Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the bottom layer, to {{angle}}.',
+            defaultValue_other:
+              'Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the bottom {{count}} layers, to {{angle}}.',
           }),
         (count) =>
           t('panels:fold.sentence.mountainPartial.o7.flaps', {
-            a, b, self, angle, count,
-            defaultValue_one: 'Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the flap shown, to {{angle}}.',
-            defaultValue_other: 'Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the {{count}} flaps shown, to {{angle}}.',
+            a,
+            b,
+            self,
+            angle,
+            count,
+            defaultValue_one:
+              'Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the flap shown, to {{angle}}.',
+            defaultValue_other:
+              'Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the {{count}} flaps shown, to {{angle}}.',
           })
       );
   }

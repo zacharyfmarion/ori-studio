@@ -1,0 +1,2737 @@
+{
+  "format": "oristudio.project",
+  "schemaVersion": 8,
+  "minimumReaderSchemaVersion": 11,
+  "createdBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "modifiedBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "workspace": {
+    "id": "workspace",
+    "title": "Compound folds on standing paper",
+    "activeDocumentId": "crease-pattern",
+    "designs": [],
+    "creasePattern": null,
+    "unknownDesigns": [],
+    "foldSequences": [
+      {
+        "formatVersion": 2,
+        "id": "fold-compound-folds-on-standing-paper",
+        "title": "Compound folds on standing paper",
+        "paper": {
+          "shape": {
+            "kind": "square"
+          },
+          "startSide": "front"
+        },
+        "style": {
+          "preset": "diagram",
+          "style": {
+            "version": 1,
+            "paper": {
+              "front": "#ffffff",
+              "back": "#b3b3b3"
+            },
+            "edges": {
+              "width": 0.5,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "valleyFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                8,
+                2,
+                1,
+                2
+              ],
+              "cap": "butt"
+            },
+            "valleyDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                4,
+                2
+              ],
+              "cap": "butt"
+            },
+            "foldsAsEdges": false,
+            "auxCreases": {
+              "visible": true,
+              "pen": {
+                "width": 0.25,
+                "color": "#231f20",
+                "dash": null,
+                "cap": "butt"
+              }
+            },
+            "arrows": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "round"
+            },
+            "erode": 0.005,
+            "light": {
+              "enabled": true,
+              "azimuth": 322.19347,
+              "elevation": 42.80915
+            }
+          }
+        },
+        "steps": [
+          {
+            "id": "fstep-compound-folds-on-standing-paper-1",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.5
+                  ],
+                  [
+                    1,
+                    0.5
+                  ]
+                ]
+              },
+              "moving": [
+                0.5,
+                0.9
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:c98c1a53f96922f8",
+            "note": "Valley fold the square in half, the top edge onto the bottom."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-2",
+            "parent": "fstep-compound-folds-on-standing-paper-1",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.55,
+                    0
+                  ],
+                  [
+                    0.55,
+                    0.4
+                  ]
+                ]
+              },
+              "moving": [
+                0.9,
+                0.25
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:87e8edb8f76f84f5",
+            "note": "Valley fold the right part over along x = 0.55: two pairs of layers, one inside the other, joined along the right edge."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-3",
+            "parent": "fstep-compound-folds-on-standing-paper-2",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    1,
+                    0.56
+                  ],
+                  [
+                    0.946,
+                    0.5
+                  ]
+                ]
+              },
+              "moving": [
+                0.982,
+                0.52
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.7749999999999999,
+                0.75
+              ]
+            },
+            "expect": "fs1:4b9008b277d348b1",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-4",
+            "parent": "fstep-compound-folds-on-standing-paper-3",
+            "op": {
+              "kind": "inside-reverse",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.6000000000000001,
+                    0.15
+                  ],
+                  [
+                    0.7000000000000001,
+                    0.05
+                  ]
+                ]
+              },
+              "moving": [
+                0.5700000000000001,
+                0.02
+              ],
+              "seed": {
+                "scope": "depth",
+                "at": [
+                  0.5700000000000001,
+                  0.02
+                ],
+                "layers": 2
+              },
+              "plane": {
+                "on": [
+                  0.8092,
+                  0.712
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:6176e4e628ab2e1d",
+            "note": "Make the inside-reverse fold beside the standing corner."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-5",
+            "parent": "fstep-compound-folds-on-standing-paper-2",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    1,
+                    0.56
+                  ],
+                  [
+                    0.946,
+                    0.5
+                  ]
+                ]
+              },
+              "moving": [
+                0.775,
+                0.75
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.7749999999999999,
+                0.75
+              ]
+            },
+            "expect": "fs1:8ea71eb7895842ee",
+            "note": "Raise the working panel to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-6",
+            "parent": "fstep-compound-folds-on-standing-paper-5",
+            "op": {
+              "kind": "inside-reverse",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.6000000000000001,
+                    0.15
+                  ],
+                  [
+                    0.7000000000000001,
+                    0.05
+                  ]
+                ]
+              },
+              "moving": [
+                0.5700000000000001,
+                0.02
+              ],
+              "seed": {
+                "scope": "depth",
+                "at": [
+                  0.5700000000000001,
+                  0.02
+                ],
+                "layers": 2
+              },
+              "plane": {
+                "on": [
+                  0.8092,
+                  0.712
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:201048b377d42f62",
+            "note": "Make the inside-reverse fold on the upright panel."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-7",
+            "parent": null,
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    1
+                  ]
+                ]
+              },
+              "direction": "valley",
+              "moving": [
+                0.9,
+                0.1
+              ],
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "expect": "fs1:90e1e44c76b3127f",
+            "note": "Precrease the diagonal from the bottom left corner to the top right."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-8",
+            "parent": "fstep-compound-folds-on-standing-paper-7",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    0.41421356237309515
+                  ]
+                ]
+              },
+              "moving": [
+                0.9,
+                0.05
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:168126c21a399a6b",
+            "note": "Valley fold the bottom edge onto the diagonal."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-9",
+            "parent": "fstep-compound-folds-on-standing-paper-8",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    0.41421356237309515,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.05,
+                0.9
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:3cc28b6f17a453be",
+            "note": "Valley fold the left edge onto the diagonal: the kite."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-10",
+            "parent": "fstep-compound-folds-on-standing-paper-9",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.1,
+                0.9
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:319dbfae14a1dee5",
+            "note": "Mountain fold the kite in half along the diagonal, its flaps outside."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-11",
+            "parent": "fstep-compound-folds-on-standing-paper-10",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    1,
+                    0.049705627485
+                  ],
+                  [
+                    0.88,
+                    0
+                  ]
+                ]
+              },
+              "moving": [
+                0.96,
+                0.016568542495
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.6666666666666666,
+                0.1380711874576984
+              ]
+            },
+            "expect": "fs1:3d37aed5f4c5b484",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-12",
+            "parent": "fstep-compound-folds-on-standing-paper-11",
+            "op": {
+              "kind": "outside-reverse",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.42921455880945036,
+                    0.019377632667442635
+                  ],
+                  [
+                    0.466343234540864,
+                    0.16470987767326217
+                  ]
+                ]
+              },
+              "moving": [
+                0.05656854249492381,
+                0.01414213562373096
+              ],
+              "seed": {
+                "scope": "depth",
+                "at": [
+                  0.05656854249492381,
+                  0.01414213562373096
+                ],
+                "layers": 1
+              },
+              "plane": {
+                "on": [
+                  0.72,
+                  0.115979797464
+                ],
+                "seen": "front"
+              }
+            },
+            "choices": {
+              "opening": [
+                {
+                  "upper": [
+                    [
+                      0.6666666666666666,
+                      0.1380711874576984
+                    ],
+                    [
+                      0.6666666666666667,
+                      0.47140452079103173
+                    ]
+                  ]
+                }
+              ]
+            },
+            "expect": "fs1:461b52a86f59fef1",
+            "note": "Make the outside-reverse fold beside the standing corner."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-13",
+            "parent": "fstep-compound-folds-on-standing-paper-10",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    1,
+                    0.049705627485
+                  ],
+                  [
+                    0.88,
+                    0
+                  ]
+                ]
+              },
+              "moving": [
+                0.666666666667,
+                0.138071187458
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.6666666666666666,
+                0.1380711874576984
+              ]
+            },
+            "expect": "fs1:1b2bcf990b12499c",
+            "note": "Raise the working panel to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-14",
+            "parent": "fstep-compound-folds-on-standing-paper-13",
+            "op": {
+              "kind": "outside-reverse",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.42921455880945036,
+                    0.019377632667442635
+                  ],
+                  [
+                    0.466343234540864,
+                    0.16470987767326217
+                  ]
+                ]
+              },
+              "moving": [
+                0.05656854249492381,
+                0.01414213562373096
+              ],
+              "seed": {
+                "scope": "depth",
+                "at": [
+                  0.05656854249492381,
+                  0.01414213562373096
+                ],
+                "layers": 1
+              },
+              "plane": {
+                "on": [
+                  0.72,
+                  0.115979797464
+                ],
+                "seen": "front"
+              }
+            },
+            "choices": {
+              "opening": [
+                {
+                  "upper": [
+                    [
+                      0.6666666666666666,
+                      0.1380711874576984
+                    ],
+                    [
+                      0.6666666666666667,
+                      0.47140452079103173
+                    ]
+                  ]
+                }
+              ]
+            },
+            "expect": "fs1:cbfd65707d481a35",
+            "note": "Make the outside-reverse fold on the upright panel."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-15",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      0,
+                      1
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      0,
+                      0
+                    ]
+                  }
+                ]
+              },
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0,
+                  1
+                ],
+                "d": 0.5
+              }
+            },
+            "expect": "fs1:c98c1a53f96922f8",
+            "note": "Valley fold tool (V), Axiom 2: point onto point. Click the top-left corner, then the bottom-left corner; press Enter. The book fold: a strip of two layers, the fold along its top."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-16",
+            "parent": "fstep-compound-folds-on-standing-paper-15",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.94
+                  ],
+                  [
+                    0.12,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.04,
+                0.98
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.5,
+                0.75
+              ]
+            },
+            "expect": "fs1:1f5942c86cb6b695",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-17",
+            "parent": "fstep-compound-folds-on-standing-paper-16",
+            "op": {
+              "kind": "crimp",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.5200000036674276,
+                    0.55
+                  ],
+                  [
+                    0.6800000330068467,
+                    0.95
+                  ]
+                ]
+              },
+              "second": {
+                "via": "free",
+                "through": [
+                  [
+                    0.7999999413211658,
+                    0.55
+                  ],
+                  [
+                    0.7999999413211658,
+                    0.95
+                  ]
+                ]
+              },
+              "crimp": "inside",
+              "plane": {
+                "on": [
+                  0.424,
+                  0.788
+                ],
+                "seen": "front"
+              },
+              "moving": [
+                0.7958333407827952,
+                0.7291666618913704
+              ],
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "expect": "fs1:36ccb12aebd6a2c9",
+            "note": "Make the crimp fold beside the standing corner."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-18",
+            "parent": "fstep-compound-folds-on-standing-paper-15",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.94
+                  ],
+                  [
+                    0.12,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.5,
+                0.75
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.5,
+                0.75
+              ]
+            },
+            "expect": "fs1:74e90ed1d76e3156",
+            "note": "Raise the working panel to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-19",
+            "parent": "fstep-compound-folds-on-standing-paper-18",
+            "op": {
+              "kind": "crimp",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.5200000036674276,
+                    0.55
+                  ],
+                  [
+                    0.6800000330068467,
+                    0.95
+                  ]
+                ]
+              },
+              "second": {
+                "via": "free",
+                "through": [
+                  [
+                    0.7999999413211658,
+                    0.55
+                  ],
+                  [
+                    0.7999999413211658,
+                    0.95
+                  ]
+                ]
+              },
+              "crimp": "inside",
+              "plane": {
+                "on": [
+                  0.424,
+                  0.788
+                ],
+                "seen": "front"
+              },
+              "moving": [
+                0.7958333407827952,
+                0.7291666618913704
+              ],
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "expect": "fs1:768dd8d177102c54",
+            "note": "Make the crimp fold on the upright panel."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-20",
+            "parent": "fstep-compound-folds-on-standing-paper-15",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.94
+                  ],
+                  [
+                    0.12,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.04,
+                0.98
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.5,
+                0.75
+              ]
+            },
+            "expect": "fs1:1f5942c86cb6b695",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-21",
+            "parent": "fstep-compound-folds-on-standing-paper-20",
+            "op": {
+              "kind": "crimp",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.6800000183371355,
+                    0.55
+                  ],
+                  [
+                    0.5199999889977163,
+                    0.95
+                  ]
+                ]
+              },
+              "second": {
+                "via": "free",
+                "through": [
+                  [
+                    0.7999999413211658,
+                    0.55
+                  ],
+                  [
+                    0.7999999413211658,
+                    0.95
+                  ]
+                ]
+              },
+              "crimp": "outside",
+              "plane": {
+                "on": [
+                  0.424,
+                  0.788
+                ],
+                "seen": "front"
+              },
+              "moving": [
+                0.7958333336007493,
+                0.770833337344582
+              ],
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "expect": "fs1:8ff3d2e0083dedd3",
+            "note": "Make the crimp fold beside the standing corner."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-22",
+            "parent": "fstep-compound-folds-on-standing-paper-15",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.94
+                  ],
+                  [
+                    0.12,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.5,
+                0.75
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.5,
+                0.75
+              ]
+            },
+            "expect": "fs1:74e90ed1d76e3156",
+            "note": "Raise the working panel to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-23",
+            "parent": "fstep-compound-folds-on-standing-paper-22",
+            "op": {
+              "kind": "crimp",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.6800000183371355,
+                    0.55
+                  ],
+                  [
+                    0.5199999889977163,
+                    0.95
+                  ]
+                ]
+              },
+              "second": {
+                "via": "free",
+                "through": [
+                  [
+                    0.7999999413211658,
+                    0.55
+                  ],
+                  [
+                    0.7999999413211658,
+                    0.95
+                  ]
+                ]
+              },
+              "crimp": "outside",
+              "plane": {
+                "on": [
+                  0.424,
+                  0.788
+                ],
+                "seen": "front"
+              },
+              "moving": [
+                0.7958333336007493,
+                0.770833337344582
+              ],
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "expect": "fs1:187576078b69bd9e",
+            "note": "Make the crimp fold on the upright panel."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-24",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      1
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      0,
+                      0
+                    ]
+                  }
+                ]
+              },
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.7071067811865475,
+                  0.7071067811865475
+                ],
+                "d": 0.7071067811865475
+              }
+            },
+            "expect": "fs1:e0afaec7d6c7cfa6",
+            "note": "Valley fold tool (V), Axiom 2: point onto point. Click the top-right corner, then the bottom-left corner; press Enter. The square folds in half along its diagonal."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-25",
+            "parent": "fstep-compound-folds-on-standing-paper-24",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      0
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      0,
+                      1
+                    ]
+                  }
+                ]
+              },
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.7071067811865475,
+                  -0.7071067811865475
+                ],
+                "d": 0
+              }
+            },
+            "expect": "fs1:fafa43c84fe12609",
+            "note": "Valley fold, Axiom 2 again. Click the triangle’s bottom-right corner, then its top-left corner; press Enter. The triangle folds in half: four layers."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-26",
+            "parent": "fstep-compound-folds-on-standing-paper-25",
+            "op": {
+              "kind": "squash",
+              "flap": [
+                0.49999999999999967,
+                0.09999995599087405
+              ],
+              "direction": "valley"
+            },
+            "expect": "fs1:08cce08a1cde7b1d",
+            "note": "Squash fold tool. Click anywhere on the top flap (the two layers that just folded over); its spine lands on the hinge line by default. Press Enter: the flap opens and presses flat into a square."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-27",
+            "parent": "fstep-compound-folds-on-standing-paper-26",
+            "op": {
+              "kind": "turn",
+              "axis": "vertical"
+            },
+            "expect": "fs1:f3988ac3e7345fae",
+            "note": "Turn over (Model group on the rail)."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-28",
+            "parent": "fstep-compound-folds-on-standing-paper-27",
+            "op": {
+              "kind": "squash",
+              "flap": [
+                0.09629426024596952,
+                0.7078284734910991
+              ],
+              "direction": "valley"
+            },
+            "expect": "fs1:6764a7961af48aad",
+            "note": "Squash fold. Click the flap now on top and press Enter: the preliminary base."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-29",
+            "parent": "fstep-compound-folds-on-standing-paper-28",
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "axiom",
+                "axiom": 3,
+                "inputs": [
+                  {
+                    "kind": "edge",
+                    "a": [
+                      0,
+                      1
+                    ],
+                    "b": [
+                      0,
+                      0.5
+                    ]
+                  },
+                  {
+                    "kind": "edge",
+                    "a": [
+                      0.5,
+                      0.5
+                    ],
+                    "b": [
+                      0,
+                      1
+                    ]
+                  }
+                ]
+              },
+              "direction": "valley",
+              "seed": {
+                "scope": "flaps",
+                "at": [
+                  [
+                    0.06903559372884942,
+                    0.33333333333333287
+                  ]
+                ]
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.38268343236509067,
+                  -0.9238795325112864
+                ],
+                "d": 4.600608404473753e-16
+              }
+            },
+            "expect": "fs1:5d5e573206d6770b",
+            "note": "Precrease tool (P), Axiom 3: edge onto edge. Click the bottom edge (the flap’s lower edge, a raw edge), then the diagonal crease in the middle (the centre line). Under Layers click the Flap 2 chip so only the top flap (Flap 1) folds. Press Enter: the first kite crease."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-30",
+            "parent": "fstep-compound-folds-on-standing-paper-29",
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "axiom",
+                "axiom": 3,
+                "inputs": [
+                  {
+                    "kind": "edge",
+                    "a": [
+                      0.5000000000000002,
+                      1
+                    ],
+                    "b": [
+                      0,
+                      1
+                    ]
+                  },
+                  {
+                    "kind": "edge",
+                    "a": [
+                      0.5,
+                      0.5
+                    ],
+                    "b": [
+                      0,
+                      1
+                    ]
+                  }
+                ]
+              },
+              "direction": "valley",
+              "seed": {
+                "scope": "flaps",
+                "at": [
+                  [
+                    0.6666666666666663,
+                    0.9309644062711501
+                  ]
+                ]
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.923879532511287,
+                  -0.38268343236508906
+                ],
+                "d": 7.004001889352352e-16
+              }
+            },
+            "expect": "fs1:12ddb4b4760cd33f",
+            "note": "Precrease, Axiom 3. Click the right edge, then the centre line; leave out Flap 2 again; press Enter: the second kite crease."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-31",
+            "parent": "fstep-compound-folds-on-standing-paper-30",
+            "op": {
+              "kind": "petal",
+              "ends": [
+                [
+                  0.2071067811865481,
+                  0.5
+                ],
+                [
+                  0.5000000000000001,
+                  0.7928932188134531
+                ]
+              ],
+              "petal": [
+                0.19999996289656102,
+                0.7400000667861883
+              ],
+              "direction": "valley"
+            },
+            "expect": "fs1:50f7fea679a8ee51",
+            "note": "Petal fold tool. Under Hinge choose Two endpoints. Click where the first kite crease meets the left edge, then where the second meets the top edge: the hinge, which the fold creases through the top layer, so it needs no precrease. Then click the kite between the two kite creases below it, the part that lifts: it lights up under the pointer. Direction Valley; press Enter. The flap lifts along the hinge as its sides fold in along the kite creases."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-32",
+            "parent": "fstep-compound-folds-on-standing-paper-31",
+            "op": {
+              "kind": "turn",
+              "axis": "vertical"
+            },
+            "expect": "fs1:589803ff504a8822",
+            "note": "Turn over (Model group on the rail): the other flap comes on top."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-33",
+            "parent": "fstep-compound-folds-on-standing-paper-32",
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "axiom",
+                "axiom": 3,
+                "inputs": [
+                  {
+                    "kind": "edge",
+                    "a": [
+                      0.5000000000000001,
+                      0
+                    ],
+                    "b": [
+                      1,
+                      0
+                    ]
+                  },
+                  {
+                    "kind": "edge",
+                    "a": [
+                      1,
+                      0
+                    ],
+                    "b": [
+                      0.5,
+                      0.5
+                    ]
+                  }
+                ]
+              },
+              "direction": "valley",
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.3826834323650902,
+                  -0.9238795325112866
+                ],
+                "d": 1.699455831017226e-16
+              }
+            },
+            "expect": "fs1:9aedbbcb21e524b8",
+            "note": "Precrease, Axiom 3. Click the bottom edge, then the centre line, and press Enter. Only the top flap lies at this line, so every layer listed folds: a kite crease on this side."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-34",
+            "parent": "fstep-compound-folds-on-standing-paper-33",
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "axiom",
+                "axiom": 3,
+                "inputs": [
+                  {
+                    "kind": "edge",
+                    "a": [
+                      1,
+                      0
+                    ],
+                    "b": [
+                      1,
+                      0.5000000000000001
+                    ]
+                  },
+                  {
+                    "kind": "edge",
+                    "a": [
+                      1,
+                      0
+                    ],
+                    "b": [
+                      0.5,
+                      0.5
+                    ]
+                  }
+                ]
+              },
+              "direction": "valley",
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.923879532511287,
+                  -0.38268343236508934
+                ],
+                "d": 4.102849315895826e-16
+              }
+            },
+            "expect": "fs1:d2b87ce38c095d8a",
+            "note": "Precrease, Axiom 3. Click the left edge, then the centre line, and press Enter: the other kite crease."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-35",
+            "parent": "fstep-compound-folds-on-standing-paper-34",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.94
+                  ],
+                  [
+                    0.024852813742,
+                    0.94
+                  ]
+                ]
+              },
+              "moving": [
+                0.008284271247,
+                0.96
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.06903559372884936,
+                0.3333333333333333
+              ]
+            },
+            "expect": "fs1:d7855e9df92f2a30",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-36",
+            "parent": "fstep-compound-folds-on-standing-paper-35",
+            "op": {
+              "kind": "petal",
+              "ends": [
+                [
+                  0.792893218813453,
+                  0.5000000000000001
+                ],
+                [
+                  0.2071067811865481,
+                  0.5
+                ]
+              ],
+              "petal": [
+                0.7399999740275929,
+                0.19999996289656147
+              ],
+              "direction": "valley",
+              "plane": {
+                "on": [
+                  0.069035593729,
+                  0.333333333333
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:94f6bba8dbb89ecb",
+            "note": "Make the petal fold beside the standing corner."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-37",
+            "parent": "fstep-compound-folds-on-standing-paper-34",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.94
+                  ],
+                  [
+                    0.024852813742,
+                    0.94
+                  ]
+                ]
+              },
+              "moving": [
+                0.069035593729,
+                0.666666666667
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.06903559372884936,
+                0.3333333333333333
+              ]
+            },
+            "expect": "fs1:bf1f09cd2838e2e0",
+            "note": "Raise the working panel to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-38",
+            "parent": "fstep-compound-folds-on-standing-paper-37",
+            "op": {
+              "kind": "petal",
+              "ends": [
+                [
+                  0.792893218813453,
+                  0.5000000000000001
+                ],
+                [
+                  0.2071067811865481,
+                  0.5
+                ]
+              ],
+              "petal": [
+                0.7399999740275929,
+                0.19999996289656147
+              ],
+              "direction": "valley",
+              "plane": {
+                "on": [
+                  0.069035593729,
+                  0.333333333333
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:2b053c08c985d4e3",
+            "note": "Make the petal fold on the upright panel."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-39",
+            "parent": null,
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    1
+                  ]
+                ]
+              },
+              "direction": "valley",
+              "moving": [
+                0.9,
+                0.1
+              ],
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "expect": "fs1:90e1e44c76b3127f",
+            "note": "Precrease the diagonal from the bottom left corner to the top right."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-40",
+            "parent": "fstep-compound-folds-on-standing-paper-39",
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    0.41421356237309515
+                  ]
+                ]
+              },
+              "direction": "valley",
+              "moving": [
+                0.9,
+                0.05
+              ],
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "expect": "fs1:7bcb10af689754f8",
+            "note": "Precrease the bisector of the bottom left corner below the diagonal."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-41",
+            "parent": "fstep-compound-folds-on-standing-paper-40",
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    0.5857864376269049,
+                    0
+                  ]
+                ]
+              },
+              "direction": "valley",
+              "moving": [
+                0.95,
+                0.1
+              ],
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "expect": "fs1:3a81cc7d9b74a558",
+            "note": "Precrease the bisector of the top right corner below the diagonal."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-42",
+            "parent": "fstep-compound-folds-on-standing-paper-41",
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    0.41421356237309515,
+                    1
+                  ]
+                ]
+              },
+              "direction": "valley",
+              "moving": [
+                0.05,
+                0.9
+              ],
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "expect": "fs1:2762330ca34d052d",
+            "note": "Precrease the bisector of the bottom left corner above the diagonal."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-43",
+            "parent": "fstep-compound-folds-on-standing-paper-42",
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    0.5857864376269049
+                  ]
+                ]
+              },
+              "direction": "valley",
+              "moving": [
+                0.1,
+                0.95
+              ],
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "expect": "fs1:d958039e2c19d6dd",
+            "note": "Precrease the bisector of the top right corner above the diagonal."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-44",
+            "parent": "fstep-compound-folds-on-standing-paper-43",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.950294372515
+                  ],
+                  [
+                    0.049705627485,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.016568542495,
+                0.983431457505
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.8232233047033631,
+                0.17677669529663692
+              ]
+            },
+            "expect": "fs1:c22c2ab9c041c276",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-45",
+            "parent": "fstep-compound-folds-on-standing-paper-44",
+            "op": {
+              "kind": "rabbit-ear",
+              "corners": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ]
+              ],
+              "emergent": [
+                1,
+                0
+              ],
+              "seed": {
+                "scope": "depth",
+                "at": [
+                  0.8,
+                  0.12
+                ],
+                "layers": 1
+              },
+              "stayer": [
+                0.2,
+                0.8
+              ],
+              "direction": "valley",
+              "plane": {
+                "on": [
+                  0.823223304703,
+                  0.176776695297
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:a4e9bdd9c4803dd8",
+            "note": "Make the rabbit-ear fold beside the standing corner."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-46",
+            "parent": "fstep-compound-folds-on-standing-paper-43",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.950294372515
+                  ],
+                  [
+                    0.049705627485,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.176776695297,
+                0.823223304703
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.8232233047033631,
+                0.17677669529663692
+              ]
+            },
+            "expect": "fs1:45811af8b235e669",
+            "note": "Raise the working panel to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-47",
+            "parent": "fstep-compound-folds-on-standing-paper-46",
+            "op": {
+              "kind": "rabbit-ear",
+              "corners": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ]
+              ],
+              "emergent": [
+                1,
+                0
+              ],
+              "seed": {
+                "scope": "depth",
+                "at": [
+                  0.8,
+                  0.12
+                ],
+                "layers": 1
+              },
+              "stayer": [
+                0.2,
+                0.8
+              ],
+              "direction": "valley",
+              "plane": {
+                "on": [
+                  0.823223304703,
+                  0.176776695297
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:7a69b431bb637cee",
+            "note": "Make the rabbit-ear fold on the upright panel."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-48",
+            "parent": null,
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      0,
+                      1
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      0
+                    ]
+                  }
+                ]
+              },
+              "direction": "valley",
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.7071067811865475,
+                  -0.7071067811865475
+                ],
+                "d": 0
+              }
+            },
+            "expect": "fs1:90e1e44c76b3127f",
+            "note": "Precrease tool (P), Axiom 2: point onto point. Click the top-left corner, then the bottom-right corner; press Enter. The diagonal from the bottom-left corner to the top-right corner: the line the edge will land on."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-49",
+            "parent": "fstep-compound-folds-on-standing-paper-48",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.88
+                  ],
+                  [
+                    0.12,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.04,
+                0.96
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.3333333333333333,
+                0.6666666666666666
+              ]
+            },
+            "expect": "fs1:9512e5ade69c4802",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-50",
+            "parent": "fstep-compound-folds-on-standing-paper-49",
+            "op": {
+              "kind": "swivel",
+              "via": "edge",
+              "pivot": [
+                0.8000000050243318,
+                0.2999999966504485
+              ],
+              "edge": [
+                0.5,
+                0
+              ],
+              "target": {
+                "via": "crease",
+                "at": [
+                  0.5,
+                  0.5
+                ]
+              },
+              "seed": {
+                "scope": "all"
+              },
+              "direction": "valley",
+              "plane": {
+                "on": [
+                  0.666666666667,
+                  0.333333333333
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:b878b185727aff4e",
+            "note": "Make the swivel fold beside the standing corner."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-51",
+            "parent": "fstep-compound-folds-on-standing-paper-48",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.88
+                  ],
+                  [
+                    0.12,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.333333333333,
+                0.666666666667
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.3333333333333333,
+                0.6666666666666666
+              ]
+            },
+            "expect": "fs1:a04f3a8ad7407fcf",
+            "note": "Raise the working panel to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-52",
+            "parent": "fstep-compound-folds-on-standing-paper-51",
+            "op": {
+              "kind": "swivel",
+              "via": "edge",
+              "pivot": [
+                0.8000000050243318,
+                0.2999999966504485
+              ],
+              "edge": [
+                0.5,
+                0
+              ],
+              "target": {
+                "via": "crease",
+                "at": [
+                  0.5,
+                  0.5
+                ]
+              },
+              "seed": {
+                "scope": "all"
+              },
+              "direction": "valley",
+              "plane": {
+                "on": [
+                  0.666666666667,
+                  0.333333333333
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:98d4de7232f7c443",
+            "note": "Make the swivel fold on the upright panel."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-53",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      0,
+                      0
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      1
+                    ]
+                  }
+                ]
+              },
+              "moving": [
+                0.6666666666666666,
+                0.6666666666666666
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.7071067811865475,
+                  0.7071067811865475
+                ],
+                "d": 0.7071067811865475
+              }
+            },
+            "expect": "fs1:e0afaec7d6c7cfa6",
+            "note": "Valley fold (V), Axiom 2: point onto point. Click the bottom-left corner, then the top-right corner; press Enter. The square folds on its diagonal."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-54",
+            "parent": "fstep-compound-folds-on-standing-paper-53",
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      0
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      0,
+                      1
+                    ]
+                  }
+                ]
+              },
+              "direction": "valley",
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.7071067811865475,
+                  -0.7071067811865475
+                ],
+                "d": 0
+              }
+            },
+            "expect": "fs1:0b8b59a42ab47d8d",
+            "note": "Precrease (P), Axiom 2. Click the bottom-right corner, then the top-left corner; press Enter: the other diagonal, creased and unfolded."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-55",
+            "parent": "fstep-compound-folds-on-standing-paper-54",
+            "op": {
+              "kind": "inside-reverse",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      0
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      1
+                    ]
+                  }
+                ]
+              },
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  1,
+                  -2.2204460492503136e-16
+                ],
+                "d": 0.5000000000000001
+              }
+            },
+            "expect": "fs1:018120ab8e2a3d4c",
+            "note": "Inside reverse fold, Axiom 2. Click the triangle’s bottom-right corner, then its right-angled corner (bottom left): the corner folds in between the layers onto it; press Enter."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-56",
+            "parent": "fstep-compound-folds-on-standing-paper-55",
+            "op": {
+              "kind": "inside-reverse",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      0,
+                      1
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      1
+                    ]
+                  }
+                ]
+              },
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  2.2204460492503136e-16,
+                  -1
+                ],
+                "d": -0.5000000000000001
+              }
+            },
+            "expect": "fs1:2a1415320fc4d2d7",
+            "note": "Inside reverse fold, Axiom 2. Click the top corner, then the right-angled corner (bottom left); press Enter. This is the preliminary base, its closed point the sheet’s centre."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-57",
+            "parent": "fstep-compound-folds-on-standing-paper-56",
+            "op": {
+              "kind": "rotate",
+              "rotate": {
+                "amount": "eighth",
+                "direction": "ccw"
+              }
+            },
+            "expect": "fs1:f2d3e14b3bf010d4",
+            "note": "Rotate: 1/8 of a turn counter-clockwise, so the open corner points down."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-58",
+            "parent": "fstep-compound-folds-on-standing-paper-57",
+            "op": {
+              "kind": "squash",
+              "flap": [
+                0.8521078475219173,
+                0.5697560410122267
+              ],
+              "direction": "valley"
+            },
+            "expect": "fs1:ac25478bd59c8cfc",
+            "note": "Squash fold. Click the front flap on the right; press Enter: the flap opens into a kite on the centre line."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-59",
+            "parent": "fstep-compound-folds-on-standing-paper-58",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.56,
+                    0
+                  ],
+                  [
+                    0.5,
+                    0.06
+                  ]
+                ]
+              },
+              "moving": [
+                0.52,
+                0.02
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.6666666666666666,
+                0.16666666666666666
+              ]
+            },
+            "expect": "fs1:5a8eb39723561d22",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-60",
+            "parent": "fstep-compound-folds-on-standing-paper-59",
+            "op": {
+              "kind": "swivel",
+              "via": "edge",
+              "fold": [
+                0.7250000003221826,
+                0.5931980516673988
+              ],
+              "edge": [
+                1,
+                0.8535533905932738
+              ],
+              "target": {
+                "via": "crease",
+                "at": [
+                  0.75,
+                  0.5000000000000001
+                ]
+              },
+              "direction": "valley",
+              "plane": {
+                "on": [
+                  0.333333333333,
+                  0.833333333333
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:3fcd67dcf975b155",
+            "note": "Make the swivel fold beside the standing corner."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-61",
+            "parent": "fstep-compound-folds-on-standing-paper-58",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.56,
+                    0
+                  ],
+                  [
+                    0.5,
+                    0.06
+                  ]
+                ]
+              },
+              "moving": [
+                0.666666666667,
+                0.166666666667
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.6666666666666666,
+                0.16666666666666666
+              ]
+            },
+            "expect": "fs1:dcfac1e59224d9cc",
+            "note": "Raise the working panel to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-62",
+            "parent": "fstep-compound-folds-on-standing-paper-61",
+            "op": {
+              "kind": "swivel",
+              "via": "edge",
+              "fold": [
+                0.7250000003221826,
+                0.5931980516673988
+              ],
+              "edge": [
+                1,
+                0.8535533905932738
+              ],
+              "target": {
+                "via": "crease",
+                "at": [
+                  0.75,
+                  0.5000000000000001
+                ]
+              },
+              "direction": "valley",
+              "plane": {
+                "on": [
+                  0.333333333333,
+                  0.833333333333
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:7bf611ce678b4a6b",
+            "note": "Make the swivel fold on the upright panel."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-63",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      0,
+                      0
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      1
+                    ]
+                  }
+                ]
+              },
+              "moving": [
+                0.6666666666666666,
+                0.6666666666666666
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.7071067811865475,
+                  0.7071067811865475
+                ],
+                "d": 0.7071067811865475
+              }
+            },
+            "expect": "fs1:e0afaec7d6c7cfa6",
+            "note": "Valley fold (V), Axiom 2: point onto point. Click the bottom-left corner, then the top-right corner; press Enter. The square folds on its diagonal."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-64",
+            "parent": "fstep-compound-folds-on-standing-paper-63",
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      0
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      0,
+                      1
+                    ]
+                  }
+                ]
+              },
+              "direction": "valley",
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  0.7071067811865475,
+                  -0.7071067811865475
+                ],
+                "d": 0
+              }
+            },
+            "expect": "fs1:0b8b59a42ab47d8d",
+            "note": "Precrease (P), Axiom 2. Click the bottom-right corner, then the top-left corner; press Enter: the other diagonal, creased and unfolded."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-65",
+            "parent": "fstep-compound-folds-on-standing-paper-64",
+            "op": {
+              "kind": "inside-reverse",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      0
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      1
+                    ]
+                  }
+                ]
+              },
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  1,
+                  -2.2204460492503136e-16
+                ],
+                "d": 0.5000000000000001
+              }
+            },
+            "expect": "fs1:018120ab8e2a3d4c",
+            "note": "Inside reverse fold, Axiom 2. Click the triangle’s bottom-right corner, then its right-angled corner (bottom left): the corner folds in between the layers onto it; press Enter."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-66",
+            "parent": "fstep-compound-folds-on-standing-paper-65",
+            "op": {
+              "kind": "inside-reverse",
+              "line": {
+                "via": "axiom",
+                "axiom": 2,
+                "inputs": [
+                  {
+                    "kind": "point",
+                    "at": [
+                      0,
+                      1
+                    ]
+                  },
+                  {
+                    "kind": "point",
+                    "at": [
+                      1,
+                      1
+                    ]
+                  }
+                ]
+              },
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "choices": {
+              "root": {
+                "n": [
+                  2.2204460492503136e-16,
+                  -1
+                ],
+                "d": -0.5000000000000001
+              }
+            },
+            "expect": "fs1:2a1415320fc4d2d7",
+            "note": "Inside reverse fold, Axiom 2. Click the top corner, then the right-angled corner (bottom left); press Enter. This is the preliminary base, its closed point the sheet’s centre."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-67",
+            "parent": "fstep-compound-folds-on-standing-paper-66",
+            "op": {
+              "kind": "rotate",
+              "rotate": {
+                "amount": "eighth",
+                "direction": "ccw"
+              }
+            },
+            "expect": "fs1:f2d3e14b3bf010d4",
+            "note": "Rotate: 1/8 of a turn counter-clockwise, so the open corner points down."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-68",
+            "parent": "fstep-compound-folds-on-standing-paper-67",
+            "op": {
+              "kind": "squash",
+              "flap": [
+                0.8521078475219173,
+                0.5697560410122267
+              ],
+              "direction": "valley"
+            },
+            "expect": "fs1:ac25478bd59c8cfc",
+            "note": "Squash fold. Click the front flap on the right; press Enter: the flap opens into a kite on the centre line."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-69",
+            "parent": "fstep-compound-folds-on-standing-paper-68",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.56,
+                    0
+                  ],
+                  [
+                    0.5,
+                    0.06
+                  ]
+                ]
+              },
+              "moving": [
+                0.52,
+                0.02
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.6666666666666666,
+                0.16666666666666666
+              ]
+            },
+            "expect": "fs1:5a8eb39723561d22",
+            "note": "Raise the small corner to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-70",
+            "parent": "fstep-compound-folds-on-standing-paper-69",
+            "op": {
+              "kind": "swivel",
+              "via": "edge",
+              "fold": [
+                0.7250000576606127,
+                0.5931980754177543
+              ],
+              "edge": [
+                1,
+                0.8535533905932738
+              ],
+              "target": {
+                "via": "crease",
+                "at": [
+                  0.75,
+                  0.5000000000000001
+                ]
+              },
+              "direction": "valley",
+              "swivel": "inside",
+              "plane": {
+                "on": [
+                  0.333333333333,
+                  0.833333333333
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:05f33857a253019e",
+            "note": "Make the swivel fold beside the standing corner."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-71",
+            "parent": "fstep-compound-folds-on-standing-paper-68",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.56,
+                    0
+                  ],
+                  [
+                    0.5,
+                    0.06
+                  ]
+                ]
+              },
+              "moving": [
+                0.666666666667,
+                0.166666666667
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.6666666666666666,
+                0.16666666666666666
+              ]
+            },
+            "expect": "fs1:dcfac1e59224d9cc",
+            "note": "Raise the working panel to 90°."
+          },
+          {
+            "id": "fstep-compound-folds-on-standing-paper-72",
+            "parent": "fstep-compound-folds-on-standing-paper-71",
+            "op": {
+              "kind": "swivel",
+              "via": "edge",
+              "fold": [
+                0.7250000576606127,
+                0.5931980754177543
+              ],
+              "edge": [
+                1,
+                0.8535533905932738
+              ],
+              "target": {
+                "via": "crease",
+                "at": [
+                  0.75,
+                  0.5000000000000001
+                ]
+              },
+              "direction": "valley",
+              "swivel": "inside",
+              "plane": {
+                "on": [
+                  0.333333333333,
+                  0.833333333333
+                ],
+                "seen": "front"
+              }
+            },
+            "expect": "fs1:885f46a583288428",
+            "note": "Make the swivel fold on the upright panel."
+          }
+        ]
+      }
+    ],
+    "viewState": {
+      "fold": {
+        "v": 1,
+        "sequenceId": "fold-compound-folds-on-standing-paper",
+        "cursor": "fstep-compound-folds-on-standing-paper-72"
+      }
+    }
+  },
+  "artifacts": {},
+  "extensions": {}
+}

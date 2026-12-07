@@ -25,4 +25,3 @@ export function foldCardPictureSource(
   if (!state) return null;
   return { state, key: fingerprint ?? foldCardHandleKey(state), spread };
 }
-

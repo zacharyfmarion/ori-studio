@@ -74,7 +74,9 @@ export function StartScreen({
           <div className="start-screen__copy">
             {/* eslint-disable-next-line i18next/no-literal-string -- brand name, never translated */}
             <span className="start-screen__eyebrow">Ori Studio</span>
-            <h1 id="start-screen-title">{t('dialogs:startScreen.title', 'Start a new origami workspace')}</h1>
+            <h1 id="start-screen-title">
+              {t('dialogs:startScreen.title', 'Start a new origami workspace')}
+            </h1>
             <p>
               {t(
                 'dialogs:startScreen.description',
@@ -159,12 +161,7 @@ interface StartActionProps {
 
 function StartAction({ title, description, icon, disabled, onClick }: StartActionProps) {
   return (
-    <button
-      type="button"
-      className="start-action"
-      disabled={disabled}
-      onClick={onClick}
-    >
+    <button type="button" className="start-action" disabled={disabled} onClick={onClick}>
       <span className="start-action__icon">{icon}</span>
       <span className="start-action__text">
         <span className="start-action__title">{title}</span>

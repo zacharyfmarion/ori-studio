@@ -28,7 +28,11 @@
  * Pure: no store, no kernel, no engine.
  */
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
-import type { LayerOrderFace, LayerOrderPair, LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
+import type {
+  LayerOrderFace,
+  LayerOrderPair,
+  LayerOrderRecord,
+} from '../../lib/layerOrder/layerOrderRecord';
 import { ringArea, ringCentroid } from '../../layer-order/panes/layerPaneFigure';
 
 /** `relations` as a fold holding a face across the paper from the old one takes them: every pair swapped. */
@@ -77,7 +81,8 @@ export function shownOrderRecord(
     });
     const centroid = ring.length >= 3 ? ringCentroid(ring) : null;
     const area = ringArea(ring);
-    const index = centroid && area > 0 ? faces.push({ at: [centroid.x, centroid.y], area }) - 1 : -1;
+    const index =
+      centroid && area > 0 ? faces.push({ at: [centroid.x, centroid.y], area }) - 1 : -1;
     named.set(face, index);
     return index;
   };

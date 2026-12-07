@@ -77,7 +77,10 @@ export interface DialogShortcutOptions {
  * so a key and the menu bar's Undo take one route to the dialog's history: the
  * guard in `handleMenuAction`.
  */
-export function handleDialogShortcutKeyDown(event: KeyboardEvent, options: DialogShortcutOptions): boolean {
+export function handleDialogShortcutKeyDown(
+  event: KeyboardEvent,
+  options: DialogShortcutOptions
+): boolean {
   const root = topmostModalDialog();
   if (!root || !histories.has(root)) return false;
   return handleShortcutKeyDown(event, {

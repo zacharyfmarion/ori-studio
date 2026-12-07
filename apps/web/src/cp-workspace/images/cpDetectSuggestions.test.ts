@@ -5,8 +5,10 @@ const reportError = vi.fn();
 vi.mock('../../analytics', () => ({ track: (...args: unknown[]) => track(...args) }));
 vi.mock('../../monitoring', () => ({ reportError: (...args: unknown[]) => reportError(...args) }));
 vi.mock('../../store/workspaceStore/cpDetectRuntime', () => ({
-  getCpDetectClient: async () => ({ creasePatternLikelihood: async () => ({ score: 0, likely: false }) }),
-  whileCpDetectClientAlive: <T,>(pending: Promise<T>) => pending,
+  getCpDetectClient: async () => ({
+    creasePatternLikelihood: async () => ({ score: 0, likely: false }),
+  }),
+  whileCpDetectClientAlive: <T>(pending: Promise<T>) => pending,
 }));
 
 import { useCpDetectSuggestionStore } from './cpDetectSuggestionStore';
@@ -58,7 +60,10 @@ describe('noteAddedCanvasImage', () => {
   });
 
   it('records an unlikely verdict without offering', async () => {
-    await noteAddedCanvasImage(image, deps({ score: vi.fn(async () => ({ score: 0.2, likely: false })) }));
+    await noteAddedCanvasImage(
+      image,
+      deps({ score: vi.fn(async () => ({ score: 0.2, likely: false })) })
+    );
     expect(useCpDetectSuggestionStore.getState().suggestions['image-1'].likely).toBe(false);
     expect(track).toHaveBeenCalledTimes(1);
     expect(track.mock.calls[0][0]).toBe('cp detect image scored');

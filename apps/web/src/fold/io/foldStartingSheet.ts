@@ -34,16 +34,33 @@ import type { FoldFoundSheet, FoldSheetFound } from '../engine/foldEngineIoWire'
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
 import type { FoldSession } from '../session/foldSession';
 import type { FoldImportRequest, FoldProjectCpImport } from './foldImportFlow';
-import { unreadFileCode, type FoldImportLocalCode, type FoldImportRefusal } from './foldImportRefusal';
+import {
+  unreadFileCode,
+  type FoldImportLocalCode,
+  type FoldImportRefusal,
+} from './foldImportRefusal';
 import { foldCursorReady } from './foldSessionWaits';
 
 export type FoldStartingSheetState =
   | { readonly phase: 'idle' }
   | { readonly phase: 'working'; readonly request: FoldImportRequest }
-  | { readonly phase: 'refused'; readonly request: FoldImportRequest; readonly refusal: FoldImportRefusal }
-  | { readonly phase: 'failed'; readonly request: FoldImportRequest; readonly error: WasmErrorEnvelope }
+  | {
+      readonly phase: 'refused';
+      readonly request: FoldImportRequest;
+      readonly refusal: FoldImportRefusal;
+    }
+  | {
+      readonly phase: 'failed';
+      readonly request: FoldImportRequest;
+      readonly error: WasmErrorEnvelope;
+    }
   /** The sheet is the sequence's now (`changed` false when it already was). */
-  | { readonly phase: 'done'; readonly request: FoldImportRequest; readonly shape: FoldPaperShape; readonly changed: boolean };
+  | {
+      readonly phase: 'done';
+      readonly request: FoldImportRequest;
+      readonly shape: FoldPaperShape;
+      readonly changed: boolean;
+    };
 
 export interface FoldStartingSheetOptions {
   session: FoldSession;
@@ -68,7 +85,9 @@ export interface FoldStartingSheetFlow {
  * The document's shape for the engine's sheet, or why it cannot hold it: a
  * polygon with fewer or more corners than the document keeps.
  */
-export function foldStartingShape(found: FoldFoundSheet): FoldPaperShape | { refused: FoldImportLocalCode; sides: number } {
+export function foldStartingShape(
+  found: FoldFoundSheet
+): FoldPaperShape | { refused: FoldImportLocalCode; sides: number } {
   switch (found.shape) {
     case 'square':
       return { kind: 'square' };
@@ -76,7 +95,8 @@ export function foldStartingShape(found: FoldFoundSheet): FoldPaperShape | { ref
       return rectangleShape(found.width, found.height) ?? { refused: 'sheet_not_convex', sides: 4 };
     case 'polygon': {
       const sides = found.points.length;
-      if (sides < FOLD_POLYGON_MIN_SIDES || sides > FOLD_POLYGON_MAX_SIDES) return { refused: 'sheet_sides', sides };
+      if (sides < FOLD_POLYGON_MIN_SIDES || sides > FOLD_POLYGON_MAX_SIDES)
+        return { refused: 'sheet_sides', sides };
       return { kind: 'polygon', points: found.points.map(([x, y]) => [x, y] as const) };
     }
   }
@@ -120,7 +140,11 @@ export function createFoldStartingSheetFlow({
   let ticket = 0;
   let disposed = false;
 
-  const local = (request: FoldImportRequest, code: FoldImportLocalCode, sides?: number): FoldStartingSheetState => ({
+  const local = (
+    request: FoldImportRequest,
+    code: FoldImportLocalCode,
+    sides?: number
+  ): FoldStartingSheetState => ({
     phase: 'refused',
     request,
     refusal: {
@@ -145,18 +169,25 @@ export function createFoldStartingSheetFlow({
       return;
     }
     try {
-      const project = request.kind === 'project-cp' ? await projectCp?.(undefined, request.region) : undefined;
+      const project =
+        request.kind === 'project-cp' ? await projectCp?.(undefined, request.region) : undefined;
       if (mine !== ticket) return;
       const source = request.kind === 'project-cp' ? project?.source : request.source;
       if (!source) {
-        store.setState(local(request, request.kind === 'project-cp' ? 'no_project_cp' : 'unsupported_file'), true);
+        store.setState(
+          local(request, request.kind === 'project-cp' ? 'no_project_cp' : 'unsupported_file'),
+          true
+        );
         return;
       }
       // Any landed state carries the call: the sheet's, which every sequence has.
       const where = await foldCursorReady(session, null);
       if (mine !== ticket) return;
       if (where.status !== 'ready') {
-        store.setState(local(request, where.reason === 'read-only' ? 'read_only' : 'no_state'), true);
+        store.setState(
+          local(request, where.reason === 'read-only' ? 'read_only' : 'no_state'),
+          true
+        );
         return;
       }
       const answer = await session.withState(where.state, (engine) => engine.importSheet(source));
@@ -169,7 +200,9 @@ export function createFoldStartingSheetFlow({
       if (found.status !== 'ok') {
         const sheetCode = SHEET_REFUSALS[found.refusal.code];
         store.setState(
-          sheetCode ? local(request, sheetCode) : { phase: 'refused', request, refusal: { kind: 'engine', refused: found } },
+          sheetCode
+            ? local(request, sheetCode)
+            : { phase: 'refused', request, refusal: { kind: 'engine', refused: found } },
           true
         );
         return;
@@ -187,7 +220,10 @@ export function createFoldStartingSheetFlow({
       const envelope =
         error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
           ? { code: error.code, message: 'message' in error ? String(error.message) : error.code }
-          : { code: 'fold_import', message: error instanceof Error ? error.message : String(error) };
+          : {
+              code: 'fold_import',
+              message: error instanceof Error ? error.message : String(error),
+            };
       store.setState({ phase: 'failed', request, error: envelope }, true);
     }
   };

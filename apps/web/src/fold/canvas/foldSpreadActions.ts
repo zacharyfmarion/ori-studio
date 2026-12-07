@@ -3,7 +3,7 @@ import type { LayerSpreadToggle } from '../../cp-workspace/folded/layerSpreadCon
 export function foldAdjustSpreadAction(
   active: boolean,
   available: boolean,
-  t: TFunction,
+  t: TFunction
 ): Omit<LayerSpreadToggle, 'run'> & { label: string } {
   return {
     label: t('panels:fold.canvas.adjustSpread', 'Adjust spread'),

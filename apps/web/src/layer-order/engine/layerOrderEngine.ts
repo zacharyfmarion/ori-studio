@@ -119,7 +119,11 @@ export {
  * back), as the saved record writes them. Relative to the paper, so turning
  * the view over never changes it.
  */
-export type LayerConstraint = readonly [subject: LayerFace, object: LayerFace, sign: LayerOrderSign];
+export type LayerConstraint = readonly [
+  subject: LayerFace,
+  object: LayerFace,
+  sign: LayerOrderSign,
+];
 
 /** The verb of a constraint, as the sentence reads it from the side shown. */
 export type LayerVerb = 'in_front_of' | 'behind';
@@ -143,7 +147,11 @@ export function constraintSeen(
 }
 
 /** How a constraint reads from `side`: E5's `Constraint::verb`, the inverse of {@link constraintSeen}. */
-export function constraintVerb(constraint: LayerConstraint, side: LayerSide, objectFrontUp: boolean): LayerVerb {
+export function constraintVerb(
+  constraint: LayerConstraint,
+  side: LayerSide,
+  objectFrontUp: boolean
+): LayerVerb {
   const nearerTheFront = (constraint[2] === 1) === objectFrontUp;
   return nearerTheFront === (side === 'front') ? 'in_front_of' : 'behind';
 }
@@ -277,7 +285,10 @@ export const KEEP_TRYING_FACTOR = 4;
  * call that ran out of nodes would stop at the same node again however late
  * its deadline.
  */
-export function keepTrying(limits: LayerOrderLimits, factor: number = KEEP_TRYING_FACTOR): LayerOrderLimits {
+export function keepTrying(
+  limits: LayerOrderLimits,
+  factor: number = KEEP_TRYING_FACTOR
+): LayerOrderLimits {
   return {
     maxNodes: Math.ceil(limits.maxNodes * factor),
     fastNodes: limits.fastNodes,
@@ -306,7 +317,8 @@ export type LayerOrderRestored = Omit<LayerRestored, 'session' | 'constraints'> 
 export type LayerOrderRestoreOutcome = LayerOrderRestored | LayerRefused;
 
 /** The record to save, and its compact JSON, byte for byte `encodeLayerOrderRecord`'s. */
-export type LayerOrderSaveOutcome = { status: 'ok'; record: LayerOrderRecord; json: string } | LayerRefused;
+export type LayerOrderSaveOutcome =
+  { status: 'ok'; record: LayerOrderRecord; json: string } | LayerRefused;
 
 /**
  * One slice of the solution count: what the worker's cursor has counted so
@@ -331,14 +343,25 @@ export interface LayerOrderSessionCalls {
    * host's paper scene. `opened_on` says whether it was held whole or the
    * closest fitting order stands in for it (D19). Replaces any session open.
    */
-  openShowing(source: LayerOrderSource, relations: Uint32Array, limits: LayerOrderLimits): Promise<LayerOrderOpenOutcome>;
+  openShowing(
+    source: LayerOrderSource,
+    relations: Uint32Array,
+    limits: LayerOrderLimits
+  ): Promise<LayerOrderOpenOutcome>;
   /**
    * Open a session over `source` and restore `record` onto it, its points in
    * the crease pattern's coordinates (`paperFrame.ts`). Replaces any session open.
    */
-  restore(source: LayerOrderSource, record: LayerOrderRecord, limits: LayerOrderLimits): Promise<LayerOrderRestoreOutcome>;
+  restore(
+    source: LayerOrderSource,
+    record: LayerOrderRecord,
+    limits: LayerOrderLimits
+  ): Promise<LayerOrderRestoreOutcome>;
   /** Restore `record` again on the session open (a retry, Keep trying). */
-  restoreRecord(record: LayerOrderRecord, limits: LayerOrderLimits): Promise<LayerOrderRestoreOutcome>;
+  restoreRecord(
+    record: LayerOrderRecord,
+    limits: LayerOrderLimits
+  ): Promise<LayerOrderRestoreOutcome>;
   /** Where the order on screen came from, at the open or the last restore. */
   openedOn(): Promise<LayerOpenedOn>;
   /** The pairs still open, as {@link LayerOrderOpened.open_pairs}. */
@@ -351,13 +374,19 @@ export interface LayerOrderSessionCalls {
    */
   preview(candidate: LayerConstraint, limits: LayerOrderLimits): Promise<LayerPreviewed>;
   /** The same for any list (the dialog's rows after a clash, plus one); `cant_fit.constraints` index it. */
-  previewList(constraints: readonly LayerConstraint[], limits: LayerOrderLimits): Promise<LayerPreviewed>;
+  previewList(
+    constraints: readonly LayerConstraint[],
+    limits: LayerOrderLimits
+  ): Promise<LayerPreviewed>;
   /**
    * Make `constraints` the committed list (remove and Clear all each send
    * the whole list). A list the order on screen still fits, as any list that
    * only lost constraints does, keeps it exactly.
    */
-  commit(constraints: readonly LayerConstraint[], limits: LayerOrderLimits): Promise<LayerCommitted>;
+  commit(
+    constraints: readonly LayerConstraint[],
+    limits: LayerOrderLimits
+  ): Promise<LayerCommitted>;
   /** The order on screen, packed one bit per pair: what {@link show} puts back. */
   order(): Promise<LayerOrderBits>;
   /**
@@ -366,14 +395,22 @@ export interface LayerOrderSessionCalls {
    * does not fit the creases and the constraints; nothing changes then. A
    * solutions cursor counting the same constraints stays good.
    */
-  show(constraints: readonly LayerConstraint[], order: LayerOrderBits, limits: LayerOrderLimits): Promise<LayerShown>;
+  show(
+    constraints: readonly LayerConstraint[],
+    order: LayerOrderBits,
+    limits: LayerOrderLimits
+  ): Promise<LayerShown>;
   /**
    * Add: commit `constraints`, the list a preview checked, by that preview's
    * `token`. Adopted with no search (`adopted`, so it cannot time out) while
    * it is the session's last preview; otherwise committed by a search within
    * `limits`.
    */
-  commitPreview(token: number, constraints: readonly LayerConstraint[], limits: LayerOrderLimits): Promise<LayerCommitted>;
+  commitPreview(
+    token: number,
+    constraints: readonly LayerConstraint[],
+    limits: LayerOrderLimits
+  ): Promise<LayerCommitted>;
   /** The saved constraints the last restore did not apply, in record order. */
   carried(): Promise<LayerCarriedRow[]>;
   /**
@@ -416,7 +453,10 @@ export interface LayerOrderSolutionCalls {
    */
   explain(candidate: LayerConstraint | null, limits: LayerOrderLimits): Promise<LayerExplained>;
   /** The same for any list. */
-  explainList(constraints: readonly LayerConstraint[], limits: LayerOrderLimits): Promise<LayerExplained>;
+  explainList(
+    constraints: readonly LayerConstraint[],
+    limits: LayerOrderLimits
+  ): Promise<LayerExplained>;
   /**
    * Advance the session's solutions cursor by one slice within `limits`
    * (`LAYER_ORDER_COUNT_SLICE`, `layerOrderBudgets.ts`), starting it if there is none. Any
@@ -430,7 +470,11 @@ export interface LayerOrderSolutionCalls {
    * the cursor stays good, so the count goes on; a preview kept from before
    * is dropped (Add then commits from the stepped order).
    */
-  step(by: LayerStepBy, direction: 'next' | 'previous', limits: LayerOrderLimits): Promise<LayerStepped>;
+  step(
+    by: LayerStepBy,
+    direction: 'next' | 'previous',
+    limits: LayerOrderLimits
+  ): Promise<LayerStepped>;
 }
 
 /** What the worker exposes, and what the runtime hands its owner, guarded. */
@@ -441,7 +485,10 @@ export interface LayerOrderEngine extends LayerOrderSessionCalls, LayerOrderSolu
  * how the one worker file knows whose it is, and so whether a step also
  * counts on (`layerOrderStepsCount`, E9).
  */
-export const LAYER_ORDER_WORKER_NAMES = { dialog: 'layer-order-dialog', host: 'layer-order-host' } as const;
+export const LAYER_ORDER_WORKER_NAMES = {
+  dialog: 'layer-order-dialog',
+  host: 'layer-order-host',
+} as const;
 
 /** A worker's role, by the name it was spawned with: the dialog's, or else a host's. */
 export function layerOrderWorkerRole(name: string): keyof typeof LAYER_ORDER_WORKER_NAMES {

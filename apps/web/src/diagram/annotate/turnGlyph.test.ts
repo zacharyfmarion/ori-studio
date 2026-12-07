@@ -10,7 +10,9 @@ const box = { x: 100, y: 40, width: 56.7, height: 56.7 };
 describe('a turn’s glyph in a row read right to left', () => {
   it('mirrors a turn-over side to side about its frame’s middle, so its arrow leads on', () => {
     const ahead = paintTurnGlyph(sideToSide, box, DEFAULT_DIAGRAM_STYLE, 'turn-a')!;
-    const back = paintTurnGlyph(sideToSide, box, DEFAULT_DIAGRAM_STYLE, 'turn-a', { rightToLeft: true })!;
+    const back = paintTurnGlyph(sideToSide, box, DEFAULT_DIAGRAM_STYLE, 'turn-a', {
+      rightToLeft: true,
+    })!;
     const across = 2 * box.x + box.width;
     expect(back.markup).toBe(`<g transform="matrix(-1 0 0 1 ${across} 0)">${ahead.markup}</g>`);
     expect(back.bounds).toEqual({

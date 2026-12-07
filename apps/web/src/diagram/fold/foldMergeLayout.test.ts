@@ -27,7 +27,11 @@ describe('foldMergeLayout', () => {
 
   it('parts a run where a place is split, and offers it back', () => {
     const split = boundaryKey('c2', 'c3');
-    const layout = foldMergeLayout([CORNERS], [], (key, kind) => key !== split && starting(key, kind));
+    const layout = foldMergeLayout(
+      [CORNERS],
+      [],
+      (key, kind) => key !== split && starting(key, kind)
+    );
     expect(layout.runs).toEqual([
       { steps: ['c1', 'c2'], kind: 'mirror' },
       { steps: ['c3', 'c4'], kind: 'mirror' },
@@ -51,7 +55,10 @@ describe('foldMergeLayout', () => {
 
   it('never joins a step that repeats none of its run, whatever is asked', () => {
     // c3 repeats only c1: with c1 apart, c2–c3 cannot be one step.
-    const sparse: FoldStepGroup = { steps: ['c1', 'c2', 'c3'], related: [[], ['mirror'], ['mirror', null]] };
+    const sparse: FoldStepGroup = {
+      steps: ['c1', 'c2', 'c3'],
+      related: [[], ['mirror'], ['mirror', null]],
+    };
     const layout = foldMergeLayout([sparse], [], (key) => key !== boundaryKey('c1', 'c2'));
     expect(layout.runs).toEqual([]);
     // c2 and c3 would not be one step, so the place between them offers nothing; c1 and c2 would.
@@ -82,6 +89,14 @@ describe('diagramJoins', () => {
   });
 
   it('says nothing of steps the diagram has not drawn, or not on the path', () => {
-    expect(diagramJoins([{ step: 'gone', through: 's2', moment: 'before' }, { step: 's2', moment: 'before' }], path).size).toBe(0);
+    expect(
+      diagramJoins(
+        [
+          { step: 'gone', through: 's2', moment: 'before' },
+          { step: 's2', moment: 'before' },
+        ],
+        path
+      ).size
+    ).toBe(0);
   });
 });

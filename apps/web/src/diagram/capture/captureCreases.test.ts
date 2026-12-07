@@ -15,7 +15,12 @@ import {
   TWO_SQUARES,
   twoSquaresIndex,
 } from './capture.fixtures';
-import { chooseStepCreases, creasesMatch, followedScope, type KnownCreases } from './captureCreases';
+import {
+  chooseStepCreases,
+  creasesMatch,
+  followedScope,
+  type KnownCreases,
+} from './captureCreases';
 
 const sheets = twoSquaresIndex();
 const [left, right] = sheetRegions(sheets);
@@ -31,7 +36,9 @@ describe('chooseStepCreases, a sheet', () => {
     // The aux line is drawn, never folded, and not fingerprinted.
     expect(choice.creases.foldLineIds).toEqual(LEFT_FOLD_LINE_IDS);
     // Relative, so a move is not a change; the absolute one is kept for a step that has one from before.
-    expect(choice.creases.fingerprint).toBe(relativeCreaseFingerprint(cpLinesByIds(document, LEFT_FOLD_LINE_IDS)));
+    expect(choice.creases.fingerprint).toBe(
+      relativeCreaseFingerprint(cpLinesByIds(document, LEFT_FOLD_LINE_IDS))
+    );
     expect(choice.creases.absolute.fingerprint).toBe(
       foldedSourceFingerprint(cpLinesByIds(document, LEFT_FOLD_LINE_IDS))
     );
@@ -43,9 +50,17 @@ describe('chooseStepCreases, a sheet', () => {
   it('keeps its fingerprint through an edit to the other region, and changes it for its own', () => {
     const before = chooseStepCreases(cpDocument(), leftScope, sheets);
     // The right diagonal turns mountain: the left region is untouched.
-    const otherEdited = cpDocument(TWO_SQUARES.map((line, i) => (i === 8 ? [...line.slice(0, 4), 'Red1'] as typeof line : line)));
+    const otherEdited = cpDocument(
+      TWO_SQUARES.map((line, i) =>
+        i === 8 ? ([...line.slice(0, 4), 'Red1'] as typeof line) : line
+      )
+    );
     const after = chooseStepCreases(otherEdited, leftScope, sheets);
-    const ownEdited = cpDocument(TWO_SQUARES.map((line, i) => (i === 7 ? [...line.slice(0, 4), 'Blue2'] as typeof line : line)));
+    const ownEdited = cpDocument(
+      TWO_SQUARES.map((line, i) =>
+        i === 7 ? ([...line.slice(0, 4), 'Blue2'] as typeof line) : line
+      )
+    );
     const own = chooseStepCreases(ownEdited, leftScope, sheets);
     if (before.status !== 'found' || after.status !== 'found' || own.status !== 'found') {
       throw new Error('every choice should find the region');
@@ -87,7 +102,12 @@ describe('chooseStepCreases, after the pattern moved', () => {
 
   it('finds its sheet where it is now, its creases unchanged, by either fingerprint', () => {
     for (const drawn of [false, true]) {
-      const choice = chooseStepCreases(cpDocument(movedLines(TWO_SQUARES, dx, dy)), leftScope, movedSheets, remembered(drawn));
+      const choice = chooseStepCreases(
+        cpDocument(movedLines(TWO_SQUARES, dx, dy)),
+        leftScope,
+        movedSheets,
+        remembered(drawn)
+      );
       if (choice.status !== 'found') throw new Error('the moved square should be found');
       expect(choice.creases.sheet).toBe(movedLeft);
       expect(choice.creases.found).toBe('unchanged');
@@ -97,11 +117,17 @@ describe('chooseStepCreases, after the pattern moved', () => {
   });
 
   it('is not found where it was without what it remembers: the link being made now is to a sheet in place', () => {
-    expect(chooseStepCreases(cpDocument(movedLines(TWO_SQUARES, dx, dy)), leftScope, movedSheets).status).toBe('missing');
+    expect(
+      chooseStepCreases(cpDocument(movedLines(TWO_SQUARES, dx, dy)), leftScope, movedSheets).status
+    ).toBe('missing');
   });
 
   it('finds it changed in place, and says so', () => {
-    const recoloured = cpDocument(TWO_SQUARES.map((line, i) => (i === 7 ? ([...line.slice(0, 4), 'Blue2'] as typeof line) : line)));
+    const recoloured = cpDocument(
+      TWO_SQUARES.map((line, i) =>
+        i === 7 ? ([...line.slice(0, 4), 'Blue2'] as typeof line) : line
+      )
+    );
     const choice = chooseStepCreases(recoloured, leftScope, sheets, remembered(false));
     if (choice.status !== 'found') throw new Error('the edited square should be found');
     expect(choice.creases.found).toBe('in-place');
@@ -109,23 +135,40 @@ describe('chooseStepCreases, after the pattern moved', () => {
   });
 
   it('is missing when it moved and changed beside another square: it cannot be told which', () => {
-    const lines = movedLines(TWO_SQUARES, dx, dy).map((line, i) => (i === 7 ? ([...line.slice(0, 4), 'Blue2'] as typeof line) : line));
-    expect(chooseStepCreases(cpDocument(lines), leftScope, movedSheets, remembered(false)).status).toBe('missing');
+    const lines = movedLines(TWO_SQUARES, dx, dy).map((line, i) =>
+      i === 7 ? ([...line.slice(0, 4), 'Blue2'] as typeof line) : line
+    );
+    expect(
+      chooseStepCreases(cpDocument(lines), leftScope, movedSheets, remembered(false)).status
+    ).toBe('missing');
   });
 
   it('compares a fingerprint from before the change the old way: found in place, never recognised moved', () => {
-    const absolute: KnownCreases = { fingerprint: original.creases.absolute.fingerprint, drawn: false };
+    const absolute: KnownCreases = {
+      fingerprint: original.creases.absolute.fingerprint,
+      drawn: false,
+    };
     const inPlace = chooseStepCreases(cpDocument(), leftScope, sheets, absolute);
     if (inPlace.status !== 'found') throw new Error('found in place');
     expect(creasesMatch(inPlace.creases, absolute)).toBe(true);
-    expect(chooseStepCreases(cpDocument(movedLines(TWO_SQUARES, dx, dy)), leftScope, movedSheets, absolute).status).toBe(
-      'missing'
-    );
+    expect(
+      chooseStepCreases(
+        cpDocument(movedLines(TWO_SQUARES, dx, dy)),
+        leftScope,
+        movedSheets,
+        absolute
+      ).status
+    ).toBe('missing');
   });
 
   it('follows its sheet: a capture keeps the scope while it is in place, and takes the moved sheet’s otherwise', () => {
     expect(followedScope(leftScope, original.creases)).toBe(leftScope);
-    const choice = chooseStepCreases(cpDocument(movedLines(TWO_SQUARES, dx, dy)), leftScope, movedSheets, remembered(false));
+    const choice = chooseStepCreases(
+      cpDocument(movedLines(TWO_SQUARES, dx, dy)),
+      leftScope,
+      movedSheets,
+      remembered(false)
+    );
     if (choice.status !== 'found') throw new Error('found');
     const followed = followedScope(leftScope, choice.creases);
     expect(followed).not.toBe(leftScope);

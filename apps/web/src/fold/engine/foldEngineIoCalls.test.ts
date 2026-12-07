@@ -12,7 +12,13 @@ function engineHearing() {
   const engine = {
     import_pick_layer_order: (...args: unknown[]) => {
       heard.push(args);
-      return { status: 'refused', refusal: { code: 'import_no_order' }, fixes: [], faces: [], vertices: [] };
+      return {
+        status: 'refused',
+        refusal: { code: 'import_no_order' },
+        fixes: [],
+        faces: [],
+        vertices: [],
+      };
     },
   } as unknown as FoldWasmIoEngine;
   return { calls: createFoldEngineIoCalls(engine), heard };
@@ -49,7 +55,9 @@ describe('a held pick at the Fold engine’s boundary', () => {
     ['part of a face', { ...MOVED, startingFaceId: 1.5 }],
   ])('turns back %s before the engine hears it', (_what, held) => {
     const { calls, heard } = engineHearing();
-    expect(thrown(() => calls.importPickLayerOrder(3, 'feed', RELATIONS, held))).toMatchObject({ code: 'invalid_input' });
+    expect(thrown(() => calls.importPickLayerOrder(3, 'feed', RELATIONS, held))).toMatchObject({
+      code: 'invalid_input',
+    });
     expect(heard).toEqual([]);
   });
 });

@@ -1,8 +1,8 @@
 /**
- * Whether a step of the sequence is 3D, for what gates on it rather than
- * draws it (`implementation-plans/fold-3d-folds.md`, D6, "Downstream"): the
- * rail's and `selectTool`'s tools that need flat paper, Repeat's range, Send
- * to Edit and the FOLD export.
+ * Whether the step on screen is 3D, for what gates on it rather than draws it
+ * (`implementation-plans/fold-3d-folds.md`, D6, "Unavailable on a 3D
+ * state"): the rail's and `selectTool`'s tools that need flat paper, and the
+ * one put down once a 3D state lands on screen.
  *
  * The same predicate the pane asks ({@link foldShowsPlaced}): a landed step's
  * summary says, and a step still landing is 3D while its path holds an angled
@@ -11,10 +11,13 @@
  * Pure: no React, no store.
  */
 import { foldStepTree, pathTo } from '../../document/foldStepTree';
-import type { FoldStepNode } from '../../document/foldSequenceDocument';
 import { isPlacedFoldState } from '../../engine/foldEngineWire';
-import { selectFoldCursorNode, type FoldSessionNode, type FoldSessionSnapshot } from '../../session/foldSessionState';
-import { foldPathHoldsAngle, foldShowsPlaced, isAngledFoldOp } from './foldShownPlaced';
+import {
+  selectFoldCursorNode,
+  type FoldSessionNode,
+  type FoldSessionSnapshot,
+} from '../../session/foldSessionState';
+import { foldPathHoldsAngle, foldShowsPlaced } from './foldShownPlaced';
 
 /** A step's replay is under way, so its path decides until it lands. */
 function landing(node: FoldSessionNode): boolean {
@@ -26,11 +29,16 @@ function landing(node: FoldSessionNode): boolean {
  * op) is asked only while it has no summary.
  */
 export function foldNodePlaced(node: FoldSessionNode, holdsAngle: () => boolean): boolean {
-  return foldShowsPlaced(node.summary, { holdsAngle: node.summary ? false : holdsAngle(), landing: landing(node) });
+  return foldShowsPlaced(node.summary, {
+    holdsAngle: node.summary ? false : holdsAngle(),
+    landing: landing(node),
+  });
 }
 
 /** Whether the step on screen is 3D. The sheet is flat. */
-export function foldCursorPlaced(snapshot: Pick<FoldSessionSnapshot, 'sequence' | 'cursor' | 'nodes' | 'sheet'>): boolean {
+export function foldCursorPlaced(
+  snapshot: Pick<FoldSessionSnapshot, 'sequence' | 'cursor' | 'nodes' | 'sheet'>
+): boolean {
   const { cursor, sequence } = snapshot;
   if (cursor === null) return false;
   return foldNodePlaced(selectFoldCursorNode(snapshot as FoldSessionSnapshot), () =>
@@ -45,24 +53,10 @@ export function foldCursorPlaced(snapshot: Pick<FoldSessionSnapshot, 'sequence' 
  * flat, as a fold back to flat from a 3D state does, so it does not count here
  * until it has landed.
  */
-export function foldCursorLandedPlaced(snapshot: Pick<FoldSessionSnapshot, 'cursor' | 'nodes' | 'sheet'>): boolean {
+export function foldCursorLandedPlaced(
+  snapshot: Pick<FoldSessionSnapshot, 'cursor' | 'nodes' | 'sheet'>
+): boolean {
   if (snapshot.cursor === null) return false;
   const { summary } = selectFoldCursorNode(snapshot as FoldSessionSnapshot);
   return summary !== null && isPlacedFoldState(summary);
-}
-
-/** A path's steps, the sheet first: each with its document node (null for the sheet) and its replay. */
-export interface FoldPlacedPathEntry {
-  readonly node: FoldStepNode | null;
-  readonly session: FoldSessionNode;
-}
-
-/** Whether each entry of a path, the sheet first, is 3D. */
-export function foldPathPlaced(entries: readonly FoldPlacedPathEntry[]): boolean[] {
-  let holds = false;
-  return entries.map(({ node, session }) => {
-    if (node?.op !== undefined && isAngledFoldOp(node.op)) holds = true;
-    const held = holds;
-    return foldNodePlaced(session, () => held);
-  });
 }

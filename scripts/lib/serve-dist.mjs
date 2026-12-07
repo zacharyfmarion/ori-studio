@@ -27,7 +27,17 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
 };
-const COMPRESSIBLE = new Set(['.css', '.html', '.js', '.json', '.svg', '.wasm', '.webmanifest', '.txt', '.xml']);
+const COMPRESSIBLE = new Set([
+  '.css',
+  '.html',
+  '.js',
+  '.json',
+  '.svg',
+  '.wasm',
+  '.webmanifest',
+  '.txt',
+  '.xml',
+]);
 
 export function servePagesLike(dist, { trickleHtml = null } = {}) {
   const compressed = new Map();
@@ -46,7 +56,9 @@ export function servePagesLike(dist, { trickleHtml = null } = {}) {
       'Content-Type': MIME[ext] ?? 'application/octet-stream',
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Embedder-Policy': 'require-corp',
-      'Cache-Control': pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'Cache-Control': pathname.startsWith('/assets/')
+        ? 'public, max-age=31536000, immutable'
+        : 'no-cache',
     };
     let body = readFileSync(file);
     if (trickleHtml && ext === '.html' && req.method !== 'HEAD') {
@@ -63,7 +75,10 @@ export function servePagesLike(dist, { trickleHtml = null } = {}) {
     if (COMPRESSIBLE.has(ext) && /\bbr\b/.test(String(req.headers['accept-encoding'] ?? ''))) {
       if (!compressed.has(file)) {
         // Cloudflare's edge compresses at a middling level, not the maximum.
-        compressed.set(file, brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }));
+        compressed.set(
+          file,
+          brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } })
+        );
       }
       body = compressed.get(file);
       headers['Content-Encoding'] = 'br';
@@ -75,7 +90,10 @@ export function servePagesLike(dist, { trickleHtml = null } = {}) {
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address();
-      resolve({ url: `http://localhost:${port}/`, close: () => new Promise((done) => server.close(done)) });
+      resolve({
+        url: `http://localhost:${port}/`,
+        close: () => new Promise((done) => server.close(done)),
+      });
     });
   });
 }

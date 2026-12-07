@@ -35,17 +35,24 @@ const FLAT: Extract<DiagramCpRender, { mode: 'folded-flat' }> = {
 };
 
 /** The half fold on its sheet, as the kernel stand-in folds the left square. */
-const runtime = () => fakeCaptureRuntime({ paperScene: vi.fn(async () => halfFoldOnSheetKernelScene()) });
+const runtime = () =>
+  fakeCaptureRuntime({ paperScene: vi.fn(async () => halfFoldOnSheetKernelScene()) });
 
 /** The left square's diagonal turned valley: the step's link reads stale. */
 const edited = () =>
-  cpDocument(TWO_SQUARES.map((line, i): FixtureLine => (i === 7 ? ([...line.slice(0, 4), 'Blue2'] as FixtureLine) : line)));
+  cpDocument(
+    TWO_SQUARES.map((line, i): FixtureLine =>
+      i === 7 ? ([...line.slice(0, 4), 'Blue2'] as FixtureLine) : line
+    )
+  );
 
 /**
  * A flat step as this build captures it — with its faces — and the same step
  * as a build before them kept it: the same picture, no faces.
  */
-async function captured(render: DiagramCpRender = FLAT): Promise<{ now: DiagramStep; older: DiagramStep }> {
+async function captured(
+  render: DiagramCpRender = FLAT
+): Promise<{ now: DiagramStep; older: DiagramStep }> {
   const result = await captureStep(runtime(), {
     document: cpDocument(),
     sheets,
@@ -55,15 +62,20 @@ async function captured(render: DiagramCpRender = FLAT): Promise<{ now: DiagramS
     hold: BEFORE_HELD_FACES,
     heldSpots: NO_HELD_SPOTS,
   });
-  if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('expected a picture');
+  if (result.status !== 'captured' || result.captured.kind !== 'picture')
+    throw new Error('expected a picture');
   const picture = result.captured.picture;
-  if (picture.kind !== 'scene' || picture.paperFaces === undefined) throw new Error('expected a scene with faces');
+  if (picture.kind !== 'scene' || picture.paperFaces === undefined)
+    throw new Error('expected a scene with faces');
   const now: DiagramStep = { ...createStep(() => 'step-1'), source: result.source, picture };
   const { paperFaces: _faces, ...without } = picture;
   return { now, older: { ...now, picture: without } };
 }
 
-const request = (step: DiagramStep, patch: Partial<Parameters<typeof stepWithPaperFaces>[1]> = {}) => ({
+const request = (
+  step: DiagramStep,
+  patch: Partial<Parameters<typeof stepWithPaperFaces>[1]> = {}
+) => ({
   step,
   document: cpDocument(),
   sheets,
@@ -78,7 +90,12 @@ describe('a flat step captured before its faces were kept (Revision 2)', () => {
     expect(lacksPaperFaces(older)).toBe(true);
     expect(lacksPaperFaces(now)).toBe(false);
     expect(lacksPaperFaces(cpStep('cp', { mode: 'crease-pattern', rotationDeg: 0 }))).toBe(false);
-    expect(lacksPaperFaces({ ...older, picture: { kind: 'fixed', svg: '<svg/>', widthPx: 1, heightPx: 1, key: 'fixed-1' } })).toBe(false);
+    expect(
+      lacksPaperFaces({
+        ...older,
+        picture: { kind: 'fixed', svg: '<svg/>', widthPx: 1, heightPx: 1, key: 'fixed-1' },
+      })
+    ).toBe(false);
     expect(lacksPaperFaces({ ...older, unknown: {} })).toBe(false);
   });
 
@@ -98,17 +115,28 @@ describe('a flat step captured before its faces were kept (Revision 2)', () => {
   it('works for a pose with no spread, where the stored scene leaves the buried face out', async () => {
     const { spread: _spread, ...unspread } = FLAT;
     const { now, older } = await captured(unspread);
-    expect(await stepWithPaperFaces(runtime(), request(older))).toEqual({ status: 'faces', step: now });
+    expect(await stepWithPaperFaces(runtime(), request(older))).toEqual({
+      status: 'faces',
+      step: now,
+    });
   });
 
   it('folds nothing for a step that has them, or could have none', async () => {
     const { now, older } = await captured();
     const kernel = runtime();
     expect(await stepWithPaperFaces(kernel, request(now))).toEqual({ status: 'faces', step: now });
-    expect(await stepWithPaperFaces(kernel, request(cpStep('cp', { mode: 'crease-pattern', rotationDeg: 0 })))).toEqual({
+    expect(
+      await stepWithPaperFaces(
+        kernel,
+        request(cpStep('cp', { mode: 'crease-pattern', rotationDeg: 0 }))
+      )
+    ).toEqual({
       status: 'none',
     });
-    const fixed = { ...older, picture: { kind: 'fixed' as const, svg: '<svg/>', widthPx: 1, heightPx: 1, key: 'fixed-1' } };
+    const fixed = {
+      ...older,
+      picture: { kind: 'fixed' as const, svg: '<svg/>', widthPx: 1, heightPx: 1, key: 'fixed-1' },
+    };
     expect(await stepWithPaperFaces(kernel, request(fixed))).toEqual({ status: 'none' });
     expect(kernel.fold).not.toHaveBeenCalled();
   });
@@ -120,12 +148,20 @@ describe('a flat step captured before its faces were kept (Revision 2)', () => {
       status: 'refresh',
       why: 'stale',
     });
-    expect(await stepWithPaperFaces(kernel, request(older, { sheets: twoSquaresIndex({ left: false }) }))).toEqual({
+    expect(
+      await stepWithPaperFaces(kernel, request(older, { sheets: twoSquaresIndex({ left: false }) }))
+    ).toEqual({
       status: 'refresh',
       why: 'missing',
     });
-    expect(await stepWithPaperFaces(kernel, request(older, { document: null }))).toEqual({ status: 'refresh', why: 'unknown' });
-    expect(await stepWithPaperFaces(kernel, request(older, { sheets: null }))).toEqual({ status: 'refresh', why: 'unknown' });
+    expect(await stepWithPaperFaces(kernel, request(older, { document: null }))).toEqual({
+      status: 'refresh',
+      why: 'unknown',
+    });
+    expect(await stepWithPaperFaces(kernel, request(older, { sheets: null }))).toEqual({
+      status: 'refresh',
+      why: 'unknown',
+    });
     expect(kernel.fold).not.toHaveBeenCalled();
   });
 
@@ -135,16 +171,30 @@ describe('a flat step captured before its faces were kept (Revision 2)', () => {
   it('sends a step to Refresh when its fold draws another picture now', async () => {
     const { older } = await captured();
     const drawnElsewhere = { ...older, picture: { ...scenePicture('scene-other'), paperScale: 4 } };
-    expect(await stepWithPaperFaces(runtime(), request(drawnElsewhere))).toEqual({ status: 'refresh', why: 'redrawn' });
+    expect(await stepWithPaperFaces(runtime(), request(drawnElsewhere))).toEqual({
+      status: 'refresh',
+      why: 'redrawn',
+    });
   });
 });
 
 describe('an x-rayed flat step captured before its faces’ creases were kept (Revision 3, R3-16b B)', () => {
-  const xray: KnownDiagramAnnotation = { id: 'xray', kind: 'x-ray', from: [0.5, 0.5], to: [0.5, 0.5], radius: 0.2, depth: 1 };
+  const xray: KnownDiagramAnnotation = {
+    id: 'xray',
+    kind: 'x-ray',
+    from: [0.5, 0.5],
+    to: [0.5, 0.5],
+    radius: 0.2,
+    depth: 1,
+  };
   /** `step` with its stored faces as a build before creases kept them: the same faces, no `creases`. */
   const withoutCreases = (step: DiagramStep): DiagramStep => {
-    if (step.picture?.kind !== 'scene' || step.picture.paperFaces === undefined) throw new Error('expected faces');
-    const { creases: _creases, ...faces } = JSON.parse(step.picture.paperFaces) as Record<string, unknown>;
+    if (step.picture?.kind !== 'scene' || step.picture.paperFaces === undefined)
+      throw new Error('expected faces');
+    const { creases: _creases, ...faces } = JSON.parse(step.picture.paperFaces) as Record<
+      string,
+      unknown
+    >;
     return { ...step, picture: { ...step.picture, paperFaces: JSON.stringify(faces) } };
   };
 

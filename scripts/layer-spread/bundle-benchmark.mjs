@@ -7,7 +7,10 @@ import { build } from 'esbuild';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const output = process.argv[2];
 const relativeOutput = output ? path.relative(root, output) : '';
-if (!path.isAbsolute(output ?? '') || (!relativeOutput.startsWith('..' + path.sep) && !path.isAbsolute(relativeOutput)))
+if (
+  !path.isAbsolute(output ?? '') ||
+  (!relativeOutput.startsWith('..' + path.sep) && !path.isAbsolute(relativeOutput))
+)
   throw new Error('Pass an absolute output bundle path outside the checkout');
 const modules = [
   'apps/web/src/layer-spread/posedScene.ts',
@@ -19,7 +22,14 @@ const modules = [
   'packages/layer-spread/src/index.ts',
 ];
 await build({
-  stdin: { contents: modules.map(m => `export * from ${JSON.stringify(path.join(root, m))};`).join('\n'), resolveDir: root, loader: 'ts' },
-  bundle: true, platform: 'node', format: 'esm', outfile: output,
+  stdin: {
+    contents: modules.map((m) => `export * from ${JSON.stringify(path.join(root, m))};`).join('\n'),
+    resolveDir: root,
+    loader: 'ts',
+  },
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: output,
   alias: { '@oristudio/layer-spread': path.join(root, 'packages/layer-spread/src/index.ts') },
 });

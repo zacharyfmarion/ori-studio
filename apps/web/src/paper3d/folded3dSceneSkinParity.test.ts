@@ -70,7 +70,11 @@ function* sweep(): Generator<readonly [string, FoldedFigureCamera]> {
     for (const tiltDeg of [0, 20, 40, 60, 80, 100, 120, 140, 160, 200, 240, 280, 320]) {
       yield [
         `yaw ${yawStep} tilt ${tiltDeg}`,
-        { yaw: (yawStep / 8) * Math.PI * 2, pitch: -Math.PI / 2 + (tiltDeg / 180) * Math.PI, zoom: 1 },
+        {
+          yaw: (yawStep / 8) * Math.PI * 2,
+          pitch: -Math.PI / 2 + (tiltDeg / 180) * Math.PI,
+          zoom: 1,
+        },
       ];
     }
   }

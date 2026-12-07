@@ -48,14 +48,27 @@ vi.mock('../../components/layer-order/LayerOrderDialog', async () => {
       settleLayerOrderDialog(opening.id, {
         kind: 'applied',
         applied: {
-          record: { faces: [{ at: [1, 1], area: 2 }, { at: [3, 3], area: 2 }], constraints: [[0, 1, 1]], order: [] },
+          record: {
+            faces: [
+              { at: [1, 1], area: 2 },
+              { at: [3, 3], area: 2 },
+            ],
+            constraints: [[0, 1, 1]],
+            order: [],
+          },
           relations: new Uint32Array([0, 1]),
           source: opening.request.source,
         },
         turnDeg: 90,
       });
     return (
-      <div ref={rootRef} role="dialog" aria-modal="true" aria-label="Layer order" data-shortcut-barrier="">
+      <div
+        ref={rootRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Layer order"
+        data-shortcut-barrier=""
+      >
         <div ref={documentRef} role="document" tabIndex={-1} onBlur={keepFocus}>
           <button type="button" onClick={apply}>
             Apply
@@ -78,7 +91,10 @@ import {
 import { resetLayerOrderDialogStoreForTest } from '../../layer-order/dialog/layerOrderDialogStore';
 import { installAppKeyboardListener } from '../../lib/appKeyboard';
 import { DEFAULT_CREASE_EXPORT_OPTIONS } from '../../lib/creaseExport';
-import { IDENTITY_CP_MODEL_TO_FOLD, type CreaseExportLayerOrderHost } from '../../lib/creaseExportFold';
+import {
+  IDENTITY_CP_MODEL_TO_FOLD,
+  type CreaseExportLayerOrderHost,
+} from '../../lib/creaseExportFold';
 import { segmentFoldDocument } from '../../lib/creasePatternSegmentation';
 import {
   cancelCommandDialog,
@@ -202,9 +218,12 @@ function layerOrderHost(): CreaseExportLayerOrderHost {
 
 const exportDialog = () => document.querySelector('[role="dialog"][aria-label="Export SVG"]');
 const layerOrderDialog = () => document.querySelector('[role="dialog"][aria-label="Layer order"]');
-const editButton = () => document.querySelector<HTMLButtonElement>('button[aria-label="Edit Layer Order…"]');
+const editButton = () =>
+  document.querySelector<HTMLButtonElement>('button[aria-label="Edit Layer Order…"]');
 const preview = () =>
-  decodeURIComponent(document.querySelector('[aria-label="Export preview"] img')?.getAttribute('src') ?? '');
+  decodeURIComponent(
+    document.querySelector('[aria-label="Export preview"] img')?.getAttribute('src') ?? ''
+  );
 
 /** Let the dialog's lazy chunk and the host's awaits land. */
 async function settle() {
@@ -218,7 +237,9 @@ async function settle() {
 /** Open the export on a foldable pattern with its figure included, as File ▸ Export does. */
 async function openExport(
   hostForOrder: CreaseExportLayerOrderHost = layerOrderHost(),
-  folds: NonNullable<Parameters<typeof requestCreasePatternExportOptions>[0]['foldSegment']> = foldSegment()
+  folds: NonNullable<
+    Parameters<typeof requestCreasePatternExportOptions>[0]['foldSegment']
+  > = foldSegment()
 ) {
   const fold = squareFold();
   let result = Promise.resolve<CreaseExportDialogResult | null>(null);
@@ -258,7 +279,8 @@ beforeEach(() => {
   );
   // As App.tsx gates the app keyboard.
   stopKeyboard = installAppKeyboardListener({
-    isCommandDialogOpen: () => useCommandDialogStore.getState().dialog !== null && !isLayerOrderDialogOpen(),
+    isCommandDialogOpen: () =>
+      useCommandDialogStore.getState().dialog !== null && !isLayerOrderDialogOpen(),
     getActiveEditingContext: () => 'edit' as never,
     getSelection: () => ({}) as never,
     handleMenuAction: (id) => (id === 'edit.undo' ? runModalHistory('undo') : undefined),
@@ -303,7 +325,9 @@ describe('Layer order from the Export crease pattern dialog', () => {
     });
 
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      );
     });
     await settle();
 
@@ -326,9 +350,11 @@ describe('Layer order from the Export crease pattern dialog', () => {
     await settle();
 
     await act(async () => {
-      layerOrderDialog()!.querySelector('button')!.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true })
-      );
+      layerOrderDialog()!
+        .querySelector('button')!
+        .dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true })
+        );
     });
     expect(stub.undo).toHaveBeenCalledTimes(1);
   });
@@ -344,7 +370,10 @@ describe('Layer order from the Export crease pattern dialog', () => {
     await settle();
 
     expect(exportDialog()).not.toBeNull();
-    expect(exportLayerOrderFor(SOURCE.digest)).toMatchObject({ turnDeg: 90, chosen: { applied: { source: SOURCE } } });
+    expect(exportLayerOrderFor(SOURCE.digest)).toMatchObject({
+      turnDeg: 90,
+      chosen: { applied: { source: SOURCE } },
+    });
     expect(orderHost.foldInOrder).toHaveBeenCalledTimes(1);
     expect(preview()).toContain('fill="#c80000"');
     expect(editButton()!.closest('[data-field-row]')?.textContent).toContain('1 constraint');
@@ -373,7 +402,10 @@ describe('Layer order from the Export crease pattern dialog', () => {
   });
 
   it('keeps the picture, and says why, when the kernel will not draw the order', async () => {
-    const refusing = { ...layerOrderHost(), foldInOrder: vi.fn(async () => ({ status: 'refused' as const })) };
+    const refusing = {
+      ...layerOrderHost(),
+      foldInOrder: vi.fn(async () => ({ status: 'refused' as const })),
+    };
     await openExport(refusing);
     await act(async () => editButton()!.click());
     await settle();
@@ -406,7 +438,9 @@ describe('a spread figure’s Layer order dialog', () => {
   });
 
   it('opens on X-ray, so its stepper walks the orders the spread tells apart', async () => {
-    useSettingsStore.setState({ creasePatternFoldedFigureSpread: { kind: 'depth', amount: 0.05, toward: 'down' } });
+    useSettingsStore.setState({
+      creasePatternFoldedFigureSpread: { kind: 'depth', amount: 0.05, toward: 'down' },
+    });
     await openExport(layerOrderHost(), withScene());
     await act(async () => editButton()!.click());
     await settle();

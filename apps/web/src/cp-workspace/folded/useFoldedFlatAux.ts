@@ -87,7 +87,8 @@ export function useFoldedFlatAux(
   const wanting = useMemo(
     () =>
       figures.filter(
-        (figure) => auxStyleOf(figure, display).auxCreases.visible || foldedFigureWantsSpread(figure)
+        (figure) =>
+          auxStyleOf(figure, display).auxCreases.visible || foldedFigureWantsSpread(figure)
       ),
     [figures, display]
   );
@@ -132,9 +133,7 @@ function auxStyleOf(figure: OristudioCpFoldedFigureEntry, display: PaperStyle): 
 }
 
 /** A live flat figure the kernel can answer for: a handle and a snapshot. */
-function fetchable(
-  figure: OristudioCpFoldedFigureEntry
-): figure is OristudioCpFoldedFigureEntry & {
+function fetchable(figure: OristudioCpFoldedFigureEntry): figure is OristudioCpFoldedFigureEntry & {
   handle: number;
   snapshot: OristudioCpFoldedFigureSnapshot;
 } {
@@ -187,7 +186,8 @@ async function fetchScene(request: SceneRequest): Promise<void> {
     'folded-flat-aux'
   );
   if (asked === null && wanted()) return;
-  if (asked?.scene && wanted()) setFoldedFlatScene(handle, request.snapshot, asked.scene, request.auxKey);
+  if (asked?.scene && wanted())
+    setFoldedFlatScene(handle, request.snapshot, asked.scene, request.auxKey);
   if (latest.get(handle) === request) latest.delete(handle);
 }
 

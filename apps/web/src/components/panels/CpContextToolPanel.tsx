@@ -16,10 +16,7 @@ import {
   cpLengthenColorModeTitle,
 } from '../../i18n/enumLabels';
 import { cpPaletteStatusLabel } from '../../i18n/paletteLabels';
-import type {
-  OristudioCpLineColor,
-  OristudioCpRgbColor,
-} from '../../engine/oristudioCpTypes';
+import type { OristudioCpLineColor, OristudioCpRgbColor } from '../../engine/oristudioCpTypes';
 import type { OristudioCpActionDefinition } from '../../lib/oristudioCpActions';
 import type { OristudioCpCommandDefinition } from '../../lib/oristudioCpCommands';
 import { useIsCoarsePointerSurface } from '../../platform/pointerSurface';
@@ -133,7 +130,10 @@ export function contextApplyDisabledForCommand(
     case 'CircleDrawTangentLine':
       return selection.circles.length < 2;
     case 'CircleDrawInverted':
-      return selection.circles.length < 2 && !(selection.circles.length >= 1 && selection.lines.length >= 1);
+      return (
+        selection.circles.length < 2 &&
+        !(selection.circles.length >= 1 && selection.lines.length >= 1)
+      );
     case 'CircleDrawConcentricSelect':
       return selection.circles.length < 3;
     case 'CircleDrawConcentricTwoCircleSelect':
@@ -357,20 +357,28 @@ function CpContextToolInstructions({
 
   return (
     <div className="cp-context-panel__instructions">
-      <div className="cp-context-panel__group-title">{t('tools:cpContext.instructions', 'Instructions')}</div>
+      <div className="cp-context-panel__group-title">
+        {t('tools:cpContext.instructions', 'Instructions')}
+      </div>
       {hasIntro && (
         <div className="cp-context-panel__instruction-copy">
-          {instructions.intro?.map((line) => <p key={line}>{line}</p>)}
+          {instructions.intro?.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
         </div>
       )}
       {hasSteps && (
         <ol className="cp-context-panel__instruction-list">
-          {instructions.steps?.map((step) => <li key={step}>{step}</li>)}
+          {instructions.steps?.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
         </ol>
       )}
       {hasNotes && (
         <div className="cp-context-panel__instruction-notes">
-          {instructions.notes?.map((note) => <p key={note}>{note}</p>)}
+          {instructions.notes?.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
         </div>
       )}
     </div>
@@ -388,7 +396,12 @@ type CopyStatus = 'idle' | 'copied' | 'failed';
 function useCopyStatus(): [CopyStatus, (text: string) => void] {
   const [status, setStatus] = useState<CopyStatus>('idle');
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    []
+  );
   const copy = useCallback((text: string) => {
     void copyTextToClipboard(text).then((copied) => {
       setStatus(copied ? 'copied' : 'failed');
@@ -437,7 +450,9 @@ function CpContextToolGroup({
   if (group === 'line-color') {
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.lineType', 'Line type')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.lineType', 'Line type')}
+        </div>
         <div className="cp-context-panel__readout">{cpLineTypeStatusLabel(activeLineColor, t)}</div>
       </div>
     );
@@ -498,7 +513,9 @@ function CpContextToolGroup({
   if (group === 'division-count') {
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.divideByCount', 'Divide by count')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.divideByCount', 'Divide by count')}
+        </div>
         <NumericToolOption
           label={t('tools:cpContext.count', 'Count')}
           ariaLabel={t('tools:cpContext.divisionCount', 'Division count')}
@@ -506,9 +523,7 @@ function CpContextToolGroup({
           max={256}
           step={1}
           value={options.divisionCount}
-          onChange={(divisionCount) =>
-            setOptions((current) => ({ ...current, divisionCount }))
-          }
+          onChange={(divisionCount) => setOptions((current) => ({ ...current, divisionCount }))}
         />
       </div>
     );
@@ -521,7 +536,9 @@ function CpContextToolGroup({
   if (group === 'angle-system') {
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.angleSystem', 'Angle system')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.angleSystem', 'Angle system')}
+        </div>
         <NumericToolOption
           label={t('tools:cpContext.divider', 'Divider')}
           ariaLabel={t('tools:cpContext.angleSystemDivider', 'Angle system divider')}
@@ -554,7 +571,9 @@ function CpContextToolGroup({
   if (group === 'replace-line-type') {
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.replaceLineType', 'Replace line type')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.replaceLineType', 'Replace line type')}
+        </div>
         <SelectToolOption
           label={t('tools:cpContext.from', 'From')}
           ariaLabel={t('tools:cpContext.replaceFromLineType', 'Replace from line type')}
@@ -580,15 +599,15 @@ function CpContextToolGroup({
   if (group === 'delete-line-type') {
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.deleteLineType', 'Delete line type')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.deleteLineType', 'Delete line type')}
+        </div>
         <SelectToolOption
           label={t('tools:cpContext.filter', 'Filter')}
           ariaLabel={t('tools:cpContext.deleteLineTypeAria', 'Delete line type')}
           value={options.customLineType}
           options={ORISTUDIO_CP_CUSTOM_LINE_TYPE_OPTIONS}
-          onChange={(customLineType) =>
-            setOptions((current) => ({ ...current, customLineType }))
-          }
+          onChange={(customLineType) => setOptions((current) => ({ ...current, customLineType }))}
         />
       </div>
     );
@@ -603,9 +622,7 @@ function CpContextToolGroup({
           ariaLabel={t('tools:cpContext.eraseLineType', 'Erase line type')}
           value={options.customLineType}
           options={ORISTUDIO_CP_CUSTOM_LINE_TYPE_OPTIONS}
-          onChange={(customLineType) =>
-            setOptions((current) => ({ ...current, customLineType }))
-          }
+          onChange={(customLineType) => setOptions((current) => ({ ...current, customLineType }))}
         />
       </div>
     );
@@ -614,7 +631,9 @@ function CpContextToolGroup({
   if (group === 'fix-precision') {
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.fixInaccurate', 'Fix inaccurate')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.fixInaccurate', 'Fix inaccurate')}
+        </div>
         <NumericToolOption
           label={t('tools:cpContext.precision', 'Precision')}
           ariaLabel={t('tools:cpContext.fixPrecision', 'Fix precision')}
@@ -647,7 +666,9 @@ function CpContextToolGroup({
   if (group === 'polygon-corners') {
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.regularPolygon', 'Regular polygon')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.regularPolygon', 'Regular polygon')}
+        </div>
         <NumericToolOption
           label={t('tools:cpContext.corners', 'Corners')}
           ariaLabel={t('tools:cpContext.polygonCorners', 'Polygon corners')}
@@ -655,9 +676,7 @@ function CpContextToolGroup({
           max={256}
           step={1}
           value={options.polygonCorners}
-          onChange={(polygonCorners) =>
-            setOptions((current) => ({ ...current, polygonCorners }))
-          }
+          onChange={(polygonCorners) => setOptions((current) => ({ ...current, polygonCorners }))}
         />
       </div>
     );
@@ -670,7 +689,9 @@ function CpContextToolGroup({
   if (group === 'parallel-width') {
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.parallelWidth', 'Parallel width')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.parallelWidth', 'Parallel width')}
+        </div>
         <NumericToolOption
           label={t('tools:cpContext.width', 'Width')}
           ariaLabel={t('tools:cpContext.parallelWidthAria', 'Parallel width')}
@@ -678,9 +699,7 @@ function CpContextToolGroup({
           max={9999}
           step={0.1}
           value={options.parallelWidth}
-          onChange={(parallelWidth) =>
-            setOptions((current) => ({ ...current, parallelWidth }))
-          }
+          onChange={(parallelWidth) => setOptions((current) => ({ ...current, parallelWidth }))}
         />
       </div>
     );
@@ -713,7 +732,9 @@ function CpContextToolGroup({
       activeOperationId !== 'CircleDrawConcentricSelect';
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.candidate', 'Candidate')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.candidate', 'Candidate')}
+        </div>
         <CheckboxToolOption
           label={
             usesNearestCandidate
@@ -755,7 +776,9 @@ function CpContextToolGroup({
   if (group === 'circle-select-help') {
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.circleSelection', 'Circle selection')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.circleSelection', 'Circle selection')}
+        </div>
         <div className="cp-context-panel__readout">
           {selection.circles.length === 1
             ? t('tools:cpContext.circlesSelectedOne', '{{count}} circle selected', {
@@ -815,7 +838,9 @@ function CpContextToolGroup({
         : null;
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.measure', 'Measure')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.measure', 'Measure')}
+        </div>
         <button
           type="button"
           className="cp-context-panel__measure-value"
@@ -830,7 +855,9 @@ function CpContextToolGroup({
           onMouseLeave={() => onHoverMeasurement(null)}
           onClick={() => {
             if (!latest) return;
-            copyMeasurement(copyTextForCpMeasurement(latest.entry, measureUnit, measureScale, measureAngleUnit));
+            copyMeasurement(
+              copyTextForCpMeasurement(latest.entry, measureUnit, measureScale, measureAngleUnit)
+            );
           }}
         >
           {latest === undefined
@@ -861,11 +888,15 @@ function CpContextToolGroup({
                   onMouseEnter={() => onHoverMeasurement(index)}
                   onMouseLeave={() => onHoverMeasurement(null)}
                   onClick={() =>
-                    copyMeasurement(copyTextForCpMeasurement(entry, measureUnit, measureScale, measureAngleUnit))
+                    copyMeasurement(
+                      copyTextForCpMeasurement(entry, measureUnit, measureScale, measureAngleUnit)
+                    )
                   }
                 >
                   <span>{measureKindLabel(t, entry.kind)}</span>
-                  <span>{formatCpMeasurement(entry, measureUnit, measureScale, measureAngleUnit)}</span>
+                  <span>
+                    {formatCpMeasurement(entry, measureUnit, measureScale, measureAngleUnit)}
+                  </span>
                 </button>
               </li>
             ))}
@@ -876,7 +907,10 @@ function CpContextToolGroup({
             label={t('tools:cpContext.measureUnit', 'Units')}
             ariaLabel={t('tools:cpContext.measureUnit', 'Units')}
             value={measureAngleUnit}
-            options={CP_ANGLE_UNITS.map((unit) => ({ value: unit, label: angleUnitLabel(t, unit) }))}
+            options={CP_ANGLE_UNITS.map((unit) => ({
+              value: unit,
+              label: angleUnitLabel(t, unit),
+            }))}
             onChange={onMeasureAngleUnitChange}
           />
         ) : (
@@ -885,7 +919,10 @@ function CpContextToolGroup({
               label={t('tools:cpContext.measureUnit', 'Units')}
               ariaLabel={t('tools:cpContext.measureUnit', 'Units')}
               value={measureUnit}
-              options={CP_MEASURE_UNITS.map((unit) => ({ value: unit, label: measureUnitLabel(t, unit) }))}
+              options={CP_MEASURE_UNITS.map((unit) => ({
+                value: unit,
+                label: measureUnitLabel(t, unit),
+              }))}
               onChange={onMeasureUnitChange}
             />
             {cpMeasureUnitIsPhysical(measureUnit) && (
@@ -912,7 +949,9 @@ function CpContextToolGroup({
   if (group === 'custom-circle-color') {
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.circleColor', 'Circle color')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.circleColor', 'Circle color')}
+        </div>
         <div
           className="cp-context-panel__color-swatch"
           style={{
@@ -941,8 +980,12 @@ function CpContextToolGroup({
   if (group === 'line-select-help') {
     return (
       <div className="cp-context-panel__group">
-        <div className="cp-context-panel__group-title">{t('tools:cpContext.lineSelection', 'Line selection')}</div>
-        <div className="cp-context-panel__readout">{t('tools:cpContext.dragAcrossCreases', 'Drag across creases to apply this action.')}</div>
+        <div className="cp-context-panel__group-title">
+          {t('tools:cpContext.lineSelection', 'Line selection')}
+        </div>
+        <div className="cp-context-panel__readout">
+          {t('tools:cpContext.dragAcrossCreases', 'Drag across creases to apply this action.')}
+        </div>
       </div>
     );
   }
@@ -1026,7 +1069,9 @@ function DivisionRatioOptions({
 
   return (
     <div className="cp-context-panel__group">
-      <div className="cp-context-panel__group-title">{t('tools:cpContext.divideByRatio', 'Divide by ratio')}</div>
+      <div className="cp-context-panel__group-title">
+        {t('tools:cpContext.divideByRatio', 'Divide by ratio')}
+      </div>
       <div className="cp-context-panel__ratio-simple">
         <TextToolOption
           label={t('tools:cpContext.left', 'Left')}
@@ -1043,7 +1088,10 @@ function DivisionRatioOptions({
           onChange={(value) => updateSimpleHalf('right', value)}
         />
       </div>
-      <div className="cp-context-panel__preset-grid" aria-label={t('tools:cpContext.ratioPresets', 'Ratio presets')}>
+      <div
+        className="cp-context-panel__preset-grid"
+        aria-label={t('tools:cpContext.ratioPresets', 'Ratio presets')}
+      >
         {ORISTUDIO_CP_RATIO_PRESETS.map((preset) => (
           <button
             key={preset.label}
@@ -1070,7 +1118,9 @@ function DivisionRatioOptions({
             <NumericToolOption
               key={field.key}
               label={field.label}
-              ariaLabel={t('tools:cpContext.ratioFieldAria', 'Ratio {{letter}}', { letter: field.label })}
+              ariaLabel={t('tools:cpContext.ratioFieldAria', 'Ratio {{letter}}', {
+                letter: field.label,
+              })}
               min={field.min}
               max={999}
               step={field.step}
@@ -1121,7 +1171,9 @@ function updateAngleField(
   value: number
 ) {
   setOptions((current) => {
-    const angleSystemAngles = [...current.angleSystemAngles] as OristudioCpToolOptions['angleSystemAngles'];
+    const angleSystemAngles = [
+      ...current.angleSystemAngles,
+    ] as OristudioCpToolOptions['angleSystemAngles'];
     angleSystemAngles[index] = value;
     return {
       ...current,
@@ -1312,4 +1364,3 @@ function CheckboxToolOption({
     </label>
   );
 }
-

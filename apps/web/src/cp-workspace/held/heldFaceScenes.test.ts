@@ -41,7 +41,12 @@ function scene(sheetPoints = true): OristudioCpFoldedPaperScene {
     { x: 0, y: 4 },
     { x: 2, y: 2 },
   ];
-  const face = (corners: number[]) => ({ outline: corners.map((at) => points[at]!), points: corners, front_up: true, edges: [] });
+  const face = (corners: number[]) => ({
+    outline: corners.map((at) => points[at]!),
+    points: corners,
+    front_up: true,
+    edges: [],
+  });
   return {
     schema_version: sheetPoints ? 3 : 2,
     flipped: false,
@@ -61,8 +66,17 @@ function snapshot(state = 'Front0'): OristudioCpFoldedFigureSnapshot {
   } as unknown as OristudioCpFoldedFigureSnapshot;
 }
 
-function figure(handle: number | null, more: Partial<OristudioCpFoldedFigureEntry> = {}): OristudioCpFoldedFigureEntry {
-  return { id: 'a', handle, status: 'ready', snapshot: snapshot(), ...more } as unknown as OristudioCpFoldedFigureEntry;
+function figure(
+  handle: number | null,
+  more: Partial<OristudioCpFoldedFigureEntry> = {}
+): OristudioCpFoldedFigureEntry {
+  return {
+    id: 'a',
+    handle,
+    status: 'ready',
+    snapshot: snapshot(),
+    ...more,
+  } as unknown as OristudioCpFoldedFigureEntry;
 }
 
 /** Let every pending answer land. */
@@ -101,7 +115,9 @@ describe('a figure’s scene', () => {
   it('is none for a figure the kernel cannot answer for', () => {
     expect(heldFaceScene(figure(null))).toBeNull();
     expect(heldFaceScene(figure(3, { snapshot: null }))).toBeNull();
-    expect(heldFaceScene(figure(3, { folded3d: {} as OristudioCpFoldedFigureEntry['folded3d'] }))).toBeNull();
+    expect(
+      heldFaceScene(figure(3, { folded3d: {} as OristudioCpFoldedFigureEntry['folded3d'] }))
+    ).toBeNull();
   });
 
   it('is the canvas’s own when the aux overlay or a spread fetched it, and none of an older schema', () => {
@@ -132,7 +148,12 @@ describe('a figure’s scene', () => {
     expect(heard).toHaveBeenCalledTimes(1);
     expect(heldFaceScenesVersion()).toBe(version + 1);
     // A colour write replaces the snapshot and keeps the paper scene: still here.
-    expect(heldFaceScene({ ...flat, snapshot: { ...flat.snapshot!, model: { ...flat.snapshot!.model } } })).toBe(x);
+    expect(
+      heldFaceScene({
+        ...flat,
+        snapshot: { ...flat.snapshot!, model: { ...flat.snapshot!.model } },
+      })
+    ).toBe(x);
     // Turned over: another paper scene, not asked for yet.
     expect(heldFaceScene({ ...flat, snapshot: snapshot('Back1') })).toBeUndefined();
   });

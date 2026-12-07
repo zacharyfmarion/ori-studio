@@ -57,13 +57,20 @@ pub(crate) struct Judgement {
     /// Per Fold face position: its rigid motion from Edit's placement, read
     /// in Fold's frame and anchored at the root's stored pose.
     pub(crate) poses: Vec<Pose>,
+    /// `poses` before the anchor: Edit's placement read in Fold's frame,
+    /// from Edit's first face. Nothing in it depends on the root or its
+    /// pose, so it is the same however the state is held.
+    pub(crate) unanchored_poses: Vec<Pose>,
     /// Per Fold face position: its plane in Edit's partition.
     pub(crate) plane_of: Vec<usize>,
     /// Per plane: its faces' positions, ascending.
     pub(crate) planes: Vec<Vec<usize>>,
     /// Per plane: Edit's frame (its up, origin and axes), read in Fold's
-    /// frame.
+    /// frame and anchored as `poses` are.
     pub(crate) frames: Vec<PlaneFrame>,
+    /// `frames` before the anchor, the frames `unanchored_poses` are read
+    /// in: the same however the state is held.
+    pub(crate) unanchored_frames: Vec<PlaneFrame>,
     /// Edit's coplanar overlapping pairs, as Fold faces.
     pub(crate) census_pairs: BTreeSet<FacePair>,
 }
@@ -150,14 +157,24 @@ pub(crate) fn judge(parts: &SpatialParts, root: usize) -> Result<Judgement, Spat
     for (f, &p) in plane_of.iter().enumerate() {
         planes[p].push(f);
     }
-    let frames: Vec<PlaneFrame> = index
+    let unanchored_frames: Vec<PlaneFrame> = index
         .planes
         .iter()
         .map(|plane| PlaneFrame {
-            origin: anchor.apply(to_sheet(plane.origin)),
-            u: anchor.rotate(reflected(plane.u)),
-            v: scale(anchor.rotate(reflected(plane.v)), -1.0),
-            up: anchor.rotate(reflected(plane.up)),
+            origin: to_sheet(plane.origin),
+            u: reflected(plane.u),
+            v: scale(reflected(plane.v), -1.0),
+            up: reflected(plane.up),
+        })
+        .collect();
+    // Each anchored frame is its unanchored one moved by the anchor.
+    let frames: Vec<PlaneFrame> = unanchored_frames
+        .iter()
+        .map(|frame| PlaneFrame {
+            origin: anchor.apply(frame.origin),
+            u: anchor.rotate(frame.u),
+            v: anchor.rotate(frame.v),
+            up: anchor.rotate(frame.up),
         })
         .collect();
     let census_pairs: BTreeSet<FacePair> = census
@@ -170,9 +187,11 @@ pub(crate) fn judge(parts: &SpatialParts, root: usize) -> Result<Judgement, Spat
         index,
         face_of_edit,
         poses,
+        unanchored_poses: raw,
         plane_of,
         planes,
         frames,
+        unanchored_frames,
         census_pairs,
     })
 }

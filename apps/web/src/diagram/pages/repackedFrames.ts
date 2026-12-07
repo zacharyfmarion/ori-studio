@@ -61,7 +61,9 @@ export interface FlowSlot {
 
 /** Whether any of a diagram's stored arrangements — held, stale or let go — places a step. */
 export function placedIn(stored: StoredArrangements, stepId: string): boolean {
-  return Object.values(stored ?? {}).some((arrangement) => Object.hasOwn(arrangement.steps, stepId));
+  return Object.values(stored ?? {}).some((arrangement) =>
+    Object.hasOwn(arrangement.steps, stepId)
+  );
 }
 
 /** The middle of a step's box across the page. */
@@ -95,7 +97,12 @@ export function flowSlot(arrangement: DiagramPageArrangement, stepId: string): F
  * where no stored arrangement places it at all — a page never packed and
  * adopted, or packed by a newer build: no place is known to have changed.
  */
-export function keepsMovedFrame(stored: StoredArrangements, first: string, stepId: string, now: DiagramPageArrangement): boolean {
+export function keepsMovedFrame(
+  stored: StoredArrangements,
+  first: string,
+  stepId: string,
+  now: DiagramPageArrangement
+): boolean {
   const own = stored !== undefined && Object.hasOwn(stored, first) ? stored[first]! : undefined;
   if (own && Object.hasOwn(own.steps, stepId)) {
     const was = flowSlot(own, stepId)!;

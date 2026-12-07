@@ -51,10 +51,7 @@ import {
   EYE_MITER_LIMIT,
   WHITE_ARROW_MITER_LIMIT,
 } from './stepDiagramGeometry';
-import type {
-  DiagramLineStyleName,
-  StepDiagramPrimitive,
-} from './stepDiagramModel';
+import type { DiagramLineStyleName, StepDiagramPrimitive } from './stepDiagramModel';
 import { centredDashOffset } from '../paper/paperSvg';
 import { turnRotationGlyphText } from '../steps/turn';
 import type { DiagramInlineInk, DiagramInlineStroke } from './diagramColors';
@@ -286,7 +283,11 @@ function outlineHash(paper: readonly SvgPoint[]): string {
  */
 function hiddenDots(width: number, length: number) {
   const dash = HIDDEN_STROKE_DASH.map((run) => run * width);
-  return { strokeDasharray: dash.join(' '), strokeDashoffset: centredDashOffset(dash, length), strokeLinecap: 'butt' as const };
+  return {
+    strokeDasharray: dash.join(' '),
+    strokeDashoffset: centredDashOffset(dash, length),
+    strokeLinecap: 'butt' as const,
+  };
 }
 
 /** A run of lines' length. */
@@ -484,7 +485,12 @@ function letterHalo(
 ): SheetHaloPaint {
   const face = back ? ink.sheet.back : ink.sheet.front;
   const half = haloWidth / 2;
-  const reach = { minX: box.x - half, minY: box.y - half, maxX: box.x + box.width + half, maxY: box.y + box.height + half };
+  const reach = {
+    minX: box.x - half,
+    minY: box.y - half,
+    maxX: box.x + box.width + half,
+    maxY: box.y + box.height + half,
+  };
   return sheetHalo(paper, face, ink.label.halo, 'step-diagram-halo-')(reach, size);
 }
 
@@ -578,7 +584,12 @@ function diagramPrimitiveShape(
       ];
       if (primitive.style === 'crease' || primitive.style === 'aux') {
         if (primitive.style === 'aux' && !context.creases.showAux) return null;
-        ends = erodeCreaseOnSheet(primitive.from, primitive.to, context.sheet, context.creases.erode);
+        ends = erodeCreaseOnSheet(
+          primitive.from,
+          primitive.to,
+          context.sheet,
+          context.creases.erode
+        );
         if (!ends) return null;
       }
       const from = project(ends[0]);
@@ -596,14 +607,24 @@ function diagramPrimitiveShape(
       // touch it: a phase is a distance along the line, whatever pattern
       // is laid along it, and every span of one line shares that ruler.
       const dashOffset = primitive.dashPhase ? primitive.dashPhase * project.scale : undefined;
-      const stroke = strokeAttributes(primitive.style, project.ink, project.dashScale, project.pens);
+      const stroke = strokeAttributes(
+        primitive.style,
+        project.ink,
+        project.dashScale,
+        project.pens
+      );
       // A colour of its own over its style's — a Diagram solid line's (17a),
       // never References' own: an attribute in a file, and over the class's
       // colour on screen, where a class would win over an attribute.
       const own = primitive.ink;
       const lineInk = (inks: DiagramRenderContext) => ({
         ...inked(inks, `step-diagram__line step-diagram__line--${primitive.style}`, (ink) =>
-          strokeInk(own === undefined ? ink.lines[primitive.style] : { ...ink.lines[primitive.style], color: own }, stroke.strokeOpacity)
+          strokeInk(
+            own === undefined
+              ? ink.lines[primitive.style]
+              : { ...ink.lines[primitive.style], color: own },
+            stroke.strokeOpacity
+          )
         ),
         ...(own !== undefined && !inks.inline ? { style: { stroke: own } } : {}),
       });
@@ -611,7 +632,10 @@ function diagramPrimitiveShape(
       // in its own pen and colour, as an arrow's are.
       const pieces = primitive.hidden?.length ? strokePieces(0, 1, primitive.hidden) : null;
       const length = Math.hypot(to.x - from.x, to.y - from.y);
-      const along = (share: number) => ({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share });
+      const along = (share: number) => ({
+        x: from.x + (to.x - from.x) * share,
+        y: from.y + (to.y - from.y) * share,
+      });
       const draw = (inks: DiagramRenderContext) =>
         pieces ? (
           <g key={index}>
@@ -625,7 +649,9 @@ function diagramPrimitiveShape(
                   x2={b.x}
                   y2={b.y}
                   {...stroke}
-                  {...(piece.hidden ? hiddenDots(stroke.strokeWidth, length * (piece.end - piece.start)) : {})}
+                  {...(piece.hidden
+                    ? hiddenDots(stroke.strokeWidth, length * (piece.end - piece.start))
+                    : {})}
                   {...lineInk(inks)}
                 />
               );
@@ -646,7 +672,12 @@ function diagramPrimitiveShape(
       return canLeavePaper(primitive) ? onAndOffPaper(context, index, draw) : draw(context);
     }
     case 'arc': {
-      const stroke = strokeAttributes(primitive.style, project.ink, project.dashScale, project.pens);
+      const stroke = strokeAttributes(
+        primitive.style,
+        project.ink,
+        project.dashScale,
+        project.pens
+      );
       const draw = (inks: DiagramRenderContext) => (
         <path
           key={index}
@@ -670,7 +701,9 @@ function diagramPrimitiveShape(
         ...arcPieces(arrow.back, arrow.back, reversedStretches(primitive.hidden)),
       ].map(({ arc, hidden }) => ({
         d: arcPathData(arc, project),
-        dots: hidden ? hiddenDots(stroke.strokeWidth, arc.radius * project.scale * arcExtent(arc)) : null,
+        dots: hidden
+          ? hiddenDots(stroke.strokeWidth, arc.radius * project.scale * arcExtent(arc))
+          : null,
       }));
       // On the return's end and along it, so the stroke runs into the notch
       // and its cap is buried in the head.
@@ -701,7 +734,9 @@ function diagramPrimitiveShape(
       const shaft = arrow.shaft
         ? arcPieces(arrow.shaft, primitive.out, primitive.hidden).map(({ arc, hidden }) => ({
             d: arcPathData(arc, project),
-            dots: hidden ? hiddenDots(stroke.strokeWidth, arc.radius * project.scale * arcExtent(arc)) : null,
+            dots: hidden
+              ? hiddenDots(stroke.strokeWidth, arc.radius * project.scale * arcExtent(arc))
+              : null,
           }))
         : [];
       return onAndOffPaper(context, index, (inks) => {
@@ -734,7 +769,13 @@ function diagramPrimitiveShape(
     }
     case 'path-arrow': {
       // The arc arrows' rules, along a path: see `pathArrowGeometry`.
-      const arrow = pathArrowDrawn(primitive.path, primitive.fold, project, context.marks, primitive.back);
+      const arrow = pathArrowDrawn(
+        primitive.path,
+        primitive.fold,
+        project,
+        context.marks,
+        primitive.back
+      );
       if (!arrow) return null;
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       // Behind a flap (15e), its stretches there dotted, measured along the
@@ -787,17 +828,25 @@ function diagramPrimitiveShape(
     case 'pleat-arrow': {
       // A lightning bolt in the arrow's pen, solid, its Zs mitred sharp, and
       // the valley arrow's head on its last run.
-      const arrow = pleatArrowDrawn(primitive.from, primitive.to, primitive.kinks, primitive.mirrored, project);
+      const arrow = pleatArrowDrawn(
+        primitive.from,
+        primitive.to,
+        primitive.kinks,
+        primitive.mirrored,
+        project
+      );
       if (!arrow) return null;
       const stroke = strokeAttributes('arrow', project.ink, 1, project.pens);
       // Behind a flap (15e), its stretches there dotted, as shares of its bolt.
       const shaft = arrow.shaft
-        ? polylinePieces(arrow.shaft, runLength(arrow.bolt.map(({ x, y }) => [x, y] as const)), primitive.hidden).map(
-            ({ points, hidden, length }) => ({
-              d: polylinePathData(points.map(({ x, y }) => [x, y] as const)),
-              dots: hidden ? hiddenDots(stroke.strokeWidth, length) : null,
-            })
-          )
+        ? polylinePieces(
+            arrow.shaft,
+            runLength(arrow.bolt.map(({ x, y }) => [x, y] as const)),
+            primitive.hidden
+          ).map(({ points, hidden, length }) => ({
+            d: polylinePathData(points.map(({ x, y }) => [x, y] as const)),
+            dots: hidden ? hiddenDots(stroke.strokeWidth, length) : null,
+          }))
         : [];
       return onAndOffPaper(context, index, (inks) => (
         <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
@@ -834,9 +883,13 @@ function diagramPrimitiveShape(
           <path
             d={d}
             stroke="none"
-            {...inked(inks, back ? 'step-diagram__sheet step-diagram__sheet--back' : 'step-diagram__sheet', (sheet) => ({
-              fill: back ? sheet.sheet.back : sheet.sheet.front,
-            }))}
+            {...inked(
+              inks,
+              back ? 'step-diagram__sheet step-diagram__sheet--back' : 'step-diagram__sheet',
+              (sheet) => ({
+                fill: back ? sheet.sheet.back : sheet.sheet.front,
+              })
+            )}
           />
           <path
             d={d}
@@ -866,9 +919,13 @@ function diagramPrimitiveShape(
             stroke="none"
             {...(primitive.fill === 'black'
               ? inked(inks, 'step-diagram__arrowhead', (ink) => ({ fill: ink.arrowhead }))
-              : inked(inks, back ? 'step-diagram__sheet step-diagram__sheet--back' : 'step-diagram__sheet', (sheet) => ({
-                  fill: back ? sheet.sheet.back : sheet.sheet.front,
-                })))}
+              : inked(
+                  inks,
+                  back ? 'step-diagram__sheet step-diagram__sheet--back' : 'step-diagram__sheet',
+                  (sheet) => ({
+                    fill: back ? sheet.sheet.back : sheet.sheet.front,
+                  })
+                ))}
           />
           <path
             d={d}
@@ -899,7 +956,13 @@ function diagramPrimitiveShape(
         return (
           <g key={index} {...inked(inks, 'step-diagram__rotate', () => ({}))}>
             {glyph.strokes.map((d, part) => (
-              <path key={`stroke-${part}`} d={d} {...stroke} strokeDasharray={undefined} {...arrowInk} />
+              <path
+                key={`stroke-${part}`}
+                d={d}
+                {...stroke}
+                strokeDasharray={undefined}
+                {...arrowInk}
+              />
             ))}
             {glyph.heads.map((arrowhead, part) => (
               <path key={`head-${part}`} d={arrowheadPath(arrowhead)} {...headInk} />
@@ -992,7 +1055,13 @@ function diagramPrimitiveShape(
     case 'angle-mark': {
       // An arc across the angle and ticks across its halves (15b of the
       // second Annotate plan), in a ring's pen and ink, as a right angle is.
-      const shape = angleMarkDrawn(primitive.at, primitive.arms, primitive.ticks, project, primitive.radiusInk);
+      const shape = angleMarkDrawn(
+        primitive.at,
+        primitive.arms,
+        primitive.ticks,
+        project,
+        primitive.radiusInk
+      );
       if (!shape) return null;
       const d = angleMarkPathData(shape);
       return onAndOffPaper(context, index, (inks) => (
@@ -1032,11 +1101,15 @@ function diagramPrimitiveShape(
                 y={round(number.at.y + ROTATE_FRACTION_BASELINE * number.size)}
                 textAnchor="middle"
                 fontSize={round(number.size)}
-                {...inked(inks, 'step-diagram__arrowhead step-diagram__divisions-number', (each) => ({
-                  fill: each.mark,
-                  fontFamily: INLINE_LABEL_FONT,
-                  fontWeight: 400,
-                }))}
+                {...inked(
+                  inks,
+                  'step-diagram__arrowhead step-diagram__divisions-number',
+                  (each) => ({
+                    fill: each.mark,
+                    fontFamily: INLINE_LABEL_FONT,
+                    fontWeight: 400,
+                  })
+                )}
               >
                 {number.text}
               </text>
@@ -1058,23 +1131,32 @@ function diagramPrimitiveShape(
             key={index}
             d={d}
             stroke="none"
-            {...inked(inks, 'step-diagram__arrowhead step-diagram__star', (ink) => ({ fill: ink.mark }))}
+            {...inked(inks, 'step-diagram__arrowhead step-diagram__star', (ink) => ({
+              fill: ink.mark,
+            }))}
           />
         ) : (
           <g key={index} {...inked(inks, 'step-diagram__star', () => ({}))}>
             <path
               d={d}
               stroke="none"
-              {...inked(inks, back ? 'step-diagram__sheet step-diagram__sheet--back' : 'step-diagram__sheet', (sheet) => ({
-                fill: back ? sheet.sheet.back : sheet.sheet.front,
-              }))}
+              {...inked(
+                inks,
+                back ? 'step-diagram__sheet step-diagram__sheet--back' : 'step-diagram__sheet',
+                (sheet) => ({
+                  fill: back ? sheet.sheet.back : sheet.sheet.front,
+                })
+              )}
             />
             <path
               d={d}
               strokeWidth={round(star.pen)}
               strokeLinejoin="miter"
               strokeMiterlimit={STAR_MITER_LIMIT}
-              {...inked(inks, 'step-diagram__point step-diagram__star-outline', (ink) => ({ fill: 'none', stroke: ink.mark }))}
+              {...inked(inks, 'step-diagram__point step-diagram__star-outline', (ink) => ({
+                fill: 'none',
+                stroke: ink.mark,
+              }))}
             />
           </g>
         )
@@ -1094,25 +1176,43 @@ function diagramPrimitiveShape(
           strokeLinecap="butt"
           strokeLinejoin="miter"
           strokeMiterlimit={EYE_MITER_LIMIT}
-          {...inked(inks, 'step-diagram__point step-diagram__eye', (ink) => ({ fill: 'none', stroke: ink.mark }))}
+          {...inked(inks, 'step-diagram__point step-diagram__eye', (ink) => ({
+            fill: 'none',
+            stroke: ink.mark,
+          }))}
         />
       ));
     }
     case 'point': {
       const at = project(primitive.at);
-      const radius = primitive.radius === undefined ? project.marks.ringRadius * project.ink : primitive.radius * project.scale;
+      const radius =
+        primitive.radius === undefined
+          ? project.marks.ringRadius * project.ink
+          : primitive.radius * project.scale;
       const width = markRingWidth(project);
       // Behind a flap (15e): its ring in arcs, those under the flap dotted.
-      const arcs = primitive.hidden?.length ? ringPieces(primitive.at, radius, primitive.hidden, project) : null;
+      const arcs = primitive.hidden?.length
+        ? ringPieces(primitive.at, radius, primitive.hidden, project)
+        : null;
       return onAndOffPaper(context, index, (inks) => {
-        const ring = inked(inks, `step-diagram__point step-diagram__point--${primitive.style}`, (ink) => ({
-          fill: 'none',
-          stroke: ink.mark,
-        }));
+        const ring = inked(
+          inks,
+          `step-diagram__point step-diagram__point--${primitive.style}`,
+          (ink) => ({
+            fill: 'none',
+            stroke: ink.mark,
+          })
+        );
         return arcs ? (
           <g key={index}>
             {arcs.map(({ d, hidden, length }, part) => (
-              <path key={part} d={d} strokeWidth={width} {...(hidden ? hiddenDots(width, length) : {})} {...ring} />
+              <path
+                key={part}
+                d={d}
+                strokeWidth={width}
+                {...(hidden ? hiddenDots(width, length) : {})}
+                {...ring}
+              />
             ))}
           </g>
         ) : (
@@ -1141,7 +1241,9 @@ function diagramPrimitiveShape(
         : '';
       const size = project.marks.labelSize * project.ink;
       const haloWidth = DIAGRAM_LABEL_INK.halo * project.ink;
-      const halo = context.inline ? letterHalo(placement.box, size, haloWidth, context.paper, back, context.inline) : null;
+      const halo = context.inline
+        ? letterHalo(placement.box, size, haloWidth, context.paper, back, context.inline)
+        : null;
       const text = (
         <text
           key={halo?.across ? undefined : index}
@@ -1150,14 +1252,18 @@ function diagramPrimitiveShape(
           textAnchor={placement.anchor}
           fontSize={size}
           strokeWidth={haloWidth}
-          {...inked(context, `step-diagram__label step-diagram__label--${primitive.style}${ground}`, (ink) => ({
-            fill: ink.label.fill[primitive.style],
-            stroke: halo?.across ? `url(#${halo.across.id})` : halo?.color,
-            strokeLinejoin: 'round',
-            paintOrder: 'stroke',
-            fontFamily: INLINE_LABEL_FONT,
-            fontWeight: 700,
-          }))}
+          {...inked(
+            context,
+            `step-diagram__label step-diagram__label--${primitive.style}${ground}`,
+            (ink) => ({
+              fill: ink.label.fill[primitive.style],
+              stroke: halo?.across ? `url(#${halo.across.id})` : halo?.color,
+              strokeLinejoin: 'round',
+              paintOrder: 'stroke',
+              fontFamily: INLINE_LABEL_FONT,
+              fontWeight: 700,
+            })
+          )}
         >
           {primitive.text}
         </text>

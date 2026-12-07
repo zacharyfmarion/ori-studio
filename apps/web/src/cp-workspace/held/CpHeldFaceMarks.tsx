@@ -1,5 +1,8 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import type { OristudioCpFoldedFigureEntry, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedFigureEntry,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { cpModelToSvg } from '../../lib/creasePatternViewport';
 import { CP_CREASE_WIDTH_FACTOR } from '../../lib/stepDiagram/diagramInk';
@@ -40,7 +43,10 @@ function litFaceOf(
   const pivot = foldedFigurePivot(figure);
   return pointsOf(
     outline.map((point) =>
-      overlayModelToCss(user, applyFoldedPlacementToPoint(cpModelToSvg(point), figure.placement, pivot))
+      overlayModelToCss(
+        user,
+        applyFoldedPlacementToPoint(cpModelToSvg(point), figure.placement, pivot)
+      )
     )
   );
 }
@@ -85,7 +91,12 @@ export function CpHeldFaceMarks({ figure }: { figure: OristudioCpFoldedFigureEnt
     <svg className={styles.marks} aria-hidden="true" data-held-face-marks={figure.id}>
       {lit && <polygon className={styles.lit} data-held-face-lit={face} points={lit} />}
       {ringPoints && (
-        <polygon className={styles.ring} data-held-face-ring={face} points={ringPoints} strokeWidth={FACE_RING_PX} />
+        <polygon
+          className={styles.ring}
+          data-held-face-ring={face}
+          points={ringPoints}
+          strokeWidth={FACE_RING_PX}
+        />
       )}
       {dotAt && <HeldFaceDot at={dotAt} />}
     </svg>

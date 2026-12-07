@@ -25,8 +25,12 @@ const SHEET_POINTS: Point[] = [...rect(0, 20), ...rect(20, 30), ...rect(30, 40)]
 const FOLDED: Point[][] = [rect(0, 20), rect(10, 20), rect(10, 20)];
 
 /** The Z, from `side`: the back pass mirrors it across x = 10 and reads each stack bottom up. */
-export function zScene(side: 'front' | 'back' = 'front', stack: readonly number[] = [2, 1, 0]): OristudioCpFoldedPaperScene {
-  const mirror = (ring: Point[]): Point[] => (side === 'back' ? ring.map(({ x, y }) => ({ x: 20 - x, y })) : ring);
+export function zScene(
+  side: 'front' | 'back' = 'front',
+  stack: readonly number[] = [2, 1, 0]
+): OristudioCpFoldedPaperScene {
+  const mirror = (ring: Point[]): Point[] =>
+    side === 'back' ? ring.map(({ x, y }) => ({ x: 20 - x, y })) : ring;
   const frontUp = [true, false, true];
   return {
     schema_version: 3,
@@ -38,12 +42,19 @@ export function zScene(side: 'front' | 'back' = 'front', stack: readonly number[
         outline: ring,
         points: [0, 1, 2, 3].map((corner) => k * 4 + corner),
         front_up: frontUp[k] === (side === 'front'),
-        edges: ring.map((from, i) => ({ from, to: ring[(i + 1) % ring.length]!, kind: 'border' as const })),
+        edges: ring.map((from, i) => ({
+          from,
+          to: ring[(i + 1) % ring.length]!,
+          kind: 'border' as const,
+        })),
       };
     }),
     subfaces: [
       { polygon: mirror(rect(0, 10)), faces_top_to_bottom: [0] },
-      { polygon: mirror(rect(10, 20)), faces_top_to_bottom: side === 'front' ? [...stack] : [...stack].reverse() },
+      {
+        polygon: mirror(rect(10, 20)),
+        faces_top_to_bottom: side === 'front' ? [...stack] : [...stack].reverse(),
+      },
     ],
     aux_lines: [],
     sheet_points: SHEET_POINTS,

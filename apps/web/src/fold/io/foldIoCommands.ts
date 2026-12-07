@@ -50,7 +50,10 @@ function blockedMessage(why: FoldHandOffBlock): string {
         'A step of this sequence no longer folds, so the steps cannot be sent or exported.'
       );
     case 'unavailable':
-      return t('toasts:foldIo.unavailable', 'The fold engine stopped before it finished. Try again.');
+      return t(
+        'toasts:foldIo.unavailable',
+        'The fold engine stopped before it finished. Try again.'
+      );
     case 'no-step':
       return t('toasts:foldIo.noStep', 'There is no step to export yet.');
     case 'sheet-on-screen':
@@ -90,7 +93,10 @@ export function foldHandOffDeps(fileService: FileService = getFileService()): Fo
 }
 
 /** Run a Fold io verb; whether it did what it says. */
-export async function runFoldIoCommand(command: FoldIoCommand, fileService?: FileService): Promise<boolean> {
+export async function runFoldIoCommand(
+  command: FoldIoCommand,
+  fileService?: FileService
+): Promise<boolean> {
   const imports = useFoldImportUiStore.getState();
   switch (command.kind) {
     case 'import-cp':

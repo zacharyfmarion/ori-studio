@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { step, valleyAt } from '../../fold/document/foldSequence.fixtures';
-import { DEFAULT_DIAGRAM_STYLE, type DiagramTurnKind, type SentDiagramEntry, type SentFoldStep } from '../document/diagramDocument';
+import {
+  DEFAULT_DIAGRAM_STYLE,
+  type DiagramTurnKind,
+  type SentDiagramEntry,
+  type SentFoldStep,
+} from '../document/diagramDocument';
 import { foldStepSource, scenePicture } from '../document/diagramSteps.fixtures';
 import type { FoldPullStepTarget } from './foldPull';
 
@@ -10,16 +15,29 @@ import type { FoldPullStepTarget } from './foldPull';
  * added`, `diagram turn added`), as a References pull is. The captures are
  * stubbed: what Fold's replay would send is given, so no engine runs.
  */
-const sent = vi.hoisted(() => ({ entries: [] as SentDiagramEntry[], spreadFailed: 0, failed: 0, placed: [] as FoldPullStepTarget[] }));
+const sent = vi.hoisted(() => ({
+  entries: [] as SentDiagramEntry[],
+  spreadFailed: 0,
+  failed: 0,
+  placed: [] as FoldPullStepTarget[],
+}));
 vi.mock('./foldPull', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./foldPull')>()),
-  pullFoldTargets: vi.fn(async () => ({ sent: sent.entries, failed: sent.failed, spreadFailed: sent.spreadFailed, placed: sent.placed })),
+  pullFoldTargets: vi.fn(async () => ({
+    sent: sent.entries,
+    failed: sent.failed,
+    spreadFailed: sent.spreadFailed,
+    placed: sent.placed,
+  })),
 }));
 vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../store/workspaceStore/foldSession')>()),
   foldSession: () => ({}),
 }));
-const analytics = vi.hoisted(() => ({ trackDiagramStepAdded: vi.fn(), trackDiagramTurnAdded: vi.fn() }));
+const analytics = vi.hoisted(() => ({
+  trackDiagramStepAdded: vi.fn(),
+  trackDiagramTurnAdded: vi.fn(),
+}));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
@@ -40,7 +58,12 @@ const state = () => useWorkspaceStore.getState();
 
 function foldStep(step: string): SentFoldStep {
   const picture = scenePicture(`scene-${step}`);
-  return { source: foldStepSource({ step }), picture, lifted: { picture, annotations: [] }, text: `Fold ${step}.` };
+  return {
+    source: foldStepSource({ step }),
+    picture,
+    lifted: { picture, annotations: [] },
+    text: `Fold ${step}.`,
+  };
 }
 const TURN_OVER: DiagramTurnKind = { kind: 'turn-over', axis: 'vertical' };
 const ROTATE: DiagramTurnKind = { kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } };
@@ -61,7 +84,9 @@ beforeEach(() => {
   sent.failed = 0;
   sent.placed = [];
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
-  useWorkspaceStore.setState({ foldSequences: [{ document: { id: 'fold-1', steps: [] } }] as never });
+  useWorkspaceStore.setState({
+    foldSequences: [{ document: { id: 'fold-1', steps: [] } }] as never,
+  });
 });
 
 describe('a pull from Fold, counted (plan D17)', () => {
@@ -69,7 +94,12 @@ describe('a pull from Fold, counted (plan D17)', () => {
     sent.entries = [foldStep('fstep-1'), TURN_OVER, foldStep('fstep-2'), ROTATE];
     expect(await pullFromFold(TARGETS, { kind: 'end' }, { via: 'fold' })).toBe(4);
     // Merge symmetric precreases is on by default; these steps are not runs.
-    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenCalledWith('fold', 'many', { option: 'on', merged: 'none', mergedFolds: 'none' }, 'none');
+    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenCalledWith(
+      'fold',
+      'many',
+      { option: 'on', merged: 'none', mergedFolds: 'none' },
+      'none'
+    );
     expect(analytics.trackDiagramStepAdded.mock.calls).toEqual([
       ['fold', 'fold'],
       ['fold', 'fold'],
@@ -100,7 +130,9 @@ describe('a pull from Fold, counted (plan D17)', () => {
     const empty = state().addDiagramStep()!;
     analytics.trackDiagramStepAdded.mockClear();
     sent.entries = [TURN_OVER, foldStep('fstep-1'), foldStep('fstep-2')];
-    expect(await pullFromFold(TARGETS, { kind: 'fill', stepId: empty }, { via: 'diagram_browser' })).toBe(3);
+    expect(
+      await pullFromFold(TARGETS, { kind: 'fill', stepId: empty }, { via: 'diagram_browser' })
+    ).toBe(3);
     expect(state().diagram!.steps.map((entry) => entry.id)).toContain(empty);
     expect(analytics.trackDiagramStepAdded).toHaveBeenCalledTimes(1);
     expect(analytics.trackDiagramTurnAdded).toHaveBeenCalledWith('turn-over', 'fold');
@@ -110,50 +142,89 @@ describe('a pull from Fold, counted (plan D17)', () => {
     useSettingsStore.getState().setDiagramFoldMergePrecreases(false);
     sent.entries = [foldStep('fstep-1')];
     await pullFromFold(TARGETS, { kind: 'end' }, { via: 'diagram_browser' });
-    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenLastCalledWith('diagram_browser', 'one', {
-      option: 'off',
-      merged: 'none',
-      mergedFolds: 'none',
-    }, 'none');
+    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenLastCalledWith(
+      'diagram_browser',
+      'one',
+      {
+        option: 'off',
+        merged: 'none',
+        mergedFolds: 'none',
+      },
+      'none'
+    );
     useSettingsStore.getState().setDiagramFoldMergePrecreases(true);
     const picture = scenePicture('scene-run');
     sent.entries = [
-      { source: foldStepSource({ step: 'fstep-1', through: 'fstep-2' }), picture, lifted: { picture, annotations: [] }, text: 'Both.' },
+      {
+        source: foldStepSource({ step: 'fstep-1', through: 'fstep-2' }),
+        picture,
+        lifted: { picture, annotations: [] },
+        text: 'Both.',
+      },
     ];
     await pullFromFold(TARGETS, { kind: 'end' }, { via: 'diagram_browser' });
     // The run's steps are not in the shown sequence: it merged, and nothing says it folds.
-    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenLastCalledWith('diagram_browser', 'one', {
-      option: 'on',
-      merged: 'some',
-      mergedFolds: 'none',
-    }, 'none');
+    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenLastCalledWith(
+      'diagram_browser',
+      'one',
+      {
+        option: 'on',
+        merged: 'some',
+        mergedFolds: 'none',
+      },
+      'none'
+    );
     // Two valley folds, run together: a merge of folds.
-    const steps = [step('fstep-1', null, valleyAt(0.25)), step('fstep-2', 'fstep-1', valleyAt(0.75))];
+    const steps = [
+      step('fstep-1', null, valleyAt(0.25)),
+      step('fstep-2', 'fstep-1', valleyAt(0.75)),
+    ];
     useWorkspaceStore.setState({ foldSequences: [{ document: { id: 'fold-1', steps } }] as never });
     await pullFromFold(TARGETS, { kind: 'end' }, { via: 'diagram_browser' });
-    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenLastCalledWith('diagram_browser', 'one', {
-      option: 'on',
-      merged: 'some',
-      mergedFolds: 'some',
-    }, 'none');
+    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenLastCalledWith(
+      'diagram_browser',
+      'one',
+      {
+        option: 'on',
+        merged: 'some',
+        mergedFolds: 'some',
+      },
+      'none'
+    );
   });
 
   it('says whether a step it added pictures a 3D state in 3D', async () => {
     const picture = scenePicture('scene-3d');
-    const render = { mode: 'folded-3d', side: 'front', camera: { yaw: 0, pitch: 0, zoom: 1 } } as const;
+    const render = {
+      mode: 'folded-3d',
+      side: 'front',
+      camera: { yaw: 0, pitch: 0, zoom: 1 },
+    } as const;
     sent.entries = [
       foldStep('fstep-1'),
-      { source: foldStepSource({ step: 'fstep-2', render }), picture, lifted: { picture, annotations: [] }, text: 'Valley fold to 90°.' },
+      {
+        source: foldStepSource({ step: 'fstep-2', render }),
+        picture,
+        lifted: { picture, annotations: [] },
+        text: 'Valley fold to 90°.',
+      },
     ];
     await pullFromFold(TARGETS, { kind: 'end' }, { via: 'fold' });
-    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenLastCalledWith('fold', 'many', expect.anything(), 'some');
+    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenLastCalledWith(
+      'fold',
+      'many',
+      expect.anything(),
+      'some'
+    );
   });
 
   it('captures in the diagram’s light, or a new diagram’s where there is none yet', async () => {
     const { pullFoldTargets } = await import('./foldPull');
     sent.entries = [foldStep('fstep-1')];
     await pullFromFold(TARGETS, { kind: 'end' }, { via: 'fold' });
-    expect(vi.mocked(pullFoldTargets).mock.lastCall![3]).toMatchObject({ style: DEFAULT_DIAGRAM_STYLE });
+    expect(vi.mocked(pullFoldTargets).mock.lastCall![3]).toMatchObject({
+      style: DEFAULT_DIAGRAM_STYLE,
+    });
     // The diagram's own style, whatever it is: the object it holds is the one handed on.
     const style = { ...DEFAULT_DIAGRAM_STYLE };
     useWorkspaceStore.setState({ diagram: { ...state().diagram!, style } });
