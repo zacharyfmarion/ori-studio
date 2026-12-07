@@ -22,7 +22,8 @@
 //!   any 0 < k < 2m, the wraps on one side of the opening riding closed with
 //!   that wall; plies joined across the opening anywhere but on s or h would
 //!   tear, and are [`NoFlap::OpeningOutside`]. A flap whose top two layers
-//!   share a crease is the two-layer flap above, unchanged.
+//!   share a crease is the two-layer flap above, unchanged — unless a drawn
+//!   hinge's reading of those two is refused (below).
 //! - **A drawn hinge** ([`Squash::hinge`]) is h instead: O is where it
 //!   crosses the spine, within it, and only the flap's end on the flap
 //!   point's side of h squashes, lifted along h and pressed flat, the
@@ -66,6 +67,13 @@
 //!   closed pocket's (`super::squash_closed`), is refused: at either end of
 //!   the spine, with walls of several plies that need not nest, bounded by
 //!   the hinge as a drawn one bounds it (`super::squash_wider`).
+//! - **A drawn hinge across walls of several plies.** Only where a drawn
+//!   hinge's reading is refused, the flap is read again at its vertex with
+//!   walls of two plies or more, though its top two share a crease: those
+//!   two may be the outer plies of nested walls — a flap and the paper
+//!   under it, each wrapped round its own half by one fold through both —
+//!   held off the hinge by that fold when read alone
+//!   (`State::squash_drawn_plies_reading`).
 
 use std::collections::BTreeSet;
 use std::f64::consts::PI;
@@ -406,8 +414,9 @@ impl State {
     /// reading is refused, a flap that squashes together with the pockets on
     /// its lower layer ([`State::squash_other_reading`]), then a closed
     /// pocket (`super::squash_closed`), then the flap read wider at one
-    /// vertex (`super::squash_wider`). Refused as the first reading is when
-    /// none holds.
+    /// vertex (`super::squash_wider`), then a drawn hinge across walls of
+    /// several plies ([`State::squash_drawn_plies_reading`]). Refused as the
+    /// first reading is when none holds.
     fn squash_flap(&self, op: &Squash, direction: Direction) -> Result<Flap, Refused> {
         let refused = match self.squash_flap_first(op, direction) {
             Ok(flap) => return Ok(flap),
@@ -415,7 +424,26 @@ impl State {
         };
         self.squash_closed_reading(op, direction)
             .or_else(|| self.squash_wider_reading(op, direction))
+            .or_else(|| self.squash_drawn_plies_reading(op, direction))
             .ok_or(refused)
+    }
+
+    /// Where a drawn hinge's reading of `op` is refused: **a drawn hinge
+    /// across walls of several plies.** A flap whose top two layers share a
+    /// folded crease is read as those two alone, but they may be the outer
+    /// plies of walls that nest deeper — a flap and the paper under it, each
+    /// wrapped round its own half by one fold through both — and then the
+    /// two alone are held off the hinge by that fold. The drawn hinge names
+    /// the vertex, so the flap is read once more there with walls of two
+    /// plies or more, the least that nest, and checked as every flap is.
+    /// None for an inferred hinge: its wider reading (`super::squash_wider`)
+    /// reads such walls itself.
+    fn squash_drawn_plies_reading(&self, op: &Squash, direction: Direction) -> Option<Flap> {
+        op.hinge.as_ref()?;
+        let base = self.squash_base_from(op, direction, 2).ok()?;
+        let &vertex = self.squash_vertices(op, &base).ok()?.first()?;
+        let reading = self.squash_reading(op, &base, vertex, Growth::Flat).ok()?;
+        self.squash_checked(vec![reading], direction).ok()
     }
 
     /// The flap read as it always was, at the spine's first end with a hinge,
@@ -572,6 +600,17 @@ impl State {
     /// The stack at `op`'s flap point and its walls, the spine and its two
     /// ends, and where it opens: what every reading of the flap starts from.
     fn squash_base(&self, op: &Squash, direction: Direction) -> Result<Base, Refused> {
+        self.squash_base_from(op, direction, 1)
+    }
+
+    /// [`State::squash_base`] with walls of at least `least` plies each (see
+    /// [`State::squash_walls`]).
+    fn squash_base_from(
+        &self,
+        op: &Squash,
+        direction: Direction,
+        least: usize,
+    ) -> Result<Base, Refused> {
         let faces = self.faces();
         let geometry = self.geometry();
         let images = &geometry.vertex_images;
@@ -594,7 +633,7 @@ impl State {
         // The flap's walls: its top two layers, joined on the spine, or
         // several plies each, nested wraps on one spine line.
         let creases = self.creases();
-        let Some(walls) = self.squash_walls(&stack) else {
+        let Some(walls) = self.squash_walls(&stack, least) else {
             return Err(FoldRefusal::SquashNoFlap {
                 faces: ids(&[p, q]),
                 cause: NoFlap::NoSpine,
@@ -1175,15 +1214,16 @@ impl State {
     }
 
     /// A flap's walls in `stack`, the layers at its point from the
-    /// direction's side: its top two, when folded creases join them (each
-    /// discovered across flat precreases); otherwise the first 2m layers
-    /// for the least m whose walls nest, layer m − 1 − i wrapped round
-    /// layer m + i by folded creases on one line — the spine — for every
-    /// i < m. None when no m does. A precrease may separate a picked face
-    /// from the spine, so each ply is discovered across flat creases first;
-    /// these regions are only for discovery: the flap is still bounded by
-    /// its hinge, which may itself be flat after an earlier squash.
-    fn squash_walls(&self, stack: &[usize]) -> Option<Walls> {
+    /// direction's side, each wall at least `least` plies: its top two, when
+    /// folded creases join them (each discovered across flat precreases) and
+    /// `least` is 1; otherwise the first 2m layers for the least m ≥ `least`
+    /// whose walls nest, layer m − 1 − i wrapped round layer m + i by folded
+    /// creases on one line — the spine — for every i < m. None when no m
+    /// does. A precrease may separate a picked face from the spine, so each
+    /// ply is discovered across flat creases first; these regions are only
+    /// for discovery: the flap is still bounded by its hinge, which may
+    /// itself be flat after an earlier squash.
+    fn squash_walls(&self, stack: &[usize], least: usize) -> Option<Walls> {
         let creases = self.creases();
         let topology = self.topology();
         let images = &self.geometry().vertex_images;
@@ -1201,7 +1241,7 @@ impl State {
                 .collect()
         };
         let mut regions: Vec<Vec<bool>> = Vec::new();
-        for m in 1..=stack.len() / 2 {
+        for m in least.max(1)..=stack.len() / 2 {
             while regions.len() < 2 * m {
                 regions.push(self.squash_flat_region(stack[regions.len()]));
             }
